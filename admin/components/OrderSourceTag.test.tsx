@@ -14,6 +14,7 @@ describe("OrderSourceTag", () => {
     ["custom", "Custom"],
     ["talabat", "Talabat"],
     ["deliveroo", "Deliveroo"],
+    ["shopify", "Shopify"],
   ])("tags a %s order with its short text and full name", (source, text) => {
     render(<OrderSourceTag order={{ source, channel: null }} />);
     const tag = screen.getByTestId("order-source-tag");
