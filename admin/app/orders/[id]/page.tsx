@@ -28,6 +28,8 @@ import OrderReturnsSection from "@/components/OrderReturnsSection";
 import EditOrderItemsModal from "@/components/EditOrderItemsModal";
 import SliderDeliveryPanel from "@/components/SliderDeliveryPanel";
 import Money from "@/components/Money";
+import ShopifyCancelModal from "@/components/shopify/ShopifyCancelModal";
+import ShopifyOrderPanel from "@/components/shopify/ShopifyOrderPanel";
 
 // Matches backend EDITABLE_ORDER_STATUSES — items can only be changed before
 // staff start physically preparing the order.
@@ -47,6 +49,7 @@ export default function OrderDetailPage() {
     null,
   );
   const [editingItems, setEditingItems] = useState(false);
+  const [shopifyCancel, setShopifyCancel] = useState(false);
   const [collectingCash, setCollectingCash] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -72,9 +75,19 @@ export default function OrderDetailPage() {
   }
 
   async function handleCancel() {
+    // A Shopify order asks whether to cancel it in Shopify too (default no).
+    if (order?.channel === "shopify") {
+      setShopifyCancel(true);
+      return;
+    }
     if (!confirm("Cancel this order? Any decremented stock will be restored.")) return;
+    await doCancel(false);
+  }
+
+  async function doCancel(alsoCancelInShopify: boolean) {
     try {
-      await cancelOrder(orderId);
+      await cancelOrder(orderId, { alsoCancelInShopify });
+      setShopifyCancel(false);
       toast("Order cancelled");
       refresh();
     } catch (err) {
@@ -211,6 +224,12 @@ export default function OrderDetailPage() {
         </p>
       </Card>
 
+      {order.channel === "shopify" && (
+        <div className="mb-4">
+          <ShopifyOrderPanel orderId={order.id} canRetry={!!user && SLIDER_ROLES.includes(user.role)} />
+        </div>
+      )}
+
       <Card className="mb-4">
         <h2 className="font-medium mb-2">Delivery</h2>
         <p className="text-sm">
@@ -233,7 +252,7 @@ export default function OrderDetailPage() {
       <Card className="mb-4">
         <div className="flex items-center justify-between mb-2">
           <h2 className="font-medium">Items</h2>
-          {EDITABLE_ITEM_STATUSES.includes(order.status) && (
+          {EDITABLE_ITEM_STATUSES.includes(order.status) && order.channel !== "shopify" && (
             <Button variant="secondary" size="sm" onClick={() => setEditingItems(true)}>
               Edit items
             </Button>
@@ -358,6 +377,14 @@ export default function OrderDetailPage() {
       </div>
 
       <OrderNotesSection orderId={order.id} notes={order.ordernote ?? []} onAdded={refresh} />
+
+      {shopifyCancel && (
+        <ShopifyCancelModal
+          orderLabel={`#${order.shopOrderNumber}`}
+          onClose={() => setShopifyCancel(false)}
+          onConfirm={doCancel}
+        />
+      )}
 
       {editingItems && (
         <EditOrderItemsModal

@@ -19,6 +19,8 @@ const api = vi.hoisted(() => ({
   requestChannelVerification: vi.fn(),
   listChannelMappings: vi.fn(),
   setChannelItemAvailability: vi.fn(),
+  // The Shopify card is off unless a test says otherwise.
+  getShopifyStatus: vi.fn(() => Promise.resolve({ enabled: false, available: false, store: null })),
 }));
 vi.mock("@/lib/api", () => api);
 const toast = vi.hoisted(() => vi.fn());
@@ -477,5 +479,46 @@ describe("Sales channels settings page", () => {
       await user.click(screen.getByRole("button", { name: "Try again" }));
       expect(await screen.findByText(/No items are linked yet/)).toBeInTheDocument();
     });
+  });
+});
+
+describe("Sales channels settings page: Shopify", () => {
+  const shopifyOn = { enabled: true, available: true, store: null };
+  afterEach(() => {
+    api.getShopifyStatus.mockResolvedValue({ enabled: false, available: false, store: null });
+  });
+
+  it("shows the Shopify card (and the unmapped items) when only Shopify is on for the shop", async () => {
+    setup({ flag: false, has: false });
+    api.getShopifyStatus.mockResolvedValue(shopifyOn);
+    render(<Page />);
+    expect(await screen.findByTestId("shopify-card")).toBeInTheDocument();
+    expect(screen.queryByText(/Sales channels are not available/i)).not.toBeInTheDocument();
+    await waitFor(() => expect(api.listChannelUnmappedItems).toHaveBeenCalled());
+  });
+
+  it("shows no Shopify card while the flag is off", async () => {
+    setup({ flag: true });
+    api.getShopifyStatus.mockResolvedValue({ enabled: false, available: false, store: null });
+    render(<Page />);
+    await screen.findByText("Connections");
+    expect(screen.queryByTestId("shopify-card")).not.toBeInTheDocument();
+  });
+
+  it("shows the Shopify card above the marketplace connections when both are on", async () => {
+    setup({ flag: true });
+    api.getShopifyStatus.mockResolvedValue(shopifyOn);
+    render(<Page />);
+    expect(await screen.findByTestId("shopify-card")).toBeInTheDocument();
+    expect(screen.getByText("Connections")).toBeInTheDocument();
+  });
+
+  it("says how the Shopify approval went once, then clears the address bar", async () => {
+    window.history.replaceState(null, "", "/settings/integrations/sales-channels?shopify=taken");
+    setup({ flag: false, has: false });
+    api.getShopifyStatus.mockResolvedValue(shopifyOn);
+    render(<Page />);
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("That Shopify store is connected to another Requital account.", "error"));
+    expect(window.location.search).toBe("");
   });
 });

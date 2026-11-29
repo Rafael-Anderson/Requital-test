@@ -4318,3 +4318,59 @@ export interface CampaignStatusInfo {
   dailyCap: number;
   sentLast24Hours: number;
 }
+
+// Shopify integration (backend src/shopify). The store view never carries a token.
+export type ShopifyConnectionStatus = "connected" | "needs_reauth" | "disconnected";
+
+export interface ShopifyStore {
+  shopDomain: string;
+  shopName: string | null;
+  status: ShopifyConnectionStatus;
+  scopes: string[];
+  connectedAt: string | null;
+  disconnectedAt: string | null;
+  lastSyncAt: string | null;
+  notifyCustomerOnFulfil: boolean;
+  backfill: {
+    // null = never run
+    status: "running" | "done" | "failed" | null;
+    imported: number;
+    skipped: number;
+    failed: number;
+    startedAt: string | null;
+    finishedAt: string | null;
+    error: string | null;
+  };
+}
+
+export interface ShopifyStatus {
+  // the platform turned Shopify on for this shop
+  enabled: boolean;
+  // the platform app is configured (false = "Coming soon")
+  available: boolean;
+  requiredScopes?: string[];
+  // admin only
+  store: ShopifyStore | null;
+}
+
+export interface ShopifyWritebackState {
+  kind: "fulfill" | "cancel";
+  status: "pending" | "synced" | "failed";
+  attempts: number;
+  lastError: string | null;
+  syncedAt: string | null;
+  updatedAt: string;
+}
+
+export interface ShopifyOrderInfo {
+  orderName: string | null;
+  shopifyOrderId: string;
+  adminUrl: string | null;
+  financialStatus: string | null;
+  fulfillmentStatus: string | null;
+  gatewayNames: string | null;
+  noteAttributes: { name: string; value: string }[];
+  updatedInShopifyAt: string | null;
+  cancelledInShopifyAt: string | null;
+  writebacks: ShopifyWritebackState[];
+}

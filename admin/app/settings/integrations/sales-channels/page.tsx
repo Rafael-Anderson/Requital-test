@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import {
   deleteChannelConnection,
   getChannelAvailability,
+  getShopifyStatus,
   listChannelConnections,
   listChannelProviders,
   listOutlets,
@@ -15,7 +16,7 @@ import {
   updateChannelConnection,
 } from "@/lib/api";
 import { providerLabel } from "@/lib/channels";
-import type { ChannelAvailability, ChannelConnection, ChannelProviderInfo, Outlet } from "@/lib/types";
+import type { ChannelAvailability, ChannelConnection, ChannelProviderInfo, Outlet, ShopifyStatus } from "@/lib/types";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import EmptyState from "@/components/ui/EmptyState";
@@ -30,6 +31,19 @@ import ConnectionCard from "@/components/channels/ConnectionCard";
 import AvailabilityModal from "@/components/channels/AvailabilityModal";
 import ConnectionFormModal from "@/components/channels/ConnectionFormModal";
 import UnmappedItemsQueue from "@/components/channels/UnmappedItemsQueue";
+import ShopifyCard from "@/components/shopify/ShopifyCard";
+
+// What the merchant is told after Shopify sends them back here (?shopify=...).
+export const SHOPIFY_RETURN_MESSAGES: Record<string, { text: string; error?: boolean }> = {
+  connected: { text: "Shopify connected. Your orders from the last 60 days are being imported." },
+  invalid: { text: "The Shopify connection could not be verified. Press Connect again.", error: true },
+  expired: { text: "The connection link expired. Press Connect again.", error: true },
+  scopes: { text: "Shopify did not grant every permission Requital needs. Press Connect again and approve them all.", error: true },
+  taken: { text: "That Shopify store is connected to another Requital account.", error: true },
+  exchange: { text: "Shopify did not accept the connection. Press Connect again.", error: true },
+  flag: { text: "Shopify is not enabled for your shop.", error: true },
+  config: { text: "Shopify is not available yet.", error: true },
+};
 
 // Settings > Integrations > Sales channels. Off by default: until the platform
 // switches the feature on for the shop (and the shop has no connection yet) this
@@ -40,6 +54,29 @@ export default function SalesChannelsPage() {
   const [availability, setAvailability] = useState<ChannelAvailability | null>(null);
   const [availabilityError, setAvailabilityError] = useState<string | null>(null);
   const [availabilityKey, setAvailabilityKey] = useState(0);
+  // Independent of the marketplace flag: undefined while loading, null when the
+  // read failed (the Shopify card is then simply not shown).
+  const [shopify, setShopify] = useState<ShopifyStatus | null | undefined>(undefined);
+
+  useEffect(() => {
+    let live = true;
+    getShopifyStatus()
+      .then((s) => live && setShopify(s))
+      .catch(() => live && setShopify(null));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  // Back from Shopify's approval screen: say how it went once, then drop the
+  // parameter so a reload does not repeat it.
+  useEffect(() => {
+    const result = new URLSearchParams(window.location.search).get("shopify");
+    if (!result) return;
+    const m = SHOPIFY_RETURN_MESSAGES[result] ?? SHOPIFY_RETURN_MESSAGES.invalid;
+    toast(m.text, m.error ? "error" : undefined);
+    window.history.replaceState(null, "", window.location.pathname);
+  }, [toast]);
 
   useEffect(() => {
     let live = true;
@@ -57,6 +94,8 @@ export default function SalesChannelsPage() {
     };
   }, [availabilityKey]);
 
+  const shopifyCard = shopify?.enabled ? <ShopifyCard initial={shopify} /> : null;
+
   if (availability === null) {
     return availabilityError ? (
       <SettingsLoadFailed what="sales channels" onRetry={() => { setAvailabilityError(null); setAvailabilityKey((k) => k + 1); }} />
@@ -66,6 +105,16 @@ export default function SalesChannelsPage() {
   }
 
   if (!availability.enabled && !availability.hasConnections) {
+    if (shopifyCard) {
+      return (
+        <PageShell>
+          <div className="space-y-4">
+            {shopifyCard}
+            <UnmappedItemsQueue providers={[]} />
+          </div>
+        </PageShell>
+      );
+    }
     return (
       <PageShell>
         <Card>
@@ -79,10 +128,18 @@ export default function SalesChannelsPage() {
     );
   }
 
-  return <Channels flagOn={availability.enabled} toast={toast} />;
+  return <Channels flagOn={availability.enabled} toast={toast} top={shopifyCard} />;
 }
 
-function Channels({ flagOn, toast }: { flagOn: boolean; toast: (m: string, t?: "error") => void }) {
+function Channels({
+  flagOn,
+  toast,
+  top,
+}: {
+  flagOn: boolean;
+  toast: (m: string, t?: "error") => void;
+  top?: ReactNode;
+}) {
   const [connections, setConnections] = useState<ChannelConnection[] | null>(null);
   const [providers, setProviders] = useState<ChannelProviderInfo[] | null>(null);
   const [outlets, setOutlets] = useState<Outlet[] | null>(null);
@@ -201,6 +258,7 @@ function Channels({ flagOn, toast }: { flagOn: boolean; toast: (m: string, t?: "
   return (
     <PageShell>
       <div className="space-y-4">
+        {top}
         {!flagOn && (
           <Card>
             <p className="text-sm text-text-secondary dark:text-zinc-300">

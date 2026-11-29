@@ -186,6 +186,9 @@ import type {
   ChannelOrderState,
   ChannelProviderInfo,
   ChannelUnmappedItem,
+  ShopifyOrderInfo,
+  ShopifyStatus,
+  ShopifyStore,
 } from "./types";
 
 // Exported so pages can build backend-hosted URLs the merchant needs to see
@@ -1200,8 +1203,13 @@ export function addOrderNote(id: number, note: string) {
   });
 }
 
-export function cancelOrder(id: number) {
-  return apiFetch<Order>(`/orders/${id}/cancel`, { method: "POST" });
+// `alsoCancelInShopify` exists only for an order a connected Shopify store sent
+// (default off): Shopify cancels it too, with no refund and its default restock.
+export function cancelOrder(id: number, opts: { alsoCancelInShopify?: boolean } = {}) {
+  return apiFetch<Order>(`/orders/${id}/cancel`, {
+    method: "POST",
+    ...(opts.alsoCancelInShopify ? { body: JSON.stringify({ alsoCancelInShopify: true }) } : {}),
+  });
 }
 
 export function collectCash(id: number) {
@@ -3035,4 +3043,40 @@ export function sendCampaign(id: number) {
 }
 export function cancelCampaign(id: number) {
   return apiFetch<Campaign>(`/campaigns/${id}/cancel`, { method: "POST", body: JSON.stringify({}) });
+}
+
+// Shopify integration (backend src/shopify). Every route answers only for the
+// caller's own shop; the status never carries a token.
+export function getShopifyStatus() {
+  return apiFetch<ShopifyStatus>("/shopify/status");
+}
+
+export function connectShopify(shopDomain: string, outletId?: number) {
+  return apiFetch<{ authorizeUrl: string }>("/shopify/connect", {
+    method: "POST",
+    body: JSON.stringify(outletId ? { shopDomain, outletId } : { shopDomain }),
+  });
+}
+
+export function syncShopify() {
+  return apiFetch<ShopifyStore>("/shopify/sync", { method: "POST" });
+}
+
+export function disconnectShopify() {
+  return apiFetch<{ disconnected: boolean }>("/shopify/disconnect", { method: "POST" });
+}
+
+export function updateShopifySettings(notifyCustomerOnFulfil: boolean) {
+  return apiFetch<ShopifyStore>("/shopify/settings", {
+    method: "PATCH",
+    body: JSON.stringify({ notifyCustomerOnFulfil }),
+  });
+}
+
+export function getShopifyOrderInfo(orderId: number) {
+  return apiFetch<ShopifyOrderInfo>(`/shopify/orders/${orderId}`);
+}
+
+export function retryShopifyWriteback(orderId: number, kind: "fulfill" | "cancel") {
+  return apiFetch<{ status: string }>(`/shopify/orders/${orderId}/writeback/${kind}/retry`, { method: "POST" });
 }

@@ -22,8 +22,21 @@ vi.mock("@/lib/api", () => ({
   getOrderReturns: vi.fn().mockResolvedValue([]),
   createOrderReturn: vi.fn(),
   getOrderHistory: vi.fn().mockResolvedValue([]),
+  getShopifyOrderInfo: vi.fn().mockResolvedValue({
+    orderName: "#1042",
+    shopifyOrderId: "5550001",
+    adminUrl: "https://admin.shopify.com/store/rose/orders/5550001",
+    financialStatus: "paid",
+    fulfillmentStatus: null,
+    gatewayNames: null,
+    noteAttributes: [],
+    updatedInShopifyAt: null,
+    cancelledInShopifyAt: null,
+    writebacks: [],
+  }),
+  retryShopifyWriteback: vi.fn(),
 }));
-import { getOrder, getShop, updateExternalDelivery } from "@/lib/api";
+import { cancelOrder, getOrder, getShop, updateExternalDelivery } from "@/lib/api";
 
 function fakeOrder(): Order {
   return {
@@ -193,5 +206,27 @@ describe("OrderDetailModal: receiver", () => {
     render(<ToastProvider><OrderDetailModal orderId={42} onClose={vi.fn()} /></ToastProvider>);
     await screen.findByText("Delivery address");
     expect(screen.queryByTestId("order-receiver")).not.toBeInTheDocument();
+  });
+});
+
+describe("OrderDetailModal: Shopify orders", () => {
+  it("cancel asks about Shopify (off by default) instead of a browser confirm; items and fee are not editable; the Shopify panel shows", async () => {
+    const user = userEvent.setup();
+    const confirmSpy = vi.spyOn(window, "confirm");
+    vi.mocked(cancelOrder).mockResolvedValue({ ...fakeOrder(), status: "cancelled" } as Order);
+    vi.mocked(getOrder).mockResolvedValue({ ...fakeOrder(), channel: "shopify", status: "pending" } as unknown as Order);
+    vi.mocked(getShop).mockResolvedValue({ taxDisplayText: null } as never);
+    render(<ToastProvider><OrderDetailModal orderId={42} onClose={vi.fn()} /></ToastProvider>);
+
+    expect(await screen.findByTestId("shopify-order-panel")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /edit items/i })).toBeNull();
+    await user.click(screen.getByRole("button", { name: /cancel order/i }));
+    expect(confirmSpy).not.toHaveBeenCalled();
+    const box = screen.getByRole("checkbox", { name: "Also cancel in Shopify" }) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    const buttons = screen.getAllByRole("button", { name: "Cancel order" });
+    await user.click(buttons[buttons.length - 1]);
+    await waitFor(() => expect(cancelOrder).toHaveBeenCalledWith(42, { alsoCancelInShopify: false }));
+    confirmSpy.mockRestore();
   });
 });
