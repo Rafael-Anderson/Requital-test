@@ -1,3 +1,4 @@
+import { platformEnv } from '../platform-config/platform-config.store';
 import {
   ConflictException,
   Injectable,
@@ -169,5 +170,29 @@ export class NotConfiguredSendingDomainsClient implements SendingDomainsClient {
   }
   deleteDomain(): Promise<void> {
     return this.fail();
+  }
+}
+
+// Resolves RESEND_DOMAINS_API_KEY per call through platformEnv() (a platform
+// setting, else the server .env), so a key saved in Platform settings takes
+// effect without a restart.
+export class PlatformKeySendingDomainsClient implements SendingDomainsClient {
+  private client(): SendingDomainsClient {
+    const key = platformEnv('RESEND_DOMAINS_API_KEY');
+    return key && key !== 'test'
+      ? new ResendDomainsClient(key)
+      : new NotConfiguredSendingDomainsClient();
+  }
+  createDomain(domain: string): Promise<ProviderDomain> {
+    return this.client().createDomain(domain);
+  }
+  getDomain(providerId: string): Promise<ProviderDomain> {
+    return this.client().getDomain(providerId);
+  }
+  requestVerification(providerId: string): Promise<void> {
+    return this.client().requestVerification(providerId);
+  }
+  deleteDomain(providerId: string): Promise<void> {
+    return this.client().deleteDomain(providerId);
   }
 }

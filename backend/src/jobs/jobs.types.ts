@@ -28,8 +28,13 @@ export interface SendEmailJobPayload {
 // (contrast the customer-facing send_email/customer WhatsApp channels) —
 // see common/whatsapp.ts's sendPlatformWhatsAppAlertOrThrow.
 export interface SendMerchantWhatsAppAlertJobPayload {
-  to: string;
+  // The outlet's E.164 number, or null when it has none: the alert then goes by
+  // email to the shop owner (see send-merchant-whatsapp-alert.handler.ts).
+  to: string | null;
   body: string;
+  // 'driver' = a message to a driver (run link), never emailed to the owner.
+  // Absent = a merchant alert.
+  audience?: 'driver';
   // Optional: a marketplace order that is still waiting for item mappings has
   // no `order` row yet (the handler never reads it).
   orderId?: number;

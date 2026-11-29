@@ -4,8 +4,7 @@ import { AuditLogModule } from '../audit-log/audit-log.module';
 import { SendingDomainsController } from './sending-domains.controller';
 import { SendingDomainsService } from './sending-domains.service';
 import {
-  NotConfiguredSendingDomainsClient,
-  ResendDomainsClient,
+  PlatformKeySendingDomainsClient,
   SENDING_DOMAINS_CLIENT,
 } from './sending-domains.client';
 
@@ -16,13 +15,9 @@ import {
     SendingDomainsService,
     {
       provide: SENDING_DOMAINS_CLIENT,
-      // Read once at boot; the key is never logged. Unset = visibly unavailable.
-      useFactory: () => {
-        const key = process.env.RESEND_DOMAINS_API_KEY;
-        return key && key !== 'test'
-          ? new ResendDomainsClient(key)
-          : new NotConfiguredSendingDomainsClient();
-      },
+      // The key is read on every call (Platform settings can change it at
+      // runtime) and never logged. Unset = visibly unavailable.
+      useFactory: () => new PlatformKeySendingDomainsClient(),
     },
   ],
   exports: [SendingDomainsService],

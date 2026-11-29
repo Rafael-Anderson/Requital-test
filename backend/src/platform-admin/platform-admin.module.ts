@@ -24,5 +24,7 @@ import { CurrencyRatesModule } from '../currency-rates/currency-rates.module';
   ],
   controllers: [PlatformAdminController],
   providers: [PlatformAdminService, PlatformAuditLogService],
+  // PlatformConfigModule reuses this instance (one audit writer per module graph).
+  exports: [PlatformAuditLogService],
 })
 export class PlatformAdminModule {}

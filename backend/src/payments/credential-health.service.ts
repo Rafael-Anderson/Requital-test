@@ -172,13 +172,7 @@ export class CredentialHealthService {
       shopId,
       outletId,
     );
-    if (!to) {
-      logger.warn('no merchant alert recipient for rejected credentials', {
-        shopId,
-        provider,
-      });
-      return;
-    }
+    // No outlet number: the alert still goes, by email to the owner.
     const label = LABEL[provider];
     await this.jobs.enqueue(
       shopId,

@@ -229,7 +229,7 @@ export class ChannelSweepService {
       conn.shopId,
       conn.outletId,
     );
-    if (!to) return;
+    // No outlet number: the alert still goes, by email to the owner.
     await this.jobs.enqueue(
       conn.shopId,
       'send_merchant_whatsapp_alert',
@@ -258,11 +258,10 @@ export class ChannelSweepService {
     let alerted = 0;
     let confirmed = 0;
 
-    // Only orders whose outlet has a number to alert (the rest could never be
-    // alerted and would otherwise sit at the front of the queue), whose shop is
-    // not suspended, and which are not already alerted. The scan is wider than
-    // the batch so an order whose number fails to normalise cannot starve the
-    // others either.
+    // Only orders whose shop is not suspended and which are not already alerted.
+    // An outlet with no number is alerted too: the alert goes by email to the
+    // owner (send-merchant-whatsapp-alert.handler.ts). The scan is wider than
+    // the batch.
     const toAlert = await this.db.query<(ChannelorderRow & RowDataPacket)[]>(
       `SELECT co.* FROM channelorder co
          JOIN channelconnection c ON c.id = co.connectionId AND c.shopId = co.shopId
@@ -271,7 +270,6 @@ export class ChannelSweepService {
         WHERE co.state = 'accepted' AND co.confirmedAt IS NULL AND co.confirmBy IS NOT NULL
           AND co.confirmBy <= ? AND co.confirmBy > ?
           AND (c.autoConfirmScheduled = 0 OR co.confirmBy < ? OR co.confirmAttempts >= ?)
-          AND ((ou.whatsapp IS NOT NULL AND ou.whatsapp <> '') OR (ou.phone IS NOT NULL AND ou.phone <> ''))
           AND NOT EXISTS (SELECT 1 FROM job j WHERE j.idempotencyKey = CONCAT('channelorder:', co.id, ':confirm-alert'))
         ORDER BY co.confirmBy ASC LIMIT ?`,
       [horizon, giveUp, now, CONFIRM_MAX_ATTEMPTS, ALERT_SCAN],
@@ -282,7 +280,7 @@ export class ChannelSweepService {
         co.shopId,
         co.outletId,
       );
-      if (!to) continue;
+      // No outlet number: the alert still goes, by email to the owner.
       await this.jobs.enqueue(
         co.shopId,
         'send_merchant_whatsapp_alert',
@@ -429,7 +427,8 @@ export class ChannelSweepService {
         );
         if ((claim as { affectedRows: number }).affectedRows === 0)
           return false;
-        if (to) {
+        // No outlet number: the alert still goes, by email to the owner.
+        {
           await this.jobs.enqueue(
             co.shopId,
             'send_merchant_whatsapp_alert',

@@ -90,6 +90,7 @@ import { NewsletterModule } from './newsletter/newsletter.module';
 import { CampaignsModule } from './campaigns/campaigns.module';
 import { PlatformAuthModule } from './platform-auth/platform-auth.module';
 import { PlatformAdminModule } from './platform-admin/platform-admin.module';
+import { PlatformConfigModule } from './platform-config/platform-config.module';
 import { ChannelsModule } from './channels/channels.module';
 import { ShopifyModule } from './shopify/shopify.module';
 import { PasswordPolicyModule } from './common/password-policy/password-policy.service';
@@ -216,6 +217,7 @@ function isSignupRequest(context: ExecutionContext): boolean {
     CampaignsModule,
     PlatformAuthModule,
     PlatformAdminModule,
+    PlatformConfigModule,
     PasswordPolicyModule,
   ],
   controllers: [AppController],

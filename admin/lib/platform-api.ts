@@ -33,6 +33,8 @@ export class PlatformApiError extends Error {
     message: string,
     public status: number,
     public code?: string,
+    // Per-field messages from a 400 (for example { value: "...", code: "..." }).
+    public fieldErrors?: Record<string, string>,
   ) {
     super(message);
     this.name = "PlatformApiError";
@@ -80,6 +82,7 @@ async function platformFetch<T>(path: string, init?: RequestInit): Promise<T> {
       errBody?.message ?? `Request failed (${res.status})`,
       res.status,
       errBody?.code,
+      errBody?.fieldErrors,
     );
   }
   if (res.status === 204) return undefined as T;
@@ -437,6 +440,52 @@ export interface PlatformSettings {
 
 export function getPlatformSettings() {
   return platformFetch<PlatformSettings>("/platform-admin/settings");
+}
+
+// Platform keys (Settings > Environment variables). Values go in, never out:
+// no response carries one.
+export type PlatformKeySource = "platform" | "env" | "none" | "frontend";
+export interface PlatformKeyStatus {
+  name: string;
+  group: string;
+  description: string;
+  editable: boolean;
+  secret: boolean;
+  source: PlatformKeySource;
+  updatedAt: string | null;
+  updatedBy: string | null;
+  test: "whatsapp" | "resend" | "resend_domains" | null;
+}
+export interface PlatformKeys {
+  keys: PlatformKeyStatus[];
+  merchantWhatsAppAlertsConfigured: boolean;
+}
+export type PlatformKeyTestResult =
+  | { ok: true; message: string }
+  | { ok: false; reason: string; message: string };
+
+export function listPlatformKeys() {
+  return platformFetch<PlatformKeys>("/platform-admin/settings/keys");
+}
+
+export function setPlatformKey(name: string, value: string, code: string) {
+  return platformFetch<{ success: true }>(`/platform-admin/settings/keys/${encodeURIComponent(name)}`, {
+    method: "PUT",
+    body: JSON.stringify({ value, code }),
+  });
+}
+
+export function clearPlatformKey(name: string, code: string) {
+  return platformFetch<{ success: true }>(`/platform-admin/settings/keys/${encodeURIComponent(name)}`, {
+    method: "DELETE",
+    body: JSON.stringify({ code }),
+  });
+}
+
+export function testPlatformKey(name: string) {
+  return platformFetch<PlatformKeyTestResult>(`/platform-admin/settings/keys/${encodeURIComponent(name)}/test`, {
+    method: "POST",
+  });
 }
 
 export interface PlatformWebhookEvent {

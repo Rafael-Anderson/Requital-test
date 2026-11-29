@@ -1,3 +1,5 @@
+import type { RowDataPacket } from 'mysql2/promise';
+import { DatabaseService } from '../database/database.service';
 import { Injectable } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { JobsService, type JobRecord } from './jobs.service';
@@ -37,13 +39,28 @@ export class JobsWorkerService {
   > = {
     send_email: (payload, shopId) =>
       handleSendEmailJob(payload as SendEmailJobPayload, shopId),
-    send_merchant_whatsapp_alert: (payload) =>
+    send_merchant_whatsapp_alert: (payload, shopId) =>
       handleSendMerchantWhatsAppAlertJob(
         payload as SendMerchantWhatsAppAlertJobPayload,
+        shopId,
+        (id) => this.shopOwnerEmail(id),
       ),
   };
 
-  constructor(private readonly jobsService: JobsService) {}
+  constructor(
+    private readonly jobsService: JobsService,
+    private readonly db: DatabaseService,
+  ) {}
+
+  // The shop owner for an emailed merchant alert: the shop's first admin.
+  private async shopOwnerEmail(shopId: number): Promise<string | null> {
+    const rows = await this.db.query<RowDataPacket[]>(
+      `SELECT email FROM user WHERE shopId = ? AND role = 'admin' ORDER BY id ASC LIMIT 1`,
+      [shopId],
+    );
+    const email = rows[0]?.email as string | undefined;
+    return email && email.includes('@') ? email : null;
+  }
 
   registerHandler(
     type: JobType,

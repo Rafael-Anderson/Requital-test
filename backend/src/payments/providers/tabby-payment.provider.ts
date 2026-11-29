@@ -9,6 +9,7 @@ import { PaymentProviderNotConfiguredException } from '../payment-provider-not-c
 import { verifyHmacSha256 } from '../webhook-signature';
 import { createLogger } from '../../common/logging/logger';
 import { toMajorUnitString } from '../../common/currency-minor-units';
+import { platformEnv } from '../../platform-config/platform-config.store';
 
 const logger = createLogger('TabbyPaymentProvider');
 const TABBY_API_URL = 'https://api.tabby.ai/api/v2';
@@ -55,8 +56,8 @@ export class TabbyPaymentProvider implements PaymentProvider {
 
   isUsable(credentials: Record<string, string> | null): boolean {
     return !!(
-      (credentials?.secretKey ?? process.env.TABBY_SECRET_KEY) &&
-      (credentials?.publicKey ?? process.env.TABBY_PUBLIC_KEY)
+      (credentials?.secretKey ?? platformEnv('TABBY_SECRET_KEY')) &&
+      (credentials?.publicKey ?? platformEnv('TABBY_PUBLIC_KEY'))
     );
   }
 
@@ -73,9 +74,9 @@ export class TabbyPaymentProvider implements PaymentProvider {
     // really configured for this shop no matter what shoppaymentprovider.enabled
     // says.
     const secretKey =
-      params.credentials?.secretKey ?? process.env.TABBY_SECRET_KEY;
+      params.credentials?.secretKey ?? platformEnv('TABBY_SECRET_KEY');
     const publicKey =
-      params.credentials?.publicKey ?? process.env.TABBY_PUBLIC_KEY;
+      params.credentials?.publicKey ?? platformEnv('TABBY_PUBLIC_KEY');
     if (!secretKey || !publicKey) {
       throw new PaymentProviderNotConfiguredException('Tabby');
     }
@@ -126,7 +127,7 @@ export class TabbyPaymentProvider implements PaymentProvider {
     // Same MANDATORY GUARD as createCheckoutSession above — a webhook for
     // an unconfigured shop must never be processed just because it arrived
     // on this route.
-    const secret = webhookSecret ?? process.env.TABBY_WEBHOOK_SECRET;
+    const secret = webhookSecret ?? platformEnv('TABBY_WEBHOOK_SECRET');
     if (!secret) {
       throw new PaymentProviderNotConfiguredException('Tabby');
     }

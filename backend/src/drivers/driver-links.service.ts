@@ -136,6 +136,7 @@ export class DriverLinksService {
       'send_merchant_whatsapp_alert',
       {
         to,
+        audience: 'driver',
         body: `Hi ${rows[0].name as string}, your delivery run for ${rows[0].shopName as string} is ready. Open it here: ${link.url} (valid for ${LINK_TTL_HOURS} hours)`,
         orderId: (firstStop[0]?.orderId as number | undefined) ?? 0,
       },

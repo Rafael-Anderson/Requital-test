@@ -1,4 +1,4 @@
-import { sanitizeCredentialValue } from '../common/credential-sanitize';
+import { platformEnv } from '../platform-config/platform-config.store';
 
 // Platform-level Shopify app config. ONE app (created by the owner in the Shopify
 // Dev Dashboard) serves every merchant; each merchant authorises it for their own
@@ -28,8 +28,7 @@ export interface ShopifyConfig {
 }
 
 function clean(name: string): string {
-  const v = process.env[name];
-  return typeof v === 'string' ? sanitizeCredentialValue(v) : '';
+  return platformEnv(name) ?? '';
 }
 
 export function parseScopes(raw: string): string[] {

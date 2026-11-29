@@ -35,6 +35,7 @@ import {
   PROVIDER_CREDENTIAL_FIELDS,
   type PaymentGatewayProvider,
 } from './provider-credentials';
+import { platformEnv } from '../platform-config/platform-config.store';
 
 export interface ProviderSettingsResponse {
   provider: string;
@@ -445,7 +446,7 @@ export class PaymentSettingsService {
     const credentials = await this.resolveCredentials(shopId, provider);
     const envVar =
       provider === 'tabby' ? 'TABBY_PUBLIC_KEY' : 'TAMARA_PUBLIC_KEY';
-    const key = credentials?.publicKey ?? process.env[envVar];
+    const key = credentials?.publicKey ?? platformEnv(envVar);
     return key?.trim() ? key : null;
   }
 
@@ -463,7 +464,7 @@ export class PaymentSettingsService {
     const key =
       credentials?.merchantCode?.trim() ||
       credentials?.publicKey?.trim() ||
-      process.env.TABBY_PUBLIC_KEY;
+      platformEnv('TABBY_PUBLIC_KEY');
     return key?.trim() ? key : null;
   }
 

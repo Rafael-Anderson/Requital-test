@@ -9,6 +9,7 @@ import { PaymentProviderNotConfiguredException } from '../payment-provider-not-c
 import { verifyHmacSha256 } from '../webhook-signature';
 import { createLogger } from '../../common/logging/logger';
 import { toMajorUnitString } from '../../common/currency-minor-units';
+import { platformEnv } from '../../platform-config/platform-config.store';
 
 const logger = createLogger('TamaraPaymentProvider');
 const DEFAULT_TAMARA_API_URL = 'https://api-sandbox.tamara.co';
@@ -42,7 +43,7 @@ export class TamaraPaymentProvider implements PaymentProvider {
   readonly name = 'tamara';
 
   isUsable(credentials: Record<string, string> | null): boolean {
-    return !!(credentials?.apiToken ?? process.env.TAMARA_TOKEN);
+    return !!(credentials?.apiToken ?? platformEnv('TAMARA_TOKEN'));
   }
 
   async createCheckoutSession(
@@ -54,7 +55,7 @@ export class TamaraPaymentProvider implements PaymentProvider {
     // resolved credentials — an outer-only check has been bypassed 3 times
     // in this codebase's history by some other call path forgetting to
     // repeat it. See CLAUDE.md's "Payment provider toggle-bypass guard" note.
-    const apiToken = params.credentials?.apiToken ?? process.env.TAMARA_TOKEN;
+    const apiToken = params.credentials?.apiToken ?? platformEnv('TAMARA_TOKEN');
     if (!apiToken) {
       throw new PaymentProviderNotConfiguredException('Tamara');
     }
@@ -107,7 +108,7 @@ export class TamaraPaymentProvider implements PaymentProvider {
     webhookSecret?: string,
   ): WebhookResult | null {
     // Same MANDATORY GUARD as createCheckoutSession above.
-    const secret = webhookSecret ?? process.env.TAMARA_NOTIFICATION_TOKEN;
+    const secret = webhookSecret ?? platformEnv('TAMARA_NOTIFICATION_TOKEN');
     if (!secret) {
       throw new PaymentProviderNotConfiguredException('Tamara');
     }

@@ -1,0 +1,264 @@
+// The ONE list of platform keys a platform admin may edit in Platform admin >
+// Settings > Environment variables, plus the server-only keys that page lists as
+// read-only status. Editable = the same names as PLATFORM_CREDENTIAL_ENV (the
+// startup sanitiser's list); a spec pins that the two sets are equal.
+//
+// Effective value of an editable key = the platform setting (platformsetting,
+// encrypted), else the server .env value, else not configured. Read it ONLY
+// through platformEnv() in platform-config.store.ts; tools/check-platform-config.js
+// fails a direct process.env read of any of these names.
+
+import { appOrigin } from '../shopify/shopify-config';
+
+export type PlatformKeyTest = 'whatsapp' | 'resend' | 'resend_domains';
+
+export interface EditablePlatformKey {
+  name: string;
+  group: string;
+  description: string;
+  // A secret is never shown back, a non-secret id is never shown back either
+  // (no API returns any value); `secret` only picks the input type.
+  secret: boolean;
+  // Returns an error message, or null when the (sanitised) value is acceptable.
+  validate: (value: string) => string | null;
+  test?: PlatformKeyTest;
+}
+
+export interface ServerOnlyKey {
+  name: string;
+  group: 'Server only';
+  description: string;
+  // false = not readable by this process at all (a frontend build-time value).
+  backendVisible: boolean;
+}
+
+const URL_LIKE = /^[a-z][a-z0-9+.-]*:\/\/|^www\./i;
+
+// Shared shape rules for every secret-like value: no URL (a webhook URL pasted
+// into a key field was the production incident behind JOB A), no whitespace
+// inside, a sane length.
+export function basicSecretProblem(value: string): string | null {
+  if (!value) return 'Enter a value.';
+  if (value.length > 4096) return 'This value is too long.';
+  if (URL_LIKE.test(value))
+    return 'This looks like a URL. Paste the key itself, not a link.';
+  if (/\s/.test(value)) return 'Remove the spaces or line breaks.';
+  return null;
+}
+
+const secret = (extra?: (v: string) => string | null) => (v: string) =>
+  basicSecretProblem(v) ?? (extra ? extra(v) : null);
+
+const STRIPE_SECRET = /^(sk|rk)_(live|test)_[A-Za-z0-9]+$/;
+const STRIPE_WEBHOOK = /^whsec_[A-Za-z0-9+/=_-]+$/;
+const RESEND_KEY = /^re_[A-Za-z0-9_-]+$/;
+
+export const EDITABLE_PLATFORM_KEYS: readonly EditablePlatformKey[] = [
+  // Slider
+  {
+    name: 'SLIDER_API_KEY',
+    group: 'Slider',
+    description: 'Requital partner API key for Slider on-demand delivery.',
+    secret: true,
+    validate: secret(),
+  },
+  {
+    name: 'SLIDER_ENVIRONMENT',
+    group: 'Slider',
+    description: 'Which Slider API to use: sandbox or production.',
+    secret: false,
+    validate: (v) =>
+      v === 'sandbox' || v === 'production'
+        ? null
+        : 'Enter sandbox or production.',
+  },
+  {
+    name: 'SLIDER_WEBHOOK_TOKEN',
+    group: 'Slider',
+    description: 'Token Slider sends with its delivery status webhooks.',
+    secret: true,
+    validate: secret(),
+  },
+  // Resend
+  {
+    name: 'RESEND_API_KEY',
+    group: 'Email (Resend)',
+    description: 'Sends every platform and merchant email.',
+    secret: true,
+    validate: secret((v) =>
+      RESEND_KEY.test(v) ? null : 'A Resend API key starts with re_.',
+    ),
+    test: 'resend',
+  },
+  {
+    name: 'RESEND_DOMAINS_API_KEY',
+    group: 'Email (Resend)',
+    description: 'Manages merchant sending domains (full-access key).',
+    secret: true,
+    validate: secret((v) =>
+      RESEND_KEY.test(v) ? null : 'A Resend API key starts with re_.',
+    ),
+    test: 'resend_domains',
+  },
+  // Platform WhatsApp
+  {
+    name: 'PLATFORM_WHATSAPP_PHONE_NUMBER_ID',
+    group: 'Platform WhatsApp',
+    description:
+      'Phone Number ID of the Requital WhatsApp account that alerts merchants.',
+    secret: false,
+    validate: (v) =>
+      /^\d{10,20}$/.test(v)
+        ? null
+        : 'The Phone Number ID is 10 to 20 digits (Meta Business Manager > WhatsApp > API setup).',
+    test: 'whatsapp',
+  },
+  {
+    name: 'PLATFORM_WHATSAPP_ACCESS_TOKEN',
+    group: 'Platform WhatsApp',
+    description: 'Access token for the Requital WhatsApp account.',
+    secret: true,
+    validate: secret(),
+    test: 'whatsapp',
+  },
+  // Shopify
+  {
+    name: 'SHOPIFY_API_KEY',
+    group: 'Shopify',
+    description: 'Client ID of the Requital Shopify app.',
+    secret: false,
+    validate: secret(),
+  },
+  {
+    name: 'SHOPIFY_API_SECRET',
+    group: 'Shopify',
+    description: 'Client secret of the Requital Shopify app (signs webhooks).',
+    secret: true,
+    validate: secret(),
+  },
+  {
+    name: 'SHOPIFY_APP_URL',
+    group: 'Shopify',
+    description:
+      'Public origin of this API (for example https://api.requital.io).',
+    secret: false,
+    validate: (v) =>
+      appOrigin(v) ? null : 'Enter an https origin, like https://api.requital.io.',
+  },
+  {
+    name: 'SHOPIFY_SCOPES',
+    group: 'Shopify',
+    description: 'Extra Shopify scopes, comma separated (the required ones are always added).',
+    secret: false,
+    validate: (v) =>
+      /^[a-z_]{1,80}(,[a-z_]{1,80})*$/.test(v.replace(/\s+/g, ''))
+        ? null
+        : 'Enter scope names separated by commas, like read_products.',
+  },
+  // Payment fallbacks (used only by shops that have not set their own keys)
+  {
+    name: 'STRIPE_SECRET_KEY',
+    group: 'Payment fallbacks',
+    description: 'Platform Stripe secret key, used when a shop has none.',
+    secret: true,
+    validate: secret((v) =>
+      STRIPE_SECRET.test(v)
+        ? null
+        : 'A Stripe secret key starts with sk_live_, sk_test_, rk_live_ or rk_test_.',
+    ),
+  },
+  {
+    name: 'STRIPE_WEBHOOK_SECRET',
+    group: 'Payment fallbacks',
+    description: 'Signing secret of the platform Stripe webhook.',
+    secret: true,
+    validate: secret((v) =>
+      STRIPE_WEBHOOK.test(v) ? null : 'A Stripe webhook secret starts with whsec_.',
+    ),
+  },
+  ...(
+    [
+      ['TELR_STORE_ID', 'Telr store ID (provider not live yet).', false],
+      ['TELR_AUTH_KEY', 'Telr auth key (provider not live yet).', true],
+      ['PAYTABS_PROFILE_ID', 'PayTabs profile ID (provider not live yet).', false],
+      ['PAYTABS_SERVER_KEY', 'PayTabs server key (provider not live yet).', true],
+      ['TABBY_PUBLIC_KEY', 'Platform Tabby public key.', false],
+      ['TABBY_SECRET_KEY', 'Platform Tabby secret key.', true],
+      ['TABBY_WEBHOOK_SECRET', 'Platform Tabby webhook secret.', true],
+      ['TAMARA_PUBLIC_KEY', 'Platform Tamara public key.', false],
+      ['TAMARA_TOKEN', 'Platform Tamara API token.', true],
+      ['TAMARA_NOTIFICATION_TOKEN', 'Platform Tamara notification token.', true],
+      ['PAYPAL_CLIENT_ID', 'Platform PayPal client ID.', false],
+      ['PAYPAL_CLIENT_SECRET', 'Platform PayPal client secret.', true],
+      ['PAYPAL_WEBHOOK_ID', 'Platform PayPal webhook ID.', false],
+    ] as const
+  ).map(([name, description, isSecret]) => ({
+    name,
+    group: 'Payment fallbacks',
+    description,
+    secret: isSecret,
+    validate: secret(),
+  })),
+  // Deliveroo (sandbox, never used in production)
+  {
+    name: 'DELIVEROO_SANDBOX_CLIENT_ID',
+    group: 'Deliveroo sandbox',
+    description: 'Deliveroo sandbox client ID (ignored in production).',
+    secret: false,
+    validate: secret(),
+  },
+  {
+    name: 'DELIVEROO_SANDBOX_CLIENT_SECRET',
+    group: 'Deliveroo sandbox',
+    description: 'Deliveroo sandbox client secret (ignored in production).',
+    secret: true,
+    validate: secret(),
+  },
+  {
+    name: 'DELIVEROO_SANDBOX_WEBHOOK_SECRET',
+    group: 'Deliveroo sandbox',
+    description: 'Deliveroo sandbox webhook secret.',
+    secret: true,
+    validate: secret(),
+  },
+];
+
+export const SERVER_ONLY_KEYS: readonly ServerOnlyKey[] = [
+  ['CREDENTIAL_ENCRYPTION_KEY', 'Encrypts stored credentials, including these settings.'],
+  ['DATABASE_URL', 'Database connection, with its password.'],
+  ['JWT_SECRET', 'Signs staff sessions.'],
+  ['CUSTOMER_JWT_SECRET', 'Signs shopper sessions.'],
+  ['PLATFORM_JWT_SECRET', 'Signs platform admin sessions.'],
+  ['CSRF_SECRET', 'Signs CSRF tokens.'],
+  ['INTERNAL_API_SECRET', 'Signs storefront server requests.'],
+  ['S3_ACCESS_KEY_ID', 'File storage access key.'],
+  ['S3_SECRET_ACCESS_KEY', 'File storage secret.'],
+  ['TAMARA_API_URL', 'Tamara API host (a host change would redirect shop tokens).'],
+  ['PAYPAL_API_URL', 'PayPal API host (a host change would redirect shop credentials).'],
+  ['ERROR_TRACKING_WEBHOOK_URL', 'Where server errors are posted.'],
+].map(([name, description]) => ({
+  name,
+  group: 'Server only' as const,
+  description,
+  backendVisible: true,
+})).concat(
+  [
+    ['NEXT_PUBLIC_API_URL', 'Public API origin, built into the admin and storefront.'],
+    ['NEXT_PUBLIC_GOOGLE_MAPS_API_KEY', 'Maps key, built into the admin and storefront.'],
+  ].map(([name, description]) => ({
+    name,
+    group: 'Server only' as const,
+    description,
+    backendVisible: false,
+  })),
+);
+
+const EDITABLE = new Map(EDITABLE_PLATFORM_KEYS.map((k) => [k.name, k]));
+
+export function editableKey(name: string): EditablePlatformKey | undefined {
+  return EDITABLE.get(name);
+}
+
+export const EDITABLE_PLATFORM_KEY_NAMES = EDITABLE_PLATFORM_KEYS.map(
+  (k) => k.name,
+);
