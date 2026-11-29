@@ -42,6 +42,7 @@ import { ChannelSourceBadge } from "@/components/channels/ChannelBadges";
 import Money from "@/components/Money";
 import CancelOrderDialog from "@/components/orders/CancelOrderDialog";
 import ShopifyOrderPanel from "@/components/shopify/ShopifyOrderPanel";
+import { orderItemName } from "@/lib/variant-label";
 
 const EXTERNAL_DELIVERY_STATUSES: ExternalDelivery["status"][] = ["pending", "picked_up", "delivered", "failed"];
 // Mirrors the backend's own @Roles on the Slider dispatch/cancel routes —
@@ -343,8 +344,7 @@ export default function OrderDetailModal({
                         <Thumbnail src={item.product?.thumbnail} />
                         <div className="flex-1 min-w-0">
                           <div className="text-sm font-medium truncate">
-                            {item.productName}
-                            {item.variantLabel ? ` · ${item.variantLabel}` : ""}
+                            {orderItemName(item)}
                           </div>
                           <div className="text-xs text-text-muted">
                             {item.quantity} × <Money amount={item.priceAtPurchase} currency={order.currency} />

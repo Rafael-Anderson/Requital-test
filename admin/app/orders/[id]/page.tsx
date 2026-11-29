@@ -29,6 +29,7 @@ import SliderDeliveryPanel from "@/components/SliderDeliveryPanel";
 import Money from "@/components/Money";
 import CancelOrderDialog from "@/components/orders/CancelOrderDialog";
 import ShopifyOrderPanel from "@/components/shopify/ShopifyOrderPanel";
+import { orderItemName } from "@/lib/variant-label";
 
 // Matches backend EDITABLE_ORDER_STATUSES — items can only be changed before
 // staff start physically preparing the order.
@@ -245,8 +246,7 @@ export default function OrderDetailPage() {
             {order.orderitem.map((item) => (
               <tr key={item.id} className="border-t border-gray-200 dark:border-white/10 first:border-t-0">
                 <td className="py-2">
-                  {item.productName}
-                  {item.variantLabel ? ` · ${item.variantLabel}` : ""}
+                  {orderItemName(item)}
                 </td>
                 <td className="py-2 text-text-muted">× {item.quantity}</td>
                 <td className="py-2 text-end"><Money amount={item.priceAtPurchase} currency={order.currency} /></td>

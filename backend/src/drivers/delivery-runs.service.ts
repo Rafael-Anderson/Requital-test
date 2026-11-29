@@ -35,6 +35,7 @@ import {
   ReorderStopsDto,
   UpdateDeliveryRunDto,
 } from './dto/delivery-run.dto';
+import { nameWithVariant } from '../common/variant-label';
 
 const logger = createLogger('DeliveryRunsService');
 
@@ -280,7 +281,7 @@ export class DeliveryRunsService {
           .filter((i) => i.orderId === s.order.id)
           .map(
             (i) =>
-              `${i.quantity as number} x ${i.productName as string}${i.variantLabel ? ` (${i.variantLabel as string})` : ''}`,
+              `${i.quantity as number} x ${nameWithVariant(i.productName as string, i.variantLabel as string | null)}`,
           ),
         cod:
           s.cod && s.order.cashCollectedAt == null && s.status === 'pending'

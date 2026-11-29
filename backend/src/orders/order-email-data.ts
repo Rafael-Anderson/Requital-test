@@ -3,6 +3,7 @@ import type { DatabaseService } from '../database/database.service';
 import { emailAssetUrl } from '../common/email-asset-url';
 import { storefrontUrl } from '../common/storefront-url';
 import type { OrderEmailData } from './order-email';
+import { meaningfulVariantLabel } from '../common/variant-label';
 
 // Everything a customer order email needs, read from the order's own captured
 // columns. Every query is pinned by shopId (and the order id), so a caller can
@@ -169,7 +170,7 @@ export async function loadOrderEmailData(
       : null,
     lines: items.map((i) => ({
       name: i.productName as string,
-      variantLabel: i.variantLabel as string | null,
+      variantLabel: meaningfulVariantLabel(i.productName as string, i.variantLabel as string | null),
       quantity: i.quantity as number,
       unitPrice: i.priceAtPurchase as string,
       note: i.note as string | null,

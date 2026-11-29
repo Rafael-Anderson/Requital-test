@@ -11,6 +11,7 @@ import { useToast } from "@/components/ui/Toast";
 import { formatAmount } from "@/lib/money";
 import Money from "@/components/Money";
 import CurrencySymbol from "@/components/CurrencySymbol";
+import { orderItemName } from "@/lib/variant-label";
 
 const RETURN_REASONS: { value: OrderReturn["reason"]; label: string }[] = [
   { value: "damaged", label: "Damaged" },
@@ -152,8 +153,7 @@ export default function OrderReturnsSection({
                     onChange={(e) => toggleItem(item.id, remaining, e.target.checked)}
                   />
                   <div className="flex-1 min-w-0 text-sm">
-                    {item.productName}
-                    {item.variantLabel ? ` · ${item.variantLabel}` : ""}
+                    {orderItemName(item)}
                     <span className="text-text-faint"> ({remaining} eligible)</span>
                   </div>
                   {checked && (
