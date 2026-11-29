@@ -12,13 +12,14 @@ const api = vi.hoisted(() => ({
   updateShopifySettings: vi.fn(),
   getShopifyOrderInfo: vi.fn(),
   retryShopifyWriteback: vi.fn(),
+  cancelOrder: vi.fn(),
 }));
 vi.mock("@/lib/api", () => api);
 const toast = vi.hoisted(() => vi.fn());
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => toast }));
 
 import ShopifyCard, { looksLikeShopDomain } from "./ShopifyCard";
-import ShopifyCancelModal from "./ShopifyCancelModal";
+import CancelOrderDialog, { type CancellableOrder } from "@/components/orders/CancelOrderDialog";
 import ShopifyOrderPanel, { financialLabel } from "./ShopifyOrderPanel";
 
 const store = (over: Partial<ShopifyStore> = {}): ShopifyStore => ({
@@ -112,24 +113,57 @@ describe("ShopifyCard", () => {
   });
 });
 
-describe("ShopifyCancelModal", () => {
-  it("leaves 'Also cancel in Shopify' off by default and says no refund, restock", async () => {
-    const onConfirm = vi.fn(() => Promise.resolve());
-    render(<ShopifyCancelModal orderLabel="#12" onClose={() => {}} onConfirm={onConfirm} />);
+describe("CancelOrderDialog (the one cancel dialog)", () => {
+  const order = (over: Partial<CancellableOrder> = {}): CancellableOrder => ({
+    id: 42,
+    shopOrderNumber: 12,
+    customerName: "Mona",
+    total: "105.00",
+    currency: "AED",
+    channel: "shopify",
+    orderitem: [{ id: 1, productId: 1, productName: "Roses", quantity: 3, priceAtPurchase: "35.00" }],
+    ...over,
+  });
+
+  it("Shopify order: 'Also cancel in Shopify' is off by default, says no refund, restock; sends no body", async () => {
+    api.cancelOrder.mockResolvedValue({ id: 42 });
+    const onCancelled = vi.fn();
+    render(<CancelOrderDialog order={order()} onClose={() => {}} onCancelled={onCancelled} />);
+    expect(screen.getByRole("dialog", { name: "Cancel order #12?" })).toBeTruthy();
+    expect(screen.getByTestId("cancel-order-summary").textContent).toMatch(/Mona.*3.*105\.00/);
+    expect(screen.getByText("Any decremented stock will be restored.")).toBeTruthy();
     const box = screen.getByRole("checkbox", { name: "Also cancel in Shopify" }) as HTMLInputElement;
     expect(box.checked).toBe(false);
     expect(screen.getByText(/does not refund/)).toBeTruthy();
     expect(screen.getByText(/back in Shopify's stock/)).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Cancel order" }));
-    expect(onConfirm).toHaveBeenCalledWith(false);
+    await waitFor(() => expect(api.cancelOrder).toHaveBeenCalledWith(42, { alsoCancelInShopify: false }));
+    await waitFor(() => expect(onCancelled).toHaveBeenCalled());
   });
 
-  it("sends true when ticked", async () => {
-    const onConfirm = vi.fn(() => Promise.resolve());
-    render(<ShopifyCancelModal orderLabel="#12" onClose={() => {}} onConfirm={onConfirm} />);
+  it("sends alsoCancelInShopify true when ticked", async () => {
+    api.cancelOrder.mockResolvedValue({ id: 42 });
+    render(<CancelOrderDialog order={order()} onClose={() => {}} onCancelled={() => {}} />);
     await userEvent.click(screen.getByRole("checkbox", { name: "Also cancel in Shopify" }));
     await userEvent.click(screen.getByRole("button", { name: "Cancel order" }));
-    expect(onConfirm).toHaveBeenCalledWith(true);
+    await waitFor(() => expect(api.cancelOrder).toHaveBeenCalledWith(42, { alsoCancelInShopify: true }));
+  });
+
+  it("website order: same dialog without the Shopify option", async () => {
+    api.cancelOrder.mockResolvedValue({ id: 42 });
+    render(<CancelOrderDialog order={order({ channel: "storefront" })} onClose={() => {}} onCancelled={() => {}} />);
+    expect(screen.getByText("Any decremented stock will be restored.")).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: "Also cancel in Shopify" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel order" }));
+    await waitFor(() => expect(api.cancelOrder).toHaveBeenCalledWith(42, {}));
+  });
+
+  it("Keep order closes without cancelling", async () => {
+    const onClose = vi.fn();
+    render(<CancelOrderDialog order={order()} onClose={onClose} onCancelled={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Keep order" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(api.cancelOrder).not.toHaveBeenCalled();
   });
 });
 

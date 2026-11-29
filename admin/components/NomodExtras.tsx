@@ -15,6 +15,7 @@ import Card from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
 import Money from "@/components/Money";
 import WebhookUrlCard from "@/components/WebhookUrlCard";
+import { confirmDialog } from "@/lib/dialogs";
 
 // Everything about Nomod that is not a credential field: the webhook address to
 // paste into Nomod, a connection test, the partial refund warning and the list of
@@ -49,9 +50,12 @@ export default function NomodExtras({
   async function generate(rotate: boolean) {
     if (
       rotate &&
-      !window.confirm(
-        "Generate a new webhook URL? The current one stops working immediately, so paste the new one into Nomod right away.",
-      )
+      !(await confirmDialog({
+        message:
+          "Generate a new webhook URL? The current one stops working immediately, so paste the new one into Nomod right away.",
+        confirmLabel: "Generate new URL",
+        destructive: true,
+      }))
     ) {
       return;
     }

@@ -21,6 +21,7 @@ import InlineErrorMessage from "@/components/ui/InlineErrorMessage";
 import BranchBar from "@/components/BranchBar";
 import PageShell from "@/components/ui/PageShell";
 import { useToast } from "@/components/ui/Toast";
+import { confirmDialog } from "@/lib/dialogs";
 
 function DriverModal({
   driver,
@@ -132,8 +133,8 @@ export default function DriversPage() {
 
   const outletName = (id: number) => outlets.find((o) => o.id === id)?.name ?? `Outlet ${id}`;
 
-  function remove(d: Driver) {
-    if (!window.confirm(`Remove ${d.name}? A driver with delivery history is deactivated instead.`)) return;
+  async function remove(d: Driver) {
+    if (!(await confirmDialog({ message: `Remove ${d.name}? A driver with delivery history is deactivated instead.`, confirmLabel: "Remove", destructive: true }))) return;
     deleteDriver(d.id)
       .then((r) => {
         toast(r.deleted ? "Driver removed" : "Driver deactivated (they have delivery history)");

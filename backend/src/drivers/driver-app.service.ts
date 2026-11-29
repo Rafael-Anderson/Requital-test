@@ -24,6 +24,7 @@ import { generateOtp, hashOtp, newOtpSalt, otpMatches } from './otp';
 import { completeRunIfDone, poolExec } from './run-lifecycle';
 import { contactFor, type ContactRow } from '../common/order-receiver';
 import type { DeliverStopDto, FailStopDto } from './dto/driver-app.dto';
+import { nameWithVariant } from '../common/variant-label';
 
 const logger = createLogger('DriverAppService');
 
@@ -170,7 +171,7 @@ export class DriverAppService {
     for (const i of items) {
       const list = itemsByOrder.get(i.orderId as number) ?? [];
       list.push(
-        `${i.quantity as number} x ${i.productName as string}${i.variantLabel ? ` (${i.variantLabel as string})` : ''}`,
+        `${i.quantity as number} x ${nameWithVariant(i.productName as string, i.variantLabel as string | null)}`,
       );
       itemsByOrder.set(i.orderId as number, list);
     }

@@ -1,4 +1,5 @@
 import { toMajorUnitString } from '../common/currency-minor-units';
+import { meaningfulVariantLabel } from '../common/variant-label';
 
 // Self-contained, printable HTML — no PDF library is installed in this repo
 // (checked package.json for puppeteer/@react-pdf/renderer before writing
@@ -119,8 +120,9 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
     showMoney && data.order.orderitem.some((i) => i.taxAmount != null);
   const itemRows = data.order.orderitem
     .map((item) => {
-      const baseName = item.variantLabel
-        ? `${item.productName} - ${item.variantLabel}`
+      const variant = meaningfulVariantLabel(item.productName, item.variantLabel);
+      const baseName = variant
+        ? `${item.productName} - ${variant}`
         : item.productName;
       const hasAutoDiscount =
         item.autoDiscountAmount !== null && Number(item.autoDiscountAmount) > 0;

@@ -34,6 +34,7 @@ import { Table, THead, TBody, TH, TR, TD } from "@/components/ui/Table";
 import { useToast } from "@/components/ui/Toast";
 import Combobox from "@/components/ui/Combobox";
 import Tooltip from "@/components/ui/Tooltip";
+import { confirmDialog } from "@/lib/dialogs";
 
 function slugify(input: string): string {
   return input
@@ -253,7 +254,7 @@ export default function TemplateForm({ template: initial }: { template?: Templat
 
   async function handleDelete() {
     if (!initial) return;
-    if (!confirm(`Delete "${initial.title}"? This cannot be undone.`)) return;
+    if (!(await confirmDialog({ message: `Delete "${initial.title}"? This cannot be undone.`, confirmLabel: "Delete", destructive: true }))) return;
     setDeleting(true);
     try {
       await deleteTemplate(initial.id);

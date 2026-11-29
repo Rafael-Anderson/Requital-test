@@ -13,6 +13,7 @@ import ZoneRegionsModal from "@/components/ZoneRegionsModal";
 import { useToast } from "@/components/ui/Toast";
 import { useShopCurrency } from "@/lib/useShopCurrency";
 import Money from "@/components/Money";
+import { confirmDialog } from "@/lib/dialogs";
 
 export default function OutletDeliveryAreaTab({ outletId }: { outletId: number }) {
   const currency = useShopCurrency();
@@ -71,7 +72,7 @@ export default function OutletDeliveryAreaTab({ outletId }: { outletId: number }
   }
 
   async function handleDelete(zone: DeliveryZone) {
-    if (!confirm(`Delete zone "${zone.name}"?`)) return;
+    if (!(await confirmDialog({ message: `Delete zone "${zone.name}"?`, confirmLabel: "Delete", destructive: true }))) return;
     try {
       await deleteDeliveryZone(outletId, zone.id);
       toast(`"${zone.name}" deleted`);

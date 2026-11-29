@@ -55,6 +55,7 @@ import PageShell from "@/components/ui/PageShell";
 import Tooltip from "@/components/ui/Tooltip";
 import { useShopCurrency } from "@/lib/useShopCurrency";
 import Money from "@/components/Money";
+import { confirmDialog } from "@/lib/dialogs";
 
 export default function InventoryPage() {
   return (
@@ -265,7 +266,7 @@ function InventoryPageContent() {
   // accidental "keep the window open 6s" isn't enough friction for
   // potentially hundreds of rows at once.
   async function handleBulkDelete() {
-    if (!confirm(`Delete ${selection.selectedIds.length} product(s)? This cannot be undone.`)) return;
+    if (!(await confirmDialog({ message: `Delete ${selection.selectedIds.length} product(s)? This cannot be undone.`, confirmLabel: "Delete", destructive: true }))) return;
     setBulkBusy(true);
     try {
       const { succeeded, results } = await bulkDeleteProducts(selection.selectedIds);

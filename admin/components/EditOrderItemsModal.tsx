@@ -11,6 +11,7 @@ import Select from "@/components/ui/Select";
 import Combobox from "@/components/ui/Combobox";
 import { useToast } from "@/components/ui/Toast";
 import Tooltip from "@/components/ui/Tooltip";
+import { orderItemName } from "@/lib/variant-label";
 
 interface WorkingItem {
   productId: number;
@@ -35,7 +36,7 @@ export default function EditOrderItemsModal({
     order.orderitem.map((i) => ({
       productId: i.productId,
       variantId: i.variantId ?? undefined,
-      productName: i.variantLabel ? `${i.productName} · ${i.variantLabel}` : i.productName,
+      productName: orderItemName(i),
       quantity: i.quantity,
     })),
   );

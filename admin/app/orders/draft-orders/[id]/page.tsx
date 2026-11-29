@@ -35,6 +35,7 @@ import PageShell from "@/components/ui/PageShell";
 import Money from "@/components/Money";
 import { formatMoney } from "@/lib/money";
 import { whatsappShareUrl } from "@/lib/draft-share";
+import { confirmDialog } from "@/lib/dialogs";
 
 export default function DraftOrderDetailPage() {
   const params = useParams<{ id: string }>();
@@ -156,8 +157,8 @@ export default function DraftOrderDetailPage() {
                 <Button
                   variant="danger"
                   loading={busy === "cancel"}
-                  onClick={() => {
-                    if (!window.confirm("Cancel this draft order?")) return;
+                  onClick={async () => {
+                    if (!(await confirmDialog({ message: "Cancel this draft order?", confirmLabel: "Cancel draft", destructive: true }))) return;
                     void run("cancel", () => cancelDraftOrder(draftId), "Draft order cancelled");
                   }}
                 >
@@ -257,8 +258,8 @@ export default function DraftOrderDetailPage() {
                 <Button
                   variant="secondary"
                   loading={busy === "cod"}
-                  onClick={() => {
-                    if (!window.confirm("Place this as a cash order now? It goes to the kanban with payment pending.")) return;
+                  onClick={async () => {
+                    if (!(await confirmDialog({ message: "Place this as a cash order now? It goes to the kanban with payment pending.", confirmLabel: "Place order" }))) return;
                     void run("cod", () => convertDraftCod(draftId), "Order placed, cash on " + (draft.orderType === "pickup" ? "pickup" : "delivery"));
                   }}
                 >
@@ -320,8 +321,8 @@ export default function DraftOrderDetailPage() {
                 <Button
                   variant="danger"
                   loading={busy === "cancel-link"}
-                  onClick={() => {
-                    if (!window.confirm("Cancel the payment link? It stops working at once.")) return;
+                  onClick={async () => {
+                    if (!(await confirmDialog({ message: "Cancel the payment link? It stops working at once.", confirmLabel: "Cancel link", destructive: true }))) return;
                     void run("cancel-link", () => cancelDraftPaymentLink(draftId), "Payment link cancelled");
                   }}
                 >

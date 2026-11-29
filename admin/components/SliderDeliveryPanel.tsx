@@ -8,6 +8,7 @@ import Button from "@/components/ui/Button";
 import StatusBadge from "@/components/StatusBadge";
 import { useToast } from "@/components/ui/Toast";
 import ManageDeliveryModal from "@/components/ManageDeliveryModal";
+import { confirmDialog } from "@/lib/dialogs";
 
 const TERMINAL_STATUSES = ["delivered", "cancelled"];
 
@@ -49,7 +50,7 @@ export default function SliderDeliveryPanel({
   if (delivery && delivery.provider !== "slider") return null;
 
   async function handleCancel() {
-    if (!confirm("Cancel this Slider delivery?")) return;
+    if (!(await confirmDialog({ message: "Cancel this Slider delivery?", confirmLabel: "Cancel delivery", destructive: true }))) return;
     setCancelling(true);
     try {
       await cancelSliderDelivery(order.id);
