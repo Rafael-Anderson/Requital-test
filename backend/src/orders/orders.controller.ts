@@ -14,6 +14,7 @@ import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { BulkUpdateOrderStatusDto } from './dto/bulk-update-order-status.dto';
 import { CreateOrderNoteDto } from './dto/create-order-note.dto';
 import { UpdateOrderItemsDto } from './dto/update-order-items.dto';
+import { CancelOrderDto } from './dto/cancel-order.dto';
 import { UpdateDeliveryFeeDto } from './dto/update-delivery-fee.dto';
 import { ListOrdersQueryDto } from './dto/list-orders-query.dto';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -108,8 +109,11 @@ export class OrdersController {
   cancel(
     @CurrentUser() ctx: TenantContext,
     @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CancelOrderDto,
   ) {
-    return this.ordersService.cancel(ctx, id);
+    return this.ordersService.cancel(ctx, id, {
+      alsoCancelInShopify: dto?.alsoCancelInShopify === true,
+    });
   }
 
   @Roles('admin', 'branch', 'order_manager')

@@ -1,4 +1,4 @@
-import { isMarketplaceChannel } from '../channels/marketplace-channels';
+import { isImportedOrderChannel } from '../channels/marketplace-channels';
 import {
   BadRequestException,
   ConflictException,
@@ -121,9 +121,9 @@ export class PaymentsService {
     );
     // The marketplace collected the money; there is nothing for us to charge.
     // Also enforced in getCheckoutSession below (the link is the capability).
-    if (isMarketplaceChannel(order.channel as string | null)) {
+    if (isImportedOrderChannel(order.channel as string | null)) {
       throw new BadRequestException(
-        'This order was paid on the marketplace and cannot be charged here',
+        'This order was paid on the marketplace or in Shopify and cannot be charged here',
       );
     }
     if (order.paymentStatus === 'paid') {
@@ -222,7 +222,7 @@ export class PaymentsService {
     if (!order) {
       throw new NotFoundException('Payment link not found');
     }
-    if (isMarketplaceChannel(order.channel as string | null)) {
+    if (isImportedOrderChannel(order.channel as string | null)) {
       throw new NotFoundException('Payment link not found');
     }
     if (order.paymentStatus === 'paid') {

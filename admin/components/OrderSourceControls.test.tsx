@@ -30,7 +30,7 @@ describe("OrderSourceControls", () => {
 
   it("ticking every source is the same as All", () => {
     const onChange = vi.fn();
-    render(<OrderSourceControls sources={["website", "custom", "talabat"]} sort="source" onChange={onChange} />);
+    render(<OrderSourceControls sources={["website", "custom", "talabat", "shopify"]} sort="source" onChange={onChange} />);
     fireEvent.click(screen.getByRole("button", { name: /Source:/ }));
     fireEvent.click(screen.getByLabelText("Deliveroo"));
     expect(onChange).toHaveBeenLastCalledWith({ sources: [], sort: "source" });

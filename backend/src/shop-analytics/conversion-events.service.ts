@@ -7,7 +7,7 @@ import type { SendConversionEventJobPayload } from '../jobs/jobs.types';
 import { createLogger } from '../common/logging/logger';
 import { trimDecimal } from '../database/decimal.util';
 import { storefrontUrl } from '../common/storefront-url';
-import { isMarketplaceChannel } from '../channels/marketplace-channels';
+import { isImportedOrderChannel } from '../channels/marketplace-channels';
 import { hasMarketingConsent, parseAttribution } from './attribution';
 import { ShopAnalyticsService } from './shop-analytics.service';
 import type { MetaCapiCredentials } from './shop-analytics.service';
@@ -106,7 +106,7 @@ export class ConversionEventsService implements OnModuleInit {
       if (!order) return null;
       // A marketplace customer is the marketplace's, never ours to report to an
       // ad platform (also checked at send time below).
-      if (isMarketplaceChannel(order.channel as string | null)) return null;
+      if (isImportedOrderChannel(order.channel as string | null)) return null;
       if (!hasMarketingConsent(order.attributionJson)) return null;
       const shopId = order.shopId as number;
       const currency = order.currency as string;
@@ -188,7 +188,7 @@ export class ConversionEventsService implements OnModuleInit {
     );
     const order = rows[0];
     if (!order) return;
-    if (isMarketplaceChannel(order.channel as string | null)) return;
+    if (isImportedOrderChannel(order.channel as string | null)) return;
 
     // Re-checked at send time, not just at enqueue: the guard has to hold on the
     // path that actually talks to the third party.

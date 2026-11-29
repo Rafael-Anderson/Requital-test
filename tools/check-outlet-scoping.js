@@ -45,6 +45,10 @@ const OWNERSHIP_MARKERS = [
 ];
 
 const ALLOWLIST = [
+  // Not a method: a withTrackingToken((trackingToken) => c.query(...)) CALL in
+  // ShopifyImportService.create, whose arguments include conn.outletId. That id
+  // comes from the stored, shop-scoped Shopify channelconnection row.
+  "shopify/shopify-import.service.ts:withTrackingToken",
   // Custom orders (draft orders). assertPermission only forwards the outletId to
   // BranchRolesService.assertPermission (a read of the caller's own override),
   // and every caller reaches it after assertOutlet()'s `outlet WHERE id AND shopId`.
