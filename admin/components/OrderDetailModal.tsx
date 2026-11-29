@@ -41,6 +41,8 @@ import Link from "next/link";
 import { isMarketplaceChannel } from "@/lib/channels";
 import { ChannelSourceBadge } from "@/components/channels/ChannelBadges";
 import Money from "@/components/Money";
+import ShopifyCancelModal from "@/components/shopify/ShopifyCancelModal";
+import ShopifyOrderPanel from "@/components/shopify/ShopifyOrderPanel";
 
 const EXTERNAL_DELIVERY_STATUSES: ExternalDelivery["status"][] = ["pending", "picked_up", "delivered", "failed"];
 // Mirrors the backend's own @Roles on the Slider dispatch/cancel routes —
@@ -76,6 +78,7 @@ export default function OrderDetailModal({
   const [savingDelivery, setSavingDelivery] = useState(false);
   const [collectingCash, setCollectingCash] = useState(false);
   const [editingItems, setEditingItems] = useState(false);
+  const [shopifyCancel, setShopifyCancel] = useState(false);
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const [tab, setTab] = useState<"details" | "invoice">("details");
   const toast = useToast();
@@ -136,9 +139,20 @@ export default function OrderDetailModal({
 
   async function handleCancel() {
     if (!order) return;
+    // A Shopify order asks whether to cancel it in Shopify too (default no).
+    if (order.channel === "shopify") {
+      setShopifyCancel(true);
+      return;
+    }
     if (!confirm(`Cancel order #${order.shopOrderNumber}? Any decremented stock will be restored.`)) return;
+    await doCancel(false);
+  }
+
+  async function doCancel(alsoCancelInShopify: boolean) {
+    if (!order) return;
     try {
-      await cancelOrder(order.id);
+      await cancelOrder(order.id, { alsoCancelInShopify });
+      setShopifyCancel(false);
       toast(`Order #${order.shopOrderNumber} cancelled`);
       refetch();
     } catch (err) {
@@ -233,7 +247,10 @@ export default function OrderDetailModal({
   const nextAction = order && !pendingMarketplace ? getNextAction(order.status) : null;
   const canCancel = order && !marketplace && order.status !== "delivered" && order.status !== "cancelled";
   // Same fulfillment cutoff as cancellation — matches the backend guard.
-  const canEditFee = order && order.status !== "delivered" && order.status !== "cancelled";
+  // A Shopify order's amounts are Shopify's (edit it in Shopify; the change
+  // comes through), so its items and delivery fee are not editable here.
+  const fromShopify = order?.channel === "shopify";
+  const canEditFee = order && !fromShopify && order.status !== "delivered" && order.status !== "cancelled";
   const latestTxn = order?.paymenttransaction?.[0];
   const isCod = order?.paymentMethod === "cash_on_delivery";
   const cashUncollected = isCod && !order?.cashCollectedAt;
@@ -334,7 +351,7 @@ export default function OrderDetailModal({
                 <section className="border border-gray-200 rounded-lg p-4 dark:border-white/10">
                   <div className="flex items-center justify-between mb-3">
                     <h3 className="font-medium">Order items</h3>
-                    {EDITABLE_ITEM_STATUSES.includes(order.status) && (
+                    {EDITABLE_ITEM_STATUSES.includes(order.status) && !fromShopify && (
                       <Button variant="secondary" size="sm" onClick={() => setEditingItems(true)}>
                         Edit items
                       </Button>
@@ -535,6 +552,8 @@ export default function OrderDetailModal({
                         <span className="text-text-muted">Channel</span>
                         {isMarketplaceChannel(order.channel) ? (
                           <ChannelSourceBadge channel={order.channel} />
+                        ) : order.channel === "shopify" ? (
+                          <span className="font-medium">Shopify</span>
                         ) : (
                           <span className="font-medium">{order.channel}</span>
                         )}
@@ -601,6 +620,9 @@ export default function OrderDetailModal({
                 )}
 
                 {/* undefined = the detail fetch has not landed yet; null = loaded, never recorded. */}
+                {fromShopify && (
+                  <ShopifyOrderPanel orderId={order.id} canRetry={!!user && SLIDER_ROLES.includes(user.role)} />
+                )}
                 {order.attribution !== undefined && <OrderSourceCard attribution={order.attribution} />}
 
                 <section className="border border-gray-200 rounded-lg p-4 dark:border-white/10">
@@ -722,6 +744,14 @@ export default function OrderDetailModal({
           </>
         )}
     </Modal>
+
+      {shopifyCancel && order && (
+        <ShopifyCancelModal
+          orderLabel={`#${order.shopOrderNumber}`}
+          onClose={() => setShopifyCancel(false)}
+          onConfirm={doCancel}
+        />
+      )}
 
       {editingItems && order && (
         <EditOrderItemsModal
