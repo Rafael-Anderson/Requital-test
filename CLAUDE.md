@@ -16,7 +16,7 @@ Requital — a multi-tenant e-commerce "shop manager" SaaS (Salla/Zid/Dukan-styl
 
 ## Git workflow — branch protection is on
 
-`main` has branch protection: PRs required, four CI jobs (`backend`, `admin`, `storefront`, `guardrails` — see `.github/workflows/ci.yml`) are required status checks. Direct pushes to `main` are rejected by GitHub. Every phase of work is: branch off `main` → open a PR → get the four checks green → the user merges it. Never push directly to `main`, and never merge a PR yourself even once CI is green — merging is the user's call.
+`main` has branch protection: PRs required, four CI jobs (`backend`, `admin`, `storefront`, `guardrails` — see `.github/workflows/ci.yml`) are required status checks. Direct pushes to `main` are rejected by GitHub. Every phase of work is: branch off `main` → open a PR → get the checks green → merge only under the rule below. Never push directly to `main`. Merge a PR only when the task prompt explicitly says to merge, and only after all five required CI checks are green on the PR head. Prove it with git merge-base --is-ancestor. Never use --admin. Without an explicit merge instruction, open the PR and stop.
 
 ## Open follow-ups (recorded 2026-10-01)
 
