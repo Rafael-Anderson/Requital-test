@@ -60,6 +60,7 @@ export function stubAllowed(): boolean {
     ChannelProviderRegistry,
     ChannelIngestionService,
     ChannelConnectionsService,
+    ChannelMappingsService,
   ],
 })
 export class ChannelsModule implements OnModuleInit {

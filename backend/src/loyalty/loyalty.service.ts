@@ -19,7 +19,7 @@ import {
   assertCustomerInShop,
   lockCustomerInShop,
 } from '../customer-crm/customer-scope';
-import { isMarketplaceChannel } from '../channels/marketplace-channels';
+import { isImportedOrderChannel } from '../channels/marketplace-channels';
 import { ONLINE_PAYMENT_METHODS } from '../reports/attribution-report';
 import { StoreCreditService } from '../store-credit/store-credit.service';
 import { minorToDecimal } from '../store-credit/store-credit-money';
@@ -524,7 +524,7 @@ export class LoyaltyService implements OnModuleInit {
         // card-at-handover orders are settled by the delivery itself.
         (ONLINE_PAYMENT_METHODS.includes(o.paymentMethod as string) &&
           o.paymentStatus !== 'paid') ||
-        isMarketplaceChannel(o.channel as string | null) ||
+        isImportedOrderChannel(o.channel as string | null) ||
         o.customerId == null
       ) {
         return 0;

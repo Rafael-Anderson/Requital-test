@@ -91,6 +91,7 @@ import { CampaignsModule } from './campaigns/campaigns.module';
 import { PlatformAuthModule } from './platform-auth/platform-auth.module';
 import { PlatformAdminModule } from './platform-admin/platform-admin.module';
 import { ChannelsModule } from './channels/channels.module';
+import { ShopifyModule } from './shopify/shopify.module';
 import { PasswordPolicyModule } from './common/password-policy/password-policy.service';
 import { skipThrottling } from './common/throttle-env';
 
@@ -161,6 +162,7 @@ function isSignupRequest(context: ExecutionContext): boolean {
     SuppliersModule,
     PurchaseOrdersModule,
     ChannelsModule,
+    ShopifyModule,
     DriversModule,
     MetafieldsModule,
     ShopAnalyticsModule,

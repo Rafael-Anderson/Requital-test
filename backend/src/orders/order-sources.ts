@@ -42,6 +42,14 @@ export const ORDER_SOURCES = [
     icon: 'store',
     channel: 'deliveroo',
   },
+  {
+    key: 'shopify',
+    label: 'Shopify',
+    tag: 'Shopify',
+    tone: 'accent',
+    icon: 'store',
+    channel: 'shopify',
+  },
 ] as const;
 
 export type OrderSource = (typeof ORDER_SOURCES)[number]['key'];
@@ -50,8 +58,9 @@ export const ORDER_SOURCE_KEYS: readonly OrderSource[] = ORDER_SOURCES.map(
   (s) => s.key,
 );
 
-// The source of an order a marketplace delivered, or null for a provider with no
-// registry entry (the test marketplace).
+// The source of an order a channel connection delivered (a marketplace, or a
+// connected Shopify store), or null for a provider with no registry entry (the
+// test marketplace).
 export function sourceForMarketplaceChannel(
   channel: string,
 ): OrderSource | null {
@@ -71,7 +80,7 @@ for (const s of ORDER_SOURCES) {
 // The effective source of an order row aliased `a`, as one SQL expression. The
 // single rule for list filtering, sorting and every response:
 //   1. order.source when written (every order created since the column exists);
-//   2. a marketplace channel WITH a channelorder link -> that marketplace;
+//   2. a channel (marketplace or Shopify) WITH a channelorder link -> that source;
 //   3. an admin-created order -> custom: a converted draft (adminSource,
 //      draftOrderId or channel 'draft_order'), or any other non-storefront
 //      channel, which only staff POST /orders ever wrote (free-text attribution

@@ -544,7 +544,7 @@ export class ChannelSweepService {
     const cutoff = new Date(Date.now() - PAYLOAD_RETENTION_DAYS * 86_400_000);
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT o.id, o.shopId FROM \`order\` o
-        WHERE EXISTS (SELECT 1 FROM channelorder co WHERE co.orderId = o.id AND co.shopId = o.shopId)
+        WHERE EXISTS (SELECT 1 FROM channelorder co WHERE co.orderId = o.id AND co.shopId = o.shopId AND co.provider <> 'shopify')
           AND o.status IN ('delivered', 'cancelled')
           AND (o.customerName <> '' OR o.customerPhone <> '' OR o.customerAddress <> ''
                OR o.deliveryNotes IS NOT NULL OR o.receiverMessage IS NOT NULL)

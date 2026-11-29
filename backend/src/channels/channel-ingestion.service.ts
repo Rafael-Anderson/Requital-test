@@ -75,6 +75,16 @@ export interface ReceiveResult {
   duplicate: boolean;
 }
 
+// A provider whose inbox rows are applied by its own module instead of the
+// marketplace parse/ingest path (Shopify: no desk, a customer row, frozen
+// amounts, write-back). The row is claimed, retried and dead-lettered by
+// processInboxEvent exactly as for any provider. Returns the external order id
+// the row concerned, if any. Throw ChannelParseError for a permanent failure.
+export type ChannelInboxApplier = (
+  conn: ChannelconnectionRow,
+  row: ChannelinboundeventRow,
+) => Promise<string | null>;
+
 type MappedLine = {
   lineIndex: number;
   productId: number;
@@ -126,6 +136,12 @@ export class ChannelIngestionService {
     private readonly jobs: JobsService,
     private readonly audit: AuditLogService,
   ) {}
+
+  private readonly appliers = new Map<string, ChannelInboxApplier>();
+
+  registerApplier(provider: string, applier: ChannelInboxApplier): void {
+    this.appliers.set(provider, applier);
+  }
 
   // ---------------------------------------------------------------------------
   // 1. Receive. The only thing that happens before the acknowledgement is: route,
@@ -240,19 +256,23 @@ export class ChannelIngestionService {
       signatureVerified: boolean;
       payload: unknown;
       payloadHash: string;
+      // The provider's event/topic name when it is not inside the payload
+      // (Shopify sends it in a header).
+      eventType?: string | null;
     },
   ): Promise<ReceiveResult> {
     try {
       const res = await this.db.execute(
         `INSERT INTO channelinboundevent
-           (shopId, connectionId, provider, eventId, source, signatureVerified, payloadHash, payload, receivedAt, nextAttemptAt)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (shopId, connectionId, provider, eventId, source, eventType, signatureVerified, payloadHash, payload, receivedAt, nextAttemptAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           conn.shopId,
           conn.id,
           conn.provider,
           e.eventId.slice(0, 191),
           e.source,
+          e.eventType ? e.eventType.slice(0, 64) : null,
           e.signatureVerified,
           e.payloadHash,
           JSON.stringify(e.payload),
@@ -306,6 +326,33 @@ export class ChannelIngestionService {
     // connection. A payload can never choose it.
     if (!conn || conn.shopId !== row.shopId) {
       return this.settle(row, 'dead', 'connection no longer exists');
+    }
+    const applier = this.appliers.get(row.provider);
+    if (applier) {
+      if (row.payload === null || row.payload === undefined) {
+        return this.settle(row, 'dead', 'payload was purged');
+      }
+      try {
+        const externalOrderId = await applier(conn, row);
+        await this.db.execute(
+          `UPDATE channelinboundevent
+              SET status = 'processed', processedAt = ?, lastError = NULL, externalOrderId = ?
+            WHERE id = ?`,
+          [
+            new Date(),
+            externalOrderId ? clip(externalOrderId, 191) : null,
+            inboxId,
+          ],
+        );
+        return 'processed';
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e);
+        return this.settle(
+          row,
+          e instanceof ChannelParseError ? 'dead' : 'failed',
+          message,
+        );
+      }
     }
     const provider = this.registry.find(row.provider);
     if (!provider) {

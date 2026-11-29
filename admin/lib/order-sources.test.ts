@@ -9,7 +9,7 @@ import {
 
 describe("order sources", () => {
   it("lists Website, Custom order, Talabat and Deliveroo", () => {
-    expect(ORDER_SOURCES.map((s) => s.label)).toEqual(["Website", "Custom order", "Talabat", "Deliveroo"]);
+    expect(ORDER_SOURCES.map((s) => s.label)).toEqual(["Website", "Custom order", "Talabat", "Deliveroo", "Shopify"]);
   });
 
   it("tags every source except Website", () => {

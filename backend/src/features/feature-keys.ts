@@ -165,6 +165,17 @@ export const FEATURE_KEYS = {
     default: true,
     description: 'Nomod (UAE) hosted checkout card payments',
   },
+  // Shopify integration: a merchant connects their own Shopify store; Shopify
+  // orders arrive as Requital orders (source "Shopify") and fulfilment / an
+  // optional cancel are written back. Ships OFF; the platform turns it on per
+  // shop. Gates connecting, order import and write-back. The three Shopify
+  // compliance webhooks and app/uninstalled are processed regardless of the flag
+  // (privacy duties do not depend on a commercial switch). Consumer: shopify/*.
+  shopify_integration: {
+    source: 'table',
+    default: false,
+    description: 'Shopify store connection: order import and status write-back',
+  },
 } as const satisfies Record<string, FeatureDef>;
 
 export type FeatureKey = keyof typeof FEATURE_KEYS;

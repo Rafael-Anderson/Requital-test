@@ -80,7 +80,9 @@ export class ChannelMappingsService {
   }
 
   async create(ctx: TenantContext, dto: CreateChannelMappingDto) {
-    if (!this.registry.has(dto.provider)) {
+    // Shopify is not a registered marketplace provider (it never reaches the
+    // desk), but its line items map to products through the same table.
+    if (!this.registry.has(dto.provider) && dto.provider !== 'shopify') {
       throw new BadRequestException(
         `Unknown channel provider '${dto.provider}'`,
       );
@@ -146,7 +148,13 @@ export class ChannelMappingsService {
     return items.map((i) => ({
       ...i,
       waitingOrders: waiting
-        .filter((w) => w.unmappedItemId === i.id && w.state === 'needs_mapping')
+        // A Shopify order is never held back: it is 'imported' with the line on a
+        // placeholder, and mapping the item relinks that line (see afterMapped).
+        .filter(
+          (w) =>
+            w.unmappedItemId === i.id &&
+            (w.state === 'needs_mapping' || w.state === 'imported'),
+        )
         .map((w) => ({
           channelOrderId: w.channelOrderId as number,
           displayId: w.displayId as string | null,
@@ -179,6 +187,20 @@ export class ChannelMappingsService {
     });
   }
 
+  // A provider whose already-imported orders hold an unmapped line on a
+  // placeholder product (Shopify) relinks those lines when the item is mapped.
+  private readonly afterMappedHooks = new Map<
+    string,
+    (shopId: number, externalItemId: string, productId: number, variantId: number | null) => Promise<number>
+  >();
+
+  registerAfterMapped(
+    provider: string,
+    hook: (shopId: number, externalItemId: string, productId: number, variantId: number | null) => Promise<number>,
+  ): void {
+    this.afterMappedHooks.set(provider, hook);
+  }
+
   private async afterMapped(
     ctx: TenantContext,
     provider: string,
@@ -190,6 +212,10 @@ export class ChannelMappingsService {
       `UPDATE channelunmappeditem SET resolvedAt = ? WHERE shopId = ? AND provider = ? AND externalItemId = ?`,
       [new Date(), ctx.shopId, provider, externalItemId],
     );
+    const hook = this.afterMappedHooks.get(provider);
+    if (hook) {
+      await hook(ctx.shopId, externalItemId, productId, variantId ?? null);
+    }
     const ordersCreated = await this.ingestion.reevaluateWaiting(
       ctx.shopId,
       provider,

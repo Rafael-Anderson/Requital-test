@@ -156,7 +156,7 @@ export class ChannelConnectionsService {
     id: number,
   ): Promise<ChannelconnectionRow> {
     const rows = await this.db.query<(ChannelconnectionRow & RowDataPacket)[]>(
-      `SELECT * FROM channelconnection WHERE id = ? AND shopId = ?`,
+      `SELECT * FROM channelconnection WHERE id = ? AND shopId = ? AND provider <> 'shopify'`,
       [id, ctx.shopId],
     );
     if (rows.length === 0) throw new NotFoundException('Connection not found');
@@ -169,7 +169,7 @@ export class ChannelConnectionsService {
     const [enabled, rows] = await Promise.all([
       this.features.isEnabled(ctx.shopId, 'marketplace_channels'),
       this.db.query<RowDataPacket[]>(
-        `SELECT 1 FROM channelconnection WHERE shopId = ? LIMIT 1`,
+        `SELECT 1 FROM channelconnection WHERE shopId = ? AND provider <> 'shopify' LIMIT 1`,
         [ctx.shopId],
       ),
     ]);
@@ -178,7 +178,7 @@ export class ChannelConnectionsService {
 
   async list(ctx: TenantContext): Promise<ChannelConnectionView[]> {
     const rows = await this.db.query<(ChannelconnectionRow & RowDataPacket)[]>(
-      `SELECT * FROM channelconnection WHERE shopId = ? ORDER BY id`,
+      `SELECT * FROM channelconnection WHERE shopId = ? AND provider <> 'shopify' ORDER BY id`,
       [ctx.shopId],
     );
     return rows.map((r) => ChannelConnectionsService.view(r));
@@ -751,7 +751,7 @@ export class ChannelConnectionsService {
     >(
       `SELECT c.*, o.name AS outletName
          FROM channelconnection c LEFT JOIN outlet o ON o.id = c.outletId AND o.shopId = c.shopId
-        WHERE c.shopId = ? ORDER BY c.id`,
+        WHERE c.shopId = ? AND c.provider <> 'shopify' ORDER BY c.id`,
       [shopId],
     );
     return rows.map((r) => this.platformView(r));
@@ -799,7 +799,7 @@ export class ChannelConnectionsService {
     await this.db.transaction(async (conn) => {
       const [res] = await conn.query(
         `UPDATE channelconnection SET locationVerifiedAt = ?, locationVerifiedBy = ?, updatedAt = ?
-          WHERE id = ? AND shopId = ?
+          WHERE id = ? AND shopId = ? AND provider <> 'shopify'
             AND externalLocationId <=> ? AND externalBrandId <=> ? AND externalSiteId <=> ?`,
         [
           new Date(),
@@ -836,7 +836,7 @@ export class ChannelConnectionsService {
     await this.db.transaction(async (conn) => {
       const [res] = await conn.query(
         `UPDATE channelconnection SET locationVerifiedAt = NULL, locationVerifiedBy = NULL, enabled = 0, updatedAt = ?
-          WHERE id = ? AND shopId = ?`,
+          WHERE id = ? AND shopId = ? AND provider <> 'shopify'`,
         [new Date(), id, shopId],
       );
       if ((res as { affectedRows: number }).affectedRows === 0) {
