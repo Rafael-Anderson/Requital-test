@@ -189,8 +189,8 @@ export class ShopifyStoreService {
     if (res.affectedRows > 0) logger.warn('shopify store needs re-authorisation', { shopId, reason });
     const loaded = await this.load(shopId);
     if (!loaded || loaded.store.status !== 'needs_reauth') return;
+    // No outlet number: the alert still goes, by email to the owner.
     const to = await this.notifications.resolveMerchantAlertRecipient(shopId, loaded.conn.outletId);
-    if (!to) return;
     const now = new Date();
     await this.db.transaction(async (c) => {
       const [claim] = await c.query(

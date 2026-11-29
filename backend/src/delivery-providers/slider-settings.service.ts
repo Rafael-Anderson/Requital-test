@@ -14,6 +14,7 @@ import {
   type SliderEnvironment,
 } from './slider/slider.constants';
 import type { DeliveryProviderCredentials } from './slider/slider-delivery.interface';
+import { platformEnv } from '../platform-config/platform-config.store';
 
 const logger = createLogger('SliderSettingsService');
 
@@ -92,8 +93,8 @@ export class SliderSettingsService {
     const row = await this.findRow(shopId);
     if (!row || !row.enabled || !row.sliderAccountId) return null;
 
-    const apiKey = process.env.SLIDER_API_KEY;
-    const environment = process.env.SLIDER_ENVIRONMENT as
+    const apiKey = platformEnv('SLIDER_API_KEY');
+    const environment = platformEnv('SLIDER_ENVIRONMENT') as
       SliderEnvironment | undefined;
     if (!apiKey || !environment || !(environment in SLIDER_BASE_URLS)) {
       logger.warn(
@@ -122,8 +123,8 @@ export class SliderSettingsService {
         'This shop has no Slider account id set yet',
       );
     }
-    const apiKey = process.env.SLIDER_API_KEY;
-    const environment = process.env.SLIDER_ENVIRONMENT as
+    const apiKey = platformEnv('SLIDER_API_KEY');
+    const environment = platformEnv('SLIDER_ENVIRONMENT') as
       SliderEnvironment | undefined;
     if (!apiKey || !environment || !(environment in SLIDER_BASE_URLS)) {
       throw new BadRequestException(

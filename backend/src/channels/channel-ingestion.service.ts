@@ -508,7 +508,8 @@ export class ChannelIngestionService {
         await this.recordUnmapped(c, conn, channelOrderId, plan.unmapped);
       }
 
-      if (alertTo) {
+      // No outlet number: the alert still goes, by email to the owner.
+      {
         const label = clip(order.displayId ?? order.externalOrderId, 64);
         const body = complete
           ? `New ${conn.provider} order ${label} is waiting for you to accept it.`

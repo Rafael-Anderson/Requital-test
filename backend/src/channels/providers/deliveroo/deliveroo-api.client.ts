@@ -1,4 +1,5 @@
 import { createHash } from 'crypto';
+import { platformEnv } from '../../../platform-config/platform-config.store';
 
 // Deliveroo SANDBOX HTTP client (E2). SANDBOX ONLY: no production host exists in
 // this file, and every request is checked against the allow-list below before it
@@ -54,8 +55,8 @@ export function assertSandboxUrl(url: string): URL {
 // this function.
 export function platformCredentials(): DeliverooCredentials | null {
   if (process.env.NODE_ENV === 'production') return null;
-  const clientId = process.env.DELIVEROO_SANDBOX_CLIENT_ID;
-  const clientSecret = process.env.DELIVEROO_SANDBOX_CLIENT_SECRET;
+  const clientId = platformEnv('DELIVEROO_SANDBOX_CLIENT_ID');
+  const clientSecret = platformEnv('DELIVEROO_SANDBOX_CLIENT_SECRET');
   return clientId && clientSecret ? { clientId, clientSecret } : null;
 }
 

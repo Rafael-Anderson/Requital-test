@@ -1,5 +1,6 @@
 import { ResendEmailProvider } from '../email/providers/resend-email.provider';
 import { createLogger } from './logging/logger';
+import { platformEnv } from '../platform-config/platform-config.store';
 
 const logger = createLogger('Email');
 
@@ -117,7 +118,7 @@ export async function sendEmailOrThrow(
   bodyText: string,
   options: SendEmailOptions = {},
 ): Promise<void> {
-  const apiKey = process.env.RESEND_API_KEY;
+  const apiKey = platformEnv('RESEND_API_KEY');
   // 'test' is a reserved sentinel, not a real key format (real Resend keys
   // are always 're_...') — set RESEND_API_KEY=test in a dev/e2e .env to
   // short-circuit straight to the stub, same "network-independent test

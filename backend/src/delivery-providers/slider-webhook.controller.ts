@@ -12,6 +12,7 @@ import { Public } from '../auth/decorators/public.decorator';
 import { createLogger } from '../common/logging/logger';
 import { SLIDER_WEBHOOK_TOKEN_HEADER } from './slider/slider.constants';
 import { verifySliderWebhookToken } from './slider-webhook-auth';
+import { platformEnv } from '../platform-config/platform-config.store';
 
 const logger = createLogger('SliderWebhookController');
 
@@ -56,7 +57,7 @@ export class SliderWebhookController {
     @Body() body: SliderWebhookPayload,
     @Headers(SLIDER_WEBHOOK_TOKEN_HEADER) token: string | undefined,
   ) {
-    if (!verifySliderWebhookToken(token, process.env.SLIDER_WEBHOOK_TOKEN)) {
+    if (!verifySliderWebhookToken(token, platformEnv('SLIDER_WEBHOOK_TOKEN'))) {
       logger.warn('Slider webhook rejected: missing or invalid token');
       throw new UnauthorizedException('Invalid webhook token');
     }

@@ -735,22 +735,30 @@ describe('Order status customer email notifications (e2e)', () => {
       expect(payload.to).toBe('+971507654399');
     });
 
-    it('does not enqueue anything when the outlet has no phone or whatsapp configured', async () => {
+    // An outlet with no usable number still gets the alert: by email to the
+    // shop owner (send-merchant-whatsapp-alert.handler.ts). Before this the
+    // alert was simply never enqueued.
+    it('emails the owner when the outlet has no phone or whatsapp configured', async () => {
       const { adminToken, outletId, productId } = await setupShop(
         'merchant-alert-nophone',
         false,
         false,
       );
       const order = await createOrder(adminToken, outletId, productId, {});
-      const job = await findJobByKey(
+      const job = await processOwnEmailJob(
         `order:${order.id}:merchant-whatsapp-alert`,
       );
-      expect(job).toBeNull();
-      // Order creation itself is unaffected.
-      expect(order.id).toBeTruthy();
+      expect(job).not.toBeNull();
+      expect(job!.status).toBe('completed');
+      expect((job!.payload as { to: string | null }).to).toBeNull();
+      expect(
+        emailStubCalls(logSpy, `merchant-alert-nophone-${runId}@test.com`).some(
+          (line) => line.includes(`New order #${order.shopOrderNumber}`),
+        ),
+      ).toBe(true);
     });
 
-    it('does not enqueue anything when the outlet phone cannot be normalized to E.164', async () => {
+    it('emails the owner when the outlet phone cannot be normalized to E.164', async () => {
       const { adminToken, outletId, productId } = await setupShop(
         'merchant-alert-badphone',
         false,
@@ -763,13 +771,17 @@ describe('Order status customer email notifications (e2e)', () => {
         .expect(200);
 
       const order = await createOrder(adminToken, outletId, productId, {});
-      const job = await findJobByKey(
+      const job = await processOwnEmailJob(
         `order:${order.id}:merchant-whatsapp-alert`,
       );
-      expect(job).toBeNull();
+      expect(job).not.toBeNull();
+      expect((job!.payload as { to: string | null }).to).toBeNull();
+      expect(
+        emailStubCalls(logSpy, `merchant-alert-badphone-${runId}@test.com`).length,
+      ).toBeGreaterThan(0);
     });
 
-    it('processes via the stub when the platform WhatsApp env vars are unset', async () => {
+    it('emails the owner (not the log-only WhatsApp stub) when the platform WhatsApp keys are unset', async () => {
       delete process.env.PLATFORM_WHATSAPP_PHONE_NUMBER_ID;
       delete process.env.PLATFORM_WHATSAPP_ACCESS_TOKEN;
 
@@ -791,9 +803,10 @@ describe('Order status customer email notifications (e2e)', () => {
       expect(job).not.toBeNull();
       expect(job!.status).toBe('completed');
       expect(metaApiCalls()).toHaveLength(0);
+      expect(whatsAppStubCalls(logSpy, '+971507654323')).toHaveLength(0);
       expect(
-        whatsAppStubCalls(logSpy, '+971507654323').some((line) =>
-          line.includes(`New order #${order.shopOrderNumber}`),
+        emailStubCalls(logSpy, `merchant-alert-stub-${runId}@test.com`).some(
+          (line) => line.includes(`New order #${order.shopOrderNumber}`),
         ),
       ).toBe(true);
     });

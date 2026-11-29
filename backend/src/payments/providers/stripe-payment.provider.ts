@@ -16,6 +16,7 @@ import {
   PaymentCurrencyNotSupportedException,
   isGatewayCurrencyBlocked,
 } from '../blocked-gateway-currencies';
+import { platformEnv } from '../../platform-config/platform-config.store';
 
 // The Playwright suite's fake Stripe API (e2e/fake-stripe.ts). Honoured only
 // when E2E_FAKE_STRIPE_URL names a LOCAL http(s) origin AND NODE_ENV is not
@@ -49,7 +50,11 @@ export class StripePaymentProvider implements PaymentProvider {
   readonly name = 'stripe';
   // Platform-level fallback only — see the class comment below on why
   // webhook verification can't yet be fully per-shop.
-  private readonly webhookSecret = process.env.STRIPE_WEBHOOK_SECRET ?? '';
+  // Read per call (a platform setting can change at runtime, see
+  // platform-config.store.ts), never cached on the instance.
+  private get webhookSecret(): string {
+    return platformEnv('STRIPE_WEBHOOK_SECRET') ?? '';
+  }
 
   // One Stripe client per secret key, not a single shared instance — a
   // merchant's own secretKey (Shopify-style bring-your-own-keys, see
@@ -70,7 +75,7 @@ export class StripePaymentProvider implements PaymentProvider {
   ) {}
 
   private clientFor(secretKey: string | undefined): Stripe {
-    const key = secretKey ?? process.env.STRIPE_SECRET_KEY;
+    const key = secretKey ?? platformEnv('STRIPE_SECRET_KEY');
     if (!key) {
       throw new InternalServerErrorException(
         "No Stripe secret key configured: set it on the shop's Payment Gateways settings, or STRIPE_SECRET_KEY as a platform fallback",
@@ -97,7 +102,7 @@ export class StripePaymentProvider implements PaymentProvider {
   // shops that never configured their own Stripe credentials and stayed on
   // the platform account.
   isUsable(credentials: Record<string, string> | null): boolean {
-    return !!(credentials?.secretKey ?? process.env.STRIPE_SECRET_KEY);
+    return !!(credentials?.secretKey ?? platformEnv('STRIPE_SECRET_KEY'));
   }
 
   // A harmless authenticated read (the account balance) with the SHOP'S OWN secret

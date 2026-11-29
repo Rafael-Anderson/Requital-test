@@ -644,7 +644,11 @@ describe('Marketplace follow-ups (E5)', () => {
       }
     });
 
-    it('L2: orders at an outlet with no number to alert never starve the others out of the alert batch', async () => {
+    // An outlet with no number is alerted too (by email to the owner, see
+    // send-merchant-whatsapp-alert.handler.ts), so those orders take a batch
+    // slot once and are then done (the confirm-alert job key excludes them);
+    // the others are reached on the next sweeps, never starved.
+    it('L2: orders at an outlet with no number are alerted (by email) and never starve the others', async () => {
       const bare = body<{ id: number }>(
         await r()
           .post('/outlets')
@@ -668,14 +672,30 @@ describe('Marketplace follow-ups (E5)', () => {
           [bare.id, f.runId, i, f.runId, i, tmpl.co.id],
         );
       }
-      await sweep.runOnce();
-      expect(
-        await jobsLike(a.shopId, `channelorder:${tmpl.co.id}:confirm-alert`),
-      ).toHaveLength(1);
-      await db.execute(
-        `DELETE FROM channelorder WHERE externalOrderId LIKE ?`,
-        [`starve-${f.runId}-%`],
-      );
+      try {
+        for (let i = 0; i < 10; i++) {
+          await sweep.runOnce();
+          if ((await jobsLike(a.shopId, `channelorder:${tmpl.co.id}:confirm-alert`)).length) break;
+        }
+        expect(
+          await jobsLike(a.shopId, `channelorder:${tmpl.co.id}:confirm-alert`),
+        ).toHaveLength(1);
+        const bareAlerts = await db.query<RowDataPacket[]>(
+          `SELECT j.payload FROM job j JOIN channelorder co ON j.idempotencyKey = CONCAT('channelorder:', co.id, ':confirm-alert')
+            WHERE co.externalOrderId LIKE ?`,
+          [`starve-${f.runId}-%`],
+        );
+        expect(bareAlerts.length).toBe(60);
+        for (const j of bareAlerts) {
+          const p = (typeof j.payload === 'string' ? JSON.parse(j.payload) : j.payload) as { to: string | null };
+          expect(p.to).toBeNull();
+        }
+      } finally {
+        await db.execute(
+          `DELETE FROM channelorder WHERE externalOrderId LIKE ?`,
+          [`starve-${f.runId}-%`],
+        );
+      }
     });
 
     it('L3: automatic confirm gives up after 5 attempts and then ONE escalation alert goes out', async () => {

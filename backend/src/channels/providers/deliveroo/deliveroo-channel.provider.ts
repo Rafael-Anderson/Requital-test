@@ -29,6 +29,7 @@ import {
   mapDeliverooOrder,
   mapStatus,
 } from './deliveroo-order.mapper';
+import { platformEnv } from '../../../platform-config/platform-config.store';
 
 const logger = createLogger('DeliverooChannel');
 
@@ -126,7 +127,7 @@ export class DeliverooChannelProvider implements ChannelProvider {
       process.env.DELIVEROO_ALLOW_PLATFORM_WEBHOOK_SECRET !== '1'
     )
       return [];
-    const s = process.env.DELIVEROO_SANDBOX_WEBHOOK_SECRET;
+    const s = platformEnv('DELIVEROO_SANDBOX_WEBHOOK_SECRET');
     return s ? [s] : [];
   }
 

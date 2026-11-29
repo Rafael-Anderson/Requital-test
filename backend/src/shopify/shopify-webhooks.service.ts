@@ -230,8 +230,9 @@ export class ShopifyWebhooksService implements OnModuleInit {
       { shopId: conn.shopId, actorUserId: null, actorLabel: 'Shopify' },
       { action: 'shopify.customer_data_request', entityType: 'shopifystore', after: { requestId, orders: orderNumbers.length, orderNumbers } },
     );
+    // No outlet number: the alert still goes, by email to the owner.
     const to = await this.notifications.resolveMerchantAlertRecipient(conn.shopId, conn.outletId);
-    if (to) {
+    {
       await this.jobs.enqueue(
         conn.shopId,
         'send_merchant_whatsapp_alert',

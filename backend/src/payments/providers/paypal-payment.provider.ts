@@ -10,6 +10,7 @@ import type {
 import { PaymentProviderNotConfiguredException } from '../payment-provider-not-configured.exception';
 import { createLogger } from '../../common/logging/logger';
 import { toMajorUnitString } from '../../common/currency-minor-units';
+import { platformEnv } from '../../platform-config/platform-config.store';
 
 const logger = createLogger('PayPalPaymentProvider');
 const PAYPAL_API_URL =
@@ -93,8 +94,8 @@ export class PayPalPaymentProvider implements PaymentProvider {
 
   isUsable(credentials: Record<string, string> | null): boolean {
     return !!(
-      (credentials?.clientId ?? process.env.PAYPAL_CLIENT_ID) &&
-      (credentials?.clientSecret ?? process.env.PAYPAL_CLIENT_SECRET)
+      (credentials?.clientId ?? platformEnv('PAYPAL_CLIENT_ID')) &&
+      (credentials?.clientSecret ?? platformEnv('PAYPAL_CLIENT_SECRET'))
     );
   }
 
@@ -108,9 +109,9 @@ export class PayPalPaymentProvider implements PaymentProvider {
     // that forgot to repeat it — see CLAUDE.md's "Payment provider
     // toggle-bypass guard" note.
     const clientId =
-      params.credentials?.clientId ?? process.env.PAYPAL_CLIENT_ID;
+      params.credentials?.clientId ?? platformEnv('PAYPAL_CLIENT_ID');
     const clientSecret =
-      params.credentials?.clientSecret ?? process.env.PAYPAL_CLIENT_SECRET;
+      params.credentials?.clientSecret ?? platformEnv('PAYPAL_CLIENT_SECRET');
     if (!clientId || !clientSecret) {
       throw new PaymentProviderNotConfiguredException('PayPal');
     }
@@ -169,11 +170,11 @@ export class PayPalPaymentProvider implements PaymentProvider {
     const shopCredentials = webhookSecret
       ? (JSON.parse(webhookSecret) as Record<string, string>)
       : null;
-    const clientId = shopCredentials?.clientId ?? process.env.PAYPAL_CLIENT_ID;
+    const clientId = shopCredentials?.clientId ?? platformEnv('PAYPAL_CLIENT_ID');
     const clientSecret =
-      shopCredentials?.clientSecret ?? process.env.PAYPAL_CLIENT_SECRET;
+      shopCredentials?.clientSecret ?? platformEnv('PAYPAL_CLIENT_SECRET');
     const webhookId =
-      shopCredentials?.webhookId ?? process.env.PAYPAL_WEBHOOK_ID;
+      shopCredentials?.webhookId ?? platformEnv('PAYPAL_WEBHOOK_ID');
     // Same MANDATORY GUARD as createCheckoutSession above — a webhook for an
     // unconfigured shop must never be processed just because it arrived on
     // this route.
@@ -240,9 +241,9 @@ export class PayPalPaymentProvider implements PaymentProvider {
 
   async refundPayment(params: RefundPaymentParams): Promise<RefundResult> {
     const clientId =
-      params.credentials?.clientId ?? process.env.PAYPAL_CLIENT_ID;
+      params.credentials?.clientId ?? platformEnv('PAYPAL_CLIENT_ID');
     const clientSecret =
-      params.credentials?.clientSecret ?? process.env.PAYPAL_CLIENT_SECRET;
+      params.credentials?.clientSecret ?? platformEnv('PAYPAL_CLIENT_SECRET');
     if (!clientId || !clientSecret) {
       throw new PaymentProviderNotConfiguredException('PayPal');
     }

@@ -569,7 +569,7 @@ ${renderPeopleBlockHtml(people, 'left')}
         order.outletId,
         order.id,
       );
-      if (!to) return;
+      // No outlet number: the alert still goes, by email to the owner.
       const body = `New order #${order.shopOrderNumber} from ${order.customerName}. Total: ${formatMoney(order.total, order.currency)}.`;
       await this.jobsService.enqueue(
         shopId,
@@ -665,7 +665,7 @@ ${renderPeopleBlockHtml(people, 'left')}
         rows[0].outletId as number,
         orderId,
       );
-      if (!to) return false;
+      // No outlet number: the alert still goes, by email to the owner.
       await this.jobsService.enqueue(
         shopId,
         'send_merchant_whatsapp_alert',

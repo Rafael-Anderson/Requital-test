@@ -1,3 +1,4 @@
+import { platformEnvSource } from '../platform-config/platform-config.store';
 import {
   BadRequestException,
   Injectable,
@@ -471,7 +472,16 @@ export class PlatformAdminService {
       'PLATFORM_WHATSAPP_ACCESS_TOKEN',
       'PLATFORM_JWT_SECRET',
     ] as const;
-    return names.map((name) => ({ name, configured: !!process.env[name] }));
+    // Managed keys count a value saved in Platform settings too (platformEnv:
+    // the platform value, else the server .env); the two server secrets are
+    // read from the environment only.
+    return names.map((name) => ({
+      name,
+      configured:
+        name === 'CREDENTIAL_ENCRYPTION_KEY' || name === 'PLATFORM_JWT_SECRET'
+          ? !!process.env[name]
+          : platformEnvSource(name) !== 'none',
+    }));
   }
 
   private async findShopOrThrow(shopId: number): Promise<ShopRow> {

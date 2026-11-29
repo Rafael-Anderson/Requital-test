@@ -226,6 +226,11 @@ jobs:
       - name: Feature-flag guardrail (registry-backed shop columns read only via FeaturesService)
         run: node tools/check-feature-flags.js
 
+      - name: Platform-key guardrail (managed platform keys read only via platformEnv)
+        run: |
+          node tools/check-platform-config.js --self-test
+          node tools/check-platform-config.js
+
       - name: Nested-pool guardrail (nothing in a db.transaction callback may touch the pool)
         run: |
           node tools/check-nested-pool.js --self-test
