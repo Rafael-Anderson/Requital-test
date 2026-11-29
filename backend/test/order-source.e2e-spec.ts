@@ -310,7 +310,7 @@ describe('Order source (e2e)', () => {
 
   it('sorts by source in registry order, newest first within a source, stably', async () => {
     const first = await list(shopA, '&sort=source');
-    const order = ['website', 'custom', 'talabat', 'deliveroo'];
+    const order = ['website', 'custom', 'talabat', 'deliveroo', 'shopify'];
     const ranks = first.data.map((o) => order.indexOf(o.source));
     expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
     // Within one source: the default (newest first), ties broken by id.

@@ -1,4 +1,7 @@
-import { MARKETPLACE_ORDER_CHANNELS } from '../channels/marketplace-channels';
+import {
+  MARKETPLACE_ORDER_CHANNELS,
+  SHOPIFY_ORDER_CHANNEL,
+} from '../channels/marketplace-channels';
 
 export const ORDER_STATUSES = [
   'pending',
@@ -50,6 +53,11 @@ export const IMMEDIATE_STOCK_RESERVATION_CHANNELS: string[] = [
   // pending marketplace order that is rejected or cancelled upstream must give
   // the stock back (ChannelIngestionService, docs/plans/marketplace-channels.md).
   ...MARKETPLACE_ORDER_CHANNELS,
+  // Shopify orders take NO stock in v1: ingestion records "consumed nothing"
+  // (consumptionRecordedAt set, no rows), and listing the channel here keeps the
+  // confirm transition from decrementing on top of that. A cancel releases
+  // exactly the (empty) record.
+  SHOPIFY_ORDER_CHANNEL,
 ];
 
 // #9: items can be added/removed/quantity-adjusted only while the order is

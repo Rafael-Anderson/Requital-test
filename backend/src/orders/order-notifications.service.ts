@@ -3,7 +3,7 @@ import { DatabaseService } from '../database/database.service';
 import { FeaturesService } from '../features/features.service';
 import type { RowDataPacket } from 'mysql2/promise';
 import { sendWhatsAppStub } from '../common/whatsapp';
-import { isMarketplaceChannel } from '../channels/marketplace-channels';
+import { isImportedOrderChannel } from '../channels/marketplace-channels';
 import { normalizePhoneToE164 } from '../common/phone';
 import { generateSurveyToken } from '../common/token-hash';
 import { isDuplicateKeyError } from '../database/mysql-errors';
@@ -88,7 +88,7 @@ export class OrderNotificationsService {
   ) {}
 
   // A marketplace (Deliveroo / Talabat) order is the marketplace's customer, not
-  // ours: they were never asked to hear from this merchant, so nothing customer
+  // ours (and a Shopify order's buyer already heard from Shopify): they were never asked to hear from this merchant, so nothing customer
   // facing is ever sent for one. Checked at the top of EVERY customer-facing
   // method here rather than trusted to its callers (the payment-provider
   // toggle-bypass lesson: an outer-only check is the one some path forgets).
@@ -100,7 +100,7 @@ export class OrderNotificationsService {
       `SELECT channel FROM \`order\` WHERE id = ? AND shopId = ?`,
       [orderId, shopId],
     );
-    return isMarketplaceChannel(rows[0]?.channel as string | undefined);
+    return isImportedOrderChannel(rows[0]?.channel as string | undefined);
   }
 
   async notifyOrderConfirmed(shopId: number, order: NotifiableOrder) {

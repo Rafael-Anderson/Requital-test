@@ -308,5 +308,9 @@ export const CHANNEL_ORDER_STATES = [
   'accepted',
   'rejected',
   'cancelled_upstream',
+  // A connected Shopify store's order: a normal Requital order from the start
+  // (no desk acceptance), worked in the ordinary order screens. No marketplace
+  // sweep matches it (they select by the states above).
+  'imported',
 ] as const;
 export type ChannelOrderState = (typeof CHANNEL_ORDER_STATES)[number];

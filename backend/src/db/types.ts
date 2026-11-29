@@ -2118,3 +2118,98 @@ export interface NomodwebhookeventRow {
   receivedAt: Date;
   processedAt: Date | null;
 }
+
+// Shopify integration (migration 20261209100000). Tokens are NOT here: they live
+// encrypted in channelconnection.credentials ({ accessToken, refreshToken }).
+export interface ShopifystoreRow {
+  id: number;
+  shopId: number;
+  connectionId: number | null;
+  shopDomain: string;
+  shopName: string | null;
+  // 'connected' | 'needs_reauth' | 'disconnected'
+  status: string;
+  scopes: string | null;
+  accessTokenExpiresAt: Date | null;
+  refreshTokenExpiresAt: Date | null;
+  refreshClaimedAt: Date | null;
+  refreshClaimToken: string | null;
+  connectedAt: Date | null;
+  disconnectedAt: Date | null;
+  lastSyncAt: Date | null;
+  notifyCustomerOnFulfil: boolean;
+  // NULL (never run) | 'running' | 'done' | 'failed'
+  backfillStatus: string | null;
+  backfillCursor: string | null;
+  backfillSince: Date | null;
+  backfillImported: number;
+  backfillSkipped: number;
+  backfillFailed: number;
+  backfillStartedAt: Date | null;
+  backfillFinishedAt: Date | null;
+  backfillNextAt: Date | null;
+  backfillError: string | null;
+  reauthAlertedAt: Date | null;
+  redactedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface ShopifyoauthstateRow {
+  stateHash: string;
+  shopId: number;
+  userId: number;
+  outletId: number;
+  shopDomain: string;
+  expiresAt: Date;
+  usedAt: Date | null;
+  createdAt: Date;
+}
+
+export interface ShopifyorderinfoRow {
+  channelOrderId: number;
+  shopId: number;
+  orderId: number | null;
+  shopifyOrderGid: string;
+  orderName: string | null;
+  financialStatus: string | null;
+  fulfillmentStatus: string | null;
+  gatewayNames: string | null;
+  noteAttributes: unknown;
+  lineDetails: unknown;
+  shopifyCustomerId: string | null;
+  contentHash: string | null;
+  shopifyUpdatedAt: Date | null;
+  updatedInShopifyAt: Date | null;
+  cancelledInShopifyAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface ShopifycustomerRow {
+  id: number;
+  shopId: number;
+  connectionId: number;
+  shopifyCustomerId: string;
+  customerId: number;
+  createdByImport: boolean;
+  createdAt: Date;
+}
+
+export interface ShopifywritebackRow {
+  id: number;
+  shopId: number;
+  orderId: number;
+  // 'fulfill' | 'cancel'
+  kind: string;
+  // 'pending' | 'synced' | 'failed'
+  status: string;
+  options: unknown;
+  attempts: number;
+  nextAttemptAt: Date;
+  lockedAt: Date | null;
+  lastError: string | null;
+  syncedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}

@@ -24,8 +24,10 @@ import { resolveOutletFilter } from '../common/outlet-scope';
 import { shopOrderNumberLabel, withShopOrderNumber } from './order-number';
 import {
   isMarketplaceChannel,
-  isMarketplaceChannelValue,
+  isReservedChannelValue,
+  SHOPIFY_ORDER_CHANNEL,
 } from '../channels/marketplace-channels';
+import { queueShopifyWriteback } from '../shopify/shopify-writeback-queue';
 import { withTrackingToken } from '../common/token-hash';
 import { resolveOrderReceiver } from '../common/order-receiver';
 import { CustomersService } from '../customers/customers.service';
@@ -334,6 +336,22 @@ export class OrdersService {
     return rows.length > 0;
   }
 
+  // True only for an order a connected Shopify store delivered (channel 'shopify'
+  // AND a channelorder link). Its amounts are Shopify's, frozen at import, so the
+  // item and delivery-fee editors refuse it; every status step stays open.
+  private async isShopifyLinked(order: {
+    id: number;
+    shopId: number;
+    channel: string | null;
+  }): Promise<boolean> {
+    if (order.channel !== SHOPIFY_ORDER_CHANNEL) return false;
+    const rows = await this.db.query<RowDataPacket[]>(
+      `SELECT 1 FROM channelorder WHERE orderId = ? AND shopId = ? AND provider = 'shopify' LIMIT 1`,
+      [order.id, order.shopId],
+    );
+    return rows.length > 0;
+  }
+
   // reserveStock: off by default (admin-entered orders defer stock
   // decrement to the confirm transition — see adjustStockForOrder below),
   // but draft-order completion needs the same immediate atomic reservation
@@ -369,12 +387,12 @@ export class OrdersService {
     if (outletId === undefined) {
       throw new BadRequestException('outletId is required');
     }
-    // A marketplace channel is written by the marketplace ingestion path only:
+    // A marketplace or Shopify channel is written by its ingestion path only:
     // it switches stock holding, blocks payment links and messaging and locks
     // editing, so a hand-typed value would corrupt all four.
-    if (isMarketplaceChannelValue(dto.channel)) {
+    if (isReservedChannelValue(dto.channel)) {
       throw new BadRequestException(
-        'That channel name is reserved for marketplace orders',
+        'That channel name is reserved for orders from connected channels',
       );
     }
     const outletRows = await this.db.query<RowDataPacket[]>(
@@ -810,6 +828,11 @@ export class OrdersService {
         'This order came from a marketplace and cannot be edited here',
       );
     }
+    if (await this.isShopifyLinked(order)) {
+      throw new ConflictException(
+        'This order came from Shopify. Edit it in Shopify and the change is imported here',
+      );
+    }
     if (order.status === 'delivered' || order.status === 'cancelled') {
       throw new BadRequestException(
         `Cannot edit delivery fee for an order that is already '${order.status}'`,
@@ -1040,6 +1063,15 @@ export class OrdersService {
       if (queueLoyaltyEarn) {
         await this.loyaltyService.enqueueEarn(conn, ctx.shopId, id);
       }
+      // A delivered Shopify order is fulfilled in Shopify, after commit, by the
+      // write-back worker. Queued on this transaction so a delivered order can
+      // never lose it; a Shopify failure never undoes the delivery.
+      if (
+        dto.status === 'delivered' &&
+        order.channel === SHOPIFY_ORDER_CHANNEL
+      ) {
+        await queueShopifyWriteback(conn, ctx.shopId, id, 'fulfill');
+      }
     });
     return this.afterStatusChanged(ctx, id, order.status, dto.status);
   }
@@ -1165,6 +1197,11 @@ export class OrdersService {
     if (await this.isChannelLinked(order)) {
       throw new ConflictException(
         'This order came from a marketplace and cannot be edited here',
+      );
+    }
+    if (await this.isShopifyLinked(order)) {
+      throw new ConflictException(
+        'This order came from Shopify. Edit it in Shopify and the change is imported here',
       );
     }
     if (!EDITABLE_ORDER_STATUSES.includes(order.status as OrderStatus)) {
@@ -1748,9 +1785,18 @@ export class OrdersService {
   async cancel(
     ctx: TenantContext,
     id: number,
-    options: { channelDesk?: boolean } = {},
+    options: { channelDesk?: boolean; alsoCancelInShopify?: boolean } = {},
   ) {
     const order = await this.findOne(ctx, id);
+    // "Also cancel in Shopify" is a choice staff make in the cancel dialog, off
+    // by default. It exists only for an order a connected Shopify store sent.
+    const cancelInShopify =
+      options.alsoCancelInShopify === true && !options.channelDesk;
+    if (cancelInShopify && !(await this.isShopifyLinked(order))) {
+      throw new BadRequestException(
+        'Only an order that came from Shopify can be cancelled in Shopify',
+      );
+    }
     if (!options.channelDesk && (await this.isChannelLinked(order))) {
       throw new ConflictException(
         'Reject marketplace orders from the Marketplace desk, so the marketplace is told',
@@ -1777,6 +1823,13 @@ export class OrdersService {
         throw new ConflictException(
           'Order status changed before this cancellation could be applied: refresh and retry',
         );
+      }
+      // Committed with the cancel. No refund is ever asked for; Shopify restocks
+      // its own inventory (its default), and the dialog says both.
+      if (cancelInShopify) {
+        await queueShopifyWriteback(conn, ctx.shopId, id, 'cancel', {
+          restock: true,
+        });
       }
     });
 
