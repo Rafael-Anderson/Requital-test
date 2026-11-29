@@ -354,9 +354,10 @@ export class ShopifyWebhooksService implements OnModuleInit {
       // Only orders that really are this shop's Shopify imports, locked.
       const [orows] = linkedOrderIds.length
         ? await c.query<RowDataPacket[]>(
-            `SELECT id, customerId, shopOrderNumber FROM \`order\`
-              WHERE id IN (${linkedOrderIds.map(() => '?').join(', ')}) AND shopId = ? AND channel = 'shopify'
-              ORDER BY id FOR UPDATE`,
+            `SELECT o.id, o.customerId, o.shopOrderNumber, si.customerDataRemovedAt FROM \`order\` o
+               LEFT JOIN shopifyorderinfo si ON si.orderId = o.id AND si.shopId = o.shopId
+              WHERE o.id IN (${linkedOrderIds.map(() => '?').join(', ')}) AND o.shopId = ? AND o.channel = 'shopify'
+              ORDER BY o.id FOR UPDATE`,
             [...linkedOrderIds, shopId],
           )
         : [[] as RowDataPacket[]];
@@ -382,7 +383,9 @@ export class ShopifyWebhooksService implements OnModuleInit {
       const anonymisedSet = new Set(anonymised);
 
       for (const o of orows) {
-        const keepLink = o.customerId !== null && anonymisedSet.has(o.customerId as number);
+        // Already removed by an earlier request: its customer link was decided then
+        // (kept to an anonymised record, or cleared), so a repeat leaves it alone.
+        const keepLink = o.customerDataRemovedAt !== null || (o.customerId !== null && anonymisedSet.has(o.customerId as number));
         await c.query(
           `UPDATE \`order\` SET customerName = '', customerPhone = '', customerEmail = NULL, customerAddress = '', area = NULL,
                   deliveryNotes = NULL, receiverName = NULL, receiverPhone = NULL, receiverMessage = NULL,
