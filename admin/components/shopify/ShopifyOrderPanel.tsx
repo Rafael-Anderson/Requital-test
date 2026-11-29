@@ -81,6 +81,17 @@ export default function ShopifyOrderPanel({ orderId, canRetry }: { orderId: numb
           <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${CHIP.danger}`}>Cancelled in Shopify</span>
         )}
       </div>
+      {info.customerDataRemovedAt && (
+        <p
+          data-testid="shopify-customer-data-removed"
+          className="mb-2 rounded-md bg-zinc-100 px-3 py-2 text-[13px] text-text-secondary dark:bg-white/5 dark:text-zinc-300"
+        >
+          <span className="font-medium text-text-primary dark:text-zinc-100">Customer data removed (Shopify privacy request)</span>
+          <span className="block">
+            Removed {new Date(info.customerDataRemovedAt).toLocaleDateString()}. The amounts, items and statuses are kept.
+          </span>
+        </p>
+      )}
       <div className="space-y-1.5 text-sm">
         <div className="flex justify-between gap-3">
           <span className="text-text-muted">Shopify order</span>

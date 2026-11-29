@@ -4372,5 +4372,8 @@ export interface ShopifyOrderInfo {
   noteAttributes: { name: string; value: string }[];
   updatedInShopifyAt: string | null;
   cancelledInShopifyAt: string | null;
+  // Set when Shopify asked for this customer's data to be deleted (customers/redact
+  // or shop/redact): the order is kept, its personal data is gone. Absent on older API.
+  customerDataRemovedAt?: string | null;
   writebacks: ShopifyWritebackState[];
 }

@@ -23,6 +23,19 @@ import { SHOPIFY_FLAG, ShopifyOAuthService } from './shopify-oauth.service';
 const logger = createLogger('ShopifyWebhooks');
 
 export const ORDER_TOPICS = ['orders/create', 'orders/updated', 'orders/paid', 'orders/cancelled'] as const;
+type ImportedLink = { id: number; orderId: number | null; externalOrderId: string };
+type ImportedCustomer = { customerId: number | null; createdByImport: number | boolean; shopifyCustomerId: string };
+
+// "Orders in Requital holding their data: #12 (Shopify #1042), #15." Order
+// numbers only; capped so the alert stays short.
+export function dataRequestOrdersLine(rows: { shopOrderNumber: number; orderName: string | null }[]): string {
+  if (rows.length === 0) return 'No order in Requital holds their data.';
+  const MAX = 20;
+  const parts = rows.slice(0, MAX).map((r) => `#${r.shopOrderNumber}${r.orderName ? ` (Shopify ${r.orderName})` : ''}`);
+  const more = rows.length > MAX ? ` and ${rows.length - MAX} more` : '';
+  return `Orders in Requital holding their data: ${parts.join(', ')}${more}.`;
+}
+
 export const COMPLIANCE_TOPICS = ['customers/data_request', 'customers/redact', 'shop/redact'] as const;
 export const SHOPIFY_TOPICS = [...ORDER_TOPICS, 'app/uninstalled', ...COMPLIANCE_TOPICS] as const;
 
@@ -189,15 +202,33 @@ export class ShopifyWebhooksService implements OnModuleInit {
   }
 
   // Logged and the merchant is told: the store owner must provide the data, and
-  // Requital's customer export is how. No personal data in the log or the alert.
+  // Requital's customer export is how. The alert and the log name WHICH orders in
+  // this shop hold that customer's data, by order number only (no personal data).
   private async dataRequest(conn: ChannelconnectionRow, p: Obj): Promise<void> {
     const rid = obj(p.data_request).id;
     const requestId = typeof rid === 'number' || typeof rid === 'string' ? String(rid).slice(0, 40) : '';
     const orders = this.ids(p.orders_requested);
-    logger.warn('shopify customer data request', { shopId: conn.shopId, requestId, orders: orders.length });
+    const shopifyCustomerId = (() => {
+      const v = obj(p.customer).id;
+      return typeof v === 'number' || (typeof v === 'string' && /^\d{1,20}$/.test(v)) ? String(v) : null;
+    })();
+    const held = orders.length || shopifyCustomerId
+      ? await this.db.query<RowDataPacket[]>(
+          `SELECT DISTINCT o.shopOrderNumber, si.orderName FROM channelorder co
+             JOIN \`order\` o ON o.id = co.orderId AND o.shopId = co.shopId AND o.channel = 'shopify'
+             LEFT JOIN shopifyorderinfo si ON si.channelOrderId = co.id
+            WHERE co.connectionId = ? AND co.shopId = ? AND co.provider = 'shopify'
+              AND (${orders.length ? `co.externalOrderId IN (${orders.map(() => '?').join(', ')})` : 'FALSE'}
+                   ${shopifyCustomerId ? 'OR si.shopifyCustomerId = ?' : ''})
+            ORDER BY o.shopOrderNumber`,
+          [conn.id, conn.shopId, ...orders, ...(shopifyCustomerId ? [shopifyCustomerId] : [])],
+        )
+      : [];
+    const orderNumbers = held.map((r) => Number(r.shopOrderNumber));
+    logger.warn('shopify customer data request', { shopId: conn.shopId, requestId, orders: orderNumbers.length });
     await this.audit.log(
       { shopId: conn.shopId, actorUserId: null, actorLabel: 'Shopify' },
-      { action: 'shopify.customer_data_request', entityType: 'shopifystore', after: { requestId, orders: orders.length } },
+      { action: 'shopify.customer_data_request', entityType: 'shopifystore', after: { requestId, orders: orderNumbers.length, orderNumbers } },
     );
     const to = await this.notifications.resolveMerchantAlertRecipient(conn.shopId, conn.outletId);
     if (to) {
@@ -206,18 +237,19 @@ export class ShopifyWebhooksService implements OnModuleInit {
         'send_merchant_whatsapp_alert',
         {
           to,
-          body: `Shopify forwarded a customer data request (${requestId || 'no reference'}). Export that customer's data from Requital > Customers and send it to them within 30 days.`,
+          body:
+            `Shopify forwarded a customer data request (${requestId || 'no reference'}). ` +
+            `${dataRequestOrdersLine(held.map((r) => ({ shopOrderNumber: Number(r.shopOrderNumber), orderName: (r.orderName as string | null) ?? null })))} ` +
+            'Export that customer\'s data from Requital > Customers and send it to them within 30 days.',
         },
         `shopify:${conn.id}:data-request:${requestId || createHash('sha256').update(JSON.stringify(p)).digest('hex').slice(0, 16)}`,
       );
     }
   }
 
-  // Anonymises what came from Shopify for that customer: the personal columns of
-  // the listed (and that customer's) imported orders, their note attributes and
-  // inbox payloads. A customer row the import CREATED, with no other orders and
-  // no storefront account, is anonymised too; a row the merchant already had is
-  // only unlinked. Orders, lines and money stay (the merchant's sales record).
+  // customers/redact: that customer's Shopify-imported orders in THIS shop (the
+  // listed ones and every one linked to that Shopify customer id) lose their
+  // personal data; see anonymiseImported for exactly what is removed and kept.
   async redactCustomer(conn: ChannelconnectionRow, p: Obj): Promise<void> {
     const shopId = conn.shopId;
     const shopifyCustomerId = (() => {
@@ -233,70 +265,34 @@ export class ShopifyWebhooksService implements OnModuleInit {
                ${shopifyCustomerId ? 'OR si.shopifyCustomerId = ?' : ''})`,
       [conn.id, shopId, ...orderIds, ...(shopifyCustomerId ? [shopifyCustomerId] : [])],
     );
-    const customerLink = shopifyCustomerId
+    const customers = shopifyCustomerId
       ? await this.db.query<RowDataPacket[]>(
-          `SELECT * FROM shopifycustomer WHERE connectionId = ? AND shopId = ? AND shopifyCustomerId = ?`,
+          `SELECT customerId, createdByImport, shopifyCustomerId FROM shopifycustomer
+            WHERE connectionId = ? AND shopId = ? AND shopifyCustomerId = ?`,
           [conn.id, shopId, shopifyCustomerId],
         )
       : [];
-    const cust = customerLink[0] as { customerId: number; createdByImport: number | boolean } | undefined;
-    let anonymise = false;
-    if (cust && Boolean(cust.createdByImport)) {
-      const other = await this.db.query<RowDataPacket[]>(
-        `SELECT
-           (SELECT COUNT(*) FROM \`order\` WHERE customerId = c.id AND shopId = c.shopId AND (channel IS NULL OR channel <> 'shopify')) AS others,
-           c.passwordHash IS NOT NULL AS hasAccount
-         FROM customer c WHERE c.id = ? AND c.shopId = ?`,
-        [cust.customerId, shopId],
-      );
-      anonymise = !!other[0] && Number(other[0].others) === 0 && !Number(other[0].hasAccount);
-    }
-    await this.db.transaction(async (c) => {
-      for (const l of links) {
-        if (l.orderId) {
-          await c.query(
-            `UPDATE \`order\` SET customerName = '', customerPhone = '', customerEmail = NULL, customerAddress = '', area = NULL,
-                    deliveryNotes = NULL, receiverName = NULL, receiverPhone = NULL, receiverMessage = NULL,
-                    dropoffLatitude = NULL, dropoffLongitude = NULL ${anonymise ? '' : ', customerId = NULL'}
-              WHERE id = ? AND shopId = ?`,
-            [l.orderId, shopId],
-          );
-        }
-        await c.query(
-          `UPDATE shopifyorderinfo SET noteAttributes = NULL, shopifyCustomerId = NULL WHERE channelOrderId = ? AND shopId = ?`,
-          [l.id, shopId],
-        );
-        await c.query(
-          `UPDATE channelinboundevent SET payload = NULL, payloadPurgedAt = ? WHERE connectionId = ? AND externalOrderId = ?`,
-          [new Date(), conn.id, l.externalOrderId],
-        );
-      }
-      if (cust) {
-        if (anonymise) {
-          await c.query(
-            `UPDATE customer SET name = 'Deleted User', email = ?, phone = ?, birthday = NULL, addresses = NULL, wishlist = NULL
-              WHERE id = ? AND shopId = ?`,
-            [`deleted-${cust.customerId}@deleted.requital`, `DELETED-${cust.customerId}`, cust.customerId, shopId],
-          );
-        }
-        await c.query(`DELETE FROM shopifycustomer WHERE connectionId = ? AND shopId = ? AND shopifyCustomerId = ?`, [conn.id, shopId, shopifyCustomerId]);
-      }
-    });
-    if (cust && anonymise) {
-      await deleteMetafieldValues(this.db, 'customer', [cust.customerId]);
-      await anonymiseCustomerCrm(this.db, shopId, cust.customerId);
-    }
+    const result = await this.anonymiseImported(conn, links as ImportedLink[], customers as ImportedCustomer[], false);
     await this.audit.log(
       { shopId, actorUserId: null, actorLabel: 'Shopify' },
-      { action: 'shopify.customer_redacted', entityType: 'shopifystore', after: { orders: links.length, customerAnonymised: anonymise } },
+      { action: 'shopify.customer_redacted', entityType: 'shopifystore', after: { ...result } },
     );
   }
 
-  // Removes that store's connection data from this shop: tokens, the store
-  // details, Shopify customer links and every inbox payload. Imported orders
-  // stay (they are the merchant's own sales records in Requital).
+  // shop/redact: removes that store's connection data from this shop (tokens,
+  // store details, Shopify customer links, every inbox payload) AND the personal
+  // data on EVERY order imported from it. The orders themselves stay.
   async redactShop(conn: ChannelconnectionRow): Promise<void> {
     const shopId = conn.shopId;
+    const links = await this.db.query<RowDataPacket[]>(
+      `SELECT id, orderId, externalOrderId FROM channelorder WHERE connectionId = ? AND shopId = ? AND provider = 'shopify'`,
+      [conn.id, shopId],
+    );
+    const customers = await this.db.query<RowDataPacket[]>(
+      `SELECT customerId, createdByImport, shopifyCustomerId FROM shopifycustomer WHERE connectionId = ? AND shopId = ?`,
+      [conn.id, shopId],
+    );
+    const result = await this.anonymiseImported(conn, links as ImportedLink[], customers as ImportedCustomer[], true);
     await this.db.transaction(async (c) => {
       await c.query(
         `UPDATE channelconnection SET enabled = 0, credentials = NULL, webhookSecret = NULL, updatedAt = ? WHERE id = ? AND shopId = ?`,
@@ -318,7 +314,130 @@ export class ShopifyWebhooksService implements OnModuleInit {
     });
     await this.audit.log(
       { shopId, actorUserId: null, actorLabel: 'Shopify' },
-      { action: 'shopify.shop_redacted', entityType: 'shopifystore' },
+      { action: 'shopify.shop_redacted', entityType: 'shopifystore', after: { ...result } },
     );
+  }
+
+  // The one anonymisation both privacy deletions use. Only ever touches orders
+  // that came from THIS connection (channel 'shopify', this shop): website,
+  // custom and marketplace orders are never changed.
+  //
+  // Removed from each order: customer name, phone and email, the delivery
+  // address and area, the map pin, the customer note (deliveryNotes), the
+  // receiver name and phone and the gift message, every line note, the Shopify
+  // note attributes and the Shopify customer id, the same personal keys inside
+  // any frozen invoice / credit-note snapshot, and the raw webhook payloads.
+  // Kept: amounts, line items, dates, statuses, payment status and the Shopify
+  // order number. The order is marked customerDataRemovedAt (the admin shows
+  // "Customer data removed (Shopify privacy request)").
+  //
+  // A Requital customer record the import CREATED, with no orders left outside
+  // this deletion and no storefront account, is anonymised too. Any other record
+  // (the shopper also ordered on the website, by a custom order, or the merchant
+  // already had them) is kept and only unlinked from these orders.
+  //
+  // Idempotent: every write is a fixed value or a COALESCE, so a repeated request
+  // changes nothing more. Returns counts and order numbers only (no personal data).
+  private async anonymiseImported(
+    conn: ChannelconnectionRow,
+    links: ImportedLink[],
+    customers: ImportedCustomer[],
+    allPayloads: boolean,
+  ): Promise<{ orders: number; orderNumbers: number[]; customersAnonymised: number; customersKept: number }> {
+    const shopId = conn.shopId;
+    const now = new Date();
+    const linkedOrderIds = links.map((l) => l.orderId).filter((id): id is number => typeof id === 'number');
+    const anonymised: number[] = [];
+    let kept = 0;
+    const orderNumbers: number[] = [];
+    await this.db.transaction(async (c) => {
+      // Only orders that really are this shop's Shopify imports, locked.
+      const [orows] = linkedOrderIds.length
+        ? await c.query<RowDataPacket[]>(
+            `SELECT o.id, o.customerId, o.shopOrderNumber, si.customerDataRemovedAt FROM \`order\` o
+               LEFT JOIN shopifyorderinfo si ON si.orderId = o.id AND si.shopId = o.shopId
+              WHERE o.id IN (${linkedOrderIds.map(() => '?').join(', ')}) AND o.shopId = ? AND o.channel = 'shopify'
+              ORDER BY o.id FOR UPDATE`,
+            [...linkedOrderIds, shopId],
+          )
+        : [[] as RowDataPacket[]];
+      const orderIds = orows.map((o) => o.id as number);
+      orderNumbers.push(...orows.map((o) => Number(o.shopOrderNumber)).sort((a, b) => a - b));
+
+      // Which customer records to anonymise, decided under the lock.
+      for (const cu of customers) {
+        if (!cu.customerId || !Boolean(cu.createdByImport)) {
+          kept++;
+          continue;
+        }
+        const [crow] = await c.query<RowDataPacket[]>(
+          `SELECT c.passwordHash IS NOT NULL AS hasAccount,
+                  (SELECT COUNT(*) FROM \`order\` o WHERE o.customerId = c.id AND o.shopId = c.shopId
+                     ${orderIds.length ? `AND o.id NOT IN (${orderIds.map(() => '?').join(', ')})` : ''}) AS others
+             FROM customer c WHERE c.id = ? AND c.shopId = ? FOR UPDATE`,
+          [...orderIds, cu.customerId, shopId],
+        );
+        if (crow[0] && Number(crow[0].others) === 0 && !Number(crow[0].hasAccount)) anonymised.push(cu.customerId);
+        else kept++;
+      }
+      const anonymisedSet = new Set(anonymised);
+
+      for (const o of orows) {
+        // Already removed by an earlier request: its customer link was decided then
+        // (kept to an anonymised record, or cleared), so a repeat leaves it alone.
+        const keepLink = o.customerDataRemovedAt !== null || (o.customerId !== null && anonymisedSet.has(o.customerId as number));
+        await c.query(
+          `UPDATE \`order\` SET customerName = '', customerPhone = '', customerEmail = NULL, customerAddress = '', area = NULL,
+                  deliveryNotes = NULL, receiverName = NULL, receiverPhone = NULL, receiverMessage = NULL,
+                  dropoffLatitude = NULL, dropoffLongitude = NULL ${keepLink ? '' : ', customerId = NULL'}
+            WHERE id = ? AND shopId = ? AND channel = 'shopify'`,
+          [o.id, shopId],
+        );
+        await c.query(`UPDATE orderitem SET note = NULL WHERE orderId = ?`, [o.id]);
+        for (const table of ['invoice', 'creditnote']) {
+          await c.query(
+            `UPDATE ${table} SET snapshotJson = JSON_SET(snapshotJson,
+                    '$.customerName', '', '$.customerPhone', '', '$.customerEmail', NULL, '$.customerAddress', '',
+                    '$.receiverName', NULL, '$.receiverPhone', NULL, '$.area', NULL)
+              WHERE orderId = ? AND shopId = ? AND snapshotJson IS NOT NULL`,
+            [o.id, shopId],
+          );
+        }
+      }
+      for (const l of links) {
+        await c.query(
+          `UPDATE shopifyorderinfo SET noteAttributes = NULL, shopifyCustomerId = NULL,
+                  customerDataRemovedAt = COALESCE(customerDataRemovedAt, ?)
+            WHERE channelOrderId = ? AND shopId = ?`,
+          [now, l.id, shopId],
+        );
+        if (!allPayloads) {
+          await c.query(
+            `UPDATE channelinboundevent SET payload = NULL, payloadPurgedAt = COALESCE(payloadPurgedAt, ?)
+              WHERE connectionId = ? AND externalOrderId = ? AND payload IS NOT NULL`,
+            [now, conn.id, l.externalOrderId],
+          );
+        }
+      }
+      for (const id of anonymised) {
+        await c.query(
+          `UPDATE customer SET name = 'Deleted User', email = ?, phone = ?, birthday = NULL, addresses = NULL, wishlist = NULL
+            WHERE id = ? AND shopId = ?`,
+          [`deleted-${id}@deleted.requital`, `DELETED-${id}`, id, shopId],
+        );
+      }
+      for (const cu of customers) {
+        await c.query(`DELETE FROM shopifycustomer WHERE connectionId = ? AND shopId = ? AND shopifyCustomerId = ?`, [
+          conn.id,
+          shopId,
+          cu.shopifyCustomerId,
+        ]);
+      }
+    });
+    for (const id of anonymised) {
+      await deleteMetafieldValues(this.db, 'customer', [id]);
+      await anonymiseCustomerCrm(this.db, shopId, id);
+    }
+    return { orders: orderNumbers.length, orderNumbers, customersAnonymised: anonymised.length, customersKept: kept };
   }
 }

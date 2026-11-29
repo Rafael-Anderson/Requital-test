@@ -663,9 +663,148 @@ describe('Shopify integration (e2e)', () => {
   });
 
   // ---------------------------------------------------------------- compliance
+  // Privacy deletions keep the order and remove the personal data on it.
+  const PERSONAL = ['customerName', 'customerPhone', 'customerEmail', 'customerAddress', 'area', 'deliveryNotes', 'receiverName', 'receiverPhone', 'receiverMessage'] as const;
+  const KEPT = ['total', 'deliveryFee', 'taxAmount', 'discountAmount', 'status', 'paymentStatus', 'paymentMethod', 'shopOrderNumber', 'currency', 'createdAt', 'channel', 'source'] as const;
+  async function orderRow(id: number): Promise<Record<string, unknown>> {
+    const rows = await db.query<RowDataPacket[]>(`SELECT * FROM \`order\` WHERE id = ?`, [id]);
+    return rows[0] as Record<string, unknown>;
+  }
+  async function itemsOf(id: number) {
+    return (await db.query<RowDataPacket[]>(`SELECT productName, variantLabel, quantity, priceAtPurchase, taxAmount FROM orderitem WHERE orderId = ? ORDER BY id`, [id]))
+      .map((r) => ({ ...r }));
+  }
+  function privacyOrder(id: number, customerId: number, phone: string) {
+    return restOrder({
+      id,
+      note: 'Leave it with the guard',
+      note_attributes: [{ name: 'Card message', value: 'Happy birthday Mona' }],
+      email: `p${id}@example.com`,
+      customer: { id: customerId, first_name: 'Mona', last_name: `P${customerId}`, email: `c${customerId}@example.com`, phone },
+      shipping_address: { first_name: 'Sara', last_name: 'Receiver', address1: `Villa ${id}`, city: 'Dubai', country: 'United Arab Emirates', phone: '+971500003333' },
+    });
+  }
+
+  it('customers/redact: exactly the personal fields on exactly that customer\'s Shopify orders; money, lines and other shops untouched; repeat is harmless', async () => {
+    await db.execute(`UPDATE outlet SET whatsapp = '+971500009999' WHERE id = ?`, [A.outletId]);
+    await webhook(A, 'orders/create', privacyOrder(301, 9301, '+971500003301'));
+    await webhook(A, 'orders/create', privacyOrder(302, 9301, '+971500003301'));
+    await webhook(A, 'orders/create', privacyOrder(303, 9303, '+971500003303')); // another Shopify customer
+    await webhook(B, 'orders/create', privacyOrder(301, 9301, '+971500003301')); // same ids in ANOTHER shop
+    const a301 = await orderFor(A, 301);
+    const a302 = await orderFor(A, 302);
+    const a303 = await orderFor(A, 303);
+    const b301 = await orderFor(B, 301);
+    expect(a301.receiverName).toBe('Sara Receiver');
+    expect(a301.customerId).toBe(a302.customerId);
+    const customerId = a301.customerId as number;
+    // A website (staff) order in the same shop, other customer: never touched.
+    const web = await request(server()).post('/orders').set(auth(A))
+      .send({ outletId: A.outletId, orderType: 'delivery', customerName: 'Website Buyer', customerPhone: '0500003399', customerAddress: '2 Web St', deliveryFee: 5, deliveryNotes: 'web note', items: [{ productId: A.productId, quantity: 1 }] })
+      .expect(201);
+    const webId = (web.body as { id: number }).id;
+    const webBefore = await orderRow(webId);
+    await request(server()).post('/invoices').set(auth(A)).send({ orderId: a301.id, type: 'INVOICE' }).expect(201);
+
+    const before301 = await orderRow(a301.id as number);
+    const items301 = await itemsOf(a301.id as number);
+    const name301 = String((await db.query<RowDataPacket[]>(`SELECT orderName FROM shopifyorderinfo WHERE orderId = ?`, [a301.id]))[0].orderName);
+    const b301Before = await orderRow(b301.id as number);
+    const a303Before = await orderRow(a303.id as number);
+
+    // data_request: the alert names the orders by number only.
+    await webhook(A, 'customers/data_request', { shop_id: 1, shop_domain: A.domain, orders_requested: [301], customer: { id: 9301 }, data_request: { id: 'REQ301' } });
+    const dr = await db.query<RowDataPacket[]>(`SELECT \`after\` FROM auditlog WHERE shopId = ? AND action = 'shopify.customer_data_request' ORDER BY id DESC LIMIT 1`, [A.shopId]);
+    const drAfter = (typeof dr[0].after === 'string' ? JSON.parse(dr[0].after) : dr[0].after) as { orderNumbers: number[] };
+    expect(drAfter.orderNumbers).toEqual([Number(a301.shopOrderNumber), Number(a302.shopOrderNumber)].sort((x, y) => x - y));
+    const job = await db.query<RowDataPacket[]>(`SELECT payload FROM job WHERE shopId = ? AND idempotencyKey LIKE 'shopify:%:data-request:REQ301'`, [A.shopId]);
+    const rawPayload: unknown = job[0].payload;
+    const parsedPayload = (typeof rawPayload === 'string' ? JSON.parse(rawPayload) : rawPayload) as { body: string };
+    const body = String(parsedPayload.body);
+    expect(body).toContain(`#${a301.shopOrderNumber} (Shopify ${name301})`);
+    expect(body).toContain(`#${a302.shopOrderNumber}`);
+    for (const personal of ['Mona', '+971500003301', 'p301@example.com', 'Villa 301', 'Sara']) expect(body).not.toContain(personal);
+
+    // The redact itself (302 is found through the Shopify customer id).
+    await webhook(A, 'customers/redact', { shop_id: 1, shop_domain: A.domain, customer: { id: 9301, email: 'c9301@example.com' }, orders_to_redact: [301] });
+    for (const o of [a301, a302]) {
+      const r = await orderRow(o.id as number);
+      expect(PERSONAL.map((k) => r[k])).toEqual(['', '', null, '', null, null, null, null, null]);
+      expect([r.dropoffLatitude, r.dropoffLongitude]).toEqual([null, null]);
+      const info = (await db.query<RowDataPacket[]>(`SELECT noteAttributes, shopifyCustomerId, customerDataRemovedAt, orderName FROM shopifyorderinfo WHERE orderId = ?`, [o.id]))[0];
+      expect([info.noteAttributes, info.shopifyCustomerId]).toEqual([null, null]);
+      expect(info.customerDataRemovedAt).not.toBeNull();
+      expect(info.orderName).not.toBeNull();
+    }
+    const after301 = await orderRow(a301.id as number);
+    expect(KEPT.map((k) => String(after301[k]))).toEqual(KEPT.map((k) => String(before301[k])));
+    expect(await itemsOf(a301.id as number)).toEqual(items301);
+    // The frozen invoice no longer carries the customer either; its money is unchanged.
+    const inv = (await db.query<RowDataPacket[]>(`SELECT total, snapshotJson FROM invoice WHERE orderId = ? AND type = 'INVOICE'`, [a301.id]))[0];
+    const snap = (typeof inv.snapshotJson === 'string' ? JSON.parse(inv.snapshotJson) : inv.snapshotJson) as Record<string, unknown>;
+    expect([snap.customerName, snap.customerPhone, snap.customerEmail, snap.customerAddress, snap.receiverName, snap.receiverPhone, snap.area]).toEqual(['', '', null, '', null, null, null]);
+    expect(JSON.stringify(snap)).not.toMatch(/Mona|Sara|p301@|\+971500003301/);
+    // The customer existed only because of these imports: anonymised.
+    const cust = (await db.query<RowDataPacket[]>(`SELECT name, phone, email FROM customer WHERE id = ?`, [customerId]))[0];
+    expect(cust.name).toBe('Deleted User');
+    expect(String(cust.phone)).toMatch(/^DELETED-/);
+    // The admin order view says so.
+    const panel = await request(server()).get(`/shopify/orders/${a301.id}`).set(auth(A)).expect(200);
+    expect((panel.body as { customerDataRemovedAt: string | null }).customerDataRemovedAt).not.toBeNull();
+    // Untouched: another Shopify customer, the website order, the same ids in shop B.
+    expect(await orderRow(a303.id as number)).toEqual(a303Before);
+    expect(await orderRow(webId)).toEqual(webBefore);
+    expect(await orderRow(b301.id as number)).toEqual(b301Before);
+    const bInfo = (await db.query<RowDataPacket[]>(`SELECT customerDataRemovedAt FROM shopifyorderinfo WHERE orderId = ?`, [b301.id]))[0];
+    expect(bInfo.customerDataRemovedAt).toBeNull();
+    // The audit row holds counts and numbers, no personal values.
+    const red = await db.query<RowDataPacket[]>(`SELECT \`after\` FROM auditlog WHERE shopId = ? AND action = 'shopify.customer_redacted' ORDER BY id DESC LIMIT 1`, [A.shopId]);
+    expect(JSON.stringify(red[0].after)).not.toMatch(/Mona|Sara|@example|\+9715/);
+
+    // A repeated request is harmless: nothing changes, the marker keeps its first time.
+    const markedAt = (await db.query<RowDataPacket[]>(`SELECT customerDataRemovedAt FROM shopifyorderinfo WHERE orderId = ?`, [a301.id]))[0].customerDataRemovedAt as Date;
+    const snapshotAfter = await orderRow(a301.id as number);
+    await webhook(A, 'customers/redact', { shop_id: 1, shop_domain: A.domain, customer: { id: 9301 }, orders_to_redact: [301, 302] });
+    expect(await orderRow(a301.id as number)).toEqual(snapshotAfter);
+    const markedAgain = (await db.query<RowDataPacket[]>(`SELECT customerDataRemovedAt FROM shopifyorderinfo WHERE orderId = ?`, [a301.id]))[0].customerDataRemovedAt as Date;
+    expect(markedAgain.getTime()).toBe(markedAt.getTime());
+    expect(await orderRow(b301.id as number)).toEqual(b301Before);
+
+    // A later orders/updated for a redacted order never writes the personal data back.
+    await webhook(A, 'orders/updated', { ...privacyOrder(301, 9301, '+971500003301'), updated_at: '2026-11-25T10:00:00Z', total_price: '126.00' });
+    const upd = await orderRow(a301.id as number);
+    expect(PERSONAL.map((k) => upd[k])).toEqual(['', '', null, '', null, null, null, null, null]);
+    const updInfo = (await db.query<RowDataPacket[]>(`SELECT noteAttributes FROM shopifyorderinfo WHERE orderId = ?`, [a301.id]))[0];
+    expect(updInfo.noteAttributes).toBeNull();
+  });
+
+  it('customers/redact keeps the record of a customer who also ordered outside Shopify; only the Shopify order is anonymised', async () => {
+    await webhook(A, 'orders/create', privacyOrder(304, 9304, '+971500003304'));
+    const shop304 = await orderFor(A, 304);
+    const customerId = shop304.customerId as number;
+    // The same person then orders by a custom (staff) order: matched by phone.
+    const custom = await request(server()).post('/orders').set(auth(A))
+      .send({ outletId: A.outletId, orderType: 'delivery', customerName: 'Mona Mixed', customerPhone: '+971500003304', customerAddress: '4 Custom St', deliveryFee: 5, items: [{ productId: A.productId, quantity: 1 }] })
+      .expect(201);
+    const customId = (custom.body as { id: number }).id;
+    expect((await orderRow(customId)).customerId).toBe(customerId);
+    const customBefore = await orderRow(customId);
+    const custBefore = (await db.query<RowDataPacket[]>(`SELECT name, phone, email FROM customer WHERE id = ?`, [customerId]))[0];
+
+    await webhook(A, 'customers/redact', { shop_id: 1, shop_domain: A.domain, customer: { id: 9304 }, orders_to_redact: [304] });
+    const r = await orderRow(shop304.id as number);
+    expect(PERSONAL.map((k) => r[k])).toEqual(['', '', null, '', null, null, null, null, null]);
+    expect(r.customerId).toBeNull(); // unlinked from the kept record
+    expect((await db.query<RowDataPacket[]>(`SELECT name, phone, email FROM customer WHERE id = ?`, [customerId]))[0]).toEqual(custBefore);
+    expect(await orderRow(customId)).toEqual(customBefore);
+    const red = await db.query<RowDataPacket[]>(`SELECT \`after\` FROM auditlog WHERE shopId = ? AND action = 'shopify.customer_redacted' ORDER BY id DESC LIMIT 1`, [A.shopId]);
+    const after = (typeof red[0].after === 'string' ? JSON.parse(red[0].after) : red[0].after) as { customersAnonymised: number; customersKept: number };
+    expect([after.customersAnonymised, after.customersKept]).toEqual([0, 1]);
+  });
+
   it('customers/data_request is logged and the merchant told; customers/redact scrubs that customer', async () => {
     await webhook(A, 'customers/data_request', { shop_id: 1, shop_domain: A.domain, orders_requested: [101], customer: { id: 7101 }, data_request: { id: 9 } });
-    const audit = await db.query<RowDataPacket[]>(`SELECT COUNT(*) AS n FROM auditlog WHERE shopId = ? AND action = 'shopify.customer_data_request'`, [A.shopId]);
+    const audit = await db.query<RowDataPacket[]>(`SELECT COUNT(*) AS n FROM auditlog WHERE shopId = ? AND action = 'shopify.customer_data_request' AND JSON_UNQUOTE(JSON_EXTRACT(\`after\`, '$.requestId')) = '9'`, [A.shopId]);
     expect(Number(audit[0].n)).toBe(1);
     // A body naming another store than the header is refused.
     const mism = await webhook(A, 'customers/redact', { shop_domain: B.domain, customer: { id: 1 }, orders_to_redact: [] });
@@ -691,7 +830,41 @@ describe('Shopify integration (e2e)', () => {
     const late = await webhook(A, 'orders/create', restOrder({ id: 170 }));
     expect(late.res.status).toBe(200);
     expect(await orderFor(A, 170)).toBeUndefined();
+    const nonShopify = async () => db.query<RowDataPacket[]>(`SELECT * FROM \`order\` WHERE shopId = ? AND (channel IS NULL OR channel <> 'shopify') ORDER BY id`, [A.shopId]);
+    const shopB = async () => db.query<RowDataPacket[]>(`SELECT * FROM \`order\` WHERE shopId = ? ORDER BY id`, [B.shopId]);
+    const money = async () => db.query<RowDataPacket[]>(
+      `SELECT o.id, o.total, o.deliveryFee, o.taxAmount, o.status, o.paymentStatus, o.shopOrderNumber, o.createdAt,
+              (SELECT GROUP_CONCAT(CONCAT(productName, 'x', quantity, '@', priceAtPurchase) ORDER BY id) FROM orderitem WHERE orderId = o.id) AS itemLines
+         FROM \`order\` o WHERE o.shopId = ? AND o.channel = 'shopify' ORDER BY o.id`,
+      [A.shopId],
+    );
+    const nonShopifyBefore = await nonShopify();
+    const shopBBefore = await shopB();
+    const moneyBefore = await money();
+    expect(nonShopifyBefore.length).toBeGreaterThan(0);
     await webhook(A, 'shop/redact', { shop_id: 1, shop_domain: A.domain });
+    // EVERY order imported from that store lost its personal data and is marked; money and lines kept.
+    const imported = await db.query<RowDataPacket[]>(
+      `SELECT o.customerName, o.customerPhone, o.customerEmail, o.customerAddress, o.deliveryNotes, o.receiverName, o.receiverPhone, si.customerDataRemovedAt, si.noteAttributes
+         FROM \`order\` o JOIN shopifyorderinfo si ON si.orderId = o.id WHERE o.shopId = ? AND o.channel = 'shopify'`,
+      [A.shopId],
+    );
+    expect(imported.length).toBe(before);
+    for (const r of imported) {
+      expect([r.customerName, r.customerPhone, r.customerEmail, r.customerAddress, r.deliveryNotes, r.receiverName, r.receiverPhone, r.noteAttributes]).toEqual(['', '', null, '', null, null, null, null]);
+      expect(r.customerDataRemovedAt).not.toBeNull();
+    }
+    expect(await money()).toEqual(moneyBefore);
+    // Website and custom orders of A, and everything in B, are exactly as they were.
+    expect(await nonShopify()).toEqual(nonShopifyBefore);
+    expect(await shopB()).toEqual(shopBBefore);
+    const audit = await db.query<RowDataPacket[]>(`SELECT \`after\` FROM auditlog WHERE shopId = ? AND action = 'shopify.shop_redacted' ORDER BY id DESC LIMIT 1`, [A.shopId]);
+    expect(JSON.stringify(audit[0].after)).not.toMatch(/Layla|Mona|Sara|@example|\+9715/);
+    // Repeated: harmless.
+    const again = await money();
+    await webhook(A, 'shop/redact', { shop_id: 1, shop_domain: A.domain });
+    expect(await money()).toEqual(again);
+    expect(await nonShopify()).toEqual(nonShopifyBefore);
     const conn = await db.query<RowDataPacket[]>(`SELECT credentials, enabled FROM channelconnection WHERE shopId = ? AND provider = 'shopify'`, [A.shopId]);
     expect(conn[0].credentials).toBeNull();
     const store = await db.query<RowDataPacket[]>(`SELECT redactedAt, shopName, scopes FROM shopifystore WHERE shopId = ?`, [A.shopId]);

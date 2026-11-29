@@ -166,6 +166,7 @@ export class ShopifyController {
       noteAttributes: Array.isArray(info.noteAttributes) ? info.noteAttributes : [],
       updatedInShopifyAt: info.updatedInShopifyAt,
       cancelledInShopifyAt: info.cancelledInShopifyAt,
+      customerDataRemovedAt: info.customerDataRemovedAt,
       writebacks: wbs.map((w) => ({
         kind: w.kind,
         status: w.status,
