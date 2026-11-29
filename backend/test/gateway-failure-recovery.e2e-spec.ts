@@ -1307,7 +1307,10 @@ describe('Gateway failure recovery and idempotent checkout (e2e)', () => {
       expect(notifySpy).toHaveBeenCalledTimes(2);
     });
 
-    it('a late payment on a cancelled order is logged with its id even when there is no number to alert', async () => {
+    // An outlet with no number still gets the late-payment alert: the job is
+    // enqueued with no WhatsApp recipient and goes by email to the shop owner
+    // (send-merchant-whatsapp-alert.handler.ts), so the alert is never lost.
+    it('a late payment on a cancelled order still alerts the merchant (by email) when the outlet has no number', async () => {
       const { shop, product } = await shopWithStock('f8-low4');
       await db.execute(
         `UPDATE outlet SET phone = NULL, whatsapp = NULL WHERE id = ?`,
@@ -1347,8 +1350,19 @@ describe('Gateway failure recovery and idempotent checkout (e2e)', () => {
       }
       // eslint-disable-next-line no-control-regex
       const logged = chunks.join('').replace(/\u001b\[[0-9;]*m/g, '');
-      expect(logged).toContain('NO merchant number to alert');
-      expect(logged).toContain(String(id));
+      expect(logged).not.toContain('NO merchant number to alert');
+      const jobs = await db.query<RowDataPacket[]>(
+        `SELECT payload FROM job WHERE idempotencyKey = ?`,
+        [`order:${id}:late-payment`],
+      );
+      expect(jobs).toHaveLength(1);
+      const payload = (
+        typeof jobs[0].payload === 'string'
+          ? JSON.parse(jobs[0].payload as string)
+          : jobs[0].payload
+      ) as { to: string | null; body: string };
+      expect(payload.to).toBeNull();
+      expect(payload.body).toContain('cancelled order');
     });
   });
 
