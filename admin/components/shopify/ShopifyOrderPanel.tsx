@@ -8,6 +8,7 @@ import type { ShopifyOrderInfo, ShopifyWritebackState } from "@/lib/types";
 import Button from "@/components/ui/Button";
 import { CHIP } from "@/components/channels/ChannelBadges";
 import { useToast } from "@/components/ui/Toast";
+import TruncatedRef from "@/components/ui/TruncatedRef";
 
 // Shopify's own words for a payment, as a merchant reads them.
 const FINANCIAL: Record<string, string> = {
@@ -90,11 +91,11 @@ export default function ShopifyOrderPanel({ orderId, canRetry }: { orderId: numb
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 font-medium text-accent-text hover:underline dark:text-accent"
             >
-              {info.orderName ?? info.shopifyOrderId}
+              <TruncatedRef value={info.orderName ?? info.shopifyOrderId} mono={false} />
               <ExternalLink className="size-3.5" aria-hidden="true" />
             </a>
           ) : (
-            <span className="font-medium">{info.orderName ?? info.shopifyOrderId}</span>
+            <TruncatedRef value={info.orderName ?? info.shopifyOrderId} mono={false} className="font-medium" />
           )}
         </div>
         <div className="flex justify-between gap-3">

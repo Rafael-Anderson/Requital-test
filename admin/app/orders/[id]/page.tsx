@@ -23,6 +23,7 @@ import LoadFailed from "@/components/ui/LoadFailed";
 import { useToast } from "@/components/ui/Toast";
 import PageShell from "@/components/ui/PageShell";
 import OrderNotesSection from "@/components/OrderNotesSection";
+import TruncatedRef from "@/components/ui/TruncatedRef";
 import OrderReturnsSection from "@/components/OrderReturnsSection";
 import EditOrderItemsModal from "@/components/EditOrderItemsModal";
 import SliderDeliveryPanel from "@/components/SliderDeliveryPanel";
@@ -91,15 +92,6 @@ export default function OrderDetailPage() {
     }
   }
 
-  async function copyTrackingRef(token: string) {
-    try {
-      await navigator.clipboard.writeText(token);
-      toast("Tracking ref copied");
-    } catch {
-      toast("Could not copy", "error");
-    }
-  }
-
   async function handleGenerateLink() {
     try {
       const result = await generatePaymentLink(orderId);
@@ -157,13 +149,7 @@ export default function OrderDetailPage() {
         {order.trackingToken && (
           <div className="flex items-center gap-1.5 mt-1 text-xs text-text-muted">
             <span>Tracking ref: </span>
-            <span className="font-mono break-all">{order.trackingToken}</span>
-            <button
-              onClick={() => copyTrackingRef(order.trackingToken!)}
-              className="underline decoration-transparent hover:decoration-current"
-            >
-              Copy
-            </button>
+            <TruncatedRef value={order.trackingToken} copyLabel="Tracking ref" />
           </div>
         )}
       </div>
