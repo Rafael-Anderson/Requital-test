@@ -364,3 +364,108 @@ body {
 .builder-drill-body :is(label, legend) {
   font-size: 12px;
 }
+
+/* ── Form field colours and browser autofill ─────────────────────────────
+   One set of variables for every text field, so the colours a browser
+   paints when it AUTOFILLS a field (Chrome: a light-blue background that an
+   author !important cannot override, plus its own text colour) are replaced
+   by the field's own theme colours. That is the standard technique: an inset
+   box-shadow paints over the UA background, -webkit-text-fill-color and
+   caret-color set the text, and a very long background-color transition stops
+   the UA colour ever showing. Unlayered on purpose, so it wins over Tailwind's
+   layered utilities.
+
+   --field-bg / --field-fg / --field-placeholder / --field-border / --field-label
+   default to the admin's own light or dark surface. An auth screen sets its
+   own values on `.auth-surface` (AuthCard, light and dark) or
+   `.auth-surface-platform` (the platform sign-in), and inside those the
+   NORMAL state uses the same variables too, so typed, autofilled and
+   placeholder text all meet 4.5:1. `auth-contrast.spec.ts` (e2e) measures it. */
+:root {
+  --field-bg: #ffffff;
+  --field-fg: #18181b;
+  --field-placeholder: #52525b;
+  --field-border: #e4e7e7;
+  --field-label: #3f3f46;
+}
+.dark {
+  --field-bg: #18181b;
+  --field-fg: #f4f4f5;
+  --field-placeholder: #a1a1aa;
+  --field-border: rgb(255 255 255 / 0.15);
+  --field-label: #d4d4d8;
+}
+
+/* AuthCard (merchant sign-in, signup, MFA, forgot/reset, invite, verify). */
+.auth-surface {
+  --field-bg: #e7edee;
+  --field-fg: #18181b;
+  --field-placeholder: #52525b;
+  --field-border: transparent;
+  --field-label: #3f3f46;
+  color-scheme: light;
+}
+.dark .auth-surface,
+.auth-surface.dark {
+  /* Opaque equivalents of the old translucent fills (white 6% on a white
+     4.5% card on #0a0a0a): an autofill inset shadow needs a solid colour. */
+  --field-bg: #232323;
+  --field-fg: #fafafa;
+  --field-placeholder: #a1a1aa;
+  --field-border: transparent;
+  --field-label: #d4d4d8;
+  color-scheme: dark;
+}
+/* Platform staff sign-in: always dark, whatever the admin's own theme. */
+.auth-surface-platform {
+  --field-bg: #020617;
+  --field-fg: #f1f5f9;
+  --field-placeholder: #94a3b8;
+  --field-border: #334155;
+  --field-label: #cbd5e1;
+  color-scheme: dark;
+}
+
+.auth-surface :is(input:not([type="checkbox"]):not([type="radio"]), textarea, select),
+.auth-surface-platform :is(input:not([type="checkbox"]):not([type="radio"]), textarea, select) {
+  background-color: var(--field-bg);
+  color: var(--field-fg);
+  caret-color: var(--field-fg);
+  border-color: var(--field-border);
+}
+.auth-surface :is(input, textarea)::placeholder,
+.auth-surface-platform :is(input, textarea)::placeholder {
+  color: var(--field-placeholder);
+  opacity: 1;
+}
+.auth-surface label,
+.auth-surface-platform label {
+  color: var(--field-label);
+}
+
+/* Autofill, everywhere in the admin (auth screens and in-app forms such as
+   Change password and 2FA). Two separate rules: a browser that does not know
+   one of the pseudo-classes drops the whole rule it appears in. */
+input:-webkit-autofill,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-text-fill-color: var(--field-fg);
+  caret-color: var(--field-fg);
+  box-shadow: 0 0 0 1000px var(--field-bg) inset;
+  transition: background-color 600000s 0s, color 600000s 0s;
+}
+input:autofill,
+textarea:autofill,
+select:autofill {
+  -webkit-text-fill-color: var(--field-fg);
+  caret-color: var(--field-fg);
+  box-shadow: 0 0 0 1000px var(--field-bg) inset;
+  transition: background-color 600000s 0s, color 600000s 0s;
+}
+/* Keep the focus ring visible on an autofilled field. */
+input:-webkit-autofill:focus {
+  box-shadow: 0 0 0 1000px var(--field-bg) inset, 0 0 0 3px color-mix(in srgb, var(--color-accent) 25%, transparent);
+}
+input:autofill:focus {
+  box-shadow: 0 0 0 1000px var(--field-bg) inset, 0 0 0 3px color-mix(in srgb, var(--color-accent) 25%, transparent);
+}

@@ -151,3 +151,13 @@ export function resolveThemeVarsWithScheme(
 
   return merged;
 }
+
+// `color-scheme` for the page: "dark" when the shop's page background is dark
+// (light text reads on it), so native form controls, scrollbars and the
+// browser's autofill state render dark too instead of in light-theme defaults.
+// Anything that is not a hex colour (unset, garbage) keeps the light default.
+export function colorSchemeFor(background: string | null | undefined): "dark" | "light" {
+  const bg = (background ?? "").trim();
+  if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(bg)) return "light";
+  return getReadableTextColor(bg) === "#ffffff" ? "dark" : "light";
+}

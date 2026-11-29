@@ -3,9 +3,9 @@
 // account/auth pages import from here instead of redefining them a third+
 // time.
 export const FIELD_CLASS =
-  "w-full h-10 rounded-lg border-none bg-[color-mix(in_srgb,var(--color-accent)_6%,var(--background))] px-3 text-sm outline-none transition-shadow focus:ring-[3px] focus:ring-accent/25";
+  "sf-field w-full h-10 rounded-lg border-none bg-[color-mix(in_srgb,var(--color-accent)_6%,var(--background))] px-3 text-sm outline-none transition-shadow focus:ring-[3px] focus:ring-accent/25";
 export const TEXTAREA_CLASS =
-  "w-full rounded-lg border-none bg-[color-mix(in_srgb,var(--color-accent)_6%,var(--background))] px-3 py-2 text-sm outline-none transition-shadow focus:ring-[3px] focus:ring-accent/25";
+  "sf-field w-full rounded-lg border-none bg-[color-mix(in_srgb,var(--color-accent)_6%,var(--background))] px-3 py-2 text-sm outline-none transition-shadow focus:ring-[3px] focus:ring-accent/25";
 export const BUTTON_OUTLINE_CLASS =
   "border border-stroke bg-background text-foreground";
 export const BUTTON_PRIMARY_CLASS =

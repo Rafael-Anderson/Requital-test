@@ -51,13 +51,13 @@ export default function PlatformLoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-950 px-4">
+    <div className="auth-surface-platform flex min-h-screen items-center justify-center bg-slate-950 px-4">
       <div className="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900 p-8">
         <div className="mb-6 text-center">
           <div className="text-sm font-extrabold tracking-wide text-amber-400">
             REQUITAL · PLATFORM
           </div>
-          <p className="mt-1 text-xs text-slate-400">Platform staff sign-in only</p>
+          <p className="mt-1 text-xs text-slate-300">Platform staff sign-in only</p>
         </div>
         <form onSubmit={handleSubmit} className="space-y-4">
           {mfaToken ? (
@@ -69,9 +69,8 @@ export default function PlatformLoginPage() {
                 required
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                className="border-slate-700 bg-slate-950 text-slate-100"
               />
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-300">
                 Enter the 6 digit code from your authenticator app, or a recovery code.
               </p>
             </>
@@ -84,7 +83,6 @@ export default function PlatformLoginPage() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="border-slate-700 bg-slate-950 text-slate-100"
           />
           <Input
             label="Password"
@@ -93,7 +91,6 @@ export default function PlatformLoginPage() {
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="border-slate-700 bg-slate-950 text-slate-100"
           />
             </>
           )}
@@ -116,7 +113,7 @@ export default function PlatformLoginPage() {
           {mfaToken && (
             <button
               type="button"
-              className="w-full text-center text-xs text-slate-400 underline"
+              className="w-full text-center text-xs text-slate-300 underline"
               onClick={() => {
                 setMfaToken(null);
                 setCode("");

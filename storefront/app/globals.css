@@ -1172,3 +1172,43 @@ body {
   max-width: var(--theme-max-width, 80rem);
   width: 100%;
 }
+
+/* ── Form fields: text, placeholder and browser autofill ───────────────────
+   `sf-field` (on lib/form-styles.ts's FIELD_CLASS / TEXTAREA_CLASS and the
+   checkout copies) gives a field its text, caret and placeholder colours from
+   the shop's own theme, and keeps them when the browser AUTOFILLS the field:
+   Chrome paints autofill with its own light-blue background and text colour,
+   which an author !important cannot override, so a light-text dark theme went
+   light-on-light-blue. The standard fix: an inset box-shadow in the field's
+   own colour paints over the UA background, -webkit-text-fill-color and
+   caret-color set the text, and a very long transition keeps the UA colour
+   from ever showing. Unlayered so it wins over Tailwind's layered utilities.
+   Placeholder: 72% foreground over the field, which keeps it legible on any
+   theme the merchant picks (auth-contrast.spec.ts measures 4.5:1). */
+.sf-field {
+  --sf-field-bg: color-mix(in srgb, var(--color-accent) 6%, var(--background));
+  color: var(--foreground);
+  caret-color: var(--foreground);
+}
+.sf-field::placeholder {
+  color: color-mix(in srgb, var(--foreground) 72%, var(--background));
+  opacity: 1;
+}
+.sf-field:-webkit-autofill {
+  -webkit-text-fill-color: var(--foreground);
+  caret-color: var(--foreground);
+  box-shadow: 0 0 0 1000px var(--sf-field-bg) inset;
+  transition: background-color 600000s 0s, color 600000s 0s;
+}
+.sf-field:autofill {
+  -webkit-text-fill-color: var(--foreground);
+  caret-color: var(--foreground);
+  box-shadow: 0 0 0 1000px var(--sf-field-bg) inset;
+  transition: background-color 600000s 0s, color 600000s 0s;
+}
+.sf-field:-webkit-autofill:focus {
+  box-shadow: 0 0 0 1000px var(--sf-field-bg) inset, 0 0 0 3px color-mix(in srgb, var(--color-accent) 25%, transparent);
+}
+.sf-field:autofill:focus {
+  box-shadow: 0 0 0 1000px var(--sf-field-bg) inset, 0 0 0 3px color-mix(in srgb, var(--color-accent) 25%, transparent);
+}

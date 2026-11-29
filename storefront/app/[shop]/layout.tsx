@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getShop, getThemeConfig, HttpError, listOutlets } from "@/lib/api";
 import { buildShopInitialData, type ShopInitialData } from "@/lib/shop-initial-data";
-import { resolveThemeVarsWithScheme } from "@/lib/theme-css-vars";
+import { colorSchemeFor, resolveThemeVarsWithScheme } from "@/lib/theme-css-vars";
 import { buildShopMetadata, canonicalUrlFor } from "@/lib/seo";
 import { organizationJsonLd } from "@/lib/structured-data";
 import JsonLd from "@/components/JsonLd";
@@ -77,8 +77,10 @@ export default async function ShopLayout({
       listOutlets(shopSlug).catch(() => undefined),
     ]);
     initialData = buildShopInitialData(shopSlug, shop, themeConfig, outlets);
-    themeVars = Object.entries(resolveThemeVarsWithScheme(shop, themeConfig ?? null))
+    const resolvedVars = resolveThemeVarsWithScheme(shop, themeConfig ?? null);
+    themeVars = Object.entries(resolvedVars)
       .map(([k, v]) => `${k}:${v}`)
+      .concat(`color-scheme:${colorSchemeFor(resolvedVars["--background"])}`)
       .join(";");
     const url = canonicalUrlFor(shop, "/");
     if (url) organization = organizationJsonLd(shop, { url });

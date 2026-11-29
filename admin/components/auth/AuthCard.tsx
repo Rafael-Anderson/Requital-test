@@ -75,7 +75,7 @@ export default function AuthCard({
     // regardless of main's padding; `overflow-y-auto` keeps scrolling
     // available for the one case where it's real (a tall form, e.g.
     // signup's 5 fields, on a short viewport), not present otherwise.
-    <div className="fixed inset-0 overflow-x-hidden overflow-y-auto bg-zinc-100 dark:bg-[#0a0a0a]">
+    <div className="auth-surface fixed inset-0 overflow-x-hidden overflow-y-auto bg-zinc-100 dark:bg-[#0a0a0a]">
       <div
         aria-hidden
         className="pointer-events-none absolute -top-16 -right-12 h-[320px] w-[320px] rounded-full opacity-[0.24] blur-[70px] dark:-top-28 dark:-right-20 dark:h-[600px] dark:w-[600px] dark:opacity-[0.35] dark:blur-[120px]"
