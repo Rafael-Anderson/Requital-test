@@ -11,6 +11,7 @@ import { markInvoicesSuperseded } from '../invoices/invoice-superseded';
 import { CurrencyRatesService } from '../currency-rates/currency-rates.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { ChannelIngestionService, clip } from '../channels/channel-ingestion.service';
+import { meaningfulVariantLabel } from '../common/variant-label';
 import type {
   ChannelconnectionRow,
   ChannelorderRow,
@@ -241,6 +242,8 @@ export class ShopifyImportService {
     for (let i = 0; i < d.lines.length; i++) {
       const l = d.lines[i];
       const p = plan[i];
+      // A variant title that only repeats the product (or is "Default Title") is not stored.
+      const variantLabel = meaningfulVariantLabel(l.title, l.variantTitle);
       const [res] = await c.query(
         `INSERT INTO orderitem (orderId, productId, productName, variantId, variantLabel, quantity, priceAtPurchase,
            autoDiscountAmount, unitCost, taxClassId, taxRate, taxAmount, note, marketplaceDiscountAmount)
@@ -251,7 +254,7 @@ export class ShopifyImportService {
           // What Shopify sold, frozen (also for a mapped line).
           clip(l.title, 191),
           p.variantId,
-          l.variantTitle ? clip(l.variantTitle, 191) : null,
+          variantLabel ? clip(variantLabel, 191) : null,
           l.quantity,
           minorToDecimal(l.unitPriceMinor, d.currency),
           dec(l.taxMinor, d.currency),
@@ -276,7 +279,7 @@ export class ShopifyImportService {
     for (let i = 0; i < d.lines.length; i++) {
       if (plan[i].mapped || seen.has(d.lines[i].externalItemId)) continue;
       seen.add(d.lines[i].externalItemId);
-      const name = clip([d.lines[i].title, d.lines[i].variantTitle].filter(Boolean).join(' / '), 255) || null;
+      const name = clip([d.lines[i].title, meaningfulVariantLabel(d.lines[i].title, d.lines[i].variantTitle)].filter(Boolean).join(' / '), 255) || null;
       await c.query(
         `INSERT INTO channelunmappeditem (shopId, provider, externalItemId, externalName)
          VALUES (?, 'shopify', ?, ?)

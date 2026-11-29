@@ -5,7 +5,6 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  cancelOrder,
   collectCash,
   generatePaymentLink,
   getOrder,
@@ -24,12 +23,14 @@ import LoadFailed from "@/components/ui/LoadFailed";
 import { useToast } from "@/components/ui/Toast";
 import PageShell from "@/components/ui/PageShell";
 import OrderNotesSection from "@/components/OrderNotesSection";
+import TruncatedRef from "@/components/ui/TruncatedRef";
 import OrderReturnsSection from "@/components/OrderReturnsSection";
 import EditOrderItemsModal from "@/components/EditOrderItemsModal";
 import SliderDeliveryPanel from "@/components/SliderDeliveryPanel";
 import Money from "@/components/Money";
-import ShopifyCancelModal from "@/components/shopify/ShopifyCancelModal";
+import CancelOrderDialog from "@/components/orders/CancelOrderDialog";
 import ShopifyOrderPanel from "@/components/shopify/ShopifyOrderPanel";
+import { orderItemName } from "@/lib/variant-label";
 
 // Matches backend EDITABLE_ORDER_STATUSES — items can only be changed before
 // staff start physically preparing the order.
@@ -49,7 +50,7 @@ export default function OrderDetailPage() {
     null,
   );
   const [editingItems, setEditingItems] = useState(false);
-  const [shopifyCancel, setShopifyCancel] = useState(false);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [collectingCash, setCollectingCash] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -74,25 +75,8 @@ export default function OrderDetailPage() {
     }
   }
 
-  async function handleCancel() {
-    // A Shopify order asks whether to cancel it in Shopify too (default no).
-    if (order?.channel === "shopify") {
-      setShopifyCancel(true);
-      return;
-    }
-    if (!confirm("Cancel this order? Any decremented stock will be restored.")) return;
-    await doCancel(false);
-  }
-
-  async function doCancel(alsoCancelInShopify: boolean) {
-    try {
-      await cancelOrder(orderId, { alsoCancelInShopify });
-      setShopifyCancel(false);
-      toast("Order cancelled");
-      refresh();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Failed to cancel order", "error");
-    }
+  function handleCancel() {
+    setConfirmingCancel(true);
   }
 
   async function handleCollectCash() {
@@ -105,15 +89,6 @@ export default function OrderDetailPage() {
       toast(err instanceof Error ? err.message : "Failed to mark cash collected", "error");
     } finally {
       setCollectingCash(false);
-    }
-  }
-
-  async function copyTrackingRef(token: string) {
-    try {
-      await navigator.clipboard.writeText(token);
-      toast("Tracking ref copied");
-    } catch {
-      toast("Could not copy", "error");
     }
   }
 
@@ -174,13 +149,7 @@ export default function OrderDetailPage() {
         {order.trackingToken && (
           <div className="flex items-center gap-1.5 mt-1 text-xs text-text-muted">
             <span>Tracking ref: </span>
-            <span className="font-mono break-all">{order.trackingToken}</span>
-            <button
-              onClick={() => copyTrackingRef(order.trackingToken!)}
-              className="underline decoration-transparent hover:decoration-current"
-            >
-              Copy
-            </button>
+            <TruncatedRef value={order.trackingToken} copyLabel="Tracking ref" />
           </div>
         )}
       </div>
@@ -263,8 +232,7 @@ export default function OrderDetailPage() {
             {order.orderitem.map((item) => (
               <tr key={item.id} className="border-t border-gray-200 dark:border-white/10 first:border-t-0">
                 <td className="py-2">
-                  {item.productName}
-                  {item.variantLabel ? ` · ${item.variantLabel}` : ""}
+                  {orderItemName(item)}
                 </td>
                 <td className="py-2 text-text-muted">× {item.quantity}</td>
                 <td className="py-2 text-end"><Money amount={item.priceAtPurchase} currency={order.currency} /></td>
@@ -378,11 +346,14 @@ export default function OrderDetailPage() {
 
       <OrderNotesSection orderId={order.id} notes={order.ordernote ?? []} onAdded={refresh} />
 
-      {shopifyCancel && (
-        <ShopifyCancelModal
-          orderLabel={`#${order.shopOrderNumber}`}
-          onClose={() => setShopifyCancel(false)}
-          onConfirm={doCancel}
+      {confirmingCancel && (
+        <CancelOrderDialog
+          order={order}
+          onClose={() => setConfirmingCancel(false)}
+          onCancelled={() => {
+            setConfirmingCancel(false);
+            refresh();
+          }}
         />
       )}
 

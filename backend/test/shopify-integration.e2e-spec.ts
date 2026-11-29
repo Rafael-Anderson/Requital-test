@@ -394,6 +394,32 @@ describe('Shopify integration (e2e)', () => {
     expect(Number(inbox[0].n)).toBe(1);
   });
 
+  it('stores no variant name that only repeats the product title or is "Default Title"', async () => {
+    await webhook(A, 'orders/create', restOrder({
+      id: 109,
+      line_items: [
+        { id: 1, title: 'Selling Plans Ski Wax', variant_title: 'Selling Plans Ski Wax', quantity: 1, price: '45.50', tax_lines: [{ price: '4.33' }], product_id: 31, variant_id: 311 },
+        { id: 2, title: 'Card', variant_title: 'Default Title', quantity: 1, price: '10.00', tax_lines: [], product_id: 32, variant_id: 321 },
+        { id: 3, title: 'Box', variant_title: ' box ', quantity: 1, price: '24.17', tax_lines: [], product_id: 33, variant_id: 331 },
+        { id: 4, title: 'Red Roses', variant_title: 'Large', quantity: 1, price: '20.00', tax_lines: [], product_id: 34, variant_id: 341 },
+      ],
+    }));
+    const o = await orderFor(A, 109);
+    const items = await db.query<RowDataPacket[]>(`SELECT productName, variantLabel FROM orderitem WHERE orderId = ? ORDER BY id`, [o.id]);
+    expect(items.map((i) => [String(i.productName), (i.variantLabel as string | null) ?? null])).toEqual([
+      ['Selling Plans Ski Wax', null],
+      ['Card', null],
+      ['Box', null],
+      ['Red Roses', 'Large'],
+    ]);
+    // An already-imported line that still carries the repeat reads right at display time.
+    await db.execute(`UPDATE orderitem SET variantLabel = productName WHERE orderId = ? AND productName = 'Box'`, [o.id]);
+    const token = (await db.query<RowDataPacket[]>(`SELECT trackingToken FROM \`order\` WHERE id = ?`, [o.id]))[0].trackingToken as string;
+    const pub = await request(server()).get(`/public/orders/lookup?token=${token}`).expect(200);
+    const box = (pub.body as { items: { productName: string; variantLabel: string | null }[] }).items.find((i) => i.productName === 'Box');
+    expect(box?.variantLabel).toBeNull();
+  });
+
   it('maps COD (pending), refunded and partially refunded payment statuses; KWD keeps 3 decimals', async () => {
     await webhook(A, 'orders/create', restOrder({ id: 103, financial_status: 'pending', payment_gateway_names: ['Cash on Delivery (COD)'] }));
     const cod = await orderFor(A, 103);

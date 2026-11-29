@@ -16,6 +16,7 @@ import OutletFormModal from "@/components/OutletFormModal";
 import { useToast } from "@/components/ui/Toast";
 import PageShell from "@/components/ui/PageShell";
 import Tooltip from "@/components/ui/Tooltip";
+import { confirmDialog } from "@/lib/dialogs";
 
 function locationLabel(outlet: Outlet): string {
   const region = outlet.region?.nameEn;
@@ -51,7 +52,7 @@ export default function SettingsOutletsPage() {
   }, [refresh]);
 
   async function handleDelete(outlet: Outlet) {
-    if (!confirm(`Delete "${outlet.name}"? This only works if it has no orders or assigned users.`)) return;
+    if (!(await confirmDialog({ message: `Delete "${outlet.name}"? This only works if it has no orders or assigned users.`, confirmLabel: "Delete", destructive: true }))) return;
     try {
       await deleteOutlet(outlet.id);
       toast(`"${outlet.name}" deleted`);

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import { answerConfirm } from "@/test-helpers/dialogs";
 import { render, screen, waitFor, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import StaffTwoFactorCard from "./StaffTwoFactorCard";
@@ -44,15 +45,15 @@ describe("StaffTwoFactorCard", () => {
   it("resets only after the confirm, then toasts and reloads", async () => {
     list.mockResolvedValue(users);
     reset.mockResolvedValue({ success: true });
-    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     render(<StaffTwoFactorCard shopId={3} />);
     await screen.findAllByText("Layla");
     const [btn] = screen.getAllByRole("button", { name: "Reset two-factor for Layla" });
     await userEvent.click(btn);
+    await answerConfirm(false);
     expect(reset).not.toHaveBeenCalled();
     await userEvent.click(btn);
+    expect(await answerConfirm(true)).toMatch(/out of band/);
     await waitFor(() => expect(reset).toHaveBeenCalledWith(3, 7));
-    expect(confirm.mock.calls[1][0]).toMatch(/out of band/);
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/Layla/)));
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
   });
@@ -60,10 +61,10 @@ describe("StaffTwoFactorCard", () => {
   it("shows an error toast when the reset fails", async () => {
     list.mockResolvedValue(users);
     reset.mockRejectedValue(new Error("nope"));
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     render(<StaffTwoFactorCard shopId={3} />);
     await screen.findAllByText("Layla");
     await userEvent.click(screen.getAllByRole("button", { name: "Reset two-factor for Omar" })[0]);
+    await answerConfirm(true);
     await waitFor(() => expect(toast).toHaveBeenCalledWith("nope", "error"));
   });
 

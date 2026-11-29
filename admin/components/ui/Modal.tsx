@@ -22,12 +22,14 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import Tooltip from "./Tooltip";
 
-export type ModalSize = "sm" | "md" | "lg";
+export type ModalSize = "sm" | "md" | "lg" | "xl";
 
 const SIZE_CLASS: Record<ModalSize, string> = {
   sm: "max-w-md",
   md: "max-w-2xl",
   lg: "max-w-4xl",
+  // The order detail modal: wide on a desktop (1200px), never past 92% of the viewport.
+  xl: "max-w-[min(75rem,92vw)]",
 };
 
 // Matches globals.css's .modal-out duration — the real unmount (calling the

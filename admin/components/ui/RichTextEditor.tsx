@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { promptDialog } from "@/lib/dialogs";
 import { Bold, Italic, Underline, Heading2, List, ListOrdered, Link as LinkIcon } from "lucide-react";
 
 // No rich-text/WYSIWYG library exists anywhere in this app (confirmed via
@@ -58,9 +59,17 @@ export default function RichTextEditor({ label, value, onChange }: RichTextEdito
     onChange(html);
   }
 
-  function handleLink() {
-    const url = window.prompt("Link URL");
-    if (url) exec("createLink", url);
+  async function handleLink() {
+    // The dialog takes focus, so keep the selection to put the link on.
+    const sel = window.getSelection();
+    const range = sel && sel.rangeCount > 0 ? sel.getRangeAt(0).cloneRange() : null;
+    const url = await promptDialog({ message: "Link URL", confirmLabel: "Add link" });
+    if (!url) return;
+    if (range && sel) {
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    exec("createLink", url);
   }
 
   return (

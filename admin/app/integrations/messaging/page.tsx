@@ -30,6 +30,7 @@ import LoadFailed from "@/components/ui/LoadFailed";
 import { useToast } from "@/components/ui/Toast";
 import PageShell from "@/components/ui/PageShell";
 import CardGrid from "@/components/ui/CardGrid";
+import { confirmDialog } from "@/lib/dialogs";
 
 // UAE-focused dial codes — this is a UAE-market product, not a general
 // international directory. Moved here verbatim from Business Information's
@@ -165,7 +166,7 @@ export default function MessagingIntegrationsPage() {
   }
 
   async function handleClearCredentials() {
-    if (!confirm("Remove the saved WhatsApp Business API credentials? Customer WhatsApp notifications will stop sending until reconfigured.")) {
+    if (!(await confirmDialog({ message: "Remove the saved WhatsApp Business API credentials? Customer WhatsApp notifications will stop sending until reconfigured.", confirmLabel: "Remove", destructive: true }))) {
       return;
     }
     setSavingCredentials(true);

@@ -24,6 +24,7 @@ import { useToast } from "@/components/ui/Toast";
 import CampaignEditor from "@/components/CampaignEditor";
 import CampaignReadiness from "@/components/CampaignReadiness";
 import CampaignStatusBadge from "@/components/CampaignStatusBadge";
+import { confirmDialog } from "@/lib/dialogs";
 
 const POLL_MS = 5000;
 
@@ -232,8 +233,8 @@ export default function CampaignDetailPage() {
                 variant="secondary"
                 size="sm"
                 loading={busy === "cancel"}
-                onClick={() => {
-                  if (!window.confirm("Cancel this campaign? Emails not yet sent will not go out.")) return;
+                onClick={async () => {
+                  if (!(await confirmDialog({ message: "Cancel this campaign? Emails not yet sent will not go out.", confirmLabel: "Cancel campaign", destructive: true }))) return;
                   void run("cancel", async () => {
                     setCampaign(await cancelCampaign(id));
                   });

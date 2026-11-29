@@ -9,6 +9,7 @@ import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import LoadFailed from "@/components/ui/LoadFailed";
 import { useToast } from "@/components/ui/Toast";
+import { confirmDialog } from "@/lib/dialogs";
 
 // Create, rename and delete the shop's customer tags. Deleting a tag removes it
 // from every customer; the customers themselves are untouched.
@@ -93,8 +94,8 @@ export default function ManageTagsModal({ onClose }: { onClose: () => void }) {
                     type="button"
                     aria-label={`Delete tag ${t.name}`}
                     className="shrink-0 cursor-pointer text-text-faint hover:text-red-600"
-                    onClick={() => {
-                      if (window.confirm(`Delete the tag "${t.name}"? It is removed from ${t.customerCount} customer(s).`)) {
+                    onClick={async () => {
+                      if (await confirmDialog({ message: `Delete the tag "${t.name}"? It is removed from ${t.customerCount} customer(s).`, confirmLabel: "Delete", destructive: true })) {
                         void run(() => deleteCustomerTag(t.id), "Failed to delete tag");
                       }
                     }}

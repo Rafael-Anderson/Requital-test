@@ -4,7 +4,6 @@ import AdminOrderSource from "@/components/AdminOrderSource";
 import { useEffect, useState } from "react";
 import { Pencil } from "lucide-react";
 import {
-  cancelOrder,
   collectCash,
   createExternalDelivery,
   getOrder,
@@ -27,6 +26,7 @@ import LoadFailed from "@/components/ui/LoadFailed";
 import Thumbnail from "@/components/ui/Thumbnail";
 import { useToast } from "@/components/ui/Toast";
 import OrderNotesSection from "@/components/OrderNotesSection";
+import TruncatedRef from "@/components/ui/TruncatedRef";
 import OrderSourceCard from "@/components/OrderSourceCard";
 import AddressUnverifiedNotice from "@/components/AddressUnverifiedNotice";
 import OrderReturnsSection from "@/components/OrderReturnsSection";
@@ -41,8 +41,9 @@ import Link from "next/link";
 import { isMarketplaceChannel } from "@/lib/channels";
 import { ChannelSourceBadge } from "@/components/channels/ChannelBadges";
 import Money from "@/components/Money";
-import ShopifyCancelModal from "@/components/shopify/ShopifyCancelModal";
+import CancelOrderDialog from "@/components/orders/CancelOrderDialog";
 import ShopifyOrderPanel from "@/components/shopify/ShopifyOrderPanel";
+import { orderItemName } from "@/lib/variant-label";
 
 const EXTERNAL_DELIVERY_STATUSES: ExternalDelivery["status"][] = ["pending", "picked_up", "delivered", "failed"];
 // Mirrors the backend's own @Roles on the Slider dispatch/cancel routes —
@@ -78,7 +79,7 @@ export default function OrderDetailModal({
   const [savingDelivery, setSavingDelivery] = useState(false);
   const [collectingCash, setCollectingCash] = useState(false);
   const [editingItems, setEditingItems] = useState(false);
-  const [shopifyCancel, setShopifyCancel] = useState(false);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const [tab, setTab] = useState<"details" | "invoice">("details");
   const toast = useToast();
@@ -137,27 +138,8 @@ export default function OrderDetailModal({
     }
   }
 
-  async function handleCancel() {
-    if (!order) return;
-    // A Shopify order asks whether to cancel it in Shopify too (default no).
-    if (order.channel === "shopify") {
-      setShopifyCancel(true);
-      return;
-    }
-    if (!confirm(`Cancel order #${order.shopOrderNumber}? Any decremented stock will be restored.`)) return;
-    await doCancel(false);
-  }
-
-  async function doCancel(alsoCancelInShopify: boolean) {
-    if (!order) return;
-    try {
-      await cancelOrder(order.id, { alsoCancelInShopify });
-      setShopifyCancel(false);
-      toast(`Order #${order.shopOrderNumber} cancelled`);
-      refetch();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Failed to cancel order", "error");
-    }
+  function handleCancel() {
+    if (order) setConfirmingCancel(true);
   }
 
   async function handleSaveFee() {
@@ -219,15 +201,6 @@ export default function OrderDetailModal({
     }
   }
 
-  async function copyTrackingRef(token: string) {
-    try {
-      await navigator.clipboard.writeText(token);
-      toast("Tracking ref copied");
-    } catch {
-      toast("Could not copy", "error");
-    }
-  }
-
   async function handleUpdateDeliveryStatus(status: ExternalDelivery["status"]) {
     if (!order) return;
     try {
@@ -262,7 +235,7 @@ export default function OrderDetailModal({
     <>
     <Modal
       onClose={onClose}
-      size="lg"
+      size="xl"
       title={
         order ? (
           <div className="flex items-center gap-2 flex-wrap">
@@ -346,8 +319,10 @@ export default function OrderDetailModal({
               <OrderInvoiceTab orderId={order.id} />
             ) : (
             <div className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="md:col-span-2 space-y-4">
+            {/* items-start: each column keeps its cards at their natural height. Delivery
+                address sits on the left so the two columns end close together. */}
+            <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+              <div className="min-w-0 space-y-4">
                 <section className="border border-gray-200 rounded-lg p-4 dark:border-white/10">
                   <div className="flex items-center justify-between mb-3">
                     <h3 className="font-medium">Order items</h3>
@@ -363,8 +338,7 @@ export default function OrderDetailModal({
                         <Thumbnail src={item.product?.thumbnail} />
                         <div className="flex-1 min-w-0">
                           <div className="text-sm font-medium truncate">
-                            {item.productName}
-                            {item.variantLabel ? ` · ${item.variantLabel}` : ""}
+                            {orderItemName(item)}
                           </div>
                           <div className="text-xs text-text-muted">
                             {item.quantity} × <Money amount={item.priceAtPurchase} currency={order.currency} />
@@ -489,6 +463,22 @@ export default function OrderDetailModal({
                   </section>
                 )}
 
+                <section className="border border-gray-200 rounded-lg p-4 dark:border-white/10">
+                  <h3 className="font-medium mb-2">Delivery address</h3>
+                  <p className="text-sm">{order.customerAddress}</p>
+                  <p className="text-sm text-text-muted">
+                    {order.area ? `${order.area}, ` : ""}
+                    {order.region?.nameEn}
+                  </p>
+                  {order.addressUnverified && <AddressUnverifiedNotice />}
+                  {order.deliveryNotes && (
+                    <p className="text-sm text-text-muted mt-2">
+                      <span className="text-text-faint">Notes: </span>
+                      {order.deliveryNotes}
+                    </p>
+                  )}
+                </section>
+
                 <OrderReturnsSection order={order} onChanged={refetch} />
 
                 <OrderNotesSection
@@ -498,7 +488,7 @@ export default function OrderDetailModal({
                 />
               </div>
 
-              <div className="space-y-4">
+              <div className="min-w-0 space-y-4">
                 <section className="border border-gray-200 rounded-lg p-4 dark:border-white/10">
                   <h3 className="font-medium mb-3">Order info</h3>
                   <div className="space-y-2">
@@ -560,17 +550,9 @@ export default function OrderDetailModal({
                       </div>
                     )}
                     {order.trackingToken && (
-                      <div className="flex justify-between items-center text-sm">
-                        <span className="text-text-muted">Tracking ref</span>
-                        <span className="flex items-center gap-1.5">
-                          <span className="font-mono text-xs break-all text-end">{order.trackingToken}</span>
-                          <button
-                            onClick={() => copyTrackingRef(order.trackingToken!)}
-                            className="text-xs text-text-faint underline decoration-transparent hover:decoration-current"
-                          >
-                            Copy
-                          </button>
-                        </span>
+                      <div className="flex justify-between items-center gap-3 text-sm">
+                        <span className="shrink-0 text-text-muted">Tracking ref</span>
+                        <TruncatedRef value={order.trackingToken} copyLabel="Tracking ref" />
                       </div>
                     )}
                   </div>
@@ -625,21 +607,6 @@ export default function OrderDetailModal({
                 )}
                 {order.attribution !== undefined && <OrderSourceCard attribution={order.attribution} />}
 
-                <section className="border border-gray-200 rounded-lg p-4 dark:border-white/10">
-                  <h3 className="font-medium mb-2">Delivery address</h3>
-                  <p className="text-sm">{order.customerAddress}</p>
-                  <p className="text-sm text-text-muted">
-                    {order.area ? `${order.area}, ` : ""}
-                    {order.region?.nameEn}
-                  </p>
-                  {order.addressUnverified && <AddressUnverifiedNotice />}
-                  {order.deliveryNotes && (
-                    <p className="text-sm text-text-muted mt-2">
-                      <span className="text-text-faint">Notes: </span>
-                      {order.deliveryNotes}
-                    </p>
-                  )}
-                </section>
 
                 <section className="border border-gray-200 rounded-lg p-4 dark:border-white/10">
                   <h3 className="font-medium mb-2">External delivery</h3>
@@ -745,11 +712,14 @@ export default function OrderDetailModal({
         )}
     </Modal>
 
-      {shopifyCancel && order && (
-        <ShopifyCancelModal
-          orderLabel={`#${order.shopOrderNumber}`}
-          onClose={() => setShopifyCancel(false)}
-          onConfirm={doCancel}
+      {confirmingCancel && order && (
+        <CancelOrderDialog
+          order={order}
+          onClose={() => setConfirmingCancel(false)}
+          onCancelled={() => {
+            setConfirmingCancel(false);
+            refetch();
+          }}
         />
       )}
 

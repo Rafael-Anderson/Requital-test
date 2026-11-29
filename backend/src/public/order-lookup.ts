@@ -7,6 +7,7 @@ import { decimalToMinor, minorToDecimal } from '../drivers/cash';
 import { amountDueDecimal } from '../common/amount-due';
 import { orderIsTaxInclusive } from '../returns/return-refund';
 import { ONLINE_PAYMENT_METHODS } from '../reports/attribution-report';
+import { meaningfulVariantLabel } from '../common/variant-label';
 
 // The ONE shape a customer holding an order's tracking token may read. It is
 // built field by field (never by spreading a row) so a column added to `order`
@@ -216,7 +217,7 @@ export async function lookupOrderView(
     estimatedTime,
     items: items.map((i, idx) => ({
       productName: i.productName as string,
-      variantLabel: i.variantLabel as string | null,
+      variantLabel: meaningfulVariantLabel(i.productName as string, i.variantLabel as string | null),
       quantity: i.quantity as number,
       priceAtPurchase: trimDecimal(i.priceAtPurchase as string),
       lineTotal: trimDecimal(minorToDecimal(lineMinor[idx], currency)),

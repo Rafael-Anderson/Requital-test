@@ -14,6 +14,7 @@ import { WEIGHT_UNITS, type WeightUnit } from "@/lib/types";
 import type { ProductFormState } from "@/lib/useProductForm";
 import { useShopCurrency } from "@/lib/useShopCurrency";
 import CurrencySymbol from "@/components/CurrencySymbol";
+import { confirmDialog } from "@/lib/dialogs";
 
 // Quick presets for the per-product delivery-time override — same
 // preset-Select-plus-custom-inputs juxtaposition OutletDeliveryTab.tsx's
@@ -256,12 +257,15 @@ export default function ProductFormStepPricing({ form }: { form: ProductFormStat
         enabled={form.usesIngredients}
         defaultOpen
         onEnable={() => form.setUsesIngredients(true)}
-        onDisable={() => {
+        onDisable={async () => {
           if (
             form.recipeRows.length > 0 &&
-            !window.confirm(
-              "Switching off Recipe deletes this product's ingredient list and starts tracking its own stock instead. Continue?",
-            )
+            !(await confirmDialog({
+              message:
+                "Switching off Recipe deletes this product's ingredient list and starts tracking its own stock instead. Continue?",
+              confirmLabel: "Switch off Recipe",
+              destructive: true,
+            }))
           ) {
             return;
           }

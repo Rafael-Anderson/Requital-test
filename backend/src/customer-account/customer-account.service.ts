@@ -35,6 +35,7 @@ import type { ConsentChannel } from '../customer-crm/consent-wording';
 import { CustomerEmailVerificationService } from '../customer-auth/customer-email-verification.service';
 import { isEmailVerified } from '../customer-auth/email-verified';
 import { isWithinLoginCooldown } from '../customer-auth/login-lockout';
+import { meaningfulVariantLabel } from '../common/variant-label';
 
 // UAE PDPL: max one data-export request per customer per rolling 24h
 // window — a courtesy/anti-abuse rate limit, not a hard security boundary,
@@ -608,7 +609,7 @@ export class CustomerAccountService {
       const list = itemsByOrder.get(item.orderId as number) ?? [];
       list.push({
         productName: item.productName as string,
-        variantLabel: item.variantLabel as string | null,
+        variantLabel: meaningfulVariantLabel(item.productName as string, item.variantLabel as string | null),
         quantity: item.quantity as number,
         priceAtPurchase: item.priceAtPurchase as string,
       });

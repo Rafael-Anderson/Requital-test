@@ -18,6 +18,7 @@ import { CardList, CardListItem, CardListSkeleton } from "@/components/ui/CardLi
 import { useToast } from "@/components/ui/Toast";
 import CustomersTabs from "@/components/CustomersTabs";
 import SegmentBuilderModal from "@/components/customers/SegmentBuilderModal";
+import { confirmDialog } from "@/lib/dialogs";
 
 // Saved filters over customers. Admin-only in the UI (the customers pages all are);
 // the endpoints are independently role-gated server-side.
@@ -65,7 +66,7 @@ export default function CustomerSegmentsPage() {
   const reload = () => setTick((t) => t + 1);
 
   async function handleDelete(s: CustomerSegment) {
-    if (!window.confirm(`Delete the segment "${s.name}"? No customers are affected.`)) return;
+    if (!(await confirmDialog({ message: `Delete the segment "${s.name}"? No customers are affected.`, confirmLabel: "Delete", destructive: true }))) return;
     try {
       await deleteCustomerSegment(s.id);
       reload();

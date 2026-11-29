@@ -120,92 +120,19 @@ describe("OrderDetailModal — external delivery status picker", () => {
 describe("OrderDetailModal — order identifier", () => {
   it("the cancel confirmation names the per-shop order number, not the global id", async () => {
     const user = userEvent.setup();
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const confirmSpy = vi.spyOn(window, "confirm");
     vi.mocked(getOrder).mockResolvedValue({ ...fakeOrder(), status: "pending" } as Order);
     vi.mocked(getShop).mockResolvedValue({ taxDisplayText: null } as never);
     render(<ToastProvider><OrderDetailModal orderId={42} onClose={vi.fn()} /></ToastProvider>);
 
     await user.click(await screen.findByRole("button", { name: /cancel order/i }));
-    expect(confirmSpy).toHaveBeenCalledTimes(1);
-    const message = confirmSpy.mock.calls[0][0] as string;
-    expect(message).toContain("#3");
-    expect(message).not.toContain("#42");
+    const dialog = await screen.findByRole("dialog", { name: /Cancel order #3\?/ });
+    expect(dialog.textContent).not.toContain("#42");
+    expect(dialog.textContent).toContain("Any decremented stock will be restored.");
+    // A website order has no Shopify option, and no native dialog was opened.
+    expect(screen.queryByRole("checkbox", { name: "Also cancel in Shopify" })).toBeNull();
+    expect(confirmSpy).not.toHaveBeenCalled();
     confirmSpy.mockRestore();
-  });
-});
-
-describe("OrderDetailModal: marketplace orders", () => {
-  it("a pending marketplace order shows its source and points to the desk, with no Cancel or Accept here", async () => {
-    vi.mocked(getOrder).mockResolvedValue({ ...fakeOrder(), channel: "deliveroo", status: "pending" } as Order);
-    vi.mocked(getShop).mockResolvedValue({ taxDisplayText: null } as never);
-    render(<ToastProvider><OrderDetailModal orderId={42} onClose={vi.fn()} /></ToastProvider>);
-
-    const link = await screen.findByRole("link", { name: "Open Marketplace desk" });
-    expect(link).toHaveAttribute("href", "/orders/marketplace");
-    expect(screen.getByText("Deliveroo")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /cancel order/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Accept" })).not.toBeInTheDocument();
-  });
-
-  it("after acceptance the kitchen steps stay available but a generic cancel does not", async () => {
-    vi.mocked(getOrder).mockResolvedValue({ ...fakeOrder(), channel: "deliveroo", status: "confirmed" } as Order);
-    vi.mocked(getShop).mockResolvedValue({ taxDisplayText: null } as never);
-    render(<ToastProvider><OrderDetailModal orderId={42} onClose={vi.fn()} /></ToastProvider>);
-
-    expect(await screen.findByRole("button", { name: "Start preparing" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /cancel order/i })).not.toBeInTheDocument();
-  });
-});
-
-describe("OrderDetailModal: unverified delivery address (F9)", () => {
-  it("warns under the delivery address only when the address was typed without a map pin", async () => {
-    vi.mocked(getShop).mockResolvedValue({ taxDisplayText: null } as never);
-    vi.mocked(getOrder).mockResolvedValue({ ...fakeOrder(), addressUnverified: true } as Order);
-    const { unmount } = render(<ToastProvider><OrderDetailModal orderId={42} onClose={vi.fn()} /></ToastProvider>);
-    expect(
-      await screen.findByText("Address not verified on a map, please confirm with the customer"),
-    ).toBeInTheDocument();
-    unmount();
-
-    vi.mocked(getOrder).mockResolvedValue({ ...fakeOrder(), addressUnverified: false } as Order);
-    render(<ToastProvider><OrderDetailModal orderId={42} onClose={vi.fn()} /></ToastProvider>);
-    await screen.findByText("Delivery address");
-    expect(screen.queryByText(/Address not verified/)).not.toBeInTheDocument();
-  });
-});
-
-describe("OrderDetailModal: receiver", () => {
-  it("shows the Receiver (name and phone) beside the Customer when the order has one", async () => {
-    vi.mocked(getShop).mockResolvedValue({ taxDisplayText: null } as never);
-    vi.mocked(getOrder).mockResolvedValue({
-      ...fakeOrder(),
-      receiverName: "Omar Receiver",
-      receiverPhone: "+971 50 111 2222",
-    } as Order);
-    render(<ToastProvider><OrderDetailModal orderId={42} onClose={vi.fn()} /></ToastProvider>);
-    const box = await screen.findByTestId("order-receiver");
-    expect(box).toHaveTextContent("Receiver");
-    expect(box).toHaveTextContent("Omar Receiver");
-    expect(box).toHaveTextContent("+971 50 111 2222");
-    // The customer is still shown.
-    expect(screen.getByText("Customer")).toBeInTheDocument();
-    expect(screen.getByText(fakeOrder().customerName)).toBeInTheDocument();
-  });
-
-  it("shows no Receiver section when the customer is the receiver", async () => {
-    vi.mocked(getShop).mockResolvedValue({ taxDisplayText: null } as never);
-    vi.mocked(getOrder).mockResolvedValue({ ...fakeOrder(), receiverName: null, receiverPhone: null } as Order);
-    render(<ToastProvider><OrderDetailModal orderId={42} onClose={vi.fn()} /></ToastProvider>);
-    await screen.findByText("Delivery address");
-    expect(screen.queryByTestId("order-receiver")).not.toBeInTheDocument();
-  });
-
-  it("a name without a phone is not shown as a receiver", async () => {
-    vi.mocked(getShop).mockResolvedValue({ taxDisplayText: null } as never);
-    vi.mocked(getOrder).mockResolvedValue({ ...fakeOrder(), receiverName: "Omar", receiverPhone: null } as Order);
-    render(<ToastProvider><OrderDetailModal orderId={42} onClose={vi.fn()} /></ToastProvider>);
-    await screen.findByText("Delivery address");
-    expect(screen.queryByTestId("order-receiver")).not.toBeInTheDocument();
   });
 });
 

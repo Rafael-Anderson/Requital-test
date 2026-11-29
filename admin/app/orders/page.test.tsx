@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import OrdersPage from "./page";
 import { ToastProvider } from "@/components/ui/Toast";
-import { getShop, listOrders } from "@/lib/api";
+import { cancelOrder, getShop, listOrders } from "@/lib/api";
 import type { Order } from "@/lib/types";
 
 vi.mock("@/lib/api", () => ({
@@ -177,6 +177,38 @@ describe("OrdersPage: marketplace orders on the board", () => {
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Accept" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Accept or reject" })).not.toBeInTheDocument();
+  });
+});
+
+describe("OrdersPage: quick Cancel on a card", () => {
+  it("opens the in-app cancel dialog (never window.confirm), with the Shopify option for a Shopify order", async () => {
+    const confirmSpy = vi.spyOn(window, "confirm");
+    vi.mocked(getShop).mockResolvedValue({ productEditorMode: "advanced" } as never);
+    vi.mocked(listOrders).mockResolvedValue({ data: [{ ...order, channel: "shopify" }], total: 1 } as never);
+    vi.mocked(cancelOrder).mockResolvedValue({ ...order, status: "cancelled" } as never);
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    const dialog = await screen.findByRole("dialog", { name: "Cancel order #7?" });
+    expect(dialog).toHaveTextContent("Sara Ahmed");
+    expect(dialog).toHaveTextContent("Any decremented stock will be restored.");
+    const box = screen.getByRole("checkbox", { name: "Also cancel in Shopify" }) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    expect(confirmSpy).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel order" }));
+    await waitFor(() => expect(cancelOrder).toHaveBeenCalledWith(101, { alsoCancelInShopify: false }));
+    confirmSpy.mockRestore();
+  });
+
+  it("shows the same dialog without the Shopify option for a website order", async () => {
+    const confirmSpy = vi.spyOn(window, "confirm");
+    vi.mocked(getShop).mockResolvedValue({ productEditorMode: "advanced" } as never);
+    vi.mocked(listOrders).mockResolvedValue({ data: [{ ...order, channel: "storefront" }], total: 1 } as never);
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(await screen.findByRole("dialog", { name: "Cancel order #7?" })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Also cancel in Shopify" })).toBeNull();
+    expect(confirmSpy).not.toHaveBeenCalled();
+    confirmSpy.mockRestore();
   });
 });
 

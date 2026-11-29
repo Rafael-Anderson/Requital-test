@@ -32,6 +32,7 @@ import SegmentedToggle from "@/components/ui/SegmentedToggle";
 import { useToast } from "@/components/ui/Toast";
 import Tooltip from "@/components/ui/Tooltip";
 import Modal from "@/components/ui/Modal";
+import { confirmDialog } from "@/lib/dialogs";
 
 interface DraftCollection {
   collectionId: number;
@@ -456,7 +457,7 @@ export default function MenuBuilder({ variant = "inline", onClose }: { variant?:
   }
 
   async function handleDelete(item: MenuItem) {
-    if (!confirm(`Remove "${item.label}" from the menu?`)) return;
+    if (!(await confirmDialog({ message: `Remove "${item.label}" from the menu?`, confirmLabel: "Remove", destructive: true }))) return;
     try {
       await deleteMenuItem(item.id);
       toast(`"${item.label}" removed`);

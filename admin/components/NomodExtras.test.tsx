@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { answerConfirm } from "@/test-helpers/dialogs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("@/lib/api", () => ({
@@ -53,15 +54,14 @@ describe("NomodExtras", () => {
   });
 
   it("does not rotate the URL unless the owner confirms", async () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<NomodExtras webhookPath={PATH} hasApiKey onChanged={() => {}} />);
     fireEvent.click(await screen.findByRole("button", { name: "Generate a new URL" }));
+    await answerConfirm(false);
     expect(nomodRotateWebhookUrl).not.toHaveBeenCalled();
-    confirm.mockReturnValue(true);
     vi.mocked(nomodRotateWebhookUrl).mockResolvedValue({ webhookPath: `/payments/webhook/nomod/${"b".repeat(64)}` });
     fireEvent.click(screen.getByRole("button", { name: "Generate a new URL" }));
+    await answerConfirm(true);
     expect(await screen.findByText(/b{64}/)).toBeInTheDocument();
-    confirm.mockRestore();
   });
 
   it("Test connection shows the server's plain answer and nothing else", async () => {

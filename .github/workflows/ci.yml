@@ -248,6 +248,11 @@ jobs:
           node tools/check-no-em-dash.js --self-test
           node tools/check-no-em-dash.js
 
+      - name: No-native-dialogs guardrail (no window.confirm / alert / prompt in admin or storefront)
+        run: |
+          node tools/check-native-dialogs.js --self-test
+          node tools/check-native-dialogs.js
+
       - name: Dirham-symbol guardrail (no D-with-a-bar look-alike letters; one SVG source of truth)
         run: |
           node tools/check-dirham-glyph.js --self-test
