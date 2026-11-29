@@ -23,5 +23,17 @@ case "$url" in
   http://127.0.0.1:3002/*) code="${FAKE_STOREFRONT_CODE:-200}" ;;
   http://127.0.0.1:3001/*) code="${FAKE_ADMIN_CODE:-200}" ;;
 esac
-[ "$wcode" = 0 ] || printf '%s' "$code"
+if [ "$wcode" = 1 ]; then printf '%s' "$code"; exit 0; fi
+# No -w: the build-verification gate is reading the live page. Serve HTML that
+# references the chunks of whatever is in <app>/.next now (FAKE_LIVE_STALE=<app>
+# serves an older build's chunk names instead).
+case "$url" in
+  http://127.0.0.1:3002/*) app=storefront ;;
+  http://127.0.0.1:3001/*) app=admin ;;
+  *) exit 0 ;;
+esac
+next="${APP_DIR:-}/$app/.next"
+bid="$(cat "$next/BUILD_ID" 2>/dev/null)"
+[ "${FAKE_LIVE_STALE:-}" != "$app" ] || bid="$app-stale0001"
+printf '<!DOCTYPE html><html><head><link rel="stylesheet" href="/_next/static/chunks/%s.css"/></head><body><script src="/_next/static/chunks/%s.js"></script><script>self.__next_f.push([1,"{\\"b\\":\\"%s\\"}"])</script></body></html>' "$bid" "$bid" "$bid"
 exit 0

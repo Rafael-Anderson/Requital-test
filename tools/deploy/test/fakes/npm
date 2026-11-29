@@ -36,13 +36,21 @@ case "$*" in
         [ "${FAKE_TOUCH_ENV:-}" != 1 ] || echo "X=1" >> .env
         mkdir -p dist && echo "// fake" > dist/main.js
         ;;
-      storefront)
-        mkdir -p .next
-        dest="${INTERNAL_API_URL:-http://localhost:3000}/:path*"
-        [ "${FAKE_BAD_REWRITE:-}" != 1 ] || dest="http://localhost:3000/:path*"
-        printf '{"rewrites":{"beforeFiles":[],"afterFiles":[{"source":"/api/:path*","destination":"%s"}],"fallback":[]}}\n' "$dest" > .next/routes-manifest.json
+      storefront|admin)
+        out="${NEXT_DIST_DIR:-.next}"
+        [ "${FAKE_NO_BUILD_ID:-}" = "$app" ] || bid="$app-$(date +%s%N)"
+        mkdir -p "$out/static/chunks"
+        [ -z "${bid:-}" ] || echo "$bid" > "$out/BUILD_ID"
+        echo "/*css*/" > "$out/static/chunks/${bid:-x}.css"
+        echo "//js" > "$out/static/chunks/${bid:-x}.js"
+        echo "npm[$app] built $out ${bid:-}" >> "$FAKE_LOG"
+        [ "${FAKE_BUILD_EDITS:-}" != "$app" ] || echo "// edited by the build" >> next.config.ts
+        if [ "$app" = storefront ]; then
+          dest="${INTERNAL_API_URL:-http://localhost:3000}/:path*"
+          [ "${FAKE_BAD_REWRITE:-}" != 1 ] || dest="http://localhost:3000/:path*"
+          printf '{"rewrites":{"beforeFiles":[],"afterFiles":[{"source":"/api/:path*","destination":"%s"}],"fallback":[]}}\n' "$dest" > "$out/routes-manifest.json"
+        fi
         ;;
-      admin) mkdir -p .next ;;
     esac
     ;;
 esac

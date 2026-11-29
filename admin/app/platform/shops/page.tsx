@@ -86,19 +86,21 @@ export default function PlatformShopsPage() {
   return (
     <div className="space-y-6">
       <PendingChannelVerifications />
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold text-slate-100">Shops</h1>
-        <div className="flex items-center gap-3">
+        <div className="flex w-full min-w-0 items-center gap-3 sm:w-auto">
           <input
+            aria-label="Search shops"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search name or subdomain..."
-            className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
+            className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-amber-500 focus:outline-none sm:w-64 sm:flex-none"
           />
           <select
             value={status}
             onChange={(e) => setStatus(e.target.value as "" | ShopStatus)}
-            className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-100 focus:border-amber-500 focus:outline-none"
+            aria-label="Status"
+            className="shrink-0 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-100 focus:border-amber-500 focus:outline-none"
           >
             <option value="">All statuses</option>
             <option value="active">Active</option>

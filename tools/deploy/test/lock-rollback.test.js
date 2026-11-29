@@ -301,3 +301,29 @@ test('MED-2: end to end, the REAL rollback.sh behind the REAL entry script with 
     assert.ok(c2);
   } finally { sb.cleanup(); }
 });
+
+test('rollback: Next apps get the same clean staged build, swap and live verification', () => withSb((sb) => {
+  const [c1] = twoDeploys(sb);
+  fs.mkdirSync(path.join(sb.prod, 'admin/.next/cache'), { recursive: true });
+  const r = sb.run('rollback.sh', [c1]);
+  assert.equal(r.status, 0, r.out);
+  for (const app of ['storefront', 'admin']) {
+    assert.match(r.out, new RegExp(`${app}: clean build, BUILD_ID ${app}-\\d+ \\(staged: \\.next-deploy-build\\)`));
+    assert.match(r.out, new RegExp(`${app}: swapped the new build into \\.next`));
+    assert.match(r.out, new RegExp(`${app}: build verified`));
+  }
+  assert.ok(!fs.existsSync(path.join(sb.prod, 'admin/.next/cache')));
+}));
+
+test('rollback to a commit whose .gitignore lacks .next-deploy-* keeps the tree clean (info/exclude)', () => withSb((sb) => {
+  const gi = fs.readFileSync(path.join(sb.seed, '.gitignore'), 'utf8');
+  const c1 = sb.commit({ '.gitignore': gi.replace('.next-deploy-*\n', '') }, 'old ignore');
+  const c2 = sb.commit({ '.gitignore': gi, 'storefront/x.txt': 'x\n' }, 'new ignore');
+  sb.git('pull', '-q', '--ff-only');
+  sb.recordDeployed(c1, c2);
+  fs.mkdirSync(path.join(sb.prod, 'admin/.next'), { recursive: true });
+  const r = sb.run('rollback.sh', [c1]);
+  assert.equal(r.status, 0, r.out);
+  assert.ok(fs.existsSync(path.join(sb.prod, 'admin/.next-deploy-prev')));
+  assert.equal(sb.git('status', '--porcelain'), '');
+}));

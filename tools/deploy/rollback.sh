@@ -124,8 +124,8 @@ resolve_smoke_slug
 if [ "$DRY_RUN" = 1 ]; then
   echo
   echo "WOULD DO: git reset --hard $PREV (from $CURRENT)"
-  echo "WOULD DO: npm ci and build backend, storefront (INTERNAL_API_URL=http://127.0.0.1:$PORT_BACKEND), admin; assert backend dist/main.js and the storefront rewrite"
-  echo "WOULD DO: pm2 restart backend, storefront, admin in order with health waits"
+  echo "WOULD DO: npm ci and build backend, then clean builds of storefront (INTERNAL_API_URL=http://127.0.0.1:$PORT_BACKEND) and admin (fresh .next-deploy-build, or .next with its cache deleted for a commit without NEXT_DIST_DIR); assert backend dist/main.js and the storefront rewrite"
+  echo "WOULD DO: pm2 restart backend, storefront, admin in order with health waits; swap each fresh Next build in before its restart and verify the live build after"
   echo "WOULD DO: redirect-map smoke and log scan"
   echo "WOULD DO: NO database restore (code-only rollback)"
   RESULT_LINE=no

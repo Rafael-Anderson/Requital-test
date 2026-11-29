@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { PlatformAuthProvider, usePlatformAuth } from "@/lib/platform-auth-context";
 import RequirePlatformAuth from "@/components/RequirePlatformAuth";
+import ScrollFade from "@/components/ui/ScrollFade";
 
 const NAV = [
   { href: "/platform/shops", label: "Shops" },
@@ -26,41 +27,53 @@ function PlatformChrome({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
-      <div className="border-b border-amber-500/30 bg-amber-500 px-6 py-1.5 text-center text-xs font-bold tracking-wide text-black">
+      <div className="border-b border-amber-500/30 bg-amber-500 px-4 py-1.5 text-center text-xs font-bold tracking-wide text-black md:px-6">
         PLATFORM ADMIN: this manages every shop on Requital, not one shop&apos;s own settings
       </div>
-      <header className="flex items-center justify-between gap-4 border-b border-slate-800 px-8 py-4">
-        <div className="flex items-center gap-8">
-          <span className="text-sm font-extrabold tracking-wide text-amber-400">
-            REQUITAL · PLATFORM
-          </span>
-          <nav className="flex items-center gap-6">
-            {NAV.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`text-sm font-semibold transition-colors ${
-                  pathname.startsWith(item.href)
-                    ? "text-amber-400"
-                    : "text-slate-400 hover:text-slate-100"
-                }`}
-              >
-                {item.label}
-              </Link>
-            ))}
-          </nav>
+      {/* Below lg the nav gets its own full-width row that scrolls sideways
+          inside a ScrollFade (the admin's one sideways-scroll primitive), so
+          the header never makes the page wider than the viewport. From lg up
+          it is the single row it always was. */}
+      <header className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 border-b border-slate-800 px-4 py-3 md:px-8 lg:flex-nowrap lg:py-4">
+        <span className="shrink-0 text-sm font-extrabold tracking-wide text-amber-400">
+          REQUITAL · PLATFORM
+        </span>
+        <div className="order-3 w-full min-w-0 lg:order-none lg:w-auto lg:flex-1">
+          <ScrollFade activeSelector="[aria-current='page']">
+            <nav aria-label="Platform" className="flex w-max items-center gap-6 py-1">
+              {NAV.map((item) => {
+                const active = pathname.startsWith(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                    className={`whitespace-nowrap text-sm font-semibold transition-colors ${
+                      active ? "text-amber-400" : "text-slate-400 hover:text-slate-100"
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </nav>
+          </ScrollFade>
         </div>
-        <div className="flex items-center gap-4 text-sm text-slate-400">
-          {admin && <span>{admin.name}</span>}
+        <div className="flex min-w-0 shrink items-center gap-3 text-sm text-slate-400 lg:shrink-0">
+          {admin && (
+            <span className="max-w-[40vw] truncate lg:max-w-[14rem]" title={admin.name}>
+              {admin.name}
+            </span>
+          )}
           <button
             onClick={logout}
-            className="rounded-md border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+            className="shrink-0 whitespace-nowrap rounded-md border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800"
           >
             Log out
           </button>
         </div>
       </header>
-      <main className="mx-auto max-w-[1400px] px-8 py-8">{children}</main>
+      <main className="mx-auto max-w-[1400px] px-4 py-6 md:px-8 md:py-8">{children}</main>
     </div>
   );
 }

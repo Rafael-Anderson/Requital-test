@@ -88,10 +88,15 @@ function makeSandbox(opts = {}) {
   }
   git(root, 'init', '--bare', '-b', 'main', origin);
   git(root, 'init', '-b', 'main', seed);
-  write(path.join(seed, '.gitignore'), '.env\n.env.local\ndist\n.next\nnode_modules\n');
+  write(path.join(seed, '.gitignore'), '.env\n.env.local\ndist\n.next\n.next-deploy-*\nnode_modules\n');
   write(path.join(seed, 'backend/package.json'), '{}\n');
   write(path.join(seed, 'admin/package.json'), '{}\n');
   write(path.join(seed, 'storefront/package.json'), '{}\n');
+  // Both apps' next.config honour NEXT_DIST_DIR (staged clean builds), unless a
+  // test asks for an old-style config (opts.legacyNextConfig).
+  for (const app of ['admin', 'storefront']) {
+    write(path.join(seed, `${app}/next.config.ts`), opts.legacyNextConfig ? 'export default {};\n' : 'const d = process.env.NEXT_DIST_DIR;\nexport default { distDir: d };\n');
+  }
   write(path.join(seed, 'backend/src/a.txt'), 'a\n');
   write(path.join(seed, 'backend/prisma/migrations/20260101000000_init/migration.sql'), '-- init\n');
   if (opts.matrix) write(path.join(seed, 'backend/scripts/billing-flag-matrix.ts'), '// fake\n');

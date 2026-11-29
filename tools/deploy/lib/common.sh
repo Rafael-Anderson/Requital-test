@@ -283,7 +283,8 @@ assert_backend_dist() {
 }
 
 assert_storefront_rewrite() {
-  local manifest="$APP_DIR/storefront/.next/routes-manifest.json" want="http://127.0.0.1:$PORT_BACKEND/:path*"
+  # assert_storefront_rewrite <built .next dir>
+  local manifest="$1/routes-manifest.json" want="http://127.0.0.1:$PORT_BACKEND/:path*"
   [ -f "$manifest" ] || fail "$manifest missing after storefront build."
   WANT="$want" node -e '
     const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
@@ -294,13 +295,89 @@ assert_storefront_rewrite() {
   note "storefront routes-manifest rewrite: $want"
 }
 
+# ---- Next app builds: always from a clean output ----------------------------------------------
+# Deploy run 45 built admin IN PLACE and Next 16.3's Turbopack persistent build
+# cache (.next/cache, on by default) handed back the previous commit's CSS. So:
+#   - build into a FRESH directory (.next-deploy-build, removed first; the apps'
+#     next.config reads NEXT_DIST_DIR) with the build cache disabled in next.config;
+#   - swap it in (two renames, .next -> .next-deploy-prev, staging -> .next) right
+#     before that app's pm2 restart, so the live app never reads a half-built .next;
+#   - after the restart, verify_live_build checks the live HTML against the new output.
+# A commit whose next.config predates NEXT_DIST_DIR (a rollback target) is built in
+# place after deleting .next/cache, so it is still a clean build.
+NEXT_STAGE=".next-deploy-build"
+NEXT_PREV=".next-deploy-prev"
+declare -gA BUILT_ID=() BUILD_MODE=()
+
+ensure_deploy_excludes() {
+  # The staging dirs must never make the working tree look dirty (step 2), even
+  # after a rollback to a commit whose .gitignore does not list them.
+  local ex="$APP_DIR/.git/info/exclude"
+  mkdir -p "$(dirname "$ex")"
+  grep -qxF '.next-deploy-*' "$ex" 2>/dev/null || echo '.next-deploy-*' >> "$ex"
+}
+
+build_next_app() {
+  # build_next_app <admin|storefront> [VAR=value ...]
+  local app="$1"; shift
+  local dir="$APP_DIR/$app" out
+  ensure_deploy_excludes
+  rm -rf "${dir:?}/$NEXT_STAGE"
+  if grep -q 'NEXT_DIST_DIR' "$dir/next.config.ts" 2>/dev/null; then
+    ( cd "$dir" && npm ci && env "$@" NEXT_DIST_DIR="$NEXT_STAGE" npm run build )
+    out="$dir/$NEXT_STAGE"
+    BUILD_MODE[$app]=staged
+  else
+    rm -rf "${dir:?}/.next/cache"
+    ( cd "$dir" && npm ci && env "$@" npm run build )
+    out="$dir/.next"
+    BUILD_MODE[$app]=inplace
+  fi
+  [ -s "$out/BUILD_ID" ] || fail "$app build produced no BUILD_ID in $out."
+  # A build must not edit tracked files (Next rewrites tsconfig.json when its
+  # include list lacks the dist dir's types; the committed tsconfig carries
+  # them). A dirty tree would refuse every later deploy at step 2.
+  local dirty
+  dirty="$(git -C "$APP_DIR" status --porcelain --untracked-files=no -- "$app")"
+  [ -z "$dirty" ] || fail "$app build changed tracked files (the next deploy would refuse a dirty tree):
+$dirty"
+  BUILT_ID[$app]="$(cat "$out/BUILD_ID")"
+  note "$app: clean build, BUILD_ID ${BUILT_ID[$app]} (${BUILD_MODE[$app]}: $(basename "$out"))"
+}
+
+swap_next_app() {
+  # swap_next_app <admin|storefront>: put the fresh build live (only after a staged build).
+  local app="$1" dir="$APP_DIR/$1"
+  [ "${BUILD_MODE[$app]:-}" = staged ] || return 0
+  [ -d "$dir/$NEXT_STAGE" ] || fail "$app: staged build $NEXT_STAGE is missing at swap time."
+  rm -rf "${dir:?}/$NEXT_PREV"
+  if [ -e "$dir/.next" ]; then mv "$dir/.next" "$dir/$NEXT_PREV"; fi
+  mv "$dir/$NEXT_STAGE" "$dir/.next"
+  [ "$(cat "$dir/.next/BUILD_ID" 2>/dev/null)" = "${BUILT_ID[$app]}" ] || fail "$app: .next/BUILD_ID after the swap is not the one just built."
+  note "$app: swapped the new build into .next (previous kept as $NEXT_PREV)"
+}
+
+verify_live_build() {
+  # verify_live_build <admin|storefront> <url> [curl args...]
+  local app="$1" url="$2"; shift 2
+  local html
+  html="$(curl -s --max-time 15 "$@" "$url" 2>/dev/null || true)"
+  if ! printf '%s' "$html" | node "$SELF_DIR/lib/live-build.js" "$app" "$APP_DIR/$app/.next" "${BUILT_ID[$app]:-}"; then
+    fail "build verification: the live $app does not serve the build this deploy produced (evidence above)."
+  fi
+}
+
 build_storefront() {
-  ( cd "$APP_DIR/storefront" && npm ci && INTERNAL_API_URL="http://127.0.0.1:$PORT_BACKEND" npm run build )
-  assert_storefront_rewrite
+  build_next_app storefront INTERNAL_API_URL="http://127.0.0.1:$PORT_BACKEND"
+  if [ "${BUILD_MODE[storefront]}" = staged ]; then
+    assert_storefront_rewrite "$APP_DIR/storefront/$NEXT_STAGE"
+  else
+    assert_storefront_rewrite "$APP_DIR/storefront/.next"
+  fi
 }
 
 build_admin() {
-  ( cd "$APP_DIR/admin" && npm ci && npm run build )
+  build_next_app admin
 }
 
 # ---- restart + health -------------------------------------------------------------------------
@@ -348,13 +425,21 @@ wait_http() {
 
 restart_one() {
   local name="$1"
+  case "$name" in
+    "$PM2_STOREFRONT") swap_next_app storefront ;;
+    "$PM2_ADMIN") swap_next_app admin ;;
+  esac
   note "pm2 restart $name"
   pm2 restart "$name"
   wait_online "$name"
   case "$name" in
     "$PM2_BACKEND") wait_http backend "http://127.0.0.1:$PORT_BACKEND/health/ready" ready200 ;;
-    "$PM2_STOREFRONT") wait_http storefront "http://127.0.0.1:$PORT_STOREFRONT/" ok200to399 -H "Host: ${SMOKE_SLUG}.requital.io" ;;
-    "$PM2_ADMIN") wait_http admin "http://127.0.0.1:$PORT_ADMIN/" ok200to399 ;;
+    "$PM2_STOREFRONT")
+      wait_http storefront "http://127.0.0.1:$PORT_STOREFRONT/" ok200to399 -H "Host: ${SMOKE_SLUG}.requital.io"
+      verify_live_build storefront "http://127.0.0.1:$PORT_STOREFRONT/" -H "Host: ${SMOKE_SLUG}.requital.io" ;;
+    "$PM2_ADMIN")
+      wait_http admin "http://127.0.0.1:$PORT_ADMIN/" ok200to399
+      verify_live_build admin "http://127.0.0.1:$PORT_ADMIN/login" ;;
   esac
 }
 
