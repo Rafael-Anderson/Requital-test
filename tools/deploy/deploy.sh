@@ -521,7 +521,7 @@ echo "smoke shop slug: $SMOKE_SLUG"
 
 if [ "$DRY_RUN" = 1 ] && [ "$RESUME" = 1 ]; then
   echo
-  echo "WOULD DO (RESUME): skip steps 6 to 9 (no backup, no merge, no migration, no data gates: the failed run passed them); step 10 rebuild storefront/admin as needed, step 11 restart in order, step 12 smoke, step 13 env fingerprints, step 14 report"
+  echo "WOULD DO (RESUME): skip steps 6 to 9 (no backup, no merge, no migration, no data gates: the failed run passed them); step 10 clean rebuild of storefront/admin as needed, step 11 swap, restart in order and verify the live build, step 12 smoke, step 13 env fingerprints, step 14 report"
   mkdir -p "$LOG_DIR"
   ( umask 077; date -u +%Y-%m-%dT%H:%M:%SZ > "$MARKER" )
   echo "dry-run marker written: $MARKER (valid 24h)"
@@ -536,9 +536,9 @@ if [ "$DRY_RUN" = 1 ]; then
   echo "WOULD DO: step 7 record BEFORE checksums (${#STRICT_SETS[@]} tables, COUNT + BIT_XOR of per-row MD5, bounded by captured max id)$([ "$MATRIX_AVAILABLE" = 1 ] && echo ' and the billing flag matrix')"
   echo "WOULD DO: step 8 git merge --ff-only $PIN (from $PROD)"
   [ "$BACKEND_CHANGED" = 0 ] || echo "WOULD DO: step 9 backend: npm ci, npm run db:migrate, npm run build, assert dist/main.js, AFTER checksums must equal BEFORE"
-  [ "$STOREFRONT_CHANGED" = 0 ] || echo "WOULD DO: step 10 storefront: npm ci, INTERNAL_API_URL=http://127.0.0.1:$PORT_BACKEND npm run build, assert routes-manifest rewrite"
-  [ "$ADMIN_CHANGED" = 0 ] || echo "WOULD DO: step 10 admin: npm ci, npm run build"
-  echo "WOULD DO: step 11 pm2 restart (only rebuilt apps) in order backend, storefront, admin, with health waits"
+  [ "$STOREFRONT_CHANGED" = 0 ] || echo "WOULD DO: step 10 storefront: npm ci, clean build into .next-deploy-build (INTERNAL_API_URL=http://127.0.0.1:$PORT_BACKEND, no build cache), assert routes-manifest rewrite"
+  [ "$ADMIN_CHANGED" = 0 ] || echo "WOULD DO: step 10 admin: npm ci, clean build into .next-deploy-build (no build cache)"
+  echo "WOULD DO: step 11 pm2 restart (only rebuilt apps) in order backend, storefront, admin, with health waits; each rebuilt Next app is swapped into .next just before its restart and then verified (live HTML chunks exist in the new build and carry its BUILD_ID)"
   echo "WOULD DO: step 12 redirect-map smoke, pm2 log scan, backup.log check"
   echo "WOULD DO: step 13 compare .env fingerprints"
   echo "WOULD DO: step 14 print PREVIOUS_SHA=$PROD NEW_SHA=$PIN BACKUP_FILE DEPLOY_RESULT=OK"

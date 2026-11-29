@@ -472,8 +472,8 @@ What `deploy.sh` does, in order (it stops at the first failed gate, and all of t
 | 7 | BEFORE row hashes of the protected tables (an MD5 per row over explicit columns, bounded by the max id captured now; plus count and XOR totals for the log), plus the billing flag matrix from the PIN's own script |
 | 8 | `git merge --ff-only` to the sha |
 | 9 | Backend `npm ci`, `db:migrate`, build, `dist/main.js` assertion; AFTER row hashes are compared row by row, and an unexplained change STOPS the run before any restart (see "Protected rows" below) |
-| 10 | Storefront (`INTERNAL_API_URL=http://127.0.0.1:3000`, routes-manifest assertion) and admin builds. All builds finish before any restart |
-| 11 | `pm2 restart` backend, storefront, admin (only rebuilt apps), each with an online and health wait |
+| 10 | Storefront (`INTERNAL_API_URL=http://127.0.0.1:3000`, routes-manifest assertion) and admin builds, each from a clean output: into a fresh `.next-deploy-build` (removed first) with the Turbopack build cache off, so nothing from an earlier build is reused. All builds finish before any restart |
+| 11 | `pm2 restart` backend, storefront, admin (only rebuilt apps), each with an online and health wait. Each rebuilt Next app is swapped in just before its restart (`.next` becomes `.next-deploy-prev`, the fresh build becomes `.next`), then the **build-verification gate** loads one page (admin `/login`, storefront home with the smoke shop's Host) and requires every CSS/JS chunk it references to exist in the new `.next/static` and the page to carry the new `BUILD_ID`; a mismatch prints the evidence and fails step 11 (no automatic rollback) |
 | 12 | Redirect-map smoke, new `Cannot find module` in the logs is fatal, `backup.log` check |
 | 13 | `.env` fingerprints must be unchanged |
 | 14 | Prints `PREVIOUS_SHA=`, `NEW_SHA=`, `BACKUP_FILE=` and `DEPLOY_RESULT=OK` (or `FAILED step=<n>`, or `REFUSED`) |
@@ -482,7 +482,7 @@ Not automated, on purpose: the authenticated `testadmin` smoke needs a temporary
 
 Logs are in `/home/deploy/deploy-logs/` (mode 600, secrets redacted). The run keeps going on the VPS if your connection or the workflow drops; run `status` to see how it ended. Only one deploy or rollback can run at a time (`/home/deploy/.requital-deploy.lock`).
 
-**Rollback is code-only.** `rollback.sh` resets the checkout to the earlier commit, rebuilds all three apps and restarts them. It does NOT restore the database: migrations here are additive, so the previous code runs against the migrated schema, and restoring a dump would also discard every order placed since the backup. A database restore stays a human decision; see "Restore" and "Migration rollback reference" in this file before doing one.
+**Rollback is code-only.** `rollback.sh` resets the checkout to the earlier commit, rebuilds all three apps the same clean way (staged build, swap, verification gate; a target commit whose `next.config.ts` predates `NEXT_DIST_DIR` is built in place after deleting `.next/cache`) and restarts them. `.next-deploy-*` is also added to `.git/info/exclude`, so the staging dirs never make the tree dirty after a rollback to an older `.gitignore`. It does NOT restore the database: migrations here are additive, so the previous code runs against the migrated schema, and restoring a dump would also discard every order placed since the backup. A database restore stays a human decision; see "Restore" and "Migration rollback reference" in this file before doing one.
 
 ### One-time setup (you do this; nothing has been created for you)
 
@@ -645,6 +645,8 @@ Remove-Item "$env:USERPROFILE\.ssh\requital_gha_deploy"
 Mode `status` shows how the last run ended, which is the thing to run after a dropped connection.
 
 ### Operating notes
+
+- **Stale CSS after deploy run 45 (2026-11-29), and why builds are now clean.** Run 45 built admin in place; Next 16.3 keeps a Turbopack persistent build cache in `.next/cache` (on by default), which survived the checkout and handed back the previous commit's CSS chunk while the JS was new. Reproduced locally: the in-place rebuild emitted exactly the chunk production served, without the PR 326 rules; the same commit with `.next/cache` removed emitted the right one. Fixed by `turbopackFileSystemCacheForBuild: false` in both `next.config.ts` files plus the staged build and the verification gate above. `.next-deploy-prev` holds the previous build until the next deploy (about the size of `.next`).
 
 - **A renamed CI job makes deploys fail closed.** The gate matches the five check names exactly, from the list in `tools/deploy/lib/check-runs.js`. A test (`tools/deploy/test/ci-job-names.test.js`) fails in CI when `ci.yml` and that list disagree, so rename a job and update the list in the same pull request. The same applies to adding a sixth required check.
 - **Failure behaviour.** A refusal (`DEPLOY_RESULT=REFUSED`, exit 2) changed nothing. `FAILED step=<n>` after step 8 means the new code is merged on disk; the output ends with the exact rollback instruction. A checksum mismatch at step 9 deliberately restarts nothing, so the old processes keep serving.

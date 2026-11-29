@@ -104,6 +104,20 @@ const CSP = [
 ].join('; ');
 
 const nextConfig: NextConfig = {
+  // Deploy builds land in a FRESH directory that tools/deploy then renames to
+  // .next (lib/common.sh build_next_app / swap_next_app), so a deploy never
+  // reuses an earlier build's output. NEXT_DIST_DIR is set only by the deploy
+  // tooling and must be a .next-deploy-* name; anything else means .next.
+  distDir: /^\.next-deploy-[a-z]+$/.test(process.env.NEXT_DIST_DIR ?? "")
+    ? (process.env.NEXT_DIST_DIR as string)
+    : ".next",
+  experimental: {
+    // Next 16.3 turns on Turbopack's persistent build cache (.next/cache)
+    // by default. An in-place deploy build reused it and shipped the
+    // PREVIOUS commit's CSS with the new JS (deploy run 45: admin served a
+    // stale CSS chunk without the PR 326 rules). Builds start cold.
+    turbopackFileSystemCacheForBuild: false,
+  },
   // Same-origin API proxy (docs/plans/custom-domain-resolver.md Phase 5): the
   // storefront's browser code calls a relative `/api/*` path; this forwards it
   // to the real backend server-side, so every storefront->API request is

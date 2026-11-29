@@ -151,3 +151,6 @@ e2e/.tmp/
 e2e/test-results/
 e2e/playwright-report/
 e2e/blob-report/
+
+# Deploy build staging (tools/deploy builds into a fresh dir, then renames it to .next)
+.next-deploy-*

@@ -790,3 +790,75 @@ test('too little space for the scratch directory is refused', () => withSb((sb) 
   assert.equal(r.status, 2, r.out);
   assert.match(r.out, /scratch directory/);
 }));
+
+// ---- clean Next builds, swap and the build-verification gate (run 45) -------
+
+test('next apps build into a fresh .next-deploy-build, are swapped in before restart and verified after', () => withSb((sb) => {
+  // An old build with a stale cache must not survive into the new output.
+  for (const app of ['storefront', 'admin']) {
+    fs.mkdirSync(path.join(sb.prod, `${app}/.next/cache/turbopack`), { recursive: true });
+    fs.writeFileSync(path.join(sb.prod, `${app}/.next/BUILD_ID`), `${app}-old\n`);
+    fs.mkdirSync(path.join(sb.prod, `${app}/.next-deploy-build/junk`), { recursive: true });
+  }
+  const pin = standardChange(sb);
+  const r = real(sb, pin);
+  assert.equal(r.status, 0, r.out);
+  const c = sb.calls();
+  for (const app of ['storefront', 'admin']) {
+    assert.ok(c.some((x) => x === `npm[${app}] built .next-deploy-build ${fs.readFileSync(path.join(sb.prod, `${app}/.next/BUILD_ID`), 'utf8').trim()}`), `${app} not built into the staging dir`);
+    assert.ok(!fs.existsSync(path.join(sb.prod, `${app}/.next-deploy-build`)), 'staging dir renamed away');
+    assert.ok(!fs.existsSync(path.join(sb.prod, `${app}/.next/cache`)), 'the old cache is not in the live build');
+    assert.equal(fs.readFileSync(path.join(sb.prod, `${app}/.next-deploy-prev/BUILD_ID`), 'utf8').trim(), `${app}-old`);
+    assert.match(r.out, new RegExp(`${app}: build verified`));
+  }
+  // the swap happens after every build and right before that app's restart
+  const out = r.out;
+  assert.ok(out.indexOf('admin: clean build') < out.indexOf('storefront: swapped the new build'));
+  assert.ok(out.indexOf('storefront: swapped the new build') < out.indexOf('pm2 restart requital-storefront'));
+  assert.ok(out.indexOf('admin: swapped the new build') < out.indexOf('pm2 restart requital-admin'));
+  assert.equal(sb.git('status', '--porcelain'), '', 'staging dirs never dirty the tree');
+}));
+
+test('a live app serving an OLD build fails step 11 with the evidence, and nothing is rolled back automatically', () => withSb((sb) => {
+  const pin = standardChange(sb);
+  const r = real(sb, pin, { FAKE_LIVE_STALE: 'admin' });
+  assert.notEqual(r.status, 0);
+  assert.match(r.out, /storefront: build verified/);
+  assert.match(r.out, /admin: MISMATCH: 2 referenced asset\(s\) are not in the built output/);
+  assert.match(r.out, /admin:   missing \/_next\/static\/chunks\/admin-stale0001\.css/);
+  assert.match(r.out, /admin: MISMATCH: the live HTML does not carry BUILD_ID admin-/);
+  assert.match(r.out, /DEPLOY_RESULT=FAILED step=11/);
+  assert.equal(sb.git('rev-parse', 'HEAD'), pin, 'no automatic rollback');
+  assert.equal(sb.calls().filter((x) => /^pm2 restart/.test(x)).length, 3);
+}));
+
+test('a Next build that writes no BUILD_ID stops at step 10 before any restart', () => withSb((sb) => {
+  const pin = standardChange(sb);
+  const r = real(sb, pin, { FAKE_NO_BUILD_ID: 'admin' });
+  assert.notEqual(r.status, 0);
+  assert.match(r.out, /admin build produced no BUILD_ID/);
+  assert.match(r.out, /DEPLOY_RESULT=FAILED step=10/);
+  assert.equal(sb.calls().filter((x) => /^pm2 restart/.test(x)).length, 0);
+}));
+
+test('a commit whose next.config predates NEXT_DIST_DIR is built in place with .next/cache deleted first', () => withSb((sb) => {
+  fs.mkdirSync(path.join(sb.prod, 'admin/.next/cache/turbopack'), { recursive: true });
+  fs.writeFileSync(path.join(sb.prod, 'admin/.next/cache/turbopack/stale'), 'x');
+  const pin = sb.commit({ 'admin/y.txt': 'y\n' });
+  const r = real(sb, pin);
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /admin: clean build, BUILD_ID admin-\d+ \(inplace: \.next\)/);
+  assert.ok(!fs.existsSync(path.join(sb.prod, 'admin/.next/cache')));
+  assert.ok(sb.calls().some((x) => /^npm\[admin\] built \.next /.test(x)));
+  assert.match(r.out, /admin: build verified/);
+}, { legacyNextConfig: true }));
+
+test('a Next build that edits a tracked file (tsconfig.json) stops at step 10 before any restart', () => withSb((sb) => {
+  const pin = standardChange(sb);
+  const r = real(sb, pin, { FAKE_BUILD_EDITS: 'storefront' });
+  assert.notEqual(r.status, 0);
+  assert.match(r.out, /storefront build changed tracked files/);
+  assert.match(r.out, /M storefront\/next\.config\.ts/);
+  assert.match(r.out, /DEPLOY_RESULT=FAILED step=10/);
+  assert.equal(sb.calls().filter((x) => /^pm2 restart/.test(x)).length, 0);
+}));
