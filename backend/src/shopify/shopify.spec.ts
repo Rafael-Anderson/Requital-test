@@ -11,6 +11,7 @@ import {
 import { appOrigin, missingScopes, parseScopes, readShopifyConfig } from './shopify-config';
 import { nextPaymentStatus } from './shopify-import.service';
 import { shopifyAdminOrderUrl } from './shopify.controller';
+import { dataRequestOrdersLine } from './shopify-webhooks.service';
 
 describe('shopify domain', () => {
   it.each([
@@ -152,5 +153,22 @@ describe('shopify config', () => {
   it('builds the merchant admin link only from a valid handle and id', () => {
     expect(shopifyAdminOrderUrl('my-store.myshopify.com', '123')).toBe('https://admin.shopify.com/store/my-store/orders/123');
     expect(shopifyAdminOrderUrl('my-store.myshopify.com', '12/3')).toBeNull();
+  });
+});
+
+describe('dataRequestOrdersLine', () => {
+  it('names the orders by number (with the Shopify name) and nothing personal', () => {
+    expect(dataRequestOrdersLine([])).toBe('No order in Requital holds their data.');
+    expect(dataRequestOrdersLine([{ shopOrderNumber: 12, orderName: '#1042' }, { shopOrderNumber: 15, orderName: null }])).toBe(
+      'Orders in Requital holding their data: #12 (Shopify #1042), #15.',
+    );
+  });
+
+  it('caps a long list', () => {
+    const rows = Array.from({ length: 25 }, (_, i) => ({ shopOrderNumber: i + 1, orderName: null }));
+    const line = dataRequestOrdersLine(rows);
+    expect(line).toContain('#20');
+    expect(line).not.toContain('#21,');
+    expect(line).toMatch(/and 5 more\.$/);
   });
 });

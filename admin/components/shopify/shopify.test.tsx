@@ -157,6 +157,14 @@ describe("ShopifyOrderPanel", () => {
     expect(screen.getByText("Partially refunded")).toBeTruthy();
     expect(screen.getByText("Gift wrap")).toBeTruthy();
     expect(screen.queryByTestId("shopify-updated-badge")).toBeNull();
+    expect(screen.queryByTestId("shopify-customer-data-removed")).toBeNull();
+  });
+
+  it("marks an order whose customer data Shopify asked to delete", async () => {
+    api.getShopifyOrderInfo.mockResolvedValue(info({ customerDataRemovedAt: "2026-11-29T10:00:00.000Z", noteAttributes: [] }));
+    render(<ShopifyOrderPanel orderId={7} canRetry />);
+    const note = await screen.findByTestId("shopify-customer-data-removed");
+    expect(note.textContent).toContain("Customer data removed (Shopify privacy request)");
   });
 
   it("shows Updated in Shopify, and Not synced with a Retry that only staff who may act get", async () => {

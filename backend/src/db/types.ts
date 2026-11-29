@@ -2182,6 +2182,8 @@ export interface ShopifyorderinfoRow {
   shopifyUpdatedAt: Date | null;
   updatedInShopifyAt: Date | null;
   cancelledInShopifyAt: Date | null;
+  // Set by a Shopify privacy deletion (customers/redact, shop/redact). NULL = not removed.
+  customerDataRemovedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }

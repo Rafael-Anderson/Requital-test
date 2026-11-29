@@ -454,16 +454,26 @@ export class ShopifyImportService {
       if (info.contentHash === hash || order.status === 'cancelled') {
         return 'unchanged' as const;
       }
-      await c.query(
-        `UPDATE \`order\` SET customerName = ?, customerPhone = ?, customerEmail = ?, customerAddress = ?, area = ?, deliveryNotes = ?,
-                receiverName = ?, receiverPhone = ?, deliveryFee = ?, taxAmount = ?, discountAmount = ?, total = ?
-          WHERE id = ? AND shopId = ?`,
-        [
-          cols.customerName, cols.customerPhone, cols.customerEmail, cols.customerAddress, cols.area, cols.deliveryNotes,
-          cols.receiverName, cols.receiverPhone, cols.deliveryFee, cols.taxAmount, cols.discountAmount, cols.total,
-          order.id, conn.shopId,
-        ],
-      );
+      // After a Shopify privacy deletion the order's personal data stays removed:
+      // a later update changes only the money and the lines.
+      const removed = info.customerDataRemovedAt !== null;
+      if (removed) {
+        await c.query(
+          `UPDATE \`order\` SET deliveryFee = ?, taxAmount = ?, discountAmount = ?, total = ? WHERE id = ? AND shopId = ?`,
+          [cols.deliveryFee, cols.taxAmount, cols.discountAmount, cols.total, order.id, conn.shopId],
+        );
+      } else {
+        await c.query(
+          `UPDATE \`order\` SET customerName = ?, customerPhone = ?, customerEmail = ?, customerAddress = ?, area = ?, deliveryNotes = ?,
+                  receiverName = ?, receiverPhone = ?, deliveryFee = ?, taxAmount = ?, discountAmount = ?, total = ?
+            WHERE id = ? AND shopId = ?`,
+          [
+            cols.customerName, cols.customerPhone, cols.customerEmail, cols.customerAddress, cols.area, cols.deliveryNotes,
+            cols.receiverName, cols.receiverPhone, cols.deliveryFee, cols.taxAmount, cols.discountAmount, cols.total,
+            order.id, conn.shopId,
+          ],
+        );
+      }
       await c.query(`DELETE FROM orderitem WHERE orderId = ?`, [order.id]);
       const details = await this.insertLines(c, order.id as number, d, plan);
       await this.recordUnmapped(c, conn.shopId, link.id, d, plan);
@@ -475,7 +485,7 @@ export class ShopifyImportService {
                 updatedInShopifyAt = ${moved ? '?' : 'updatedInShopifyAt'}, updatedAt = ?
           WHERE channelOrderId = ?`,
         [
-          d.noteAttributes.length ? JSON.stringify(d.noteAttributes) : null,
+          !removed && d.noteAttributes.length ? JSON.stringify(d.noteAttributes) : null,
           JSON.stringify(details),
           hash,
           d.name,
