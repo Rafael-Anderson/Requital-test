@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { getRegions, getShop, getThemeConfig, listActiveAutoDiscounts, listOutlets } from "./api";
-import { resolveSchemeCssVars, resolveThemeCssVars } from "./theme-css-vars";
+import { colorSchemeFor, resolveSchemeCssVars, resolveThemeCssVars } from "./theme-css-vars";
 import { applyMotionCssVars, applyScrollBehavior } from "./motion";
 import { applyRadiusCssVars, resolveThemeRadius } from "./radius";
 import { applyDensityCssVars } from "./density";
@@ -645,6 +645,10 @@ export function ShopProvider({
     applyMotionOverrides(themeConfig);
     applyRadiusOverrides(themeConfig);
     applyDensityOverrides(themeConfig);
+    // After every colour writer has run: a dark page gets color-scheme: dark
+    // (form controls and autofill), matching the pre-paint style block.
+    const root = document.documentElement;
+    root.style.colorScheme = colorSchemeFor(getComputedStyle(root).getPropertyValue("--background"));
   }, [shop, themeConfig]);
 
   return (
