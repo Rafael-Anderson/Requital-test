@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { cancelOrder, collectCash, listOrders, updateOrderStatus } from "@/lib/api";
+import { collectCash, listOrders, updateOrderStatus } from "@/lib/api";
 import { getNextAction, type Order } from "@/lib/types";
 import { relativeTime } from "@/lib/format";
 import { useOutletFilter } from "@/lib/outlet-context";
@@ -17,6 +17,7 @@ import BackButton from "@/components/ui/BackButton";
 import BranchBar from "@/components/BranchBar";
 import OrdersTabs from "@/components/OrdersTabs";
 import OrderDetailModal from "@/components/OrderDetailModal";
+import CancelOrderDialog from "@/components/orders/CancelOrderDialog";
 import PageShell from "@/components/ui/PageShell";
 import ScrollFade from "@/components/ui/ScrollFade";
 import { isMarketplaceChannel } from "@/lib/channels";
@@ -65,6 +66,8 @@ function OrdersPageContent() {
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
+  // The quick Cancel on a card opens the same dialog as the detail modal's Cancel.
+  const [cancelling, setCancelling] = useState<Order | null>(null);
   const toast = useToast();
   const { selectedOutletId } = useOutletFilter();
   const searchParams = useSearchParams();
@@ -121,15 +124,8 @@ function OrdersPageContent() {
     }
   }
 
-  async function handleCancel(order: Order) {
-    if (!confirm(`Cancel order #${order.shopOrderNumber}? Any decremented stock will be restored.`)) return;
-    try {
-      await cancelOrder(order.id);
-      toast(`Order #${order.shopOrderNumber} cancelled`);
-      refresh();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Failed to cancel order", "error");
-    }
+  function handleCancel(order: Order) {
+    setCancelling(order);
   }
 
   async function handleCollectCash(order: Order) {
@@ -313,6 +309,17 @@ function OrdersPageContent() {
         onClose={() => setSelectedOrderId(null)}
         onChanged={refresh}
       />
+
+      {cancelling && (
+        <CancelOrderDialog
+          order={cancelling}
+          onClose={() => setCancelling(null)}
+          onCancelled={() => {
+            setCancelling(null);
+            refresh();
+          }}
+        />
+      )}
     </PageShell>
   );
 }

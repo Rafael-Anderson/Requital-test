@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { confirmDialog } from "@/lib/dialogs";
 import { ArrowLeft, Monitor, PanelLeft, Redo2, Search, Smartphone, Tablet, Undo2 } from "lucide-react";
 import Button from "@/components/ui/Button";
 import Tooltip from "@/components/ui/Tooltip";
@@ -87,6 +89,7 @@ export default function BuilderTopBar({
   onTogglePanel?: () => void;
 }) {
   const { theme, device, setDevice, dirty, saving, publishing, publish, discard, undo, redo, canUndo, canRedo, previewPath, setPreviewPath } = editor;
+  const router = useRouter();
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
   const [searchExpanded, setSearchExpanded] = useState(false);
@@ -114,7 +117,11 @@ export default function BuilderTopBar({
   }
 
   function confirmLeave(e: MouseEvent<HTMLAnchorElement>) {
-    if (dirty && !window.confirm(LEAVE_CONFIRM_MESSAGE)) e.preventDefault();
+    if (!dirty) return;
+    e.preventDefault();
+    void confirmDialog({ message: LEAVE_CONFIRM_MESSAGE, confirmLabel: "Leave", destructive: true }).then((leave) => {
+      if (leave) router.push("/theme");
+    });
   }
 
   return (

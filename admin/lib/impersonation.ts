@@ -1,4 +1,5 @@
 import { impersonateShop } from "./platform-api";
+import { confirmDialog } from "./dialogs";
 
 // Tracks "the merchant session currently in this tab is an impersonation of
 // shop X" across the moment the session dies out from under RequireAuth
@@ -36,10 +37,12 @@ export function getRememberedImpersonatingShopId(): string | null {
 // moment this response arrives — no separate token handoff into local
 // storage needed anymore.
 export async function startImpersonation(shopId: number): Promise<boolean> {
-  const confirmed = window.confirm(
-    "Log in as this shop's admin?\n\n" +
+  const confirmed = await confirmDialog({
+    message:
+      "Log in as this shop's admin?\n\n" +
       "This opens the merchant admin as this shop's owner. Your session is logged and expires in 1 hour.",
-  );
+    confirmLabel: "Log in as shop",
+  });
   if (!confirmed) return false;
   await impersonateShop(shopId);
   rememberImpersonatingShop(shopId);
@@ -47,9 +50,12 @@ export async function startImpersonation(shopId: number): Promise<boolean> {
   return true;
 }
 
-export function confirmSuspend(): boolean {
-  return window.confirm(
-    "Suspend this shop?\n\n" +
+export function confirmSuspend(): Promise<boolean> {
+  return confirmDialog({
+    message:
+      "Suspend this shop?\n\n" +
       "This blocks merchant login and takes the storefront offline. It's reversible, you can unsuspend at any time.",
-  );
+    confirmLabel: "Suspend shop",
+    destructive: true,
+  });
 }

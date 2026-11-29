@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import { answerConfirm } from "@/test-helpers/dialogs";
 import { render, screen, waitFor, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ChannelConnectionsCard from "./ChannelConnectionsCard";
@@ -96,14 +97,14 @@ describe("ChannelConnectionsCard", () => {
   it("removing a verification asks first, warns that the connection is turned off, and only then calls", async () => {
     list.mockResolvedValue([conn({ enabled: true, locationVerifiedAt: "2026-10-22T10:00:00.000Z", locationVerifiedBy: 9 })]);
     unverify.mockResolvedValue(conn());
-    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     render(<ChannelConnectionsCard shopId={3} />);
     const btn = await screen.findByRole("button", { name: "Remove verification" });
     await userEvent.click(btn);
+    await answerConfirm(false);
     expect(unverify).not.toHaveBeenCalled();
     await userEvent.click(btn);
+    expect(await answerConfirm(true)).toMatch(/TURNS THE CONNECTION OFF/);
     await waitFor(() => expect(unverify).toHaveBeenCalledWith(3, 11));
-    expect(confirm.mock.calls[1][0]).toMatch(/TURNS THE CONNECTION OFF/);
     expect(await screen.findByText("Not verified")).toBeTruthy();
   });
 

@@ -67,7 +67,7 @@ export default function PlatformShopDetailPage() {
   async function toggleSuspend() {
     // Unsuspend needs no confirmation (reversing a block is low-stakes);
     // suspend does, and confirmSuspend() states plainly what it does.
-    if (shop!.status === "active" && !confirmSuspend()) return;
+    if (shop!.status === "active" && !(await confirmSuspend())) return;
     setBusy(true);
     try {
       const updated = shop!.status === "active" ? await suspendShop(shopId) : await unsuspendShop(shopId);

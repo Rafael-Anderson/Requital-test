@@ -5,7 +5,6 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  cancelOrder,
   collectCash,
   generatePaymentLink,
   getOrder,
@@ -28,7 +27,7 @@ import OrderReturnsSection from "@/components/OrderReturnsSection";
 import EditOrderItemsModal from "@/components/EditOrderItemsModal";
 import SliderDeliveryPanel from "@/components/SliderDeliveryPanel";
 import Money from "@/components/Money";
-import ShopifyCancelModal from "@/components/shopify/ShopifyCancelModal";
+import CancelOrderDialog from "@/components/orders/CancelOrderDialog";
 import ShopifyOrderPanel from "@/components/shopify/ShopifyOrderPanel";
 
 // Matches backend EDITABLE_ORDER_STATUSES — items can only be changed before
@@ -49,7 +48,7 @@ export default function OrderDetailPage() {
     null,
   );
   const [editingItems, setEditingItems] = useState(false);
-  const [shopifyCancel, setShopifyCancel] = useState(false);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [collectingCash, setCollectingCash] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -74,25 +73,8 @@ export default function OrderDetailPage() {
     }
   }
 
-  async function handleCancel() {
-    // A Shopify order asks whether to cancel it in Shopify too (default no).
-    if (order?.channel === "shopify") {
-      setShopifyCancel(true);
-      return;
-    }
-    if (!confirm("Cancel this order? Any decremented stock will be restored.")) return;
-    await doCancel(false);
-  }
-
-  async function doCancel(alsoCancelInShopify: boolean) {
-    try {
-      await cancelOrder(orderId, { alsoCancelInShopify });
-      setShopifyCancel(false);
-      toast("Order cancelled");
-      refresh();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Failed to cancel order", "error");
-    }
+  function handleCancel() {
+    setConfirmingCancel(true);
   }
 
   async function handleCollectCash() {
@@ -378,11 +360,14 @@ export default function OrderDetailPage() {
 
       <OrderNotesSection orderId={order.id} notes={order.ordernote ?? []} onAdded={refresh} />
 
-      {shopifyCancel && (
-        <ShopifyCancelModal
-          orderLabel={`#${order.shopOrderNumber}`}
-          onClose={() => setShopifyCancel(false)}
-          onConfirm={doCancel}
+      {confirmingCancel && (
+        <CancelOrderDialog
+          order={order}
+          onClose={() => setConfirmingCancel(false)}
+          onCancelled={() => {
+            setConfirmingCancel(false);
+            refresh();
+          }}
         />
       )}
 

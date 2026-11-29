@@ -22,6 +22,7 @@ import {
   RemoveFormatting,
 } from "lucide-react";
 import ColorPicker from "@/components/ui/ColorPicker";
+import { promptDialog } from "@/lib/dialogs";
 
 // Rich-text field for a theme text block. A real WYSIWYG (TipTap /
 // ProseMirror, headless) so a merchant can select a run of text and change
@@ -155,9 +156,9 @@ function LinkClearGroup({ editor }: { editor: Editor }) {
       <ToolbarButton
         label="Add link"
         active={editor.isActive("link")}
-        onClick={() => {
+        onClick={async () => {
           const prev = (editor.getAttributes("link").href as string) || "";
-          const url = window.prompt("Link URL", prev);
+          const url = await promptDialog({ message: "Link URL", defaultValue: prev, confirmLabel: "Save link" });
           if (url === null) return;
           if (url === "") editor.chain().focus().extendMarkRange("link").unsetLink().run();
           else editor.chain().focus().extendMarkRange("link").setLink({ href: url }).run();

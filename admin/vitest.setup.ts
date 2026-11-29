@@ -8,3 +8,9 @@ import { cleanup } from "@testing-library/react";
 // document.querySelector could pick up a previous test's element. Explicit
 // afterEach(cleanup) doesn't depend on that global and always runs.
 afterEach(cleanup);
+
+// lib/dialogs.tsx mounts each in-app confirm/prompt in its own root on <body>,
+// outside what cleanup() unmounts: drop any left open by a test.
+afterEach(() => {
+  document.querySelectorAll("[data-dialog-host]").forEach((n) => n.remove());
+});

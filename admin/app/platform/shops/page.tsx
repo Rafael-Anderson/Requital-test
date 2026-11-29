@@ -63,7 +63,7 @@ export default function PlatformShopsPage() {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   async function toggleSuspend(shop: PlatformShopListItem) {
-    if (shop.status === "active" && !confirmSuspend()) return;
+    if (shop.status === "active" && !(await confirmSuspend())) return;
     setBusyId(shop.id);
     try {
       if (shop.status === "active") await suspendShop(shop.id);

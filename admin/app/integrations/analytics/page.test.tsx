@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { answerConfirm } from "@/test-helpers/dialogs";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ToastProvider } from "@/components/ui/Toast";
@@ -104,17 +105,17 @@ describe("Analytics & Pixels page", () => {
     const user = userEvent.setup();
     vi.mocked(getAnalyticsSettings).mockResolvedValue({ ...base, tiktokPixelId: "CABCDEFGHIJKLMNOPQRS", tiktokEventsTokenSet: true, snapCapiTokenSet: true });
     vi.mocked(updateAnalyticsSettings).mockResolvedValue({ ...base, snapCapiTokenSet: true });
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     renderPage();
     await screen.findAllByText("Saved (hidden)");
     const [tiktokRemove] = screen.getAllByRole("button", { name: "Remove token" });
     await user.click(tiktokRemove);
+    await answerConfirm(false);
     expect(updateAnalyticsSettings).not.toHaveBeenCalled(); // declined the confirm
     await user.click(tiktokRemove);
+    await answerConfirm(true);
     await waitFor(() => expect(updateAnalyticsSettings).toHaveBeenCalled());
     const sent = vi.mocked(updateAnalyticsSettings).mock.calls[0][0];
     expect(sent.tiktokEventsToken).toBeNull();
     expect(sent).not.toHaveProperty("snapCapiToken");
-    confirmSpy.mockRestore();
   });
 });

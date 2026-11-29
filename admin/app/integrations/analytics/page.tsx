@@ -13,6 +13,7 @@ import LoadFailed from "@/components/ui/LoadFailed";
 import { useToast } from "@/components/ui/Toast";
 import PageShell from "@/components/ui/PageShell";
 import CardGrid, { CARD_SPAN_FULL } from "@/components/ui/CardGrid";
+import { confirmDialog } from "@/lib/dialogs";
 
 type FieldValues = Record<AnalyticsIdField, string>;
 
@@ -68,8 +69,8 @@ function TokenField(props: {
             variant="secondary"
             size="sm"
             disabled={props.saving}
-            onClick={() => {
-              if (confirm(props.removeMessage)) props.onRemove();
+            onClick={async () => {
+              if (await confirmDialog({ message: props.removeMessage, confirmLabel: "Remove token", destructive: true })) props.onRemove();
             }}
           >
             Remove token

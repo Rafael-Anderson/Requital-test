@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { answerConfirm } from "@/test-helpers/dialogs";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ProductForm from "./ProductForm";
@@ -276,19 +277,16 @@ describe("ProductForm wizard", () => {
       usesIngredients: true,
       ingredients: [{ id: 1, ingredientId: 5, ingredientName: "Rose", ingredientUnit: "stem", quantityPerUnit: 2 }],
     };
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
     const user = userEvent.setup();
     renderForm(recipeProduct);
     await user.click(screen.getByText("Pricing & Inventory"));
     await waitFor(() => expect(screen.getByText("Remove recipe")).toBeInTheDocument());
 
     await user.click(screen.getByText("Remove recipe"));
-    expect(confirmSpy).toHaveBeenCalled();
+    expect(await answerConfirm(false)).toMatch(/Switching off Recipe/);
     // Cancelled the confirm — stays in Recipe mode, Inventory still hidden.
     expect(screen.getByText("Remove recipe")).toBeInTheDocument();
     expect(screen.queryByText("Inventory")).not.toBeInTheDocument();
-
-    confirmSpy.mockRestore();
   });
 
   it("mode 'advanced': a new product renders all three sections expanded, with no stepper", async () => {

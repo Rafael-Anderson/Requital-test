@@ -4,7 +4,6 @@ import AdminOrderSource from "@/components/AdminOrderSource";
 import { useEffect, useState } from "react";
 import { Pencil } from "lucide-react";
 import {
-  cancelOrder,
   collectCash,
   createExternalDelivery,
   getOrder,
@@ -41,7 +40,7 @@ import Link from "next/link";
 import { isMarketplaceChannel } from "@/lib/channels";
 import { ChannelSourceBadge } from "@/components/channels/ChannelBadges";
 import Money from "@/components/Money";
-import ShopifyCancelModal from "@/components/shopify/ShopifyCancelModal";
+import CancelOrderDialog from "@/components/orders/CancelOrderDialog";
 import ShopifyOrderPanel from "@/components/shopify/ShopifyOrderPanel";
 
 const EXTERNAL_DELIVERY_STATUSES: ExternalDelivery["status"][] = ["pending", "picked_up", "delivered", "failed"];
@@ -78,7 +77,7 @@ export default function OrderDetailModal({
   const [savingDelivery, setSavingDelivery] = useState(false);
   const [collectingCash, setCollectingCash] = useState(false);
   const [editingItems, setEditingItems] = useState(false);
-  const [shopifyCancel, setShopifyCancel] = useState(false);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const [tab, setTab] = useState<"details" | "invoice">("details");
   const toast = useToast();
@@ -137,27 +136,8 @@ export default function OrderDetailModal({
     }
   }
 
-  async function handleCancel() {
-    if (!order) return;
-    // A Shopify order asks whether to cancel it in Shopify too (default no).
-    if (order.channel === "shopify") {
-      setShopifyCancel(true);
-      return;
-    }
-    if (!confirm(`Cancel order #${order.shopOrderNumber}? Any decremented stock will be restored.`)) return;
-    await doCancel(false);
-  }
-
-  async function doCancel(alsoCancelInShopify: boolean) {
-    if (!order) return;
-    try {
-      await cancelOrder(order.id, { alsoCancelInShopify });
-      setShopifyCancel(false);
-      toast(`Order #${order.shopOrderNumber} cancelled`);
-      refetch();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Failed to cancel order", "error");
-    }
+  function handleCancel() {
+    if (order) setConfirmingCancel(true);
   }
 
   async function handleSaveFee() {
@@ -745,11 +725,14 @@ export default function OrderDetailModal({
         )}
     </Modal>
 
-      {shopifyCancel && order && (
-        <ShopifyCancelModal
-          orderLabel={`#${order.shopOrderNumber}`}
-          onClose={() => setShopifyCancel(false)}
-          onConfirm={doCancel}
+      {confirmingCancel && order && (
+        <CancelOrderDialog
+          order={order}
+          onClose={() => setConfirmingCancel(false)}
+          onCancelled={() => {
+            setConfirmingCancel(false);
+            refetch();
+          }}
         />
       )}
 

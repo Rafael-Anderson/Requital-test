@@ -10,19 +10,23 @@ import {
 import { CardList } from "@/components/ui/CardList";
 import LoadFailed from "@/components/ui/LoadFailed";
 import { useToast } from "@/components/ui/Toast";
+import { confirmDialog } from "@/lib/dialogs";
 
 // Support-only recovery for a shop user who lost their device AND their
 // recovery codes (a sole shop admin has nobody else who can reset them). The
 // confirm states what the reset does and reminds support to verify the person
 // first; docs/runbook.md has the full checklist.
-export function confirmResetTwoFactor(user: Pick<PlatformShopUser, "name" | "email">): boolean {
-  return window.confirm(
+export function confirmResetTwoFactor(user: Pick<PlatformShopUser, "name" | "email">): Promise<boolean> {
+  return confirmDialog({
+    message:
     `Reset two-factor for ${user.name} (${user.email})?\n\n` +
       "Only do this after you have verified who is asking, out of band (see the runbook checklist).\n\n" +
       "This removes their authenticator and recovery codes, signs them out everywhere, " +
       "and makes them set up two-factor again before they can use the admin. " +
       "They are emailed. It is recorded in the audit log.",
-  );
+    confirmLabel: "Reset two-factor",
+    destructive: true,
+  });
 }
 
 function status(u: PlatformShopUser): { label: string; tone: string } {
@@ -66,7 +70,7 @@ export default function StaffTwoFactorCard({ shopId }: { shopId: number }) {
   }
 
   async function reset(user: PlatformShopUser) {
-    if (!confirmResetTwoFactor(user)) return;
+    if (!(await confirmResetTwoFactor(user))) return;
     setResetting(user.id);
     try {
       await resetShopUserTwoFactor(shopId, user.id);

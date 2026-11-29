@@ -28,6 +28,7 @@ import Tooltip from "@/components/ui/Tooltip";
 import { useUndoableDelete } from "@/lib/useUndoableDelete";
 import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/components/ui/Toast";
+import { confirmDialog } from "@/lib/dialogs";
 
 export default function SettingsUsersPage() {
   const { user: me } = useAuth();
@@ -36,7 +37,7 @@ export default function SettingsUsersPage() {
   // For a colleague who lost their device and recovery codes. Never offered for
   // yourself (the API refuses it; use Turn off on the Security page).
   async function handleResetTwoFactor(u: AuthUser) {
-    if (!window.confirm(`Reset two-factor for ${u.name}? They will be signed out everywhere and sign in with their password until they set it up again.`)) return;
+    if (!(await confirmDialog({ message: `Reset two-factor for ${u.name}? They will be signed out everywhere and sign in with their password until they set it up again.`, confirmLabel: "Reset two-factor", destructive: true }))) return;
     try {
       await resetUserTwoFactor(u.id);
       toast(`Two-factor reset for ${u.name}`);

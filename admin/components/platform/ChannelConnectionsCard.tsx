@@ -10,16 +10,20 @@ import {
 } from "@/lib/platform-api";
 import LoadFailed from "@/components/ui/LoadFailed";
 import { useToast } from "@/components/ui/Toast";
+import { confirmDialog } from "@/lib/dialogs";
 
 // Staff confirm a merchant's marketplace ids with the marketplace's integration
 // team, then record it here. The ids are shown read-only and RESTATED to the
 // server: if the merchant changed any of them after this page loaded, the server
 // verifies nothing (409) and staff reload and look again.
-export function confirmUnverify(c: Pick<PlatformChannelConnection, "providerDisplayName" | "outletName">): boolean {
-  return window.confirm(
+export function confirmUnverify(c: Pick<PlatformChannelConnection, "providerDisplayName" | "outletName">): Promise<boolean> {
+  return confirmDialog({
+    message:
     `Remove the verification of ${c.providerDisplayName}${c.outletName ? ` at ${c.outletName}` : ""}?\n\n` +
       "This also TURNS THE CONNECTION OFF: the shop stops receiving marketplace orders through it until you verify it again and the merchant turns it back on. It is recorded in the audit log.",
-  );
+    confirmLabel: "Remove verification",
+    destructive: true,
+  });
 }
 
 function IdField({ label, value }: { label: string; value: string | null }) {
@@ -79,7 +83,7 @@ function Row({
   }
 
   async function unverify() {
-    if (!confirmUnverify(c)) return;
+    if (!(await confirmUnverify(c))) return;
     setBusy(true);
     try {
       onChanged(await unverifyChannelLocation(shopId, c.id));

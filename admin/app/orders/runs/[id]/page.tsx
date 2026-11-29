@@ -29,6 +29,7 @@ import InlineErrorMessage from "@/components/ui/InlineErrorMessage";
 import PageShell from "@/components/ui/PageShell";
 import { useToast } from "@/components/ui/Toast";
 import Money from "@/components/Money";
+import { confirmDialog } from "@/lib/dialogs";
 
 const STOP_LABEL: Record<DeliveryRunStop["status"], string> = {
   pending: "Pending",
@@ -186,8 +187,8 @@ export default function DeliveryRunDetailPage() {
             <Button
               variant="danger"
               disabled={busy}
-              onClick={() => {
-                if (window.confirm("Cancel this run? Pending stops are released and the driver's link stops working.")) {
+              onClick={async () => {
+                if (await confirmDialog({ message: "Cancel this run? Pending stops are released and the driver's link stops working.", confirmLabel: "Cancel run", destructive: true })) {
                   void act(() => cancelDeliveryRun(id), "Run cancelled");
                 }
               }}
