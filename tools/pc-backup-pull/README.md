@@ -136,7 +136,19 @@ local dump is under 48 hours old *and* passes re-verification on the spot. Faili
 that, retention is skipped and logged, and nothing is deleted. An over-full backup
 folder is a nuisance; an empty one is the disaster.
 
-## Known gap: the backup folder is not encrypted at rest
+## Encrypted dumps (2026-11-30)
+
+Once the owner has done the one-time setup in `docs/runbook.md` ("Encrypted
+backups"), the VPS writes `requital-shop_manager-<ts>.sql.gz.age`: encrypted to
+the owner's age public key, unreadable without the private key. The pull accepts
+both names. An encrypted dump is checked by SHA-256 and the age header; with
+`-AgeIdentity <private key file>` (and `age.exe` on PATH) it is also decrypted in
+memory and run through the gzip and mysqldump checks. New dumps then sit on this
+PC encrypted, which closes the gap below for every file pulled after the switch;
+the older plaintext `.sql.gz` files remain until retention removes them or the
+owner deletes them.
+
+## Known gap (plaintext dumps from before the switch): the backup folder is not encrypted at rest
 
 **Backup folder is on an unencrypted drive: customer PII at rest; mitigations
 applied: ACL-locked, non-synced, indexing off, bounded retention.**

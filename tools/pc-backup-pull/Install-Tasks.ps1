@@ -34,7 +34,10 @@ param(
     [string] $PullTaskName = 'Requital Backup Pull',
     [string] $CheckTaskName = 'Requital Backup Freshness Check',
     [string] $PullAt = '04:30',
-    [string] $CheckAt = '12:00'
+    [string] $CheckAt = '12:00',
+    # Optional: the owner's age PRIVATE key file. When given, the pull task
+    # decrypts each encrypted dump in memory and verifies it fully.
+    [string] $AgeIdentity
 )
 
 Set-StrictMode -Version Latest
@@ -61,7 +64,8 @@ function Remove-TaskIfPresent {
 Remove-TaskIfPresent -Name $PullTaskName
 
 $pullAction = New-ScheduledTaskAction -Execute $psExe `
-    -Argument ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}" -BackupRoot "{1}"' -f $pullScript, $BackupRoot)
+    -Argument (('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}" -BackupRoot "{1}"' -f $pullScript, $BackupRoot) +
+        $(if ($AgeIdentity) { ' -AgeIdentity "{0}"' -f $AgeIdentity } else { '' }))
 
 $pullTrigger = New-ScheduledTaskTrigger -Daily -At $PullAt
 

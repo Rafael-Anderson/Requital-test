@@ -4380,3 +4380,26 @@ export interface ShopifyOrderInfo {
   customerDataRemovedAt?: string | null;
   writebacks: ShopifyWritebackState[];
 }
+
+// One staff (or Shopify app) access to customer personal data. Never holds the
+// data itself: which record or export, by whom, when, from where.
+export interface CustomerDataAccessEntry {
+  id: number;
+  actorType: "staff" | "shopify_app";
+  userId: number | null;
+  actorName: string | null;
+  impersonatedByPlatformAdminId: number | null;
+  externalUserId: string | null;
+  resourceType: "order" | "customer" | "export" | "shopify_app_orders";
+  resourceId: number | null;
+  detail: string | null;
+  ip: string | null;
+  accessedAt: string;
+}
+
+export interface PaginatedCustomerDataAccess {
+  data: CustomerDataAccessEntry[];
+  page: number;
+  pageSize: number;
+  total: number;
+}

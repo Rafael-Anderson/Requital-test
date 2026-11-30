@@ -140,7 +140,7 @@ Where everything lives:
 | Server-side forced command | `/usr/local/bin/requital-backup-serve` (root:root, 0755) |
 | Server-side grant | one line in `/home/deploy/.ssh/authorized_keys`, prefixed `restrict,command="/usr/local/bin/requital-backup-serve"` |
 
-The key can do **only** `list`, `sum <file>` and `get <file>`, against filenames matching `^requital-shop_manager-[0-9]{14}\.sql\.gz$`. No shell, no forwarding, no other path. `tools/pc-backup-pull/README.md` has the design, the retention rules, and the accepted at-rest-encryption gap.
+The key can do **only** `list`, `sum <file>` and `get <file>`, against filenames matching `^requital-shop_manager-[0-9]{14}\.sql\.gz(\.age)?$`. No shell, no forwarding, no other path. The script is in the repo at `tools/backup-serve/requital-backup-serve` (installed by hand, see "Encrypted backups" below). `tools/pc-backup-pull/README.md` has the design and the retention rules.
 
 #### Restoring from the PC copy
 
@@ -212,6 +212,102 @@ Remove-Item 'C:\ProgramData\Requital\backup-pull' -Recurse -Force
 # a deliberate decision, not cleanup:
 #   Remove-Item 'C:\RequitalBackups' -Recurse -Force
 ```
+
+## Encrypted backups (age, protected customer data level 2)
+
+Every stored backup is encrypted to the owner's **age public key**. The VPS holds only the public key, so it can write a backup it can never read back; the private key lives on the owner's PC plus one offline copy. Built 2026-11-30; **inactive until the owner does the one-time setup below** (until then every path keeps writing plaintext `.sql.gz`, exactly as before, with a warning).
+
+### How each backup path behaves
+
+| Path | Before setup (no public key on the VPS) | After setup |
+|---|---|---|
+| Nightly cron (`tools/backup-cron.sh` -> `tools/backup-db.sh`) | `requital-<db>-<ts>.sql.gz`, plus a `WARNING: ... NOT encrypted` log line | `mysqldump \| gzip \| age -R <public key>` straight into `requital-<db>-<ts>.sql.gz.age`; plaintext never touches the disk. Off-host `rclone` copies and the local prune include `.age`. |
+| Deploy step 6 (`tools/deploy/deploy.sh`) | Dump, drill, keep the plaintext `.sql.gz` (as before), with a warning | Dump to a private 0700 temporary directory (tmpfs `/dev/shm` when present), restore drill from it with the same row-count checks, then encrypt into `BACKUP_DIR` as `.sql.gz.age` and remove the plaintext (also on any failure). The dry-run says which will happen. |
+| PC pull (`requital-backup-serve` + `Pull-RequitalBackups.ps1`) | Pulls `.sql.gz` as before | Pulls `.sql.gz.age`; checks the SHA-256 and the age header. With `-AgeIdentity <private key file>` and `age.exe` on PATH it also decrypts in memory and checks the gzip and the mysqldump header. |
+
+`BACKUP_REQUIRE_ENCRYPTION=1` (in `/home/deploy/.requital-backup.env`) makes the cron fail instead of writing plaintext; set it once the setup is verified. A recipients file that contains a private key (`AGE-SECRET-KEY`) is refused by every script.
+
+### One-time setup (the local session runs these; none of it is done by the deploy)
+
+**1. On the owner's PC: make the key pair** (install age first: `winget install FiloSottile.age`).
+
+```powershell
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.requital" | Out-Null
+age-keygen -o "$env:USERPROFILE\.requital\requital-backup.key"   # prints "Public key: age1..."
+icacls "$env:USERPROFILE\.requital\requital-backup.key" /inheritance:r /grant:r "$($env:USERNAME):(R)"
+```
+
+Copy `requital-backup.key` to an offline place (an encrypted USB stick kept apart from the PC, or a password manager's secure file). **Losing it means every encrypted backup is unreadable.** Copy the `age1...` public key line for step 2.
+
+**2. On the VPS (root): install age, place the PUBLIC key.**
+
+```bash
+ssh -i ~/.ssh/hostinger_vps root@<VPS_HOST>
+apt-get update && apt-get install -y age
+age --version
+printf '%s\n' 'age1...THE PUBLIC KEY FROM STEP 1...' > /home/deploy/.requital-backup.age-recipients
+chown deploy:deploy /home/deploy/.requital-backup.age-recipients
+chmod 644 /home/deploy/.requital-backup.age-recipients
+grep -c AGE-SECRET-KEY /home/deploy/.requital-backup.age-recipients   # must print 0
+```
+
+**3. On the VPS (root): replace the backup pull forced command** with the repo version, which also serves `.sql.gz.age`:
+
+```bash
+install -o root -g root -m 0755 /home/deploy/requital/tools/backup-serve/requital-backup-serve /usr/local/bin/requital-backup-serve
+sha256sum /home/deploy/requital/tools/backup-serve/requital-backup-serve /usr/local/bin/requital-backup-serve   # identical
+```
+
+The `authorized_keys` line (`restrict,command="/usr/local/bin/requital-backup-serve" ...`) does not change.
+
+**4. Prove it: one cron run by hand, then a decrypt on the PC.**
+
+```bash
+sudo -u deploy /home/deploy/requital/tools/backup-cron.sh
+ls -l /home/deploy/backups/*.age | tail -1      # newest is .sql.gz.age
+head -c 21 "$(ls -t /home/deploy/backups/*.age | head -1)"; echo   # age-encryption.org/v1
+```
+
+```powershell
+# On the PC, after the next pull (or: ssh requital-backup-pull "get <name>.sql.gz.age" > $env:TEMP\t.age)
+& 'C:\ProgramData\Requital\backup-pull\Pull-RequitalBackups.ps1' -BackupRoot 'C:\RequitalBackups' -AgeIdentity "$env:USERPROFILE\.requital\requital-backup.key"
+```
+
+The log line for the new file says `age header ok` (or, with `-AgeIdentity`, the decrypted byte count). To make the scheduled task verify fully, re-register it with the key: `& 'C:\ProgramData\Requital\backup-pull\Install-Tasks.ps1' -BackupRoot 'C:\RequitalBackups' -ScriptRoot 'C:\ProgramData\Requital\backup-pull' -AgeIdentity "$env:USERPROFILE\.requital\requital-backup.key"` (after copying the updated scripts there, as in tools/pc-backup-pull/README.md).
+
+**5. Encrypt the backups already on the VPS (one-off).** Dry run first, then apply:
+
+```bash
+sudo -u deploy /home/deploy/requital/tools/encrypt-existing-backups.sh
+sudo -u deploy /home/deploy/requital/tools/encrypt-existing-backups.sh --apply
+ls /home/deploy/backups/*.sql.gz 2>/dev/null | wc -l   # 0 when every file verified
+```
+
+A plaintext file is deleted only after its `.age` copy exists, is non-empty, starts with the age header and is at least as large as the plaintext; anything else is left alone and the run exits 1. Off-host copies already uploaded by `rclone` (if `BACKUP_S3_BUCKET` is set) and the PC's existing `C:\RequitalBackups\*.sql.gz` are NOT touched: delete those by hand once the encrypted copies have been pulled, or let retention age them out.
+
+**6. Then** add `BACKUP_REQUIRE_ENCRYPTION=1` to `/home/deploy/.requital-backup.env`.
+
+### Restoring an encrypted backup
+
+On a machine that has the private key (normally the owner's PC; never leave the key on the VPS):
+
+```bash
+# Linux / macOS / WSL / Git Bash, with age installed:
+AGE_IDENTITY_FILE=~/.requital/requital-backup.key \
+RESTORE_DATABASE_URL="mysql://user:pass@127.0.0.1:3306/requital_restore_drill" \
+  tools/restore-db.sh requital-shop_manager-<ts>.sql.gz.age
+```
+
+`restore-db.sh` decrypts in a pipe (`age -d | gunzip | mysql`): no plaintext SQL is written to disk. Without `age` on the machine, decrypt by hand and treat the output as customer PII:
+
+```powershell
+age -d -i "$env:USERPROFILE\.requital\requital-backup.key" -o "$env:TEMP\restore.sql.gz" requital-shop_manager-<ts>.sql.gz.age
+# then continue with "Restoring from the PC copy" above; delete $env:TEMP\restore.sql.gz afterwards
+```
+
+For a real disaster restore onto a new VPS, copy the key in for the restore only and remove it right after (`shred -u`).
+
+Tested 2026-11-30 against a real age key pair and a local MySQL: an encrypted dump of the dev database decrypted to a valid gzip and restored into a scratch database with the same shop count as the source (10,661), and the restore refused to run without `AGE_IDENTITY_FILE`.
 
 ## Error alerting
 

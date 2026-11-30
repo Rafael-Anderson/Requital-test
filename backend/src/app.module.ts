@@ -63,6 +63,7 @@ import { DiscountsModule } from './discounts/discounts.module';
 import { DraftOrdersModule } from './draft-orders/draft-orders.module';
 import { SearchModule } from './search/search.module';
 import { AuditLogModule } from './audit-log/audit-log.module';
+import { CustomerDataAccessModule } from './customer-data-access/customer-data-access.module';
 import { WhatsAppModule } from './whatsapp/whatsapp.module';
 import { IngredientsModule } from './ingredients/ingredients.module';
 import { IngredientCategoriesModule } from './ingredient-categories/ingredient-categories.module';
@@ -189,6 +190,7 @@ function isSignupRequest(context: ExecutionContext): boolean {
     DraftOrdersModule,
     SearchModule,
     AuditLogModule,
+    CustomerDataAccessModule,
     WhatsAppModule,
     IngredientsModule,
     IngredientCategoriesModule,

@@ -16,6 +16,9 @@
       1. SHA-256 computed locally matches the server's own `sum`
       2. the gzip stream decompresses end to end
       3. the decompressed head looks like a mysqldump
+    Encrypted dumps (*.sql.gz.age, 2026-11-30) are checked by 1 and the age
+    header; with -AgeIdentity (the owner's private key file) and age.exe on PATH,
+    the decrypted stream is also put through 2 and 3, in memory only.
     Until all three pass the download sits under a .part name, so a partial or
     corrupt file can never appear under a real dump name.
 
@@ -46,6 +49,11 @@ param(
 
     [int] $KeepSundays = 12,
 
+    # Optional: the owner's age PRIVATE key file. With it (and age.exe on PATH)
+    # each encrypted dump is decrypted in memory and fully verified; without it,
+    # an encrypted dump is checked by SHA-256 and its age header only.
+    [string] $AgeIdentity,
+
     # Runs the assertion suite and exits. No network, no server, no real dumps.
     [switch] $SelfTest
 )
@@ -55,7 +63,7 @@ $ErrorActionPreference = 'Stop'
 
 # The dump name shape, matched identically on the server. Anything else is not a
 # dump and is never downloaded, hashed, verified or deleted.
-$script:NamePattern = '^requital-shop_manager-(\d{14})\.sql\.gz$'
+$script:NamePattern = '^requital-shop_manager-(\d{14})\.sql\.gz(\.age)?$'
 
 $script:LogPath = $null
 $script:Errors = 0
@@ -166,29 +174,26 @@ function Invoke-ServeToFile {
     }
 }
 
-function Test-GzipIntegrity {
-    <# Reads the whole gzip stream, so truncation and bit rot both surface here
+function Test-GzipStream {
+    <# Reads a whole gzip stream, so truncation and bit rot both surface here
        rather than at 3am during a restore. Also confirms the decompressed head
        really is a mysqldump: a valid gzip of the wrong content is still a useless
        backup. Returns a result object instead of throwing. #>
-    param([Parameter(Mandatory = $true)][string] $Path)
+    param([Parameter(Mandatory = $true)][System.IO.Stream] $Stream)
 
     $bytes = 0L
     $head = ''
     try {
-        $fs = [System.IO.File]::OpenRead($Path)
+        $gz = [System.IO.Compression.GZipStream]::new($Stream, [System.IO.Compression.CompressionMode]::Decompress)
         try {
-            $gz = [System.IO.Compression.GZipStream]::new($fs, [System.IO.Compression.CompressionMode]::Decompress)
-            try {
-                $buffer = [byte[]]::new(1MB)
-                while (($read = $gz.Read($buffer, 0, $buffer.Length)) -gt 0) {
-                    if ($bytes -eq 0) {
-                        $head = [System.Text.Encoding]::ASCII.GetString($buffer, 0, [Math]::Min($read, 200))
-                    }
-                    $bytes += $read
+            $buffer = [byte[]]::new(1MB)
+            while (($read = $gz.Read($buffer, 0, $buffer.Length)) -gt 0) {
+                if ($bytes -eq 0) {
+                    $head = [System.Text.Encoding]::ASCII.GetString($buffer, 0, [Math]::Min($read, 200))
                 }
-            } finally { $gz.Dispose() }
-        } finally { $fs.Dispose() }
+                $bytes += $read
+            }
+        } finally { $gz.Dispose() }
     } catch {
         return [pscustomobject]@{ Ok = $false; Bytes = $bytes; Reason = "gzip stream failed: $($_.Exception.Message)" }
     }
@@ -200,6 +205,69 @@ function Test-GzipIntegrity {
         return [pscustomobject]@{ Ok = $false; Bytes = $bytes; Reason = 'decompressed head does not look like a mysqldump' }
     }
     return [pscustomobject]@{ Ok = $true; Bytes = $bytes; Reason = 'ok' }
+}
+
+function Test-GzipIntegrity {
+    param([Parameter(Mandatory = $true)][string] $Path)
+    try { $fs = [System.IO.File]::OpenRead($Path) } catch {
+        return [pscustomobject]@{ Ok = $false; Bytes = 0; Reason = "cannot open: $($_.Exception.Message)" }
+    }
+    try { return Test-GzipStream -Stream $fs } finally { $fs.Dispose() }
+}
+
+function Test-AgeIntegrity {
+    <# An encrypted dump. Always: the file starts with the age header line. With
+       -AgeIdentity and age.exe: decrypt to a pipe (never to disk) and run the
+       full gzip + mysqldump check on the decrypted stream. #>
+    param([Parameter(Mandatory = $true)][string] $Path, [string] $Identity)
+
+    $expected = 'age-encryption.org/v1'
+    $headBytes = [byte[]]::new($expected.Length)
+    try {
+        $fs = [System.IO.File]::OpenRead($Path)
+        try {
+            $n = $fs.Read($headBytes, 0, $headBytes.Length)
+            $size = $fs.Length
+        } finally { $fs.Dispose() }
+    } catch {
+        return [pscustomobject]@{ Ok = $false; Bytes = 0; Reason = "cannot open: $($_.Exception.Message)" }
+    }
+    if ($n -ne $expected.Length -or [System.Text.Encoding]::ASCII.GetString($headBytes) -ne $expected -or $size -le 64) {
+        return [pscustomobject]@{ Ok = $false; Bytes = 0; Reason = 'not an age-encrypted file (header missing)' }
+    }
+    if (-not $Identity) {
+        return [pscustomobject]@{ Ok = $true; Bytes = 0; Reason = 'age header ok (not decrypted: no -AgeIdentity)' }
+    }
+    $age = Get-Command age -ErrorAction SilentlyContinue
+    if (-not $age) {
+        return [pscustomobject]@{ Ok = $false; Bytes = 0; Reason = '-AgeIdentity given but age.exe is not on PATH' }
+    }
+    $psi = [System.Diagnostics.ProcessStartInfo]::new($age.Source)
+    # Windows PowerShell 5.1 (what the scheduled task runs) has no ArgumentList:
+    # one quoted Arguments string. Both values are local paths this script chose.
+    if ($Identity.Contains('"') -or $Path.Contains('"')) {
+        return [pscustomobject]@{ Ok = $false; Bytes = 0; Reason = 'path contains a double quote' }
+    }
+    $psi.Arguments = ('-d -i "{0}" "{1}"' -f $Identity, $Path)
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.UseShellExecute = $false
+    $p = [System.Diagnostics.Process]::Start($psi)
+    try {
+        $errTask = $p.StandardError.ReadToEndAsync()
+        $result = Test-GzipStream -Stream $p.StandardOutput.BaseStream
+        $p.WaitForExit()
+        if ($p.ExitCode -ne 0) {
+            return [pscustomobject]@{ Ok = $false; Bytes = $result.Bytes; Reason = "age -d failed: $($errTask.Result.Trim())" }
+        }
+        return $result
+    } finally { $p.Dispose() }
+}
+
+function Test-DumpIntegrity {
+    param([Parameter(Mandatory = $true)][string] $Path, [Parameter(Mandatory = $true)][string] $Name)
+    if ($Name -like '*.age') { return Test-AgeIntegrity -Path $Path -Identity $AgeIdentity }
+    return Test-GzipIntegrity -Path $Path
 }
 
 function Protect-Folder {
@@ -291,6 +359,19 @@ function Invoke-SelfTest {
     Assert-That 'rejects a .part file' ($null -eq (Get-DumpTimestampUtc 'requital-shop_manager-20260101230000.sql.gz.part'))
     Assert-That 'rejects a short timestamp' ($null -eq (Get-DumpTimestampUtc 'requital-shop_manager-2026010123000.sql.gz'))
     Assert-That 'rejects an unrelated name' ($null -eq (Get-DumpTimestampUtc 'backup.log'))
+    Assert-That 'parses an encrypted dump name' ($null -ne (Get-DumpTimestampUtc 'requital-shop_manager-20260101230000.sql.gz.age'))
+    Assert-That 'rejects an encrypted .part file' ($null -eq (Get-DumpTimestampUtc 'requital-shop_manager-20260101230000.sql.gz.age.part'))
+
+    Write-Host 'Test-AgeIntegrity'
+    $tmpAge = [System.IO.Path]::GetTempFileName()
+    try {
+        [System.IO.File]::WriteAllText($tmpAge, "age-encryption.org/v1`n-> X25519 test`n" + ('x' * 200))
+        Assert-That 'accepts a file with the age header' (Test-AgeIntegrity -Path $tmpAge).Ok
+        [System.IO.File]::WriteAllText($tmpAge, ('x' * 300))
+        Assert-That 'rejects a file without the age header' (-not (Test-AgeIntegrity -Path $tmpAge).Ok)
+    } finally {
+        if (Test-Path -LiteralPath $tmpAge) { [System.IO.File]::Delete($tmpAge) }
+    }
 
     Write-Host 'Test-GzipIntegrity'
     $tmp = Join-Path ([System.IO.Path]::GetTempPath()) "rq-selftest-$([guid]::NewGuid().ToString('N')).gz"
@@ -351,7 +432,8 @@ try {
     if ($remote.Count -eq 0) { throw 'server listed no dumps at all - refusing to treat this as success' }
 
     $localNames = @(
-        Get-ChildItem -LiteralPath $BackupRoot -File -Filter '*.sql.gz' -ErrorAction SilentlyContinue |
+        Get-ChildItem -LiteralPath $BackupRoot -File -Filter '*.sql.gz*' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match $script:NamePattern } |
             Select-Object -ExpandProperty Name
     )
     $missing = @($remote | Where-Object { $localNames -notcontains $_ })
@@ -376,13 +458,13 @@ try {
                 throw "sha256 mismatch (remote $remoteSum / local $localSum) - download discarded"
             }
 
-            $gz = Test-GzipIntegrity -Path $part
-            if (-not $gz.Ok) { throw "gzip verification failed: $($gz.Reason)" }
+            $gz = Test-DumpIntegrity -Path $part -Name $name
+            if (-not $gz.Ok) { throw "verification failed: $($gz.Reason)" }
 
             Move-Item -LiteralPath $part -Destination $final -Force
             $pulled++
             $verifiedThisRun++
-            Write-Log "$name pulled ($size bytes, sha256 ok, gzip ok, $($gz.Bytes) bytes uncompressed)" 'OK'
+            Write-Log "$name pulled ($size bytes, sha256 ok, $($gz.Reason), $($gz.Bytes) bytes uncompressed)" 'OK'
         } catch {
             Write-Log "$name FAILED: $($_.Exception.Message)" 'ERROR'
             if (Test-Path -LiteralPath $part) {
@@ -401,7 +483,7 @@ try {
         $allowPrune = $true
         $pruneReason = "$verifiedThisRun file(s) pulled and verified this run"
     } else {
-        $newest = Get-ChildItem -LiteralPath $BackupRoot -File -Filter '*.sql.gz' |
+        $newest = Get-ChildItem -LiteralPath $BackupRoot -File -Filter '*.sql.gz*' |
             Where-Object { $_.Name -match $script:NamePattern } |
             Sort-Object -Property @{ e = { Get-DumpTimestampUtc $_.Name } } -Descending |
             Select-Object -First 1
@@ -409,7 +491,7 @@ try {
             $age = (Get-Date).ToUniversalTime() - (Get-DumpTimestampUtc $newest.Name)
             if ($age.TotalHours -lt 48) {
                 # "Verified" has to mean verified, so re-check it rather than assume.
-                $check = Test-GzipIntegrity -Path $newest.FullName
+                $check = Test-DumpIntegrity -Path $newest.FullName -Name $newest.Name
                 if ($check.Ok) {
                     $allowPrune = $true
                     $pruneReason = "$($newest.Name) is $([math]::Round($age.TotalHours,1))h old and re-verified ok"
@@ -428,7 +510,7 @@ try {
         Write-Log "retention SKIPPED - $pruneReason; nothing deleted" 'WARN'
     } else {
         $dumps = @(
-            Get-ChildItem -LiteralPath $BackupRoot -File -Filter '*.sql.gz' |
+            Get-ChildItem -LiteralPath $BackupRoot -File -Filter '*.sql.gz*' |
                 Where-Object { $_.Name -match $script:NamePattern } |
                 ForEach-Object {
                     [pscustomobject]@{
@@ -458,7 +540,7 @@ try {
 }
 
 $localFinal = @(
-    Get-ChildItem -LiteralPath $BackupRoot -File -Filter '*.sql.gz' -ErrorAction SilentlyContinue |
+    Get-ChildItem -LiteralPath $BackupRoot -File -Filter '*.sql.gz*' -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -match $script:NamePattern }
 )
 Write-Log "run complete: $pulled pulled, $($localFinal.Count) dump(s) held locally, $script:Errors error(s)"

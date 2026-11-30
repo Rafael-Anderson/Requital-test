@@ -1,3 +1,5 @@
+import { CustomerDataAccessService } from '../customer-data-access/customer-data-access.service';
+import { PaginationQueryDto, resolvePage } from '../common/pagination';
 import {
   Body,
   Controller,
@@ -64,6 +66,7 @@ export class PlatformAdminController {
     private readonly currencyRatesService: CurrencyRatesService,
     private readonly channelConnections: ChannelConnectionsService,
     private readonly billing: BillingService,
+    private readonly dataAccess: CustomerDataAccessService,
   ) {}
 
   @Get('shops')
@@ -129,6 +132,14 @@ export class PlatformAdminController {
       shopId,
       key,
     );
+  }
+
+  // Who in this shop opened customer personal data (protected customer data
+  // level 2). Read-only, newest first, paginated.
+  @Get('shops/:shopId/customer-data-access')
+  listCustomerDataAccess(@Param('shopId', ParseIntPipe) shopId: number, @Query() q: PaginationQueryDto) {
+    const { page, pageSize } = resolvePage(q);
+    return this.dataAccess.list(shopId, page, pageSize);
   }
 
   @Get('shops/:shopId/users')

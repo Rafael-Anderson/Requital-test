@@ -6,6 +6,7 @@ import Link from "next/link";
 import {
   clearShopFeatureOverride,
   getPlatformShop,
+  listPlatformCustomerDataAccess,
   listShopFeatures,
   setShopFeatureOverride,
   setShopSliderAccountId,
@@ -20,6 +21,7 @@ import { confirmSuspend, startImpersonation } from "@/lib/impersonation";
 import StaffTwoFactorCard from "@/components/platform/StaffTwoFactorCard";
 import ChannelConnectionsCard from "@/components/platform/ChannelConnectionsCard";
 import BillingCard from "@/components/platform/BillingCard";
+import { ACCESS_LOG_DESCRIPTION, CustomerDataAccessList } from "@/components/security/CustomerDataAccessCard";
 import Money from "@/components/Money";
 
 const SLIDER_STATUS_STYLES: Record<string, string> = {
@@ -40,6 +42,10 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 export default function PlatformShopDetailPage() {
   const params = useParams();
   const shopId = Number(params.shopId);
+  const loadAccess = useCallback(
+    (page: number, pageSize: number) => listPlatformCustomerDataAccess(shopId, page, pageSize),
+    [shopId],
+  );
 
   const [shop, setShop] = useState<PlatformShopDetail | null>(null);
   const [features, setFeatures] = useState<ShopFeatureStatus[]>([]);
@@ -347,6 +353,11 @@ export default function PlatformShopDetailPage() {
         <ChannelConnectionsCard shopId={shopId} />
 
         <StaffTwoFactorCard shopId={shopId} />
+
+        <Section title="Customer data access">
+          <p className="mb-3 text-sm text-slate-400">{ACCESS_LOG_DESCRIPTION}</p>
+          <CustomerDataAccessList tone="platform" load={loadAccess} />
+        </Section>
 
         <Section title="Payments & messaging">
           <div className="space-y-3 text-sm">

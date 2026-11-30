@@ -1,4 +1,5 @@
 import {
+  Req,
   Body,
   Controller,
   Get,
@@ -20,6 +21,8 @@ import { ListOrdersQueryDto } from './dto/list-orders-query.dto';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { TenantContext } from '../common/tenant-context';
+import type { Request } from 'express';
+import { CustomerDataAccessService } from '../customer-data-access/customer-data-access.service';
 
 // No class-level @Roles — every role (including the read-only 'viewer')
 // can hit this controller, but mutating routes below are explicitly
@@ -28,7 +31,10 @@ import type { TenantContext } from '../common/tenant-context';
 // relying on "no decorator = open", now that a read-only role exists.
 @Controller('orders')
 export class OrdersController {
-  constructor(private readonly ordersService: OrdersService) {}
+  constructor(
+    private readonly ordersService: OrdersService,
+    private readonly dataAccess: CustomerDataAccessService,
+  ) {}
 
   @Roles('admin', 'branch', 'order_manager', 'viewer')
   @Get()
@@ -41,11 +47,15 @@ export class OrdersController {
 
   @Roles('admin', 'branch', 'order_manager', 'viewer')
   @Get(':id')
-  findOne(
+  async findOne(
     @CurrentUser() ctx: TenantContext,
     @Param('id', ParseIntPipe) id: number,
+    @Req() req: Request,
   ) {
-    return this.ordersService.findOneDetail(ctx, id);
+    const order = await this.ordersService.findOneDetail(ctx, id);
+    // Logged only once the order was found and the caller may see it.
+    await this.dataAccess.logStaff(ctx, { resourceType: 'order', resourceId: id }, req.ip);
+    return order;
   }
 
   // Same read access as the detail fetch above — the timeline is part of
