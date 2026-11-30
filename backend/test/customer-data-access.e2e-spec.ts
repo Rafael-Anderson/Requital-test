@@ -165,6 +165,6 @@ describe('Customer data access log (e2e)', () => {
       `SELECT resourceId FROM customerdataaccess WHERE shopId = ? AND userId IS NULL ORDER BY resourceId`,
       [A.shopId],
     );
-    expect(left.map((r) => r.resourceId)).toEqual([2]);
+    expect(left.map((r) => Number(r.resourceId))).toEqual([2]);
   });
 });

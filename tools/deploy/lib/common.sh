@@ -15,6 +15,7 @@ APP_DIR="${APP_DIR:-/home/deploy/requital}"
 LOG_DIR="${LOG_DIR:-/home/deploy/deploy-logs}"
 LOCK_FILE="${LOCK_FILE:-/home/deploy/.requital-deploy.lock}"
 BACKUP_DIR="${BACKUP_DIR:-/home/deploy/backups}"
+# shellcheck disable=SC2034 # read by deploy.sh (step 6 backup encryption)
 AGE_RECIPIENTS="${BACKUP_AGE_RECIPIENTS_FILE:-/home/deploy/.requital-backup.age-recipients}"
 PM2_BACKEND="${PM2_BACKEND:-requital-backend}"
 PM2_ADMIN="${PM2_ADMIN:-requital-admin}"

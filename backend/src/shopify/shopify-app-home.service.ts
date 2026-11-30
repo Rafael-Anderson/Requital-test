@@ -216,6 +216,12 @@ export class ShopifyAppHomeService {
   // ---------------------------------------------------------------- App Home side
   // `Authorization: Bearer <ID token>` -> the verified store domain.
   authenticate(authorization: unknown): string {
+    return this.authenticateSession(authorization).domain;
+  }
+
+  // The verified store domain plus the Shopify staff user id (sub), when the
+  // caller needs to know who is looking (the customer data access log).
+  authenticateSession(authorization: unknown): { domain: string; userId: string | null } {
     const cfg = this.config();
     const r = verifyShopifyIdToken(bearerToken(authorization), {
       apiKey: cfg.apiKey,
@@ -225,7 +231,7 @@ export class ShopifyAppHomeService {
       logger.info('shopify id token rejected', { reason: r.reason });
       throw new ShopifySessionInvalid();
     }
-    return r.token.shopDomain;
+    return { domain: r.token.shopDomain, userId: r.token.userId };
   }
 
   private async linkedRow(domain: string): Promise<LinkedRow | null> {

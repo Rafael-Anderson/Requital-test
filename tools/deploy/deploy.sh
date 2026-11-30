@@ -628,7 +628,8 @@ if [ -s "$AGE_RECIPIENTS" ]; then
 else
   echo "WARNING: no age public key at $AGE_RECIPIENTS: this backup is stored UNENCRYPTED (docs/runbook.md, Encrypted backups)."
   BACKUP_FILE="$BACKUP_DIR/$(basename "$PLAIN_FILE")"
-  ( umask 077; cp "$PLAIN_FILE" "$BACKUP_FILE.part" ) && mv "$BACKUP_FILE.part" "$BACKUP_FILE" || fail "storing the backup failed."
+  ( umask 077; cp "$PLAIN_FILE" "$BACKUP_FILE.part" ) || fail "storing the backup failed."
+  mv "$BACKUP_FILE.part" "$BACKUP_FILE" || fail "storing the backup failed."
   echo "backup stored: $BACKUP_FILE"
 fi
 cleanup_plain_dump

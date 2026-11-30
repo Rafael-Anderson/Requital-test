@@ -95,7 +95,7 @@ backup_out=$(DATABASE_URL="$DATABASE_URL" "$APP_DIR/tools/backup-db.sh" "$BACKUP
 
 # backup-db.sh names the file itself (timestamped) and prints it.
 DUMP=$(printf '%s\n' "$backup_out" | sed -n 's/^Backup written to //p' | tail -1)
-[ -n "$DUMP" ] && [ -s "$DUMP" ] || die "backup-db.sh reported no file"
+if [ -z "$DUMP" ] || [ ! -s "$DUMP" ]; then die "backup-db.sh reported no file"; fi
 case "$DUMP" in
   # An encrypted dump cannot be gzip-tested here (no private key on this box,
   # by design); backup-db.sh already refused a stream without the age header.

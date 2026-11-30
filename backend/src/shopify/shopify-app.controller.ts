@@ -7,11 +7,13 @@ import {
   NotFoundException,
   Post,
   Query,
+  Req,
   Res,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { Public } from '../auth/decorators/public.decorator';
+import { CustomerDataAccessService } from '../customer-data-access/customer-data-access.service';
 import { ShopifyAppLinkDto } from './dto/shopify.dto';
 import { readShopifyConfig } from './shopify-config';
 import { bearerToken } from './shopify-id-token';
@@ -35,7 +37,10 @@ export const RETRY_INVALID_SESSION_HEADER =
 // comes only from the verified token); no cookie is read or set anywhere here.
 @Controller('shopify/app')
 export class ShopifyAppController {
-  constructor(private readonly home: ShopifyAppHomeService) {}
+  constructor(
+    private readonly home: ShopifyAppHomeService,
+    private readonly access: CustomerDataAccessService,
+  ) {}
 
   // The page itself. Static apart from the public client id; per-store
   // frame-ancestors from the `shop` query parameter Shopify adds.
@@ -92,12 +97,19 @@ export class ShopifyAppController {
   @Public()
   @Get('orders')
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
-  async orders(@Headers('authorization') authorization: string | undefined, @Res({ passthrough: true }) res: Response) {
+  async orders(
+    @Headers('authorization') authorization: string | undefined,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     res.setHeader('Cache-Control', 'no-store');
     try {
-      const domain = this.home.authenticate(authorization);
-      const r = await this.home.recentOrders(domain);
+      const session = this.home.authenticateSession(authorization);
+      const r = await this.home.recentOrders(session.domain);
       if (!r) throw new NotFoundException('This store is not linked to a Requital shop.');
+      // The list shows order numbers, totals and statuses for this store's
+      // customers: logged like any other staff view of customer data.
+      await this.access.logShopifyApp(r.shopId, session.userId, { resourceType: 'shopify_app_orders' }, req.ip);
       return { orders: r.orders };
     } catch (e) {
       if (e instanceof ShopifySessionInvalid) res.setHeader(RETRY_INVALID_SESSION_HEADER, '1');

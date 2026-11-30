@@ -971,6 +971,24 @@ describe('Shopify integration (e2e)', () => {
     expect(bad.headers['x-shopify-retry-invalid-session-request']).toBe('1');
   });
 
+  it('App Home recent orders: each view is written to the customer data access log for that shop, with the Shopify user; a refusal is not', async () => {
+    const count = async (shopId: number) =>
+      Number(((await db.query<RowDataPacket[]>(`SELECT COUNT(*) AS n FROM customerdataaccess WHERE shopId = ? AND resourceType = 'shopify_app_orders'`, [shopId]))[0]).n);
+    const beforeA = await count(A.shopId);
+    const beforeB = await count(B.shopId);
+    await request(server()).get('/shopify/app/orders').set('Authorization', bearer(A.domain, { sub: '777001' })).expect(200);
+    expect(await count(A.shopId)).toBe(beforeA + 1);
+    expect(await count(B.shopId)).toBe(beforeB);
+    const [row] = await db.query<RowDataPacket[]>(
+      `SELECT actorType, userId, externalUserId, resourceId, detail FROM customerdataaccess WHERE shopId = ? AND resourceType = 'shopify_app_orders' ORDER BY id DESC LIMIT 1`,
+      [A.shopId],
+    );
+    expect(row).toMatchObject({ actorType: 'shopify_app', userId: null, externalUserId: '777001', resourceId: null, detail: null });
+    await request(server()).get('/shopify/app/orders').set('Authorization', bearer(A.domain, {}, 'wrong-secret')).expect(401);
+    await request(server()).get('/shopify/app/orders').set('Authorization', bearer(`unlinked-${runId}.myshopify.com`)).expect(404);
+    expect(await count(A.shopId)).toBe(beforeA + 1);
+  });
+
   it('the backfill reads the customer from defaultEmailAddress / defaultPhoneNumber', async () => {
     const svc = app.get(ShopifyBackfillService);
     await db.execute(

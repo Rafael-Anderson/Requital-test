@@ -38,10 +38,10 @@ fi
 # then restore) rather than written anywhere, so no plaintext lands on disk.
 case "$FILE" in
   *.age)
-    [ -n "${AGE_IDENTITY_FILE:-}" ] && [ -r "$AGE_IDENTITY_FILE" ] || {
+    if [ -z "${AGE_IDENTITY_FILE:-}" ] || [ ! -r "$AGE_IDENTITY_FILE" ]; then
       echo "Error: $FILE is encrypted; set AGE_IDENTITY_FILE to the owner's private key file." >&2
       exit 1
-    }
+    fi
     command -v age >/dev/null || { echo "Error: age is not installed." >&2; exit 1; }
     plain_gz() { age -d -i "$AGE_IDENTITY_FILE" "$FILE"; }
     ;;
