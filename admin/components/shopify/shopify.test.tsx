@@ -54,7 +54,7 @@ describe("ShopifyCard", () => {
     render(<ShopifyCard initial={status({ install: { appStoreUrl: "https://apps.shopify.com/requital", adminAppUrl: null } })} />);
     expect(screen.queryByLabelText(/store address/i)).toBeNull();
     expect(screen.queryByPlaceholderText(/myshopify/)).toBeNull();
-    const install = screen.getByRole("link", { name: /Install from the Shopify App Store/ });
+    const install = screen.getByRole("link", { name: /Install on Shopify/ });
     expect(install.getAttribute("href")).toBe("https://apps.shopify.com/requital");
     expect(install.getAttribute("rel")).toBe("noopener noreferrer");
     await userEvent.click(screen.getByRole("button", { name: /Get link code/ }));
@@ -65,7 +65,9 @@ describe("ShopifyCard", () => {
 
   it("without a configured listing URL there is no install link, the code still works", async () => {
     render(<ShopifyCard initial={status()} />);
-    expect(screen.queryByRole("link", { name: /Install from the Shopify App Store/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Install on Shopify/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /install/i })).toBeNull();
+    expect(screen.getByText(/ask Requital support for the install link/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Get link code/ })).toBeTruthy();
   });
 
@@ -84,8 +86,13 @@ describe("ShopifyCard", () => {
     expect(screen.getByText("Rose Garden")).toBeTruthy();
     expect(screen.getByText(/write_orders, write_merchant_managed_fulfillment_orders/)).toBeTruthy();
     expect(screen.getByTestId("shopify-backfill").textContent).toMatch(/12 imported, 3 already here/);
+    expect(screen.getByRole("switch", { name: "Notify customer when fulfilled" }).getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByTestId("shopify-notify-help").textContent).toMatch(/^Off:/);
     await userEvent.click(screen.getByRole("switch", { name: "Notify customer when fulfilled" }));
     expect(api.updateShopifySettings).toHaveBeenCalledWith(true);
+    // The help text follows the SAVED value the server returned, not a fixed string.
+    await waitFor(() => expect(screen.getByTestId("shopify-notify-help").textContent).toMatch(/^On:/));
+    expect(screen.getByRole("switch", { name: "Notify customer when fulfilled" }).getAttribute("aria-checked")).toBe("true");
     await userEvent.click(screen.getByRole("button", { name: /Sync again/ }));
     await waitFor(() => expect(screen.getByTestId("shopify-backfill").textContent).toMatch(/Importing the last 60 days/));
     expect(screen.getByRole("button", { name: /Sync again/ }).hasAttribute("disabled")).toBe(true);

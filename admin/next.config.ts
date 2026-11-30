@@ -113,6 +113,11 @@ const nextConfig: NextConfig = {
       { source: "/templates/new", destination: "/products/templates/new", permanent: true },
       { source: "/templates/:id/edit", destination: "/products/templates/:id/edit", permanent: true },
       { source: "/jobs", destination: "/settings/diagnostics", permanent: true },
+      // Sales channels (Shopify, Deliveroo, Talabat) moved from Settings into the
+      // Integrations app (2026-11-30). Not permanent: the old address is in
+      // merchant alerts and bookmarks, and a browser caches a 308 forever. The
+      // query (?shopify=...) and the #unmapped anchor are kept.
+      { source: "/settings/integrations/sales-channels", destination: "/integrations/sales-channels", permanent: false },
     ];
   },
   async headers() {

@@ -514,7 +514,7 @@ describe("Sales channels settings page: Shopify", () => {
   });
 
   it("says how the Shopify approval went once, then clears the address bar", async () => {
-    window.history.replaceState(null, "", "/settings/integrations/sales-channels?shopify=taken");
+    window.history.replaceState(null, "", "/integrations/sales-channels?shopify=taken");
     setup({ flag: false, has: false });
     api.getShopifyStatus.mockResolvedValue(shopifyOn);
     render(<Page />);

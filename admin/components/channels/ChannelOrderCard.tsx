@@ -99,7 +99,7 @@ export default function ChannelOrderCard({
             </div>
           )}
           {isAdmin && (
-            <Link href="/settings/integrations/sales-channels#unmapped" className="mt-2 inline-block font-semibold underline">
+            <Link href="/integrations/sales-channels#unmapped" className="mt-2 inline-block font-semibold underline">
               Link these items
             </Link>
           )}

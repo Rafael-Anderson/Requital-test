@@ -64,7 +64,7 @@ export class ShopifyOAuthService {
   // tab gets a clear message instead of starting an install outside Shopify.
   start(): never {
     throw new GoneException(
-      'Install Requital from the Shopify App Store, then link it to this shop with a link code from Settings > Integrations > Sales channels.',
+      'Install Requital from the Shopify App Store, then link it to this shop with a link code from Integrations > Sales channels.',
     );
   }
 

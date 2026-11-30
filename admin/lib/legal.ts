@@ -4,7 +4,7 @@
 // a value here, not in the pages.
 
 // The mailbox merchants and Shopify reviewers write to. Must exist and be read.
-export const SUPPORT_EMAIL = "support@requital.io";
+export const SUPPORT_EMAIL = "info.requital.support@gmail.com";
 
 // Shown as "last updated" on the privacy page. Update with every change.
 export const PRIVACY_LAST_UPDATED = "30 November 2026";

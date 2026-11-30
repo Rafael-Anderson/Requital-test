@@ -35,7 +35,7 @@ function backfillLine(b: ShopifyStore["backfill"]): string | null {
   return null;
 }
 
-// Settings > Integrations > Sales channels: the merchant's own Shopify store.
+// Integrations > Sales channels: the merchant's own Shopify store.
 // Rendered only when the platform turned Shopify on for the shop.
 export default function ShopifyCard({ initial }: { initial: ShopifyStatus }) {
   const toast = useToast();
@@ -195,7 +195,11 @@ export default function ShopifyCard({ initial }: { initial: ShopifyStatus }) {
             Bring your Shopify orders into Requital. Delivered orders are marked fulfilled in Shopify.
           </p>
           <ol className="mt-3 list-decimal space-y-1 ps-5 text-[13px] text-text-secondary dark:text-zinc-300">
-            <li>Install Requital from the Shopify App Store.</li>
+            <li>
+              {status.install?.appStoreUrl
+                ? "Install Requital on your Shopify store with the button below."
+                : "Install the Requital app on your Shopify store. The App Store listing is not public yet: ask Requital support for the install link."}
+            </li>
             <li>Get a link code here.</li>
             <li>Enter the code in the Requital app inside your Shopify admin.</li>
           </ol>
@@ -230,7 +234,7 @@ export default function ShopifyCard({ initial }: { initial: ShopifyStatus }) {
                 className="inline-flex items-center gap-1.5 rounded-[10px] border border-border bg-surface px-3 py-2 text-sm font-semibold text-text-primary hover:bg-page dark:border-white/15 dark:bg-transparent dark:text-zinc-100 dark:hover:bg-white/10"
               >
                 <ExternalLink className="size-4" aria-hidden="true" />
-                Install from the Shopify App Store
+                Install on Shopify
               </a>
             )}
             <Button variant="primary" onClick={getLinkCode} loading={creatingCode} disabled={creatingCode}>
@@ -278,7 +282,11 @@ export default function ShopifyCard({ initial }: { initial: ShopifyStatus }) {
               disabled={savingNotify}
               label="Notify customer when fulfilled"
             />
-            <p className="mt-1 text-xs text-text-faint">Off: Shopify does not email the customer when Requital marks an order fulfilled.</p>
+            <p data-testid="shopify-notify-help" className="mt-1 text-xs text-text-faint">
+              {store.notifyCustomerOnFulfil
+                ? "On: Shopify emails the customer its shipping confirmation when Requital marks an order fulfilled."
+                : "Off: Shopify does not email the customer when Requital marks an order fulfilled."}
+            </p>
           </div>
           <div className="mt-4 flex flex-wrap gap-2">
             {store.status === "needs_reauth" ? (

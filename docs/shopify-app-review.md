@@ -50,7 +50,7 @@ Status: **Met** (already true before this work), **Built** (added in this change
 | 4.5.6 | Emergency developer contact in the Partner Dashboard (4.5.6) | **Owner** | Partner account settings. |
 | 4.5.2 | Submit as a regular app, not a sales channel (4.5.1-4.5.2) | **Met** | No sales channel configuration. |
 | visibility | Unlisted = "Limit visibility" (visibility) | **Owner** | Same requirements and review as a listed app; only search, categories and search engines are skipped. Merchants install from the listing URL. |
-| privacy | Privacy policy and support contact | **Built (DRAFT)** | Public pages `https://admin.requital.io/legal/privacy` and `https://admin.requital.io/support`, linked from the App Home footer. Legal text is a draft; `support@requital.io` must be a real, monitored mailbox. |
+| privacy | Privacy policy and support contact | **Built (DRAFT)** | Public pages `https://admin.requital.io/legal/privacy` and `https://admin.requital.io/support`, linked from the App Home footer. Legal text is a draft; Contact: `info.requital.support@gmail.com` (owner-confirmed real and monitored, 2026-11-30). |
 | security check | `shopify app security check` (app security checks) | **Owner** | Run it in the CLI app folder before submitting; it scans that folder, not this repository. |
 
 ## 2. shopify.app.toml (owner: replace the client id placeholder, then deploy)
@@ -112,7 +112,7 @@ Platform settings to set in Requital (Platform admin > Settings > Environment va
    - Shopify asks for the two scopes, then opens Requital inside admin without any login screen.
    - The page shows "Link this store to your Requital shop". The Console has no CSP errors (if App Bridge or Polaris loads something the CSP blocks, report it and we widen exactly that source).
    - The document response has `Content-Security-Policy: ... frame-ancestors https://<dev-store>.myshopify.com https://admin.shopify.com`.
-   - In Requital: Settings > Integrations > Sales channels > Get link code; enter it in Shopify; the page turns to "Connected to <shop>"; orders from the last 60 days import.
+   - In Requital: Integrations > Sales channels > Get link code; enter it in Shopify; the page turns to "Connected to <shop>"; orders from the last 60 days import.
    - Open the app in a Chrome incognito window too (requirement 1.1.1).
    - Uninstall, reinstall: the OAuth screen appears again, then the link form (use a new code).
 5. In the Dev Dashboard: Settings > Access requests > Protected customer data > Manage. Select Customer data plus the Name, Email, Phone and Address fields with the reasons in section 5, fill the Data protection details with section 5's answers, Save.
@@ -182,12 +182,12 @@ Platform settings to set in Requital (Platform admin > Settings > Environment va
 
 **Languages:** English only.
 
-**Support:** `support@requital.io`, support URL https://admin.requital.io/support, privacy policy https://admin.requital.io/legal/privacy.
+**Support:** `info.requital.support@gmail.com`, support URL https://admin.requital.io/support, privacy policy https://admin.requital.io/legal/privacy.
 
 **Screenshots to capture (1600 x 900, app UI only, no browser frame, no pricing, no stats):**
 1. The App Home inside Shopify admin, linked: "Connected to Requital" with last sync.
 2. The App Home, not linked: the three steps and the link code field.
-3. Requital Settings > Integrations > Sales channels: the Shopify card with a link code shown.
+3. Requital Integrations > Sales channels: the Shopify card with a link code shown.
 4. Requital Orders board with Shopify-tagged orders.
 5. A Shopify order's detail in Requital (Shopify panel: order number, payment status, fulfilment sync).
 6. The cancel dialog with "Also cancel in Shopify".
@@ -199,7 +199,7 @@ Platform settings to set in Requital (Platform admin > Settings > Environment va
 **Testing instructions for reviewers (fill in the credentials):**
 1. Install the app on your test store from the listing and approve the permissions. Requital opens in your admin.
 2. Sign in at https://admin.requital.io with `<reviewer email>` / `<password>` (two-factor is off for this account).
-3. Open Settings > Integrations > Sales channels and press Get link code in the Shopify card.
+3. Open Integrations > Sales channels and press Get link code in the Shopify card.
 4. Back in the Requital app in your Shopify admin, enter the code and press Link store.
 5. Place an order in your test store: it appears on Requital's Orders page within a minute. Mark it Delivered in Requital: it becomes fulfilled in Shopify.
 

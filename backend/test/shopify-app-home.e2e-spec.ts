@@ -296,7 +296,7 @@ describe('Shopify App Home (e2e)', () => {
     ]);
     expect(body.linked).toBe(false);
     expect(String(body.dashboardUrl)).toMatch(
-      /\/settings\/integrations\/sales-channels$/,
+      /\/integrations\/sales-channels$/,
     );
     expect(String(body.loginUrl)).toMatch(/\/login$/);
     expect(String(body.signupUrl)).toMatch(/\/signup$/);

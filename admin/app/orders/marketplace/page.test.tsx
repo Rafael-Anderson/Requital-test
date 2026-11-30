@@ -161,7 +161,7 @@ describe("Marketplace orders desk", () => {
     expect(await screen.findByText("Needs item mapping", { selector: "span" })).toBeInTheDocument();
     expect(screen.getByText("2 x Rose Bouquet")).toBeInTheDocument();
     expect(screen.getByText(/Nothing is created for you/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Link these items" })).toHaveAttribute("href", "/settings/integrations/sales-channels#unmapped");
+    expect(screen.getByRole("link", { name: "Link these items" })).toHaveAttribute("href", "/integrations/sales-channels#unmapped");
     expect(screen.queryByRole("button", { name: "Accept order" })).not.toBeInTheDocument();
   });
 
