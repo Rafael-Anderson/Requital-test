@@ -108,12 +108,13 @@ describe("searchSettings", () => {
     }
   });
 
-  it("registers Sales channels under Integrations as an in-app page, and finds it by marketplace name", () => {
+  it("registers Sales channels under Integrations as a link into the Integrations app, and finds it by marketplace name", () => {
     const group = SETTINGS_GROUPS.find((g) => g.id === "integrations");
-    const page = group?.pages.find((p) => p.href === "/settings/integrations/sales-channels");
+    const page = group?.pages.find((p) => p.href === "/integrations/sales-channels");
     expect(page).toMatchObject({ label: "Sales channels" });
-    expect(page?.external).toBeFalsy();
-    expect(top("deliveroo")?.href).toBe("/settings/integrations/sales-channels");
+    expect(page?.external).toBe(true);
+    expect(top("shopify")?.href).toBe("/integrations/sales-channels");
+    expect(top("deliveroo")?.href).toBe("/integrations/sales-channels");
     expect(top("talabat")?.location).toBe("Integrations > Sales channels");
   });
 });

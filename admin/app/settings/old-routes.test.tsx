@@ -51,6 +51,18 @@ describe("old Settings routes", () => {
     expect(screen.getByRole("link", { name: "Go to Integrations" })).toHaveAttribute("href", "/integrations");
   });
 
+  it("the old Sales channels address redirects into Integrations (not permanently), and the tab exists", async () => {
+    const redirects = await nextConfig.redirects!();
+    expect(redirects).toContainEqual({
+      source: "/settings/integrations/sales-channels",
+      destination: "/integrations/sales-channels",
+      permanent: false,
+    });
+    const tabs = await import("@/components/IntegrationsTabs");
+    render(<tabs.default />);
+    expect(screen.getByRole("link", { name: "Sales channels" })).toHaveAttribute("href", "/integrations/sales-channels");
+  });
+
   it("the legacy top-level /jobs redirect goes straight to Diagnostics", async () => {
     const redirects = await nextConfig.redirects!();
     expect(redirects).toContainEqual({ source: "/jobs", destination: "/settings/diagnostics", permanent: true });

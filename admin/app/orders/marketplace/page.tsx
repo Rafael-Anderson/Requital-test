@@ -221,7 +221,7 @@ export default function MarketplaceOrdersPage() {
           {isAdmin && (
             <p className="text-[12.5px] text-text-faint">
               Connections, credentials and item mappings are in{" "}
-              <Link href="/settings/integrations/sales-channels" className="font-semibold text-accent-text hover:underline dark:text-accent">
+              <Link href="/integrations/sales-channels" className="font-semibold text-accent-text hover:underline dark:text-accent">
                 Settings, Sales channels
               </Link>
               .

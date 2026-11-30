@@ -105,7 +105,7 @@ ${meta}
         <s-paragraph>Requital brings your Shopify orders into your Requital dashboard for preparation and delivery, and marks them fulfilled in Shopify when they are delivered. This store is not linked to a Requital shop yet.</s-paragraph>
         <s-ordered-list>
           <s-list-item>Sign in to Requital as an admin of your shop.</s-list-item>
-          <s-list-item>Open Settings, Integrations, Sales channels, and click Get link code in the Shopify card.</s-list-item>
+          <s-list-item>Open Integrations, Sales channels, and click Get link code in the Shopify card.</s-list-item>
           <s-list-item>Enter the code below. It works once and expires after 15 minutes.</s-list-item>
         </s-ordered-list>
         <s-stack direction="inline" gap="base">

@@ -19,6 +19,7 @@ import { providerLabel } from "@/lib/channels";
 import type { ChannelAvailability, ChannelConnection, ChannelProviderInfo, Outlet, ShopifyStatus } from "@/lib/types";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
+import CardGrid, { CARD_SPAN_FULL } from "@/components/ui/CardGrid";
 import EmptyState from "@/components/ui/EmptyState";
 import InlineErrorMessage from "@/components/ui/InlineErrorMessage";
 import LoadFailed from "@/components/ui/LoadFailed";
@@ -45,7 +46,7 @@ export const SHOPIFY_RETURN_MESSAGES: Record<string, { text: string; error?: boo
   config: { text: "Shopify is not available yet.", error: true },
 };
 
-// Settings > Integrations > Sales channels. Off by default: until the platform
+// Integrations > Sales channels. Off by default: until the platform
 // switches the feature on for the shop (and the shop has no connection yet) this
 // page asks the server one question and shows a calm "not available" state; it
 // loads nothing else and offers nothing to configure.
@@ -108,10 +109,12 @@ export default function SalesChannelsPage() {
     if (shopifyCard) {
       return (
         <PageShell>
-          <div className="space-y-4">
+          <CardGrid>
             {shopifyCard}
-            <UnmappedItemsQueue providers={[]} />
-          </div>
+            <div className={CARD_SPAN_FULL}>
+              <UnmappedItemsQueue providers={[]} />
+            </div>
+          </CardGrid>
         </PageShell>
       );
     }
@@ -257,10 +260,10 @@ function Channels({
 
   return (
     <PageShell>
-      <div className="space-y-4">
+      <CardGrid>
         {top}
         {!flagOn && (
-          <Card>
+          <Card className={CARD_SPAN_FULL}>
             <p className="text-sm text-text-secondary dark:text-zinc-300">
               <span className="font-semibold">New connections are paused for your shop.</span> Connections you already have keep
               receiving orders, and you can turn them off. Adding or turning on a connection is not available right now.
@@ -268,7 +271,7 @@ function Channels({
           </Card>
         )}
 
-        <Card>
+        <Card className={CARD_SPAN_FULL}>
           <div className="mb-1 flex flex-wrap items-center gap-2">
             <h3 className="text-[15px] font-bold text-text-primary dark:text-zinc-50">Connections</h3>
             <Button
@@ -334,7 +337,11 @@ function Channels({
           )}
         </Card>
 
-        {providers && <UnmappedItemsQueue providers={providers} />}
+        {providers && (
+          <div className={CARD_SPAN_FULL}>
+            <UnmappedItemsQueue providers={providers} />
+          </div>
+        )}
 
         <Card>
           <h3 className="mb-1 text-[15px] font-bold text-text-primary dark:text-zinc-50">How marketplace orders work</h3>
@@ -349,7 +356,7 @@ function Channels({
             <li>Stock is held for the order as soon as it arrives and released if it is rejected or cancelled.</li>
           </ul>
         </Card>
-      </div>
+      </CardGrid>
 
       {formFor !== null && providers && outlets && connections && (
         <ConnectionFormModal
