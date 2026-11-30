@@ -111,7 +111,7 @@ record_run_state() {
 # last_real_state: the last REAL-run line for this PIN, or nothing.
 last_real_state() {
   [ -f "$STATE_FILE" ] || return 0
-  awk -v pin="$PIN" '$2 == pin && $3 == "REAL" { line = $0 } END { if (line != "") print line }' "$STATE_FILE"
+  awk -v pin="${1:-$PIN}" '$2 == pin && $3 == "REAL" { line = $0 } END { if (line != "") print line }' "$STATE_FILE"
 }
 RUN_FINISHED_OK=0
 # Runs on every exit of a REAL run (after the dry-run marker was consumed): removes
@@ -406,6 +406,7 @@ git -C "$APP_DIR" merge-base --is-ancestor "$PIN" origin/main || refuse "PIN $PI
 BRANCH="$(git -C "$APP_DIR" symbolic-ref --short -q HEAD || true)"
 [ "$BRANCH" = "main" ] || refuse "the checkout is on '${BRANCH:-detached HEAD}', not main."
 PROD="$(git -C "$APP_DIR" rev-parse HEAD)"
+HEAD_AT_START="$PROD"
 note "production HEAD: $PROD"
 RESUME=0
 STATE_PREV=""
@@ -441,6 +442,27 @@ if [ "$PROD" = "$PIN" ]; then
       # unparseable: the state of the tree is unknown, so never guess "already deployed".
       echo "HEAD already equals the PIN, but the last recorded run state is not OK or FAILED: $last_state"
       refuse "HEAD == PIN and the last real run for it did not end cleanly (it was killed, or the code was rolled back since). The state of the services is unknown, so this is neither 'already deployed' nor resumed. Inspect pm2 and the log, then fix forward with a NEWER commit or run rollback.sh. Nothing was changed."
+      ;;
+  esac
+fi
+# Fix forward after a failed run: HEAD is a commit whose last real run FAILED after
+# its merge (step 8), so HEAD is on disk but not (fully) live. The services still
+# run the commit recorded as prev= on that line, and some of HEAD's builds may be
+# on disk without a restart (deploy run 46412912384 failed at step 10 with the
+# backend rebuilt and nothing restarted). So the plan, the rebuild set, PREVIOUS_SHA
+# and the rollback hint are taken from that live commit, never from HEAD: diffing
+# from HEAD would have skipped restarting a rebuilt backend.
+if [ "$RESUME" = 0 ] && [ "$PROD" != "$PIN" ]; then
+  head_state="$(last_real_state "$PROD")"
+  case "$head_state" in
+    *" REAL FAILED "*)
+      live_prev="$(echo "$head_state" | sed -n 's/^[^ ]* [0-9a-f]\{40\} REAL FAILED step=[0-9]\{1,3\} prev=\([0-9a-f]\{40\}\)$/\1/p')"
+      [ -n "$live_prev" ] || refuse "HEAD $PROD has a FAILED run recorded, but the state line is malformed, so the live commit is unknown; not deploying (nothing was changed): $head_state"
+      git -C "$APP_DIR" cat-file -e "$live_prev^{commit}" 2>/dev/null || refuse "the live commit recorded for HEAD's failed run ($live_prev) is not in this repository; not deploying (nothing was changed)."
+      echo "HEAD $PROD was merged by a run that FAILED: $head_state"
+      note "fix forward after a failed run: the live commit is $live_prev (not HEAD); the plan and the rollback hint use it"
+      PROD="$live_prev"
+      STATE_PREV="$live_prev"
       ;;
   esac
 fi
@@ -545,7 +567,7 @@ if [ "$DRY_RUN" = 1 ]; then
   if [ -s "$AGE_RECIPIENTS" ]; then enc_plan="encrypt it to the owner's public key ($AGE_RECIPIENTS) into $BACKUP_DIR and delete the plaintext"; else enc_plan="NO age public key at $AGE_RECIPIENTS: keep it UNENCRYPTED in $BACKUP_DIR (as before)"; fi
   echo "WOULD DO: step 6 backup via tools/backup-db.sh into a private temporary directory, gzip -t, restore into a scratch database, require before <= restored <= after row counts, then $enc_plan"
   echo "WOULD DO: step 7 record BEFORE checksums (${#STRICT_SETS[@]} tables, COUNT + BIT_XOR of per-row MD5, bounded by captured max id)$([ "$MATRIX_AVAILABLE" = 1 ] && echo ' and the billing flag matrix')"
-  echo "WOULD DO: step 8 git merge --ff-only $PIN (from $PROD)"
+  echo "WOULD DO: step 8 git merge --ff-only $PIN (from HEAD $HEAD_AT_START; live commit $PROD)"
   [ "$BACKEND_CHANGED" = 0 ] || echo "WOULD DO: step 9 backend: npm ci, npm run db:migrate, npm run build, assert dist/main.js, AFTER checksums must equal BEFORE"
   [ "$STOREFRONT_CHANGED" = 0 ] || echo "WOULD DO: step 10 storefront: npm ci, clean build into .next-deploy-build (INTERNAL_API_URL=http://127.0.0.1:$PORT_BACKEND, no build cache), assert routes-manifest rewrite"
   [ "$ADMIN_CHANGED" = 0 ] || echo "WOULD DO: step 10 admin: npm ci, clean build into .next-deploy-build (no build cache)"

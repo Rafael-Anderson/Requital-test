@@ -111,6 +111,19 @@ const nextConfig: NextConfig = {
   distDir: /^\.next-deploy-[a-z]+$/.test(process.env.NEXT_DIST_DIR ?? "")
     ? (process.env.NEXT_DIST_DIR as string)
     : ".next",
+  // A deploy build type-checks against tsconfig.deploy.json, whose include
+  // lists only the types of the output being built. tsconfig.json also lists
+  // .next/types (needed by `next dev` and a plain `next build`), and during a
+  // deploy .next is still the LIVE previous build: its validator.ts imports
+  // every page of the old commit, so a moved or deleted page failed the build
+  // (deploy run 46412912384: TS2307 on the old settings/integrations/
+  // sales-channels page). Local dev, CI and a plain build keep tsconfig.json.
+  typescript: {
+    tsconfigPath:
+      process.env.NEXT_DIST_DIR === ".next-deploy-build"
+        ? "tsconfig.deploy.json"
+        : "tsconfig.json",
+  },
   experimental: {
     // Next 16.3 turns on Turbopack's persistent build cache (.next/cache)
     // by default. An in-place deploy build reused it and shipped the
