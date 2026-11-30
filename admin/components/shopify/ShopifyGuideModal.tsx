@@ -5,19 +5,19 @@ import Button from "@/components/ui/Button";
 
 const STEPS = [
   {
-    title: "Find your store address",
-    body: "In your Shopify admin open Settings > Domains. Your store address ends with .myshopify.com (for example rose-garden.myshopify.com). Use that one, not your own domain.",
+    title: "Install Requital from the Shopify App Store",
+    body: "Open the Requital listing in the Shopify App Store and press Install. Shopify shows what Requital may do: read your orders and mark them fulfilled or cancelled. Approve it.",
   },
   {
-    title: "Enter it here and press Connect",
-    body: "Pick the outlet your Shopify orders should go to if you have more than one.",
+    title: "Get a link code here",
+    body: "Press Get link code on this card. Pick the outlet your Shopify orders should go to if you have more than one. The code works once and expires after 15 minutes.",
   },
   {
-    title: "Approve Requital in Shopify",
-    body: "Shopify shows what Requital may do: read your orders and mark them fulfilled or cancelled. Press Install.",
+    title: "Enter the code in Shopify",
+    body: "Shopify opens Requital inside your Shopify admin after the install (you can also find it under Apps). Enter the code there and press Link store.",
   },
   {
-    title: "You come back here",
+    title: "Your orders arrive",
     body: "Requital imports your orders from the last 60 days, and every new Shopify order appears on your Orders page with a Shopify tag.",
   },
 ];
@@ -27,7 +27,7 @@ const NOTES = [
   "Marking an order Delivered in Requital marks it fulfilled in Shopify.",
   "When you cancel a Shopify order in Requital you choose whether to cancel it in Shopify too. Requital never refunds anyone.",
   "Stock is not changed by Shopify orders yet.",
-  "To stop syncing, press Disconnect here and also remove the app in your Shopify admin.",
+  "To stop syncing, press Disconnect here and also remove the app in your Shopify admin. Removing the app in Shopify also stops syncing.",
 ];
 
 export default function ShopifyGuideModal({ onClose }: { onClose: () => void }) {

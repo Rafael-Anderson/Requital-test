@@ -85,6 +85,8 @@ export const PLATFORM_CREDENTIAL_ENV = [
   'SHOPIFY_API_SECRET',
   'SHOPIFY_SCOPES',
   'SHOPIFY_APP_URL',
+  'SHOPIFY_APP_HANDLE',
+  'SHOPIFY_APP_STORE_URL',
 ] as const;
 
 export function sanitizePlatformCredentialEnv(

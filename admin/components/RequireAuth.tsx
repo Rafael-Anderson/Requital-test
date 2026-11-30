@@ -24,6 +24,10 @@ const PUBLIC_PATHS = [
   // No session exists by the time this renders (that's the whole point) —
   // see lib/impersonation.ts.
   "/impersonation-ended",
+  // Public pages linked from the Shopify App Store listing and the embedded
+  // Shopify app; readable with or without a session.
+  "/legal/privacy",
+  "/support",
 ];
 
 export default function RequireAuth({ children }: { children: React.ReactNode }) {

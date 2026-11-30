@@ -1,12 +1,10 @@
-import { createHash, randomBytes } from 'crypto';
+import { createHash } from 'crypto';
 import {
-  BadRequestException,
-  ConflictException,
   ForbiddenException,
+  GoneException,
   Injectable,
-  ServiceUnavailableException,
 } from '@nestjs/common';
-import type { RowDataPacket } from 'mysql2/promise';
+import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { DatabaseService } from '../database/database.service';
 import { isDuplicateKeyError } from '../database/mysql-errors';
 import { createLogger } from '../common/logging/logger';
@@ -15,7 +13,7 @@ import { FeaturesService } from '../features/features.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import type { ShopifyoauthstateRow } from '../db/types';
 import { ShopifyApiClient, type ShopifyTokenGrant } from './shopify-api.client';
-import { missingScopes, readShopifyConfig, shopifyCallbackUrl, shopifyWebhookUrl } from './shopify-config';
+import { missingScopes, readShopifyConfig, shopifyWebhookUrl } from './shopify-config';
 import { normaliseShopDomain } from './shopify-domain';
 import { verifyShopifyQueryHmac } from './shopify-hmac';
 import { encryptTokens, ShopifyStoreService } from './shopify-store.service';
@@ -41,12 +39,6 @@ export type CallbackResult =
   | { ok: true; shopId: number }
   | { ok: false; reason: 'invalid' | 'expired' | 'scopes' | 'taken' | 'exchange' | 'flag' | 'config' };
 
-// outletId is checked against ctx.shopId in start() (FROM outlet WHERE id AND shopId).
-export interface ConnectInput {
-  shopDomain: unknown;
-  outletId?: number;
-}
-
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 @Injectable()
@@ -65,50 +57,15 @@ export class ShopifyOAuthService {
     }
   }
 
-  // Staff-authenticated, admin-only, shop-scoped. Returns the URL to send the
-  // merchant to. The state nonce is single-use, short-lived, and bound to this
-  // shop, this user, the chosen outlet and this store domain; only its hash is
-  // stored.
-  async start(ctx: TenantContext, input: ConnectInput) {
-    await this.assertFlag(ctx.shopId);
-    const cfg = readShopifyConfig();
-    if (!cfg) throw new ServiceUnavailableException('Shopify is not available yet. The platform has not set it up.');
-    const domain = normaliseShopDomain(input.shopDomain);
-    if (!domain) {
-      throw new BadRequestException('Enter your store address ending in .myshopify.com');
-    }
-    const outlets =
-      input.outletId !== undefined
-        ? await this.db.query<RowDataPacket[]>(
-            `SELECT id FROM outlet WHERE id = ? AND shopId = ?`,
-            [input.outletId, ctx.shopId],
-          )
-        : await this.db.query<RowDataPacket[]>(
-            `SELECT id FROM outlet WHERE shopId = ? ORDER BY id ASC LIMIT 1`,
-            [ctx.shopId],
-          );
-    if (!outlets[0]) throw new BadRequestException('outletId is invalid for this shop');
-    const taken = await this.db.query<RowDataPacket[]>(
-      `SELECT shopId FROM channelconnection WHERE routingKey = ?`,
-      [`shopify:${domain}`],
+  // RETIRED (2026-11-30, Shopify App Store requirement 2.3.1): Requital no longer
+  // asks a merchant to type their myshopify.com address. A merchant installs the
+  // app from the Shopify App Store and links it from the embedded App Home with a
+  // one-time code (ShopifyAppHomeService). The route answers 410 so an old admin
+  // tab gets a clear message instead of starting an install outside Shopify.
+  start(): never {
+    throw new GoneException(
+      'Install Requital from the Shopify App Store, then link it to this shop with a link code from Settings > Integrations > Sales channels.',
     );
-    if (taken[0] && taken[0].shopId !== ctx.shopId) {
-      throw new ConflictException('That Shopify store is connected to another Requital account');
-    }
-    const state = randomBytes(32).toString('hex');
-    await this.db.execute(`DELETE FROM shopifyoauthstate WHERE expiresAt < ?`, [new Date()]);
-    await this.db.execute(
-      `INSERT INTO shopifyoauthstate (stateHash, shopId, userId, outletId, shopDomain, expiresAt) VALUES (?, ?, ?, ?, ?, ?)`,
-      [sha256(state), ctx.shopId, ctx.userId, outlets[0].id as number, domain, new Date(Date.now() + OAUTH_STATE_TTL_MS)],
-    );
-    const q = new URLSearchParams({
-      client_id: cfg.apiKey,
-      scope: cfg.scopes.join(','),
-      redirect_uri: shopifyCallbackUrl(cfg),
-      state,
-    });
-    await this.audit.logCtx(ctx, { action: 'shopify.connect_started', entityType: 'shopifystore', after: { shopDomain: domain } });
-    return { authorizeUrl: `https://${domain}/admin/oauth/authorize?${q.toString()}` };
   }
 
   // Public (Shopify redirects the browser here; the SameSite=Strict staff cookie
@@ -155,42 +112,57 @@ export class ShopifyOAuthService {
 
     const connected = await this.storeConnection(st, domain, grant);
     if (!connected) return { ok: false, reason: 'taken' };
+    await this.afterConnected({ shopId: st.shopId, userId: st.userId }, domain, grant, 'shopify.connected');
+    return { ok: true, shopId: st.shopId };
+  }
 
-    // After commit: name, webhooks, backfill. A failure here leaves a connected
-    // store the merchant can "Sync again" (webhooks are retried by the next
-    // reconnect); it never undoes the connection.
+  // After commit: name, webhooks, backfill, audit. A failure here leaves a
+  // connected store the merchant can "Sync again" (webhooks are retried by the
+  // next relink); it never undoes the connection.
+  async afterConnected(
+    target: { shopId: number; userId: number },
+    domain: string,
+    grant: ShopifyTokenGrant,
+    action: 'shopify.connected' | 'shopify.linked',
+  ): Promise<void> {
+    const cfg = readShopifyConfig();
     try {
-      const r = await this.stores.graphql<{ shop: { name?: string } }>(st.shopId, `{ shop { name } }`);
+      const r = await this.stores.graphql<{ shop: { name?: string } }>(target.shopId, `{ shop { name } }`);
       const name = typeof r.data.shop?.name === 'string' ? r.data.shop.name.slice(0, 255) : null;
-      await this.db.execute(`UPDATE shopifystore SET shopName = ? WHERE shopId = ?`, [name, st.shopId]);
+      await this.db.execute(`UPDATE shopifystore SET shopName = ? WHERE shopId = ?`, [name, target.shopId]);
     } catch (e) {
-      logger.warn('shopify shop name lookup failed', { shopId: st.shopId, error: e instanceof Error ? e.message.slice(0, 120) : 'error' });
+      logger.warn('shopify shop name lookup failed', { shopId: target.shopId, error: e instanceof Error ? e.message.slice(0, 120) : 'error' });
     }
-    await this.registerWebhooks(st.shopId, shopifyWebhookUrl(cfg));
+    if (cfg) await this.registerWebhooks(target.shopId, shopifyWebhookUrl(cfg));
     await this.db.execute(
       `UPDATE shopifystore SET backfillStatus = 'running', backfillCursor = NULL, backfillSince = ?, backfillImported = 0,
               backfillSkipped = 0, backfillFailed = 0, backfillStartedAt = ?, backfillFinishedAt = NULL, backfillNextAt = ?, backfillError = NULL
         WHERE shopId = ?`,
-      [new Date(Date.now() - 60 * 86_400_000), new Date(), new Date(), st.shopId],
+      [new Date(Date.now() - 60 * 86_400_000), new Date(), new Date(), target.shopId],
     );
     await this.audit.log(
-      { shopId: st.shopId, actorUserId: st.userId },
-      { action: 'shopify.connected', entityType: 'shopifystore', after: { shopDomain: domain, scopes: grant.scope } },
+      { shopId: target.shopId, actorUserId: target.userId },
+      { action, entityType: 'shopifystore', after: { shopDomain: domain, scopes: grant.scope } },
     );
-    return { ok: true, shopId: st.shopId };
   }
 
   // Connection row (reused across reconnects of the same shop) and the store row,
   // in one transaction. The routingKey UNIQUE index refuses a store another shop
   // has connected (race-safe; the start check is only a friendly early answer).
-  private async storeConnection(
-    st: ShopifyoauthstateRow,
+  //
+  // `inTx` runs first inside the same transaction (the link flow claims its
+  // one-time code there, so a code is consumed only together with the
+  // connection it creates).
+  async storeConnection(
+    st: { shopId: number; outletId: number },
     domain: string,
     grant: ShopifyTokenGrant,
+    inTx?: (c: PoolConnection) => Promise<void>,
   ): Promise<boolean> {
     const creds = encryptTokens({ accessToken: grant.accessToken, refreshToken: grant.refreshToken });
     try {
       await this.db.transaction(async (c) => {
+        if (inTx) await inTx(c);
         const [existing] = await c.query<RowDataPacket[]>(
           `SELECT id FROM channelconnection WHERE shopId = ? AND provider = 'shopify' ORDER BY id LIMIT 1 FOR UPDATE`,
           [st.shopId],

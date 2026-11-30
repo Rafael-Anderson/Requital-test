@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { createHmac } from 'crypto';
+import { createHash, createHmac } from 'crypto';
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
@@ -35,11 +35,17 @@ class FakeShopify {
     { id: 'gid://shopify/FulfillmentOrder/1', status: 'OPEN', supportedActions: [{ action: 'CREATE_FULFILLMENT' }] },
   ];
   refreshRefused = false;
+  exchangeRefused = false;
+  domains: string[] = [];
 
   fetch: FetchLike = (url, init) => Promise.resolve(this.answer(url, init));
 
   private answer(url: string, init: { body?: string }) {
-    const body = init.body ? (JSON.parse(init.body) as Record<string, unknown>) : {};
+    const body: Record<string, unknown> = !init.body
+      ? {}
+      : init.body.trim().startsWith('{')
+        ? (JSON.parse(init.body) as Record<string, unknown>)
+        : Object.fromEntries(new URLSearchParams(init.body));
     this.calls.push({ url, body });
     const res = (status: number, j: unknown) => ({
       status,
@@ -52,6 +58,7 @@ class FakeShopify {
     }
     if (url.endsWith('/admin/oauth/access_token')) {
       if (body.grant_type === 'refresh_token' && this.refreshRefused) return res(400, { error: 'invalid_request' });
+      if (String(body.grant_type).includes('token-exchange') && this.exchangeRefused) return res(400, { error: 'invalid_subject_token' });
       this.tokenSeq += 1;
       return res(200, {
         access_token: `shpat_access_${this.tokenSeq}`,
@@ -67,6 +74,11 @@ class FakeShopify {
     if (q.includes('shop { name }')) return res(200, { data: { shop: { name: 'Fake Florist' } }, extensions: { cost } });
     if (q.includes('webhookSubscriptionCreate')) return res(200, { data: { webhookSubscriptionCreate: { webhookSubscription: { id: 'w' }, userErrors: [] } } });
     if (q.includes('query Backfill')) {
+      // Pages are served only to this spec's own stores: e2e specs share one DB
+      // (and run in parallel in CI), so a global tick may reach another spec's store.
+      if (!this.domains.some((d) => url.startsWith(`https://${d}/`))) {
+        return res(200, { data: { orders: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } }, extensions: { cost } });
+      }
       const page = this.backfillPages.shift() ?? [];
       return res(200, {
         data: { orders: { pageInfo: { hasNextPage: this.backfillPages.length > 0, endCursor: `cursor-${this.backfillPages.length}` }, nodes: page } },
@@ -89,6 +101,20 @@ class FakeShopify {
 function sign(raw: string, secret = SECRET) {
   return createHmac('sha256', secret).update(raw).digest('base64');
 }
+
+// An App Bridge ID token for `domain`, signed the way Shopify signs it (HS256
+// with the app's client secret). Overrides make it invalid in one way at a time.
+function idToken(domain: string, over: Record<string, unknown> = {}, secret = SECRET) {
+  const now = Math.floor(Date.now() / 1000);
+  const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url');
+  const h = b64({ alg: 'HS256', typ: 'JWT' });
+  const p = b64({
+    iss: `https://${domain}/admin`, dest: `https://${domain}`, aud: API_KEY, sub: '42',
+    exp: now + 60, nbf: now - 1, iat: now - 1, jti: `j-${Math.random()}`, sid: 'sid-1', ...over,
+  });
+  return `${h}.${p}.${createHmac('sha256', secret).update(`${h}.${p}`).digest('base64url')}`;
+}
+const bearer = (domain: string, over: Record<string, unknown> = {}, secret = SECRET) => `Bearer ${idToken(domain, over, secret)}`;
 
 function queryHmac(params: Record<string, string>, secret = SECRET) {
   const msg = Object.keys(params).sort().map((k) => `${k}=${params[k]}`).join('&');
@@ -153,6 +179,7 @@ describe('Shopify integration (e2e)', () => {
     app.get(ShopifyHttp).useFetch(fake.fetch);
     A = await setupShop('shpa');
     B = await setupShop('shpb');
+    fake.domains = [A.domain, B.domain];
   });
 
   afterAll(async () => {
@@ -191,13 +218,21 @@ describe('Shopify integration (e2e)', () => {
     );
   }
 
-  async function connect(s: Shop): Promise<string> {
-    const res = await request(server()).post('/shopify/connect').set(auth(s)).send({ shopDomain: s.domain }).expect(201);
-    const url = new URL((res.body as { authorizeUrl: string }).authorizeUrl);
-    const state = url.searchParams.get('state')!;
-    const params: Record<string, string> = { code: `code${runId}`, shop: s.domain, state, timestamp: '1700000000' };
-    const cb = await request(server()).get('/shopify/oauth/callback').query({ ...params, hmac: queryHmac(params) }).expect(302);
-    return cb.headers.location;
+  async function linkCode(s: Shop, headers = auth(s)): Promise<string> {
+    const r = await request(server()).post('/shopify/link-code').set(headers).send({}).expect(201);
+    return (r.body as { code: string }).code;
+  }
+
+  // A legacy OAuth state (issued before the domain-typed connect was retired),
+  // so the still-mounted callback keeps its checks under test.
+  async function legacyState(s: Shop): Promise<string> {
+    const state = createHash('sha256').update(`legacy-${s.slug}-${Math.random()}`).digest('hex');
+    await db.execute(
+      `INSERT INTO shopifyoauthstate (stateHash, shopId, userId, outletId, shopDomain, expiresAt)
+       SELECT ?, ?, u.id, ?, ?, ? FROM user u WHERE u.shopId = ? AND u.role = 'admin' ORDER BY u.id LIMIT 1`,
+      [createHash('sha256').update(state).digest('hex'), s.shopId, s.outletId, s.domain, new Date(Date.now() + 600_000), s.shopId],
+    );
+    return state;
   }
 
   async function webhook(s: Shop | string, topic: string, payload: unknown, opts: { id?: string; secret?: string; domain?: string } = {}) {
@@ -235,10 +270,10 @@ describe('Shopify integration (e2e)', () => {
   }
 
   // ---------------------------------------------------------------- flag / config
-  it('is invisible and refuses to connect while the flag is off (default)', async () => {
+  it('is invisible and refuses a link code while the flag is off (default)', async () => {
     const st = await request(server()).get('/shopify/status').set(auth(A)).expect(200);
     expect(st.body).toEqual({ enabled: false, available: false, store: null });
-    await request(server()).post('/shopify/connect').set(auth(A)).send({ shopDomain: A.domain }).expect(403);
+    await request(server()).post('/shopify/link-code').set(auth(A)).send({}).expect(403);
   });
 
   it('answers 503 with a clear message when the platform config is missing', async () => {
@@ -247,69 +282,88 @@ describe('Shopify integration (e2e)', () => {
     delete process.env.SHOPIFY_API_SECRET;
     const st = await request(server()).get('/shopify/status').set(auth(A)).expect(200);
     expect((st.body as { available: boolean }).available).toBe(false);
-    const r = await request(server()).post('/shopify/connect').set(auth(A)).send({ shopDomain: A.domain }).expect(503);
+    const r = await request(server()).post('/shopify/link-code').set(auth(A)).send({}).expect(503);
     expect(String((r.body as { message: string }).message)).toMatch(/not available yet/i);
+    await request(server()).get('/shopify/app/state').set('Authorization', bearer(A.domain)).expect(503);
     process.env.SHOPIFY_API_SECRET = key;
   });
 
-  // ---------------------------------------------------------------- OAuth
-  it('rejects a store address that is not *.myshopify.com', async () => {
-    for (const bad of ['https://evil.com', 'shop.example.com', 'a..myshopify.com', 'x.myshopify.com.evil.com', '']) {
-      await request(server()).post('/shopify/connect').set(auth(A)).send({ shopDomain: bad }).expect(400);
-    }
+  // ---------------------------------------------------------------- install / link
+  it('the domain-typed connect is retired: 410, and nothing is called (App Store requirement 2.3.1)', async () => {
+    const r = await request(server()).post('/shopify/connect').set(auth(A)).send({ shopDomain: A.domain }).expect(410);
+    expect(String((r.body as { message: string }).message)).toMatch(/Shopify App Store/);
+    expect(fake.calls.length).toBe(0);
   });
 
-  it('only an admin may start a connection', async () => {
+  it('only an admin may create a link code or disconnect', async () => {
     const email = `viewer-${runId}@test.com`;
     const created = await request(server()).post('/auth/branch-users').set(auth(A)).send({ name: 'V', email, password: 'password123', role: 'viewer' });
     expect([200, 201]).toContain(created.status);
     const login = await request(server()).post('/auth/login').send({ email, password: 'password123' });
     expect([200, 201]).toContain(login.status);
     const viewer = { Authorization: `Bearer ${(login.body as { accessToken: string }).accessToken}` };
-    await request(server()).post('/shopify/connect').set(viewer).send({ shopDomain: A.domain }).expect(403);
+    await request(server()).post('/shopify/link-code').set(viewer).send({}).expect(403);
     await request(server()).post('/shopify/disconnect').set(viewer).expect(403);
   });
 
-  it('refuses a callback with a bad HMAC, a different store, a reused or expired state', async () => {
-    const start = await request(server()).post('/shopify/connect').set(auth(A)).send({ shopDomain: A.domain }).expect(201);
-    const url = new URL((start.body as { authorizeUrl: string }).authorizeUrl);
-    expect(url.host).toBe(A.domain);
-    expect(url.searchParams.get('client_id')).toBe(API_KEY);
-    expect(url.searchParams.get('redirect_uri')).toBe('https://api.example.test/shopify/oauth/callback');
-    expect(url.searchParams.get('scope')).toBe('write_orders,write_merchant_managed_fulfillment_orders');
-    const state = url.searchParams.get('state')!;
-    // Only the hash of the state is stored.
-    const raw = await db.query<RowDataPacket[]>(`SELECT COUNT(*) AS n FROM shopifyoauthstate WHERE stateHash = ?`, [state]);
-    expect(Number(raw[0].n)).toBe(0);
+  it('a link code is shown once, stored only as a hash, and an outlet of another shop is refused', async () => {
+    const r = await request(server()).post('/shopify/link-code').set(auth(A)).send({}).expect(201);
+    const code = (r.body as { code: string; expiresAt: string }).code;
+    expect(code).toMatch(/^[A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}$/);
+    const rows = await db.query<RowDataPacket[]>(`SELECT codeHash FROM shopifylinkcode WHERE shopId = ? AND usedAt IS NULL`, [A.shopId]);
+    expect(rows).toHaveLength(1);
+    expect(String(rows[0].codeHash)).not.toContain(code.replace('-', ''));
+    expect(String(rows[0].codeHash)).toBe(createHash('sha256').update(code.replace('-', '')).digest('hex'));
+    await request(server()).post('/shopify/link-code').set(auth(A)).send({ outletId: B.outletId }).expect(400);
+    // A new code replaces the unused one.
+    await linkCode(A);
+    const after = await db.query<RowDataPacket[]>(`SELECT COUNT(*) AS n FROM shopifylinkcode WHERE shopId = ? AND usedAt IS NULL`, [A.shopId]);
+    expect(Number(after[0].n)).toBe(1);
+    const log = await db.query<RowDataPacket[]>("SELECT `after` FROM auditlog WHERE shopId = ? AND action = 'shopify.link_code_created'", [A.shopId]);
+    expect(log.length).toBeGreaterThan(0);
+    expect(JSON.stringify(log)).not.toContain(code.replace('-', ''));
+  });
 
+  it('the legacy OAuth callback still refuses a bad HMAC, a different store, a reused or expired state', async () => {
+    const state = await legacyState(A);
     const base = { code: 'abc', shop: A.domain, state, timestamp: '1' };
     const bad = await request(server()).get('/shopify/oauth/callback').query({ ...base, hmac: 'f'.repeat(64) }).expect(302);
     expect(bad.headers.location).toMatch(/shopify=invalid/);
-    // Another store (signed correctly) with A's state.
     const other = { ...base, shop: B.domain };
     const wrong = await request(server()).get('/shopify/oauth/callback').query({ ...other, hmac: queryHmac(other) }).expect(302);
     expect(wrong.headers.location).toMatch(/shopify=invalid/);
-    // A non-myshopify host, signed: still refused, and nothing was called.
     const evil = { ...base, shop: 'evil.com' };
     const ev = await request(server()).get('/shopify/oauth/callback').query({ ...evil, hmac: queryHmac(evil) }).expect(302);
     expect(ev.headers.location).toMatch(/shopify=invalid/);
     expect(fake.calls.length).toBe(0);
-    // Expired.
     await db.execute(`UPDATE shopifyoauthstate SET expiresAt = ? WHERE shopId = ?`, [new Date(Date.now() - 1000), A.shopId]);
     const exp = await request(server()).get('/shopify/oauth/callback').query({ ...base, hmac: queryHmac(base) }).expect(302);
     expect(exp.headers.location).toMatch(/shopify=expired/);
     expect(fake.calls.length).toBe(0);
   });
 
-  it('connects: token stored encrypted, webhooks registered, backfill started; state is single use', async () => {
-    const start = await request(server()).post('/shopify/connect').set(auth(A)).send({ shopDomain: A.domain }).expect(201);
-    const state = new URL((start.body as { authorizeUrl: string }).authorizeUrl).searchParams.get('state')!;
-    const params = { code: 'goodcode', shop: A.domain, state, timestamp: '2' };
-    const cb = await request(server()).get('/shopify/oauth/callback').query({ ...params, hmac: queryHmac(params) }).expect(302);
-    expect(cb.headers.location).toMatch(/\/settings\/integrations\/sales-channels\?shopify=connected$/);
+  it('links from the App Home: token exchange, token stored encrypted, webhooks registered, backfill started; code single use', async () => {
+    const before = await request(server()).get('/shopify/app/state').set('Authorization', bearer(A.domain)).expect(200);
+    expect(before.body).toMatchObject({ linked: false });
+    expect(JSON.stringify(before.body)).not.toContain(A.slug);
+    const code = await linkCode(A);
+    // Lower case and spaces are accepted.
+    const r = await request(server()).post('/shopify/app/link').set('Authorization', bearer(A.domain))
+      .send({ code: ` ${code.toLowerCase().replace('-', ' ')} ` }).expect(200);
+    expect(r.body).toMatchObject({ linked: true, requitalShopName: `${A.slug} Shop`, store: { status: 'connected' } });
+    const exchange = fake.calls.find((c) => c.url.endsWith('/admin/oauth/access_token'));
+    expect(exchange?.url).toBe(`https://${A.domain}/admin/oauth/access_token`);
+    expect(exchange?.body).toMatchObject({
+      client_id: API_KEY,
+      grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+      subject_token_type: 'urn:ietf:params:oauth:token-type:id_token',
+      requested_token_type: 'urn:shopify:params:oauth:token-type:offline-access-token',
+      expiring: '1',
+    });
     const conn = await db.query<RowDataPacket[]>(`SELECT * FROM channelconnection WHERE shopId = ? AND provider = 'shopify'`, [A.shopId]);
     expect(conn[0].enabled).toBeTruthy();
     expect(conn[0].routingKey).toBe(`shopify:${A.domain}`);
+    expect(conn[0].outletId).toBe(A.outletId);
     expect(String(conn[0].credentials)).not.toContain('shpat_');
     expect(String(conn[0].credentials)).not.toContain('shprt_');
     expect(fake.graphqlCalls('webhookSubscriptionCreate')).toHaveLength(5);
@@ -319,17 +373,33 @@ describe('Shopify integration (e2e)', () => {
     expect(store.shopName).toBe('Fake Florist');
     expect(store.backfill.status).toBe('running');
     expect(JSON.stringify(st.body)).not.toMatch(/shpat_|shprt_/);
-    const again = await request(server()).get('/shopify/oauth/callback').query({ ...params, hmac: queryHmac(params) }).expect(302);
-    expect(again.headers.location).toMatch(/shopify=expired/);
+    expect(JSON.stringify(r.body)).not.toMatch(/shpat_|shprt_/);
+    const audit = await db.query<RowDataPacket[]>(`SELECT COUNT(*) AS n FROM auditlog WHERE shopId = ? AND action = 'shopify.linked'`, [A.shopId]);
+    expect(Number(audit[0].n)).toBe(1);
+    // Single use.
+    const again = await request(server()).post('/shopify/app/link').set('Authorization', bearer(A.domain)).send({ code }).expect(400);
+    expect(String((again.body as { message: string }).message)).toMatch(/not valid or has expired/);
     // Stop the first backfill; a later test drives its own.
     await db.execute(`UPDATE shopifystore SET backfillStatus = 'done' WHERE shopId = ?`, [A.shopId]);
   });
 
-  it('refuses to connect a store another Requital shop holds', async () => {
+  it('never moves a linked store to another shop; the refused code is not consumed', async () => {
     await flag(B, true);
-    const r = await request(server()).post('/shopify/connect').set(auth(B)).send({ shopDomain: A.domain }).expect(409);
+    const code = await linkCode(B);
+    const calls = fake.calls.length;
+    const r = await request(server()).post('/shopify/app/link').set('Authorization', bearer(A.domain)).send({ code }).expect(409);
     expect(String((r.body as { message: string }).message)).toMatch(/another Requital account/);
-    expect(await connect(B)).toMatch(/shopify=connected/);
+    expect(fake.calls.length).toBe(calls);
+    const conn = await db.query<RowDataPacket[]>(`SELECT shopId FROM channelconnection WHERE routingKey = ?`, [`shopify:${A.domain}`]);
+    expect(conn[0].shopId).toBe(A.shopId);
+    const unused = await db.query<RowDataPacket[]>(`SELECT COUNT(*) AS n FROM shopifylinkcode WHERE shopId = ? AND usedAt IS NULL`, [B.shopId]);
+    expect(Number(unused[0].n)).toBe(1);
+    // A's store still shows A only.
+    const st = await request(server()).get('/shopify/app/state').set('Authorization', bearer(A.domain)).expect(200);
+    expect((st.body as { requitalShopName: string }).requitalShopName).toBe(`${A.slug} Shop`);
+    // B's own store links fine with the same code.
+    const ok = await request(server()).post('/shopify/app/link').set('Authorization', bearer(B.domain)).send({ code }).expect(200);
+    expect((ok.body as { requitalShopName: string }).requitalShopName).toBe(`${B.slug} Shop`);
     await db.execute(`UPDATE shopifystore SET backfillStatus = 'done' WHERE shopId = ?`, [B.shopId]);
   });
 
@@ -602,8 +672,13 @@ describe('Shopify integration (e2e)', () => {
     expect(s.backfillCursor).toBe('cursor-2');
     expect(s.backfillImported).toBe(2);
     expect((s.backfillNextAt as Date).getTime()).toBeGreaterThan(Date.now());
-    // Not due yet: the tick does nothing.
-    expect(await svc.runDue()).toBe(0);
+    // Not due yet: the tick does nothing for this store (other specs' stores may
+    // be due in the shared DB, so assert on this store, not on a global count).
+    const before = fake.calls.length;
+    await svc.runDue();
+    expect(fake.calls.slice(before).filter((c) => c.url.startsWith(`https://${A.domain}/`))).toHaveLength(0);
+    const unchanged = (await db.query<RowDataPacket[]>(`SELECT backfillCursor FROM shopifystore WHERE shopId = ?`, [A.shopId]))[0];
+    expect(unchanged.backfillCursor).toBe('cursor-2');
     fake.lowCost = false;
     await db.execute(`UPDATE shopifystore SET backfillNextAt = ? WHERE shopId = ?`, [new Date(Date.now() - 1000), A.shopId]);
     fake.calls = [];
@@ -657,8 +732,12 @@ describe('Shopify integration (e2e)', () => {
     // Orders keep arriving while re-auth is pending (webhooks are app-signed).
     await webhook(A, 'orders/create', restOrder({ id: 160 }));
     expect(await orderFor(A, 160)).toBeDefined();
-    // Reconnect restores it.
-    expect(await connect(A)).toMatch(/shopify=connected/);
+    // Opening the app in Shopify admin reconnects it: the App Home exchanges the
+    // fresh ID token for a new token pair. No link code needed for the same shop.
+    const opened = await request(server()).get('/shopify/app/state').set('Authorization', bearer(A.domain)).expect(200);
+    expect(opened.body).toMatchObject({ linked: true, store: { status: 'connected' } });
+    const healed = await request(server()).get('/shopify/status').set(auth(A)).expect(200);
+    expect((healed.body as { store: { status: string } }).store.status).toBe('connected');
     await db.execute(`UPDATE shopifystore SET backfillStatus = 'done' WHERE shopId = ?`, [A.shopId]);
   });
 

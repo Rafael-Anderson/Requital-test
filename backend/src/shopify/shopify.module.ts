@@ -7,6 +7,8 @@ import { JobsModule } from '../jobs/jobs.module';
 import { OrderNotificationsModule } from '../orders/order-notifications.module';
 import { OrdersModule } from '../orders/orders.module';
 import { ShopifyApiClient } from './shopify-api.client';
+import { ShopifyAppController } from './shopify-app.controller';
+import { ShopifyAppHomeService } from './shopify-app-home.service';
 import { ShopifyBackfillService } from './shopify-backfill.service';
 import { ShopifyController } from './shopify.controller';
 import { ShopifyHttp } from './shopify-http';
@@ -28,13 +30,14 @@ import { ShopifyWritebackService } from './shopify-writeback.service';
     OrderNotificationsModule,
     OrdersModule,
   ],
-  controllers: [ShopifyController],
+  controllers: [ShopifyController, ShopifyAppController],
   providers: [
     ShopifyHttp,
     ShopifyApiClient,
     ShopifyStoreService,
     ShopifyImportService,
     ShopifyOAuthService,
+    ShopifyAppHomeService,
     ShopifyWebhooksService,
     ShopifyBackfillService,
     ShopifyWritebackService,

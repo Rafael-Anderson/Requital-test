@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CircleHelp, RefreshCw, Unplug } from "lucide-react";
+import { CircleHelp, ExternalLink, KeyRound, RefreshCw, Unplug } from "lucide-react";
 import {
-  connectShopify,
+  createShopifyLinkCode,
   disconnectShopify,
   getShopifyStatus,
   listOutlets,
@@ -14,7 +14,6 @@ import { relativeTime } from "@/lib/format";
 import type { Outlet, ShopifyStatus, ShopifyStore } from "@/lib/types";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
-import Input from "@/components/ui/Input";
 import InlineErrorMessage from "@/components/ui/InlineErrorMessage";
 import Modal from "@/components/ui/Modal";
 import Select from "@/components/ui/Select";
@@ -28,13 +27,6 @@ const STATUS_PILL: Record<ShopifyStore["status"], { label: string; tone: keyof t
   needs_reauth: { label: "Needs reconnecting", tone: "warning" },
   disconnected: { label: "Disconnected", tone: "neutral" },
 };
-
-// Mirrors the backend's normaliseShopDomain closely enough to help the merchant
-// before a round trip; the server is the real check.
-export function looksLikeShopDomain(input: string): boolean {
-  const s = input.trim().toLowerCase().replace(/^https?:\/\//, "").split(/[/?#]/)[0];
-  return /^[a-z0-9][a-z0-9-]{0,59}(\.myshopify\.com)?$/.test(s);
-}
 
 function backfillLine(b: ShopifyStore["backfill"]): string | null {
   if (b.status === "running") return `Importing the last 60 days: ${b.imported} imported, ${b.skipped} already here.`;
@@ -59,9 +51,9 @@ export default function ShopifyCard({ initial }: { initial: ShopifyStatus }) {
     };
   }, []);
   const [status, setStatus] = useState(initial);
-  const [domain, setDomain] = useState(initial.store?.shopDomain ?? "");
   const [outletId, setOutletId] = useState<string>("");
-  const [connecting, setConnecting] = useState(false);
+  const [creatingCode, setCreatingCode] = useState(false);
+  const [linkCode, setLinkCode] = useState<{ code: string; expiresAt: string } | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [savingNotify, setSavingNotify] = useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
@@ -100,21 +92,38 @@ export default function ShopifyCard({ initial }: { initial: ShopifyStatus }) {
     );
   }
 
-  async function connect(target: string) {
+  // Installs start in the Shopify App Store (Shopify requirement); Requital
+  // never asks for the store address. The store is then linked with this code.
+  async function getLinkCode() {
     setError(null);
-    if (!looksLikeShopDomain(target)) {
-      setError("Enter your store address ending in .myshopify.com");
-      return;
-    }
-    setConnecting(true);
+    setCreatingCode(true);
     try {
-      const { authorizeUrl } = await connectShopify(target.trim(), outletId ? Number(outletId) : undefined);
-      window.location.href = authorizeUrl;
+      setLinkCode(await createShopifyLinkCode(outletId ? Number(outletId) : undefined));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not start the connection");
-      setConnecting(false);
+      setError(err instanceof Error ? err.message : "Could not create a link code");
+    } finally {
+      setCreatingCode(false);
     }
   }
+
+  // After the merchant enters the code in Shopify, follow the link here.
+  useEffect(() => {
+    if (!linkCode) return;
+    let live = true;
+    const t = setInterval(() => {
+      getShopifyStatus()
+        .then((s) => {
+          if (!live) return;
+          setStatus(s);
+          if (s.store && s.store.status !== "disconnected") setLinkCode(null);
+        })
+        .catch(() => {});
+    }, 5000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [linkCode]);
 
   async function sync() {
     setSyncing(true);
@@ -185,14 +194,13 @@ export default function ShopifyCard({ initial }: { initial: ShopifyStatus }) {
           <p className="mt-1 text-[13px] text-text-secondary dark:text-zinc-300">
             Bring your Shopify orders into Requital. Delivered orders are marked fulfilled in Shopify.
           </p>
-          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Input
-              label="Shopify store address"
-              placeholder="your-store.myshopify.com"
-              value={domain}
-              onChange={(e) => setDomain(e.target.value)}
-            />
-            {outlets.length > 1 && (
+          <ol className="mt-3 list-decimal space-y-1 ps-5 text-[13px] text-text-secondary dark:text-zinc-300">
+            <li>Install Requital from the Shopify App Store.</li>
+            <li>Get a link code here.</li>
+            <li>Enter the code in the Requital app inside your Shopify admin.</li>
+          </ol>
+          {outlets.length > 1 && (
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Select label="Orders go to" value={outletId} onChange={(e) => setOutletId(e.target.value)}>
                 <option value="">{outlets[0]?.name ?? "First outlet"}</option>
                 {outlets.slice(1).map((o) => (
@@ -201,12 +209,33 @@ export default function ShopifyCard({ initial }: { initial: ShopifyStatus }) {
                   </option>
                 ))}
               </Select>
-            )}
-          </div>
+            </div>
+          )}
+          {linkCode && (
+            <div data-testid="shopify-link-code" className="mt-3 rounded-[10px] border border-border bg-page px-3 py-2 dark:border-white/15 dark:bg-white/5">
+              <p className="text-[11.5px] font-semibold uppercase tracking-wide text-text-faint">Link code</p>
+              <p className="mt-0.5 select-all font-mono text-xl font-bold tracking-widest text-text-primary dark:text-zinc-50">{linkCode.code}</p>
+              <p className="mt-1 text-xs text-text-muted dark:text-zinc-400">
+                Enter it in the Requital app in your Shopify admin. It works once and expires {relativeTime(linkCode.expiresAt)}.
+              </p>
+            </div>
+          )}
           {error && <InlineErrorMessage>{error}</InlineErrorMessage>}
-          <div className="mt-3">
-            <Button variant="primary" onClick={() => connect(domain)} loading={connecting} disabled={connecting}>
-              Connect
+          <div className="mt-3 flex flex-wrap gap-2">
+            {status.install?.appStoreUrl && (
+              <a
+                href={status.install.appStoreUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-[10px] border border-border bg-surface px-3 py-2 text-sm font-semibold text-text-primary hover:bg-page dark:border-white/15 dark:bg-transparent dark:text-zinc-100 dark:hover:bg-white/10"
+              >
+                <ExternalLink className="size-4" aria-hidden="true" />
+                Install from the Shopify App Store
+              </a>
+            )}
+            <Button variant="primary" onClick={getLinkCode} loading={creatingCode} disabled={creatingCode}>
+              <KeyRound className="size-4" aria-hidden="true" />
+              {linkCode ? "Get a new code" : "Get link code"}
             </Button>
           </div>
         </>
@@ -215,7 +244,7 @@ export default function ShopifyCard({ initial }: { initial: ShopifyStatus }) {
           {store.status === "needs_reauth" && (
             <div role="alert" className="mt-3 rounded-[10px] bg-warning-bg px-3 py-2 text-[13px] text-warning-text dark:bg-amber-500/15 dark:text-amber-400">
               Requital lost access to your Shopify store. New orders still arrive, but delivered and cancelled orders are not sent to
-              Shopify until you reconnect.
+              Shopify until you reconnect. Opening the Requital app in your Shopify admin reconnects it.
             </div>
           )}
           <dl className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
@@ -253,9 +282,19 @@ export default function ShopifyCard({ initial }: { initial: ShopifyStatus }) {
           </div>
           <div className="mt-4 flex flex-wrap gap-2">
             {store.status === "needs_reauth" ? (
-              <Button variant="primary" onClick={() => connect(store.shopDomain)} loading={connecting} disabled={connecting}>
-                Reconnect
-              </Button>
+              status.install?.adminAppUrl ? (
+                <a
+                  href={status.install.adminAppUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-[10px] bg-accent px-3 py-2 text-sm font-semibold text-white hover:bg-accent-hover"
+                >
+                  <ExternalLink className="size-4" aria-hidden="true" />
+                  Reconnect in Shopify
+                </a>
+              ) : (
+                <p className="text-[13px] text-text-secondary dark:text-zinc-300">Open the Requital app in your Shopify admin to reconnect.</p>
+              )
             ) : (
               <Button variant="secondary" onClick={sync} loading={syncing} disabled={syncing || running}>
                 <RefreshCw className="size-4" aria-hidden="true" />

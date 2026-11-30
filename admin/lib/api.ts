@@ -3051,10 +3051,12 @@ export function getShopifyStatus() {
   return apiFetch<ShopifyStatus>("/shopify/status");
 }
 
-export function connectShopify(shopDomain: string, outletId?: number) {
-  return apiFetch<{ authorizeUrl: string }>("/shopify/connect", {
+// A one-time code that links a Shopify store (installed from the Shopify App
+// Store) to this shop from the Requital app inside Shopify admin. Admin only.
+export function createShopifyLinkCode(outletId?: number) {
+  return apiFetch<{ code: string; expiresAt: string }>("/shopify/link-code", {
     method: "POST",
-    body: JSON.stringify(outletId ? { shopDomain, outletId } : { shopDomain }),
+    body: JSON.stringify(outletId ? { outletId } : {}),
   });
 }
 
