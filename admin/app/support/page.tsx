@@ -65,6 +65,16 @@ export default function SupportPage() {
           </div>
         </dl>
 
+        <H2>Security</H2>
+        <p>
+          To report a security problem or a suspected data incident, email{" "}
+          <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-accent-text hover:underline dark:text-accent">
+            {SUPPORT_EMAIL}
+          </a>{" "}
+          with &quot;Security&quot; in the subject. Every report is investigated under Requital&apos;s incident response policy, and affected
+          merchants are told what happened and what to do.
+        </p>
+
         <H2>Privacy and data requests</H2>
         <p>
           Read the{" "}

@@ -25,6 +25,12 @@ describe("public support and privacy pages", () => {
     );
   });
 
+  it("the support page says where to report a security problem", () => {
+    render(<SupportPage />);
+    expect(screen.getByRole("heading", { name: "Security" })).toBeInTheDocument();
+    expect(document.body.textContent).toContain('with "Security" in the subject');
+  });
+
   it("the support page points to Integrations > Sales channels for the link code", () => {
     render(<SupportPage />);
     expect(document.body.textContent).toContain("Open Integrations, Sales channels");
