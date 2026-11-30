@@ -5,6 +5,7 @@ import {
   NotFoundException,
   Param,
   Query,
+  Req,
   Res,
 } from '@nestjs/common';
 import type { Response } from 'express';
@@ -17,6 +18,8 @@ import { createLogger } from '../common/logging/logger';
 import { toCsvLine, UTF8_BOM } from './csv';
 import { EXPORT_DEFINITIONS } from './export-definitions';
 import { ExportQueryDto } from './dto/export-query.dto';
+import { CustomerDataAccessService } from '../customer-data-access/customer-data-access.service';
+import type { Request } from 'express';
 
 const logger = createLogger('Exports');
 
@@ -32,7 +35,10 @@ const MAX_ROWS = 500_000;
 
 @Controller('exports')
 export class ExportsController {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly dataAccess: CustomerDataAccessService,
+  ) {}
 
   // Streamed rather than built in memory: the bug this replaces is an export
   // that only contained the page currently on screen, so these responses are
@@ -49,6 +55,7 @@ export class ExportsController {
     @Param('kind') kind: string,
     @Query() query: ExportQueryDto,
     @Res() res: Response,
+    @Req() req: Request,
   ): Promise<void> {
     const definition = Object.prototype.hasOwnProperty.call(
       EXPORT_DEFINITIONS,
@@ -95,6 +102,12 @@ export class ExportsController {
       PAGE_SIZE,
       offset,
     );
+
+    // An export carrying customer personal data is an access to all of it:
+    // one access-log row, recorded once the first page was read.
+    if (definition.personalData) {
+      await this.dataAccess.logStaff(ctx, { resourceType: 'export', detail: kind }, req.ip);
+    }
 
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);

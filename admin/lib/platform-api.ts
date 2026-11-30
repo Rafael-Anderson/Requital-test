@@ -13,6 +13,8 @@
 // the other half of that.
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
 
+import type { PaginatedCustomerDataAccess } from "./types";
+
 // CSRF token distribution — held in memory, never localStorage (that would
 // reintroduce the exact XSS-exposure problem this whole migration exists to
 // close). Originally read via `document.cookie` off a non-httpOnly CSRF
@@ -352,6 +354,12 @@ export interface PlatformShopUser {
 export interface PlatformShopUsers {
   shopRequires2fa: boolean;
   users: PlatformShopUser[];
+}
+
+export function listPlatformCustomerDataAccess(shopId: number, page: number, pageSize: number) {
+  return platformFetch<PaginatedCustomerDataAccess>(
+    `/platform-admin/shops/${shopId}/customer-data-access?page=${page}&pageSize=${pageSize}`,
+  );
 }
 
 export function listPlatformShopUsers(shopId: number) {

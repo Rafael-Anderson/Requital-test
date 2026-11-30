@@ -189,6 +189,7 @@ import type {
   ShopifyOrderInfo,
   ShopifyStatus,
   ShopifyStore,
+  PaginatedCustomerDataAccess,
 } from "./types";
 
 // Exported so pages can build backend-hosted URLs the merchant needs to see
@@ -617,6 +618,11 @@ export function changePassword(data: { currentPassword: string; newPassword: str
 }
 
 // STF-4: active sessions. `userId` (admin only) lists a colleague's sessions.
+// The shop's customer-data access log (admin only).
+export function listCustomerDataAccess(page: number, pageSize: number) {
+  return apiFetch<PaginatedCustomerDataAccess>(`/customer-data-access?page=${page}&pageSize=${pageSize}`);
+}
+
 export function listSessions(userId?: number) {
   return apiFetch<StaffSession[]>(`/auth/sessions${userId ? `?userId=${userId}` : ""}`);
 }

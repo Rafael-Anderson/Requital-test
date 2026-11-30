@@ -39,7 +39,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$NamePattern = '^requital-shop_manager-(\d{14})\.sql\.gz$'
+$NamePattern = '^requital-shop_manager-(\d{14})\.sql\.gz(\.age)?$'
 $logPath = Join-Path $BackupRoot 'pull.log'
 
 function Write-CheckLog {
@@ -111,7 +111,7 @@ if (-not (Test-Path -LiteralPath $BackupRoot)) {
     $problems += "backup folder is missing: $BackupRoot"
 } else {
     $dumps = @(
-        Get-ChildItem -LiteralPath $BackupRoot -File -Filter '*.sql.gz' -ErrorAction SilentlyContinue |
+        Get-ChildItem -LiteralPath $BackupRoot -File -Filter '*.sql.gz*' -ErrorAction SilentlyContinue |
             Where-Object { $_.Name -match $NamePattern }
     )
     if ($dumps.Count -eq 0) {

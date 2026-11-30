@@ -6,11 +6,13 @@ import ActiveSessionsCard from "@/components/security/ActiveSessionsCard";
 import PasswordCard from "@/components/security/PasswordCard";
 import TwoFactorCard, { type TwoFactorAdapter } from "@/components/security/TwoFactorCard";
 import ShopTwoFactorPolicyCard from "@/components/security/ShopTwoFactorPolicyCard";
+import CustomerDataAccessCard from "@/components/security/CustomerDataAccessCard";
 import { useAuth } from "@/lib/auth-context";
 import {
   confirmTwoFactorEnrollment,
   disableTwoFactor,
   getTwoFactorStatus,
+  listCustomerDataAccess,
   regenerateRecoveryCodes,
   startTwoFactorEnrollment,
 } from "@/lib/api";
@@ -42,6 +44,7 @@ export default function SecurityPage() {
         {user?.role === "admin" && <ShopTwoFactorPolicyCard ownEnabled={!!user.twoFactor?.enabled} />}
         <PasswordCard />
         <ActiveSessionsCard />
+        {user?.role === "admin" && <CustomerDataAccessCard load={listCustomerDataAccess} />}
       </div>
     </PageShell>
   );

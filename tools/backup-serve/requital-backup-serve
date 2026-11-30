@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Forced command for the PC backup pull key (see tools/pc-backup-pull/README.md).
+# Installed by the OWNER as /usr/local/bin/requital-backup-serve (root:root 0755)
+# and referenced from one line of /home/deploy/.ssh/authorized_keys:
+#   restrict,command="/usr/local/bin/requital-backup-serve" ssh-ed25519 AAAA... requital-backup-pull
+#
+# It answers exactly three requests and nothing else:
+#   list          the backup file names, one per line, newest last
+#   sum <file>    the SHA-256 of one backup
+#   get <file>    the bytes of one backup
+# A file name must match a backup name exactly: the encrypted form
+# requital-<db>-YYYYMMDDHHMMSS.sql.gz.age, or the legacy plaintext .sql.gz
+# (served until the owner has encrypted the old ones). No path, no glob, no
+# shell; the raw command string is never evaluated.
+set -euo pipefail
+export LC_ALL=C
+
+BACKUP_DIR="${REQUITAL_BACKUP_DIR:-/home/deploy/backups}"
+NAME_RE='^requital-shop_manager-[0-9]{14}\.sql\.gz(\.age)?$'
+
+req="${SSH_ORIGINAL_COMMAND:-}"
+case "$req" in
+  *$'\n'*|*$'\r'*) echo "refused" >&2; exit 2 ;;
+esac
+
+if [ "$req" = "list" ]; then
+  find "$BACKUP_DIR" -maxdepth 1 -type f -printf '%f\n' | grep -E "$NAME_RE" | sort || true
+  exit 0
+fi
+
+verb="${req%% *}"
+file="${req#* }"
+if [ "$verb" = "$req" ] || ! printf '%s' "$file" | grep -Eq "$NAME_RE"; then
+  echo "refused" >&2
+  exit 2
+fi
+path="$BACKUP_DIR/$file"
+if [ ! -f "$path" ] || [ -L "$path" ]; then
+  echo "no such backup" >&2
+  exit 3
+fi
+case "$verb" in
+  sum) sha256sum -- "$path" | cut -d' ' -f1 ;;
+  get) cat -- "$path" ;;
+  *) echo "refused" >&2; exit 2 ;;
+esac

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Fake age: "encrypts" by writing the real age header followed by the input in
+# base64. Logged like every other fake. Input is a file argument or stdin,
+# output is -o <file> or stdout: the forms deploy.sh and backup-db.sh use.
+echo "age $*" >> "$FAKE_LOG"
+recip="" out="" in=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -R) recip="$2"; shift 2 ;;
+    -o) out="$2"; shift 2 ;;
+    *) in="$1"; shift ;;
+  esac
+done
+[ -s "$recip" ] || { echo "age: no recipients" >&2; exit 1; }
+[ "${FAKE_AGE_FAIL:-}" = 1 ] && { echo "age: failed" >&2; exit 1; }
+emit() { printf 'age-encryption.org/v1\n-> X25519 fake\n'; if [ -n "$in" ]; then base64 < "$in"; else base64; fi; }
+if [ -n "$out" ]; then emit > "$out"; else emit; fi

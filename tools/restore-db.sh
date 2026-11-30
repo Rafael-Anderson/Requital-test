@@ -14,6 +14,12 @@
 # IS restoring over production) is the same script with
 # ALLOW_PRODUCTION_RESTORE=yes, deliberately a different keystroke from a
 # drill. See docs/runbook.md.
+#
+# An encrypted dump (*.sql.gz.age) needs the owner's PRIVATE key:
+#   AGE_IDENTITY_FILE=/path/to/requital-backup.key RESTORE_DATABASE_URL=... \
+#     tools/restore-db.sh requital-<db>-<timestamp>.sql.gz.age
+# The key never belongs on the production server; restore on the owner's
+# machine, or copy the key in for the restore and delete it right after.
 
 set -euo pipefail
 
@@ -28,8 +34,21 @@ fi
   echo "Error: $FILE does not exist." >&2
   exit 1
 }
-gzip -t "$FILE" || {
-  echo "Error: $FILE is not a valid gzip archive — restoring it would half-write the target." >&2
+# The decompressed stream: decrypted first for an .age file. Read twice (test,
+# then restore) rather than written anywhere, so no plaintext lands on disk.
+case "$FILE" in
+  *.age)
+    [ -n "${AGE_IDENTITY_FILE:-}" ] && [ -r "$AGE_IDENTITY_FILE" ] || {
+      echo "Error: $FILE is encrypted; set AGE_IDENTITY_FILE to the owner's private key file." >&2
+      exit 1
+    }
+    command -v age >/dev/null || { echo "Error: age is not installed." >&2; exit 1; }
+    plain_gz() { age -d -i "$AGE_IDENTITY_FILE" "$FILE"; }
+    ;;
+  *) plain_gz() { cat "$FILE"; } ;;
+esac
+plain_gz | gzip -t || {
+  echo "Error: $FILE is not a valid (decryptable) gzip archive — restoring it would half-write the target." >&2
   exit 1
 }
 
@@ -76,7 +95,7 @@ mysql() { MYSQL_PWD="$DB_PASSWORD" command mysql --host="$DB_HOST" --port="$DB_P
 mysql -e "CREATE DATABASE IF NOT EXISTS \`$DB_NAME\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
 
 started=$(date +%s)
-gunzip -c "$FILE" | mysql "$DB_NAME"
+plain_gz | gunzip -c | mysql "$DB_NAME"
 elapsed=$(($(date +%s) - started))
 
 # Counts, not a "success" message: a restore that produced an empty schema also

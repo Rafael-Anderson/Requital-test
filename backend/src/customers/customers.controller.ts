@@ -1,4 +1,5 @@
 import {
+  Req,
   BadRequestException,
   Body,
   Controller,
@@ -21,6 +22,8 @@ import { UpdateCustomerDto } from './dto/update-customer.dto';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { TenantContext } from '../common/tenant-context';
+import type { Request } from 'express';
+import { CustomerDataAccessService } from '../customer-data-access/customer-data-access.service';
 
 // Reads (admin + viewer) vs writes (admin-only) split at the method level —
 // not just the writes are restricted. Customers are shop-wide (not
@@ -35,6 +38,7 @@ export class CustomersController {
   constructor(
     private readonly customersService: CustomersService,
     private readonly customerImport: CustomerImportService,
+    private readonly dataAccess: CustomerDataAccessService,
   ) {}
 
   // Import (ONB-1). Admin only: a customer list is personal data. Preview
@@ -74,11 +78,14 @@ export class CustomersController {
 
   @Roles('admin', 'viewer')
   @Get(':id')
-  findOne(
+  async findOne(
     @CurrentUser() ctx: TenantContext,
     @Param('id', ParseIntPipe) id: number,
+    @Req() req: Request,
   ) {
-    return this.customersService.findOne(ctx, id);
+    const customer = await this.customersService.findOne(ctx, id);
+    await this.dataAccess.logStaff(ctx, { resourceType: 'customer', resourceId: id }, req.ip);
+    return customer;
   }
 
   @Roles('admin')

@@ -12,6 +12,9 @@
 #   /home/deploy/.requital-backup.env  BACKUP_S3_* credentials, mode 600
 #   APP_DIR / BACKUP_DIR               where the app and the dumps live
 #   {DAILY,WEEKLY,LOCAL}_KEEP_DAYS     retention, see docs/runbook.md
+#   BACKUP_AGE_RECIPIENTS_FILE         the owner's age PUBLIC key; present =>
+#                                      every dump is encrypted (.sql.gz.age)
+#   BACKUP_REQUIRE_ENCRYPTION=1        fail instead of writing plaintext
 #
 # See docs/runbook.md for the restore side, the retention policy in prose, and
 # the RPO/RTO this actually buys.
@@ -24,6 +27,7 @@ ENV_FILE="${BACKUP_ENV_FILE:-/home/deploy/.requital-backup.env}"
 DAILY_KEEP_DAYS="${DAILY_KEEP_DAYS:-14}"
 WEEKLY_KEEP_DAYS="${WEEKLY_KEEP_DAYS:-56}"
 LOCAL_KEEP_DAYS="${LOCAL_KEEP_DAYS:-7}"
+DEFAULT_RECIPIENTS=/home/deploy/.requital-backup.age-recipients
 
 # Everything below works in absolute paths, and `find` refuses to run at all if
 # it cannot get back to the directory it started in — so don't inherit one.
@@ -76,12 +80,28 @@ fi
 DATABASE_URL=$(grep -m1 '^DATABASE_URL=' "$APP_DIR/backend/.env" | cut -d= -f2- || true)
 [ -n "$DATABASE_URL" ] || die "no DATABASE_URL in $APP_DIR/backend/.env"
 
-DATABASE_URL="$DATABASE_URL" "$APP_DIR/tools/backup-db.sh" "$BACKUP_DIR" ||
+# Encrypt when the owner's public key is in place (the file can also be named
+# in the env file). The server holds only the PUBLIC key, so it can write a
+# backup it cannot read back.
+if [ -z "${BACKUP_AGE_RECIPIENTS_FILE:-}" ] && [ -s "$DEFAULT_RECIPIENTS" ]; then
+  BACKUP_AGE_RECIPIENTS_FILE="$DEFAULT_RECIPIENTS"
+fi
+export BACKUP_AGE_RECIPIENTS_FILE="${BACKUP_AGE_RECIPIENTS_FILE:-}"
+export BACKUP_REQUIRE_ENCRYPTION="${BACKUP_REQUIRE_ENCRYPTION:-0}"
+[ -n "$BACKUP_AGE_RECIPIENTS_FILE" ] || log "WARNING: no age public key ($DEFAULT_RECIPIENTS): this dump is NOT encrypted."
+
+backup_out=$(DATABASE_URL="$DATABASE_URL" "$APP_DIR/tools/backup-db.sh" "$BACKUP_DIR") ||
   die "mysqldump failed"
 
-# backup-db.sh names the file itself (timestamped), so pick up the newest.
-DUMP=$(ls -t "$BACKUP_DIR"/*.sql.gz | head -1)
-gzip -t "$DUMP" || die "$DUMP is not a valid gzip archive"
+# backup-db.sh names the file itself (timestamped) and prints it.
+DUMP=$(printf '%s\n' "$backup_out" | sed -n 's/^Backup written to //p' | tail -1)
+[ -n "$DUMP" ] && [ -s "$DUMP" ] || die "backup-db.sh reported no file"
+case "$DUMP" in
+  # An encrypted dump cannot be gzip-tested here (no private key on this box,
+  # by design); backup-db.sh already refused a stream without the age header.
+  *.age) [ "$(head -c 21 "$DUMP")" = "age-encryption.org/v1" ] || die "$DUMP has no age header" ;;
+  *) gzip -t "$DUMP" || die "$DUMP is not a valid gzip archive" ;;
+esac
 
 if [ -z "${BACKUP_S3_BUCKET:-}" ]; then
   log "WARNING: no BACKUP_S3_BUCKET in $ENV_FILE — $(basename "$DUMP") exists on this VPS ONLY."
@@ -117,7 +137,7 @@ export RCLONE_CONFIG_OFFSITE_NO_CHECK_BUCKET=true
 # failed is caught up by the next one, and the dumps already sitting on this
 # box get backfilled by the first successful run. Costs nothing — rclone skips
 # what is already there.
-rclone copy "$BACKUP_DIR" "offsite:$BACKUP_S3_BUCKET/daily" --include '*.sql.gz' ||
+rclone copy "$BACKUP_DIR" "offsite:$BACKUP_S3_BUCKET/daily" --include '*.sql.gz' --include '*.sql.gz.age' ||
   die "off-host copy to $BACKUP_S3_BUCKET/daily failed"
 
 # Sunday's dump doubles as that week's weekly copy. Splitting the two
@@ -135,6 +155,6 @@ rclone delete --min-age "${WEEKLY_KEEP_DAYS}d" "offsite:$BACKUP_S3_BUCKET/weekly
 
 # Local copies are pruned only here, after the off-host copy has succeeded, so
 # a dump is never deleted from the only place it exists.
-find "$BACKUP_DIR" -name '*.sql.gz' -type f -mtime "+$LOCAL_KEEP_DAYS" -delete
+find "$BACKUP_DIR" \( -name '*.sql.gz' -o -name '*.sql.gz.age' \) -type f -mtime "+$LOCAL_KEEP_DAYS" -delete
 
 log "OK: $(basename "$DUMP") ($(du -h "$DUMP" | cut -f1)) -> $BACKUP_S3_BUCKET/daily"

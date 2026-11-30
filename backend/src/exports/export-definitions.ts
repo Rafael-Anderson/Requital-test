@@ -34,6 +34,9 @@ export interface ExportDefinition {
   // Roles allowed to run it, checked on top of the controller's own guard.
   roles: readonly string[];
   filenamePrefix: string;
+  // True when the file holds customer personal data (names, phones, emails,
+  // addresses): running it writes a customer-data access-log row.
+  personalData?: boolean;
   headers: readonly string[];
   fetchPage(
     env: ExportContext,
@@ -71,6 +74,7 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
   customers: {
     roles: ['admin', 'viewer', 'order_manager'],
     filenamePrefix: 'customers',
+    personalData: true,
     headers: [
       'Name',
       'Phone',
@@ -120,6 +124,7 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
   'customer-segment': {
     roles: ['admin', 'viewer'],
     filenamePrefix: 'customer-segment',
+    personalData: true,
     headers: [
       'Name',
       'Phone',
@@ -177,6 +182,7 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
   orders: {
     roles: ['admin', 'viewer', 'order_manager', 'branch'],
     filenamePrefix: 'orders',
+    personalData: true,
     headers: [
       'Ref No',
       'Status',
@@ -263,6 +269,7 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
   'newsletter-subscribers': {
     roles: ['admin', 'viewer'],
     filenamePrefix: 'newsletter-subscribers',
+    personalData: true,
     headers: ['Email', 'Source', 'Subscribed'],
     async fetchPage({ db, ctx, search }, limit, offset) {
       const searchSql = search ? 'AND email LIKE ?' : '';

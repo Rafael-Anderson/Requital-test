@@ -16,7 +16,7 @@
 #                  without it. A dry-run without it continues and says so.
 #
 # Config (env, defaults are production; see lib/common.sh): APP_DIR, LOG_DIR,
-# LOCK_FILE, BACKUP_DIR, PM2_BACKEND, PM2_ADMIN, PM2_STOREFRONT, SMOKE_SHOP_SLUG,
+# LOCK_FILE, BACKUP_DIR, BACKUP_AGE_RECIPIENTS_FILE, PM2_BACKEND, PM2_ADMIN, PM2_STOREFRONT, SMOKE_SHOP_SLUG,
 # DEPLOY_USER_EXPECTED, DRILL_DB_NAME, MIN_FREE_KB, HEALTH_TIMEOUT, STABLE_WAIT.
 #
 # Mechanical guard: a real run is refused unless a successful dry-run of the SAME
@@ -116,7 +116,17 @@ last_real_state() {
 RUN_FINISHED_OK=0
 # Runs on every exit of a REAL run (after the dry-run marker was consumed): removes
 # the temporary matrix script and records a run that did not reach DEPLOY_RESULT=OK.
+# The deploy's drill dump is plaintext for the length of step 6 only, in a
+# private temporary directory (tmpfs when there is one). Removed on every exit.
+PLAIN_DUMP_DIR=""
+cleanup_plain_dump() {
+  if [ -n "$PLAIN_DUMP_DIR" ] && [ -d "$PLAIN_DUMP_DIR" ]; then
+    find "$PLAIN_DUMP_DIR" -type f -exec sh -c 'command -v shred >/dev/null && shred -u "$1" || rm -f "$1"' _ {} \; 2>/dev/null || true
+    rm -rf "$PLAIN_DUMP_DIR"
+  fi
+}
 real_run_exit() {
+  cleanup_plain_dump
   cleanup_matrix
   if [ "$RUN_FINISHED_OK" != 1 ]; then record_run_state FAILED || true; fi
 }
@@ -532,7 +542,8 @@ fi
 if [ "$DRY_RUN" = 1 ]; then
   validate_row_queries
   echo
-  echo "WOULD DO: step 6 backup via tools/backup-db.sh into $BACKUP_DIR, gzip -t, restore into a scratch database, require before <= restored <= after row counts"
+  if [ -s "$AGE_RECIPIENTS" ]; then enc_plan="encrypt it to the owner's public key ($AGE_RECIPIENTS) into $BACKUP_DIR and delete the plaintext"; else enc_plan="NO age public key at $AGE_RECIPIENTS: keep it UNENCRYPTED in $BACKUP_DIR (as before)"; fi
+  echo "WOULD DO: step 6 backup via tools/backup-db.sh into a private temporary directory, gzip -t, restore into a scratch database, require before <= restored <= after row counts, then $enc_plan"
   echo "WOULD DO: step 7 record BEFORE checksums (${#STRICT_SETS[@]} tables, COUNT + BIT_XOR of per-row MD5, bounded by captured max id)$([ "$MATRIX_AVAILABLE" = 1 ] && echo ' and the billing flag matrix')"
   echo "WOULD DO: step 8 git merge --ff-only $PIN (from $PROD)"
   [ "$BACKEND_CHANGED" = 0 ] || echo "WOULD DO: step 9 backend: npm ci, npm run db:migrate, npm run build, assert dist/main.js, AFTER checksums must equal BEFORE"
@@ -571,13 +582,20 @@ count_row() {
 mkdir -p "$BACKUP_DIR"
 BEFORE_COUNTS="$(count_row "$DB_NAME")"
 echo "live counts before dump (shop order product customer tables): $BEFORE_COUNTS"
-backup_out="$(umask 077; DATABASE_URL="$DATABASE_URL_VALUE" "$APP_DIR/tools/backup-db.sh" "$BACKUP_DIR")"
-BACKUP_FILE="$(echo "$backup_out" | sed -n 's/^Backup written to //p' | tail -1)"
-if [ -z "$BACKUP_FILE" ] || [ ! -s "$BACKUP_FILE" ]; then fail "backup produced no file."; fi
-gzip -t "$BACKUP_FILE" || fail "backup file failed gzip -t."
-echo "backup: $BACKUP_FILE ($(wc -c < "$BACKUP_FILE") bytes), gzip -t OK"
+# Dump in plaintext to a private temporary directory (tmpfs when available),
+# restore the drill from it, then keep only the ENCRYPTED copy (when the owner's
+# public key is in place). BACKUP_AGE_RECIPIENTS_FILE is cleared for this one
+# call so backup-db.sh writes the plaintext the drill needs.
+if [ -z "${DEPLOY_NO_SHM:-}" ] && [ -d /dev/shm ] && [ -w /dev/shm ]; then plain_base=/dev/shm; else plain_base="${TMPDIR:-/tmp}"; fi
+PLAIN_DUMP_DIR="$(mktemp -d "$plain_base/requital-drill.XXXXXX")"
+chmod 700 "$PLAIN_DUMP_DIR"
+backup_out="$(umask 077; BACKUP_AGE_RECIPIENTS_FILE='' BACKUP_REQUIRE_ENCRYPTION=0 DATABASE_URL="$DATABASE_URL_VALUE" "$APP_DIR/tools/backup-db.sh" "$PLAIN_DUMP_DIR")"
+PLAIN_FILE="$(echo "$backup_out" | sed -n 's/^Backup written to //p' | tail -1)"
+if [ -z "$PLAIN_FILE" ] || [ ! -s "$PLAIN_FILE" ]; then fail "backup produced no file."; fi
+gzip -t "$PLAIN_FILE" || fail "backup file failed gzip -t."
+echo "backup: $(basename "$PLAIN_FILE") ($(wc -c < "$PLAIN_FILE") bytes), gzip -t OK"
 db_query_in "$DB_NAME" "DROP DATABASE IF EXISTS \`$DRILL_DB\`"
-RESTORE_DATABASE_URL="${DB_URL_BASE}/$DRILL_DB" "$APP_DIR/tools/restore-db.sh" "$BACKUP_FILE" > /dev/null
+RESTORE_DATABASE_URL="${DB_URL_BASE}/$DRILL_DB" "$APP_DIR/tools/restore-db.sh" "$PLAIN_FILE" > /dev/null
 RESTORED_COUNTS="$(count_row "$DRILL_DB")"
 AFTER_COUNTS="$(count_row "$DB_NAME")"
 mig_live="$(db_query_in "$DB_NAME" 'SELECT name FROM _migrations ORDER BY name' | md5sum | cut -c1-8)"
@@ -596,6 +614,25 @@ done
 [ "$b5" = "$r5" ] || fail "restore drill failed: table count differs (live $b5, restored $r5)."
 [ "$mig_live" = "$mig_drill" ] || fail "restore drill failed: _migrations differ (live $mig_live, restored $mig_drill)."
 echo "restore drill: OK"
+# Store the backup: encrypted to the owner's PUBLIC key when it is in place
+# (this server cannot decrypt it), else plaintext exactly as before.
+if [ -s "$AGE_RECIPIENTS" ]; then
+  grep -q 'AGE-SECRET-KEY' "$AGE_RECIPIENTS" && fail "$AGE_RECIPIENTS holds a PRIVATE key; only the public key (age1...) belongs on this server."
+  command -v age >/dev/null || fail "the age public key is in place but age is not installed (apt-get install -y age)."
+  BACKUP_FILE="$BACKUP_DIR/$(basename "$PLAIN_FILE").age"
+  ( umask 077; age -R "$AGE_RECIPIENTS" -o "$BACKUP_FILE.part" "$PLAIN_FILE" ) || fail "encrypting the backup failed."
+  [ "$(head -c 21 "$BACKUP_FILE.part")" = "age-encryption.org/v1" ] || fail "the encrypted backup has no age header."
+  [ "$(wc -c < "$BACKUP_FILE.part")" -ge "$(wc -c < "$PLAIN_FILE")" ] || fail "the encrypted backup is smaller than the dump."
+  mv "$BACKUP_FILE.part" "$BACKUP_FILE"
+  echo "backup encrypted: $BACKUP_FILE ($(wc -c < "$BACKUP_FILE") bytes); the plaintext is removed"
+else
+  echo "WARNING: no age public key at $AGE_RECIPIENTS: this backup is stored UNENCRYPTED (docs/runbook.md, Encrypted backups)."
+  BACKUP_FILE="$BACKUP_DIR/$(basename "$PLAIN_FILE")"
+  ( umask 077; cp "$PLAIN_FILE" "$BACKUP_FILE.part" ) && mv "$BACKUP_FILE.part" "$BACKUP_FILE" || fail "storing the backup failed."
+  echo "backup stored: $BACKUP_FILE"
+fi
+cleanup_plain_dump
+PLAIN_DUMP_DIR=""
 
 step 7 "BEFORE row hashes"
 capture_max_ids
