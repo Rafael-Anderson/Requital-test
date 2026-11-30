@@ -7,6 +7,7 @@ import { createLogger } from '../common/logging/logger';
 import { FeaturesService } from '../features/features.service';
 import type { ShopifystoreRow } from '../db/types';
 import {
+  ShopifyAccessDeniedError,
   ShopifyThrottledError,
   ShopifyUnauthorizedError,
   type GraphqlResult,
@@ -107,11 +108,25 @@ export class ShopifyBackfillService {
         // after Reconnect (status running is kept, the cursor too).
         return false;
       }
+      if (e instanceof ShopifyAccessDeniedError) {
+        // A scope or protected-data refusal, not a token problem: say so and try
+        // again in an hour instead of every minute.
+        await this.db.execute(
+          `UPDATE shopifystore SET backfillNextAt = ?, backfillError = ? WHERE id = ?`,
+          [new Date(Date.now() + 3_600_000), e.message.slice(0, 500), store.id],
+        );
+        return false;
+      }
       await this.db.execute(
         `UPDATE shopifystore SET backfillNextAt = ?, backfillError = ? WHERE id = ?`,
         [new Date(Date.now() + 60_000), (e instanceof Error ? e.message : 'error').slice(0, 500), store.id],
       );
       return false;
+    }
+    if (res.denied?.length) {
+      // Protected customer data not approved yet: Shopify still answers, with
+      // the customer fields null (exactly what its webhooks deliver too).
+      logger.warn('shopify backfill: fields withheld by Shopify', { shopId, fields: res.denied.slice(0, 10).join(',') });
     }
     const conn = res.loaded.conn;
     let imported = 0;

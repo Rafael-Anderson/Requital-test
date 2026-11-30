@@ -12,6 +12,7 @@ import { ShopifyHttp, type FetchLike } from '../src/shopify/shopify-http';
 import { ShopifyWritebackService, WRITEBACK_MAX_ATTEMPTS } from '../src/shopify/shopify-writeback.service';
 import { ShopifyBackfillService } from '../src/shopify/shopify-backfill.service';
 import { ShopifyStoreService } from '../src/shopify/shopify-store.service';
+import { decrypt } from '../src/common/crypto';
 import { verifySignupEmail } from './helpers/verify-signup-email';
 
 jest.setTimeout(180000);
@@ -22,7 +23,7 @@ jest.setTimeout(180000);
 const SECRET = 'test-shopify-app-secret';
 const API_KEY = 'test-shopify-api-key';
 
-interface Call { url: string; body: Record<string, unknown> }
+interface Call { url: string; body: Record<string, unknown>; token?: string }
 
 class FakeShopify {
   calls: Call[] = [];
@@ -37,16 +38,29 @@ class FakeShopify {
   refreshRefused = false;
   exchangeRefused = false;
   domains: string[] = [];
+  // Access tokens Shopify no longer accepts (expired before our stored expiry).
+  rejectTokens = new Set<string>();
+  // Shopify rotates the refresh token: a used one is refused, like the real API.
+  usedRefreshTokens = new Set<string>();
+  strictRotation = false;
+  // Protected customer data not approved: customer fields withheld (ACCESS_DENIED).
+  denyCustomerData = false;
+  // Slows the refresh answer so two refreshes can overlap.
+  refreshDelayMs = 0;
 
-  fetch: FetchLike = (url, init) => Promise.resolve(this.answer(url, init));
+  fetch: FetchLike = (url, init) => {
+    const wait = url.endsWith('/admin/oauth/access_token') && this.refreshDelayMs > 0 ? this.refreshDelayMs : 0;
+    return new Promise((r) => setTimeout(() => r(this.answer(url, init)), wait));
+  };
 
-  private answer(url: string, init: { body?: string }) {
+  private answer(url: string, init: { body?: string; headers?: Record<string, string> }) {
     const body: Record<string, unknown> = !init.body
       ? {}
       : init.body.trim().startsWith('{')
         ? (JSON.parse(init.body) as Record<string, unknown>)
         : Object.fromEntries(new URLSearchParams(init.body));
-    this.calls.push({ url, body });
+    const token = init.headers?.['X-Shopify-Access-Token'];
+    this.calls.push({ url, body, token });
     const res = (status: number, j: unknown) => ({
       status,
       headers: { get: () => null },
@@ -58,6 +72,11 @@ class FakeShopify {
     }
     if (url.endsWith('/admin/oauth/access_token')) {
       if (body.grant_type === 'refresh_token' && this.refreshRefused) return res(400, { error: 'invalid_request' });
+      if (body.grant_type === 'refresh_token' && this.strictRotation) {
+        const rt = String(body.refresh_token);
+        if (this.usedRefreshTokens.has(rt)) return res(400, { error: 'invalid_grant' });
+        this.usedRefreshTokens.add(rt);
+      }
       if (String(body.grant_type).includes('token-exchange') && this.exchangeRefused) return res(400, { error: 'invalid_subject_token' });
       this.tokenSeq += 1;
       return res(200, {
@@ -69,8 +88,12 @@ class FakeShopify {
       });
     }
     if (this.graphqlStatus !== 200) return res(this.graphqlStatus, {});
+    if (token && this.rejectTokens.has(token)) return res(401, { errors: '[API] Invalid API key or access token' });
     const q = typeof body.query === 'string' ? body.query : '';
     const cost = { requestedQueryCost: 50, actualQueryCost: 20, throttleStatus: { currentlyAvailable: this.lowCost ? 60 : 1900, restoreRate: 100 } };
+    if (q.includes('denyEverything')) {
+      return res(200, { data: null, errors: [{ message: 'Access denied for shop field.', extensions: { code: 'ACCESS_DENIED' } }] });
+    }
     if (q.includes('shop { name }')) return res(200, { data: { shop: { name: 'Fake Florist' } }, extensions: { cost } });
     if (q.includes('webhookSubscriptionCreate')) return res(200, { data: { webhookSubscriptionCreate: { webhookSubscription: { id: 'w' }, userErrors: [] } } });
     if (q.includes('query Backfill')) {
@@ -80,6 +103,18 @@ class FakeShopify {
         return res(200, { data: { orders: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } }, extensions: { cost } });
       }
       const page = this.backfillPages.shift() ?? [];
+      if (this.denyCustomerData) {
+        const nodes = page.map((n) => ({ ...(n as Record<string, unknown>), customer: null, shippingAddress: null, email: null, phone: null }));
+        return res(200, {
+          data: { orders: { pageInfo: { hasNextPage: this.backfillPages.length > 0, endCursor: `cursor-${this.backfillPages.length}` }, nodes } },
+          errors: nodes.map((_, i) => ({
+            message: 'This app is not approved to access the Customer object.',
+            path: ['orders', 'nodes', i, 'customer'],
+            extensions: { code: 'ACCESS_DENIED' },
+          })),
+          extensions: { cost },
+        });
+      }
       return res(200, {
         data: { orders: { pageInfo: { hasNextPage: this.backfillPages.length > 0, endCursor: `cursor-${this.backfillPages.length}` }, nodes: page } },
         extensions: { cost },
@@ -739,6 +774,127 @@ describe('Shopify integration (e2e)', () => {
     const healed = await request(server()).get('/shopify/status').set(auth(A)).expect(200);
     expect((healed.body as { store: { status: string } }).store.status).toBe('connected');
     await db.execute(`UPDATE shopifystore SET backfillStatus = 'done' WHERE shopId = ?`, [A.shopId]);
+  });
+
+  // Token flapping (2026-11-30): a working store kept switching between
+  // Connected and Needs reconnecting. Each of these is one way it could.
+  async function storedTokens(s: Shop) {
+    const st = await db.query<RowDataPacket[]>(`SELECT status, accessTokenExpiresAt, refreshClaimToken FROM shopifystore WHERE shopId = ?`, [s.shopId]);
+    const conn = await db.query<RowDataPacket[]>(`SELECT credentials FROM channelconnection WHERE shopId = ? AND provider = 'shopify'`, [s.shopId]);
+    const creds = JSON.parse(decrypt(conn[0].credentials as string)) as { accessToken: string; refreshToken: string | null };
+    return { status: st[0].status as string, exp: st[0].accessTokenExpiresAt as Date, claim: st[0].refreshClaimToken as string | null, ...creds };
+  }
+
+  it('tokens: a 401 on a token we believed valid refreshes and retries once, and the store stays connected', async () => {
+    const stores = app.get(ShopifyStoreService);
+    const before = await storedTokens(A);
+    expect(before.status).toBe('connected');
+    expect(before.exp.getTime()).toBeGreaterThan(Date.now() + 30 * 60_000); // not due for a proactive refresh
+    fake.rejectTokens.add(before.accessToken);
+    fake.calls = [];
+    const r = await stores.graphql<{ shop: { name: string } }>(A.shopId, '{ shop { name } }');
+    expect(r.data.shop.name).toBe('Fake Florist');
+    const refreshes = fake.calls.filter((c) => c.body.grant_type === 'refresh_token');
+    expect(refreshes).toHaveLength(1);
+    expect(refreshes[0].body.refresh_token).toBe(before.refreshToken);
+    const gql = fake.calls.filter((c) => typeof c.body.query === 'string');
+    expect(gql.map((c) => c.token)).toEqual([before.accessToken, expect.not.stringMatching(new RegExp(`^${before.accessToken}$`))]);
+    const after = await storedTokens(A);
+    expect(after.status).toBe('connected');
+    expect(after.accessToken).not.toBe(before.accessToken);
+    // The ROTATED refresh token is what is stored now, and the lease is released.
+    expect(after.refreshToken).not.toBe(before.refreshToken);
+    expect(after.refreshToken).toMatch(/^shprt_refresh_/);
+    expect(after.claim).toBeNull();
+    fake.rejectTokens.clear();
+  });
+
+  it('tokens: an expired access token is refreshed before the call, with the rotated refresh token saved', async () => {
+    const stores = app.get(ShopifyStoreService);
+    fake.strictRotation = true;
+    const before = await storedTokens(A);
+    await db.execute(`UPDATE shopifystore SET accessTokenExpiresAt = ? WHERE shopId = ?`, [new Date(Date.now() - 60_000), A.shopId]);
+    fake.calls = [];
+    await stores.graphql(A.shopId, '{ shop { name } }');
+    const mid = await storedTokens(A);
+    expect(mid.refreshToken).not.toBe(before.refreshToken);
+    expect(fake.calls.filter((c) => typeof c.body.query === 'string')[0].token).toBe(mid.accessToken);
+    // The next expiry refreshes with the NEW refresh token; the old one would be refused.
+    await db.execute(`UPDATE shopifystore SET accessTokenExpiresAt = ? WHERE shopId = ?`, [new Date(Date.now() - 60_000), A.shopId]);
+    await stores.graphql(A.shopId, '{ shop { name } }');
+    const last = await storedTokens(A);
+    expect(last.status).toBe('connected');
+    expect(fake.usedRefreshTokens.has(mid.refreshToken as string)).toBe(true);
+    fake.strictRotation = false;
+  });
+
+  it('tokens: two concurrent refreshes make ONE refresh call and neither loses the token', async () => {
+    const stores = app.get(ShopifyStoreService);
+    fake.strictRotation = true;
+    fake.refreshDelayMs = 400;
+    await db.execute(`UPDATE shopifystore SET accessTokenExpiresAt = ? WHERE shopId = ?`, [new Date(Date.now() - 60_000), A.shopId]);
+    fake.calls = [];
+    const [a, b, c] = await Promise.all([
+      stores.graphql(A.shopId, '{ shop { name } }'),
+      stores.graphql(A.shopId, '{ shop { name } }'),
+      stores.graphql(A.shopId, '{ shop { name } }'),
+    ]);
+    expect(a.data).toBeDefined();
+    expect(b.data).toBeDefined();
+    expect(c.data).toBeDefined();
+    expect(fake.calls.filter((x) => x.body.grant_type === 'refresh_token')).toHaveLength(1);
+    const after = await storedTokens(A);
+    expect(after.status).toBe('connected');
+    expect(after.claim).toBeNull();
+    // The stored refresh token is the one Shopify issued last, so it still works.
+    await db.execute(`UPDATE shopifystore SET accessTokenExpiresAt = ? WHERE shopId = ?`, [new Date(Date.now() - 60_000), A.shopId]);
+    await stores.graphql(A.shopId, '{ shop { name } }');
+    expect((await storedTokens(A)).status).toBe('connected');
+    fake.refreshDelayMs = 0;
+    fake.strictRotation = false;
+  });
+
+  it('tokens: needs_reauth only when a FRESHLY refreshed token is refused too, or the refresh itself is refused', async () => {
+    const stores = app.get(ShopifyStoreService);
+    // 401 on every token: refresh succeeds, the retry is refused -> needs_reauth.
+    fake.graphqlStatus = 401;
+    fake.calls = [];
+    await expect(stores.graphql(A.shopId, '{ shop { name } }')).rejects.toThrow();
+    expect(fake.calls.filter((c) => c.body.grant_type === 'refresh_token')).toHaveLength(1);
+    expect(fake.calls.filter((c) => typeof c.body.query === 'string')).toHaveLength(2);
+    expect((await storedTokens(A)).status).toBe('needs_reauth');
+    fake.graphqlStatus = 200;
+    await request(server()).get('/shopify/app/state').set('Authorization', bearer(A.domain)).expect(200);
+    expect((await storedTokens(A)).status).toBe('connected');
+    // The refresh itself refused -> needs_reauth.
+    fake.refreshRefused = true;
+    await db.execute(`UPDATE shopifystore SET accessTokenExpiresAt = ? WHERE shopId = ?`, [new Date(Date.now() - 60_000), A.shopId]);
+    await expect(stores.graphql(A.shopId, '{ shop { name } }')).rejects.toThrow();
+    expect((await storedTokens(A)).status).toBe('needs_reauth');
+    fake.refreshRefused = false;
+    await request(server()).get('/shopify/app/state').set('Authorization', bearer(A.domain)).expect(200);
+    expect((await storedTokens(A)).status).toBe('connected');
+  });
+
+  it('protected customer data withheld (ACCESS_DENIED) never marks the store needs_reauth; the backfill still imports', async () => {
+    const svc = app.get(ShopifyBackfillService);
+    await db.execute(
+      `UPDATE shopifystore SET backfillStatus = 'running', backfillCursor = NULL, backfillImported = 0, backfillSkipped = 0, backfillFailed = 0, backfillNextAt = NULL, backfillError = NULL WHERE shopId = ?`,
+      [A.shopId],
+    );
+    fake.denyCustomerData = true;
+    fake.backfillPages = [[gqlOrder(391), gqlOrder(392)]];
+    await svc.runPage(A.shopId);
+    fake.denyCustomerData = false;
+    const st = await db.query<RowDataPacket[]>(`SELECT status, backfillStatus, backfillImported FROM shopifystore WHERE shopId = ?`, [A.shopId]);
+    expect(st[0].status).toBe('connected');
+    expect(st[0].backfillStatus).toBe('done');
+    expect(Number(st[0].backfillImported)).toBe(2);
+    expect(await orderFor(A, 391)).toBeDefined();
+    // A refusal with no data at all is an error, but still not a token problem.
+    const stores = app.get(ShopifyStoreService);
+    await expect(stores.graphql(A.shopId, '{ denyEverything }')).rejects.toThrow(/denied access/);
+    expect((await storedTokens(A)).status).toBe('connected');
   });
 
   // ---------------------------------------------------------------- compliance

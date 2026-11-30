@@ -83,8 +83,13 @@ export class ShopifyStoreService {
 
   // A usable access token, or ShopifyUnauthorizedError (and the store is then
   // needs_reauth). Never returns a token for a disconnected store.
-  async accessToken(shopId: number): Promise<{ loaded: LoadedStore; token: string }> {
-    for (let attempt = 0; attempt < 20; attempt++) {
+  //
+  // `rejected` is a token Shopify just answered 401 to: refresh now even if the
+  // stored expiry says it is still good (a clock skew, or an expiry Shopify did
+  // not report). If another caller already replaced that token, the new one is
+  // returned without a second refresh.
+  async accessToken(shopId: number, rejected?: string): Promise<{ loaded: LoadedStore; token: string }> {
+    for (let attempt = 0; attempt < 40; attempt++) {
       const loaded = await this.load(shopId);
       if (!loaded || loaded.store.status !== 'connected') {
         throw new ShopifyUnauthorizedError('Shopify store is not connected');
@@ -95,7 +100,8 @@ export class ShopifyStoreService {
         throw new ShopifyUnauthorizedError();
       }
       const exp = loaded.store.accessTokenExpiresAt;
-      if (!exp || exp.getTime() - Date.now() > REFRESH_EARLY_MS) {
+      const forced = rejected !== undefined && tokens.accessToken === rejected;
+      if (!forced && (!exp || exp.getTime() - Date.now() > REFRESH_EARLY_MS)) {
         return { loaded, token: tokens.accessToken };
       }
       if (!tokens.refreshToken) {
@@ -103,7 +109,9 @@ export class ShopifyStoreService {
         throw new ShopifyUnauthorizedError();
       }
       // One refresh at a time per store: claim the lease by CAS. A loser waits
-      // and re-reads (the winner's new pair).
+      // and re-reads (the winner's new pair). Shopify rotates the refresh token
+      // on every refresh, so two refreshes with the same refresh token would
+      // leave one caller holding a dead pair.
       const claim = randomBytes(16).toString('hex');
       const res = await this.db.execute(
         `UPDATE shopifystore SET refreshClaimToken = ?, refreshClaimedAt = ?
@@ -115,29 +123,54 @@ export class ShopifyStoreService {
         await new Promise((r) => setTimeout(r, 250));
         continue;
       }
+      // Re-read under the lease: the previous holder may have just stored a new
+      // pair, and refreshing with the old refresh token would be refused.
+      const fresh = await this.load(shopId);
+      const freshTokens = fresh ? decryptTokens(fresh.conn.credentials) : null;
+      if (!fresh || fresh.store.status !== 'connected' || !freshTokens) {
+        await this.releaseLease(loaded.store.id, claim);
+        continue;
+      }
+      const freshExp = fresh.store.accessTokenExpiresAt;
+      const stillNeeded =
+        (rejected !== undefined && freshTokens.accessToken === rejected) ||
+        (!!freshExp && freshExp.getTime() - Date.now() <= REFRESH_EARLY_MS);
+      if (!stillNeeded) {
+        await this.releaseLease(loaded.store.id, claim);
+        return { loaded: fresh, token: freshTokens.accessToken };
+      }
+      if (!freshTokens.refreshToken) {
+        await this.releaseLease(loaded.store.id, claim);
+        await this.markNeedsReauth(shopId, 'access token expired and cannot be refreshed');
+        throw new ShopifyUnauthorizedError();
+      }
       let grant: ShopifyTokenGrant;
       try {
-        grant = await this.api.refresh(loaded.store.shopDomain, tokens.refreshToken);
+        grant = await this.api.refresh(fresh.store.shopDomain, freshTokens.refreshToken);
       } catch (e) {
-        await this.db.execute(
-          `UPDATE shopifystore SET refreshClaimToken = NULL, refreshClaimedAt = NULL WHERE id = ? AND refreshClaimToken = ?`,
-          [loaded.store.id, claim],
-        );
+        await this.releaseLease(loaded.store.id, claim);
         if (e instanceof ShopifyUnauthorizedError) {
           await this.markNeedsReauth(shopId, 'refresh token refused');
         }
         throw e;
       }
-      await this.storeGrant(loaded, grant, claim);
+      await this.storeGrant(fresh, grant, claim, freshTokens.refreshToken);
       return { loaded: (await this.load(shopId))!, token: grant.accessToken };
     }
     throw new Error('Shopify token refresh is busy, try again');
   }
 
+  private async releaseLease(storeId: number, claim: string) {
+    await this.db.execute(
+      `UPDATE shopifystore SET refreshClaimToken = NULL, refreshClaimedAt = NULL WHERE id = ? AND refreshClaimToken = ?`,
+      [storeId, claim],
+    );
+  }
+
   // Both tables in ONE transaction, and only while this caller still holds the
   // lease: the refresh token rotates on every refresh, so losing the new pair
   // would lock the store out.
-  private async storeGrant(loaded: LoadedStore, grant: ShopifyTokenGrant, claim: string) {
+  private async storeGrant(loaded: LoadedStore, grant: ShopifyTokenGrant, claim: string, usedRefreshToken: string) {
     await this.db.transaction(async (c) => {
       const [res] = await c.query(
         `UPDATE shopifystore SET accessTokenExpiresAt = ?, refreshTokenExpiresAt = COALESCE(?, refreshTokenExpiresAt),
@@ -153,7 +186,7 @@ export class ShopifyStoreService {
         [
           encryptTokens({
             accessToken: grant.accessToken,
-            refreshToken: grant.refreshToken ?? decryptTokens(loaded.conn.credentials)?.refreshToken ?? null,
+            refreshToken: grant.refreshToken ?? usedRefreshToken,
           }),
           new Date(),
           loaded.conn.id,
@@ -163,16 +196,25 @@ export class ShopifyStoreService {
     });
   }
 
-  // GraphQL with the store's token. A 401 marks the store needs_reauth (the
-  // caller decides whether that is a retryable failure).
+  // GraphQL with the store's token. A 401 is answered by refreshing the token
+  // and retrying ONCE; only a refused refresh, or a 401 on the fresh token,
+  // marks the store needs_reauth. ACCESS_DENIED (a field or scope, not the
+  // token) never does.
   async graphql<T>(shopId: number, query: string, variables: Record<string, unknown> = {}): Promise<GraphqlResult<T> & { loaded: LoadedStore }> {
-    const { loaded, token } = await this.accessToken(shopId);
+    const first = await this.accessToken(shopId);
     try {
-      const r = await this.api.graphql<T>(loaded.store.shopDomain, token, query, variables);
-      return { ...r, loaded };
+      const r = await this.api.graphql<T>(first.loaded.store.shopDomain, first.token, query, variables);
+      return { ...r, loaded: first.loaded };
+    } catch (e) {
+      if (!(e instanceof ShopifyUnauthorizedError)) throw e;
+    }
+    const second = await this.accessToken(shopId, first.token);
+    try {
+      const r = await this.api.graphql<T>(second.loaded.store.shopDomain, second.token, query, variables);
+      return { ...r, loaded: second.loaded };
     } catch (e) {
       if (e instanceof ShopifyUnauthorizedError) {
-        await this.markNeedsReauth(shopId, 'Shopify refused the access token');
+        await this.markNeedsReauth(shopId, 'Shopify refused a freshly refreshed access token');
       }
       throw e;
     }
@@ -204,7 +246,7 @@ export class ShopifyStoreService {
         'send_merchant_whatsapp_alert',
         {
           to,
-          body: 'Requital lost access to your Shopify store. Open Requital > Integrations > Shopify and press Reconnect so orders keep syncing.',
+          body: 'Requital lost access to your Shopify store. Open the Requital app in your Shopify admin to reconnect it so orders keep syncing.',
         },
         `shopify:${loaded.store.id}:reauth:${now.getTime()}`,
         { tx: c },

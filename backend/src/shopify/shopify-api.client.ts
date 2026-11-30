@@ -23,6 +23,17 @@ export class ShopifyInvalidIdTokenError extends Error {
   }
 }
 
+// Shopify refused a FIELD or an operation, not the token: a missing scope, or
+// protected customer data the app is not approved for (GraphQL ACCESS_DENIED,
+// HTTP 403). The token is still good, so this must never mark the store
+// needs_reauth (doing so made a working store flap between Connected and
+// Needs reconnecting, 2026-11-30).
+export class ShopifyAccessDeniedError extends Error {
+  constructor(message = 'Shopify denied access to part of this request') {
+    super(message);
+  }
+}
+
 // Shopify's cost-based limit was hit; retry after `retryAfterMs`.
 export class ShopifyThrottledError extends Error {
   constructor(readonly retryAfterMs: number) {
@@ -47,6 +58,9 @@ export interface GraphqlResult<T> {
     available: number | null;
     restoreRate: number | null;
   };
+  // Paths Shopify withheld with ACCESS_DENIED while still answering the rest
+  // (protected customer data not approved): those fields come back null.
+  denied?: string[];
 }
 
 function seconds(v: unknown): Date | null {
@@ -177,7 +191,8 @@ export class ShopifyApiClient {
         body: JSON.stringify({ query, variables }),
       },
     );
-    if (res.status === 401 || res.status === 403) throw new ShopifyUnauthorizedError();
+    if (res.status === 401) throw new ShopifyUnauthorizedError();
+    if (res.status === 403) throw new ShopifyAccessDeniedError('Shopify refused this request (HTTP 403)');
     if (res.status === 429) {
       const s = Number(res.retryAfter);
       throw new ShopifyThrottledError(Number.isFinite(s) && s > 0 ? s * 1000 : 2000);
@@ -185,7 +200,7 @@ export class ShopifyApiClient {
     if (res.status !== 200) throw new Error(`Shopify API error (HTTP ${res.status})`);
     let j: {
       data?: T;
-      errors?: { message?: string; extensions?: { code?: string } }[];
+      errors?: { message?: string; path?: (string | number)[]; extensions?: { code?: string } }[];
       extensions?: {
         cost?: {
           requestedQueryCost?: number;
@@ -212,8 +227,16 @@ export class ShopifyApiClient {
         const rate = cost.restoreRate && cost.restoreRate > 0 ? cost.restoreRate : 50;
         throw new ShopifyThrottledError(Math.max(1000, Math.ceil(((need - have) / rate) * 1000)));
       }
-      if (j.errors.some((e) => e.extensions?.code === 'ACCESS_DENIED' || e.extensions?.code === 'UNAUTHORIZED')) {
+      if (j.errors.some((e) => e.extensions?.code === 'UNAUTHORIZED')) {
         throw new ShopifyUnauthorizedError();
+      }
+      if (j.errors.every((e) => e.extensions?.code === 'ACCESS_DENIED')) {
+        const denied = j.errors.map((e) => (Array.isArray(e.path) ? e.path.join('.') : '')).filter(Boolean);
+        // Partial answer: keep what Shopify did return, the withheld fields are null.
+        if (j.data !== undefined && j.data !== null) return { data: j.data, cost, denied };
+        throw new ShopifyAccessDeniedError(
+          `Shopify denied access: ${String(j.errors[0]?.message ?? 'access denied').slice(0, 200)}`,
+        );
       }
       throw new Error(
         `Shopify API error: ${String(j.errors[0]?.message ?? 'unknown').slice(0, 200)}`,

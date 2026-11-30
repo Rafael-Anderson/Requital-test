@@ -223,7 +223,7 @@ export class ShopifyAppHomeService {
 
   private dashboardUrl(): string {
     return new URL(
-      '/settings/integrations/sales-channels',
+      '/integrations/sales-channels',
       adminUrl(),
     ).toString();
   }

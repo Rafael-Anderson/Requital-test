@@ -34,7 +34,7 @@ export default function SupportPage() {
         <H2>Connect your Shopify store</H2>
         <ol className="list-decimal space-y-1 ps-5">
           <li>Install the Requital app from the Shopify App Store and approve its permissions.</li>
-          <li>Sign in to Requital as an admin. Open Settings, Integrations, Sales channels and press Get link code in the Shopify card.</li>
+          <li>Sign in to Requital as an admin. Open Integrations, Sales channels and press Get link code in the Shopify card.</li>
           <li>Open the Requital app in your Shopify admin (it opens after the install, and stays under Apps), enter the code and press Link store.</li>
         </ol>
         <p className="mt-2">

@@ -220,7 +220,7 @@ export class ShopifyController {
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   async callback(@Query() query: Record<string, unknown>, @Res() res: Response) {
     const r = await this.oauth.callback(query);
-    const target = new URL('/settings/integrations/sales-channels', ADMIN_URL());
+    const target = new URL('/integrations/sales-channels', ADMIN_URL());
     target.searchParams.set('shopify', r.ok ? 'connected' : r.reason);
     res.redirect(302, target.toString());
   }
