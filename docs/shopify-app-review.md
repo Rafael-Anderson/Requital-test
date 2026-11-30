@@ -32,7 +32,7 @@ Status: **Met** (already true before this work), **Built** (added in this change
 | 2.2.1 | Uses Shopify APIs (2.2.1) | **Met** | GraphQL Admin API 2026-10 and webhooks. |
 | 2.2.2 | Consistent embedded experience (2.2.2) | **Built / Risk** | Embedded App Home shows the connection and links to the Requital dashboard for daily work. Requital is a separate order-management platform, so day-to-day work stays in Requital; Shopify may ask for more inside admin. See section 7. |
 | 2.2.3 | Latest App Bridge, `app-bridge.js` script before any other script (2.2.3) | **Built** | The page's first script tag is `https://cdn.shopify.com/shopifycloud/app-bridge.js` with `<meta name="shopify-api-key">`, then Polaris `polaris-2.js`. Pinned by `test/shopify-app-home.e2e-spec.ts`. |
-| 2.2.4 | GraphQL Admin API only for new public apps (2.2.4) | **Met** | Every Admin API call is GraphQL (`/admin/api/2026-10/graphql.json`); webhooks are JSON. Note: the order query reads `Customer.email`/`phone`, which are deprecated (still present in 2026-10). Follow-up: switch to `defaultEmailAddress`/`defaultPhoneNumber`. |
+| 2.2.4 | GraphQL Admin API only for new public apps (2.2.4) | **Met** | Every Admin API call is GraphQL (`/admin/api/2026-10/graphql.json`); webhooks are JSON. The order query reads `Customer.defaultEmailAddress` / `defaultPhoneNumber` (the deprecated `Customer.email`/`phone` were replaced 2026-11-30). |
 | 2.3.1 | Install starts on a Shopify surface; never ask for the myshopify.com domain (2.3.1) | **Built** | The Requital card no longer has a store-address field. `POST /shopify/connect` answers 410. The merchant installs from the App Store listing; Shopify-managed installation approves scopes. |
 | 2.3.2 | Authenticate immediately after install, before any UI (2.3.2) | **Built** | Managed installation does OAuth in Shopify. The App Home shows only "Loading" until the ID token is verified server-side; it then exchanges the token when linking. |
 | 2.3.3 | Redirect to the app UI after accepting permissions (2.3.3) | **Built** | With managed installation Shopify opens `application_url` in admin right after approval. |
@@ -205,11 +205,11 @@ Platform settings to set in Requital (Platform admin > Settings > Environment va
 
 ## 7. What Shopify may reject, to decide now
 
-1. **Embedded experience (2.2.2).** The App Home shows the connection; real work happens in the Requital dashboard in a new tab. Shopify may want more inside admin (for example a list of recent orders and their sync status). Decide: accept the risk for the first submission, or add a read-only "recent Shopify orders" table to the App Home first.
+1. **Embedded experience (2.2.2).** The App Home shows the connection and a read-only list of the last 20 orders synced from the store with their Requital status and Shopify sync status (built 2026-11-30); day-to-day work still happens in the Requital dashboard in a new tab. Shopify may still ask for more inside admin.
 2. **Off-platform billing (1.2).** The app is free; Requital's subscription is billed elsewhere (nothing is charged today). Decide before charging Shopify-sourced merchants whether to use Shopify App Pricing for them.
 3. **Reviewer account (4.5.4-4.5.5).** Needs a production Requital user with no 2FA and `shopify_integration` on for its shop; creating it needs your approval. Decide whether to switch `shopify_integration` on by default for all shops when the listing goes live (an authorised flag change in its own deploy), otherwise every new merchant waits for staff to enable it.
 4. **Encrypted backups (PCD Level 2).** Built; becomes true only once the owner finishes the setup in `docs/runbook.md` (age installed, public key on the VPS, old backups encrypted).
 5. **Read access logging (PCD Level 2).** Built 2026-11-30 (detail views and exports, 12 months).
 6. **CSP inside admin.** The App Home's Content-Security-Policy is strict (scripts from this origin and cdn.shopify.com only). Checked against shopify.dev, not against a live admin; confirm no Console CSP errors on the dev store (step 4).
 7. **One store per Requital shop.** Linking a second Shopify store with a new code replaces the first link for that shop. Multi-store shops would need a model change.
-8. **Deprecated customer fields.** `Customer.email` and `Customer.phone` are deprecated in 2026-10; plan the switch to `defaultEmailAddress` / `defaultPhoneNumber` before Shopify removes them.
+8. **Deprecated customer fields.** Done 2026-11-30: the import reads `defaultEmailAddress` / `defaultPhoneNumber`.

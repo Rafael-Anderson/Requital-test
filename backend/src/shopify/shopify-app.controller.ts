@@ -4,6 +4,7 @@ import {
   Get,
   Headers,
   HttpCode,
+  NotFoundException,
   Post,
   Query,
   Res,
@@ -82,6 +83,24 @@ export class ShopifyAppController {
     } catch (e) {
       if (e instanceof ShopifySessionInvalid)
         res.setHeader(RETRY_INVALID_SESSION_HEADER, '1');
+      throw e;
+    }
+  }
+
+  // The App Home's read-only list of the last orders synced from this store.
+  // Unlinked store: 404 (the page shows the link form instead).
+  @Public()
+  @Get('orders')
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
+  async orders(@Headers('authorization') authorization: string | undefined, @Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const domain = this.home.authenticate(authorization);
+      const r = await this.home.recentOrders(domain);
+      if (!r) throw new NotFoundException('This store is not linked to a Requital shop.');
+      return { orders: r.orders };
+    } catch (e) {
+      if (e instanceof ShopifySessionInvalid) res.setHeader(RETRY_INVALID_SESSION_HEADER, '1');
       throw e;
     }
   }

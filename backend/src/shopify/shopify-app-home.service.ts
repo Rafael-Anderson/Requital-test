@@ -12,6 +12,7 @@ import {
 import type { RowDataPacket } from 'mysql2/promise';
 import { DatabaseService } from '../database/database.service';
 import { createLogger } from '../common/logging/logger';
+import { trimDecimal } from '../database/decimal.util';
 import type { TenantContext } from '../common/tenant-context';
 import { FeaturesService } from '../features/features.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
@@ -24,6 +25,7 @@ import {
 import {
   missingScopes,
   readShopifyConfig,
+  shopifyWebhookUrl,
   type ShopifyConfig,
 } from './shopify-config';
 import { bearerToken, verifyShopifyIdToken } from './shopify-id-token';
@@ -100,6 +102,24 @@ export interface AppHomeUnlinkedState {
 }
 
 export type AppHomeState = AppHomeLinkedState | AppHomeUnlinkedState;
+
+export const APP_HOME_ORDER_LIMIT = 20;
+
+// One row of the App Home's read-only "recent orders" list. No customer
+// personal data: numbers, date, money, statuses.
+export interface AppHomeOrder {
+  orderId: number;
+  shopifyOrderName: string | null;
+  requitalOrderNumber: number | null;
+  createdAt: Date;
+  total: string;
+  currency: string;
+  status: string;
+  // synced: every write-back done; pending: one is queued or retrying;
+  // not_synced: one failed for good; none: nothing to write back yet.
+  syncStatus: 'synced' | 'pending' | 'not_synced' | 'none';
+  openUrl: string;
+}
 
 interface LinkedRow extends RowDataPacket {
   connectionId: number;
@@ -254,6 +274,11 @@ export class ShopifyAppHomeService {
           logger.info('shopify store reauthorised from app home', {
             shopId: row.shopId,
           });
+          // A reconnect re-registers the order webhooks too (idempotent: an
+          // existing subscription answers "already taken"), so a store whose
+          // subscriptions were lost is whole again after opening the app.
+          const cfg = readShopifyConfig();
+          if (cfg) await this.oauth.registerWebhooks(row.shopId, shopifyWebhookUrl(cfg));
           row = (await this.linkedRow(domain)) ?? row;
         }
       } catch (e) {
@@ -298,6 +323,49 @@ export class ShopifyAppHomeService {
         'Shopify did not answer. Try again in a moment.',
       );
     }
+  }
+
+  // The last 20 orders imported from THIS store, for the App Home list. The
+  // store comes only from the verified ID token; the rows are filtered by the
+  // linked connection AND its shop, so another store's or shop's orders can
+  // never appear. An unlinked store gets null (the page shows the link form).
+  async recentOrders(domain: string): Promise<{ shopId: number; orders: AppHomeOrder[] } | null> {
+    this.config();
+    const row = await this.linkedRow(domain);
+    if (!row) return null;
+    const rows = await this.db.query<RowDataPacket[]>(
+      `SELECT o.id AS orderId, i.orderName, o.shopOrderNumber, o.createdAt, o.total, o.currency, o.status,
+              (SELECT CASE
+                        WHEN SUM(w.status = 'failed') > 0 THEN 'not_synced'
+                        WHEN SUM(w.status = 'pending') > 0 THEN 'pending'
+                        WHEN COUNT(*) > 0 THEN 'synced'
+                        ELSE 'none'
+                      END
+                 FROM shopifywriteback w
+                WHERE w.orderId = o.id AND w.shopId = o.shopId) AS syncStatus
+         FROM channelorder co
+         JOIN shopifyorderinfo i ON i.channelOrderId = co.id AND i.shopId = co.shopId
+         JOIN \`order\` o ON o.id = i.orderId AND o.shopId = co.shopId
+        WHERE co.connectionId = ? AND co.shopId = ? AND co.provider = 'shopify'
+        ORDER BY o.createdAt DESC, o.id DESC
+        LIMIT ${APP_HOME_ORDER_LIMIT}`,
+      [row.connectionId, row.shopId],
+    );
+    const base = adminUrl();
+    return {
+      shopId: row.shopId,
+      orders: rows.map((r) => ({
+        orderId: Number(r.orderId),
+        shopifyOrderName: (r.orderName as string | null) ?? null,
+        requitalOrderNumber: r.shopOrderNumber === null ? null : Number(r.shopOrderNumber),
+        createdAt: r.createdAt as Date,
+        total: trimDecimal(r.total as string),
+        currency: r.currency as string,
+        status: r.status as string,
+        syncStatus: r.syncStatus as AppHomeOrder['syncStatus'],
+        openUrl: new URL(`/orders/${Number(r.orderId)}`, base).toString(),
+      })),
+    };
   }
 
   // Links the store in the verified ID token to the shop that issued the code.

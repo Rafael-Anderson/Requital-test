@@ -238,7 +238,7 @@ export const ORDER_NODE_FIELDS = `
   id legacyResourceId name createdAt updatedAt cancelledAt
   displayFinancialStatus displayFulfillmentStatus paymentGatewayNames
   note customAttributes { key value } email phone
-  customer { id firstName lastName email phone }
+  customer { id firstName lastName defaultEmailAddress { emailAddress } defaultPhoneNumber { phoneNumber } }
   shippingAddress { name firstName lastName phone address1 address2 city province zip country }
   subtotalPriceSet { shopMoney { amount currencyCode } }
   totalShippingPriceSet { shopMoney { amount currencyCode } }
@@ -317,8 +317,11 @@ export function fromGraphqlOrder(node: unknown): ShopifyOrderData {
     customer: {
       id: idOf(cust.id),
       name: joinName(cust.firstName, cust.lastName) ?? (sa ? joinName(sa.firstName, sa.lastName, sa.name) : null),
-      email: str(cust.email ?? n.email, 191),
-      phone: str(cust.phone ?? n.phone, 40),
+      // Customer.email / Customer.phone are deprecated (Admin API 2026-10);
+      // defaultEmailAddress / defaultPhoneNumber replace them. Same precedence
+      // as before: the customer's own value, else the order's.
+      email: str(obj(cust.defaultEmailAddress).emailAddress ?? n.email, 191),
+      phone: str(obj(cust.defaultPhoneNumber).phoneNumber ?? n.phone, 40),
     },
     shipping: sa
       ? { name: joinName(sa.firstName, sa.lastName, sa.name), phone: str(sa.phone, 40), text: addressText(sa), city: str(sa.city, 120) }
