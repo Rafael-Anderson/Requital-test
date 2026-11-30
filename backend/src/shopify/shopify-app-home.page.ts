@@ -97,6 +97,23 @@ ${meta}
         </s-stack>
       </s-stack>
     </s-section>
+    <s-section heading="Recent orders from this store">
+      <s-paragraph id="orders-loading">Loading orders.</s-paragraph>
+      <s-paragraph id="orders-empty" hidden>No orders from this store have reached Requital yet. New Shopify orders appear here within a minute.</s-paragraph>
+      <s-paragraph id="orders-failed" hidden>The order list could not be loaded. Reload the app to try again.</s-paragraph>
+      <s-table id="orders-table" hidden>
+        <s-table-header-row>
+          <s-table-header>Shopify order</s-table-header>
+          <s-table-header>Requital order</s-table-header>
+          <s-table-header>Date</s-table-header>
+          <s-table-header>Total</s-table-header>
+          <s-table-header>Requital status</s-table-header>
+          <s-table-header>Sync to Shopify</s-table-header>
+          <s-table-header></s-table-header>
+        </s-table-header-row>
+        <s-table-body id="orders-body"></s-table-body>
+      </s-table>
+    </s-section>
   </div>
 
   <div id="state-unlinked" hidden>
@@ -175,6 +192,55 @@ export const APP_HOME_JS = `(function () {
     if (Array.isArray(m)) m = m[0];
     return typeof m === 'string' && m.length < 300 ? m : fallback;
   }
+  var STATUS_LABEL = {
+    pending: 'New', confirmed: 'Confirmed', preparing: 'Preparing',
+    out_for_delivery: 'Out for delivery', delivered: 'Delivered',
+    cancelled: 'Cancelled'
+  };
+  var SYNC_LABEL = { synced: ['Synced', 'success'], pending: ['Syncing', 'info'], not_synced: ['Not synced to Shopify', 'critical'], none: ['Nothing to sync yet', 'neutral'] };
+  function cell(content) {
+    var c = document.createElement('s-table-cell');
+    if (typeof content === 'string') c.textContent = content; else c.appendChild(content);
+    return c;
+  }
+  function money(total, currency) {
+    var n = Number(total);
+    try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: currency }).format(n); }
+    catch (e) { return String(total) + ' ' + String(currency); }
+  }
+  function renderOrders(orders) {
+    el('orders-loading').hidden = true;
+    var body = el('orders-body');
+    while (body.firstChild) body.removeChild(body.firstChild);
+    if (!orders.length) { el('orders-empty').hidden = false; el('orders-table').hidden = true; return; }
+    el('orders-empty').hidden = true;
+    orders.forEach(function (o) {
+      var row = document.createElement('s-table-row');
+      row.appendChild(cell(o.shopifyOrderName || '-'));
+      row.appendChild(cell(o.requitalOrderNumber == null ? '-' : '#' + o.requitalOrderNumber));
+      row.appendChild(cell(when(o.createdAt)));
+      row.appendChild(cell(money(o.total, o.currency)));
+      row.appendChild(cell(STATUS_LABEL[o.status] || String(o.status)));
+      var s = SYNC_LABEL[o.syncStatus] || SYNC_LABEL.none;
+      var badge = document.createElement('s-badge');
+      badge.setAttribute('tone', s[1]);
+      badge.textContent = s[0];
+      row.appendChild(cell(badge));
+      var open = document.createElement('s-link');
+      open.setAttribute('href', o.openUrl);
+      open.setAttribute('target', '_blank');
+      open.textContent = 'Open in Requital';
+      row.appendChild(cell(open));
+      body.appendChild(row);
+    });
+    el('orders-table').hidden = false;
+  }
+  function loadOrders() {
+    call('/shopify/app/orders').then(function (r) {
+      if (r.status === 200 && r.body && Array.isArray(r.body.orders)) renderOrders(r.body.orders);
+      else { el('orders-loading').hidden = true; el('orders-failed').hidden = false; }
+    }).catch(function () { el('orders-loading').hidden = true; el('orders-failed').hidden = false; });
+  }
   function render(state) {
     if (state.linked) {
       el('linked-shop').textContent = state.requitalShopName || 'your shop';
@@ -189,6 +255,7 @@ export const APP_HOME_JS = `(function () {
       else { imp.hidden = true; }
       el('linked-dashboard').setAttribute('href', state.dashboardUrl);
       show('linked');
+      loadOrders();
     } else {
       el('unlinked-login').setAttribute('href', state.loginUrl);
       el('unlinked-signup').setAttribute('href', state.signupUrl);

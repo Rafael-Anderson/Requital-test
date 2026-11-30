@@ -3,6 +3,7 @@ import { isMyshopifyDomain, normaliseShopDomain } from './shopify-domain';
 import { verifyShopifyQueryHmac, verifyShopifyWebhookHmac } from './shopify-hmac';
 import {
   fromGraphqlOrder,
+  ORDER_NODE_FIELDS,
   fromWebhookOrder,
   isCashOnDelivery,
   mapPaymentStatus,
@@ -109,6 +110,36 @@ describe('shopify mapping', () => {
     expect(d.financialStatus).toBe('partially_refunded');
     expect(d.lines[0].imageUrl).toBeNull();
     expect(d.lines[0].externalItemId).toBe('variant:4');
+  });
+
+  it('reads the customer from defaultEmailAddress / defaultPhoneNumber (Customer.email / phone are deprecated in 2026-10)', () => {
+    expect(ORDER_NODE_FIELDS).toContain('defaultEmailAddress { emailAddress }');
+    expect(ORDER_NODE_FIELDS).toContain('defaultPhoneNumber { phoneNumber }');
+    // The deprecated scalar fields are no longer requested on Customer.
+    const customerSel = /customer \{([^}]*(\{[^}]*\}[^}]*)*)\}/.exec(ORDER_NODE_FIELDS)?.[1] ?? '';
+    expect(customerSel).not.toMatch(/(^|\s)email(\s|$)/);
+    expect(customerSel).not.toMatch(/(^|\s)phone(\s|$)/);
+    const m = (a: string) => ({ shopMoney: { amount: a, currencyCode: 'AED' } });
+    const base = {
+      id: 'gid://shopify/Order/78', legacyResourceId: '78', totalPriceSet: m('10.00'),
+      lineItems: { nodes: [{ id: 'gid://shopify/LineItem/2', title: 'B', quantity: 1, originalUnitPriceSet: { shopMoney: { amount: '10.00' } } }] },
+    };
+    const d = fromGraphqlOrder({
+      ...base,
+      email: 'order@example.com', phone: '+971500000001',
+      customer: { id: 'gid://shopify/Customer/5', firstName: 'Sara', lastName: 'K', defaultEmailAddress: { emailAddress: 'sara@example.com' }, defaultPhoneNumber: { phoneNumber: '+971500000002' } },
+    });
+    expect(d.customer).toEqual({ id: '5', name: 'Sara K', email: 'sara@example.com', phone: '+971500000002' });
+    // Same precedence as before: no customer value -> the order's own.
+    const e = fromGraphqlOrder({
+      ...base, email: 'order@example.com', phone: '+971500000001',
+      customer: { id: 'gid://shopify/Customer/6', firstName: 'Ali', lastName: null, defaultEmailAddress: null, defaultPhoneNumber: null },
+    });
+    expect(e.customer.email).toBe('order@example.com');
+    expect(e.customer.phone).toBe('+971500000001');
+    // Withheld by Shopify (protected data not approved): the whole customer is null.
+    const f = fromGraphqlOrder({ ...base, customer: null, email: null, phone: null });
+    expect(f.customer).toEqual({ id: null, name: null, email: null, phone: null });
   });
 
   it('maps payment statuses and only ever moves forward', () => {

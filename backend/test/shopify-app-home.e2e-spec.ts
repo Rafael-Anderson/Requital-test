@@ -261,6 +261,13 @@ describe('Shopify App Home (e2e)', () => {
     expect(r.headers['content-type']).toMatch(/javascript/);
     expect(r.text).toContain('shopify.idToken()');
     expect(r.text).not.toContain('innerHTML');
+    // The recent-orders list is fetched with the session token and built with
+    // textContent only.
+    expect(r.text).toContain("call('/shopify/app/orders')");
+    expect(r.text).toContain('Open in Requital');
+    const page = await request(server()).get('/shopify/app?shop=x.myshopify.com').expect(200);
+    expect(page.text).toContain('id="orders-table"');
+    expect(page.text).toContain('Recent orders from this store');
   });
 
   // ---------------------------------------------------------------- session tokens
