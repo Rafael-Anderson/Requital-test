@@ -258,6 +258,16 @@ describe('Shopify integration (e2e)', () => {
     return (r.body as { code: string }).code;
   }
 
+  // The five per-store subscriptions Requital registers through the Admin API
+  // after a link (the toml declares only the compliance topics), all to the
+  // app's own webhook URL, on the store being linked.
+  function expectOrderWebhooks(domain: string) {
+    const calls = fake.graphqlCalls('webhookSubscriptionCreate').filter((c) => c.url.startsWith(`https://${domain}/`));
+    const topics = calls.map((c) => (c.body.variables as { topic: string }).topic).sort();
+    expect(topics).toEqual(['APP_UNINSTALLED', 'ORDERS_CANCELLED', 'ORDERS_CREATE', 'ORDERS_PAID', 'ORDERS_UPDATED']);
+    for (const c of calls) expect((c.body.variables as { url: string }).url).toBe('https://api.example.test/shopify/webhooks');
+  }
+
   // A legacy OAuth state (issued before the domain-typed connect was retired),
   // so the still-mounted callback keeps its checks under test.
   async function legacyState(s: Shop): Promise<string> {
@@ -402,6 +412,7 @@ describe('Shopify integration (e2e)', () => {
     expect(String(conn[0].credentials)).not.toContain('shpat_');
     expect(String(conn[0].credentials)).not.toContain('shprt_');
     expect(fake.graphqlCalls('webhookSubscriptionCreate')).toHaveLength(5);
+    expectOrderWebhooks(A.domain);
     const st = await request(server()).get('/shopify/status').set(auth(A)).expect(200);
     const store = (st.body as { store: { status: string; shopName: string; backfill: { status: string } } }).store;
     expect(store.status).toBe('connected');
@@ -895,6 +906,85 @@ describe('Shopify integration (e2e)', () => {
     const stores = app.get(ShopifyStoreService);
     await expect(stores.graphql(A.shopId, '{ denyEverything }')).rejects.toThrow(/denied access/);
     expect((await storedTokens(A)).status).toBe('connected');
+  });
+
+  it('reconnecting from the App Home (needs_reauth) re-registers the five order webhooks', async () => {
+    await db.execute(`UPDATE shopifystore SET status = 'needs_reauth' WHERE shopId = ?`, [A.shopId]);
+    fake.calls = [];
+    const r = await request(server()).get('/shopify/app/state').set('Authorization', bearer(A.domain)).expect(200);
+    expect(r.body).toMatchObject({ linked: true, store: { status: 'connected' } });
+    expectOrderWebhooks(A.domain);
+    // A connected store opening the app does NOT re-register (nothing to heal).
+    fake.calls = [];
+    await request(server()).get('/shopify/app/state').set('Authorization', bearer(A.domain)).expect(200);
+    expect(fake.graphqlCalls('webhookSubscriptionCreate')).toHaveLength(0);
+  });
+
+  // ---------------------------------------------------------------- App Home orders
+  interface AppOrder { orderId: number; shopifyOrderName: string | null; requitalOrderNumber: number | null; createdAt: string; total: string; currency: string; status: string; syncStatus: string; openUrl: string }
+
+  it('App Home recent orders: only this store\'s orders in this shop, newest first, at most 20, no personal data', async () => {
+    const r = await request(server()).get('/shopify/app/orders').set('Authorization', bearer(A.domain)).expect(200);
+    expect(r.headers['cache-control']).toBe('no-store');
+    const orders = (r.body as { orders: AppOrder[] }).orders;
+    expect(orders.length).toBeGreaterThan(0);
+    expect(orders.length).toBeLessThanOrEqual(20);
+    const ids = orders.map((o) => o.orderId);
+    const owners = await db.query<RowDataPacket[]>(`SELECT id, shopId, channel FROM \`order\` WHERE id IN (${ids.map(() => '?').join(',')})`, ids);
+    expect(owners.every((o) => o.shopId === A.shopId && o.channel === 'shopify')).toBe(true);
+    for (let i = 1; i < orders.length; i++) {
+      expect(new Date(orders[i - 1].createdAt).getTime()).toBeGreaterThanOrEqual(new Date(orders[i].createdAt).getTime());
+    }
+    expect(Object.keys(orders[0]).sort()).toEqual(['createdAt', 'currency', 'openUrl', 'orderId', 'requitalOrderNumber', 'shopifyOrderName', 'status', 'syncStatus', 'total']);
+    expect(orders[0].openUrl).toMatch(new RegExp(`/orders/${orders[0].orderId}$`));
+    const text = JSON.stringify(r.body);
+    expect(text).not.toMatch(/Layla|buyer@example\.com|\+971500001111|Villa 9/);
+    // Store B sees only its own (none of A's).
+    const rb = await request(server()).get('/shopify/app/orders').set('Authorization', bearer(B.domain)).expect(200);
+    const bIds = (rb.body as { orders: AppOrder[] }).orders.map((o) => o.orderId);
+    expect(bIds.some((id) => ids.includes(id))).toBe(false);
+  });
+
+  it('App Home recent orders: sync status follows the write-backs, an unlinked store gets 404, a bad token 401', async () => {
+    const r = await request(server()).get('/shopify/app/orders').set('Authorization', bearer(A.domain)).expect(200);
+    const target = (r.body as { orders: AppOrder[] }).orders[0];
+    const status = async () =>
+      ((await request(server()).get('/shopify/app/orders').set('Authorization', bearer(A.domain)).expect(200)).body as { orders: AppOrder[] }).orders.find((o) => o.orderId === target.orderId)?.syncStatus;
+    // Rows inserted here are never due (nextAttemptAt a year ahead) and are
+    // removed in finally: a global write-back run in another test must never
+    // pick one up.
+    const later = new Date(Date.now() + 365 * 86_400_000);
+    await db.execute(`DELETE FROM shopifywriteback WHERE orderId = ?`, [target.orderId]);
+    try {
+      expect(await status()).toBe('none');
+      await db.execute(`INSERT INTO shopifywriteback (shopId, orderId, kind, status, nextAttemptAt) VALUES (?, ?, 'fulfill', 'pending', ?)`, [A.shopId, target.orderId, later]);
+      expect(await status()).toBe('pending');
+      await db.execute(`UPDATE shopifywriteback SET status = 'synced' WHERE orderId = ?`, [target.orderId]);
+      expect(await status()).toBe('synced');
+      await db.execute(`INSERT INTO shopifywriteback (shopId, orderId, kind, status, nextAttemptAt) VALUES (?, ?, 'cancel', 'failed', ?)`, [A.shopId, target.orderId, later]);
+      expect(await status()).toBe('not_synced');
+    } finally {
+      await db.execute(`DELETE FROM shopifywriteback WHERE orderId = ?`, [target.orderId]);
+    }
+    await request(server()).get('/shopify/app/orders').set('Authorization', bearer(`unlinked-${runId}.myshopify.com`)).expect(404);
+    const bad = await request(server()).get('/shopify/app/orders').set('Authorization', bearer(A.domain, {}, 'wrong-secret')).expect(401);
+    expect(bad.headers['x-shopify-retry-invalid-session-request']).toBe('1');
+  });
+
+  it('the backfill reads the customer from defaultEmailAddress / defaultPhoneNumber', async () => {
+    const svc = app.get(ShopifyBackfillService);
+    await db.execute(
+      `UPDATE shopifystore SET backfillStatus = 'running', backfillCursor = NULL, backfillNextAt = NULL, backfillError = NULL WHERE shopId = ?`,
+      [A.shopId],
+    );
+    const o = gqlOrder(393) as Record<string, unknown>;
+    o.customer = { id: 'gid://shopify/Customer/8393', firstName: 'Noor', lastName: 'Q', defaultEmailAddress: { emailAddress: 'noor@example.com' }, defaultPhoneNumber: { phoneNumber: '+971500008393' } };
+    fake.backfillPages = [[o]];
+    await svc.runPage(A.shopId);
+    const imported = await orderFor(A, 393);
+    expect(imported).toMatchObject({ customerEmail: 'noor@example.com', customerPhone: '+971500008393' });
+    const q = fake.graphqlCalls('query Backfill').at(-1);
+    expect(String(q?.body.query)).toContain('defaultEmailAddress { emailAddress }');
   });
 
   // ---------------------------------------------------------------- compliance
