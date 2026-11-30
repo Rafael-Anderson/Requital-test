@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { ShopifyOrderInfo, ShopifyStatus, ShopifyStore } from "@/lib/types";
 
 const api = vi.hoisted(() => ({
-  connectShopify: vi.fn(),
+  createShopifyLinkCode: vi.fn(),
   disconnectShopify: vi.fn(),
   getShopifyStatus: vi.fn(),
   listOutlets: vi.fn(),
@@ -18,7 +18,7 @@ vi.mock("@/lib/api", () => api);
 const toast = vi.hoisted(() => vi.fn());
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => toast }));
 
-import ShopifyCard, { looksLikeShopDomain } from "./ShopifyCard";
+import ShopifyCard from "./ShopifyCard";
 import CancelOrderDialog, { type CancellableOrder } from "@/components/orders/CancelOrderDialog";
 import ShopifyOrderPanel, { financialLabel } from "./ShopifyOrderPanel";
 
@@ -46,24 +46,34 @@ describe("ShopifyCard", () => {
   it("shows Coming soon, and nothing to press, when the platform app is not configured", () => {
     render(<ShopifyCard initial={status({ available: false })} />);
     expect(screen.getByText("Coming soon")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Connect" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Get link code/ })).toBeNull();
   });
 
-  it("connects: refuses a non-myshopify address, then sends the merchant to Shopify", async () => {
-    const assign = vi.fn();
-    Object.defineProperty(window, "location", { value: { ...window.location, set href(v: string) { assign(v); } }, configurable: true });
-    api.connectShopify.mockResolvedValue({ authorizeUrl: "https://rose-garden.myshopify.com/admin/oauth/authorize?x=1" });
+  it("never asks for the store address (App Store requirement 2.3.1): install link, then a one-time link code", async () => {
+    api.createShopifyLinkCode.mockResolvedValue({ code: "ABCDE-FGHJK", expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() });
+    render(<ShopifyCard initial={status({ install: { appStoreUrl: "https://apps.shopify.com/requital", adminAppUrl: null } })} />);
+    expect(screen.queryByLabelText(/store address/i)).toBeNull();
+    expect(screen.queryByPlaceholderText(/myshopify/)).toBeNull();
+    const install = screen.getByRole("link", { name: /Install from the Shopify App Store/ });
+    expect(install.getAttribute("href")).toBe("https://apps.shopify.com/requital");
+    expect(install.getAttribute("rel")).toBe("noopener noreferrer");
+    await userEvent.click(screen.getByRole("button", { name: /Get link code/ }));
+    await waitFor(() => expect(screen.getByTestId("shopify-link-code").textContent).toContain("ABCDE-FGHJK"));
+    expect(api.createShopifyLinkCode).toHaveBeenCalledWith(undefined);
+    expect(screen.getByRole("button", { name: /Get a new code/ })).toBeTruthy();
+  });
+
+  it("without a configured listing URL there is no install link, the code still works", async () => {
     render(<ShopifyCard initial={status()} />);
-    const input = screen.getByLabelText("Shopify store address");
-    await userEvent.type(input, "www.rosegarden.com");
-    await userEvent.click(screen.getByRole("button", { name: "Connect" }));
-    expect(screen.getByText(/ending in \.myshopify\.com/)).toBeTruthy();
-    expect(api.connectShopify).not.toHaveBeenCalled();
-    await userEvent.clear(input);
-    await userEvent.type(input, "rose-garden");
-    await userEvent.click(screen.getByRole("button", { name: "Connect" }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://rose-garden.myshopify.com/admin/oauth/authorize?x=1"));
-    expect(api.connectShopify).toHaveBeenCalledWith("rose-garden", undefined);
+    expect(screen.queryByRole("link", { name: /Install from the Shopify App Store/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Get link code/ })).toBeTruthy();
+  });
+
+  it("shows the server's message when a code cannot be created", async () => {
+    api.createShopifyLinkCode.mockRejectedValue(new Error("Shopify is not enabled for this shop"));
+    render(<ShopifyCard initial={status()} />);
+    await userEvent.click(screen.getByRole("button", { name: /Get link code/ }));
+    await waitFor(() => expect(screen.getByText("Shopify is not enabled for this shop")).toBeTruthy());
   });
 
   it("connected: status, store, scopes, import progress, notify toggle and Sync again", async () => {
@@ -81,11 +91,17 @@ describe("ShopifyCard", () => {
     expect(screen.getByRole("button", { name: /Sync again/ }).hasAttribute("disabled")).toBe(true);
   });
 
-  it("needs re-auth: a banner and Reconnect instead of Sync again", () => {
-    render(<ShopifyCard initial={status({ store: store({ status: "needs_reauth" }) })} />);
+  it("needs re-auth: a banner and Reconnect in Shopify (opening the app there reconnects) instead of Sync again", () => {
+    const adminAppUrl = "https://admin.shopify.com/store/rose-garden/apps/requital";
+    render(<ShopifyCard initial={status({ store: store({ status: "needs_reauth" }), install: { appStoreUrl: null, adminAppUrl } })} />);
     expect(screen.getByRole("alert").textContent).toMatch(/lost access/);
-    expect(screen.getByRole("button", { name: "Reconnect" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Reconnect in Shopify/ }).getAttribute("href")).toBe(adminAppUrl);
     expect(screen.queryByRole("button", { name: /Sync again/ })).toBeNull();
+  });
+
+  it("needs re-auth without an app handle: tells the merchant where to go", () => {
+    render(<ShopifyCard initial={status({ store: store({ status: "needs_reauth" }) })} />);
+    expect(screen.getByText(/Open the Requital app in your Shopify admin to reconnect/)).toBeTruthy();
   });
 
   it("disconnect asks first and keeps the imported orders", async () => {
@@ -98,7 +114,7 @@ describe("ShopifyCard", () => {
     const buttons = screen.getAllByRole("button", { name: "Disconnect" });
     await userEvent.click(buttons[buttons.length - 1]);
     await waitFor(() => expect(api.disconnectShopify).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Connect" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: /Get link code/ })).toBeTruthy());
   });
 
   it("opens the How to connect guide", async () => {
@@ -107,10 +123,6 @@ describe("ShopifyCard", () => {
     expect(screen.getByTestId("shopify-guide-steps").querySelectorAll("li")).toHaveLength(4);
   });
 
-  it("recognises store addresses", () => {
-    expect(["rose", "rose.myshopify.com", "https://rose.myshopify.com/admin"].every(looksLikeShopDomain)).toBe(true);
-    expect(["", "rose.com", "rose garden"].some(looksLikeShopDomain)).toBe(false);
-  });
 });
 
 describe("CancelOrderDialog (the one cancel dialog)", () => {

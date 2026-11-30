@@ -8,7 +8,7 @@
 // through platformEnv() in platform-config.store.ts; tools/check-platform-config.js
 // fails a direct process.env read of any of these names.
 
-import { appOrigin } from '../shopify/shopify-config';
+import { appOrigin, appStoreListingUrl, SHOPIFY_APP_HANDLE_RE } from '../shopify/shopify-config';
 
 export type PlatformKeyTest = 'whatsapp' | 'resend' | 'resend_domains';
 
@@ -154,6 +154,20 @@ export const EDITABLE_PLATFORM_KEYS: readonly EditablePlatformKey[] = [
       /^[a-z_]{1,80}(,[a-z_]{1,80})*$/.test(v.replace(/\s+/g, ''))
         ? null
         : 'Enter scope names separated by commas, like read_products.',
+  },
+  {
+    name: 'SHOPIFY_APP_HANDLE',
+    group: 'Shopify',
+    description: 'The app handle from shopify.app.toml (lowercase, used in the Shopify admin app link).',
+    secret: false,
+    validate: (v) => (SHOPIFY_APP_HANDLE_RE.test(v) ? null : 'Enter the handle in lowercase letters, digits and dashes, like requital.'),
+  },
+  {
+    name: 'SHOPIFY_APP_STORE_URL',
+    group: 'Shopify',
+    description: 'The Shopify App Store listing URL merchants install from (https://apps.shopify.com/...).',
+    secret: false,
+    validate: (v) => (appStoreListingUrl(v) ? null : 'Enter the listing URL, like https://apps.shopify.com/requital.'),
   },
   // Payment fallbacks (used only by shops that have not set their own keys)
   {

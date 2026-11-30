@@ -27,8 +27,9 @@ import { AuditLogService } from '../audit-log/audit-log.service';
 import { OrdersService } from '../orders/orders.service';
 import { BranchRolesService } from '../branch-roles/branch-roles.service';
 import type { ShopifyorderinfoRow, ShopifywritebackRow, ShopifystoreRow } from '../db/types';
-import { ConnectShopifyDto, UpdateShopifySettingsDto } from './dto/shopify.dto';
-import { REQUIRED_SHOPIFY_SCOPES, readShopifyConfig } from './shopify-config';
+import { CreateShopifyLinkCodeDto, UpdateShopifySettingsDto } from './dto/shopify.dto';
+import { REQUIRED_SHOPIFY_SCOPES, readShopifyConfig, shopifyAdminAppUrl } from './shopify-config';
+import { ShopifyAppHomeService } from './shopify-app-home.service';
 import { SHOPIFY_FLAG, ShopifyOAuthService } from './shopify-oauth.service';
 import { ShopifyBackfillService } from './shopify-backfill.service';
 import { ShopifyStoreService } from './shopify-store.service';
@@ -81,6 +82,7 @@ export class ShopifyController {
     private readonly backfill: ShopifyBackfillService,
     private readonly webhooks: ShopifyWebhooksService,
     private readonly writeback: ShopifyWritebackService,
+    private readonly appHome: ShopifyAppHomeService,
   ) {}
 
   @Roles('admin', 'branch', 'order_manager', 'viewer')
@@ -88,18 +90,38 @@ export class ShopifyController {
   async status(@CurrentUser() ctx: TenantContext) {
     const enabled = await this.features.isEnabled(ctx.shopId, SHOPIFY_FLAG);
     if (!enabled) return { enabled: false, available: false, store: null };
+    const cfg = readShopifyConfig();
+    const store = ctx.role === 'admin' ? await this.stores.findByShop(ctx.shopId) : null;
     return {
       enabled: true,
-      available: readShopifyConfig() !== null,
+      available: cfg !== null,
       requiredScopes: [...REQUIRED_SHOPIFY_SCOPES],
-      store: ctx.role === 'admin' ? storeView(await this.stores.findByShop(ctx.shopId)) : null,
+      store: storeView(store),
+      // Where a merchant installs the app (the App Store listing) and, for a
+      // store Requital already knows, the app inside that store's Shopify admin
+      // (opening it there is how a store that lost access reconnects).
+      install: {
+        appStoreUrl: cfg?.appStoreUrl ?? null,
+        adminAppUrl: cfg && store ? shopifyAdminAppUrl(cfg, store.shopDomain) : null,
+      },
     };
   }
 
+  // A one-time code that links a Shopify store, installed from the App Store, to
+  // this shop from the embedded App Home. Admin only; the code is shown once.
+  @Roles('admin')
+  @Post('link-code')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  linkCode(@CurrentUser() ctx: TenantContext, @Body() dto: CreateShopifyLinkCodeDto) {
+    return this.appHome.createLinkCode(ctx, dto.outletId);
+  }
+
+  // Retired: answers 410 (see ShopifyOAuthService.start). Installs start in the
+  // Shopify App Store; linking uses a code (POST /shopify/link-code).
   @Roles('admin')
   @Post('connect')
-  connect(@CurrentUser() ctx: TenantContext, @Body() dto: ConnectShopifyDto) {
-    return this.oauth.start(ctx, dto);
+  connect() {
+    return this.oauth.start();
   }
 
   @Roles('admin')

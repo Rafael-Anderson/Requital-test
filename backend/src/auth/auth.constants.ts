@@ -33,5 +33,10 @@ export const staffCsrf = createTierCsrf({
   // login in the same browser must not have this tier's CSRF check fire on
   // a platform-admin-authenticated request — that surface already has its
   // own CSRF protection (platformCsrf, narrowly scoped).
-  skipPathPrefixes: ['/platform-admin', '/platform-auth'],
+  //
+  // /shopify/app/ is the embedded Shopify App Home: it runs inside Shopify admin
+  // (a cross-site iframe, so no SameSite=Strict staff cookie is sent anyway) and
+  // authenticates with a Shopify ID token in the Authorization header, never with
+  // a cookie, so a forged cross-site request has nothing to ride on.
+  skipPathPrefixes: ['/platform-admin', '/platform-auth', '/shopify/app/'],
 });

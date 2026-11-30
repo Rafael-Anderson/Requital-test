@@ -2155,6 +2155,21 @@ export interface ShopifystoreRow {
   updatedAt: Date;
 }
 
+// One-time code a Requital admin generates to link a Shopify store (installed
+// from the App Store) to this shop from the embedded App Home. Only the hash is
+// stored; single use, short lived.
+export interface ShopifylinkcodeRow {
+  id: number;
+  shopId: number;
+  userId: number;
+  outletId: number;
+  codeHash: string;
+  expiresAt: Date;
+  usedAt: Date | null;
+  usedByDomain: string | null;
+  createdAt: Date;
+}
+
 export interface ShopifyoauthstateRow {
   stateHash: string;
   shopId: number;

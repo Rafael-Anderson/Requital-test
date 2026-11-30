@@ -49,6 +49,10 @@ const ALLOWLIST = [
   // ShopifyImportService.create, whose arguments include conn.outletId. That id
   // comes from the stored, shop-scoped Shopify channelconnection row.
   "shopify/shopify-import.service.ts:withTrackingToken",
+  // Its outletId always comes from a row already scoped to the shop: the OAuth
+  // state, a link code checked against outlet.shopId in ShopifyAppHomeService.link,
+  // or the existing channelconnection (reauth heal).
+  "shopify/shopify-oauth.service.ts:storeConnection",
   // Custom orders (draft orders). assertPermission only forwards the outletId to
   // BranchRolesService.assertPermission (a read of the caller's own override),
   // and every caller reaches it after assertOutlet()'s `outlet WHERE id AND shopId`.

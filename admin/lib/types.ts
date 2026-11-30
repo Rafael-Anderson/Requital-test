@@ -4351,6 +4351,9 @@ export interface ShopifyStatus {
   requiredScopes?: string[];
   // admin only
   store: ShopifyStore | null;
+  // Where to install the app (App Store listing) and, for a known store, the app
+  // inside that store's Shopify admin. Either can be null when not configured.
+  install?: { appStoreUrl: string | null; adminAppUrl: string | null };
 }
 
 export interface ShopifyWritebackState {

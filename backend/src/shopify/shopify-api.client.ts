@@ -14,6 +14,15 @@ export class ShopifyUnauthorizedError extends Error {
   }
 }
 
+// Shopify answered 400 to a token exchange: the ID token is expired or invalid.
+// ID tokens live about a minute, so this is routine: the App Home asks App
+// Bridge for a fresh token and retries (X-Shopify-Retry-Invalid-Session-Request).
+export class ShopifyInvalidIdTokenError extends Error {
+  constructor() {
+    super('Shopify refused the ID token');
+  }
+}
+
 // Shopify's cost-based limit was hit; retry after `retryAfterMs`.
 export class ShopifyThrottledError extends Error {
   constructor(readonly retryAfterMs: number) {
@@ -96,6 +105,32 @@ export class ShopifyApiClient {
     });
     if (res.status !== 200) {
       throw new Error(`Shopify refused the authorization code (HTTP ${res.status})`);
+    }
+    return parseGrant(res.body);
+  }
+
+  // Token exchange (embedded apps, Shopify managed installation): trade the App
+  // Bridge ID token for an EXPIRING offline access token. Form-encoded, exactly
+  // as shopify.dev documents it (implement-token-exchange, Nov 2026). The ID
+  // token must already be verified by the caller.
+  async exchangeIdToken(shopDomain: string, idToken: string): Promise<ShopifyTokenGrant> {
+    const cfg = this.config();
+    const res = await this.http.request(shopDomain, '/admin/oauth/access_token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+      body: new URLSearchParams({
+        client_id: cfg.apiKey,
+        client_secret: cfg.apiSecret,
+        grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+        subject_token: idToken,
+        subject_token_type: 'urn:ietf:params:oauth:token-type:id_token',
+        requested_token_type: 'urn:shopify:params:oauth:token-type:offline-access-token',
+        expiring: '1',
+      }).toString(),
+    });
+    if (res.status === 400) throw new ShopifyInvalidIdTokenError();
+    if (res.status !== 200) {
+      throw new Error(`Shopify token exchange failed (HTTP ${res.status})`);
     }
     return parseGrant(res.body);
   }
