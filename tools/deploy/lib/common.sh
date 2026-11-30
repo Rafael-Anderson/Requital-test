@@ -319,6 +319,38 @@ ensure_deploy_excludes() {
   grep -qxF '.next-deploy-*' "$ex" 2>/dev/null || echo '.next-deploy-*' >> "$ex"
 }
 
+# A staged build type-checks with the app's tsconfig.json, which also lists
+# .next/types: during a deploy that is the LIVE previous build, whose generated
+# validator.ts imports every page of the previous commit, so a page moved or
+# deleted between the two commits failed the build (deploy run 46412912384,
+# TS2307). A commit that carries tsconfig.deploy.json selects it in next.config
+# (types of the output being built only). For an older commit (a rollback
+# target), the build runs with those two include entries removed from
+# tsconfig.json and the committed file is restored right after, pass or fail.
+# The live .next is never touched.
+STALE_TYPE_GLOBS='".next/types/**/*.ts" ".next/dev/types/**/*.ts"'
+build_without_stale_types() {
+  local app="$1"; shift
+  local dir="$APP_DIR/$app" rc=0
+  if [ ! -f "$dir/tsconfig.json" ]; then
+    ( cd "$dir" && npm ci && env "$@" NEXT_DIST_DIR="$NEXT_STAGE" npm run build ) || fail "$app build failed."
+    return 0
+  fi
+  node -e '
+    const fs = require("fs");
+    const f = process.argv[1];
+    const drop = new Set([".next/types/**/*.ts", ".next/dev/types/**/*.ts"]);
+    const j = JSON.parse(fs.readFileSync(f, "utf8"));
+    if (!Array.isArray(j.include)) process.exit(0);
+    j.include = j.include.filter((p) => !drop.has(p));
+    fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n");
+  ' "$dir/tsconfig.json" || fail "$app: could not prepare tsconfig.json for a build without stale types."
+  note "$app: no tsconfig.deploy.json at this commit; building with $STALE_TYPE_GLOBS left out of tsconfig.json (restored after the build)"
+  ( cd "$dir" && npm ci && env "$@" NEXT_DIST_DIR="$NEXT_STAGE" npm run build ) || rc=$?
+  git -C "$APP_DIR" checkout -q -- "$app/tsconfig.json" || fail "$app: could not restore tsconfig.json after the build."
+  [ "$rc" = 0 ] || fail "$app build failed (exit $rc)."
+}
+
 build_next_app() {
   # build_next_app <admin|storefront> [VAR=value ...]
   local app="$1"; shift
@@ -326,7 +358,11 @@ build_next_app() {
   ensure_deploy_excludes
   rm -rf "${dir:?}/$NEXT_STAGE"
   if grep -q 'NEXT_DIST_DIR' "$dir/next.config.ts" 2>/dev/null; then
-    ( cd "$dir" && npm ci && env "$@" NEXT_DIST_DIR="$NEXT_STAGE" npm run build )
+    if [ -f "$dir/tsconfig.deploy.json" ]; then
+      ( cd "$dir" && npm ci && env "$@" NEXT_DIST_DIR="$NEXT_STAGE" npm run build )
+    else
+      build_without_stale_types "$app" "$@"
+    fi
     out="$dir/$NEXT_STAGE"
     BUILD_MODE[$app]=staged
   else

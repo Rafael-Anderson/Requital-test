@@ -38,6 +38,21 @@ case "$*" in
         ;;
       storefront|admin)
         out="${NEXT_DIST_DIR:-.next}"
+        if [ -n "${FAKE_TSC:-}" ]; then
+          # Next's type check, with the real TypeScript compiler: the tsconfig is
+          # the one next.config selects (tsconfigPath: tsconfig.deploy.json for a
+          # .next-deploy-build build when the config names it), and the build's
+          # own generated route validator imports every current page, as Next's does.
+          cfg=tsconfig.json
+          if [ "$out" = .next-deploy-build ] && grep -q 'tsconfig.deploy.json' next.config.ts 2>/dev/null; then cfg=tsconfig.deploy.json; fi
+          mkdir -p "$out/types"
+          : > "$out/types/validator.ts"
+          for page in $(cd app && find . -name 'page.ts' | sort); do
+            echo "export type P$RANDOM$RANDOM = typeof import(\"../../app/${page#./}\");" | sed 's/\.ts\"/.js"/' >> "$out/types/validator.ts"
+          done
+          echo "npm[$app] typecheck $cfg" >> "$FAKE_LOG"
+          node "$FAKE_TSC" --noEmit --incremental false -p "$cfg" || { echo "Failed to type check."; exit 1; }
+        fi
         [ "${FAKE_NO_BUILD_ID:-}" = "$app" ] || bid="$app-$(date +%s%N)"
         mkdir -p "$out/static/chunks"
         [ -z "${bid:-}" ] || echo "$bid" > "$out/BUILD_ID"
