@@ -6,21 +6,34 @@ import Checkbox from "@/components/ui/Checkbox";
 import Select from "@/components/ui/Select";
 import {
   ORDER_SOURCES,
+  udoraShopTag,
   type OrderListSort,
   type OrderSource,
 } from "@/lib/order-sources";
+import type { UdoraFilterShop } from "@/lib/types";
+
+export interface SourceFilterChange {
+  sources: OrderSource[];
+  sort: OrderListSort;
+  udoraShops: number[];
+}
 
 // Source filter (All, or any set of registry sources; every source is listed
-// even with no orders yet) and the Sort choice, for the orders board and the
-// order history. The pages keep both in the URL (lib/order-sources.ts).
+// even with no orders yet), with the shop's linked Udora shops as sub-options
+// of Udora, and the Sort choice, for the orders board and the order history.
+// The pages keep all of it in the URL (lib/order-sources.ts).
 export default function OrderSourceControls({
   sources,
   sort,
   onChange,
+  udoraShopOptions = [],
+  udoraShops = [],
 }: {
   sources: readonly OrderSource[];
   sort: OrderListSort;
-  onChange: (next: { sources: OrderSource[]; sort: OrderListSort }) => void;
+  onChange: (next: SourceFilterChange) => void;
+  udoraShopOptions?: readonly UdoraFilterShop[];
+  udoraShops?: readonly number[];
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -43,17 +56,33 @@ export default function OrderSourceControls({
     };
   }, [open]);
 
+  const shops = [...udoraShops];
   function toggle(key: OrderSource) {
     const next = sources.includes(key) ? sources.filter((k) => k !== key) : [...sources, key];
+    // Unticking Udora also drops its shop sub-filter.
+    const nextShops = key === "udora" && sources.includes(key) ? [] : shops;
     // Every source ticked is the same as All.
-    onChange({ sources: next.length === ORDER_SOURCES.length ? [] : next, sort });
+    onChange({ sources: next.length === ORDER_SOURCES.length ? [] : next, sort, udoraShops: nextShops });
   }
 
-  const summary = all
-    ? "All"
-    : sources.length === 1
-      ? ORDER_SOURCES.find((s) => s.key === sources[0])?.label
-      : `${sources.length} selected`;
+  function toggleShop(id: number) {
+    const nextShops = shops.includes(id) ? shops.filter((x) => x !== id) : [...shops, id];
+    // A Udora shop picked while other sources are filtered keeps Udora in.
+    const nextSources = sources.length && !sources.includes("udora") ? [...sources, "udora" as OrderSource] : [...sources];
+    onChange({ sources: nextSources.length === ORDER_SOURCES.length ? [] : nextSources, sort, udoraShops: nextShops });
+  }
+
+  const shopLabel = (id: number) => udoraShopOptions.find((s) => s.udoraShopId === id)?.name ?? `Udora shop ${id}`;
+  const summary =
+    all && shops.length === 0
+      ? "All"
+      : shops.length > 0 && (all || (sources.length === 1 && sources[0] === "udora"))
+        ? shops.length === 1
+          ? udoraShopTag(shopLabel(shops[0]))
+          : `${shops.length} Udora shops`
+        : sources.length === 1
+          ? ORDER_SOURCES.find((s) => s.key === sources[0])?.label
+          : `${sources.length} selected`;
 
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="order-source-controls">
@@ -78,18 +107,38 @@ export default function OrderSourceControls({
             className="popover-in absolute start-0 top-full z-50 mt-1.5 min-w-48 rounded-[10px] border border-border dark:border-white/10 bg-surface dark:bg-zinc-900 py-1 shadow-lg shadow-black/10"
           >
             <label className="flex items-center gap-2 px-3 py-1.5 text-sm cursor-pointer hover:bg-black/5 dark:hover:bg-white/10">
-              <Checkbox aria-label="All" checked={all} onChange={() => onChange({ sources: [], sort })} />
+              <Checkbox
+                aria-label="All"
+                checked={all && shops.length === 0}
+                onChange={() => onChange({ sources: [], sort, udoraShops: [] })}
+              />
               <span>All</span>
             </label>
             <div className="my-1 border-t border-border dark:border-white/10" />
             {ORDER_SOURCES.map((s) => (
-              <label
-                key={s.key}
-                className="flex items-center gap-2 px-3 py-1.5 text-sm cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
-              >
-                <Checkbox aria-label={s.label} checked={sources.includes(s.key)} onChange={() => toggle(s.key)} />
-                <span>{s.label}</span>
-              </label>
+              <div key={s.key}>
+                <label className="flex items-center gap-2 px-3 py-1.5 text-sm cursor-pointer hover:bg-black/5 dark:hover:bg-white/10">
+                  <Checkbox aria-label={s.label} checked={sources.includes(s.key)} onChange={() => toggle(s.key)} />
+                  <span>{s.label}</span>
+                </label>
+                {s.key === "udora" &&
+                  udoraShopOptions.map((u) => (
+                    <label
+                      key={u.udoraShopId}
+                      data-testid="udora-shop-option"
+                      className="flex items-center gap-2 py-1.5 ps-9 pe-3 text-sm cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+                    >
+                      <Checkbox
+                        aria-label={udoraShopTag(u.name)}
+                        checked={shops.includes(u.udoraShopId)}
+                        onChange={() => toggleShop(u.udoraShopId)}
+                      />
+                      <span className="max-w-[14rem] truncate" title={u.name}>
+                        {u.name}
+                      </span>
+                    </label>
+                  ))}
+              </div>
             ))}
           </div>
         )}
@@ -98,7 +147,7 @@ export default function OrderSourceControls({
         <Select
           aria-label="Sort orders"
           value={sort}
-          onChange={(e) => onChange({ sources: [...sources], sort: e.target.value as OrderListSort })}
+          onChange={(e) => onChange({ sources: [...sources], sort: e.target.value as OrderListSort, udoraShops: shops })}
         >
           <option value="newest">Sort: Newest first</option>
           <option value="source">Sort: Source</option>

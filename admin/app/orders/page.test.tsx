@@ -180,6 +180,33 @@ describe("OrdersPage: marketplace orders on the board", () => {
   });
 });
 
+describe("OrdersPage: Udora orders on the board", () => {
+  it("a pending Udora order managed in Udora offers no Accept, says so, and its tag names the Udora shop", async () => {
+    vi.mocked(getShop).mockResolvedValue({ productEditorMode: "advanced" } as never);
+    vi.mocked(listOrders).mockResolvedValue({
+      data: [{ ...order, channel: "udora", source: "udora", udoraShop: { udoraShopId: 5, name: "Marina", managedInUdora: true } }],
+      total: 1,
+    } as never);
+    renderPage();
+    await waitFor(() => expect(screen.getByText("Sara Ahmed")).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Accept" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("accept-in-udora")).toHaveTextContent("Managed in Udora");
+    expect(screen.getByTestId("order-source-tag")).toHaveTextContent("Udora · Marina");
+  });
+
+  it("with write-back on for that shop, Accept is offered as for any order", async () => {
+    vi.mocked(getShop).mockResolvedValue({ productEditorMode: "advanced" } as never);
+    vi.mocked(listOrders).mockResolvedValue({
+      data: [{ ...order, channel: "udora", source: "udora", udoraShop: { udoraShopId: 5, name: "Marina", managedInUdora: false } }],
+      total: 1,
+    } as never);
+    renderPage();
+    await waitFor(() => expect(screen.getByText("Sara Ahmed")).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Accept" })).toBeInTheDocument();
+    expect(screen.queryByTestId("accept-in-udora")).not.toBeInTheDocument();
+  });
+});
+
 describe("OrdersPage: quick Cancel on a card", () => {
   it("opens the in-app cancel dialog (never window.confirm), with the Shopify option for a Shopify order", async () => {
     const confirmSpy = vi.spyOn(window, "confirm");

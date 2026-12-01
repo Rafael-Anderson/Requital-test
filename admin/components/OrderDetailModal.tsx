@@ -218,7 +218,9 @@ export default function OrderDetailModal({
   // routes answer 409). The kitchen steps after acceptance stay here.
   const marketplace = isMarketplaceChannel(order?.channel);
   const pendingMarketplace = marketplace && order?.status === "pending";
-  const nextAction = order && !pendingMarketplace ? getNextAction(order.status) : null;
+  // A Udora order in read-only mode is accepted in Udora; Requital follows.
+  const acceptInUdora = !!order && order.status === "pending" && !!order.udoraShop?.managedInUdora;
+  const nextAction = order && !pendingMarketplace && !acceptInUdora ? getNextAction(order.status) : null;
   const canCancel = order && !marketplace && order.status !== "delivered" && order.status !== "cancelled";
   // Same fulfillment cutoff as cancellation — matches the backend guard.
   // A Shopify order's amounts are Shopify's (edit it in Shopify; the change
@@ -252,9 +254,14 @@ export default function OrderDetailModal({
         )
       }
       footer={
-        order && (nextAction || canCancel || pendingMarketplace)
+        order && (nextAction || canCancel || pendingMarketplace || acceptInUdora)
           ? () => (
               <div className="flex items-center gap-3 flex-wrap justify-end">
+                {acceptInUdora && (
+                  <p className="text-xs text-text-faint" data-testid="accept-in-udora-note">
+                    Managed in Udora (read-only): accept it in your Udora account. Requital follows its status.
+                  </p>
+                )}
                 {pendingMarketplace && (
                   <>
                     <p className="text-xs text-text-faint">The marketplace is waiting for you to accept or reject this order.</p>
