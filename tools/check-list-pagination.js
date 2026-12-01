@@ -44,6 +44,7 @@ const ALLOWLIST = {
   listCreditNotesForOrder: 'documents of one order',
   listChannelProviders: 'a fixed list of providers',
   listChannelConnections: 'a few per shop',
+  listUdoraShops: 'the Udora shops one seller token sees (server caps it at 5 pages of 50)',
   listChannelMappings: 'mappings of one provider',
   listSupplierSuggestions: 'derived suggestions, server capped',
   listFailedJobs: 'server capped (LIMIT) diagnostics list',
