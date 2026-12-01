@@ -4403,3 +4403,55 @@ export interface PaginatedCustomerDataAccess {
   pageSize: number;
   total: number;
 }
+
+// Udora (Flowwow seller API) connection, GET /udora. Never carries a credential.
+export interface UdoraView {
+  available: boolean;
+  status: "disconnected" | "needs_shop" | "connected";
+  udoraShop: { id: number; name: string | null; currency: string | null } | null;
+  outletId: number | null;
+  writeBackEnabled: boolean;
+  credentialStatus: "rejected" | null;
+  credentialStatusAt: string | null;
+  hasWebhookSecret: boolean;
+  webhookPath: string | null;
+  lastSyncAt: string | null;
+  lastWebhookAt: string | null;
+  lastError: string | null;
+}
+
+export interface UdoraShop {
+  shopId: number;
+  name: string;
+  status: string;
+  currency: string | null;
+}
+
+export interface UdoraTestResult {
+  ok: boolean;
+  message: string;
+  reachable: boolean;
+  shopVisible: boolean | null;
+}
+
+export type UdoraWritebackKind = "accept" | "refuse" | "courier_left" | "finish" | "photo_before" | "photo_after";
+
+export interface UdoraOrderPanel {
+  udoraOrderId: number;
+  udoraShopId: number;
+  status: { code: number | null; label: string };
+  deliveryType: { code: number | null; label: string | null };
+  timeType: { code: number | null; label: string | null };
+  deliveryFrom: string | null;
+  deliveryTo: string | null;
+  courierInfo: string | null;
+  recipientNamePending: string | null;
+  photoBeforeUrl: string | null;
+  photoAfterUrl: string | null;
+  cancelledOnUdoraAt: string | null;
+  finishedOnUdoraAt: string | null;
+  writeBackEnabled: boolean;
+  refuseReasons: { code: number; label: string }[];
+  writebacks: { kind: UdoraWritebackKind; status: "pending" | "synced" | "failed"; lastError: string | null; syncedAt: string | null; updatedAt: string }[];
+  hasDriverProofPhoto: boolean;
+}

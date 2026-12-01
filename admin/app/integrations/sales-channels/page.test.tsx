@@ -21,6 +21,9 @@ const api = vi.hoisted(() => ({
   setChannelItemAvailability: vi.fn(),
   // The Shopify card is off unless a test says otherwise.
   getShopifyStatus: vi.fn(() => Promise.resolve({ enabled: false, available: false, store: null })),
+  // The Udora card is off unless a test says otherwise (flag udora_integration).
+  getUdora: vi.fn(() => Promise.resolve({ available: false, status: "disconnected" })),
+  udoraWebhookUrl: (p: string) => `https://api.example.test${p}`,
 }));
 vi.mock("@/lib/api", () => api);
 const toast = vi.hoisted(() => vi.fn());
@@ -520,5 +523,40 @@ describe("Sales channels settings page: Shopify", () => {
     render(<Page />);
     await waitFor(() => expect(toast).toHaveBeenCalledWith("That Shopify store is connected to another Requital account.", "error"));
     expect(window.location.search).toBe("");
+  });
+});
+
+describe("Sales channels settings page: Udora", () => {
+  const udoraOn = {
+    available: true,
+    status: "disconnected",
+    udoraShop: null,
+    outletId: null,
+    writeBackEnabled: false,
+    credentialStatus: null,
+    credentialStatusAt: null,
+    hasWebhookSecret: false,
+    webhookPath: null,
+    lastSyncAt: null,
+    lastWebhookAt: null,
+    lastError: null,
+  };
+  afterEach(() => {
+    api.getUdora.mockResolvedValue({ available: false, status: "disconnected" });
+  });
+
+  it("shows the Udora card when only Udora is on for the shop", async () => {
+    setup({ flag: false, has: false });
+    api.getUdora.mockResolvedValue(udoraOn);
+    render(<Page />);
+    expect(await screen.findByTestId("udora-card")).toBeInTheDocument();
+    expect(screen.queryByText(/Sales channels are not available/i)).not.toBeInTheDocument();
+  });
+
+  it("shows no Udora card while the flag is off for the shop", async () => {
+    setup({ flag: true });
+    render(<Page />);
+    await screen.findByText("Connections");
+    expect(screen.queryByTestId("udora-card")).not.toBeInTheDocument();
   });
 });

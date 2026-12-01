@@ -1,5 +1,10 @@
 import type { OrderListSort, OrderSource } from "./order-sources";
 import type {
+  UdoraOrderPanel,
+  UdoraShop,
+  UdoraTestResult,
+  UdoraView,
+  UdoraWritebackKind,
   Campaign,
   CampaignStatusInfo,
   DeliveryRunDetail,
@@ -1211,10 +1216,24 @@ export function addOrderNote(id: number, note: string) {
 
 // `alsoCancelInShopify` exists only for an order a connected Shopify store sent
 // (default off): Shopify cancels it too, with no refund and its default restock.
-export function cancelOrder(id: number, opts: { alsoCancelInShopify?: boolean } = {}) {
+export function cancelOrder(
+  id: number,
+  opts: {
+    alsoCancelInShopify?: boolean;
+    // Udora's refusal reason, sent only while the shop's Udora write-back is on.
+    udoraRefuse?: { reason: number; reasonText?: string; commentClient?: string };
+  } = {},
+) {
+  const body: Record<string, unknown> = {};
+  if (opts.alsoCancelInShopify) body.alsoCancelInShopify = true;
+  if (opts.udoraRefuse) {
+    body.udoraRefuseReason = opts.udoraRefuse.reason;
+    if (opts.udoraRefuse.reasonText) body.udoraRefuseText = opts.udoraRefuse.reasonText;
+    if (opts.udoraRefuse.commentClient) body.udoraCommentClient = opts.udoraRefuse.commentClient;
+  }
   return apiFetch<Order>(`/orders/${id}/cancel`, {
     method: "POST",
-    ...(opts.alsoCancelInShopify ? { body: JSON.stringify({ alsoCancelInShopify: true }) } : {}),
+    ...(Object.keys(body).length > 0 ? { body: JSON.stringify(body) } : {}),
   });
 }
 
@@ -3087,4 +3106,62 @@ export function getShopifyOrderInfo(orderId: number) {
 
 export function retryShopifyWriteback(orderId: number, kind: "fulfill" | "cancel") {
   return apiFetch<{ status: string }>(`/shopify/orders/${orderId}/writeback/${kind}/retry`, { method: "POST" });
+}
+
+// ---- Udora (Flowwow seller API), flag udora_integration -------------------
+export function getUdora() {
+  return apiFetch<UdoraView>("/udora");
+}
+
+export function connectUdora(input: { apiToken: string; webhookSecret?: string; outletId?: number }) {
+  return apiFetch<{ view: UdoraView; shops: UdoraShop[] }>("/udora/connect", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function listUdoraShops() {
+  return apiFetch<UdoraShop[]>("/udora/shops");
+}
+
+export function pickUdoraShop(udoraShopId: number) {
+  return apiFetch<UdoraView>("/udora/shop", { method: "POST", body: JSON.stringify({ udoraShopId }) });
+}
+
+export function testUdora() {
+  return apiFetch<UdoraTestResult>("/udora/test", { method: "POST" });
+}
+
+export function setUdoraWriteBack(writeBackEnabled: boolean) {
+  return apiFetch<UdoraView>("/udora/settings", { method: "PATCH", body: JSON.stringify({ writeBackEnabled }) });
+}
+
+export function syncUdora() {
+  return apiFetch<{ queued: number; message: string }>("/udora/sync", { method: "POST" });
+}
+
+export function disconnectUdora() {
+  return apiFetch<UdoraView>("/udora/disconnect", { method: "POST" });
+}
+
+export function getUdoraOrderPanel(orderId: number) {
+  return apiFetch<UdoraOrderPanel>(`/udora/orders/${orderId}`);
+}
+
+export function retryUdoraWriteback(orderId: number, kind: UdoraWritebackKind) {
+  return apiFetch<{ status: string }>(`/udora/orders/${orderId}/writeback/${kind}/retry`, { method: "POST" });
+}
+
+export function uploadUdoraPhoto(orderId: number, type: "before" | "after", file: File | null, useDriverProof = false) {
+  const form = new FormData();
+  form.append("type", type);
+  if (useDriverProof) form.append("useDriverProof", "true");
+  if (file) form.append("photo", file);
+  return apiFetch<{ queued: boolean }>(`/udora/orders/${orderId}/photo`, { method: "POST", body: form });
+}
+
+// The webhook URL to paste into the Udora seller account: the API's public
+// origin plus the per-shop path the backend returns.
+export function udoraWebhookUrl(path: string): string {
+  return `${API_URL}${path}`;
 }
