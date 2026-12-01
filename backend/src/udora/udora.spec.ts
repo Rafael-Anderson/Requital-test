@@ -5,19 +5,28 @@ import { retryAfterMs, DEFAULT_RETRY_AFTER_MS } from './udora-api.client';
 import {
   deliveryWindow,
   isUdoraCancelledStatus,
+  mirroredRequitalStatus,
   orderTypeFor,
   parseUdoraOrder,
   splitAddress,
   udoraNotes,
   udoraTime,
+  udoraTimeUnit,
 } from './udora-order-mapper';
 import {
+  maskPhone,
   validateUdoraCredentials,
   verifyUdoraSignature,
   WEBHOOK_TOKEN_SHAPE,
   newWebhookToken,
   webhookTokenHash,
 } from './udora-security';
+import { statusAfter, writebackGate } from './udora-writeback-gate';
+import {
+  UdoraRateLimiter,
+  udoraDocumentedLimit,
+  udoraOwnBudget,
+} from './udora-rate-limit';
 
 const product = (over: Record<string, unknown> = {}) => ({
   offerId: 'ROSE-11',
@@ -143,6 +152,54 @@ describe('parseUdoraOrder', () => {
     expect(udoraTime('1764583200')).toBeNull();
   });
 
+  it('A4: the unit is decided by magnitude; anything that is not a plausible date is unknown', () => {
+    expect(udoraTimeUnit(1764583200)).toBe('seconds');
+    expect(udoraTimeUnit(1764583200123)).toBe('milliseconds');
+    // a Y-m-d written as a number, 1970-ish values, far future, fractions
+    expect(udoraTimeUnit(20261201)).toBeNull();
+    expect(udoraTimeUnit(86_400)).toBeNull();
+    expect(udoraTimeUnit(5_000_000_000)).toBeNull();
+    expect(udoraTimeUnit(99_999_999_999_999)).toBeNull();
+    expect(udoraTimeUnit(1764583200.5)).toBeNull();
+    expect(udoraTimeUnit(-1764583200)).toBeNull();
+    expect(udoraTime(20261201)).toBeNull();
+  });
+
+  it('A4: the same window in seconds and in milliseconds gives the same date and slot', () => {
+    const s = parseUdoraOrder(order(), null);
+    const ms = parseUdoraOrder(
+      order({
+        createdDate: 1764583200000,
+        deliveryDateFrom: 1764597600000,
+        deliveryDateTo: 1764604800000,
+      }),
+      null,
+    );
+    expect(deliveryWindow(ms, 'Asia/Dubai')).toEqual(
+      deliveryWindow(s, 'Asia/Dubai'),
+    );
+    expect(ms.createdAt?.toISOString()).toBe(s.createdAt?.toISOString());
+  });
+
+  it('A4: a delivery window crossing midnight in the shop timezone keeps the start date', () => {
+    // 2025-12-01 18:00Z = 22:00 Dubai; 21:00Z = 01:00 next day in Dubai.
+    const d = parseUdoraOrder(
+      order({ deliveryDateFrom: 1764612000, deliveryDateTo: 1764622800 }),
+      null,
+    );
+    expect(deliveryWindow(d, 'Asia/Dubai')).toEqual({
+      date: '2025-12-01',
+      slot: '10:00 PM - 1:00 AM',
+    });
+    // The same instants in Riyadh (UTC+3): 21:00 to 00:00.
+    expect(deliveryWindow(d, 'Asia/Riyadh')).toEqual({
+      date: '2025-12-01',
+      slot: '9:00 PM - 12:00 AM',
+    });
+    // In UTC the whole window is on the next calendar day for neither end.
+    expect(deliveryWindow(d, 'UTC').date).toBe('2025-12-01');
+  });
+
   it('splits the address on ";" and drops empty parts', () => {
     expect(splitAddress(' A ;; B ; ')).toEqual(['A', 'B']);
     expect(splitAddress(null)).toEqual([]);
@@ -181,6 +238,76 @@ describe('parseUdoraOrder', () => {
   });
 });
 
+describe('Udora status mirror (A1) and write-back gate (A6)', () => {
+  it('maps every Udora status to the Requital status the order follows', () => {
+    expect(mirroredRequitalStatus(1)).toBeNull();
+    expect(mirroredRequitalStatus(2)).toBe('confirmed');
+    expect(mirroredRequitalStatus(5)).toBe('confirmed');
+    expect(mirroredRequitalStatus(7)).toBe('preparing');
+    expect(mirroredRequitalStatus(10)).toBe('preparing');
+    expect(mirroredRequitalStatus(4)).toBe('out_for_delivery');
+    expect(mirroredRequitalStatus(11)).toBe('out_for_delivery');
+    expect(mirroredRequitalStatus(12)).toBe('out_for_delivery');
+    expect(mirroredRequitalStatus(3)).toBe('delivered');
+    expect(mirroredRequitalStatus(6)).toBe('cancelled');
+    expect(mirroredRequitalStatus(9)).toBe('cancelled');
+    expect(mirroredRequitalStatus(99)).toBeNull();
+    expect(mirroredRequitalStatus(null)).toBeNull();
+  });
+
+  it("sends a step only when Udora's status allows it", () => {
+    expect(writebackGate('accept', 1).action).toBe('send');
+    expect(writebackGate('accept', 2).action).toBe('done');
+    expect(writebackGate('accept', 6).action).toBe('fail');
+    expect(writebackGate('accept', null).action).toBe('send');
+    expect(writebackGate('refuse', 1).action).toBe('send');
+    expect(writebackGate('refuse', 2).action).toBe('send');
+    expect(writebackGate('refuse', 4).action).toBe('fail');
+    expect(writebackGate('refuse', 9).action).toBe('done');
+    expect(writebackGate('courier_left', 1).action).toBe('fail');
+    expect(writebackGate('courier_left', 2).action).toBe('send');
+    expect(writebackGate('courier_left', 4).action).toBe('done');
+    expect(writebackGate('pack', 2).action).toBe('send');
+    expect(writebackGate('pack', 1).action).toBe('fail');
+    expect(writebackGate('finish', 4).action).toBe('send');
+    expect(writebackGate('finish', 3).action).toBe('done');
+    expect(writebackGate('finish', 1).action).toBe('fail');
+    expect(writebackGate('photo_after', 4).action).toBe('send');
+    expect(writebackGate('photo_before', 6).action).toBe('fail');
+    expect(statusAfter('accept')).toBe(2);
+    expect(statusAfter('courier_left')).toBe(4);
+    expect(statusAfter('finish')).toBe(3);
+    expect(statusAfter('refuse')).toBeNull();
+  });
+});
+
+describe('Udora rate budget (A7)', () => {
+  it('follows the documented limit (60 + 15 per shop, max 300) and keeps half of it', () => {
+    expect(udoraDocumentedLimit(null)).toBe(75);
+    expect(udoraDocumentedLimit(2)).toBe(90);
+    expect(udoraDocumentedLimit(10)).toBe(210);
+    expect(udoraDocumentedLimit(16)).toBe(300);
+    expect(udoraDocumentedLimit(40)).toBe(300);
+    expect(udoraOwnBudget(1)).toBe(37);
+    expect(udoraOwnBudget(16)).toBe(150);
+  });
+
+  it('refuses the call over budget per token and per method, in a one-minute window', () => {
+    let t = 1_000_000;
+    const l = new UdoraRateLimiter(() => t);
+    for (let i = 0; i < 3; i++)
+      expect(l.take(1, 'orders/view', 3).ok).toBe(true);
+    const over = l.take(1, 'orders/view', 3);
+    expect(over.ok).toBe(false);
+    expect(over.ok ? 0 : over.waitMs).toBe(60_000);
+    // another method, another token: their own windows
+    expect(l.take(1, 'orders/list', 3).ok).toBe(true);
+    expect(l.take(2, 'orders/view', 3).ok).toBe(true);
+    t += 60_001;
+    expect(l.take(1, 'orders/view', 3).ok).toBe(true);
+  });
+});
+
 describe('Udora webhook signature', () => {
   const body = Buffer.from(
     '{"uuid":"558e8b80-e29b-41dc-a716-44655448888","event":"order.paid"}',
@@ -199,6 +326,29 @@ describe('Udora webhook signature', () => {
         's3cret-value',
       ),
     ).toBe(true);
+  });
+
+  it('A8: accepts the same digest base64-encoded; refuses other prefixes and lengths', () => {
+    const b64 = `sha256=${createHmac('sha256', 's3cret-value').update(body).digest('base64')}`;
+    expect(verifyUdoraSignature(body, b64, 's3cret-value')).toBe(true);
+    expect(verifyUdoraSignature(body, b64, 'other-secret')).toBe(false);
+    expect(
+      verifyUdoraSignature(body, b64.replace('sha256=', ''), 's3cret-value'),
+    ).toBe(false);
+    expect(
+      verifyUdoraSignature(
+        body,
+        b64.replace('sha256=', 'md5='),
+        's3cret-value',
+      ),
+    ).toBe(false);
+    expect(
+      verifyUdoraSignature(
+        body,
+        `sha256=${createHmac('sha256', 's3cret-value').update(body).digest('base64url').slice(0, 40)}`,
+        's3cret-value',
+      ),
+    ).toBe(false);
   });
 
   it('refuses a wrong secret, a changed body, a missing or malformed header', () => {
@@ -264,6 +414,15 @@ describe('Udora credentials', () => {
     expect(t).toMatch(WEBHOOK_TOKEN_SHAPE);
     expect(webhookTokenHash(t)).toMatch(/^[0-9a-f]{64}$/);
     expect(newWebhookToken()).not.toBe(t);
+  });
+});
+
+describe('Udora preview masking', () => {
+  it('shows only that a phone exists and its last three digits', () => {
+    expect(maskPhone('+971 50 123 4567')).toBe('•••• 567');
+    expect(maskPhone('')).toBeNull();
+    expect(maskPhone(null)).toBeNull();
+    expect(maskPhone('12')).toBe('••••');
   });
 });
 

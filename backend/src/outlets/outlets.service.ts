@@ -293,6 +293,17 @@ export class OutletsService {
         'Cannot delete: this outlet has a marketplace connection. Remove it first.',
       );
     }
+    // A linked Udora shop sends its orders to this outlet (FK RESTRICT): move it
+    // to another outlet or unlink it first.
+    const udoraRows = await this.db.query<RowDataPacket[]>(
+      `SELECT COUNT(*) AS c FROM udorashoplink WHERE outletId = ?`,
+      [id],
+    );
+    if (Number(udoraRows[0].c) > 0) {
+      throw new ConflictException(
+        'Cannot delete: Udora orders go to this outlet. Choose another outlet for that Udora shop first.',
+      );
+    }
     const orderCount = Number(orderRows[0].c);
     const userCount = Number(userRows[0].c);
     const poCount = Number(poRows[0].c);

@@ -14,8 +14,15 @@ import { parseCashInput } from '../drivers/cash';
 //     `currencyCode`. The order total is therefore the sum of cost x count.
 //   - phones are '' while the order is New / Completed / cancelled (API FAQ).
 //   - `address` separates the street from the details with ';'.
-//   - `createdDate`, `deliveryDateFrom/To` are integers with no unit documented:
-//     INFERRED Unix seconds (a value above 1e12 is read as milliseconds).
+//   - `createdDate`, `deliveryDateFrom/To` are integers with no unit or timezone
+//     documented: read as a Unix timestamp (UTC), seconds or milliseconds by
+//     magnitude (udoraTimeUnit); the delivery date and slot are then shown in
+//     the SHOP's timezone.
+//   - `cost` is "Price within the order" (what the customer pays per unit, after
+//     the discount); `price` is "Price before discounts" and `discount` the
+//     integer percent. Requital charges `cost`; the others are kept for display.
+//   - `message` is the postcard text; when present, Udora also adds a product
+//     line carrying the postcard (it is imported as an ordinary line).
 
 export interface UdoraLine {
   // offerId (the seller's own id) when set, else 'p:<Udora productId>'.
@@ -137,11 +144,90 @@ const text = (v: unknown, max: number): string | null => {
 const posInt = (v: unknown): number | null =>
   typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : null;
 
+// Udora documents createdDate / deliveryDateFrom / deliveryDateTo as integers
+// with no unit and no timezone. A Unix timestamp is UTC by definition, so the
+// only open question is seconds vs milliseconds, decided by magnitude: a value
+// that reads as a date between 2001-09-09 and 2100 in seconds is seconds, one
+// that does in milliseconds is milliseconds; anything else (0, negative, a
+// date-like 20261201, a value from 1970 or past 2100) is unknown, never guessed.
+const SECONDS_MIN = 1_000_000_000; // 2001-09-09
+const SECONDS_MAX = 4_102_444_800; // 2100-01-01
+export function udoraTimeUnit(v: unknown): 'seconds' | 'milliseconds' | null {
+  if (typeof v !== 'number' || !Number.isFinite(v) || !Number.isInteger(v))
+    return null;
+  if (v >= SECONDS_MIN && v < SECONDS_MAX) return 'seconds';
+  if (v >= SECONDS_MIN * 1000 && v < SECONDS_MAX * 1000) return 'milliseconds';
+  return null;
+}
+
 export function udoraTime(v: unknown): Date | null {
-  if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) return null;
-  const ms = v > 1e12 ? v : v * 1000;
-  const d = new Date(ms);
-  return Number.isNaN(d.getTime()) ? null : d;
+  const unit = udoraTimeUnit(v);
+  if (unit === null) return null;
+  const n = v as number;
+  return new Date(unit === 'seconds' ? n * 1000 : n);
+}
+
+// Udora status -> the Requital status the order should at least have (theory
+// review A1). Requital only ever moves an order FORWARD to follow Udora; it never
+// moves one back. null = nothing to mirror (New, or a status we do not know).
+// 6 and 9 are cancelled (API FAQ; not in the reference enum).
+export type MirroredStatus =
+  'confirmed' | 'preparing' | 'out_for_delivery' | 'delivered' | 'cancelled';
+export function mirroredRequitalStatus(
+  udoraStatus: number | null,
+): MirroredStatus | null {
+  switch (udoraStatus) {
+    case 2: // Accepted
+    case 5: // Before-delivery photo
+      return 'confirmed';
+    case 7: // Waiting for the customer at the shop
+    case 10: // Postal: assembled
+      return 'preparing';
+    case 4: // Handed over for delivery
+    case 11: // Postal: being delivered
+    case 12: // Postal: waiting at the post office
+      return 'out_for_delivery';
+    case 3: // Completed
+      return 'delivered';
+    case 6:
+    case 9:
+      return 'cancelled';
+    default:
+      return null;
+  }
+}
+
+// How far along Udora's own flow a status is (New, Accepted, the in-between
+// steps, handed over / posted, Completed, cancelled). Udora never moves an order
+// back, so a read that reports an EARLIER status than the one already stored
+// (a stale answer, e.g. just after our own accept) is not stored. null = unknown.
+export function udoraStatusRank(status: number | null): number | null {
+  switch (status) {
+    case 1:
+      return 0;
+    case 2:
+      return 1;
+    case 5:
+    case 7:
+    case 10:
+      return 2;
+    case 4:
+    case 11:
+    case 12:
+      return 3;
+    case 3:
+      return 4;
+    case 6:
+    case 9:
+      return 5;
+    default:
+      return null;
+  }
+}
+
+// Udora statuses after which nothing more happens to the order.
+export function isUdoraFinalStatus(status: number | null): boolean {
+  return status === 3 || isUdoraCancelledStatus(status);
 }
 
 // "ул. Ленина, 1; кв. 5, подъезд 2" -> ["ул. Ленина, 1", "кв. 5, подъезд 2"].

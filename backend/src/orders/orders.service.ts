@@ -32,6 +32,7 @@ import { queueShopifyWriteback } from '../shopify/shopify-writeback-queue';
 import {
   markUdoraLinkState,
   queueUdoraWriteback,
+  udoraWriteBackOnForOrder,
 } from '../udora/udora-writeback-queue';
 import { withTrackingToken } from '../common/token-hash';
 import { resolveOrderReceiver } from '../common/order-receiver';
@@ -128,6 +129,36 @@ export interface DraftConversionOptions {
   paymentLinkExpiresAt?: Date;
 }
 
+// The JSON object the order loaders select as udoraShopJson (mysql2 returns a
+// JSON value already parsed; a string is parsed defensively).
+function udoraShopOf(
+  order: object,
+): { udoraShopId: number; name: string; managedInUdora: boolean } | null {
+  const raw = (order as { udoraShopJson?: unknown }).udoraShopJson;
+  let v: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      v = JSON.parse(raw) as unknown;
+    } catch {
+      return null;
+    }
+  }
+  if (!v || typeof v !== 'object') return null;
+  const o = v as {
+    udoraShopId?: unknown;
+    name?: unknown;
+    managedInUdora?: unknown;
+  };
+  return typeof o.udoraShopId === 'number' && typeof o.name === 'string'
+    ? {
+        udoraShopId: o.udoraShopId,
+        name: o.name,
+        // Write-back off (or the shop unlinked): accepted in Udora, not here.
+        managedInUdora: o.managedInUdora !== false && o.managedInUdora !== 0,
+      }
+    : null;
+}
+
 @Injectable()
 export class OrdersService {
   constructor(
@@ -205,6 +236,14 @@ export class OrdersService {
       }
       conditions.push(`(${orParts.join(' OR ')})`);
       params.push(...orParams);
+    }
+    if (query.udoraShops?.length) {
+      // Numeric Udora shop ids only (validated by the DTO), bound as parameters.
+      conditions.push(
+        `EXISTS (SELECT 1 FROM udoraorderinfo ui WHERE ui.orderId = o.id AND ui.shopId = o.shopId
+                    AND ui.udoraShopId IN (${query.udoraShops.map(() => '?').join(', ')}))`,
+      );
+      params.push(...query.udoraShops);
     }
     if (query.sources?.length) {
       // Registry keys only (validated by the DTO) and bound as parameters.
@@ -356,14 +395,14 @@ export class OrdersService {
     return rows.length > 0;
   }
 
-  // Write-back is on for this shop's Udora connection (read before a
-  // transaction: the cancel needs a refuse reason only when Udora will be told).
-  private async udoraWriteBackOn(shopId: number): Promise<boolean> {
-    const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT 1 FROM udorastore WHERE shopId = ? AND status = 'connected' AND writeBackEnabled = 1 LIMIT 1`,
-      [shopId],
-    );
-    return rows.length > 0;
+  // Write-back is on for the linked Udora shop THIS order came from (read
+  // before a transaction: the cancel needs a refuse reason only when Udora will
+  // be told, and a read-only order is never accepted here).
+  private async udoraWriteBackOn(
+    shopId: number,
+    orderId: number,
+  ): Promise<boolean> {
+    return udoraWriteBackOnForOrder(this.db, shopId, orderId);
   }
 
   // True only for an order a connected Shopify store delivered (channel 'shopify'
@@ -1033,6 +1072,20 @@ export class OrdersService {
     ) {
       throw new ConflictException(
         'Accept or reject marketplace orders from the Marketplace desk, so the marketplace is told',
+      );
+    }
+    // Udora in read-only mode (theory review A1): the order is accepted in Udora
+    // and Requital FOLLOWS that status, so staff cannot accept it here. Only a
+    // linked Udora shop with write-back ON lets Requital drive acceptance.
+    if (
+      !options.channelDesk &&
+      dto.status === 'confirmed' &&
+      order.channel === UDORA_ORDER_CHANNEL &&
+      (await this.isUdoraLinked(order)) &&
+      !(await this.udoraWriteBackOn(ctx.shopId, id))
+    ) {
+      throw new ConflictException(
+        'This Udora order is managed in Udora (write-back is off). Accept it in your Udora account; Requital follows its status.',
       );
     }
     // 'cancelled' has exactly one implementation: cancel() owns the stock
@@ -1877,7 +1930,7 @@ export class OrdersService {
     const udoraLinked =
       !options.channelDesk && (await this.isUdoraLinked(order));
     const udoraWriteBack =
-      udoraLinked && (await this.udoraWriteBackOn(ctx.shopId));
+      udoraLinked && (await this.udoraWriteBackOn(ctx.shopId, id));
     const udoraRefuse = udoraWriteBack ? options.udoraRefuse : undefined;
     if (udoraWriteBack && !udoraRefuse) {
       throw new BadRequestException(
@@ -2430,7 +2483,15 @@ export class OrdersService {
       >(
         `SELECT o.*, ${effectiveOrderSourceSql('o')} AS effectiveSource,
                 COALESCE(u.name, CONCAT('Driver ', d.name)) AS cashCollectedByName,
-                cu.name AS createdByName
+                cu.name AS createdByName,
+                (SELECT JSON_OBJECT('udoraShopId', ui.udoraShopId, 'name',
+                   COALESCE(NULLIF(TRIM(l.displayName), ''), NULLIF(TRIM(l.udoraShopName), ''), CONCAT('Udora shop ', ui.udoraShopId)),
+                   'managedInUdora', NOT (COALESCE(l.status = 'linked' AND l.writeBackEnabled = 1 AND uc.status = 'active', FALSE)))
+                  FROM udoraorderinfo ui
+                  LEFT JOIN udorashoplink l ON l.id = (SELECT l2.id FROM udorashoplink l2 WHERE l2.shopId = ui.shopId AND l2.udoraShopId = ui.udoraShopId
+                                                        ORDER BY l2.status = 'linked' DESC, l2.id DESC LIMIT 1)
+                  LEFT JOIN udoraconnection uc ON uc.id = l.udoraConnectionId
+                 WHERE ui.orderId = o.id AND ui.shopId = o.shopId LIMIT 1) AS udoraShopJson
          FROM \`order\` o LEFT JOIN user u ON u.id = o.cashCollectedBy
          LEFT JOIN driver d ON d.id = o.cashCollectedByDriverId AND d.shopId = o.shopId
          LEFT JOIN user cu ON cu.id = o.createdByUserId AND cu.shopId = o.shopId
@@ -2480,7 +2541,15 @@ export class OrdersService {
       >(
         `SELECT o.*, ${effectiveOrderSourceSql('o')} AS effectiveSource,
                 COALESCE(u.name, CONCAT('Driver ', d.name)) AS cashCollectedByName,
-                  cu.name AS createdByName
+                  cu.name AS createdByName,
+                  (SELECT JSON_OBJECT('udoraShopId', ui.udoraShopId, 'name',
+                   COALESCE(NULLIF(TRIM(l.displayName), ''), NULLIF(TRIM(l.udoraShopName), ''), CONCAT('Udora shop ', ui.udoraShopId)),
+                   'managedInUdora', NOT (COALESCE(l.status = 'linked' AND l.writeBackEnabled = 1 AND uc.status = 'active', FALSE)))
+                  FROM udoraorderinfo ui
+                  LEFT JOIN udorashoplink l ON l.id = (SELECT l2.id FROM udorashoplink l2 WHERE l2.shopId = ui.shopId AND l2.udoraShopId = ui.udoraShopId
+                                                        ORDER BY l2.status = 'linked' DESC, l2.id DESC LIMIT 1)
+                  LEFT JOIN udoraconnection uc ON uc.id = l.udoraConnectionId
+                 WHERE ui.orderId = o.id AND ui.shopId = o.shopId LIMIT 1) AS udoraShopJson
            FROM \`order\` o LEFT JOIN user u ON u.id = o.cashCollectedBy
            LEFT JOIN driver d ON d.id = o.cashCollectedByDriverId AND d.shopId = o.shopId
            LEFT JOIN user cu ON cu.id = o.createdByUserId AND cu.shopId = o.shopId
@@ -2569,6 +2638,10 @@ export class OrdersService {
       source: ((order as { effectiveSource?: string | null }).effectiveSource ??
         'website') as OrderSource,
       effectiveSource: undefined,
+      // A Udora order: which linked Udora shop it came from ("Udora · <name>").
+      // null for every other order (and a Udora order from before the record).
+      udoraShop: udoraShopOf(order),
+      udoraShopJson: undefined,
       deliveryFee: trimDecimal(order.deliveryFee),
       taxAmount: trimDecimal(order.taxAmount),
       discountAmount: trimDecimal(order.discountAmount),

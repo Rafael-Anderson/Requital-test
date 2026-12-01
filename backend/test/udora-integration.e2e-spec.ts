@@ -1,36 +1,48 @@
 import 'dotenv/config';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { createHmac } from 'crypto';
+import * as bcrypt from 'bcryptjs';
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
+import type { Response } from 'supertest';
 import { App } from 'supertest/types';
 import type { RowDataPacket } from 'mysql2/promise';
 import { AppModule } from '../src/app.module';
 import { DatabaseService } from '../src/database/database.service';
 import { UdoraHttp, type UdoraFetchLike } from '../src/udora/udora-http';
-import {
-  UdoraWritebackService,
-  UDORA_WRITEBACK_MAX_ATTEMPTS,
-} from '../src/udora/udora-writeback.service';
+import { UdoraWritebackService } from '../src/udora/udora-writeback.service';
 import { UdoraSyncService } from '../src/udora/udora-sync.service';
 import { UdoraWebhooksService } from '../src/udora/udora-webhooks.service';
+import { UdoraConnectionsService } from '../src/udora/udora-connections.service';
 import { ChannelSweepService } from '../src/channels/channel-sweep.service';
-import { decrypt } from '../src/common/crypto';
+import { ChannelIngestionService } from '../src/channels/channel-ingestion.service';
+import { encrypt } from '../src/common/crypto';
+import { newWebhookToken, webhookTokenHash } from '../src/udora/udora-security';
 import { verifySignupEmail } from './helpers/verify-signup-email';
+import { createStaffToken } from './helpers/staff-login';
 
-// Udora (Flowwow seller API) integration, end to end against the real AppModule
-// and DB. EVERY Udora HTTP call goes to the in-process fake below (UdoraHttp
-// refuses to send anything under NODE_ENV=test without one); no real API, no
-// real credentials.
+// Udora (Flowwow seller API), end to end against the real AppModule and DB.
+// EVERY Udora HTTP call goes to the in-process fake below (UdoraHttp refuses to
+// send anything under NODE_ENV=test without one): no real API, no real token.
+// Covers the 2026-12 theory review (A1-A8), several Udora shops per Requital
+// shop (B), the read-only Preview (C), and the migration of the old single
+// connection.
 
 const runId = `${Date.now()}`.slice(-8);
-const TOKEN_A = `udora-token-a-${runId}-0123456789`;
-const TOKEN_B = `udora-token-b-${runId}-0123456789`;
-const TOKEN_HOLDING = `udora-token-h-${runId}-0123456789`;
+const tok = (k: string) => `udora-token-${k}-${runId}-0123456789`;
+const TOKEN_A = tok('a');
+const TOKEN_H = tok('h'); // a holding: two shops
+const TOKEN_X = tok('x'); // another holding token that also sees UA
+const TOKEN_M = tok('m'); // the pre-migration connection
 const SECRET = `whsec-${runId}-abcdef`;
-const U_SHOP_A = 700000 + Number(runId.slice(-5));
-const U_SHOP_B = U_SHOP_A + 1;
-const U_SHOP_C = U_SHOP_A + 2;
+const base = 700000 + Number(runId.slice(-5)) * 10;
+const UA = base;
+const UH1 = base + 1;
+const UH2 = base + 2;
+const UM = base + 3;
+const BLANK_PHONE_STATUSES = new Set([1, 3, 6, 9]); // Udora API FAQ
 
 interface Call {
   method: string;
@@ -39,19 +51,29 @@ interface Call {
   auth: string | null;
   body: unknown;
   form: Record<string, string> | null;
-  photoType: string | null;
 }
+type UdoraShopFake = {
+  shopId: number;
+  name: string;
+  status: string;
+  currency: string;
+};
+type Contact = { name: string; phone: string };
+type FakeOrder = Record<string, unknown> & {
+  id: number;
+  shopId: number;
+  status: number;
+  createdDate: number;
+  user: Contact;
+  recipient: Contact;
+};
 
 class FakeUdora {
   calls: Call[] = [];
-  orders = new Map<number, Record<string, unknown>>();
-  shopsByToken = new Map<
-    string,
-    { shopId: number; name: string; status: string; currency: string }[]
-  >();
+  orders = new Map<number, FakeOrder>();
+  shopsByToken = new Map<string, UdoraShopFake[]>();
   rejectTokens = new Set<string>();
   throttleNext = 0;
-  failNext: { path: string; status: number; message: string } | null = null;
 
   writes(): Call[] {
     return this.calls.filter((c) =>
@@ -59,6 +81,9 @@ class FakeUdora {
         c.path,
       ),
     );
+  }
+  authed(token: string): Call[] {
+    return this.calls.filter((c) => c.auth === `Bearer ${token}`);
   }
 
   fetch: UdoraFetchLike = (url, init) =>
@@ -68,7 +93,6 @@ class FakeUdora {
     const u = new URL(url);
     let body: unknown = null;
     let form: Record<string, string> | null = null;
-    let photoType: string | null = null;
     if (typeof init.body === 'string') body = JSON.parse(init.body);
     if (init.body instanceof FormData) {
       form = {};
@@ -78,7 +102,6 @@ class FakeUdora {
             ? v
             : `<file ${(v as Blob).type} ${(v as Blob).size}>`;
       }
-      photoType = form.type ?? null;
     }
     const auth = init.headers.Authorization ?? null;
     this.calls.push({
@@ -88,7 +111,6 @@ class FakeUdora {
       auth,
       body,
       form,
-      photoType,
     });
     const res = (
       status: number,
@@ -115,59 +137,84 @@ class FakeUdora {
         { 'retry-after': '42' },
       );
     }
-    if (this.failNext && this.failNext.path === u.pathname) {
-      const f = this.failNext;
-      this.failNext = null;
-      return res(f.status, { message: f.message });
-    }
     const visible = this.shopsByToken.get(token)!;
+    const sees = (shopId: number) => visible.some((s) => s.shopId === shopId);
     if (u.pathname === '/apiseller/shops')
       return res(200, { shops: visible, total: visible.length });
     if (u.pathname === '/apiseller/orders/view') {
-      const id = Number(u.searchParams.get('orderId'));
-      const o = this.orders.get(id);
-      if (!o || !visible.some((s) => s.shopId === o.shopId))
+      const o = this.orders.get(Number(u.searchParams.get('orderId')));
+      if (
+        !o ||
+        o.shopId !== Number(u.searchParams.get('shopId')) ||
+        !sees(o.shopId)
+      )
         return res(404, { message: 'Not found' });
-      return res(200, o);
+      // Udora withholds phones while New / Completed / cancelled (FAQ).
+      const blank = BLANK_PHONE_STATUSES.has(o.status);
+      return res(200, {
+        ...o,
+        user: { name: o.user.name, phone: blank ? '' : o.user.phone },
+        recipient: {
+          name: o.recipient.name,
+          phone: blank ? '' : o.recipient.phone,
+        },
+      });
     }
     if (u.pathname === '/apiseller/orders/list') {
       const shopId = Number(u.searchParams.get('shopId'));
+      if (!sees(shopId)) return res(403, { message: 'Forbidden' });
+      const day = u.searchParams.get('createdDate');
       const items = [...this.orders.values()]
         .filter((o) => o.shopId === shopId)
+        .filter(
+          (o) =>
+            !day ||
+            new Date(o.createdDate * 1000).toISOString().slice(0, 10) === day,
+        )
         // Udora blanks every phone in the list.
         .map((o) => ({
           ...o,
-          user: { name: (o.user as { name: string }).name, phone: '' },
+          user: { name: o.user.name, phone: '' },
+          recipient: { name: o.recipient.name, phone: '' },
         }));
       return res(200, {
-        items:
-          Number(u.searchParams.get('page')) === 0 &&
-          u.searchParams.get('createdDate') ===
-            new Date().toISOString().slice(0, 10)
-            ? items
-            : [],
+        items: Number(u.searchParams.get('page')) === 0 ? items : [],
         total: items.length,
       });
     }
     if (
-      /\/orders\/(accept|refuse|courierLeft|finish|uploadPhoto)$/.test(
+      /\/orders\/(accept|refuse|courierLeft|finish|uploadPhoto|pack)$/.test(
         u.pathname,
       )
-    )
+    ) {
+      // Udora moves the order as the method names say.
+      const target = {
+        accept: 2,
+        courierLeft: 4,
+        finish: 3,
+        pack: 10,
+        refuse: 6,
+      }[u.pathname.split('/').pop() ?? ''];
+      const oid = (body as { orderId?: number } | null)?.orderId;
+      const o = oid ? this.orders.get(oid) : undefined;
+      if (o && target !== undefined) o.status = target;
       return res(200, '"ok"');
+    }
     return res(404, { message: 'unknown path' });
   }
 }
 
+const nowSec = () => Math.floor(Date.now() / 1000);
+
 function udoraOrder(
   id: number,
   shopId: number,
-  over: Record<string, unknown> = {},
-): Record<string, unknown> {
+  over: Partial<FakeOrder> = {},
+): FakeOrder {
   return {
     id,
     shopId,
-    createdDate: Math.floor(Date.now() / 1000),
+    createdDate: nowSec(),
     status: 1,
     deliveryType: 2,
     deliveryTimeType: 2,
@@ -202,28 +249,16 @@ function udoraOrder(
         vat: '0',
       },
     ],
-    user: { name: 'Layla Buyer', phone: '' },
-    recipient: { name: 'Omar Receiver', phone: '' },
+    user: { name: 'Layla Buyer', phone: '+971500001111' },
+    recipient: { name: 'Omar Receiver', phone: '+971500002222' },
     ...over,
   };
 }
 
-interface Err {
-  fieldErrors: Record<string, string>;
-}
-interface View {
-  status: string;
-  webhookPath: string;
-  credentialStatus: string | null;
-  udoraShop: { id: number } | null;
-}
-interface Connected {
-  view: View;
-  shops: { shopId: number }[];
-}
-
 const sign = (raw: string, secret = SECRET) =>
   `sha256=${createHmac('sha256', secret).update(raw).digest('hex')}`;
+const signB64 = (raw: string, secret = SECRET) =>
+  `sha256=${createHmac('sha256', secret).update(raw).digest('base64')}`;
 
 interface Shop {
   slug: string;
@@ -232,18 +267,64 @@ interface Shop {
   outletId: number;
   productId: number;
 }
+interface LinkView {
+  id: number;
+  udoraShopId: number;
+  name: string;
+  displayName: string | null;
+  outletId: number;
+  writeBackEnabled: boolean;
+  lastError: string | null;
+}
+interface ConnView {
+  id: number;
+  credentialStatus: string | null;
+  throttledUntil: string | null;
+  hasWebhookSecret: boolean;
+  webhookPath: string | null;
+  links: LinkView[];
+}
+interface ViewBody {
+  available: boolean;
+  connections: ConnView[];
+}
+interface Choice {
+  shopId: number;
+  linkedHere: boolean;
+  linkedElsewhere: boolean;
+}
+type LinkedOrder = RowDataPacket & {
+  id: number;
+  channelOrderId: number;
+  status: string;
+  linkState: string;
+  customerId: number | null;
+  customerPhone: string;
+  receiverName: string | null;
+  receiverPhone: string | null;
+  outletId: number;
+  total: string;
+};
+
+const asBody = <T>(r: Response): T => r.body as T;
 
 describe('Udora integration (e2e)', () => {
   let app: INestApplication<App>;
   let db: DatabaseService;
   let A: Shop;
   let B: Shop;
-  let pathA = '';
+  let M: Shop;
   const fake = new FakeUdora();
   const server = () => app.getHttpServer();
   const auth = (s: Shop) => ({ Authorization: `Bearer ${s.token}` });
   let nextOrderId = 50_000_000 + Number(runId.slice(-6)) * 10;
   const newOrderId = () => ++nextOrderId;
+  let connA = 0;
+  let connH = 0;
+  let pathA = '';
+  let pathH = '';
+  let platformCookie = '';
+  let platformCsrf = '';
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -260,22 +341,51 @@ describe('Udora integration (e2e)', () => {
     await app.init();
     db = app.get(DatabaseService);
     app.get(UdoraHttp).useFetch(fake.fetch);
-    fake.shopsByToken.set(TOKEN_A, [
-      { shopId: U_SHOP_A, name: 'Udora A', status: 'active', currency: 'AED' },
+    const s = (shopId: number, name: string, currency = 'AED') => ({
+      shopId,
+      name,
+      status: 'active',
+      currency,
+    });
+    fake.shopsByToken.set(TOKEN_A, [s(UA, 'Udora A')]);
+    fake.shopsByToken.set(TOKEN_H, [
+      s(UH1, 'Holding One'),
+      s(UH2, 'Holding Two'),
     ]);
-    fake.shopsByToken.set(TOKEN_B, [
-      { shopId: U_SHOP_B, name: 'Udora B', status: 'active', currency: 'AED' },
-    ]);
-    fake.shopsByToken.set(TOKEN_HOLDING, [
-      { shopId: U_SHOP_A, name: 'Udora A', status: 'active', currency: 'AED' },
-      { shopId: U_SHOP_C, name: 'Udora C', status: 'active', currency: 'AED' },
-    ]);
+    fake.shopsByToken.set(TOKEN_X, [s(UA, 'Udora A')]);
+    fake.shopsByToken.set(TOKEN_M, [s(UM, 'Legacy Shop')]);
     A = await setupShop('udra');
     B = await setupShop('udrb');
+    M = await setupShop('udrm');
+    const email = `udora-pa-${runId}@test.com`;
+    await db.execute(
+      `INSERT INTO platformadmin (email, passwordHash, name) VALUES (?, ?, ?)`,
+      [email, await bcrypt.hash('platform-pass-123', 10), 'Udora PA'],
+    );
+    const login = await request(server())
+      .post('/platform-auth/login')
+      .send({ email, password: 'platform-pass-123' })
+      .expect(201);
+    const cookies: Record<string, string> = {};
+    for (const line of login.get('Set-Cookie') ?? []) {
+      const pair = line.split(';')[0];
+      const i = pair.indexOf('=');
+      cookies[pair.slice(0, i)] = pair.slice(i + 1);
+    }
+    platformCookie = Object.entries(cookies)
+      .map(([k, v]) => `${k}=${v}`)
+      .join('; ');
+    platformCsrf = cookies['req-platform-csrf'];
   });
 
   afterAll(async () => {
     await app.close();
+  });
+
+  // The suite makes far more Udora calls a minute than production would; the
+  // limiter itself is covered by the unit tests and the A7 test below.
+  beforeEach(() => {
+    app.get(UdoraConnectionsService).limiter.reset();
   });
 
   async function setupShop(prefix: string): Promise<Shop> {
@@ -292,14 +402,14 @@ describe('Udora integration (e2e)', () => {
       .expect(201);
     await verifySignupEmail(
       server(),
-      (signup.body as { devVerificationLink?: string }).devVerificationLink,
+      asBody<{ devVerificationLink?: string }>(signup).devVerificationLink,
     );
-    const token = (signup.body as { accessToken: string }).accessToken;
+    const token = asBody<{ accessToken: string }>(signup).accessToken;
     const outlets = await request(server())
       .get('/outlets')
       .set({ Authorization: `Bearer ${token}` })
       .expect(200);
-    const outletId = (outlets.body as { id: number }[])[0].id;
+    const outletId = asBody<{ id: number }[]>(outlets)[0].id;
     const collection = await request(server())
       .post('/collections')
       .set({ Authorization: `Bearer ${token}` })
@@ -314,19 +424,22 @@ describe('Udora integration (e2e)', () => {
         thumbnail: 'https://example.com/x.jpg',
         sku: `UDR-${slug}`,
         trackInventory: false,
-        collectionIds: [(collection.body as { id: number }).id],
+        collectionIds: [asBody<{ id: number }>(collection).id],
       })
       .expect(201);
     const rows = await db.query<RowDataPacket[]>(
       `SELECT id FROM shop WHERE subdomain = ?`,
       [slug],
     );
+    await db.execute(`UPDATE shop SET currency = 'AED' WHERE id = ?`, [
+      rows[0].id,
+    ]);
     return {
       slug,
       shopId: rows[0].id as number,
       token,
       outletId,
-      productId: (product.body as { id: number }).id,
+      productId: asBody<{ id: number }>(product).id,
     };
   }
 
@@ -338,9 +451,23 @@ describe('Udora integration (e2e)', () => {
     );
   }
 
-  async function writeBack(s: Shop, on: boolean) {
+  async function view(s: Shop): Promise<ViewBody> {
+    return asBody<ViewBody>(
+      await request(server()).get('/udora').set(auth(s)).expect(200),
+    );
+  }
+
+  async function linkOf(s: Shop, udoraShopId: number): Promise<LinkView> {
+    const v = await view(s);
+    for (const c of v.connections)
+      for (const l of c.links) if (l.udoraShopId === udoraShopId) return l;
+    throw new Error(`no link for ${udoraShopId}`);
+  }
+
+  async function writeBack(s: Shop, udoraShopId: number, on: boolean) {
+    const l = await linkOf(s, udoraShopId);
     await request(server())
-      .patch('/udora/settings')
+      .patch(`/udora/links/${l.id}`)
       .set(auth(s))
       .send({ writeBackEnabled: on })
       .expect(200);
@@ -351,36 +478,15 @@ describe('Udora integration (e2e)', () => {
     payload: Record<string, unknown>,
     headers: Record<string, string> = {},
   ) {
-    const raw = JSON.stringify(payload);
     return request(server())
       .post(path)
       .set('Content-Type', 'application/json')
       .set(headers)
-      .send(raw);
-  }
-
-  // A signed order.paid through the real HTTP route, then the inbox row is
-  // processed (the route defers it with setImmediate).
-  async function paid(
-    orderId: number,
-    uuid = `uuid-${orderId}-${Math.random().toString(16).slice(2, 10)}`,
-  ) {
-    const payload = {
-      uuid,
-      event: 'order.paid',
-      shopId: U_SHOP_A,
-      order: { id: orderId },
-    };
-    const raw = JSON.stringify(payload);
-    const r = await deliver(pathA, payload, {
-      'X-Webhook-Signature': sign(raw),
-    }).expect(200);
-    await settleInbox();
-    return r;
+      .send(JSON.stringify(payload));
   }
 
   async function settleInbox() {
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 60; i++) {
       const open = await db.query<RowDataPacket[]>(
         `SELECT COUNT(*) AS n FROM channelinboundevent WHERE provider = 'udora' AND status IN ('received', 'processing')`,
       );
@@ -389,21 +495,44 @@ describe('Udora integration (e2e)', () => {
     }
   }
 
-  type LinkedOrder = RowDataPacket & {
-    id: number;
-    channelOrderId: number;
-    status: string;
-    linkState: string;
-    customerId: number | null;
-    total: string;
-  };
-  async function orderFor(udoraOrderId: number) {
-    const rows = await db.query<LinkedOrder[]>(
+  // A signed order.paid through the real route on A's TOKEN_A connection.
+  async function paidA(orderId: number, shopId = UA) {
+    const payload = {
+      uuid: `uuid-${orderId}-${Math.random().toString(16).slice(2, 10)}`,
+      event: 'order.paid',
+      shopId,
+      order: { id: orderId },
+    };
+    await deliver(pathA, payload, {
+      'X-Webhook-Signature': sign(JSON.stringify(payload)),
+    }).expect(200);
+    await settleInbox();
+  }
+
+  async function orderFor(udoraOrderId: number): Promise<LinkedOrder[]> {
+    return db.query<LinkedOrder[]>(
       `SELECT o.*, co.state AS linkState, co.id AS channelOrderId FROM channelorder co JOIN \`order\` o ON o.id = co.orderId
         WHERE co.provider = 'udora' AND co.externalOrderId = ?`,
       [String(udoraOrderId)],
     );
-    return rows;
+  }
+
+  async function poll(s: Shop, udoraShopId: number) {
+    const l = await linkOf(s, udoraShopId);
+    // The sweep only re-reads orders not checked in the last 4 minutes.
+    await db.execute(
+      `UPDATE udoraorderinfo SET lastCheckedAt = NULL WHERE shopId = ? AND udoraShopId = ?`,
+      [s.shopId, udoraShopId],
+    );
+    await db.execute(
+      `UPDATE udoraconnection SET throttledUntil = NULL WHERE shopId = ?`,
+      [s.shopId],
+    );
+    // The suite makes far more calls a minute than production would.
+    app.get(UdoraConnectionsService).limiter.reset();
+    const r = await app.get(UdoraSyncService).pollLink(s.shopId, l.id);
+    await settleInbox();
+    return r;
   }
 
   function setStatus(s: Shop, orderId: number, status: string) {
@@ -413,171 +542,311 @@ describe('Udora integration (e2e)', () => {
       .send({ status });
   }
 
-  // ------------------------------------------------------------------ flag
-  it('flag OFF: the card says unavailable, connecting is refused, nothing is called', async () => {
-    const v = await request(server()).get('/udora').set(auth(A)).expect(200);
-    expect(v.body).toMatchObject({ available: false, status: 'disconnected' });
+  async function jobs(key: string) {
+    return db.query<RowDataPacket[]>(
+      `SELECT status, payload FROM job WHERE idempotencyKey = ?`,
+      [key],
+    );
+  }
+
+  // ------------------------------------------------------------ connecting
+  it('flag OFF: nothing to show, connecting is refused, Udora is never called', async () => {
+    expect(await view(A)).toEqual({ available: false, connections: [] });
     await request(server())
-      .post('/udora/connect')
+      .post('/udora/connections')
       .set(auth(A))
       .send({ apiToken: TOKEN_A })
       .expect(403);
     expect(fake.calls).toHaveLength(0);
   });
 
-  // ------------------------------------------------------------------ connect
-  it('connect validates the token shape, refuses a token Udora rejects, and never echoes credentials', async () => {
+  it('connect validates the token, refuses one Udora rejects, links a single shop at once and never returns credentials', async () => {
     await flag(A, true);
-    await flag(B, true);
     const bad = await request(server())
-      .post('/udora/connect')
+      .post('/udora/connections')
       .set(auth(A))
-      .send({ apiToken: 'https://apis.udora.com/token' })
+      .send({ apiToken: 'https://apis.udora.com/apiseller' })
       .expect(400);
-    expect((bad.body as Err).fieldErrors.apiToken).toMatch(/web address/);
-    const ws = await request(server())
-      .post('/udora/connect')
-      .set(auth(A))
-      .send({ apiToken: 'abc def ghi jkl mno pqr stu' })
-      .expect(400);
-    expect((ws.body as Err).fieldErrors.apiToken).toMatch(/spaces/);
+    expect(
+      asBody<{ fieldErrors: Record<string, string> }>(bad).fieldErrors.apiToken,
+    ).toMatch(/web address/);
+    expect(fake.calls).toHaveLength(0);
     const refused = await request(server())
-      .post('/udora/connect')
+      .post('/udora/connections')
       .set(auth(A))
-      .send({ apiToken: `unknown-${runId}-token-xx` })
+      .send({ apiToken: tok('unknown') })
       .expect(400);
-    expect((refused.body as Err).fieldErrors.apiToken).toMatch(/refused/);
-
+    expect(
+      asBody<{ fieldErrors: Record<string, string> }>(refused).fieldErrors
+        .apiToken,
+    ).toMatch(/refused/);
     const ok = await request(server())
-      .post('/udora/connect')
+      .post('/udora/connections')
       .set(auth(A))
-      .send({ apiToken: `⁩${TOKEN_A}`, webhookSecret: SECRET })
+      .send({ apiToken: ` ${TOKEN_A}\u200b`, webhookSecret: SECRET })
       .expect(201);
-    expect((ok.body as Connected).view).toMatchObject({
-      available: true,
-      status: 'connected',
-      udoraShop: { id: U_SHOP_A, name: 'Udora A', currency: 'AED' },
-      writeBackEnabled: false,
+    connA = asBody<{ connectionId: number }>(ok).connectionId;
+    const v = await view(A);
+    expect(v.available).toBe(true);
+    expect(v.connections).toHaveLength(1);
+    const c = v.connections[0];
+    expect(c).toMatchObject({
+      id: connA,
       hasWebhookSecret: true,
+      credentialStatus: null,
     });
-    pathA = (ok.body as Connected).view.webhookPath;
-    expect(pathA).toMatch(/^\/udora\/webhook\/[A-Za-z0-9_-]{43}$/);
-    const text =
-      JSON.stringify(ok.body) +
-      JSON.stringify((await request(server()).get('/udora').set(auth(A))).body);
-    expect(text).not.toContain(TOKEN_A);
-    expect(text).not.toContain(SECRET);
-    // Stored encrypted, sanitised (the invisible U+2069 is gone).
-    const conn = await db.query<RowDataPacket[]>(
-      `SELECT credentials, webhookSecret, routingKey FROM channelconnection WHERE shopId = ? AND provider = 'udora'`,
-      [A.shopId],
-    );
-    expect(conn[0].credentials).not.toContain(TOKEN_A);
-    expect(JSON.parse(decrypt(conn[0].credentials as string))).toEqual({
-      apiToken: TOKEN_A,
+    expect(c.links).toHaveLength(1);
+    expect(c.links[0]).toMatchObject({
+      udoraShopId: UA,
+      name: 'Udora A',
+      writeBackEnabled: false,
+      outletId: A.outletId,
     });
-    expect(decrypt(conn[0].webhookSecret as string)).toBe(SECRET);
-    expect(conn[0].routingKey).toBe(`udora:${U_SHOP_A}`);
-  });
-
-  it('a holding token lists several shops: the merchant picks one; a Udora shop binds to one Requital shop only', async () => {
-    const r = await request(server())
-      .post('/udora/connect')
-      .set(auth(B))
-      .send({ apiToken: TOKEN_HOLDING })
-      .expect(201);
-    expect((r.body as Connected).view.status).toBe('needs_shop');
-    expect((r.body as Connected).shops.map((x) => x.shopId)).toEqual([
-      U_SHOP_A,
-      U_SHOP_C,
-    ]);
-    // U_SHOP_A already belongs to shop A.
+    expect(c.webhookPath).toMatch(/^\/udora\/webhook\/[A-Za-z0-9_-]{43}$/);
+    pathA = c.webhookPath!;
+    const json = JSON.stringify(v);
+    expect(json).not.toContain(TOKEN_A);
+    expect(json).not.toContain(SECRET);
+    // The same token twice is one connection.
     await request(server())
-      .post('/udora/shop')
-      .set(auth(B))
-      .send({ udoraShopId: U_SHOP_A })
+      .post('/udora/connections')
+      .set(auth(A))
+      .send({ apiToken: TOKEN_A })
       .expect(409);
-    await request(server())
-      .post('/udora/shop')
-      .set(auth(B))
-      .send({ udoraShopId: 123 })
-      .expect(400);
-    const picked = await request(server())
-      .post('/udora/shop')
-      .set(auth(B))
-      .send({ udoraShopId: U_SHOP_C })
-      .expect(201);
-    expect(picked.body).toMatchObject({
-      status: 'connected',
-      udoraShop: { id: U_SHOP_C },
-    });
-    // Reconnect B with its own single-shop token for the rest of the suite.
-    const own = await request(server())
-      .post('/udora/connect')
-      .set(auth(B))
-      .send({ apiToken: TOKEN_B })
-      .expect(201);
-    expect((own.body as Connected).view.udoraShop?.id).toBe(U_SHOP_B);
   });
 
-  // ------------------------------------------------------------------ webhook
-  it('webhook: unknown token 404, missing or wrong signature 401, another Udora shop 401, malformed 400, test 200', async () => {
-    const id = newOrderId();
-    fake.orders.set(id, udoraOrder(id, U_SHOP_A));
-    const payload = {
-      uuid: `uuid-sig-${id}`,
-      event: 'order.paid',
-      shopId: U_SHOP_A,
-      order: { id },
-    };
-    const raw = JSON.stringify(payload);
-    await deliver(`/udora/webhook/${'x'.repeat(43)}`, payload, {
-      'X-Webhook-Signature': sign(raw),
-    }).expect(404);
-    await deliver('/udora/webhook/short', payload).expect(404);
+  // ------------------------------------------------------------ B: several shops
+  it('B: a holding token links several Udora shops (even to one outlet), each with a display name', async () => {
+    const r = await request(server())
+      .post('/udora/connections')
+      .set(auth(A))
+      .send({ apiToken: TOKEN_H })
+      .expect(201);
+    connH = asBody<{ connectionId: number; shops: Choice[] }>(r).connectionId;
+    // Two shops visible: nothing is linked without the merchant choosing.
+    expect(
+      asBody<{ shops: Choice[] }>(r)
+        .shops.map((s) => s.shopId)
+        .sort(),
+    ).toEqual([UH1, UH2]);
+    expect(
+      (await view(A)).connections.find((c) => c.id === connH)?.links,
+    ).toEqual([]);
     await request(server())
-      .post(`/udora/webhook/${'y'.repeat(43)}`)
+      .post(`/udora/connections/${connH}/links`)
+      .set(auth(A))
+      .send({
+        udoraShopId: UH1,
+        outletId: A.outletId,
+        displayName: '  Marina Branch  ',
+      })
+      .expect(201);
+    await request(server())
+      .post(`/udora/connections/${connH}/links`)
+      .set(auth(A))
+      .send({ udoraShopId: UH2 })
+      .expect(201);
+    // Linking it twice is refused.
+    await request(server())
+      .post(`/udora/connections/${connH}/links`)
+      .set(auth(A))
+      .send({ udoraShopId: UH2 })
+      .expect(409);
+    // A shop the token does not see is refused.
+    await request(server())
+      .post(`/udora/connections/${connH}/links`)
+      .set(auth(A))
+      .send({ udoraShopId: UA })
+      .expect(400);
+    const h1 = await linkOf(A, UH1);
+    expect(h1).toMatchObject({
+      name: 'Marina Branch',
+      displayName: 'Marina Branch',
+      outletId: A.outletId,
+    });
+    const h2 = await linkOf(A, UH2);
+    await request(server())
+      .patch(`/udora/links/${h2.id}`)
+      .set(auth(A))
+      .send({ displayName: 'Jumeirah' })
+      .expect(200);
+    expect((await linkOf(A, UH2)).name).toBe('Jumeirah');
+    // Empty name = back to Udora's own name.
+    await request(server())
+      .patch(`/udora/links/${h2.id}`)
+      .set(auth(A))
+      .send({ displayName: '' })
+      .expect(200);
+    expect((await linkOf(A, UH2)).name).toBe('Holding Two');
+    const shops = await request(server())
+      .get(`/udora/connections/${connH}/shops`)
+      .set(auth(A))
+      .expect(200);
+    expect(asBody<Choice[]>(shops).every((s) => s.linkedHere)).toBe(true);
+    pathH = (await view(A)).connections.find(
+      (c) => c.id === connH,
+    )!.webhookPath!;
+    expect(pathH).not.toBe(pathA);
+  });
+
+  it('B: a Udora shop is linked to ONE Requital shop only; unlinked, it can be linked elsewhere', async () => {
+    await flag(B, true);
+    const r = await request(server())
+      .post('/udora/connections')
+      .set(auth(B))
+      .send({ apiToken: TOKEN_X })
+      .expect(201);
+    const connX = asBody<{ connectionId: number; shops: Choice[] }>(r);
+    // Sole visible shop, but already A's: not auto-linked, flagged.
+    expect(connX.shops).toEqual([
+      expect.objectContaining({
+        shopId: UA,
+        linkedElsewhere: true,
+        linkedHere: false,
+      }),
+    ]);
+    await request(server())
+      .post(`/udora/connections/${connX.connectionId}/links`)
+      .set(auth(B))
+      .send({ udoraShopId: UA })
+      .expect(409);
+    // The holding's second shop: A unlinks it, B links it with the same token.
+    const h2 = await linkOf(A, UH2);
+    await request(server())
+      .delete(`/udora/links/${h2.id}`)
+      .set(auth(A))
+      .expect(200);
+    const rb = await request(server())
+      .post('/udora/connections')
+      .set(auth(B))
+      .send({ apiToken: TOKEN_H })
+      .expect(201);
+    const connBH = asBody<{ connectionId: number }>(rb).connectionId;
+    await request(server())
+      .post(`/udora/connections/${connBH}/links`)
+      .set(auth(B))
+      .send({ udoraShopId: UH2 })
+      .expect(201);
+    // Another shop's link or connection id is a 404 for A.
+    const bLink = await linkOf(B, UH2);
+    await request(server())
+      .patch(`/udora/links/${bLink.id}`)
+      .set(auth(A))
+      .send({ displayName: 'x' })
       .expect(404);
-    await deliver(pathA, payload).expect(401);
-    await deliver(pathA, payload, {
-      'X-Webhook-Signature': sign(raw, 'wrong-secret-value'),
+    await request(server())
+      .post(`/udora/connections/${connBH}/test`)
+      .set(auth(A))
+      .expect(404);
+  });
+
+  // ------------------------------------------------------------ A8 webhook
+  it('A8 webhook: unknown token 404; signature required when a secret is on file (hex or base64); the body shop must be linked under THIS connection', async () => {
+    const test = { uuid: `uuid-test-${runId}`, event: 'test' };
+    await deliver(`/udora/webhook/${'A'.repeat(43)}`, test).expect(404);
+    await deliver('/udora/webhook/short', test).expect(404);
+    await deliver(pathA, test).expect(401);
+    await deliver(pathA, test, {
+      'X-Webhook-Signature': sign(JSON.stringify(test), 'wrong-secret-1'),
     }).expect(401);
-    const other = { ...payload, shopId: U_SHOP_B };
-    await deliver(pathA, other, {
-      'X-Webhook-Signature': sign(JSON.stringify(other)),
-    }).expect(401);
-    const junk = { uuid: 'x', event: 'order.weird' };
-    await deliver(pathA, junk, {
-      'X-Webhook-Signature': sign(JSON.stringify(junk)),
-    }).expect(400);
-    const test = { uuid: `uuid-test-${id}`, event: 'test', shopId: U_SHOP_A };
     await deliver(pathA, test, {
       'X-Webhook-Signature': sign(JSON.stringify(test)),
     }).expect(200);
-    expect(await orderFor(id)).toHaveLength(0);
-    // Flag off: the same valid delivery is a 404 (as if the route did not exist).
-    await flag(A, false);
-    await deliver(pathA, payload, { 'X-Webhook-Signature': sign(raw) }).expect(
-      404,
+    await deliver(pathA, test, {
+      'X-Webhook-Signature': signB64(JSON.stringify(test)),
+    }).expect(200);
+    // UH1 is A's, but under the holding connection, not this one.
+    const other = {
+      uuid: `uuid-other-${runId}`,
+      event: 'order.paid',
+      shopId: UH1,
+      order: { id: 1 },
+    };
+    await deliver(pathA, other, {
+      'X-Webhook-Signature': sign(JSON.stringify(other)),
+    }).expect(401);
+    // UH2 is now B's: A's holding URL refuses it (no secret on that connection).
+    await deliver(pathH, {
+      uuid: `uuid-h2-${runId}`,
+      event: 'order.paid',
+      shopId: UH2,
+      order: { id: 2 },
+    }).expect(401);
+    await deliver(
+      pathA,
+      { event: 'order.paid' },
+      { 'X-Webhook-Signature': sign('{"event":"order.paid"}') },
+    ).expect(400);
+    const notJson = request(server())
+      .post(pathA)
+      .set('Content-Type', 'application/json')
+      .set('X-Webhook-Signature', sign('nope'))
+      .send('nope');
+    await notJson.expect(400);
+    const stamped = await db.query<RowDataPacket[]>(
+      `SELECT lastWebhookAt FROM udoraconnection WHERE id = ?`,
+      [connA],
     );
-    await flag(A, true);
+    expect(stamped[0].lastWebhookAt).not.toBeNull();
   });
 
-  it('order.paid imports exactly as Udora reports it: amounts frozen, recipient vs user, address, window, postcard, notes', async () => {
+  it('A8 dedupe on uuid; webhook + polling racing on one order still make exactly one order', async () => {
     const id = newOrderId();
-    fake.orders.set(id, udoraOrder(id, U_SHOP_A));
-    const viewsBefore = fake.calls.filter(
-      (c) => c.path === '/apiseller/orders/view',
-    ).length;
-    await paid(id);
-    const viewCalls = fake.calls.filter(
-      (c) => c.path === '/apiseller/orders/view',
+    fake.orders.set(id, udoraOrder(id, UA));
+    const payload = {
+      uuid: `uuid-dup-${id}`,
+      event: 'order.paid',
+      shopId: UA,
+      order: { id },
+    };
+    const raw = JSON.stringify(payload);
+    await deliver(pathA, payload, { 'X-Webhook-Signature': sign(raw) }).expect(
+      200,
     );
-    expect(viewCalls.length).toBe(viewsBefore + 1);
-    expect(viewCalls[viewCalls.length - 1].auth).toBe(`Bearer ${TOKEN_A}`);
-    expect(viewCalls[viewCalls.length - 1].query.get('shopId')).toBe(
-      String(U_SHOP_A),
+    await deliver(pathA, payload, { 'X-Webhook-Signature': sign(raw) }).expect(
+      200,
     );
+    await settleInbox();
+    const inbox = await db.query<RowDataPacket[]>(
+      `SELECT COUNT(*) AS n FROM channelinboundevent WHERE provider = 'udora' AND eventId = ?`,
+      [payload.uuid],
+    );
+    expect(Number(inbox[0].n)).toBe(1);
+    const race = newOrderId();
+    fake.orders.set(race, udoraOrder(race, UA));
+    const body = JSON.stringify({
+      uuid: `uuid-race-${race}`,
+      event: 'order.paid',
+      shopId: UA,
+      order: { id: race },
+    });
+    const l = await linkOf(A, UA);
+    await Promise.all([
+      app.get(UdoraWebhooksService).receive({
+        token: pathA.split('/').pop()!,
+        rawBody: Buffer.from(body),
+        headers: { 'x-webhook-signature': sign(body) },
+        processInline: true,
+      }),
+      app.get(UdoraSyncService).pollLink(A.shopId, l.id),
+      app.get(UdoraSyncService).pollLink(A.shopId, l.id),
+    ]);
+    await settleInbox();
+    expect(await orderFor(id)).toHaveLength(1);
+    expect(await orderFor(race)).toHaveLength(1);
+  });
+
+  // ------------------------------------------------------------ import + A1 / A2 / A5
+  it('import: amounts frozen (sum of cost x count), address split, window, postcard; the order records its Udora shop', async () => {
+    const id = newOrderId();
+    fake.orders.set(id, udoraOrder(id, UH1));
+    await deliver(pathH, {
+      uuid: `uuid-imp-${id}`,
+      event: 'order.paid',
+      shopId: UH1,
+      order: { id },
+    }).expect(200);
+    await settleInbox();
     const [o] = await orderFor(id);
     expect(o).toMatchObject({
       shopId: A.shopId,
@@ -586,315 +855,314 @@ describe('Udora integration (e2e)', () => {
       source: 'udora',
       status: 'pending',
       paymentStatus: 'paid',
-      paymentMethod: 'udora',
       currency: 'AED',
       customerName: 'Layla Buyer',
       customerPhone: '',
-      customerId: null,
-      receiverName: null,
-      receiverPhone: null,
       receiverMessage: 'Happy birthday!',
       customerAddress: 'Dubai Marina, Tower 3\napt 1204, floor 12',
-      deliveryNotes:
-        'Customer comment: Please be quick\nNote for the shop: Add a ribbon',
       deliveryTimeSlot: '6:00 PM - 8:00 PM',
-      orderType: 'delivery',
-      linkState: 'pending_acceptance',
+      linkState: 'imported',
     });
-    expect(Number(o.total)).toBe(301);
-    expect(o.deliveryFee).toBeNull();
-    expect(o.taxAmount).toBeNull();
-    expect(o.discountAmount).toBeNull();
-    const items = await db.query<
-      (RowDataPacket & {
-        productName: string;
-        quantity: number;
-        priceAtPurchase: string;
-      })[]
-    >(
-      `SELECT productName, quantity, priceAtPurchase, productId FROM orderitem WHERE orderId = ? ORDER BY id`,
-      [o.id],
-    );
-    expect(
-      items.map((i) => [i.productName, i.quantity, Number(i.priceAtPurchase)]),
-    ).toEqual([
-      ['Eleven red roses', 2, 150.5],
-      ['Postcard', 1, 0],
-    ]);
+    expect(o.total).toBe('301.000000000000000000000000000000');
+    expect(o.deliveryFee ?? null).toBeNull();
     const info = await db.query<RowDataPacket[]>(
-      `SELECT * FROM udoraorderinfo WHERE orderId = ?`,
+      `SELECT udoraShopId FROM udoraorderinfo WHERE orderId = ?`,
       [o.id],
     );
-    expect(info[0]).toMatchObject({
-      udoraStatus: 1,
-      deliveryType: 2,
-      deliveryTimeType: 2,
-      courierInfo: 'Call at the gate',
-      recipientName: 'Omar Receiver',
-    });
-    expect((info[0].lineDetails as unknown[])[0]).toMatchObject({
-      externalItemId: `ROSE-${id}`,
-      price: '175.00',
-      discountPercent: 14,
-      mapped: false,
-    });
-    // Both lines wait for a mapping in the unmapped queue (offerId, else p:<productId>).
-    const unmapped = await db.query<RowDataPacket[]>(
-      `SELECT externalItemId FROM channelunmappeditem WHERE shopId = ? AND provider = 'udora' AND externalItemId IN (?, 'p:9001')`,
-      [A.shopId, `ROSE-${id}`],
-    );
-    expect(unmapped).toHaveLength(2);
-    // New-order alert to the merchant, once.
-    const alert = await db.query<RowDataPacket[]>(
-      `SELECT payload FROM job WHERE idempotencyKey = ?`,
-      [`udora:co:${o.channelOrderId}:new`],
-    );
-    expect(alert).toHaveLength(1);
-    expect(JSON.stringify(alert[0].payload)).toContain(`New Udora order ${id}`);
-    // Nothing is written back in read-only mode.
-    expect(fake.writes()).toHaveLength(0);
-  });
-
-  it('dedupe on the webhook uuid, and webhook + polling racing on one order still make exactly one order', async () => {
-    const id = newOrderId();
-    fake.orders.set(id, udoraOrder(id, U_SHOP_A));
-    const uuid = `uuid-dup-${id}`;
-    await paid(id, uuid);
-    const again = {
-      uuid,
-      event: 'order.paid',
-      shopId: U_SHOP_A,
-      order: { id },
-    };
-    await deliver(pathA, again, {
-      'X-Webhook-Signature': sign(JSON.stringify(again)),
-    }).expect(200);
-    await settleInbox();
-    const inbox = await db.query<RowDataPacket[]>(
-      `SELECT COUNT(*) AS n FROM channelinboundevent WHERE provider = 'udora' AND eventId = ?`,
-      [uuid],
-    );
-    expect(Number(inbox[0].n)).toBe(1);
-
-    const race = newOrderId();
-    fake.orders.set(race, udoraOrder(race, U_SHOP_A));
-    const webhooks = app.get(UdoraWebhooksService);
-    const body = JSON.stringify({
-      uuid: `uuid-race-${race}`,
-      event: 'order.paid',
-      shopId: U_SHOP_A,
-      order: { id: race },
-    });
-    await Promise.all([
-      webhooks.receive({
-        token: pathA.split('/').pop()!,
-        rawBody: Buffer.from(body),
-        headers: { 'x-webhook-signature': sign(body) },
-        processInline: true,
-      }),
-      app.get(UdoraSyncService).pollOne(A.shopId),
-      app.get(UdoraSyncService).pollOne(A.shopId),
-    ]);
-    await settleInbox();
-    expect(await orderFor(id)).toHaveLength(1);
-    expect(await orderFor(race)).toHaveLength(1);
-  });
-
-  it('polling imports an order whose webhook never came, and fills in the phones once Udora sends them', async () => {
-    const id = newOrderId();
-    fake.orders.set(id, udoraOrder(id, U_SHOP_A));
-    const r = await request(server())
-      .post('/udora/sync')
+    expect(Number(info[0].udoraShopId)).toBe(UH1);
+    // The order row and list carry "Udora · <display name>".
+    const detail = await request(server())
+      .get(`/orders/${o.id}`)
       .set(auth(A))
       .expect(200);
-    expect((r.body as { message: string }).message).toMatch(/Checked Udora/);
-    const [o] = await orderFor(id);
-    expect(o.status).toBe('pending');
-    // Accepted on Udora (e.g. in its app): phones now visible in /orders/view.
-    fake.orders.set(
-      id,
-      udoraOrder(id, U_SHOP_A, {
-        status: 2,
-        user: { name: 'Layla Buyer', phone: '+971500001111' },
-        recipient: { name: 'Omar Receiver', phone: '+971500002222' },
-      }),
+    expect(asBody<{ udoraShop: unknown }>(detail).udoraShop).toEqual({
+      udoraShopId: UH1,
+      name: 'Marina Branch',
+      // Write-back is off for this shop: accepted in Udora, not here.
+      managedInUdora: true,
+    });
+    const list = await request(server())
+      .get(`/orders?udoraShops=${UH1}&pageSize=100`)
+      .set(auth(A))
+      .expect(200);
+    expect(
+      asBody<{ data: { id: number }[] }>(list).data.some((x) => x.id === o.id),
+    ).toBe(true);
+    const listA = await request(server())
+      .get(`/orders?udoraShops=${UA}&pageSize=100`)
+      .set(auth(A))
+      .expect(200);
+    expect(
+      asBody<{ data: { id: number }[] }>(listA).data.some((x) => x.id === o.id),
+    ).toBe(false);
+    await request(server())
+      .get('/orders?udoraShops=abc')
+      .set(auth(A))
+      .expect(400);
+    // The filter's sub-options, for any role that sees orders.
+    const viewer = await createStaffToken(
+      app,
+      A.token,
+      `udv${runId}`,
+      'viewer',
     );
-    await app.get(UdoraSyncService).pollOne(A.shopId);
-    const [after] = await orderFor(id);
-    expect(after).toMatchObject({
+    const fs = await request(server())
+      .get('/udora/filter-shops')
+      .set({ Authorization: `Bearer ${viewer}` })
+      .expect(200);
+    expect(asBody<{ udoraShopId: number; name: string }[]>(fs)).toEqual(
+      expect.arrayContaining([
+        { udoraShopId: UA, name: 'Udora A' },
+        { udoraShopId: UH1, name: 'Marina Branch' },
+      ]),
+    );
+    await request(server())
+      .get('/udora')
+      .set({ Authorization: `Bearer ${viewer}` })
+      .expect(403);
+    // Items and fee stay frozen.
+    await request(server())
+      .patch(`/orders/${o.id}/delivery-fee`)
+      .set(auth(A))
+      .send({ deliveryFee: 5 })
+      .expect(409);
+  });
+
+  it('A1 read-only: no acceptance in Requital, no alert, no reminder; the order follows Udora (accepted, handed over, completed); nothing is written back', async () => {
+    const id = newOrderId();
+    fake.orders.set(id, udoraOrder(id, UA));
+    await paidA(id);
+    const [o] = await orderFor(id);
+    expect(o).toMatchObject({ status: 'pending', linkState: 'imported' });
+    expect(await jobs(`udora:co:${o.channelOrderId}:new`)).toHaveLength(0);
+    // The sweep's "still waiting" reminder never selects it.
+    await db.execute(`UPDATE channelorder SET receivedAt = ? WHERE id = ?`, [
+      new Date(Date.now() - 60 * 60_000),
+      o.channelOrderId,
+    ]);
+    await app.get(ChannelSweepService).staleOrders();
+    expect(
+      await jobs(`channelorder:${o.channelOrderId}:stale-alert`),
+    ).toHaveLength(0);
+    // Staff cannot accept it here.
+    const refused = await setStatus(A, o.id, 'confirmed').expect(409);
+    expect(asBody<{ message: string }>(refused).message).toMatch(
+      /managed in Udora/,
+    );
+    // The panel says so.
+    const panel = await request(server())
+      .get(`/udora/orders/${o.id}`)
+      .set(auth(A))
+      .expect(200);
+    expect(
+      asBody<{ managedInUdora: boolean; udoraShopName: string }>(panel),
+    ).toMatchObject({ managedInUdora: true, udoraShopName: 'Udora A' });
+    // Accepted in Udora: the poll's open-order sweep reads it, the order follows, and (A2) the phones arrive.
+    fake.orders.get(id)!.status = 2;
+    await poll(A, UA);
+    let [now] = await orderFor(id);
+    expect(now).toMatchObject({
+      status: 'confirmed',
       customerPhone: '+971500001111',
       receiverName: 'Omar Receiver',
       receiverPhone: '+971500002222',
     });
-    expect(after.customerId).not.toBeNull();
-    const cust = await db.query<RowDataPacket[]>(
-      `SELECT shopId, phone FROM customer WHERE id = ?`,
-      [after.customerId],
-    );
-    expect(cust[0]).toMatchObject({ shopId: A.shopId, phone: '+971500001111' });
-    const info = await db.query<RowDataPacket[]>(
-      `SELECT udoraStatus, recipientName FROM udoraorderinfo WHERE orderId = ?`,
-      [after.id],
-    );
-    expect(info[0]).toMatchObject({ udoraStatus: 2, recipientName: null });
-    // B never sees A's order.
-    const bList = await request(server())
-      .get('/orders?sources=udora')
-      .set(auth(B))
-      .expect(200);
-    expect(JSON.stringify(bList.body)).not.toContain('Layla Buyer');
+    expect(now.customerId).not.toBeNull();
+    fake.orders.get(id)!.status = 4;
+    await poll(A, UA);
+    [now] = await orderFor(id);
+    expect(now.status).toBe('out_for_delivery');
+    fake.orders.get(id)!.status = 3;
+    await poll(A, UA);
+    [now] = await orderFor(id);
+    expect(now.status).toBe('delivered');
+    // A2: Completed blanks the phones again in Udora; Requital keeps them.
+    expect(now.customerPhone).toBe('+971500001111');
+    expect(fake.writes()).toHaveLength(0);
   });
 
-  it('order.cancelled cancels the Requital order, order.finished delivers one already out; neither is written back', async () => {
-    await writeBack(A, true);
+  it('A1: cancelled in Udora (FAQ statuses 6 and 9) cancels the Requital order; never moves an order backwards', async () => {
+    for (const st of [6, 9]) {
+      const id = newOrderId();
+      fake.orders.set(id, udoraOrder(id, UA));
+      await paidA(id);
+      fake.orders.get(id)!.status = st;
+      await poll(A, UA);
+      const [o] = await orderFor(id);
+      expect(o.status).toBe('cancelled');
+      expect(o.linkState).toBe('cancelled_upstream');
+    }
+    // An order already delivered in Requital is not moved back by a stale "Accepted".
+    const id = newOrderId();
+    fake.orders.set(
+      id,
+      udoraOrder(id, UA, { status: 3, createdDate: nowSec() }),
+    );
+    await paidA(id);
+    const [d] = await orderFor(id);
+    expect(d.status).toBe('delivered');
+    fake.orders.get(id)!.status = 2;
+    const l = await linkOf(A, UA);
+    await app
+      .get(UdoraWebhooksService)
+      .refreshFromUdora(
+        (await app.get(UdoraConnectionsService).linkContext(A.shopId, UA))!,
+        id,
+      );
+    expect((await orderFor(id))[0].status).toBe('delivered');
+    // ... and the stored Udora status stays Completed (a stale read never moves it back).
+    const st = await db.query<RowDataPacket[]>(
+      `SELECT udoraStatus FROM udoraorderinfo WHERE udoraOrderId = ? AND shopId = ?`,
+      [id, A.shopId],
+    );
+    expect(st[0].udoraStatus).toBe(3);
+    expect(l.writeBackEnabled).toBe(false);
+    expect(fake.writes()).toHaveLength(0);
+  });
+
+  it('A3 first sync: a finished order from before the link is history and never imported; open orders always are; history never alerts', async () => {
+    const old = nowSec() - 3 * 86_400;
+    const done = newOrderId();
+    fake.orders.set(
+      done,
+      udoraOrder(done, UA, { status: 3, createdDate: old }),
+    );
+    await paidA(done);
+    expect(await orderFor(done)).toHaveLength(0);
+    const open = newOrderId();
+    fake.orders.set(
+      open,
+      udoraOrder(open, UA, { status: 2, createdDate: old }),
+    );
+    await paidA(open);
+    expect((await orderFor(open))[0].status).toBe('confirmed');
+    // With write-back ON, a New order from two hours ago waits for acceptance but sends no alert; a fresh one does.
+    await writeBack(A, UA, true);
     try {
-      const c = newOrderId();
-      fake.orders.set(c, udoraOrder(c, U_SHOP_A));
-      await paid(c);
-      const cancel = {
-        uuid: `uuid-cancel-${c}`,
-        event: 'order.cancelled',
-        shopId: U_SHOP_A,
-        order: { id: c },
-      };
-      await deliver(pathA, cancel, {
-        'X-Webhook-Signature': sign(JSON.stringify(cancel)),
-      }).expect(200);
-      await settleInbox();
-      const [co] = await orderFor(c);
-      expect(co).toMatchObject({
-        status: 'cancelled',
-        linkState: 'cancelled_upstream',
-      });
-
-      const f = newOrderId();
-      fake.orders.set(f, udoraOrder(f, U_SHOP_A));
-      await paid(f);
-      const [fo] = await orderFor(f);
-      await db.execute(
-        `UPDATE \`order\` SET status = 'out_for_delivery' WHERE id = ?`,
-        [fo.id],
+      const stale = newOrderId();
+      fake.orders.set(
+        stale,
+        udoraOrder(stale, UA, { createdDate: nowSec() - 2 * 3600 }),
       );
-      const fin = {
-        uuid: `uuid-fin-${f}`,
-        event: 'order.finished',
-        shopId: U_SHOP_A,
-        order: { id: f },
-      };
-      await deliver(pathA, fin, {
-        'X-Webhook-Signature': sign(JSON.stringify(fin)),
-      }).expect(200);
-      await settleInbox();
-      const [fo2] = await orderFor(f);
-      expect(fo2.status).toBe('delivered');
-      const wbs = await db.query<RowDataPacket[]>(
-        `SELECT kind FROM udorawriteback WHERE orderId IN (?, ?)`,
-        [co.id, fo.id],
+      await paidA(stale);
+      const [s] = await orderFor(stale);
+      expect(s.linkState).toBe('pending_acceptance');
+      expect(await jobs(`udora:co:${s.channelOrderId}:new`)).toHaveLength(0);
+      const fresh = newOrderId();
+      fake.orders.set(fresh, udoraOrder(fresh, UA));
+      await paidA(fresh);
+      const [f] = await orderFor(fresh);
+      const alert = await jobs(`udora:co:${f.channelOrderId}:new`);
+      expect(alert).toHaveLength(1);
+      expect(JSON.stringify(alert[0].payload)).toContain(
+        `New Udora order ${fresh} (Udora A)`,
       );
-      expect(wbs).toHaveLength(0);
+      // Back to read-only: the waiting links stop waiting.
+      await writeBack(A, UA, false);
+      expect((await orderFor(fresh))[0].linkState).toBe('imported');
     } finally {
-      await writeBack(A, false);
+      await writeBack(A, UA, false);
     }
   });
 
-  // ------------------------------------------------------------------ write-back
-  it('READ-ONLY (default): accept, out for delivery, delivered, cancel and photos never call Udora', async () => {
-    const before = fake.writes().length;
-    const ids = [newOrderId(), newOrderId()];
-    for (const id of ids) {
-      fake.orders.set(id, udoraOrder(id, U_SHOP_A));
-      await paid(id);
-    }
-    const [o1] = await orderFor(ids[0]);
-    const [o2] = await orderFor(ids[1]);
-    for (const s of [
-      'confirmed',
-      'preparing',
-      'out_for_delivery',
-      'delivered',
-    ]) {
-      await setStatus(A, o1.id, s).expect(200);
-    }
-    // No reason needed while read-only.
-    await request(server())
-      .post(`/orders/${o2.id}/cancel`)
-      .set(auth(A))
-      .send({})
-      .expect(201);
-    await request(server())
-      .post(`/udora/orders/${o1.id}/photo`)
-      .set(auth(A))
-      .field('type', 'after')
-      .attach('photo', PNG, 'p.png')
-      .expect(409);
-    await app.get(UdoraWritebackService).runDue();
-    expect(fake.writes().length).toBe(before);
-    const rows = await db.query<RowDataPacket[]>(
-      `SELECT COUNT(*) AS n FROM udorawriteback WHERE orderId IN (?, ?)`,
-      [o1.id, o2.id],
+  it('A5: an order in another currency than the shop is parked (never converted); mixed line currencies are refused', async () => {
+    const usd = newOrderId();
+    const o = udoraOrder(usd, UA);
+    (o.products as { currencyCode: string }[]).forEach(
+      (p) => (p.currencyCode = 'USD'),
     );
-    expect(Number(rows[0].n)).toBe(0);
-    const [link] = await orderFor(ids[0]);
-    expect(link.linkState).toBe('accepted');
+    fake.orders.set(usd, o);
+    await paidA(usd);
+    expect(await orderFor(usd)).toHaveLength(0);
+    const dead = await db.query<RowDataPacket[]>(
+      `SELECT status, lastError FROM channelinboundevent WHERE provider = 'udora' AND externalOrderId IS NULL AND payload->>'$.orderId' = ?`,
+      [String(usd)],
+    );
+    expect(dead[0]).toMatchObject({ status: 'dead' });
+    expect(String(dead[0].lastError)).toMatch(/USD.*AED.*not converted/);
+    expect((await linkOf(A, UA)).lastError).toMatch(
+      new RegExp(`Udora order ${usd} is in USD`),
+    );
+    const mixed = newOrderId();
+    const m = udoraOrder(mixed, UA);
+    (m.products as { currencyCode: string }[])[1].currencyCode = 'USD';
+    fake.orders.set(mixed, m);
+    await paidA(mixed);
+    expect(await orderFor(mixed)).toHaveLength(0);
   });
 
-  it('write-back ON: accept, courierLeft and finish reach Udora in order, each once', async () => {
-    await writeBack(A, true);
+  // ------------------------------------------------------------ A6 write-back
+  it('A6 write-back ON: accept, then the phones are read again; courierLeft and finish in order; each once', async () => {
+    await writeBack(A, UA, true);
     try {
       const id = newOrderId();
-      fake.orders.set(id, udoraOrder(id, U_SHOP_A));
-      await paid(id);
+      fake.orders.set(id, udoraOrder(id, UA));
+      await paidA(id);
       const [o] = await orderFor(id);
-      await setStatus(A, o.id, 'confirmed').expect(200);
-      await setStatus(A, o.id, 'preparing').expect(200);
-      await setStatus(A, o.id, 'out_for_delivery').expect(200);
-      // courier_left queued behind accept: it waits until accept is synced.
-      const svc = app.get(UdoraWritebackService);
-      const ids = await db.query<
-        (RowDataPacket & { id: number; kind: string })[]
-      >(`SELECT id, kind FROM udorawriteback WHERE orderId = ? ORDER BY id`, [
-        o.id,
-      ]);
-      expect(ids.map((r) => r.kind)).toEqual(['accept', 'courier_left']);
-      expect(await svc.process(ids[1].id)).toBe('skipped');
-      expect(await svc.process(ids[0].id)).toBe('synced');
-      await db.execute(
-        `UPDATE udorawriteback SET nextAttemptAt = NOW(3) WHERE id = ?`,
-        [ids[1].id],
-      );
-      expect(await svc.process(ids[1].id)).toBe('synced');
-      await setStatus(A, o.id, 'delivered').expect(200);
-      await svc.runDue();
-      const writes = fake
-        .writes()
-        .filter((c) => (c.body as { orderId?: number } | null)?.orderId === id);
-      expect(writes.map((c) => c.path)).toEqual([
-        '/apiseller/orders/accept',
-        '/apiseller/orders/courierLeft',
-        '/apiseller/orders/finish',
-      ]);
-      expect(writes.every((c) => c.auth === `Bearer ${TOKEN_A}`)).toBe(true);
-      const panel = await request(server())
-        .get(`/udora/orders/${o.id}`)
+      const detail = await request(server())
+        .get(`/orders/${o.id}`)
         .set(auth(A))
         .expect(200);
       expect(
-        (
-          panel.body as { writebacks: { kind: string; status: string }[] }
-        ).writebacks.map((w) => `${w.kind}:${w.status}`),
-      ).toEqual(['accept:synced', 'courier_left:synced', 'finish:synced']);
+        asBody<{ udoraShop: { managedInUdora: boolean } }>(detail).udoraShop
+          .managedInUdora,
+      ).toBe(false);
+      const before = fake.calls.length;
+      await setStatus(A, o.id, 'confirmed').expect(200);
+      await app.get(UdoraWritebackService).runDue();
+      expect(fake.orders.get(id)!.status).toBe(2);
+      const accept = fake.writes().filter((c) => c.path.endsWith('/accept'));
+      expect(accept.map((c) => c.body)).toContainEqual({ orderId: id });
+      // A2: the accept is followed by a view; the phones now visible are filled in.
+      await app.get(UdoraWritebackService).runDue();
+      const views = fake.calls
+        .slice(before)
+        .filter((c) => c.path.endsWith('/orders/view'));
+      expect(views.length).toBeGreaterThanOrEqual(1);
+      await setStatus(A, o.id, 'preparing').expect(200);
+      await setStatus(A, o.id, 'out_for_delivery').expect(200);
+      await app.get(UdoraWritebackService).runDue();
+      await setStatus(A, o.id, 'delivered').expect(200);
+      await app.get(UdoraWritebackService).runDue();
+      const mine = fake
+        .writes()
+        .filter((c) => (c.body as { orderId?: number } | null)?.orderId === id)
+        .map((c) => c.path.split('/').pop());
+      expect(mine).toEqual(['accept', 'courierLeft', 'finish']);
     } finally {
-      await writeBack(A, false);
+      await writeBack(A, UA, false);
     }
   });
 
-  it("write-back ON: cancel needs Udora's refuse reason (text for 6); the refusal carries it", async () => {
-    await writeBack(A, true);
+  it('A6 gate: a step Udora already has is synced without a call; one it cannot take fails without a call; refuse carries reason, text for 6, comment', async () => {
+    await writeBack(A, UA, true);
     try {
       const id = newOrderId();
-      fake.orders.set(id, udoraOrder(id, U_SHOP_A));
-      await paid(id);
+      fake.orders.set(id, udoraOrder(id, UA));
+      await paidA(id);
       const [o] = await orderFor(id);
+      // Udora already says Accepted (the merchant pressed it in Udora).
+      await db.execute(
+        `UPDATE udoraorderinfo SET udoraStatus = 2 WHERE orderId = ?`,
+        [o.id],
+      );
+      const writesBefore = fake.writes().length;
+      await setStatus(A, o.id, 'confirmed').expect(200);
+      await app.get(UdoraWritebackService).runDue();
+      expect(fake.writes().length).toBe(writesBefore);
+      const wb = await db.query<RowDataPacket[]>(
+        `SELECT status, lastError FROM udorawriteback WHERE orderId = ? AND kind = 'accept'`,
+        [o.id],
+      );
+      expect(wb[0]).toMatchObject({
+        status: 'synced',
+        lastError: 'already Accepted on Udora',
+      });
+      // Handed over on Udora already: a refusal cannot be sent.
+      await db.execute(
+        `UPDATE udoraorderinfo SET udoraStatus = 4 WHERE orderId = ?`,
+        [o.id],
+      );
       await request(server())
         .post(`/orders/${o.id}/cancel`)
         .set(auth(A))
@@ -908,208 +1176,81 @@ describe('Udora integration (e2e)', () => {
       await request(server())
         .post(`/orders/${o.id}/cancel`)
         .set(auth(A))
-        .send({ udoraRefuseReason: 9 })
-        .expect(400);
+        .send({
+          udoraRefuseReason: 6,
+          udoraRefuseText: 'Shop closed',
+          udoraCommentClient: 'Sorry',
+        })
+        .expect(201);
+      await app.get(UdoraWritebackService).runDue();
+      expect(fake.writes().length).toBe(writesBefore);
+      const rf = await db.query<RowDataPacket[]>(
+        `SELECT status, lastError FROM udorawriteback WHERE orderId = ? AND kind = 'refuse'`,
+        [o.id],
+      );
+      expect(rf[0].status).toBe('failed');
+      expect(String(rf[0].lastError)).toMatch(
+        /cancel it in your Udora account/,
+      );
+      // A New order: the refusal goes with its reason.
+      const id2 = newOrderId();
+      fake.orders.set(id2, udoraOrder(id2, UA));
+      await paidA(id2);
+      const [o2] = await orderFor(id2);
       await request(server())
-        .post(`/orders/${o.id}/cancel`)
+        .post(`/orders/${o2.id}/cancel`)
         .set(auth(A))
         .send({
-          udoraRefuseReason: 2,
-          udoraCommentClient: 'Sorry, we cannot make it today',
+          udoraRefuseReason: 6,
+          udoraRefuseText: 'Shop closed',
+          udoraCommentClient: 'Sorry',
         })
         .expect(201);
       await app.get(UdoraWritebackService).runDue();
       const refuse = fake
         .writes()
-        .find(
-          (c) =>
-            c.path === '/apiseller/orders/refuse' &&
-            (c.body as { orderId: number }).orderId === id,
-        );
+        .filter((c) => c.path.endsWith('/refuse'))
+        .pop();
       expect(refuse?.body).toEqual({
-        orderId: id,
-        reason: 2,
-        commentClient: 'Sorry, we cannot make it today',
-      });
-      const [after] = await orderFor(id);
-      expect(after).toMatchObject({
-        status: 'cancelled',
-        linkState: 'rejected',
-      });
-
-      const id6 = newOrderId();
-      fake.orders.set(id6, udoraOrder(id6, U_SHOP_A));
-      await paid(id6);
-      const [o6] = await orderFor(id6);
-      await request(server())
-        .post(`/orders/${o6.id}/cancel`)
-        .set(auth(A))
-        .send({ udoraRefuseReason: 6, udoraRefuseText: 'Florist is ill' })
-        .expect(201);
-      await app.get(UdoraWritebackService).runDue();
-      const r6 = fake
-        .writes()
-        .find(
-          (c) =>
-            c.path === '/apiseller/orders/refuse' &&
-            (c.body as { orderId: number }).orderId === id6,
-        );
-      expect(r6?.body).toEqual({
-        orderId: id6,
+        orderId: id2,
         reason: 6,
-        reasonText: 'Florist is ill',
+        reasonText: 'Shop closed',
+        commentClient: 'Sorry',
       });
     } finally {
-      await writeBack(A, false);
+      await writeBack(A, UA, false);
     }
   });
 
-  it('a transition Udora refuses is "Not synced" at once; Retry re-runs it; the Requital order is never blocked', async () => {
-    await writeBack(A, true);
-    try {
-      const id = newOrderId();
-      fake.orders.set(id, udoraOrder(id, U_SHOP_A));
-      await paid(id);
-      const [o] = await orderFor(id);
-      fake.failNext = {
-        path: '/apiseller/orders/accept',
-        status: 409,
-        message: 'Order is not in status New',
-      };
-      await setStatus(A, o.id, 'confirmed').expect(200);
-      await app.get(UdoraWritebackService).runDue();
-      const failed = await db.query<RowDataPacket[]>(
-        `SELECT status, lastError FROM udorawriteback WHERE orderId = ? AND kind = 'accept'`,
-        [o.id],
-      );
-      expect(failed[0]).toMatchObject({
-        status: 'failed',
-        lastError: 'Udora: Order is not in status New',
-      });
-      const [still] = await orderFor(id);
-      expect(still.status).toBe('confirmed');
-      const retried = await request(server())
-        .post(`/udora/orders/${o.id}/writeback/accept/retry`)
-        .set(auth(A))
-        .expect(200);
-      expect((retried.body as { status: string }).status).toBe('synced');
-      // B cannot see or retry A's order.
-      await request(server())
-        .get(`/udora/orders/${o.id}`)
-        .set(auth(B))
-        .expect(404);
-      await request(server())
-        .post(`/udora/orders/${o.id}/writeback/accept/retry`)
-        .set(auth(B))
-        .expect(404);
-    } finally {
-      await writeBack(A, false);
-    }
-  });
-
-  it('429: a write-back waits Retry-After; a poll pushes the next poll back by Retry-After', async () => {
-    await writeBack(A, true);
-    try {
-      const id = newOrderId();
-      fake.orders.set(id, udoraOrder(id, U_SHOP_A));
-      await paid(id);
-      const [o] = await orderFor(id);
-      await setStatus(A, o.id, 'confirmed').expect(200);
-      fake.throttleNext = 1;
-      const t0 = Date.now();
-      await app.get(UdoraWritebackService).runDue();
-      const row = await db.query<RowDataPacket[]>(
-        `SELECT status, nextAttemptAt, attempts FROM udorawriteback WHERE orderId = ? AND kind = 'accept'`,
-        [o.id],
-      );
-      expect(row[0].status).toBe('pending');
-      expect(
-        (row[0].nextAttemptAt as Date).getTime() - t0,
-      ).toBeGreaterThanOrEqual(41_000);
-      expect(row[0].attempts).toBeLessThan(UDORA_WRITEBACK_MAX_ATTEMPTS);
-
-      fake.throttleNext = 1;
-      const t1 = Date.now();
-      const r = await app.get(UdoraSyncService).pollOne(A.shopId);
-      expect(r.message).toMatch(/limiting/);
-      const st = await db.query<RowDataPacket[]>(
-        `SELECT nextPollAt FROM udorastore WHERE shopId = ?`,
-        [A.shopId],
-      );
-      expect((st[0].nextPollAt as Date).getTime() - t1).toBeGreaterThanOrEqual(
-        41_000,
-      );
-    } finally {
-      await writeBack(A, false);
-      await db.execute(
-        `UPDATE udorastore SET nextPollAt = NOW(3), lastError = NULL WHERE shopId = ?`,
-        [A.shopId],
-      );
-    }
-  });
-
-  it('a refused token is marked rejected with ONE alert per 24h; Test connection after a fix clears it', async () => {
-    fake.rejectTokens.add(TOKEN_A);
-    try {
-      await app.get(UdoraSyncService).pollOne(A.shopId);
-      await app.get(UdoraSyncService).pollOne(A.shopId);
-      const v = await request(server()).get('/udora').set(auth(A)).expect(200);
-      expect((v.body as View).credentialStatus).toBe('rejected');
-      const alerts = await db.query<RowDataPacket[]>(
-        `SELECT COUNT(*) AS n FROM job WHERE shopId = ? AND idempotencyKey LIKE ?`,
-        [A.shopId, `udora:${A.shopId}:credentials-rejected:%`],
-      );
-      expect(Number(alerts[0].n)).toBe(1);
-      // The 24h guard is the CAS on credentialAlertedAt, not the job key: with
-      // the first job row gone a third refusal still sends nothing.
-      await db.execute(
-        `DELETE FROM job WHERE shopId = ? AND idempotencyKey LIKE ?`,
-        [A.shopId, `udora:${A.shopId}:credentials-rejected:%`],
-      );
-      await db.execute(
-        `UPDATE udorastore SET nextPollAt = NOW(3) WHERE shopId = ?`,
-        [A.shopId],
-      );
-      await app.get(UdoraSyncService).pollOne(A.shopId);
-      const again = await db.query<RowDataPacket[]>(
-        `SELECT COUNT(*) AS n FROM job WHERE shopId = ? AND idempotencyKey LIKE ?`,
-        [A.shopId, `udora:${A.shopId}:credentials-rejected:%`],
-      );
-      expect(Number(again[0].n)).toBe(0);
-      const t = await request(server())
-        .post('/udora/test')
-        .set(auth(A))
-        .expect(200);
-      expect(t.body).toMatchObject({
-        ok: false,
-        message: 'Udora refused the saved API token.',
-      });
-    } finally {
-      fake.rejectTokens.delete(TOKEN_A);
-    }
-    const ok = await request(server())
-      .post('/udora/test')
+  it('A6: read-only is structural: staff steps and photos queue nothing and call nothing', async () => {
+    const id = newOrderId();
+    fake.orders.set(id, udoraOrder(id, UA, { status: 2 }));
+    await paidA(id);
+    const [o] = await orderFor(id);
+    const before = fake.writes().length;
+    await setStatus(A, o.id, 'preparing').expect(200);
+    await setStatus(A, o.id, 'out_for_delivery').expect(200);
+    await request(server())
+      .post(`/udora/orders/${o.id}/photo`)
       .set(auth(A))
-      .expect(200);
-    expect(ok.body).toMatchObject({
-      ok: true,
-      reachable: true,
-      shopVisible: true,
-    });
-    const v2 = await request(server()).get('/udora').set(auth(A)).expect(200);
-    expect((v2.body as View).credentialStatus).toBeNull();
-    await db.execute(
-      `UPDATE udorastore SET nextPollAt = NOW(3), lastError = NULL WHERE shopId = ?`,
-      [A.shopId],
+      .field('type', 'before')
+      .attach('photo', PNG, 'p.png')
+      .expect(409);
+    await app.get(UdoraWritebackService).runDue();
+    expect(fake.writes().length).toBe(before);
+    const queued = await db.query<RowDataPacket[]>(
+      `SELECT COUNT(*) AS n FROM udorawriteback WHERE orderId = ?`,
+      [o.id],
     );
+    expect(Number(queued[0].n)).toBe(0);
   });
 
-  it('photos: JPEG/PNG only, multipart to Udora with type and shopId, the staff copy is removed once Udora has it', async () => {
-    await writeBack(A, true);
+  it('photos (write-back ON): JPEG/PNG only, multipart with type and shopId', async () => {
+    await writeBack(A, UA, true);
     try {
       const id = newOrderId();
-      fake.orders.set(id, udoraOrder(id, U_SHOP_A));
-      await paid(id);
+      fake.orders.set(id, udoraOrder(id, UA, { status: 2 }));
+      await paidA(id);
       const [o] = await orderFor(id);
       await request(server())
         .post(`/udora/orders/${o.id}/photo`)
@@ -1121,146 +1262,424 @@ describe('Udora integration (e2e)', () => {
         .post(`/udora/orders/${o.id}/photo`)
         .set(auth(A))
         .field('type', 'before')
-        .expect(400);
-      await request(server())
-        .post(`/udora/orders/${o.id}/photo`)
-        .set(auth(A))
-        .field('type', 'after')
-        .field('useDriverProof', 'true')
-        .expect(400);
-      await request(server())
-        .post(`/udora/orders/${o.id}/photo`)
-        .set(auth(A))
-        .field('type', 'sideways')
-        .attach('photo', PNG, 'p.png')
-        .expect(400);
-      await request(server())
-        .post(`/udora/orders/${o.id}/photo`)
-        .set(auth(A))
-        .field('type', 'before')
         .attach('photo', PNG, 'p.png')
         .expect(201);
-      const queued = await db.query<RowDataPacket[]>(
-        `SELECT options FROM udorawriteback WHERE orderId = ? AND kind = 'photo_before'`,
-        [o.id],
-      );
-      const key = (queued[0].options as { key: string }).key;
-      expect(key).toMatch(new RegExp(`^delivery-proof/${A.shopId}/`));
       await app.get(UdoraWritebackService).runDue();
       const up = fake
         .writes()
         .find(
           (c) =>
-            c.path === '/apiseller/orders/uploadPhoto' &&
-            c.form?.orderId === String(id),
+            c.path.endsWith('/uploadPhoto') && c.form?.orderId === String(id),
         );
       expect(up?.form).toMatchObject({
         orderId: String(id),
-        shopId: String(U_SHOP_A),
+        shopId: String(UA),
         type: '0',
       });
-      expect(up?.form?.photo).toMatch(/^<file image\/jpeg \d+>$/);
-      const synced = await db.query<RowDataPacket[]>(
-        `SELECT status FROM udorawriteback WHERE orderId = ? AND kind = 'photo_before'`,
-        [o.id],
-      );
-      expect(synced[0].status).toBe('synced');
     } finally {
-      await writeBack(A, false);
+      await writeBack(A, UA, false);
     }
   });
 
-  // ------------------------------------------------------------------ order screens
-  it('items and delivery fee are frozen; the source filter and tag include Udora; mapping relinks the lines', async () => {
-    const id = newOrderId();
-    fake.orders.set(id, udoraOrder(id, U_SHOP_A));
-    await paid(id);
-    const [o] = await orderFor(id);
-    await request(server())
-      .patch(`/orders/${o.id}/delivery-fee`)
-      .set(auth(A))
-      .send({ deliveryFee: 5 })
-      .expect(409);
-    await request(server())
-      .patch(`/orders/${o.id}/items`)
-      .set(auth(A))
-      .send({ items: [{ productId: A.productId, quantity: 1 }] })
-      .expect(409);
-    const list = await request(server())
-      .get('/orders?sources=udora&pageSize=100')
-      .set(auth(A))
-      .expect(200);
-    const found = (
-      list.body as { data: { id: number; source: string }[] }
-    ).data.find((x) => x.id === o.id);
-    expect(found?.source).toBe('udora');
-    await request(server())
-      .post('/channels/mappings')
-      .set(auth(A))
-      .send({
-        provider: 'udora',
-        externalItemId: `ROSE-${id}`,
-        productId: A.productId,
-      })
-      .expect(201);
-    const items = await db.query<RowDataPacket[]>(
-      `SELECT productId, productName FROM orderitem WHERE orderId = ? ORDER BY id`,
-      [o.id],
-    );
-    expect(items[0]).toMatchObject({
-      productId: A.productId,
-      productName: 'Eleven red roses',
-    });
-  });
-
-  it('the "still waiting" sweep alert covers a Udora order left unaccepted, with Udora wording', async () => {
-    const id = newOrderId();
-    fake.orders.set(id, udoraOrder(id, U_SHOP_A));
-    await paid(id);
-    const [o] = await orderFor(id);
-    await db.execute(`UPDATE channelorder SET receivedAt = ? WHERE id = ?`, [
-      new Date(Date.now() - 20 * 60_000),
-      o.channelOrderId,
-    ]);
-    await app.get(ChannelSweepService).staleOrders();
-    const job = await db.query<RowDataPacket[]>(
-      `SELECT payload FROM job WHERE idempotencyKey = ?`,
-      [`channelorder:${o.channelOrderId}:stale-alert`],
-    );
-    expect(job).toHaveLength(1);
-    expect(JSON.stringify(job[0].payload)).toContain(
-      `Udora order ${id} has been waiting more than 15 minutes`,
-    );
-  });
-
-  it('disconnect forgets the credentials and the webhook URL; the old URL is a 404', async () => {
-    const id = newOrderId();
-    const payload = {
-      uuid: `uuid-disc-${id}`,
-      event: 'test',
-      shopId: U_SHOP_B,
-    };
-    const pathB = (
-      (await request(server()).get('/udora').set(auth(B))).body as {
-        webhookPath: string;
+  // ------------------------------------------------------------ A7 safety
+  it('A7: one 401 stops EVERY call for that token (polls, webhooks, write-backs) and alerts once a day; Test connection after a fix resumes and replays', async () => {
+    const callsA = () => fake.authed(TOKEN_A).length;
+    fake.rejectTokens.add(TOKEN_A);
+    try {
+      await poll(A, UA);
+      const conn = await db.query<RowDataPacket[]>(
+        `SELECT credentialStatus FROM udoraconnection WHERE id = ?`,
+        [connA],
+      );
+      expect(conn[0].credentialStatus).toBe('rejected');
+      const n = callsA();
+      // Nothing more is sent: a poll, a webhook, a write-back.
+      await poll(A, UA);
+      const id = newOrderId();
+      fake.orders.set(id, udoraOrder(id, UA));
+      await paidA(id);
+      await app.get(UdoraWritebackService).runDue();
+      expect(callsA()).toBe(n);
+      expect(await orderFor(id)).toHaveLength(0);
+      // The other connection of the same shop is unaffected.
+      expect(
+        (await view(A)).connections.find((c) => c.id === connH)
+          ?.credentialStatus,
+      ).toBeNull();
+      // One alert, not one per call.
+      const alerts = await db.query<RowDataPacket[]>(
+        `SELECT COUNT(*) AS n FROM job WHERE idempotencyKey LIKE ?`,
+        [`udora:conn:${connA}:credentials-rejected:%`],
+      );
+      expect(Number(alerts[0].n)).toBe(1);
+      await app
+        .get(UdoraConnectionsService)
+        .markRejected(connA, { alert: true });
+      const again = await db.query<RowDataPacket[]>(
+        `SELECT COUNT(*) AS n FROM job WHERE idempotencyKey LIKE ?`,
+        [`udora:conn:${connA}:credentials-rejected:%`],
+      );
+      expect(Number(again[0].n)).toBe(1);
+      // Test connection is the one call allowed while rejected.
+      const t1 = await request(server())
+        .post(`/udora/connections/${connA}/test`)
+        .set(auth(A))
+        .expect(200);
+      expect(asBody<{ ok: boolean }>(t1).ok).toBe(false);
+      fake.rejectTokens.delete(TOKEN_A);
+      const t2 = await request(server())
+        .post(`/udora/connections/${connA}/test`)
+        .set(auth(A))
+        .expect(200);
+      expect(asBody<{ ok: boolean }>(t2).ok).toBe(true);
+      // The delivery that waited is put back in the queue and imports.
+      const waiting = await db.query<RowDataPacket[]>(
+        `SELECT id FROM channelinboundevent WHERE provider = 'udora' AND payload->>'$.orderId' = ?`,
+        [String(id)],
+      );
+      for (const w of waiting) {
+        await db.execute(
+          `UPDATE channelinboundevent SET nextAttemptAt = ? WHERE id = ?`,
+          [new Date(0), w.id],
+        );
+        await app
+          .get(ChannelIngestionService)
+          .processInboxEvent(w.id as number);
       }
-    ).webhookPath;
-    await deliver(pathB, payload).expect(200);
-    const r = await request(server())
-      .post('/udora/disconnect')
-      .set(auth(B))
-      .expect(200);
-    expect(r.body).toMatchObject({
-      status: 'disconnected',
-      webhookPath: null,
-      writeBackEnabled: false,
-    });
-    await deliver(pathB, payload).expect(404);
-    const conn = await db.query<RowDataPacket[]>(
-      `SELECT credentials, enabled FROM channelconnection WHERE shopId = ? AND provider = 'udora'`,
-      [B.shopId],
+      expect(await orderFor(id)).toHaveLength(1);
+    } finally {
+      fake.rejectTokens.delete(TOKEN_A);
+    }
+  });
+
+  it('A7: a 429 makes the whole token wait Retry-After; nothing is sent until then', async () => {
+    fake.throttleNext = 1;
+    const l = await linkOf(A, UA);
+    await db.execute(
+      `UPDATE udoraorderinfo SET lastCheckedAt = NULL WHERE shopId = ?`,
+      [A.shopId],
     );
-    expect(conn[0]).toMatchObject({ credentials: null, enabled: false });
+    const r = await app.get(UdoraSyncService).pollLink(A.shopId, l.id);
+    expect(r.message).toMatch(/limiting/);
+    const c = await db.query<RowDataPacket[]>(
+      `SELECT throttledUntil FROM udoraconnection WHERE id = ?`,
+      [connA],
+    );
+    const until = new Date(c[0].throttledUntil as Date).getTime();
+    expect(until - Date.now()).toBeGreaterThan(30_000);
+    expect(until - Date.now()).toBeLessThanOrEqual(42_500);
+    const n = fake.authed(TOKEN_A).length;
+    await app.get(UdoraSyncService).pollLink(A.shopId, l.id);
+    expect(fake.authed(TOKEN_A).length).toBe(n);
+    await db.execute(
+      `UPDATE udoraconnection SET throttledUntil = NULL WHERE id = ?`,
+      [connA],
+    );
+  });
+
+  // ------------------------------------------------------------ C preview
+  it('C Preview: read-only calls only, nothing written but the access log, phones masked, one per minute, admins only', async () => {
+    const id = newOrderId();
+    fake.orders.set(
+      id,
+      udoraOrder(id, UA, { status: 2, createdDate: nowSec() - 3600 }),
+    );
+    const counts = async () => {
+      const r = await db.query<RowDataPacket[]>(
+        `SELECT (SELECT COUNT(*) FROM \`order\` WHERE shopId = ?) AS o, (SELECT COUNT(*) FROM channelorder WHERE shopId = ?) AS co,
+                (SELECT COUNT(*) FROM udoraorderinfo WHERE shopId = ?) AS ui, (SELECT COUNT(*) FROM channelinboundevent WHERE shopId = ?) AS ib,
+                (SELECT COUNT(*) FROM job WHERE shopId = ?) AS j, (SELECT COUNT(*) FROM udorawriteback WHERE shopId = ?) AS wb,
+                (SELECT COUNT(*) FROM customer WHERE shopId = ?) AS cu, (SELECT MAX(updatedAt) FROM udorashoplink WHERE shopId = ?) AS lu,
+                (SELECT MAX(updatedAt) FROM udoraconnection WHERE shopId = ?) AS cn`,
+        Array(9).fill(A.shopId),
+      );
+      return JSON.stringify(r[0]);
+    };
+    app.get(UdoraConnectionsService).limiter.reset();
+    const before = await counts();
+    const callsBefore = fake.calls.length;
+    const logBefore = await db.query<RowDataPacket[]>(
+      `SELECT COUNT(*) AS n FROM customerdataaccess WHERE shopId = ? AND resourceType = 'udora_preview'`,
+      [A.shopId],
+    );
+    const l = await linkOf(A, UA);
+    const p = await request(server())
+      .post(`/udora/links/${l.id}/preview`)
+      .set(auth(A))
+      .expect(200);
+    const out = asBody<{
+      orders: {
+        id: number;
+        createdUnit: string;
+        total: string;
+        items: { cost: string; count: number; currency: string }[];
+        customerPhone: string | null;
+        addressLines: string[];
+        postcard: boolean;
+        deliverySlot: string | null;
+        outcome: string;
+      }[];
+      timestampUnits: string[];
+      callsMade: number;
+    }>(p);
+    expect(await counts()).toBe(before);
+    const made = fake.calls.slice(callsBefore);
+    expect(made.length).toBe(out.callsMade);
+    expect(
+      made.every((c) =>
+        [
+          '/apiseller/shops',
+          '/apiseller/orders/list',
+          '/apiseller/orders/view',
+        ].includes(c.path),
+      ),
+    ).toBe(true);
+    expect(
+      made.filter((c) => c.path.endsWith('/orders/view')).length,
+    ).toBeLessThanOrEqual(3);
+    expect(made.filter((c) => c.path.endsWith('/orders/list')).length).toBe(7);
+    const mine = out.orders.find((x) => x.id === id);
+    expect(mine).toMatchObject({
+      createdUnit: 'seconds',
+      total: '301.00',
+      customerPhone: '•••• 111',
+      postcard: true,
+      deliverySlot: '6:00 PM - 8:00 PM',
+      outcome: 'would_import',
+    });
+    expect(mine?.addressLines).toEqual([
+      'Dubai Marina, Tower 3',
+      'apt 1204, floor 12',
+    ]);
+    expect(mine?.items[0]).toMatchObject({
+      cost: '150.50',
+      count: 2,
+      currency: 'AED',
+    });
+    expect(JSON.stringify(out)).not.toContain('500001111');
+    expect(out.timestampUnits).toEqual(['seconds']);
+    const logAfter = await db.query<RowDataPacket[]>(
+      `SELECT COUNT(*) AS n FROM customerdataaccess WHERE shopId = ? AND resourceType = 'udora_preview'`,
+      [A.shopId],
+    );
+    expect(Number(logAfter[0].n)).toBe(Number(logBefore[0].n) + 1);
+    // Once a minute per linked shop.
+    await request(server())
+      .post(`/udora/links/${l.id}/preview`)
+      .set(auth(A))
+      .expect(429);
+    // Admins only (staff), platform admins on their own route.
+    const om = await createStaffToken(
+      app,
+      A.token,
+      `udo${runId}`,
+      'order_manager',
+    );
+    await request(server())
+      .post(`/udora/links/${l.id}/preview`)
+      .set({ Authorization: `Bearer ${om}` })
+      .expect(403);
+    const h1 = await linkOf(A, UH1);
+    // No platform session: the platform CSRF refuses the POST, the guard 404s a GET.
+    await request(server())
+      .post(`/platform-admin/shops/${A.shopId}/udora/links/${h1.id}/preview`)
+      .expect(403);
+    await request(server())
+      .get(`/platform-admin/shops/${A.shopId}/udora`)
+      .expect(404);
+    // A merchant token is not a platform session either.
+    await request(server())
+      .get(`/platform-admin/shops/${A.shopId}/udora`)
+      .set(auth(A))
+      .expect(404);
+    const pl = await request(server())
+      .get(`/platform-admin/shops/${A.shopId}/udora`)
+      .set('Cookie', platformCookie)
+      .expect(200);
+    expect(JSON.stringify(pl.body)).not.toContain(TOKEN_A);
+    const pa = await request(server())
+      .post(`/platform-admin/shops/${A.shopId}/udora/links/${h1.id}/preview`)
+      .set('Cookie', platformCookie)
+      .set('X-CSRF-Token', platformCsrf)
+      .expect(200);
+    expect(asBody<{ udoraShop: { id: number } }>(pa).udoraShop.id).toBe(UH1);
+    const paLog = await db.query<RowDataPacket[]>(
+      `SELECT actorType, resourceId FROM customerdataaccess WHERE shopId = ? AND resourceType = 'udora_preview' ORDER BY id DESC LIMIT 1`,
+      [A.shopId],
+    );
+    expect(paLog[0]).toMatchObject({
+      actorType: 'platform_admin',
+      resourceId: h1.id,
+    });
+    // Another shop's link is a 404 on the platform route too.
+    await request(server())
+      .post(`/platform-admin/shops/${B.shopId}/udora/links/${h1.id}/preview`)
+      .set('Cookie', platformCookie)
+      .set('X-CSRF-Token', platformCsrf)
+      .expect(404);
+  });
+
+  // ------------------------------------------------------------ disconnect
+  it('disconnect forgets the token, unlinks its shops and the URL becomes a 404; the other connection keeps working', async () => {
+    await request(server())
+      .post(`/udora/connections/${connH}/disconnect`)
+      .set(auth(A))
+      .expect(200);
+    await deliver(pathH, { uuid: `uuid-disc-${runId}`, event: 'test' }).expect(
+      404,
+    );
+    const row = await db.query<RowDataPacket[]>(
+      `SELECT status, credentialsEnc, webhookTokenHash FROM udoraconnection WHERE id = ?`,
+      [connH],
+    );
+    expect(row[0]).toMatchObject({
+      status: 'disconnected',
+      credentialsEnc: null,
+      webhookTokenHash: null,
+    });
+    const v = await view(A);
+    expect(v.connections.map((c) => c.id)).toEqual([connA]);
+    const test = { uuid: `uuid-still-${runId}`, event: 'test' };
+    await deliver(pathA, test, {
+      'X-Webhook-Signature': sign(JSON.stringify(test)),
+    }).expect(200);
+    // UH1 is free again: another Requital shop may link it.
+    const r = await request(server())
+      .get(`/udora/connections/${connA}/shops`)
+      .set(auth(A))
+      .expect(200);
+    expect(asBody<Choice[]>(r)).toHaveLength(1);
+  });
+
+  // ------------------------------------------------------------ migration
+  it('migration: the old single connection becomes the first connection, same token and SAME webhook URL, no re-entry; read-only leftovers are fixed', async () => {
+    await flag(M, true);
+    // The previous release's rows, written as it wrote them.
+    const now = new Date();
+    const legacyUrlToken = newWebhookToken();
+    const cc = await db.execute(
+      `INSERT INTO channelconnection (shopId, outletId, provider, externalLocationId, credentials, webhookSecret, enabled, locationVerifiedAt, updatedAt)
+       VALUES (?, ?, 'udora', ?, ?, NULL, 1, ?, ?)`,
+      [
+        M.shopId,
+        M.outletId,
+        String(UM),
+        encrypt(JSON.stringify({ apiToken: TOKEN_M })),
+        now,
+        now,
+      ],
+    );
+    const store = await db.execute(
+      `INSERT INTO udorastore (shopId, connectionId, status, udoraShopId, udoraShopName, currency, webhookTokenHash, webhookTokenEnc,
+         writeBackEnabled, connectedAt, nextPollAt, updatedAt)
+       VALUES (?, ?, 'connected', ?, 'Legacy Shop', 'AED', ?, ?, 0, ?, ?, ?)`,
+      [
+        M.shopId,
+        cc.insertId,
+        UM,
+        webhookTokenHash(legacyUrlToken),
+        encrypt(legacyUrlToken),
+        now,
+        now,
+        now,
+      ],
+    );
+    const co = await db.execute(
+      `INSERT INTO channelorder (shopId, connectionId, outletId, provider, externalOrderId, displayId, state, externalStatus, currency, payloadHash, receivedAt, updatedAt)
+       VALUES (?, ?, ?, 'udora', ?, ?, 'pending_acceptance', 'New', 'AED', ?, ?, ?)`,
+      [
+        M.shopId,
+        cc.insertId,
+        M.outletId,
+        `L${runId}`,
+        `L${runId}`,
+        'x'.repeat(64),
+        now,
+        now,
+      ],
+    );
+    await db.execute(
+      `INSERT INTO job (shopId, type, payload, idempotencyKey, status, updatedAt) VALUES (?, 'send_merchant_whatsapp_alert', ?, ?, 'pending', ?)`,
+      [
+        M.shopId,
+        JSON.stringify({ to: null, body: 'x' }),
+        `udora:co:${co.insertId}:new`,
+        now,
+      ],
+    );
+    // Re-run the data statements of the migration (each is idempotent).
+    const sql = readFileSync(
+      join(
+        __dirname,
+        '../prisma/migrations/20261216100000_udora_multishop/migration.sql',
+      ),
+      'utf8',
+    )
+      .split('\n')
+      .filter((l) => !l.trim().startsWith('--'))
+      .join('\n');
+    const statements = sql
+      .split(';')
+      .map((s) => s.trim())
+      .filter((s) =>
+        /^(INSERT INTO `udoraconnection`|INSERT INTO `udorashoplink`|UPDATE `channelorder`|UPDATE `job`)/.test(
+          s,
+        ),
+      );
+    expect(statements).toHaveLength(4);
+    for (const s of statements) await db.execute(s);
+    const conns = await db.query<RowDataPacket[]>(
+      `SELECT * FROM udoraconnection WHERE legacyStoreId = ?`,
+      [store.insertId],
+    );
+    expect(conns).toHaveLength(1);
+    expect(conns[0]).toMatchObject({
+      shopId: M.shopId,
+      channelConnectionId: cc.insertId,
+      status: 'active',
+      webhookTokenHash: webhookTokenHash(legacyUrlToken),
+    });
+    const v = await view(M);
+    expect(v.connections).toHaveLength(1);
+    expect(v.connections[0].webhookPath).toBe(
+      `/udora/webhook/${legacyUrlToken}`,
+    );
+    expect(v.connections[0].links).toEqual([
+      expect.objectContaining({
+        udoraShopId: UM,
+        name: 'Legacy Shop',
+        outletId: M.outletId,
+        writeBackEnabled: false,
+      }),
+    ]);
+    expect(
+      (
+        await db.query<RowDataPacket[]>(
+          `SELECT state FROM channelorder WHERE id = ?`,
+          [co.insertId],
+        )
+      )[0].state,
+    ).toBe('imported');
+    expect((await jobs(`udora:co:${co.insertId}:new`))[0].status).toBe(
+      'dismissed',
+    );
+    // The SAME URL works and the stored token is used as is.
+    const id = newOrderId();
+    fake.orders.set(id, udoraOrder(id, UM));
+    await deliver(`/udora/webhook/${legacyUrlToken}`, {
+      uuid: `uuid-mig-${id}`,
+      event: 'order.paid',
+      shopId: UM,
+      order: { id },
+    }).expect(200);
+    await settleInbox();
+    const [o] = await orderFor(id);
+    expect(o).toMatchObject({
+      shopId: M.shopId,
+      outletId: M.outletId,
+      linkState: 'imported',
+    });
+    expect(fake.authed(TOKEN_M).length).toBeGreaterThan(0);
   });
 });
 

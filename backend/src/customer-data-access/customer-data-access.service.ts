@@ -12,7 +12,14 @@ const logger = createLogger('CustomerDataAccess');
 export const ACCESS_LOG_RETENTION_DAYS = 365;
 const PURGE_BATCH = 5_000;
 
-export type AccessResource = 'order' | 'customer' | 'export' | 'shopify_app_orders';
+export type AccessResource =
+  | 'order'
+  | 'customer'
+  | 'export'
+  | 'shopify_app_orders'
+  // A Udora Preview: Udora orders read live (masked phones, addresses). The
+  // resourceId is the linked Udora shop (udorashoplink.id).
+  | 'udora_preview';
 
 export interface AccessEntry {
   resourceType: AccessResource;
@@ -69,6 +76,27 @@ export class CustomerDataAccessService {
       userId: null,
       impersonatedBy: null,
       externalUserId: shopifyUserId ? shopifyUserId.slice(0, 64) : null,
+      entry,
+      ip: ip(reqIp),
+    });
+  }
+
+  // A platform admin (Requital staff, platform tier) reading a shop's customer
+  // data, e.g. the Udora Preview. actorType 'platform_admin'; the admin's id is
+  // recorded in impersonatedByPlatformAdminId (the column that already names a
+  // platform admin), userId stays NULL.
+  async logPlatformAdmin(
+    shopId: number,
+    platformAdminId: number,
+    entry: AccessEntry,
+    reqIp: unknown,
+  ): Promise<void> {
+    await this.insert({
+      shopId,
+      actorType: 'platform_admin',
+      userId: null,
+      impersonatedBy: platformAdminId,
+      externalUserId: null,
       entry,
       ip: ip(reqIp),
     });

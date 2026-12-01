@@ -18,7 +18,10 @@ import {
   udoraStatusLabel,
 } from './udora-order-mapper';
 import { UDORA_REFUSE_REASONS } from './udora-security';
-import { UdoraStoreService } from './udora-store.service';
+import {
+  linkDisplayName,
+  UdoraConnectionsService,
+} from './udora-connections.service';
 import {
   queueUdoraWriteback,
   UDORA_WRITEBACK_KINDS,
@@ -28,6 +31,11 @@ import { UdoraWritebackService } from './udora-writeback.service';
 export interface UdoraOrderPanel {
   udoraOrderId: number;
   udoraShopId: number;
+  // The linked Udora shop's display name (NULL = the shop is not linked any more).
+  udoraShopName: string | null;
+  // Write-back OFF (or the shop unlinked): the order is worked in Udora and
+  // Requital only follows its status. Nothing is accepted here.
+  managedInUdora: boolean;
   status: { code: number | null; label: string };
   deliveryType: { code: number | null; label: string | null };
   timeType: { code: number | null; label: string | null };
@@ -61,7 +69,7 @@ export class UdoraOrdersService {
     private readonly db: DatabaseService,
     private readonly orders: OrdersService,
     private readonly branchRoles: BranchRolesService,
-    private readonly stores: UdoraStoreService,
+    private readonly connections: UdoraConnectionsService,
     private readonly storage: StorageService,
     private readonly writeback: UdoraWritebackService,
   ) {}
@@ -97,7 +105,16 @@ export class UdoraOrdersService {
 
   async panel(ctx: TenantContext, orderId: number): Promise<UdoraOrderPanel> {
     const { info } = await this.info(ctx, orderId);
-    const store = await this.stores.findStore(ctx.shopId);
+    const lctx = await this.connections.linkContext(
+      ctx.shopId,
+      info.udoraShopId,
+    );
+    const names = await this.db.query<RowDataPacket[]>(
+      `SELECT displayName, udoraShopName, udoraShopId FROM udorashoplink
+        WHERE shopId = ? AND udoraShopId = ? ORDER BY status = 'linked' DESC, id DESC LIMIT 1`,
+      [ctx.shopId, info.udoraShopId],
+    );
+    const writeBackEnabled = !!lctx?.link.writeBackEnabled;
     const wbs = await this.db.query<RowDataPacket[]>(
       `SELECT kind, status, lastError, syncedAt, updatedAt FROM udorawriteback WHERE orderId = ? AND shopId = ? ORDER BY id`,
       [orderId, ctx.shopId],
@@ -105,6 +122,14 @@ export class UdoraOrdersService {
     return {
       udoraOrderId: Number(info.udoraOrderId),
       udoraShopId: info.udoraShopId,
+      udoraShopName: names[0]
+        ? linkDisplayName({
+            displayName: names[0].displayName as string | null,
+            udoraShopName: names[0].udoraShopName as string | null,
+            udoraShopId: info.udoraShopId,
+          })
+        : null,
+      managedInUdora: !writeBackEnabled,
       status: {
         code: info.udoraStatus,
         label: udoraStatusLabel(info.udoraStatus),
@@ -132,8 +157,7 @@ export class UdoraOrdersService {
       photoAfterUrl: info.photoAfterUrl,
       cancelledOnUdoraAt: info.cancelledOnUdoraAt,
       finishedOnUdoraAt: info.finishedOnUdoraAt,
-      writeBackEnabled:
-        !!store?.writeBackEnabled && store.status === 'connected',
+      writeBackEnabled,
       refuseReasons: Object.entries(UDORA_REFUSE_REASONS).map(
         ([code, label]) => ({ code: Number(code), label }),
       ),
@@ -162,8 +186,11 @@ export class UdoraOrdersService {
   ): Promise<{ queued: boolean }> {
     const { outletId } = await this.info(ctx, orderId);
     await this.branchRoles.assertPermission(ctx, outletId, 'orders.manage');
-    const store = await this.stores.findStore(ctx.shopId);
-    if (!store || store.status !== 'connected' || !store.writeBackEnabled) {
+    const lctx = await this.connections.linkContextForOrder(
+      ctx.shopId,
+      orderId,
+    );
+    if (!lctx || !lctx.link.writeBackEnabled) {
       throw new ConflictException(
         'Turn on write-back in Integrations, Sales channels, Udora to send photos to Udora',
       );

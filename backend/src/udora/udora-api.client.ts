@@ -146,18 +146,29 @@ export class UdoraApiClient {
   }
 
   // GET /apiseller/orders/list. Phone fields are always '' here (Udora API FAQ).
+  // Filters (all optional, docs): createdDate (Y-m-d), status, id; limit 1-100.
   async listOrders(
     token: string,
     shopId: number,
-    q: { createdDate: string; page: number; limit: number },
+    q: {
+      createdDate?: string;
+      status?: number;
+      id?: number;
+      page: number;
+      limit: number;
+    },
   ): Promise<{ items: unknown[]; total: number }> {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(q.createdDate)) throw new Error('bad date');
-    const params = new URLSearchParams({
-      shopId: String(shopId),
-      createdDate: q.createdDate,
-      page: String(q.page),
-      limit: String(q.limit),
-    });
+    if (
+      q.createdDate !== undefined &&
+      !/^\d{4}-\d{2}-\d{2}$/.test(q.createdDate)
+    )
+      throw new Error('bad date');
+    const params = new URLSearchParams({ shopId: String(shopId) });
+    if (q.id !== undefined) params.set('id', String(q.id));
+    if (q.createdDate !== undefined) params.set('createdDate', q.createdDate);
+    if (q.status !== undefined) params.set('status', String(q.status));
+    params.set('page', String(q.page));
+    params.set('limit', String(Math.min(100, Math.max(1, q.limit))));
     const r = (await this.call(
       token,
       'GET',
@@ -209,6 +220,12 @@ export class UdoraApiClient {
     await this.call(token, 'POST', '/apiseller/orders/courierLeft', {
       orderId,
     });
+  }
+
+  // "Order assembled" (postal status). Requital has no postal flow, so nothing
+  // queues it today; it exists so the status gate covers every documented call.
+  async pack(token: string, orderId: number): Promise<void> {
+    await this.call(token, 'POST', '/apiseller/orders/pack', { orderId });
   }
 
   async finish(token: string, orderId: number): Promise<void> {
