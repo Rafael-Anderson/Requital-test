@@ -30,6 +30,7 @@ import SliderDeliveryPanel from "@/components/SliderDeliveryPanel";
 import Money from "@/components/Money";
 import CancelOrderDialog from "@/components/orders/CancelOrderDialog";
 import ShopifyOrderPanel from "@/components/shopify/ShopifyOrderPanel";
+import UdoraOrderPanel from "@/components/udora/UdoraOrderPanel";
 import { orderItemName } from "@/lib/variant-label";
 
 // Matches backend EDITABLE_ORDER_STATUSES — items can only be changed before
@@ -198,6 +199,16 @@ export default function OrderDetailPage() {
           <ShopifyOrderPanel orderId={order.id} canRetry={!!user && SLIDER_ROLES.includes(user.role)} />
         </div>
       )}
+      {order.channel === "udora" && (
+        <div className="mb-4">
+          <UdoraOrderPanel
+            orderId={order.id}
+            canManage={!!user && SLIDER_ROLES.includes(user.role)}
+            postcard={order.receiverMessage}
+            recipientName={order.receiverName ?? null}
+          />
+        </div>
+      )}
 
       <Card className="mb-4">
         <h2 className="font-medium mb-2">Delivery</h2>
@@ -221,7 +232,7 @@ export default function OrderDetailPage() {
       <Card className="mb-4">
         <div className="flex items-center justify-between mb-2">
           <h2 className="font-medium">Items</h2>
-          {EDITABLE_ITEM_STATUSES.includes(order.status) && order.channel !== "shopify" && (
+          {EDITABLE_ITEM_STATUSES.includes(order.status) && order.channel !== "shopify" && order.channel !== "udora" && (
             <Button variant="secondary" size="sm" onClick={() => setEditingItems(true)}>
               Edit items
             </Button>

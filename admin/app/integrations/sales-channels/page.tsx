@@ -7,6 +7,7 @@ import {
   deleteChannelConnection,
   getChannelAvailability,
   getShopifyStatus,
+  getUdora,
   listChannelConnections,
   listChannelProviders,
   listOutlets,
@@ -16,7 +17,7 @@ import {
   updateChannelConnection,
 } from "@/lib/api";
 import { providerLabel } from "@/lib/channels";
-import type { ChannelAvailability, ChannelConnection, ChannelProviderInfo, Outlet, ShopifyStatus } from "@/lib/types";
+import type { ChannelAvailability, ChannelConnection, ChannelProviderInfo, Outlet, ShopifyStatus, UdoraView } from "@/lib/types";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import CardGrid, { CARD_SPAN_FULL } from "@/components/ui/CardGrid";
@@ -33,6 +34,7 @@ import AvailabilityModal from "@/components/channels/AvailabilityModal";
 import ConnectionFormModal from "@/components/channels/ConnectionFormModal";
 import UnmappedItemsQueue from "@/components/channels/UnmappedItemsQueue";
 import ShopifyCard from "@/components/shopify/ShopifyCard";
+import UdoraCard from "@/components/udora/UdoraCard";
 
 // What the merchant is told after Shopify sends them back here (?shopify=...).
 export const SHOPIFY_RETURN_MESSAGES: Record<string, { text: string; error?: boolean }> = {
@@ -58,12 +60,17 @@ export default function SalesChannelsPage() {
   // Independent of the marketplace flag: undefined while loading, null when the
   // read failed (the Shopify card is then simply not shown).
   const [shopify, setShopify] = useState<ShopifyStatus | null | undefined>(undefined);
+  // Udora: shown only when the platform turned udora_integration on for the shop.
+  const [udora, setUdora] = useState<UdoraView | null>(null);
 
   useEffect(() => {
     let live = true;
     getShopifyStatus()
       .then((s) => live && setShopify(s))
       .catch(() => live && setShopify(null));
+    getUdora()
+      .then((u) => live && setUdora(u))
+      .catch(() => live && setUdora(null));
     return () => {
       live = false;
     };
@@ -95,7 +102,13 @@ export default function SalesChannelsPage() {
     };
   }, [availabilityKey]);
 
-  const shopifyCard = shopify?.enabled ? <ShopifyCard initial={shopify} /> : null;
+  const ownCards =
+    shopify?.enabled || udora?.available ? (
+      <>
+        {shopify?.enabled ? <ShopifyCard initial={shopify} /> : null}
+        {udora?.available ? <UdoraCard initial={udora} /> : null}
+      </>
+    ) : null;
 
   if (availability === null) {
     return availabilityError ? (
@@ -106,11 +119,11 @@ export default function SalesChannelsPage() {
   }
 
   if (!availability.enabled && !availability.hasConnections) {
-    if (shopifyCard) {
+    if (ownCards) {
       return (
         <PageShell>
           <CardGrid>
-            {shopifyCard}
+            {ownCards}
             <div className={CARD_SPAN_FULL}>
               <UnmappedItemsQueue providers={[]} />
             </div>
@@ -131,7 +144,7 @@ export default function SalesChannelsPage() {
     );
   }
 
-  return <Channels flagOn={availability.enabled} toast={toast} top={shopifyCard} />;
+  return <Channels flagOn={availability.enabled} toast={toast} top={ownCards} />;
 }
 
 function Channels({

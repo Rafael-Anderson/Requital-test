@@ -43,6 +43,7 @@ import { ChannelSourceBadge } from "@/components/channels/ChannelBadges";
 import Money from "@/components/Money";
 import CancelOrderDialog from "@/components/orders/CancelOrderDialog";
 import ShopifyOrderPanel from "@/components/shopify/ShopifyOrderPanel";
+import UdoraOrderPanel from "@/components/udora/UdoraOrderPanel";
 import { orderItemName } from "@/lib/variant-label";
 
 const EXTERNAL_DELIVERY_STATUSES: ExternalDelivery["status"][] = ["pending", "picked_up", "delivered", "failed"];
@@ -223,7 +224,10 @@ export default function OrderDetailModal({
   // A Shopify order's amounts are Shopify's (edit it in Shopify; the change
   // comes through), so its items and delivery fee are not editable here.
   const fromShopify = order?.channel === "shopify";
-  const canEditFee = order && !fromShopify && order.status !== "delivered" && order.status !== "cancelled";
+  const fromUdora = order?.channel === "udora";
+  // Amounts of an imported order are what the other platform charged: not editable.
+  const amountsFrozen = fromShopify || fromUdora;
+  const canEditFee = order && !amountsFrozen && order.status !== "delivered" && order.status !== "cancelled";
   const latestTxn = order?.paymenttransaction?.[0];
   const isCod = order?.paymentMethod === "cash_on_delivery";
   const cashUncollected = isCod && !order?.cashCollectedAt;
@@ -326,7 +330,7 @@ export default function OrderDetailModal({
                 <section className="border border-gray-200 rounded-lg p-4 dark:border-white/10">
                   <div className="flex items-center justify-between mb-3">
                     <h3 className="font-medium">Order items</h3>
-                    {EDITABLE_ITEM_STATUSES.includes(order.status) && !fromShopify && (
+                    {EDITABLE_ITEM_STATUSES.includes(order.status) && !amountsFrozen && (
                       <Button variant="secondary" size="sm" onClick={() => setEditingItems(true)}>
                         Edit items
                       </Button>
@@ -544,6 +548,8 @@ export default function OrderDetailModal({
                           <ChannelSourceBadge channel={order.channel} />
                         ) : order.channel === "shopify" ? (
                           <span className="font-medium">Shopify</span>
+                        ) : order.channel === "udora" ? (
+                          <span className="font-medium">Udora</span>
                         ) : (
                           <span className="font-medium">{order.channel}</span>
                         )}
@@ -604,6 +610,14 @@ export default function OrderDetailModal({
                 {/* undefined = the detail fetch has not landed yet; null = loaded, never recorded. */}
                 {fromShopify && (
                   <ShopifyOrderPanel orderId={order.id} canRetry={!!user && SLIDER_ROLES.includes(user.role)} />
+                )}
+                {fromUdora && (
+                  <UdoraOrderPanel
+                    orderId={order.id}
+                    canManage={!!user && SLIDER_ROLES.includes(user.role)}
+                    postcard={order.receiverMessage}
+                    recipientName={order.receiverName ?? null}
+                  />
                 )}
                 {order.attribution !== undefined && <OrderSourceCard attribution={order.attribution} />}
 
