@@ -45,6 +45,17 @@ const OWNERSHIP_MARKERS = [
 ];
 
 const ALLOWLIST = [
+  // Udora (same shape as the Shopify entries below). withTrackingToken is a CALL
+  // in UdoraImportService.create whose arguments include conn.outletId, taken
+  // from the stored, shop-scoped Udora channelconnection row.
+  "udora/udora-import.service.ts:withTrackingToken",
+  // Returns the order's own outletId, read through OrdersService.findOne (shop-
+  // and outlet-scoped for the caller); it takes no outletId from the client.
+  "udora/udora-orders.service.ts:info",
+  // dto.outletId goes only through resolveOutlet(), which is
+  // `SELECT id FROM outlet WHERE id = ? AND shopId = ?` and 400s on a miss;
+  // only that verified id is written.
+  "udora/udora-store.service.ts:connect",
   // Not a method: a withTrackingToken((trackingToken) => c.query(...)) CALL in
   // ShopifyImportService.create, whose arguments include conn.outletId. That id
   // comes from the stored, shop-scoped Shopify channelconnection row.

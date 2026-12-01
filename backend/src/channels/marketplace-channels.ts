@@ -40,6 +40,18 @@ export function isMarketplaceChannelValue(
 // from Shopify, and the amounts are Shopify's: see isImportedOrderChannel.
 export const SHOPIFY_ORDER_CHANNEL = 'shopify';
 
+// A connected Udora (Flowwow) seller account's orders. Like Shopify: worked in
+// the ordinary order screens (Udora is told afterwards, only when the merchant
+// turned write-back on), the buyer is matched or created as the merchant's own
+// customer, the money was taken by Udora and the amounts are Udora's.
+export const UDORA_ORDER_CHANNEL = 'udora';
+
+// Providers whose orders live in the ordinary order screens rather than on the
+// Marketplace desk. Every desk / marketplace-only query excludes them with
+// OWN_SCREEN_PROVIDERS_SQL (a literal list, never user input).
+export const OWN_SCREEN_PROVIDERS = [SHOPIFY_ORDER_CHANNEL, UDORA_ORDER_CHANNEL] as const;
+export const OWN_SCREEN_PROVIDERS_SQL = "('shopify', 'udora')";
+
 // "This order was sold and paid somewhere else": a marketplace OR a connected
 // Shopify store. Nothing customer facing is sent for it (no email, WhatsApp,
 // survey), no payment link can be minted, no ad-platform conversion is sent and
@@ -48,7 +60,11 @@ export const SHOPIFY_ORDER_CHANNEL = 'shopify';
 export function isImportedOrderChannel(
   channel: string | null | undefined,
 ): boolean {
-  return isMarketplaceChannel(channel) || channel === SHOPIFY_ORDER_CHANNEL;
+  return (
+    isMarketplaceChannel(channel) ||
+    channel === SHOPIFY_ORDER_CHANNEL ||
+    channel === UDORA_ORDER_CHANNEL
+  );
 }
 
 // Input validation for a hand-made order: a channel name only an integration
@@ -59,6 +75,8 @@ export function isReservedChannelValue(
   return (
     isMarketplaceChannelValue(channel) ||
     (typeof channel === 'string' &&
-      channel.trim().toLowerCase() === SHOPIFY_ORDER_CHANNEL)
+      (OWN_SCREEN_PROVIDERS as readonly string[]).includes(
+        channel.trim().toLowerCase(),
+      ))
   );
 }

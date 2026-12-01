@@ -50,6 +50,14 @@ export const ORDER_SOURCES = [
     icon: 'store',
     channel: 'shopify',
   },
+  {
+    key: 'udora',
+    label: 'Udora',
+    tag: 'Udora',
+    tone: 'accent',
+    icon: 'store',
+    channel: 'udora',
+  },
 ] as const;
 
 export type OrderSource = (typeof ORDER_SOURCES)[number]['key'];

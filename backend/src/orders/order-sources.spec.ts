@@ -40,13 +40,14 @@ describe('order source registry', () => {
     expect(entriesFrom(text)).toEqual(canonical);
   });
 
-  it('has Website, Custom order, Talabat, Deliveroo and Shopify, keys unique', () => {
+  it('has Website, Custom order, Talabat, Deliveroo, Shopify and Udora, keys unique', () => {
     expect(ORDER_SOURCES.map((s) => s.key)).toEqual([
       'website',
       'custom',
       'talabat',
       'deliveroo',
       'shopify',
+      'udora',
     ]);
     expect(new Set(ORDER_SOURCES.map((s) => s.key)).size).toBe(ORDER_SOURCES.length);
   });
@@ -71,7 +72,7 @@ describe('order source registry', () => {
 
   it('sorts in registry order, then newest first, then id', () => {
     expect(orderSourceSortSql('o')).toMatch(
-      /^FIELD\(COALESCE\(o\.source,[\s\S]*\), 'website', 'custom', 'talabat', 'deliveroo', 'shopify'\) ASC, o\.createdAt DESC, o\.id DESC$/,
+      /^FIELD\(COALESCE\(o\.source,[\s\S]*\), 'website', 'custom', 'talabat', 'deliveroo', 'shopify', 'udora'\) ASC, o\.createdAt DESC, o\.id DESC$/,
     );
   });
 });

@@ -123,6 +123,14 @@ export class OrdersController {
   ) {
     return this.ordersService.cancel(ctx, id, {
       alsoCancelInShopify: dto?.alsoCancelInShopify === true,
+      udoraRefuse:
+        dto?.udoraRefuseReason !== undefined
+          ? {
+              reason: dto.udoraRefuseReason,
+              reasonText: dto.udoraRefuseText ?? null,
+              commentClient: dto.udoraCommentClient ?? null,
+            }
+          : undefined,
     });
   }
 

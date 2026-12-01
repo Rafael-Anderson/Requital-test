@@ -1,3 +1,4 @@
+import { OWN_SCREEN_PROVIDERS } from './marketplace-channels';
 import {
   BadRequestException,
   Injectable,
@@ -82,7 +83,7 @@ export class ChannelMappingsService {
   async create(ctx: TenantContext, dto: CreateChannelMappingDto) {
     // Shopify is not a registered marketplace provider (it never reaches the
     // desk), but its line items map to products through the same table.
-    if (!this.registry.has(dto.provider) && dto.provider !== 'shopify') {
+    if (!this.registry.has(dto.provider) && !(OWN_SCREEN_PROVIDERS as readonly string[]).includes(dto.provider)) {
       throw new BadRequestException(
         `Unknown channel provider '${dto.provider}'`,
       );
