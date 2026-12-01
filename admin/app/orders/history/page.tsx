@@ -29,7 +29,8 @@ import PageShell from "@/components/ui/PageShell";
 import { isMarketplaceChannel, providerLabel } from "@/lib/channels";
 import OrderSourceTag from "@/components/OrderSourceTag";
 import OrderSourceControls from "@/components/OrderSourceControls";
-import { parseSortParam, parseSourcesParam, withSourceParams } from "@/lib/order-sources";
+import { parseSortParam, parseSourcesParam, parseUdoraShopsParam, withSourceParams } from "@/lib/order-sources";
+import { useUdoraFilterShops } from "@/lib/useUdoraFilterShops";
 import Money from "@/components/Money";
 
 const PAGE_SIZE = 20;
@@ -52,6 +53,10 @@ function OrderHistoryContent() {
   const sourcesParam = searchParams.get("sources");
   const sortParam = searchParams.get("sort");
   const sources = useMemo(() => parseSourcesParam(sourcesParam), [sourcesParam]);
+  // Udora shop sub-filter (?udoraShops=1,2) and its options.
+  const udoraShopsParam = searchParams.get("udoraShops");
+  const udoraShops = useMemo(() => parseUdoraShopsParam(udoraShopsParam), [udoraShopsParam]);
+  const udoraShopOptions = useUdoraFilterShops();
   const sort = parseSortParam(sortParam);
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [total, setTotal] = useState(0);
@@ -77,7 +82,7 @@ function OrderHistoryContent() {
   // number from a previous, larger result set could be past the end of this one.
   useEffect(() => {
     setPage(1);
-  }, [search, selectedOutletId, sourcesParam, sortParam]);
+  }, [search, selectedOutletId, sourcesParam, sortParam, udoraShopsParam]);
 
   const refresh = useCallback(async () => {
     try {
@@ -91,6 +96,7 @@ function OrderHistoryContent() {
         search: search || undefined,
         outletId: selectedOutletId ?? undefined,
         sources,
+        udoraShops,
         sort: sort === "source" ? "source" : undefined,
       });
       setOrders(result.data);
@@ -99,7 +105,7 @@ function OrderHistoryContent() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load orders");
     }
-  }, [page, search, selectedOutletId, sources, sort]);
+  }, [page, search, selectedOutletId, sources, sort, udoraShops]);
 
   useEffect(() => {
     refresh();
@@ -220,8 +226,15 @@ function OrderHistoryContent() {
         <OrderSourceControls
           sources={sources}
           sort={sort}
+          udoraShops={udoraShops}
+          udoraShopOptions={udoraShopOptions}
           onChange={(next) => {
-            const qs = withSourceParams(new URLSearchParams(searchParams.toString()), next.sources, next.sort).toString();
+            const qs = withSourceParams(
+              new URLSearchParams(searchParams.toString()),
+              next.sources,
+              next.sort,
+              next.udoraShops,
+            ).toString();
             router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
           }}
         />

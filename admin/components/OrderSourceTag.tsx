@@ -1,7 +1,7 @@
 import { Globe, PenLine, Store } from "lucide-react";
 import { CHIP, ChannelSourceBadge } from "@/components/channels/ChannelBadges";
 import { isMarketplaceChannel } from "@/lib/channels";
-import { orderSourceEntry, showsSourceTag } from "@/lib/order-sources";
+import { orderSourceEntry, showsSourceTag, udoraShopTag } from "@/lib/order-sources";
 
 const ICONS = { globe: Globe, pen: PenLine, store: Store } as const;
 
@@ -19,7 +19,11 @@ export default function OrderSourceTag({
   order,
   className = "",
 }: {
-  order: { source?: string | null; channel?: string | null };
+  order: {
+    source?: string | null;
+    channel?: string | null;
+    udoraShop?: { name: string } | null;
+  };
   className?: string;
 }) {
   const entry = orderSourceEntry(order.source);
@@ -33,15 +37,18 @@ export default function OrderSourceTag({
     ) : null;
   }
   const Icon = ICONS[entry.icon];
+  // A Udora order names its Udora shop ("Udora · Marina"); a long name is cut
+  // with an ellipsis and shown whole on hover.
+  const text = entry.key === "udora" && order.udoraShop ? udoraShopTag(order.udoraShop.name) : entry.tag;
   return (
     <span
       data-testid="order-source-tag"
       data-source={entry.key}
-      title={entry.label}
-      className={`inline-flex w-fit shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold leading-4 ${TONE[entry.tone]} ${className}`}
+      title={text === entry.tag ? entry.label : text}
+      className={`inline-flex w-fit min-w-0 max-w-[14rem] shrink items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold leading-4 ${TONE[entry.tone]} ${className}`}
     >
-      <Icon className="size-3" aria-hidden="true" />
-      {entry.tag}
+      <Icon className="size-3 shrink-0" aria-hidden="true" />
+      <span className="min-w-0 truncate">{text}</span>
     </span>
   );
 }

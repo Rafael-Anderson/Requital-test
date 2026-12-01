@@ -13,7 +13,7 @@ const STEPS = [
   },
   {
     title: "Paste it here and connect",
-    body: "Paste the token into API token on this card, pick the outlet Udora orders should go to, and press Connect. If the token can see more than one Udora shop, choose which one belongs to this Requital shop.",
+    body: "Paste the token into API token on this card, pick the branch Udora orders should go to, and press Connect. If the token sees more than one Udora shop, link the ones that belong to this Requital shop, each to its branch, with a name you will recognise on your orders. A shop in another Udora account needs its own connection (its own token).",
   },
   {
     title: "Give Udora your webhook address",
@@ -21,14 +21,14 @@ const STEPS = [
   },
   {
     title: "Check it",
-    body: "Press Test connection here. Then send Udora's test event to your webhook address (Udora support can do this too). New Udora orders appear on your Orders page with a Udora tag.",
+    body: "Press Test connection, then Preview on a linked shop: it shows how your recent Udora orders would look in Requital without importing or changing anything. Then send Udora's test event to your webhook address (Udora support can do this too). New Udora orders appear on your Orders page tagged with the shop's name.",
   },
 ];
 
 const NOTES = [
   "Requital also checks Udora for new orders every few minutes, so an order still arrives if a webhook is missed.",
   "Orders keep the prices Udora charged. Udora does not send a delivery fee, so none is added.",
-  "Write-back is off until you turn it on. While it is off, Requital never tells Udora anything: accept, refuse and mark orders in your Udora account as you do today.",
+  "Write-back is off until you turn it on, shop by shop. While it is off, Requital never tells Udora anything: accept, refuse and mark orders in your Udora account as you do today, and Requital follows their status.",
   "Stock, products and prices are not synced with Udora yet.",
   "To stop syncing, press Disconnect here and remove the webhook address in Udora.",
 ];

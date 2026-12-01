@@ -90,6 +90,10 @@ export interface Order {
   // Where the order came from (lib/order-sources.ts): stored, or derived by the
   // backend for an order placed before it was recorded. Always set on a response.
   source?: OrderSource;
+  // A Udora order: the linked Udora shop it came from ("Udora · <name>") and
+  // whether it is worked in Udora (write-back off: no accepting here). null for
+  // any other order.
+  udoraShop?: { udoraShopId: number; name: string; managedInUdora: boolean } | null;
   orderType: string | null;
   status: OrderStatus;
   paymentStatus: "unpaid" | "paid" | "refunded";
@@ -4404,41 +4408,119 @@ export interface PaginatedCustomerDataAccess {
   total: number;
 }
 
-// Udora (Flowwow seller API) connection, GET /udora. Never carries a credential.
-export interface UdoraView {
-  available: boolean;
-  status: "disconnected" | "needs_shop" | "connected";
-  udoraShop: { id: number; name: string | null; currency: string | null } | null;
-  outletId: number | null;
+// Udora (Flowwow seller API), GET /udora. Never carries a credential.
+export interface UdoraLink {
+  id: number;
+  udoraShopId: number;
+  udoraShopName: string | null;
+  // null = Udora's own shop name is used.
+  displayName: string | null;
+  name: string;
+  currency: string | null;
+  outletId: number;
+  outletName: string | null;
   writeBackEnabled: boolean;
-  credentialStatus: "rejected" | null;
-  credentialStatusAt: string | null;
-  hasWebhookSecret: boolean;
-  webhookPath: string | null;
   lastSyncAt: string | null;
-  lastWebhookAt: string | null;
   lastError: string | null;
 }
 
-export interface UdoraShop {
+export interface UdoraConnection {
+  id: number;
+  credentialStatus: "rejected" | null;
+  credentialStatusAt: string | null;
+  throttledUntil: string | null;
+  hasWebhookSecret: boolean;
+  webhookPath: string | null;
+  lastWebhookAt: string | null;
+  lastError: string | null;
+  holdingShopCount: number | null;
+  connectedAt: string | null;
+  links: UdoraLink[];
+}
+
+export interface UdoraView {
+  available: boolean;
+  connections: UdoraConnection[];
+}
+
+export interface UdoraShopChoice {
   shopId: number;
   name: string;
   status: string;
   currency: string | null;
+  linkedHere: boolean;
+  linkedElsewhere: boolean;
+}
+
+export interface UdoraFilterShop {
+  udoraShopId: number;
+  name: string;
 }
 
 export interface UdoraTestResult {
   ok: boolean;
   message: string;
   reachable: boolean;
-  shopVisible: boolean | null;
+  shopsVisible: number | null;
+  missingShops: string[];
 }
 
-export type UdoraWritebackKind = "accept" | "refuse" | "courier_left" | "finish" | "photo_before" | "photo_after";
+export interface UdoraPreviewOrder {
+  id: number;
+  status: { code: number | null; label: string };
+  outcome: "would_import" | "already_imported" | "would_skip_cancelled" | "would_skip_history" | "would_park";
+  wouldBeStatus: string | null;
+  createdRaw: number | null;
+  createdUnit: "seconds" | "milliseconds" | null;
+  createdAt: string | null;
+  deliveryFromRaw: number | null;
+  deliveryFromUnit: "seconds" | "milliseconds" | null;
+  deliveryFrom: string | null;
+  deliveryTo: string | null;
+  deliveryDate: string | null;
+  deliverySlot: string | null;
+  deliveryType: string | null;
+  timeType: string | null;
+  items: {
+    name: string;
+    externalItemId: string;
+    count: number;
+    cost: string;
+    price: string | null;
+    discountPercent: number | null;
+    currency: string;
+    linkedToProduct: boolean;
+  }[];
+  total: string | null;
+  currency: string | null;
+  addressLines: string[];
+  postcard: boolean;
+  customerPhone: string | null;
+  recipientPhone: string | null;
+  warnings: string[];
+}
+
+export interface UdoraPreview {
+  udoraShop: { id: number; name: string; visibleToToken: boolean; currency: string | null };
+  shopCurrency: string | null;
+  shopTimezone: string;
+  days: { date: string; listed: number }[];
+  listedTotal: number;
+  timestampUnits: ("seconds" | "milliseconds" | "unknown")[];
+  orders: UdoraPreviewOrder[];
+  warnings: string[];
+  callsMade: number;
+}
+
+export type UdoraWritebackKind = "accept" | "refuse" | "courier_left" | "pack" | "finish" | "photo_before" | "photo_after";
 
 export interface UdoraOrderPanel {
   udoraOrderId: number;
   udoraShopId: number;
+  // The linked Udora shop's display name (null when it is not linked any more).
+  udoraShopName: string | null;
+  // Write-back off (or unlinked): accepted and worked in Udora; Requital follows.
+  managedInUdora: boolean;
   status: { code: number | null; label: string };
   deliveryType: { code: number | null; label: string | null };
   timeType: { code: number | null; label: string | null };

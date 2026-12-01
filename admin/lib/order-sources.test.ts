@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   ORDER_SOURCES,
+  parseUdoraShopsParam,
+  udoraShopTag,
   parseSortParam,
   parseSourcesParam,
   showsSourceTag,
@@ -37,5 +39,22 @@ describe("order sources", () => {
     );
     const cleared = withSourceParams(new URLSearchParams("orderId=7&sources=custom&sort=source"), [], "newest");
     expect(cleared.toString()).toBe("orderId=7");
+  });
+});
+
+describe("Udora shop filter in the URL", () => {
+  it("parses positive integer ids only, sorted and unique", () => {
+    expect(parseUdoraShopsParam("12,x,11,-3,0,12,1.5")).toEqual([11, 12]);
+    expect(parseUdoraShopsParam(null)).toEqual([]);
+  });
+
+  it("writes and clears ?udoraShops next to the other keys", () => {
+    expect(withSourceParams(new URLSearchParams(""), ["udora"], "newest", [12, 11]).toString()).toBe("sources=udora&udoraShops=11%2C12");
+    expect(withSourceParams(new URLSearchParams("udoraShops=11"), [], "newest", []).toString()).toBe("");
+  });
+
+  it("tags a Udora shop as 'Udora · name'", () => {
+    expect(udoraShopTag(" Marina ")).toBe("Udora · Marina");
+    expect(udoraShopTag("")).toBe("Udora");
   });
 });

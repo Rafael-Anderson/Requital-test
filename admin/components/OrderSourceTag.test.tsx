@@ -28,4 +28,19 @@ describe("OrderSourceTag", () => {
     expect(screen.queryByTestId("order-source-tag")).toBeNull();
     expect(screen.getByText("Test marketplace")).toBeInTheDocument();
   });
+
+  it("names the Udora shop on a Udora order, cut with an ellipsis and whole on hover", () => {
+    const long = "A very long Udora shop display name that does not fit";
+    render(<OrderSourceTag order={{ source: "udora", channel: "udora", udoraShop: { name: long } }} />);
+    const tag = screen.getByTestId("order-source-tag");
+    expect(tag).toHaveTextContent(`Udora · ${long}`);
+    expect(tag).toHaveAttribute("title", `Udora · ${long}`);
+    expect(tag.className).toContain("max-w-[14rem]");
+    expect(tag.querySelector(".truncate")).not.toBeNull();
+  });
+
+  it("a Udora order without a recorded shop is just Udora", () => {
+    render(<OrderSourceTag order={{ source: "udora", channel: "udora", udoraShop: null }} />);
+    expect(screen.getByTestId("order-source-tag")).toHaveTextContent(/^Udora$/);
+  });
 });

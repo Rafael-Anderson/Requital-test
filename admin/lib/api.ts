@@ -1,7 +1,9 @@
 import type { OrderListSort, OrderSource } from "./order-sources";
 import type {
+  UdoraFilterShop,
   UdoraOrderPanel,
-  UdoraShop,
+  UdoraPreview,
+  UdoraShopChoice,
   UdoraTestResult,
   UdoraView,
   UdoraWritebackKind,
@@ -1145,6 +1147,8 @@ export interface ListOrdersParams {
   // Comma-joined like `statuses`; empty or absent = every source.
   sources?: OrderSource[];
   sort?: OrderListSort;
+  // Linked Udora shop ids (the Source filter's Udora sub-options).
+  udoraShops?: number[];
 }
 
 export function listOrders(params: ListOrdersParams = {}) {
@@ -3109,39 +3113,73 @@ export function retryShopifyWriteback(orderId: number, kind: "fulfill" | "cancel
 }
 
 // ---- Udora (Flowwow seller API), flag udora_integration -------------------
+// A connection is one Udora API token (one Udora holding); under it, one or
+// more linked Udora shops, each with its outlet, display name and write-back
+// switch.
 export function getUdora() {
   return apiFetch<UdoraView>("/udora");
 }
 
-export function connectUdora(input: { apiToken: string; webhookSecret?: string; outletId?: number }) {
-  return apiFetch<{ view: UdoraView; shops: UdoraShop[] }>("/udora/connect", {
+export function addUdoraConnection(input: { apiToken: string; webhookSecret?: string; outletId?: number }) {
+  return apiFetch<{ connectionId: number; shops: UdoraShopChoice[] }>("/udora/connections", {
     method: "POST",
     body: JSON.stringify(input),
   });
 }
 
-export function listUdoraShops() {
-  return apiFetch<UdoraShop[]>("/udora/shops");
+export function replaceUdoraCredentials(connectionId: number, input: { apiToken: string; webhookSecret?: string }) {
+  return apiFetch<UdoraView>(`/udora/connections/${connectionId}/credentials`, {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
 }
 
-export function pickUdoraShop(udoraShopId: number) {
-  return apiFetch<UdoraView>("/udora/shop", { method: "POST", body: JSON.stringify({ udoraShopId }) });
+export function listUdoraShops(connectionId: number) {
+  return apiFetch<UdoraShopChoice[]>(`/udora/connections/${connectionId}/shops`);
 }
 
-export function testUdora() {
-  return apiFetch<UdoraTestResult>("/udora/test", { method: "POST" });
+export function linkUdoraShop(
+  connectionId: number,
+  input: { udoraShopId: number; outletId?: number; displayName?: string },
+) {
+  return apiFetch<UdoraView>(`/udora/connections/${connectionId}/links`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
 }
 
-export function setUdoraWriteBack(writeBackEnabled: boolean) {
-  return apiFetch<UdoraView>("/udora/settings", { method: "PATCH", body: JSON.stringify({ writeBackEnabled }) });
+export function updateUdoraLink(
+  linkId: number,
+  input: { displayName?: string | null; outletId?: number; writeBackEnabled?: boolean },
+) {
+  return apiFetch<UdoraView>(`/udora/links/${linkId}`, { method: "PATCH", body: JSON.stringify(input) });
 }
 
-export function syncUdora() {
-  return apiFetch<{ queued: number; message: string }>("/udora/sync", { method: "POST" });
+export function unlinkUdoraShop(linkId: number) {
+  return apiFetch<UdoraView>(`/udora/links/${linkId}`, { method: "DELETE" });
 }
 
-export function disconnectUdora() {
-  return apiFetch<UdoraView>("/udora/disconnect", { method: "POST" });
+export function testUdora(connectionId: number) {
+  return apiFetch<UdoraTestResult>(`/udora/connections/${connectionId}/test`, { method: "POST" });
+}
+
+export function syncUdoraLink(linkId: number) {
+  return apiFetch<{ queued: number; refreshed: number; message: string }>(`/udora/links/${linkId}/sync`, {
+    method: "POST",
+  });
+}
+
+export function previewUdoraLink(linkId: number) {
+  return apiFetch<UdoraPreview>(`/udora/links/${linkId}/preview`, { method: "POST" });
+}
+
+export function disconnectUdora(connectionId: number) {
+  return apiFetch<UdoraView>(`/udora/connections/${connectionId}/disconnect`, { method: "POST" });
+}
+
+// The linked Udora shops for the orders Source filter (any role that sees orders).
+export function getUdoraFilterShops() {
+  return apiFetch<UdoraFilterShop[]>("/udora/filter-shops");
 }
 
 export function getUdoraOrderPanel(orderId: number) {

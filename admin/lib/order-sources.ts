@@ -45,12 +45,24 @@ export function parseSortParam(raw: string | null): OrderListSort {
   return raw === "source" ? "source" : "newest";
 }
 
-// Writes the two keys into a copy of the current query, removing them at their
+// ?udoraShops=1,2: the Source filter's Udora sub-options (linked Udora shop ids).
+// Anything that is not a positive integer is dropped; nothing means no sub-filter.
+export function parseUdoraShopsParam(raw: string | null): number[] {
+  if (!raw) return [];
+  const ids = raw
+    .split(",")
+    .map((x) => Number(x))
+    .filter((n) => Number.isInteger(n) && n > 0);
+  return [...new Set(ids)].sort((a, b) => a - b).slice(0, 50);
+}
+
+// Writes the keys into a copy of the current query, removing them at their
 // defaults so a plain page URL stays plain.
 export function withSourceParams(
   current: URLSearchParams,
   sources: readonly OrderSource[],
   sort: OrderListSort,
+  udoraShops: readonly number[] = [],
 ): URLSearchParams {
   const next = new URLSearchParams(current);
   const ordered = ORDER_SOURCE_KEYS.filter((k) => sources.includes(k));
@@ -58,5 +70,14 @@ export function withSourceParams(
   else next.delete("sources");
   if (sort === "source") next.set("sort", "source");
   else next.delete("sort");
+  const shops = [...new Set(udoraShops)].sort((a, b) => a - b);
+  if (shops.length) next.set("udoraShops", shops.join(","));
+  else next.delete("udoraShops");
   return next;
+}
+
+// "Udora · Marina": the source tag of a Udora order names its Udora shop.
+export function udoraShopTag(name: string | null | undefined): string {
+  const n = (name ?? "").trim();
+  return n ? `Udora · ${n}` : "Udora";
 }

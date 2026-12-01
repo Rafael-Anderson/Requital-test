@@ -22,7 +22,8 @@ const api = vi.hoisted(() => ({
   // The Shopify card is off unless a test says otherwise.
   getShopifyStatus: vi.fn(() => Promise.resolve({ enabled: false, available: false, store: null })),
   // The Udora card is off unless a test says otherwise (flag udora_integration).
-  getUdora: vi.fn(() => Promise.resolve({ available: false, status: "disconnected" })),
+  getUdora: vi.fn(() => Promise.resolve({ available: false, connections: [] })),
+  getUdoraFilterShops: vi.fn(() => Promise.resolve([])),
   udoraWebhookUrl: (p: string) => `https://api.example.test${p}`,
 }));
 vi.mock("@/lib/api", () => api);
@@ -527,22 +528,10 @@ describe("Sales channels settings page: Shopify", () => {
 });
 
 describe("Sales channels settings page: Udora", () => {
-  const udoraOn = {
-    available: true,
-    status: "disconnected",
-    udoraShop: null,
-    outletId: null,
-    writeBackEnabled: false,
-    credentialStatus: null,
-    credentialStatusAt: null,
-    hasWebhookSecret: false,
-    webhookPath: null,
-    lastSyncAt: null,
-    lastWebhookAt: null,
-    lastError: null,
-  };
+  const udoraOn = { available: true, connections: [] };
+
   afterEach(() => {
-    api.getUdora.mockResolvedValue({ available: false, status: "disconnected" });
+    api.getUdora.mockResolvedValue({ available: false, connections: [] });
   });
 
   it("shows the Udora card when only Udora is on for the shop", async () => {

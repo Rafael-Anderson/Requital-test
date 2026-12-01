@@ -23,7 +23,8 @@ import ScrollFade from "@/components/ui/ScrollFade";
 import { isMarketplaceChannel } from "@/lib/channels";
 import OrderSourceTag from "@/components/OrderSourceTag";
 import OrderSourceControls from "@/components/OrderSourceControls";
-import { parseSortParam, parseSourcesParam, withSourceParams } from "@/lib/order-sources";
+import { parseSortParam, parseSourcesParam, parseUdoraShopsParam, withSourceParams } from "@/lib/order-sources";
+import { useUdoraFilterShops } from "@/lib/useUdoraFilterShops";
 import Link from "next/link";
 import AdminOrderSource from "@/components/AdminOrderSource";
 import { useAuth } from "@/lib/auth-context";
@@ -77,6 +78,10 @@ function OrdersPageContent() {
   const sourcesParam = searchParams.get("sources");
   const sortParam = searchParams.get("sort");
   const sources = useMemo(() => parseSourcesParam(sourcesParam), [sourcesParam]);
+  // Udora shop sub-filter (?udoraShops=1,2) and its options.
+  const udoraShopsParam = searchParams.get("udoraShops");
+  const udoraShops = useMemo(() => parseUdoraShopsParam(udoraShopsParam), [udoraShopsParam]);
+  const udoraShopOptions = useUdoraFilterShops();
   const sort = parseSortParam(sortParam);
 
   // Deep-link from NewOrderBanner's "View order" action
@@ -96,6 +101,7 @@ function OrdersPageContent() {
         pageSize: 100,
         outletId: selectedOutletId ?? undefined,
         sources,
+        udoraShops,
         // The backend sorts; each column keeps that order when it filters.
         sort: sort === "source" ? "source" : undefined,
       });
@@ -104,7 +110,7 @@ function OrdersPageContent() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load orders");
     }
-  }, [selectedOutletId, sources, sort]);
+  }, [selectedOutletId, sources, sort, udoraShops]);
 
   useEffect(() => {
     refresh();
@@ -179,8 +185,15 @@ function OrdersPageContent() {
         <OrderSourceControls
           sources={sources}
           sort={sort}
+          udoraShops={udoraShops}
+          udoraShopOptions={udoraShopOptions}
           onChange={(next) => {
-            const qs = withSourceParams(new URLSearchParams(searchParams.toString()), next.sources, next.sort).toString();
+            const qs = withSourceParams(
+              new URLSearchParams(searchParams.toString()),
+              next.sources,
+              next.sort,
+              next.udoraShops,
+            ).toString();
             router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
           }}
         />
@@ -221,7 +234,9 @@ function OrdersPageContent() {
                     // no Advance here and none can be cancelled from the board.
                     const marketplace = isMarketplaceChannel(order.channel);
                     const nextAction = getNextAction(order.status);
-                    const showAdvance = !!nextAction && !(marketplace && order.status === "pending");
+                    // A Udora order in read-only mode is accepted in Udora, never here.
+                    const acceptInUdora = order.status === "pending" && !!order.udoraShop?.managedInUdora;
+                    const showAdvance = !!nextAction && !(marketplace && order.status === "pending") && !acceptInUdora;
                     const isCod = order.paymentMethod === "cash_on_delivery";
                     return (
                       <div
@@ -281,6 +296,14 @@ function OrdersPageContent() {
                             <Button size="sm" variant="secondary" onClick={() => handleCollectCash(order)}>
                               Mark cash collected
                             </Button>
+                          )}
+                          {acceptInUdora && (
+                            <span
+                              data-testid="accept-in-udora"
+                              className="flex-1 rounded-[10px] bg-neutral-chip-bg px-3 py-1.5 text-center text-xs font-semibold text-text-secondary dark:bg-zinc-800 dark:text-zinc-300"
+                            >
+                              Managed in Udora
+                            </span>
                           )}
                           {marketplace && order.status === "pending" && (
                             <Link

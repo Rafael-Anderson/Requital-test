@@ -11,6 +11,7 @@ const KIND_LABEL: Record<UdoraWritebackKind, string> = {
   accept: "Accept",
   refuse: "Refusal",
   courier_left: "Sent out",
+  pack: "Assembled (post)",
   finish: "Delivered",
   photo_before: "Before-delivery photo",
   photo_after: "After-delivery photo",
@@ -106,13 +107,24 @@ export default function UdoraOrderPanel({
         {info.cancelledOnUdoraAt && (
           <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${CHIP.danger}`}>Cancelled in Udora</span>
         )}
-        {!info.writeBackEnabled && (
+        {info.managedInUdora && (
           <span data-testid="udora-read-only" className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${CHIP.neutral}`}>
-            Read only: changes here are not sent to Udora
+            Managed in Udora (read-only)
           </span>
         )}
       </div>
+      {info.managedInUdora && (
+        <p className="mb-2 text-xs text-text-secondary dark:text-zinc-300" data-testid="udora-managed-note">
+          Accept and work this order in your Udora account. Requital follows its Udora status and changes nothing in Udora.
+        </p>
+      )}
       <div className="space-y-1.5 text-sm">
+        <div className="flex justify-between gap-3">
+          <span className="text-text-muted">Udora shop</span>
+          <span className="min-w-0 truncate text-end font-medium" title={info.udoraShopName ?? undefined} data-testid="udora-shop-name">
+            {info.udoraShopName ?? "Not linked"} ({info.udoraShopId})
+          </span>
+        </div>
         <div className="flex justify-between gap-3">
           <span className="text-text-muted">Udora order</span>
           <span className="font-medium">{info.udoraOrderId}</span>
