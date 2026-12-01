@@ -176,6 +176,14 @@ export const FEATURE_KEYS = {
     default: false,
     description: 'Shopify store connection: order import and status write-back',
   },
+  // Udora (Flowwow seller API) connection: order import, optional status
+  // write-back. Separate from marketplace_channels on purpose (enabling one
+  // never enables the other). Consumer: udora/*.
+  udora_integration: {
+    source: 'table',
+    default: false,
+    description: 'Udora seller connection: order import and optional status write-back',
+  },
 } as const satisfies Record<string, FeatureDef>;
 
 export type FeatureKey = keyof typeof FEATURE_KEYS;

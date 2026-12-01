@@ -2230,3 +2230,74 @@ export interface ShopifywritebackRow {
   createdAt: Date;
   updatedAt: Date;
 }
+
+// Migration 20261215100000_udora_integration. One row per Requital shop.
+export interface UdorastoreRow {
+  id: number;
+  shopId: number;
+  connectionId: number | null;
+  // 'disconnected' | 'needs_shop' | 'connected'
+  status: string;
+  udoraShopId: number | null;
+  udoraShopName: string | null;
+  currency: string | null;
+  webhookTokenHash: string | null;
+  webhookTokenEnc: string | null;
+  writeBackEnabled: boolean;
+  // NULL = no known problem; 'rejected' = Udora refused the saved API token.
+  credentialStatus: string | null;
+  credentialStatusAt: Date | null;
+  credentialAlertedAt: Date | null;
+  connectedAt: Date | null;
+  disconnectedAt: Date | null;
+  lastSyncAt: Date | null;
+  lastWebhookAt: Date | null;
+  nextPollAt: Date | null;
+  pollFailures: number;
+  lastError: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface UdoraorderinfoRow {
+  channelOrderId: number;
+  shopId: number;
+  orderId: number | null;
+  udoraOrderId: number;
+  udoraShopId: number;
+  udoraStatus: number | null;
+  deliveryType: number | null;
+  deliveryTimeType: number | null;
+  deliveryFrom: Date | null;
+  deliveryTo: Date | null;
+  courierInfo: string | null;
+  recipientName: string | null;
+  photoBeforeUrl: string | null;
+  photoAfterUrl: string | null;
+  sourceHost: string | null;
+  lineDetails: unknown;
+  contentHash: string | null;
+  createdOnUdoraAt: Date | null;
+  cancelledOnUdoraAt: Date | null;
+  finishedOnUdoraAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface UdorawritebackRow {
+  id: number;
+  shopId: number;
+  orderId: number;
+  // 'accept' | 'refuse' | 'courier_left' | 'finish' | 'photo_before' | 'photo_after'
+  kind: string;
+  // 'pending' | 'synced' | 'failed'
+  status: string;
+  options: unknown;
+  attempts: number;
+  nextAttemptAt: Date;
+  lockedAt: Date | null;
+  lastError: string | null;
+  syncedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}

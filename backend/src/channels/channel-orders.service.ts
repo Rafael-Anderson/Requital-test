@@ -1,3 +1,4 @@
+import { OWN_SCREEN_PROVIDERS_SQL } from './marketplace-channels';
 import {
   BadGatewayException,
   ConflictException,
@@ -60,7 +61,7 @@ export class ChannelOrdersService {
     const page = q.page ?? 1;
     const pageSize = Math.min(q.pageSize ?? 20, 100);
     // Shopify orders are worked in the ordinary order screens, never on the desk.
-    const where = ['co.shopId = ?', "co.provider <> 'shopify'"];
+    const where = ['co.shopId = ?', `co.provider NOT IN ${OWN_SCREEN_PROVIDERS_SQL}`];
     const params: (string | number)[] = [ctx.shopId];
     if (outletId !== undefined) {
       where.push('co.outletId = ?');
@@ -143,7 +144,7 @@ export class ChannelOrdersService {
   // the explicit comparison (not a spread into the WHERE) is the guard.
   private async load(ctx: TenantContext, id: number): Promise<ChannelorderRow> {
     const rows = await this.db.query<(ChannelorderRow & RowDataPacket)[]>(
-      `SELECT * FROM channelorder WHERE id = ? AND shopId = ? AND provider <> 'shopify'`,
+      `SELECT * FROM channelorder WHERE id = ? AND shopId = ? AND provider NOT IN ${OWN_SCREEN_PROVIDERS_SQL}`,
       [id, ctx.shopId],
     );
     const co = rows[0];

@@ -1,3 +1,4 @@
+import { OWN_SCREEN_PROVIDERS_SQL } from './marketplace-channels';
 import { createHash } from 'crypto';
 import { Injectable } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
@@ -17,6 +18,22 @@ import {
 import { ChannelProviderRegistry } from './channel-provider.registry';
 
 const logger = createLogger('ChannelSweep');
+
+// The "still waiting" alert. Udora publishes no acceptance deadline, so its
+// orders are alerted after DEFAULT_ACCEPT_WINDOW_MINUTES without claiming a
+// deadline passed (docs: seller-docs.flowwow.com, Udora Seller API).
+export function staleAlertText(co: {
+  provider: string;
+  displayId: string | null;
+  externalOrderId: string;
+  acceptBy: Date | null;
+}): string {
+  const ref = co.displayId ?? co.externalOrderId;
+  if (co.provider === 'udora') {
+    return `Udora order ${ref} has been waiting more than ${DEFAULT_ACCEPT_WINDOW_MINUTES} minutes. Open Requital to accept or cancel it.`;
+  }
+  return `${co.provider} order ${ref} passed its acceptance deadline and is still waiting. Open Requital to accept or reject it.`;
+}
 
 export const POLL_INTERVAL_SECONDS = 120;
 // Used only when the marketplace gave no deadline of its own.
@@ -434,7 +451,7 @@ export class ChannelSweepService {
             'send_merchant_whatsapp_alert',
             {
               to,
-              body: `${co.provider} order ${co.displayId ?? co.externalOrderId} passed its acceptance deadline and is still waiting. Open Requital to accept or reject it.`,
+              body: staleAlertText(co),
             },
             `channelorder:${co.id}:stale-alert`,
             { tx },
@@ -543,7 +560,7 @@ export class ChannelSweepService {
     const cutoff = new Date(Date.now() - PAYLOAD_RETENTION_DAYS * 86_400_000);
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT o.id, o.shopId FROM \`order\` o
-        WHERE EXISTS (SELECT 1 FROM channelorder co WHERE co.orderId = o.id AND co.shopId = o.shopId AND co.provider <> 'shopify')
+        WHERE EXISTS (SELECT 1 FROM channelorder co WHERE co.orderId = o.id AND co.shopId = o.shopId AND co.provider NOT IN ${OWN_SCREEN_PROVIDERS_SQL})
           AND o.status IN ('delivered', 'cancelled')
           AND (o.customerName <> '' OR o.customerPhone <> '' OR o.customerAddress <> ''
                OR o.deliveryNotes IS NOT NULL OR o.receiverMessage IS NOT NULL)

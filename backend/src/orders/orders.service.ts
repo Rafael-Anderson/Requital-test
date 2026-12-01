@@ -26,8 +26,13 @@ import {
   isMarketplaceChannel,
   isReservedChannelValue,
   SHOPIFY_ORDER_CHANNEL,
+  UDORA_ORDER_CHANNEL,
 } from '../channels/marketplace-channels';
 import { queueShopifyWriteback } from '../shopify/shopify-writeback-queue';
+import {
+  markUdoraLinkState,
+  queueUdoraWriteback,
+} from '../udora/udora-writeback-queue';
 import { withTrackingToken } from '../common/token-hash';
 import { resolveOrderReceiver } from '../common/order-receiver';
 import { CustomersService } from '../customers/customers.service';
@@ -332,6 +337,31 @@ export class OrdersService {
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT 1 FROM channelorder WHERE orderId = ? AND shopId = ? LIMIT 1`,
       [order.id, order.shopId],
+    );
+    return rows.length > 0;
+  }
+
+  // True only for an order a connected Udora seller account sent (channel
+  // 'udora' AND a channelorder link). Its amounts are Udora's, frozen at import.
+  private async isUdoraLinked(order: {
+    id: number;
+    shopId: number;
+    channel: string | null;
+  }): Promise<boolean> {
+    if (order.channel !== UDORA_ORDER_CHANNEL) return false;
+    const rows = await this.db.query<RowDataPacket[]>(
+      `SELECT 1 FROM channelorder WHERE orderId = ? AND shopId = ? AND provider = 'udora' LIMIT 1`,
+      [order.id, order.shopId],
+    );
+    return rows.length > 0;
+  }
+
+  // Write-back is on for this shop's Udora connection (read before a
+  // transaction: the cancel needs a refuse reason only when Udora will be told).
+  private async udoraWriteBackOn(shopId: number): Promise<boolean> {
+    const rows = await this.db.query<RowDataPacket[]>(
+      `SELECT 1 FROM udorastore WHERE shopId = ? AND status = 'connected' AND writeBackEnabled = 1 LIMIT 1`,
+      [shopId],
     );
     return rows.length > 0;
   }
@@ -833,6 +863,11 @@ export class OrdersService {
         'This order came from Shopify. Edit it in Shopify and the change is imported here',
       );
     }
+    if (await this.isUdoraLinked(order)) {
+      throw new ConflictException(
+        'This order came from Udora. Its items and amounts are what Udora charged',
+      );
+    }
     if (order.status === 'delivered' || order.status === 'cancelled') {
       throw new BadRequestException(
         `Cannot edit delivery fee for an order that is already '${order.status}'`,
@@ -1072,6 +1107,25 @@ export class OrdersService {
       ) {
         await queueShopifyWriteback(conn, ctx.shopId, id, 'fulfill');
       }
+      // Udora: the link follows a confirm on every path; a staff step is
+      // written back to Udora (queued only while write-back is ON; a step the
+      // channel itself caused, channelDesk, is never echoed back).
+      if (order.channel === UDORA_ORDER_CHANNEL) {
+        if (dto.status === 'confirmed') {
+          await markUdoraLinkState(conn, ctx.shopId, id, 'accepted');
+        }
+        if (!options.channelDesk) {
+          const kind =
+            dto.status === 'confirmed'
+              ? 'accept'
+              : dto.status === 'out_for_delivery'
+                ? 'courier_left'
+                : dto.status === 'delivered'
+                  ? 'finish'
+                  : null;
+          if (kind) await queueUdoraWriteback(conn, ctx.shopId, id, kind);
+        }
+      }
     });
     return this.afterStatusChanged(ctx, id, order.status, dto.status);
   }
@@ -1093,7 +1147,9 @@ export class OrdersService {
     if ((result as { affectedRows: number }).affectedRows === 0) {
       const label = await shopOrderNumberLabel(conn, ctx.shopId, orderId);
       throw new ConflictException(`${label} is no longer ready to leave`);
-    }
+    }    // A Udora order dispatched with a run is "handed over for delivery" on
+    // Udora (a no-op for every other order, and while write-back is off).
+    await queueUdoraWriteback(conn, ctx.shopId, orderId, 'courier_left');
   }
 
   // Everything that follows a COMMITTED status change: affiliate sync, audit
@@ -1202,6 +1258,11 @@ export class OrdersService {
     if (await this.isShopifyLinked(order)) {
       throw new ConflictException(
         'This order came from Shopify. Edit it in Shopify and the change is imported here',
+      );
+    }
+    if (await this.isUdoraLinked(order)) {
+      throw new ConflictException(
+        'This order came from Udora. Its items and amounts are what Udora charged',
       );
     }
     if (!EDITABLE_ORDER_STATUSES.includes(order.status as OrderStatus)) {
@@ -1785,7 +1846,15 @@ export class OrdersService {
   async cancel(
     ctx: TenantContext,
     id: number,
-    options: { channelDesk?: boolean; alsoCancelInShopify?: boolean } = {},
+    options: {
+      channelDesk?: boolean;
+      alsoCancelInShopify?: boolean;
+      udoraRefuse?: {
+        reason: number;
+        reasonText?: string | null;
+        commentClient?: string | null;
+      };
+    } = {},
   ) {
     const order = await this.findOne(ctx, id);
     // "Also cancel in Shopify" is a choice staff make in the cancel dialog, off
@@ -1801,6 +1870,28 @@ export class OrdersService {
       throw new ConflictException(
         'Reject marketplace orders from the Marketplace desk, so the marketplace is told',
       );
+    }
+    // Udora: a staff cancel is a refusal on Udora, which needs Udora's reason
+    // (1-6; text for 6) whenever write-back is on. Read-only mode: no reason, no
+    // call. A cancel the channel itself caused (channelDesk) is never echoed.
+    const udoraLinked =
+      !options.channelDesk && (await this.isUdoraLinked(order));
+    const udoraWriteBack =
+      udoraLinked && (await this.udoraWriteBackOn(ctx.shopId));
+    const udoraRefuse = udoraWriteBack ? options.udoraRefuse : undefined;
+    if (udoraWriteBack && !udoraRefuse) {
+      throw new BadRequestException(
+        'Choose why you are refusing this Udora order (Udora needs a reason)',
+      );
+    }
+    if (udoraRefuse) {
+      const r = udoraRefuse.reason;
+      if (!Number.isInteger(r) || r < 1 || r > 6) {
+        throw new BadRequestException('Choose one of Udora\'s refusal reasons');
+      }
+      if (r === 6 && !(udoraRefuse.reasonText ?? '').trim()) {
+        throw new BadRequestException('Describe the reason (Udora needs it for "Other reason")');
+      }
     }
     await this.branchRolesService.assertPermission(
       ctx,
@@ -1830,6 +1921,20 @@ export class OrdersService {
         await queueShopifyWriteback(conn, ctx.shopId, id, 'cancel', {
           restock: true,
         });
+      }
+      if (udoraLinked) {
+        await markUdoraLinkState(conn, ctx.shopId, id, 'rejected');
+        if (udoraRefuse) {
+          await queueUdoraWriteback(conn, ctx.shopId, id, 'refuse', {
+            reason: udoraRefuse.reason,
+            reasonText:
+              udoraRefuse.reason === 6
+                ? (udoraRefuse.reasonText ?? '').trim().slice(0, 255)
+                : null,
+            commentClient:
+              (udoraRefuse.commentClient ?? '').trim().slice(0, 700) || null,
+          });
+        }
       }
     });
 
