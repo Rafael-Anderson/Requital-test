@@ -481,6 +481,55 @@ restart_one() {
   esac
 }
 
+# udora_report <phase>: READ-ONLY counts of what the Udora integration has done
+# (per Requital shop id): flag overrides, connections, imported orders by
+# Requital status / Udora status / link state, alert jobs by kind and status,
+# write-backs and inbox rows. Shop ids, statuses and counts only: never a name,
+# phone, address, token or order content. Informational; a failed query never
+# fails the run.
+udora_report() {
+  local phase="$1"
+  if [ "$(db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'udorastore'" 2>/dev/null)" != "1" ]; then
+    echo "udora report ($phase): no Udora tables"
+    return 0
+  fi
+  echo "udora report ($phase) (read-only; shop ids and counts only):"
+  _udora_q() {
+    local label="$1" sql="$2" out
+    echo "  $label"
+    if out="$(db_query "$sql" 2>/dev/null)"; then
+      if [ -n "$out" ]; then printf '%s\n' "$out" | tr '\t' ' ' | sed 's/^/    /'; else echo "    (none)"; fi
+    else
+      echo "    (query failed)"
+    fi
+  }
+  _udora_q "flag overrides [shopId enabled]:" \
+    "SELECT shopId, enabled FROM shopfeatureoverride WHERE featureKey = 'udora_integration' ORDER BY shopId"
+  _udora_q "legacy connection rows [shopId status writeBackEnabled connectedAt]:" \
+    "SELECT shopId, status, writeBackEnabled, IFNULL(DATE_FORMAT(connectedAt, '%Y-%m-%d %H:%i'), '-') FROM udorastore ORDER BY shopId"
+  if [ "$(db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'udoraconnection'" 2>/dev/null)" = "1" ]; then
+    _udora_q "connections [shopId status credentialStatus count]:" \
+      "SELECT shopId, status, IFNULL(credentialStatus, '-'), COUNT(*) FROM udoraconnection GROUP BY shopId, status, credentialStatus ORDER BY shopId"
+    _udora_q "linked Udora shops [shopId status writeBackEnabled count]:" \
+      "SELECT shopId, status, writeBackEnabled, COUNT(*) FROM udorashoplink GROUP BY shopId, status, writeBackEnabled ORDER BY shopId"
+  fi
+  _udora_q "imported orders by Requital status [shopId status count]:" \
+    "SELECT co.shopId, o.status, COUNT(*) FROM channelorder co JOIN \`order\` o ON o.id = co.orderId AND o.shopId = co.shopId WHERE co.provider = 'udora' GROUP BY co.shopId, o.status ORDER BY co.shopId, o.status"
+  _udora_q "imported orders by Udora status [shopId udoraStatus count]:" \
+    "SELECT shopId, IFNULL(udoraStatus, 'NULL'), COUNT(*) FROM udoraorderinfo GROUP BY shopId, udoraStatus ORDER BY shopId, udoraStatus"
+  _udora_q "order links by state [shopId state count]:" \
+    "SELECT shopId, state, COUNT(*) FROM channelorder WHERE provider = 'udora' GROUP BY shopId, state ORDER BY shopId, state"
+  _udora_q "first and last import [shopId first last]:" \
+    "SELECT shopId, DATE_FORMAT(MIN(createdAt), '%Y-%m-%d %H:%i'), DATE_FORMAT(MAX(createdAt), '%Y-%m-%d %H:%i') FROM udoraorderinfo GROUP BY shopId ORDER BY shopId"
+  _udora_q "merchant alerts for Udora [shopId kind jobStatus count]:" \
+    "SELECT j.shopId, CASE WHEN j.idempotencyKey LIKE 'udora:co:%:new' THEN 'new-order' WHEN j.idempotencyKey LIKE 'udora:%credentials-rejected%' THEN 'token-rejected' ELSE 'still-waiting' END AS kind, j.status, COUNT(*) FROM job j WHERE j.type = 'send_merchant_whatsapp_alert' AND (j.idempotencyKey LIKE 'udora:%' OR j.idempotencyKey IN (SELECT CONCAT('channelorder:', id, ':stale-alert') FROM channelorder WHERE provider = 'udora')) GROUP BY j.shopId, kind, j.status ORDER BY j.shopId, kind, j.status"
+  _udora_q "write-backs [shopId kind status count]:" \
+    "SELECT shopId, kind, status, COUNT(*) FROM udorawriteback GROUP BY shopId, kind, status ORDER BY shopId, kind, status"
+  _udora_q "inbox rows [shopId source status count]:" \
+    "SELECT shopId, source, status, COUNT(*) FROM channelinboundevent WHERE provider = 'udora' GROUP BY shopId, source, status ORDER BY shopId, source, status"
+  return 0
+}
+
 resolve_smoke_slug() {
   SMOKE_SLUG="${SMOKE_SHOP_SLUG:-}"
   if [ -z "$SMOKE_SLUG" ]; then

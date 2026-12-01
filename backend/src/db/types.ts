@@ -2232,6 +2232,8 @@ export interface ShopifywritebackRow {
 }
 
 // Migration 20261215100000_udora_integration. One row per Requital shop.
+// LEGACY since 20261216100000_udora_multishop: no longer read or written by the
+// code (kept for a code rollback); see UdoraconnectionRow / UdorashoplinkRow.
 export interface UdorastoreRow {
   id: number;
   shopId: number;
@@ -2280,6 +2282,66 @@ export interface UdoraorderinfoRow {
   createdOnUdoraAt: Date | null;
   cancelledOnUdoraAt: Date | null;
   finishedOnUdoraAt: Date | null;
+  // 20261216100000: when the status sweep last re-read the order (NULL = never).
+  lastCheckedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+// Migration 20261216100000_udora_multishop. One row per Udora API token (one
+// Udora holding); several per Requital shop.
+export interface UdoraconnectionRow {
+  id: number;
+  shopId: number;
+  // The shop's Udora anchor channelconnection (inbox, order links, mappings).
+  channelConnectionId: number;
+  // 'active' | 'disconnected'
+  status: string;
+  credentialsEnc: string | null;
+  webhookSecretEnc: string | null;
+  webhookTokenHash: string | null;
+  webhookTokenEnc: string | null;
+  // Shops the token sees (sets Udora's rate limit); NULL = not known yet.
+  holdingShopCount: number | null;
+  // NULL = no known problem; 'rejected' = Udora refused the token (every call stops).
+  credentialStatus: string | null;
+  credentialStatusAt: Date | null;
+  credentialAlertedAt: Date | null;
+  // A 429 asked us to wait until then (NULL = not throttled).
+  throttledUntil: Date | null;
+  connectedAt: Date | null;
+  disconnectedAt: Date | null;
+  lastWebhookAt: Date | null;
+  lastError: string | null;
+  legacyStoreId: number | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+// One Udora shop linked under a connection. At most one 'linked' row per Udora
+// shop on the whole platform (UNIQUE linkedUdoraShopKey).
+export interface UdorashoplinkRow {
+  id: number;
+  shopId: number;
+  udoraConnectionId: number;
+  udoraShopId: number;
+  udoraShopName: string | null;
+  // NULL = use udoraShopName.
+  displayName: string | null;
+  currency: string | null;
+  outletId: number;
+  // 'linked' | 'unlinked'
+  status: string;
+  writeBackEnabled: boolean;
+  // Orders created on Udora before this are never imported (NULL = no horizon).
+  importFrom: Date | null;
+  linkedAt: Date | null;
+  unlinkedAt: Date | null;
+  lastSyncAt: Date | null;
+  nextPollAt: Date | null;
+  pollFailures: number;
+  lastError: string | null;
+  linkedUdoraShopKey: number | null;
   createdAt: Date;
   updatedAt: Date;
 }

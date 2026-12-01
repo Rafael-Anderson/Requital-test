@@ -57,7 +57,11 @@ export function validateUdoraCredentials(input: {
   return { apiToken, webhookSecret: secretRaw || null, errors };
 }
 
-// Constant time. `header` is the raw X-Webhook-Signature value.
+// Constant time. `header` is the raw X-Webhook-Signature value. Udora documents
+// the header as "sha256=" + the HMAC-SHA256 of the raw body with the secret, but
+// not the digest's encoding: hex (64 characters) and base64 (44 characters) of
+// the SAME 32-byte digest are both accepted. Anything else is refused. The
+// prefix is required (case-insensitive).
 export function verifyUdoraSignature(
   rawBody: Buffer,
   header: string | string[] | undefined,
@@ -65,11 +69,28 @@ export function verifyUdoraSignature(
 ): boolean {
   const value = Array.isArray(header) ? header[0] : header;
   if (typeof value !== 'string') return false;
-  const m = /^sha256=([0-9a-fA-F]{64})$/.exec(value.trim());
+  const m = /^sha256=(.+)$/i.exec(value.trim());
   if (!m) return false;
+  const enc = m[1];
+  let given: Buffer;
+  if (/^[0-9a-fA-F]{64}$/.test(enc)) {
+    given = Buffer.from(enc.toLowerCase(), 'hex');
+  } else if (/^[A-Za-z0-9+/]{43}=$/.test(enc)) {
+    given = Buffer.from(enc, 'base64');
+  } else {
+    return false;
+  }
   const expected = createHmac('sha256', secret).update(rawBody).digest();
-  const given = Buffer.from(m[1].toLowerCase(), 'hex');
   return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+// For the Preview: a phone is shown only as present / absent and its last three
+// digits ("•••• 567"), never in full.
+export function maskPhone(phone: string | null): string | null {
+  if (!phone) return null;
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length < 3) return '••••';
+  return `•••• ${digits.slice(-3)}`;
 }
 
 // The per-shop webhook URL token: 32 random bytes, base64url (43 chars). Only

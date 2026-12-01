@@ -1,5 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   IsArray,
   IsDateString,
   IsIn,
@@ -81,10 +82,26 @@ export class ListOrdersQueryDto {
   @IsIn(ORDER_SOURCE_KEYS, { each: true })
   sources?: OrderSource[];
 
+  // Comma-separated Udora shop ids: only Udora orders from those linked Udora
+  // shops (the Source filter's Udora sub-options). Absent = no Udora-shop filter.
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string'
+      ? value
+          .split(',')
+          .filter(Boolean)
+          .map((x) => Number(x))
+      : value,
+  )
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  udoraShops?: number[];
+
   // 'newest' (default, the long-standing order) or 'source' (registry order,
   // then newest first, then id).
   @IsOptional()
   @IsIn(ORDER_LIST_SORTS)
   sort?: OrderListSort;
 }
-

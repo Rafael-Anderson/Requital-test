@@ -32,15 +32,52 @@ export class ConnectUdoraDto {
   outletId?: number;
 }
 
-export class PickUdoraShopDto {
+// Replacing a connection's token (and secret: omit or empty = none).
+export class ReplaceUdoraCredentialsDto {
+  @SanitizeCredential()
+  @IsString()
+  @MaxLength(4096)
+  apiToken!: string;
+
+  @IsOptional()
+  @SanitizeCredential()
+  @IsString()
+  @MaxLength(500)
+  webhookSecret?: string;
+}
+
+export class LinkUdoraShopDto {
   @IsInt()
   @Min(1)
   udoraShopId!: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  outletId?: number;
+
+  // Empty = use Udora's own shop name.
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  displayName?: string;
 }
 
-export class UdoraSettingsDto {
+export class UpdateUdoraLinkDto {
+  // null or empty = back to Udora's own shop name.
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  displayName?: string | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  outletId?: number;
+
+  @IsOptional()
   @IsBoolean()
-  writeBackEnabled!: boolean;
+  writeBackEnabled?: boolean;
 }
 
 export class UdoraPhotoDto {

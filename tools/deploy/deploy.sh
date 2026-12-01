@@ -550,6 +550,7 @@ ENV_BEFORE="$(env_fingerprints)"
 echo "$ENV_BEFORE" | sed 's/^/  /'
 resolve_smoke_slug
 echo "smoke shop slug: $SMOKE_SLUG"
+udora_report "before" || echo "udora report: skipped"
 
 if [ "$DRY_RUN" = 1 ] && [ "$RESUME" = 1 ]; then
   echo
@@ -734,6 +735,7 @@ if [ "$ADMIN_CHANGED" = 1 ]; then restart_one "$PM2_ADMIN"; RESTARTED+=("$PM2_AD
 
 step 12 "smoke"
 smoke_redirect_map
+udora_report "after" || echo "udora report: skipped"
 for app in "${RESTARTED[@]}"; do scan_logs "$app" "${LOGBASE[$app]}"; done
 check_backup_log
 

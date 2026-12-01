@@ -20,27 +20,54 @@ import {
   ChannelIngestionService,
   clip,
 } from '../channels/channel-ingestion.service';
-import type {
-  ChannelconnectionRow,
-  ChannelorderRow,
-  UdoraorderinfoRow,
-  UdorastoreRow,
-} from '../db/types';
+import { ChannelParseError } from '../channels/channel.types';
+import type { ChannelorderRow, UdoraorderinfoRow } from '../db/types';
 import {
   deliveryWindow,
   isUdoraCancelledStatus,
+  mirroredRequitalStatus,
   orderTypeFor,
+  udoraStatusRank,
   udoraNotes,
   udoraStatusLabel,
   type UdoraOrderData,
 } from './udora-order-mapper';
+import {
+  linkDisplayName,
+  type UdoraLinkContext,
+} from './udora-connections.service';
+
+// Requital's forward path (orders/constants.ts STATUS_ORDER). The mirror only
+// ever moves an order forward along it.
+const FORWARD = [
+  'pending',
+  'confirmed',
+  'preparing',
+  'out_for_delivery',
+  'delivered',
+] as const;
+type Forward = (typeof FORWARD)[number];
+// An order seen for the first time is created directly at Udora's status.
+function initialStatus(udoraStatus: number): Forward {
+  const m = mirroredRequitalStatus(udoraStatus);
+  return m === null || m === 'cancelled' ? 'pending' : m;
+}
+// A new-order alert is only for an order Udora created this recently: anything
+// older is history the first sync brought in.
+const NEW_ORDER_ALERT_MAX_AGE_MS = 60 * 60_000;
 
 const logger = createLogger('UdoraImport');
 
 export const UDORA_CARRIER_ROLE = 'udora_item';
 
 export type UdoraImportOutcome =
-  'created' | 'refreshed' | 'unchanged' | 'duplicate' | 'cancelled' | 'skipped';
+  | 'created'
+  | 'refreshed'
+  | 'unchanged'
+  | 'duplicate'
+  | 'cancelled'
+  | 'skipped'
+  | 'historic';
 
 interface PlannedLine {
   productId: number;
@@ -60,13 +87,20 @@ export interface UdoraLineDetail {
 }
 
 // Imports a Udora order as an ordinary Requital order linked through
-// channelorder (provider 'udora'). Amounts are frozen exactly as Udora reports
-// them (each line's cost x count; the order total is their sum because Udora's
-// order has no total of its own); nothing is re-priced, no tax or delivery fee is
-// invented (both stay NULL: unknown). No stock is taken in v1 (the order is
-// recorded as having consumed nothing). The link starts in 'pending_acceptance'
-// so the marketplace sweep's "still waiting" alert covers it, and moves to
-// 'accepted' when the Requital order is confirmed.
+// channelorder (provider 'udora', on the shop's anchor connection) and records
+// which linked Udora shop it came from (udoraorderinfo.udoraShopId). Amounts are
+// frozen exactly as Udora reports them (each line's cost x count; the order
+// total is their sum because Udora's order has no total of its own); nothing is
+// re-priced, no tax or delivery fee is invented (both stay NULL: unknown), and an
+// order in another currency than the shop's is parked, never converted. No
+// stock is taken in v1.
+//
+// Status (theory review A1): Requital FOLLOWS Udora. A new order is created at
+// Udora's status; later Udora statuses move it forward (accepted, handed over,
+// completed, cancelled), as the channel, so nothing is written back. Only a
+// linked shop with write-back ON lets Requital drive acceptance: its New orders
+// wait in 'pending_acceptance' (with the new-order alert and the sweep's
+// reminder). In read-only mode a New order is 'imported': no alert, no reminder.
 @Injectable()
 export class UdoraImportService {
   constructor(
@@ -192,59 +226,101 @@ export class UdoraImportService {
   }
 
   async findLink(
-    connectionId: number,
+    anchorId: number,
     udoraOrderId: number,
   ): Promise<ChannelorderRow | null> {
     const rows = await this.db.query<(ChannelorderRow & RowDataPacket)[]>(
       `SELECT * FROM channelorder WHERE connectionId = ? AND externalOrderId = ? AND provider = 'udora'`,
-      [connectionId, String(udoraOrderId)],
+      [anchorId, String(udoraOrderId)],
     );
     return rows[0] ?? null;
   }
 
+  // One order Udora gave us for a linked shop: create it, or refresh the one we
+  // have. An order of another Udora shop than the link's is never imported.
   async upsert(
-    conn: ChannelconnectionRow,
-    store: UdorastoreRow,
+    lctx: UdoraLinkContext,
     d: UdoraOrderData,
   ): Promise<UdoraImportOutcome> {
-    // The Udora shop in the order must be the one this connection is bound to.
-    if (store.udoraShopId === null || d.shopId !== store.udoraShopId)
-      return 'skipped';
-    const link = await this.findLink(conn.id, d.id);
-    if (link) return this.refresh(conn, link, d);
+    if (d.shopId !== lctx.link.udoraShopId) return 'skipped';
+    const link = await this.findLink(lctx.anchor.id, d.id);
+    if (link) return this.refresh(lctx, link, d);
     if (isUdoraCancelledStatus(d.status)) return 'skipped';
-    return this.create(conn, d);
+    // Import horizon (A3): a finished order from before the shop was linked
+    // (minus 24 hours) is history and is never imported; an OPEN order always is.
+    if (d.status === 3) {
+      const from = lctx.link.importFrom;
+      if (!d.createdAt || (from && d.createdAt < new Date(from))) {
+        return 'historic';
+      }
+    }
+    return this.create(lctx, d);
   }
 
-  private async shopTimezone(shopId: number): Promise<string> {
+  private async shopSettings(
+    shopId: number,
+  ): Promise<{ timezone: string; currency: string | null }> {
     const r = await this.db.query<RowDataPacket[]>(
-      `SELECT timezone FROM shop WHERE id = ?`,
+      `SELECT timezone, currency FROM shop WHERE id = ?`,
       [shopId],
     );
-    return (r[0]?.timezone as string | null) || 'Asia/Dubai';
+    return {
+      timezone: (r[0]?.timezone as string | null) || 'Asia/Dubai',
+      currency: (r[0]?.currency as string | null) ?? null,
+    };
   }
 
   async create(
-    conn: ChannelconnectionRow,
+    lctx: UdoraLinkContext,
     d: UdoraOrderData,
   ): Promise<UdoraImportOutcome> {
+    const { link: shopLink, anchor } = lctx;
+    const shopId = anchor.shopId;
+    const outletId = shopLink.outletId;
     // Pool reads before the transaction (nested-pool rule).
-    const plan = await this.planLines(conn.shopId, d);
+    const settings = await this.shopSettings(shopId);
+    // A5: never silently convert. An order in another currency than the shop
+    // sells in is parked (the inbox row goes to review) and the shop's card says why.
+    if (settings.currency && d.currency !== settings.currency) {
+      await this.db.execute(
+        `UPDATE udorashoplink SET lastError = ?, updatedAt = ? WHERE id = ?`,
+        [
+          clip(
+            `Udora order ${d.id} is in ${d.currency} but this shop sells in ${settings.currency}. It was not imported.`,
+            500,
+          ),
+          new Date(),
+          shopLink.id,
+        ],
+      );
+      throw new ChannelParseError(
+        `Udora order ${d.id} is in ${d.currency}, the shop sells in ${settings.currency}: parked for review, not converted`,
+      );
+    }
+    const plan = await this.planLines(shopId, d);
     const customerId = await this.resolveCustomer(
-      conn.shopId,
+      shopId,
       d.user.name,
       d.user.phone,
     );
-    const tz = await this.shopTimezone(conn.shopId);
-    const win = deliveryWindow(d, tz);
+    const win = deliveryWindow(d, settings.timezone);
     const receiver = this.receiverOf(d);
-    const accepted = d.status !== 1;
-    const alertTo = accepted
-      ? null
-      : await this.notifications.resolveMerchantAlertRecipient(
-          conn.shopId,
-          conn.outletId,
-        );
+    const status = initialStatus(d.status);
+    const isNew = d.status === 1;
+    // Only a write-back shop drives acceptance in Requital.
+    const awaitsAcceptance = isNew && !!shopLink.writeBackEnabled;
+    const fresh =
+      !!d.createdAt &&
+      Date.now() - d.createdAt.getTime() <= NEW_ORDER_ALERT_MAX_AGE_MS;
+    const sendAlert = awaitsAcceptance && fresh;
+    const alertTo = sendAlert
+      ? await this.notifications.resolveMerchantAlertRecipient(shopId, outletId)
+      : null;
+    const linkState = awaitsAcceptance
+      ? 'pending_acceptance'
+      : isNew
+        ? 'imported'
+        : 'accepted';
     const now = new Date();
     const created = await this.db.transaction(async (c) => {
       let channelOrderId: number;
@@ -255,12 +331,12 @@ export class UdoraImportService {
               currency, canonical, payloadHash, receivedAt, updatedAt)
            VALUES (?, ?, ?, 'udora', ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
           [
-            conn.shopId,
-            conn.id,
-            conn.outletId,
+            shopId,
+            anchor.id,
+            outletId,
             String(d.id),
             clip(String(d.id), 64),
-            accepted ? 'accepted' : 'pending_acceptance',
+            linkState,
             clip(udoraStatusLabel(d.status), 32),
             d.currency,
             createHash('sha256').update(JSON.stringify(d)).digest('hex'),
@@ -277,13 +353,10 @@ export class UdoraImportService {
         d.currency,
         c,
       );
-      const [res] = await withShopOrderNumber(
-        c,
-        conn.shopId,
-        (shopOrderNumber) =>
-          withTrackingToken((trackingToken) =>
-            c.query(
-              `INSERT INTO \`order\` (
+      const [res] = await withShopOrderNumber(c, shopId, (shopOrderNumber) =>
+        withTrackingToken((trackingToken) =>
+          c.query(
+            `INSERT INTO \`order\` (
                shopId, outletId, ingredientsConsumedAt, consumptionRecordedAt, customerId,
                customerName, customerPhone, customerEmail, customerAddress, area, deliveryNotes,
                receiverName, receiverPhone, receiverMessage, deliveryDate, deliveryTimeSlot,
@@ -292,36 +365,36 @@ export class UdoraImportService {
                rateBaseCurrency, exchangeRate
              ) VALUES (?, ?, NULL, ?, ?, ?, ?, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, 'udora', 'udora', ?, 'udora', ?, 'paid',
                        NULL, NULL, NULL, ?, ?, ?, ?, ?, ?)`,
-              [
-                conn.shopId,
-                conn.outletId,
-                // No stock in v1: recorded as "consumed nothing" (a real answer).
-                now,
-                customerId,
-                clip(d.user.name ?? '', 191),
-                clip(d.user.phone ?? '', 191),
-                clip(d.addressLines.join('\n'), 10000),
-                udoraNotes(d) ? clip(udoraNotes(d), 10000) : null,
-                receiver.name,
-                receiver.phone,
-                d.postcard ? clip(d.postcard, 2000) : null,
-                win.date,
-                win.slot,
-                orderTypeFor(d.deliveryType),
-                accepted ? 'confirmed' : 'pending',
-                minorToDecimal(d.totalMinor, d.currency),
-                trackingToken,
-                shopOrderNumber,
-                d.currency,
-                captured?.rateBaseCurrency ?? null,
-                captured?.exchangeRate ?? null,
-              ],
-            ),
+            [
+              shopId,
+              outletId,
+              // No stock in v1: recorded as "consumed nothing" (a real answer).
+              now,
+              customerId,
+              clip(d.user.name ?? '', 191),
+              clip(d.user.phone ?? '', 191),
+              clip(d.addressLines.join('\n'), 10000),
+              udoraNotes(d) ? clip(udoraNotes(d), 10000) : null,
+              receiver.name,
+              receiver.phone,
+              d.postcard ? clip(d.postcard, 2000) : null,
+              win.date,
+              win.slot,
+              orderTypeFor(d.deliveryType),
+              status,
+              minorToDecimal(d.totalMinor, d.currency),
+              trackingToken,
+              shopOrderNumber,
+              d.currency,
+              captured?.rateBaseCurrency ?? null,
+              captured?.exchangeRate ?? null,
+            ],
           ),
+        ),
       );
       const orderId = (res as { insertId: number }).insertId;
       const details = await this.insertLines(c, orderId, d, plan);
-      await this.recordUnmapped(c, conn.shopId, channelOrderId, d, plan);
+      await this.recordUnmapped(c, shopId, channelOrderId, d, plan);
       await c.query(
         `UPDATE channelorder SET orderId = ?, updatedAt = ? WHERE id = ?`,
         [orderId, now, channelOrderId],
@@ -333,7 +406,7 @@ export class UdoraImportService {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           channelOrderId,
-          conn.shopId,
+          shopId,
           orderId,
           d.id,
           d.shopId,
@@ -352,15 +425,17 @@ export class UdoraImportService {
           now,
         ],
       );
-      // "New Udora order waiting": WhatsApp to the outlet, email fallback. One
-      // per link (idempotency key), committed with the import.
-      if (!accepted) {
+      // "New Udora order waiting": only for a write-back shop (Requital accepts
+      // it) and only for an order Udora created in the last hour (never for
+      // history the first sync brings in). WhatsApp to the outlet, email
+      // fallback; one per link (idempotency key), committed with the import.
+      if (sendAlert) {
         await this.jobs.enqueue(
-          conn.shopId,
+          shopId,
           'send_merchant_whatsapp_alert',
           {
             to: alertTo,
-            body: `New Udora order ${d.id} is waiting to be accepted. Open Requital to accept or cancel it.`,
+            body: `New Udora order ${d.id} (${clip(linkDisplayName(shopLink), 60)}) is waiting to be accepted. Open Requital to accept or cancel it.`,
           },
           `udora:co:${channelOrderId}:new`,
           { tx: c },
@@ -370,12 +445,16 @@ export class UdoraImportService {
     });
     if (created === null) return 'duplicate';
     await this.audit.log(
-      { shopId: conn.shopId, actorUserId: null, actorLabel: 'Udora' },
+      { shopId, actorUserId: null, actorLabel: 'Udora' },
       {
         action: 'udora.order_imported',
         entityType: 'order',
         entityId: created.orderId,
-        after: { udoraOrderId: d.id },
+        after: {
+          udoraOrderId: d.id,
+          udoraShopId: d.shopId,
+          udoraStatus: d.status,
+        },
       },
     );
     return 'created';
@@ -448,143 +527,156 @@ export class UdoraImportService {
   }
 
   // A later look at an order already imported. Lines and amounts stay frozen as
-  // first imported. What changes: Udora's status and photos, and contact details
-  // Udora withheld at import are filled in (never overwriting a value already
-  // there). A cancelled status cancels the Requital order (no write-back).
+  // first imported. What changes: Udora's status and photos; contact details
+  // Udora withheld at import are filled in once it sends them (A2: never
+  // overwriting a value already there, never with a blank); and the Requital
+  // order FOLLOWS Udora's status forward (A1), as the channel, so nothing is
+  // written back.
   async refresh(
-    conn: ChannelconnectionRow,
+    lctx: UdoraLinkContext,
     link: ChannelorderRow,
     d: UdoraOrderData,
   ): Promise<UdoraImportOutcome> {
+    const shopId = lctx.anchor.shopId;
     if (link.orderId === null) return 'skipped';
     const receiver = this.receiverOf(d);
     const customerId = await this.resolveCustomer(
-      conn.shopId,
+      shopId,
       d.user.name,
       d.user.phone,
     );
+    let effective: number | null = d.status;
     await this.db.transaction(async (c) => {
+      const [cur] = await c.query<RowDataPacket[]>(
+        `SELECT udoraStatus FROM udoraorderinfo WHERE channelOrderId = ? AND shopId = ? FOR UPDATE`,
+        [link.id, shopId],
+      );
+      const stored = (cur[0]?.udoraStatus as number | null) ?? null;
+      const rs = udoraStatusRank(stored);
+      const rn = udoraStatusRank(d.status);
+      // Never store an earlier status than the one we have (A1/A6).
+      if (rs !== null && rn !== null && rn < rs) effective = stored;
       await c.query(
         `UPDATE udoraorderinfo SET udoraStatus = ?, photoBeforeUrl = COALESCE(?, photoBeforeUrl),
-                photoAfterUrl = COALESCE(?, photoAfterUrl), updatedAt = ?,
-                recipientName = IF(? = 1, NULL, recipientName)
+                photoAfterUrl = COALESCE(?, photoAfterUrl), lastCheckedAt = ?, updatedAt = ?,
+                recipientName = IF(? = 1, NULL, recipientName),
+                finishedOnUdoraAt = IF(? = 3, COALESCE(finishedOnUdoraAt, ?), finishedOnUdoraAt)
           WHERE channelOrderId = ? AND shopId = ?`,
         [
-          d.status,
+          effective,
           d.photoBeforeUrl,
           d.photoAfterUrl,
           new Date(),
+          new Date(),
           receiver.phone ? 1 : 0,
+          effective,
+          new Date(),
           link.id,
-          conn.shopId,
+          shopId,
         ],
       );
       await c.query(
         `UPDATE channelorder SET externalStatus = ?, updatedAt = ? WHERE id = ? AND shopId = ?`,
-        [
-          clip(udoraStatusLabel(d.status), 32),
-          new Date(),
-          link.id,
-          conn.shopId,
-        ],
+        [clip(udoraStatusLabel(effective), 32), new Date(), link.id, shopId],
       );
       const phone = clip(d.user.phone ?? '', 191);
       if (phone) {
         await c.query(
           `UPDATE \`order\` SET customerPhone = ? WHERE id = ? AND shopId = ? AND customerPhone = ''`,
-          [phone, link.orderId, conn.shopId],
+          [phone, link.orderId, shopId],
         );
       }
       if (customerId !== null) {
         await c.query(
           `UPDATE \`order\` SET customerId = ? WHERE id = ? AND shopId = ? AND customerId IS NULL`,
-          [customerId, link.orderId, conn.shopId],
+          [customerId, link.orderId, shopId],
         );
       }
       if (receiver.name && receiver.phone) {
         await c.query(
           `UPDATE \`order\` SET receiverName = ?, receiverPhone = ?
             WHERE id = ? AND shopId = ? AND receiverName IS NULL AND receiverPhone IS NULL`,
-          [receiver.name, receiver.phone, link.orderId, conn.shopId],
+          [receiver.name, receiver.phone, link.orderId, shopId],
         );
       }
     });
-    if (isUdoraCancelledStatus(d.status)) {
-      return (await this.cancelFromUdora(conn, link))
-        ? 'cancelled'
-        : 'refreshed';
+    return (await this.mirror(lctx, link, effective))
+      ? 'cancelled'
+      : 'refreshed';
+  }
+
+  // Moves the Requital order forward to Udora's status, one ordinary step at a
+  // time through OrdersService as the channel (channelDesk: no write-back, no
+  // echo). Never backwards; a cancelled Udora order cancels it. Returns true when
+  // it cancelled the order.
+  async mirror(
+    lctx: UdoraLinkContext,
+    link: ChannelorderRow,
+    udoraStatus: number | null,
+  ): Promise<boolean> {
+    const shopId = lctx.anchor.shopId;
+    const target = mirroredRequitalStatus(udoraStatus);
+    if (target === null || link.orderId === null) return false;
+    if (target === 'cancelled') return this.cancelFromUdora(shopId, link);
+    const goal = FORWARD.indexOf(target);
+    for (let i = 0; i < FORWARD.length; i++) {
+      const o = await this.db.query<RowDataPacket[]>(
+        `SELECT status FROM \`order\` WHERE id = ? AND shopId = ?`,
+        [link.orderId, shopId],
+      );
+      const current = FORWARD.indexOf(o[0]?.status as Forward);
+      if (current < 0 || current >= goal) return false;
+      try {
+        const ctx = await this.ingestion.systemContext(shopId);
+        await this.orders.updateStatus(
+          ctx,
+          link.orderId,
+          { status: FORWARD[current + 1] },
+          { channelDesk: true },
+        );
+      } catch (e) {
+        logger.warn('could not follow the Udora status', {
+          channelOrderId: link.id,
+          udoraStatus,
+          error: e instanceof Error ? e.message.slice(0, 200) : String(e),
+        });
+        return false;
+      }
     }
-    return 'refreshed';
+    return false;
   }
 
   // Cancelled on Udora (by the customer or the system). The Requital order is
   // cancelled through the ordinary cancel path as the channel (channelDesk), so
   // nothing is written back. An echo of our own refuse finds it cancelled: no-op.
   async cancelFromUdora(
-    conn: ChannelconnectionRow,
+    shopId: number,
     link: ChannelorderRow,
   ): Promise<boolean> {
     await this.db.execute(
       `UPDATE udoraorderinfo SET cancelledOnUdoraAt = COALESCE(cancelledOnUdoraAt, ?) WHERE channelOrderId = ? AND shopId = ?`,
-      [new Date(), link.id, conn.shopId],
+      [new Date(), link.id, shopId],
     );
     await this.db.execute(
       `UPDATE channelorder SET state = 'cancelled_upstream', externalStatus = 'Cancelled', updatedAt = ?
-        WHERE id = ? AND shopId = ? AND state IN ('pending_acceptance', 'accepted')`,
-      [new Date(), link.id, conn.shopId],
+        WHERE id = ? AND shopId = ? AND state IN ('pending_acceptance', 'accepted', 'imported')`,
+      [new Date(), link.id, shopId],
     );
     if (link.orderId === null) return false;
     const o = await this.db.query<RowDataPacket[]>(
       `SELECT status FROM \`order\` WHERE id = ? AND shopId = ?`,
-      [link.orderId, conn.shopId],
+      [link.orderId, shopId],
     );
     if (!o[0] || o[0].status === 'cancelled' || o[0].status === 'delivered')
       return false;
     try {
-      await this.ingestion.cancelOrderOfClosedLink(link.id, conn.shopId);
+      await this.ingestion.cancelOrderOfClosedLink(link.id, shopId);
     } catch (e) {
       if (!(e instanceof BadRequestException || e instanceof ConflictException))
         throw e;
       return false;
     }
     return true;
-  }
-
-  // Completed on Udora. Recorded; an order already out for delivery in Requital
-  // is moved to delivered as the channel (no write-back, so no echo). Any other
-  // state is left for staff (the panel says "Completed on Udora").
-  async finishedOnUdora(
-    conn: ChannelconnectionRow,
-    link: ChannelorderRow,
-  ): Promise<void> {
-    await this.db.execute(
-      `UPDATE udoraorderinfo SET finishedOnUdoraAt = COALESCE(finishedOnUdoraAt, ?), udoraStatus = 3 WHERE channelOrderId = ? AND shopId = ?`,
-      [new Date(), link.id, conn.shopId],
-    );
-    await this.db.execute(
-      `UPDATE channelorder SET externalStatus = 'Completed', updatedAt = ? WHERE id = ? AND shopId = ?`,
-      [new Date(), link.id, conn.shopId],
-    );
-    if (link.orderId === null) return;
-    const o = await this.db.query<RowDataPacket[]>(
-      `SELECT status FROM \`order\` WHERE id = ? AND shopId = ?`,
-      [link.orderId, conn.shopId],
-    );
-    if (o[0]?.status !== 'out_for_delivery') return;
-    try {
-      const ctx = await this.ingestion.systemContext(conn.shopId);
-      await this.orders.updateStatus(
-        ctx,
-        link.orderId,
-        { status: 'delivered' },
-        { channelDesk: true },
-      );
-    } catch (e) {
-      logger.warn('could not mark a Udora-completed order delivered', {
-        channelOrderId: link.id,
-        error: e instanceof Error ? e.message.slice(0, 200) : String(e),
-      });
-    }
   }
 
   // Mapping an item later relinks the placeholder lines of orders already

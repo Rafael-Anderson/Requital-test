@@ -12,7 +12,16 @@ import {
   UdoraUnauthorizedError,
   type UdoraRefuseReason,
 } from './udora-api.client';
-import { UdoraStoreService } from './udora-store.service';
+import {
+  UdoraConnectionsService,
+  UdoraPausedError,
+} from './udora-connections.service';
+import {
+  statusAfter,
+  writebackGate,
+  type UdoraWritebackKind,
+} from './udora-writeback-gate';
+import { UdoraWebhooksService } from './udora-webhooks.service';
 
 const logger = createLogger('UdoraWriteback');
 
@@ -26,18 +35,22 @@ class PermanentWritebackError extends Error {}
 
 // Runs the write-backs queued by OrdersService / the photo route after the
 // Requital change committed. Per order they run in the order they were queued
-// (accept before courierLeft before finish). Retries with backoff (Retry-After on
-// 429); a 4xx answer other than 401/403/429 is Udora refusing the transition
-// (not allowed from its current status) and is final at once. After the last
-// attempt the row is `failed`: the order shows "Not synced to Udora" with a
-// Retry button. Nothing here ever changes the Requital order.
+// (accept before courierLeft before finish). Before sending, the order's last
+// known Udora status must allow the step (writebackGate, A6): a step Udora
+// already has is marked synced without a call; a step it cannot take is failed
+// without a call. Every call goes through the connection's gate (a refused token
+// stops everything; 429 waits Retry-After). A 4xx answer other than 401/403/429
+// is Udora refusing the transition and is final at once. After the last attempt
+// the row is `failed`: the order shows "Not synced to Udora" with a Retry
+// button. Nothing here ever changes the Requital order.
 @Injectable()
 export class UdoraWritebackService {
   constructor(
     private readonly db: DatabaseService,
     private readonly api: UdoraApiClient,
-    private readonly stores: UdoraStoreService,
+    private readonly connections: UdoraConnectionsService,
     private readonly storage: StorageService,
+    private readonly webhooks: UdoraWebhooksService,
   ) {}
 
   @Interval(10_000)
@@ -88,80 +101,113 @@ export class UdoraWritebackService {
       );
       return 'skipped';
     }
+    let syncedNote: string | null = null;
+    let afterAccept: (() => Promise<unknown>) | null = null;
     try {
-      const loaded = await this.stores.load(wb.shopId);
-      if (!loaded)
+      const lctx = await this.connections.linkContextForOrder(
+        wb.shopId,
+        wb.orderId,
+      );
+      if (!lctx)
         throw new PermanentWritebackError(
-          'Udora is not connected for this shop',
+          'This Udora shop is not linked any more',
         );
-      if (!loaded.store.writeBackEnabled) {
+      if (!lctx.link.writeBackEnabled) {
         throw new PermanentWritebackError('Write-back to Udora is turned off');
       }
       const info = await this.db.query<RowDataPacket[]>(
-        `SELECT ui.udoraOrderId, ui.udoraShopId FROM udoraorderinfo ui
-          WHERE ui.orderId = ? AND ui.shopId = ?`,
+        `SELECT udoraStatus FROM udoraorderinfo WHERE orderId = ? AND shopId = ?`,
         [wb.orderId, wb.shopId],
       );
-      if (!info[0])
-        throw new PermanentWritebackError('order is not linked to Udora');
-      const udoraOrderId = Number(info[0].udoraOrderId);
-      const udoraShopId = Number(info[0].udoraShopId);
+      const kind = wb.kind as UdoraWritebackKind;
+      const gate = writebackGate(
+        kind,
+        (info[0]?.udoraStatus as number | null) ?? null,
+      );
+      if (gate.action === 'fail')
+        throw new PermanentWritebackError(gate.reason);
+      const udoraOrderId = lctx.udoraOrderId;
+      const udoraShopId = lctx.link.udoraShopId;
       const opts = (wb.options ?? {}) as Record<string, unknown>;
-      try {
-        switch (wb.kind) {
-          case 'accept':
-            await this.api.accept(loaded.token, udoraOrderId);
-            break;
-          case 'refuse':
-            await this.api.refuse(
-              loaded.token,
-              udoraOrderId,
-              Number(opts.reason) as UdoraRefuseReason,
-              typeof opts.reasonText === 'string' ? opts.reasonText : null,
-              typeof opts.commentClient === 'string'
-                ? opts.commentClient
-                : null,
-            );
-            break;
-          case 'courier_left':
-            await this.api.courierLeft(loaded.token, udoraOrderId);
-            break;
-          case 'finish':
-            await this.api.finish(loaded.token, udoraOrderId);
-            break;
-          case 'photo_before':
-          case 'photo_after': {
-            const key = typeof opts.key === 'string' ? opts.key : null;
-            if (!key) throw new PermanentWritebackError('no photo to send');
-            const bytes = await this.storage.readProof(wb.shopId, key);
-            await this.api.uploadPhoto(
-              loaded.token,
-              udoraShopId,
-              udoraOrderId,
-              wb.kind === 'photo_before' ? 0 : 1,
-              {
-                bytes,
-                mime: 'image/jpeg',
-              },
-            );
-            break;
+      if (gate.action === 'done') {
+        syncedNote = gate.reason;
+      } else {
+        try {
+          await this.connections.call(
+            lctx.connection.id,
+            `orders/${kind}`,
+            async (token) => {
+              switch (kind) {
+                case 'accept':
+                  return this.api.accept(token, udoraOrderId);
+                case 'refuse':
+                  return this.api.refuse(
+                    token,
+                    udoraOrderId,
+                    Number(opts.reason) as UdoraRefuseReason,
+                    typeof opts.reasonText === 'string'
+                      ? opts.reasonText
+                      : null,
+                    typeof opts.commentClient === 'string'
+                      ? opts.commentClient
+                      : null,
+                  );
+                case 'courier_left':
+                  return this.api.courierLeft(token, udoraOrderId);
+                case 'pack':
+                  return this.api.pack(token, udoraOrderId);
+                case 'finish':
+                  return this.api.finish(token, udoraOrderId);
+                case 'photo_before':
+                case 'photo_after': {
+                  const key = typeof opts.key === 'string' ? opts.key : null;
+                  if (!key)
+                    throw new PermanentWritebackError('no photo to send');
+                  const bytes = await this.storage.readProof(wb.shopId, key);
+                  return this.api.uploadPhoto(
+                    token,
+                    udoraShopId,
+                    udoraOrderId,
+                    kind === 'photo_before' ? 0 : 1,
+                    { bytes, mime: 'image/jpeg' },
+                  );
+                }
+                default:
+                  throw new PermanentWritebackError('unknown write-back');
+              }
+            },
+          );
+        } catch (e) {
+          if (e instanceof UdoraApiError && e.status >= 400 && e.status < 500) {
+            throw new PermanentWritebackError(e.message);
           }
-          default:
-            throw new PermanentWritebackError('unknown write-back');
+          throw e;
         }
-      } catch (e) {
-        if (e instanceof UdoraUnauthorizedError) {
-          await this.stores.markRejected(wb.shopId, { alert: true });
+        const next = statusAfter(kind);
+        if (next !== null) {
+          await this.db.execute(
+            `UPDATE udoraorderinfo SET udoraStatus = ? WHERE orderId = ? AND shopId = ?`,
+            [next, wb.orderId, wb.shopId],
+          );
         }
-        if (e instanceof UdoraApiError && e.status >= 400 && e.status < 500) {
-          throw new PermanentWritebackError(e.message);
+        // A2: once accepted, Udora sends the phones: read the order again.
+        if (kind === 'accept') {
+          afterAccept = () =>
+            this.webhooks.refreshFromUdora(lctx, udoraOrderId);
         }
-        throw e;
       }
       await this.db.execute(
-        `UPDATE udorawriteback SET status = 'synced', syncedAt = ?, lastError = NULL, lockedAt = NULL, updatedAt = ? WHERE id = ?`,
-        [new Date(), new Date(), id],
+        `UPDATE udorawriteback SET status = 'synced', syncedAt = ?, lastError = ?, lockedAt = NULL, updatedAt = ? WHERE id = ?`,
+        [new Date(), syncedNote, new Date(), id],
       );
+      if (afterAccept) {
+        await afterAccept().catch((e: unknown) =>
+          logger.warn('udora refresh after accept failed', {
+            orderId: wb.orderId,
+            error: e instanceof Error ? e.message.slice(0, 160) : 'error',
+          }),
+        );
+      }
       // A photo staff uploaded only to send to Udora is not kept once Udora has it.
       if (opts.deleteAfterSync === true && typeof opts.key === 'string') {
         await this.storage
@@ -177,6 +223,36 @@ export class UdoraWritebackService {
       const permanent =
         e instanceof PermanentWritebackError ||
         wb.attempts >= UDORA_WRITEBACK_MAX_ATTEMPTS;
+      // A refused token does not burn attempts: the step waits (half an hour)
+      // until the token is replaced or Test connection succeeds.
+      if (
+        e instanceof UdoraPausedError ||
+        e instanceof UdoraUnauthorizedError
+      ) {
+        await this.db.execute(
+          `UPDATE udorawriteback SET attempts = GREATEST(attempts - 1, 0), lastError = ?, nextAttemptAt = ?, lockedAt = NULL, updatedAt = ? WHERE id = ?`,
+          [
+            'Udora refused the saved API token',
+            new Date(Date.now() + 30 * 60_000),
+            new Date(),
+            id,
+          ],
+        );
+        return 'retry';
+      }
+      if (e instanceof UdoraThrottledError) {
+        // Udora (or our own share of its budget) asked to wait: not an attempt.
+        await this.db.execute(
+          `UPDATE udorawriteback SET attempts = GREATEST(attempts - 1, 0), lastError = ?, nextAttemptAt = ?, lockedAt = NULL, updatedAt = ? WHERE id = ?`,
+          [
+            'Udora is limiting requests',
+            new Date(Date.now() + Math.max(e.retryAfterMs, 1000)),
+            new Date(),
+            id,
+          ],
+        );
+        return 'retry';
+      }
       const wait =
         e instanceof UdoraThrottledError
           ? e.retryAfterMs

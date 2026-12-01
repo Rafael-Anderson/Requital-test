@@ -7,12 +7,14 @@ import { JobsModule } from '../jobs/jobs.module';
 import { OrderNotificationsModule } from '../orders/order-notifications.module';
 import { OrdersModule } from '../orders/orders.module';
 import { StorageModule } from '../storage/storage.module';
+import { PlatformAuthModule } from '../platform-auth/platform-auth.module';
 import { UdoraApiClient } from './udora-api.client';
-import { UdoraController } from './udora.controller';
+import { UdoraController, UdoraPlatformController } from './udora.controller';
 import { UdoraHttp } from './udora-http';
 import { UdoraImportService } from './udora-import.service';
 import { UdoraOrdersService } from './udora-orders.service';
-import { UdoraStoreService } from './udora-store.service';
+import { UdoraConnectionsService } from './udora-connections.service';
+import { UdoraPreviewService } from './udora-preview.service';
 import { UdoraSyncService } from './udora-sync.service';
 import { UdoraWebhooksService } from './udora-webhooks.service';
 import { UdoraWritebackService } from './udora-writeback.service';
@@ -20,7 +22,8 @@ import { UdoraWritebackService } from './udora-writeback.service';
 // Udora (Flowwow seller API) integration, feature key udora_integration, default
 // OFF. Reuses the marketplace channel framework's tables, inbox, item mappings
 // and "still waiting" alert; see udora-import.service.ts and the migration
-// 20261215100000_udora_integration.
+// 20261215100000_udora_integration; several Udora shops per Requital shop and
+// the read-only Preview since 20261216100000_udora_multishop.
 @Module({
   imports: [
     AuditLogModule,
@@ -31,12 +34,14 @@ import { UdoraWritebackService } from './udora-writeback.service';
     OrderNotificationsModule,
     OrdersModule,
     StorageModule,
+    PlatformAuthModule,
   ],
-  controllers: [UdoraController],
+  controllers: [UdoraController, UdoraPlatformController],
   providers: [
     UdoraHttp,
     UdoraApiClient,
-    UdoraStoreService,
+    UdoraConnectionsService,
+    UdoraPreviewService,
     UdoraImportService,
     UdoraWebhooksService,
     UdoraSyncService,
