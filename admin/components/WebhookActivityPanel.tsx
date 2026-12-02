@@ -30,12 +30,14 @@ const RESULT_STYLES: Record<WebhookEvent["result"], string> = {
   duplicate: "bg-neutral-chip-bg text-neutral-chip-text dark:bg-zinc-800 dark:text-zinc-400",
   rejected: "bg-danger-bg text-danger-text dark:bg-red-500/15 dark:text-red-400",
   failed: "bg-danger-bg text-danger-text dark:bg-red-500/15 dark:text-red-400",
+  ignored: "bg-neutral-chip-bg text-neutral-chip-text dark:bg-zinc-800 dark:text-zinc-400",
+  parked: "bg-warning-bg text-warning-text dark:bg-amber-500/15 dark:text-amber-400",
 };
 
 function ResultBadge({ result }: { result: WebhookEvent["result"] }) {
   return (
     <span
-      className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] font-bold capitalize ${RESULT_STYLES[result]}`}
+      className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] font-bold capitalize ${RESULT_STYLES[result] ?? RESULT_STYLES.duplicate}`}
     >
       {result}
     </span>

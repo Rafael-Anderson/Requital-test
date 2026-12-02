@@ -8,6 +8,8 @@ import Button from "@/components/ui/Button";
 import StatusBadge from "@/components/StatusBadge";
 import { useToast } from "@/components/ui/Toast";
 import ManageDeliveryModal from "@/components/ManageDeliveryModal";
+import SliderTrackingModal from "@/components/orders/SliderTrackingModal";
+import Money from "@/components/Money";
 import { confirmDialog } from "@/lib/dialogs";
 
 const TERMINAL_STATUSES = ["delivered", "cancelled"];
@@ -25,6 +27,7 @@ export default function SliderDeliveryPanel({
 }) {
   const toast = useToast();
   const [modalOpen, setModalOpen] = useState(false);
+  const [trackingOpen, setTrackingOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [sliderStatus, setSliderStatus] = useState<SliderSettings["status"] | null>(null);
 
@@ -88,19 +91,34 @@ export default function SliderDeliveryPanel({
             )}
           </div>
         )}
-        {delivery.trackingUrl && (
-          <div className="flex justify-between text-sm">
-            <span className="text-text-muted">Tracking</span>
-            <a
-              href={delivery.trackingUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-accent-text dark:text-accent hover:underline"
-            >
-              Track delivery
-            </a>
+        {delivery.unknownStatus && (
+          <p className="text-xs text-warning-text dark:text-amber-400" data-testid="slider-unknown">
+            Slider reported a status Requital does not know: {delivery.unknownStatus}
+          </p>
+        )}
+        {delivery.failureReason && ["return_trip_started", "cancelled"].includes(delivery.status) && (
+          <p className="text-xs text-danger-text dark:text-red-400" data-testid="slider-failure-reason">
+            {delivery.failureReason}
+          </p>
+        )}
+        {delivery.codCollectedAt && (
+          <div className="flex justify-between text-sm" data-testid="slider-cash-collected">
+            <span className="text-text-muted">Cash collected by Slider rider</span>
+            <span>{delivery.codAmount ? <Money amount={delivery.codAmount} currency="AED" /> : "Yes"}</span>
           </div>
         )}
+        <div className="flex justify-between text-sm">
+          <span className="text-text-muted">Tracking</span>
+          <button
+            type="button"
+            onClick={() => setTrackingOpen(true)}
+            data-testid="open-slider-tracking"
+            className="text-accent-text dark:text-accent hover:underline"
+          >
+            Track delivery
+          </button>
+        </div>
+        {trackingOpen && <SliderTrackingModal orderId={order.id} onClose={() => setTrackingOpen(false)} />}
         {canCancel && (
           <div className="flex justify-end pt-1">
             <Button variant="danger" size="sm" onClick={handleCancel} disabled={cancelling} loading={cancelling}>

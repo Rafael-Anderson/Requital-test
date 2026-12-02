@@ -33,6 +33,7 @@ import OrderReturnsSection from "@/components/OrderReturnsSection";
 import OrderStatusTimeline from "@/components/OrderStatusTimeline";
 import OrderInvoiceTab from "@/components/OrderInvoiceTab";
 import SliderDeliveryPanel from "@/components/SliderDeliveryPanel";
+import DeliveryAssignmentTag from "@/components/orders/DeliveryAssignmentTag";
 import EditOrderItemsModal from "@/components/EditOrderItemsModal";
 import Modal from "@/components/ui/Modal";
 import SegmentedToggle from "@/components/ui/SegmentedToggle";
@@ -248,6 +249,7 @@ export default function OrderDetailModal({
             <span>Order #{order.shopOrderNumber}</span>
             <StatusBadge status={order.status} />
             <AdminOrderSource order={order} />
+            <DeliveryAssignmentTag assignment={order.deliveryAssignment} />
           </div>
         ) : (
           "Order details"
