@@ -530,6 +530,108 @@ udora_report() {
   return 0
 }
 
+# slider_report <phase>: READ-ONLY evidence for the Slider integration. Shop
+# ids, statuses, counts and timestamps only: never a name, phone, address,
+# token, payload body or log line content. Informational; a failed query never
+# fails the run.
+#   - whether the platform Slider settings are set (values never printed; the
+#     environment name is printed only when it is exactly sandbox/production);
+#   - Slider deliveries created in the last 14 days, by delivery status and by
+#     Requital order status;
+#   - webhook calls ACCEPTED (one process_slider_webhook job per accepted call)
+#     by reported status, and the last one received;
+#   - webhook outcomes recorded by the backend (sliderwebhookcall, when that
+#     table exists);
+#   - open deliveries with no status change for over 2 hours;
+#   - counts of backend log lines for rejected / unmatched webhook calls, and
+#     the time of the last one (from pm2's own log files; content not printed).
+slider_report() {
+  local phase="$1" envfile="$APP_DIR/backend/.env" key val src
+  echo "slider report ($phase) (read-only; shop ids, statuses, counts and times only):"
+  _slider_q() {
+    local label="$1" sql="$2" out
+    echo "  $label"
+    if out="$(db_query "$sql" 2>/dev/null)"; then
+      if [ -n "$out" ]; then printf '%s\n' "$out" | tr '\t' ' ' | sed 's/^/    /'; else echo "    (none)"; fi
+    else
+      echo "    (query failed)"
+    fi
+  }
+  echo "  platform settings [name: source]:"
+  for key in SLIDER_API_KEY SLIDER_ENVIRONMENT SLIDER_WEBHOOK_TOKEN; do
+    src="unset"
+    if [ -f "$envfile" ] && grep -qE "^${key}=.+" "$envfile"; then src="backend/.env"; fi
+    if [ "$(db_query "SELECT COUNT(*) FROM platformsetting WHERE name = '$key' AND valueEnc IS NOT NULL" 2>/dev/null)" = "1" ]; then
+      src="platform admin setting (overrides .env)"
+    fi
+    echo "    $key: $src"
+  done
+  if [ -f "$envfile" ]; then
+    val="$(grep -E '^SLIDER_ENVIRONMENT=' "$envfile" | tail -n 1 | cut -d= -f2- | tr -d "\"' \r" || true)"
+    case "$val" in sandbox|production) echo "    SLIDER_ENVIRONMENT in backend/.env: $val" ;; esac
+  fi
+  _slider_q "shops with Slider on or an account id [shopId sliderEnabled hasAccountId]:" \
+    "SELECT id, sliderEnabled, sliderAccountId IS NOT NULL FROM shop WHERE sliderEnabled = 1 OR sliderAccountId IS NOT NULL ORDER BY id"
+  _slider_q "Slider deliveries, last 14 days [shopId deliveryStatus count]:" \
+    "SELECT o.shopId, ed.status, COUNT(*) FROM externaldelivery ed JOIN \`order\` o ON o.id = ed.orderId WHERE ed.provider = 'slider' AND ed.createdAt >= NOW() - INTERVAL 14 DAY GROUP BY o.shopId, ed.status ORDER BY o.shopId, ed.status"
+  _slider_q "  ...by Requital order status [shopId deliveryStatus orderStatus count]:" \
+    "SELECT o.shopId, ed.status, o.status, COUNT(*) FROM externaldelivery ed JOIN \`order\` o ON o.id = ed.orderId WHERE ed.provider = 'slider' AND ed.createdAt >= NOW() - INTERVAL 14 DAY GROUP BY o.shopId, ed.status, o.status ORDER BY o.shopId, ed.status, o.status"
+  _slider_q "  ...first and last dispatch [shopId first last]:" \
+    "SELECT o.shopId, DATE_FORMAT(MIN(ed.createdAt), '%Y-%m-%d %H:%i'), DATE_FORMAT(MAX(ed.createdAt), '%Y-%m-%d %H:%i') FROM externaldelivery ed JOIN \`order\` o ON o.id = ed.orderId WHERE ed.provider = 'slider' AND ed.createdAt >= NOW() - INTERVAL 14 DAY GROUP BY o.shopId ORDER BY o.shopId"
+  _slider_q "webhook calls ACCEPTED, last 14 days [shopId reportedStatus jobStatus count]:" \
+    "SELECT shopId, IFNULL(JSON_UNQUOTE(JSON_EXTRACT(payload, '\$.status')), '-'), status, COUNT(*) FROM job WHERE type = 'process_slider_webhook' AND createdAt >= NOW() - INTERVAL 14 DAY GROUP BY shopId, 2, status ORDER BY shopId, 2, status"
+  _slider_q "  ...last accepted call ever [shopId last]:" \
+    "SELECT shopId, DATE_FORMAT(MAX(createdAt), '%Y-%m-%d %H:%i') FROM job WHERE type = 'process_slider_webhook' GROUP BY shopId ORDER BY shopId"
+  _slider_q "webhook log entries (webhookevent), last 14 days [shopId eventType result count last]:" \
+    "SELECT shopId, eventType, result, COUNT(*), DATE_FORMAT(MAX(createdAt), '%Y-%m-%d %H:%i') FROM webhookevent WHERE source = 'slider' AND createdAt >= NOW() - INTERVAL 14 DAY GROUP BY shopId, eventType, result ORDER BY shopId, eventType, result"
+  if [ "$(db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'sliderwebhookcall'" 2>/dev/null)" = "1" ]; then
+    _slider_q "webhook outcomes recorded by the backend, last 14 days [outcome reason count last]:" \
+      "SELECT outcome, IFNULL(reason, '-'), COUNT(*), DATE_FORMAT(MAX(receivedAt), '%Y-%m-%d %H:%i') FROM sliderwebhookcall WHERE receivedAt >= NOW() - INTERVAL 14 DAY GROUP BY outcome, reason ORDER BY outcome, reason"
+  fi
+  _slider_q "open deliveries with no status change for over 2 hours [shopId deliveryStatus orderStatus count oldestHours]:" \
+    "SELECT o.shopId, ed.status, o.status, COUNT(*), MAX(TIMESTAMPDIFF(HOUR, GREATEST(ed.createdAt, IFNULL(w.lastAt, ed.createdAt)), NOW())) FROM externaldelivery ed JOIN \`order\` o ON o.id = ed.orderId LEFT JOIN (SELECT CAST(JSON_EXTRACT(payload, '\$.orderId') AS UNSIGNED) AS orderId, MAX(createdAt) AS lastAt FROM job WHERE type = 'process_slider_webhook' GROUP BY 1) w ON w.orderId = ed.orderId WHERE ed.provider = 'slider' AND ed.status NOT IN ('delivered', 'cancelled', 'failed') AND GREATEST(ed.createdAt, IFNULL(w.lastAt, ed.createdAt)) < NOW() - INTERVAL 2 HOUR GROUP BY o.shopId, ed.status, o.status ORDER BY o.shopId, ed.status, o.status"
+  _slider_q "  ...Slider deliveries with no webhook ever accepted [shopId deliveryStatus count]:" \
+    "SELECT o.shopId, ed.status, COUNT(*) FROM externaldelivery ed JOIN \`order\` o ON o.id = ed.orderId WHERE ed.provider = 'slider' AND ed.createdAt >= NOW() - INTERVAL 14 DAY AND NOT EXISTS (SELECT 1 FROM job j WHERE j.type = 'process_slider_webhook' AND CAST(JSON_EXTRACT(j.payload, '\$.orderId') AS UNSIGNED) = ed.orderId) GROUP BY o.shopId, ed.status ORDER BY o.shopId, ed.status"
+  slider_log_counts
+  return 0
+}
+
+# Counts (never content) of backend log lines about Slider webhook calls, read
+# from the pm2 log files of the backend process (current and rotated, not
+# gzipped). The paths come from `pm2 jlist` and are not printed.
+slider_log_counts() {
+  local paths p pattern total last f n ts
+  paths="$(pm2 jlist 2>/dev/null | node -e '
+    let s = "";
+    process.stdin.on("data", (d) => (s += d)).on("end", () => {
+      const i = s.indexOf("[");
+      let list = [];
+      try { list = JSON.parse(i >= 0 ? s.slice(i) : "[]"); } catch {}
+      for (const p of list) {
+        if (p.name !== process.argv[1]) continue;
+        const e = p.pm2_env || {};
+        for (const k of ["pm_out_log_path", "pm_err_log_path"]) if (e[k]) console.log(e[k]);
+      }
+    });' "$PM2_BACKEND" 2>/dev/null || true)"
+  echo "  backend log lines about Slider webhooks [pattern: count, last time]:"
+  if [ -z "$paths" ]; then echo "    (backend log files not found)"; return 0; fi
+  for pattern in 'Slider webhook rejected' 'Slider webhook for unknown order' 'Slider webhook' 'SliderWebhookHandler'; do
+    total=0; last=""
+    while IFS= read -r p; do
+      for f in "$p" "${p%.log}"__*.log "${p%.log}"-*.log; do
+        [ -f "$f" ] || continue
+        n="$(grep -c -- "$pattern" "$f" 2>/dev/null || true)"
+        total=$((total + ${n:-0}))
+        if [ "${n:-0}" -gt 0 ]; then
+          ts="$( { grep -- "$pattern" "$f" | tail -n 1 | grep -oE '"timestamp":"[0-9T:.Z-]+"' | tail -n 1 | cut -d'"' -f4; } 2>/dev/null || true)"
+          if [ -n "$ts" ] && { [ -z "$last" ] || [[ "$ts" > "$last" ]]; }; then last="$ts"; fi
+        fi
+      done
+    done <<< "$paths"
+    echo "    '$pattern': $total${last:+, last $last}"
+  done
+}
+
 resolve_smoke_slug() {
   SMOKE_SLUG="${SMOKE_SHOP_SLUG:-}"
   if [ -z "$SMOKE_SLUG" ]; then
