@@ -38,6 +38,21 @@ export function getNextAction(status: OrderStatus) {
   return NEXT_ACTION[status] ?? null;
 }
 
+// The same action on an order-board card, where the button shares one row with
+// two fixed 32px icon buttons at a column as narrow as 16rem. Every card label
+// must fit on one line there (measured in Inter 12px semibold: the primary
+// button has about 104px of text room); "Mark out for delivery" (111px) does
+// not, so cards always say "Out for delivery". Everything else is unchanged.
+const CARD_ACTION_LABEL: Partial<Record<OrderStatus, string>> = {
+  preparing: "Out for delivery",
+};
+
+export function getCardActionLabel(status: OrderStatus): string | null {
+  const action = NEXT_ACTION[status];
+  if (!action) return null;
+  return CARD_ACTION_LABEL[status] ?? action.label;
+}
+
 export interface OrderItem {
   id: number;
   productId: number;
@@ -94,6 +109,9 @@ export interface Order {
   // whether it is worked in Udora (write-back off: no accepting here). null for
   // any other order.
   udoraShop?: { udoraShopId: number; name: string; managedInUdora: boolean } | null;
+  // Who is taking the order out: a Slider rider or an in-house driver (first
+  // name only). Absent on an older API; null when neither.
+  deliveryAssignment?: DeliveryAssignment | null;
   orderType: string | null;
   status: OrderStatus;
   paymentStatus: "unpaid" | "paid" | "refunded";
@@ -377,6 +395,8 @@ export type ExternalDeliveryStatus =
   | "heading_to_pickup"
   | "at_pickup"
   | "in_transit"
+  // Slider: rider arrived at the drop-off (documented; added 2026-12).
+  | "at_dropoff"
   | "return_trip_started"
   | "cancelled";
 
@@ -434,6 +454,68 @@ export interface ExternalDelivery {
   // with the shop's current setting - a historical record must keep the
   // currency it was actually priced in.
   currency: string;
+  // Slider tracking (2026-12). Optional: absent on an older API. NULL = unknown.
+  unknownStatus?: string | null;
+  failureReason?: string | null;
+  codType?: "cash" | "card" | null;
+  codAmount?: string | null;
+  codCollectedAt?: string | null;
+  deliveredOutcome?: string | null;
+}
+
+// Who is taking an order out (GET /orders list and detail). First name only.
+export type DeliveryAssignment =
+  | {
+      kind: "slider";
+      status: string;
+      riderFirstName: string | null;
+      unknownStatus: string | null;
+      failureReason: string | null;
+      codCollectedBySlider: { amount: string | null; currency: "AED" } | null;
+    }
+  | {
+      kind: "driver";
+      driverFirstName: string;
+      runStatus: string;
+    };
+
+// GET /orders/:id/slider-delivery/tracking: the Slider tracking popup.
+export interface SliderTracking {
+  orderId: number;
+  shopOrderNumber: number;
+  sliderOrderNumber: number | null;
+  status: string;
+  reportedStatus: string | null;
+  unknownStatus: string | null;
+  trackingUrl: string | null;
+  vehicleType: string | null;
+  etaMinutes: number | null;
+  stages: {
+    dispatchedAt: string | null;
+    riderAssignedAt: string | null;
+    pickedUpAt: string | null;
+    startedAt: string | null;
+    reachedAt: string | null;
+    completedAt: string | null;
+    failedAt: string | null;
+  };
+  failureReason: string | null;
+  deliveredOutcome: string | null;
+  rider: {
+    name: string;
+    phone: string | null;
+    vehicle: string | null;
+    latitude: number | null;
+    longitude: number | null;
+  } | null;
+  pickup: { address: string; latitude: number | null; longitude: number | null };
+  dropoff: { address: string; latitude: number | null; longitude: number | null };
+  recipientPhone: string | null;
+  cod: { type: string; amount: string | null; currency: string; collectedAt: string | null } | null;
+  statusChangedAt: string | null;
+  lastReportAt: string | null;
+  lastPolledAt: string | null;
+  refreshed: boolean;
 }
 
 export interface ProductSalesRow {
@@ -2616,7 +2698,9 @@ export interface WebhookEvent {
   shopId: number;
   source: string;
   eventType: string;
-  result: "success" | "duplicate" | "rejected" | "failed";
+  // ignored / parked: a Slider report that was stale or after the end, or a
+  // status Requital does not know (shown on the order, never guessed).
+  result: "success" | "duplicate" | "rejected" | "failed" | "ignored" | "parked";
   createdAt: string;
 }
 

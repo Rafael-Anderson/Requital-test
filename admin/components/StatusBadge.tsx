@@ -57,6 +57,7 @@ const STATUS_CATEGORY: Record<string, ChipCategory> = {
   heading_to_pickup: "accent",
   at_pickup: "accent",
   in_transit: "accent",
+  at_dropoff: "accent",
   return_trip_started: "danger",
 };
 

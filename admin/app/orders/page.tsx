@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { collectCash, listOrders, updateOrderStatus } from "@/lib/api";
-import { getNextAction, type Order } from "@/lib/types";
+import { getCardActionLabel, getNextAction, type Order } from "@/lib/types";
 import { relativeTime } from "@/lib/format";
 import { useOutletFilter } from "@/lib/outlet-context";
 import StatusBadge from "@/components/StatusBadge";
@@ -29,6 +29,14 @@ import Link from "next/link";
 import AdminOrderSource from "@/components/AdminOrderSource";
 import { useAuth } from "@/lib/auth-context";
 import Money from "@/components/Money";
+import DeliveryAssignmentTag from "@/components/orders/DeliveryAssignmentTag";
+import { sliderCashLine } from "@/lib/delivery-assignment";
+import { Banknote, X } from "lucide-react";
+
+// Card action row (see the row itself): one height for everything, the primary
+// fills the rest of the row, never wraps; secondary actions are 32px squares.
+const CARD_PRIMARY = "h-8 min-w-0 flex-1 whitespace-nowrap px-2";
+const CARD_ICON = "size-8 shrink-0 !p-0";
 
 const POLL_INTERVAL_MS = 20_000;
 
@@ -216,6 +224,7 @@ function OrdersPageContent() {
           : columns.map((col) => (
               <div
                 key={col.key}
+                data-testid="kanban-column"
                 className="min-w-0 shrink-0 basis-[85%] snap-start sm:min-w-64 sm:flex-1 sm:basis-0 rounded-2xl bg-[#EFF1F0] dark:bg-white/[0.03] dark:border dark:border-white/10 p-4"
               >
                 <div className="flex items-center justify-between mb-3.5">
@@ -248,7 +257,10 @@ function OrdersPageContent() {
                           <span className="text-[13.5px] font-bold text-text-primary dark:text-zinc-50">#{order.shopOrderNumber}</span>
                           <StatusBadge status={order.status} />
                         </div>
-                        <OrderSourceTag order={order} className="mb-1" />
+                        <div className="mb-1 flex min-w-0 flex-wrap items-center gap-1">
+                          <OrderSourceTag order={order} />
+                          <DeliveryAssignmentTag assignment={order.deliveryAssignment} />
+                        </div>
                         {order.addressUnverified && (
                           <div className="mb-1">
                             <AddressUnverifiedNotice compact />
@@ -281,26 +293,48 @@ function OrdersPageContent() {
                         {isCod && order.cashCollectedAt && (
                           <div className="mt-1.5">
                             <span className="text-[11px] font-medium text-green-700 dark:text-green-400">
-                              Cash collected ✓
+                              {sliderCashLine(order.deliveryAssignment) ? (
+                                <>
+                                  Cash collected by Slider rider
+                                  {sliderCashLine(order.deliveryAssignment)!.amount ? (
+                                    <>
+                                      {": "}
+                                      <Money amount={sliderCashLine(order.deliveryAssignment)!.amount} currency="AED" />
+                                    </>
+                                  ) : null}
+                                </>
+                              ) : (
+                                "Cash collected ✓"
+                              )}
                             </span>
                           </div>
                         )}
 
-                        <div className="flex flex-wrap gap-2 mt-3" onClick={(e) => e.stopPropagation()}>
+                        {/* One row of actions on every card: the same 32px height, the
+                            primary action fills what is left, secondary actions are
+                            fixed 32px icon buttons, and no label ever wraps (each card
+                            label is chosen to fit a 16rem column, see
+                            getCardActionLabel). e2e/tests/order-card-buttons.spec.ts. */}
+                        <div
+                          className="mt-3 flex flex-nowrap items-stretch gap-1.5"
+                          data-testid="card-actions"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           {showAdvance && (
-                            <Button size="sm" variant="primary" className="flex-1" onClick={() => handleAdvance(order)}>
-                              {nextAction!.label}
-                            </Button>
-                          )}
-                          {isCod && !order.cashCollectedAt && (
-                            <Button size="sm" variant="secondary" onClick={() => handleCollectCash(order)}>
-                              Mark cash collected
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              className={CARD_PRIMARY}
+                              title={nextAction!.label}
+                              onClick={() => handleAdvance(order)}
+                            >
+                              {getCardActionLabel(order.status)}
                             </Button>
                           )}
                           {acceptInUdora && (
                             <span
                               data-testid="accept-in-udora"
-                              className="flex-1 rounded-[10px] bg-neutral-chip-bg px-3 py-1.5 text-center text-xs font-semibold text-text-secondary dark:bg-zinc-800 dark:text-zinc-300"
+                              className={`${CARD_PRIMARY} inline-flex items-center justify-center rounded-[10px] bg-neutral-chip-bg px-2 text-xs font-semibold text-text-secondary dark:bg-zinc-800 dark:text-zinc-300`}
                             >
                               Managed in Udora
                             </span>
@@ -308,14 +342,33 @@ function OrdersPageContent() {
                           {marketplace && order.status === "pending" && (
                             <Link
                               href="/orders/marketplace"
-                              className="flex-1 rounded-[10px] bg-accent px-3 py-1.5 text-center text-sm font-semibold text-white hover:bg-accent-hover"
+                              className={`${CARD_PRIMARY} inline-flex items-center justify-center rounded-[10px] bg-accent px-2 text-xs font-semibold text-white hover:bg-accent-hover`}
                             >
                               Accept or reject
                             </Link>
                           )}
+                          {isCod && !order.cashCollectedAt && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              className={CARD_ICON}
+                              aria-label="Mark cash collected"
+                              title="Mark cash collected"
+                              onClick={() => handleCollectCash(order)}
+                            >
+                              <Banknote className="size-4" aria-hidden="true" />
+                            </Button>
+                          )}
                           {!marketplace && (
-                            <Button size="sm" variant="danger" onClick={() => handleCancel(order)}>
-                              Cancel
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              className={CARD_ICON}
+                              aria-label="Cancel order"
+                              title="Cancel order"
+                              onClick={() => handleCancel(order)}
+                            >
+                              <X className="size-4" aria-hidden="true" />
                             </Button>
                           )}
                         </div>

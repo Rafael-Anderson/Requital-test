@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import OrdersPage from "./page";
 import { ToastProvider } from "@/components/ui/Toast";
@@ -165,7 +165,7 @@ describe("OrdersPage: marketplace orders on the board", () => {
     await waitFor(() => expect(screen.getByText("Sara Ahmed")).toBeInTheDocument());
     expect(screen.getByText("Deliveroo")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Accept or reject" })).toHaveAttribute("href", "/orders/marketplace");
-    expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel order" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Accept" })).not.toBeInTheDocument();
   });
 
@@ -174,7 +174,7 @@ describe("OrdersPage: marketplace orders on the board", () => {
     vi.mocked(listOrders).mockResolvedValue({ data: [{ ...order, channel: "storefront" }], total: 1 } as never);
     renderPage();
     await waitFor(() => expect(screen.getByText("Sara Ahmed")).toBeInTheDocument());
-    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancel order" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Accept" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Accept or reject" })).not.toBeInTheDocument();
   });
@@ -214,14 +214,14 @@ describe("OrdersPage: quick Cancel on a card", () => {
     vi.mocked(listOrders).mockResolvedValue({ data: [{ ...order, channel: "shopify" }], total: 1 } as never);
     vi.mocked(cancelOrder).mockResolvedValue({ ...order, status: "cancelled" } as never);
     renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Cancel order" }));
     const dialog = await screen.findByRole("dialog", { name: "Cancel order #7?" });
     expect(dialog).toHaveTextContent("Sara Ahmed");
     expect(dialog).toHaveTextContent("Any decremented stock will be restored.");
     const box = screen.getByRole("checkbox", { name: "Also cancel in Shopify" }) as HTMLInputElement;
     expect(box.checked).toBe(false);
     expect(confirmSpy).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "Cancel order" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel order" }));
     await waitFor(() => expect(cancelOrder).toHaveBeenCalledWith(101, { alsoCancelInShopify: false }));
     confirmSpy.mockRestore();
   });
@@ -231,7 +231,7 @@ describe("OrdersPage: quick Cancel on a card", () => {
     vi.mocked(getShop).mockResolvedValue({ productEditorMode: "advanced" } as never);
     vi.mocked(listOrders).mockResolvedValue({ data: [{ ...order, channel: "storefront" }], total: 1 } as never);
     renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Cancel order" }));
     expect(await screen.findByRole("dialog", { name: "Cancel order #7?" })).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: "Also cancel in Shopify" })).toBeNull();
     expect(confirmSpy).not.toHaveBeenCalled();

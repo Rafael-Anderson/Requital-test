@@ -31,6 +31,7 @@ import Money from "@/components/Money";
 import CancelOrderDialog from "@/components/orders/CancelOrderDialog";
 import ShopifyOrderPanel from "@/components/shopify/ShopifyOrderPanel";
 import UdoraOrderPanel from "@/components/udora/UdoraOrderPanel";
+import DeliveryAssignmentTag from "@/components/orders/DeliveryAssignmentTag";
 import { orderItemName } from "@/lib/variant-label";
 
 // Matches backend EDITABLE_ORDER_STATUSES — items can only be changed before
@@ -142,7 +143,8 @@ export default function OrderDetailPage() {
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-semibold">Order #{order.shopOrderNumber}</h1>
           <AdminOrderSource order={order} />
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <DeliveryAssignmentTag assignment={order.deliveryAssignment} />
             <StatusBadge status={order.status} />
             <StatusBadge status={order.paymentStatus} />
           </div>

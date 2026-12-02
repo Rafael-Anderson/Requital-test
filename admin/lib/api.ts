@@ -152,6 +152,7 @@ import type {
   ScanSettings,
   SeoSettings,
   SliderSettings,
+  SliderTracking,
   SliderQuote,
   WebhookEvent,
   WhatsAppSettings,
@@ -2254,6 +2255,17 @@ export function dispatchSliderDelivery(
 
 export function cancelSliderDelivery(orderId: number) {
   return apiFetch<Order>(`/orders/${orderId}/slider-delivery`, { method: "DELETE" });
+}
+
+// The Slider tracking popup. refresh asks the server to read Slider first (it
+// does so at most once a minute per delivery); open marks the popup's first
+// load, which the server records in the customer data access log.
+export function getSliderTracking(orderId: number, opts: { refresh?: boolean; open?: boolean } = {}) {
+  const q = new URLSearchParams();
+  if (opts.refresh) q.set("refresh", "1");
+  if (opts.open) q.set("open", "1");
+  const qs = q.toString();
+  return apiFetch<SliderTracking>(`/orders/${orderId}/slider-delivery/tracking${qs ? `?${qs}` : ""}`);
 }
 
 // Integrations > Incoming Webhooks — read-only diagnostics, last 20 for this shop.
