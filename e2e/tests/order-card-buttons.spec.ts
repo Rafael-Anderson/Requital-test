@@ -50,16 +50,18 @@ test.beforeAll(async () => {
 
 test.setTimeout(150_000);
 
+// No login: the session signup already returned (seed.session) is put into the
+// browser, so this spec spends nothing of the per-IP login throttle (5 a
+// minute) that later specs (password reset) rely on.
 async function login(page: Page) {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const res = await page.request.post(`${API_URL}/auth/login`, {
-      data: { email: seed.adminEmail, password: seed.adminPassword },
+  const cookies = session.cookie
+    .split('; ')
+    .filter(Boolean)
+    .map((pair) => {
+      const i = pair.indexOf('=');
+      return { name: pair.slice(0, i), value: pair.slice(i + 1), url: API_URL };
     });
-    if (res.ok()) return;
-    if (res.status() !== 429) throw new Error(`admin login failed: ${res.status()}`);
-    await page.waitForTimeout(62_000);
-  }
-  throw new Error('admin login stayed throttled');
+  await page.context().addCookies(cookies);
 }
 
 interface Measured {
@@ -125,28 +127,28 @@ async function check(page: Page, label: string) {
   }
 }
 
-for (const dir of ['ltr', 'rtl'] as const) {
-  test(`card buttons stay on one line at the narrowest and widest columns (${dir})`, async ({ page }) => {
+// One login for the whole file: the login route is throttled per IP (5 a
+// minute) and later specs (password reset) need what is left of that window.
+test('card buttons stay on one line at the narrowest and widest columns and on a 390px phone, LTR and RTL', async ({ page }) => {
+  await login(page);
+  for (const dir of ['ltr', 'rtl'] as const) {
     await page.setViewportSize({ width: 1920, height: 1080 });
-    await login(page);
     await page.goto(`${ADMIN_URL}/orders`);
     await page.evaluate((d) => document.documentElement.setAttribute('dir', d), dir);
     await check(page, `${dir} widest`);
     // The narrowest a column can be: its sm:min-w-64 floor.
-    await page.addStyleTag({ content: '[data-testid="kanban-column"]{flex:0 0 16rem !important;min-width:16rem !important;max-width:16rem !important}' });
+    await page.addStyleTag({
+      content:
+        '[data-testid="kanban-column"]{flex:0 0 16rem !important;min-width:16rem !important;max-width:16rem !important}',
+    });
     const width = await page.$eval('[data-testid="kanban-column"]', (el) => el.getBoundingClientRect().width);
     expect(Math.round(width)).toBe(256);
     await check(page, `${dir} narrowest (16rem)`);
-  });
 
-  test(`card buttons stay on one line on a 390px phone (${dir})`, async ({ browser }) => {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    const page = await context.newPage();
-    await login(page);
+    // A phone shows one column at a time; every column's cards are measured.
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${ADMIN_URL}/orders`);
     await page.evaluate((d) => document.documentElement.setAttribute('dir', d), dir);
-    // A phone shows one column at a time; every column's cards are measured.
     await check(page, `${dir} 390px`);
-    await context.close();
-  });
-}
+  }
+});
