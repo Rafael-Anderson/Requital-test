@@ -192,6 +192,45 @@ export interface ExternaldeliveryRow {
   // rather than shop.currency is what stops a later shop-setting change
   // from re-denominating rows that are already written.
   currency: string;
+  // Slider tracking (migration 20261217100000). NULL = unknown / not yet.
+  reportedStatus: string | null;
+  unknownStatus: string | null;
+  statusChangedAt: Date | null;
+  lastReportAt: Date | null;
+  lastPolledAt: Date | null;
+  nextPollAt: Date | null;
+  pollFailures: number;
+  riderAssignedAt: Date | null;
+  pickedUpAt: Date | null;
+  inTransitAt: Date | null;
+  atDropoffAt: Date | null;
+  completedAt: Date | null;
+  failedAt: Date | null;
+  failureReason: string | null;
+  failureAlertedAt: Date | null;
+  deliveredOutcome: string | null;
+  deliveredAppliedAt: Date | null;
+  codType: string | null;
+  codAmount: string | null;
+  codCollectedAt: Date | null;
+  driverVehicle: string | null;
+  dispatchedAt: Date | null;
+  pickupLat: string | null;
+  pickupLng: string | null;
+  dropoffLat: string | null;
+  dropoffLng: string | null;
+}
+
+export interface SliderwebhookcallRow {
+  id: number;
+  receivedAt: Date;
+  outcome: string;
+  reason: string | null;
+  tokenHeader: string | null;
+  shopId: number | null;
+  orderId: number | null;
+  sliderOrderNumber: number | null;
+  reportedStatus: string | null;
 }
 
 export interface SurveyresponseRow {

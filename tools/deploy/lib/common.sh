@@ -588,6 +588,16 @@ slider_report() {
     _slider_q "webhook outcomes recorded by the backend, last 14 days [outcome reason count last]:" \
       "SELECT outcome, IFNULL(reason, '-'), COUNT(*), DATE_FORMAT(MAX(receivedAt), '%Y-%m-%d %H:%i') FROM sliderwebhookcall WHERE receivedAt >= NOW() - INTERVAL 14 DAY GROUP BY outcome, reason ORDER BY outcome, reason"
   fi
+  _slider_q "Slider says delivered but the order is not delivered, last 14 days [shopId orderStatus count]:" \
+    "SELECT o.shopId, o.status, COUNT(*) FROM externaldelivery ed JOIN \`order\` o ON o.id = ed.orderId WHERE ed.provider = 'slider' AND ed.status = 'delivered' AND o.status <> 'delivered' AND ed.createdAt >= NOW() - INTERVAL 14 DAY GROUP BY o.shopId, o.status ORDER BY o.shopId, o.status"
+  if [ "$(db_query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'externaldelivery' AND column_name = 'unknownStatus'" 2>/dev/null)" = "1" ]; then
+    _slider_q "unknown Slider statuses parked [shopId reportedStatus count]:" \
+      "SELECT o.shopId, ed.unknownStatus, COUNT(*) FROM externaldelivery ed JOIN \`order\` o ON o.id = ed.orderId WHERE ed.provider = 'slider' AND ed.unknownStatus IS NOT NULL GROUP BY o.shopId, ed.unknownStatus ORDER BY o.shopId, ed.unknownStatus"
+    _slider_q "delivered outcomes [shopId deliveredOutcome count]:" \
+      "SELECT o.shopId, IFNULL(ed.deliveredOutcome, '-'), COUNT(*) FROM externaldelivery ed JOIN \`order\` o ON o.id = ed.orderId WHERE ed.provider = 'slider' AND ed.status = 'delivered' AND ed.createdAt >= NOW() - INTERVAL 14 DAY GROUP BY o.shopId, ed.deliveredOutcome ORDER BY o.shopId, 2"
+    _slider_q "polling [shopId open pollFailures>0 lastPolled]:" \
+      "SELECT o.shopId, SUM(ed.status IN ('searching_rider','rider_assigned','heading_to_pickup','at_pickup','picked_up','in_transit','at_dropoff')), SUM(ed.pollFailures > 0), IFNULL(DATE_FORMAT(MAX(ed.lastPolledAt), '%Y-%m-%d %H:%i'), '-') FROM externaldelivery ed JOIN \`order\` o ON o.id = ed.orderId WHERE ed.provider = 'slider' AND ed.createdAt >= NOW() - INTERVAL 14 DAY GROUP BY o.shopId ORDER BY o.shopId"
+  fi
   _slider_q "open deliveries with no status change for over 2 hours [shopId deliveryStatus orderStatus count oldestHours]:" \
     "SELECT o.shopId, ed.status, o.status, COUNT(*), MAX(TIMESTAMPDIFF(HOUR, GREATEST(ed.createdAt, IFNULL(w.lastAt, ed.createdAt)), NOW())) FROM externaldelivery ed JOIN \`order\` o ON o.id = ed.orderId LEFT JOIN (SELECT CAST(JSON_EXTRACT(payload, '\$.orderId') AS UNSIGNED) AS orderId, MAX(createdAt) AS lastAt FROM job WHERE type = 'process_slider_webhook' GROUP BY 1) w ON w.orderId = ed.orderId WHERE ed.provider = 'slider' AND ed.status NOT IN ('delivered', 'cancelled', 'failed') AND GREATEST(ed.createdAt, IFNULL(w.lastAt, ed.createdAt)) < NOW() - INTERVAL 2 HOUR GROUP BY o.shopId, ed.status, o.status ORDER BY o.shopId, ed.status, o.status"
   _slider_q "  ...Slider deliveries with no webhook ever accepted [shopId deliveryStatus count]:" \

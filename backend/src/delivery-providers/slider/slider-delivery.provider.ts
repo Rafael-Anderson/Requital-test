@@ -35,9 +35,12 @@ interface SliderCreateResponse {
   created_at: string;
 }
 
+// Documented response of GET /deliveries/{order_number} (partner API v1).
 interface SliderStatusResponse {
   order_number: number;
+  order_id?: string;
   status: string;
+  order_time?: string;
   tracking_url: string;
   driver?: {
     name: string;
@@ -68,6 +71,7 @@ async function sliderFetch<T>(
   url: string,
   init: RequestInit,
   apiKey: string,
+  timeoutMs?: number,
 ): Promise<T> {
   const headers = {
     'X-Slider-Key': apiKey,
@@ -78,7 +82,11 @@ async function sliderFetch<T>(
   let attempt = 0;
   for (;;) {
     attempt += 1;
-    res = await fetch(url, { ...init, headers });
+    res = await fetch(url, {
+      ...init,
+      headers,
+      ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
+    });
     if (res.ok || res.status < 500 || attempt >= 2) break;
     logger.warn(`Slider ${res.status} on attempt ${attempt}, retrying once`, {
       url,
@@ -212,11 +220,9 @@ export class SliderDeliveryProvider implements DeliveryProvider {
     };
   }
 
-  // ponytail: implemented for interface parity (the spec lists this as one
-  // of the 4 required provider methods) but nothing calls it live today —
-  // admin status is read from our own DB, refreshed only by the webhook (see
-  // "Live-ish status" in the integration spec), never by polling Slider.
-  // Wire it up if a manual "refresh from Slider" admin action is ever added.
+  // GET /deliveries/{order_number}: the polling fallback (SliderPollService)
+  // and the tracking popup's refresh read a delivery's status with it. Never
+  // changes anything at Slider.
   async getStatus(
     orderNumber: number,
     credentials: DeliveryProviderCredentials,
@@ -225,6 +231,8 @@ export class SliderDeliveryProvider implements DeliveryProvider {
       `${credentials.baseUrl}/deliveries/${orderNumber}`,
       { method: 'GET' },
       credentials.apiKey,
+      // A read: a timeout just means "ask again later" (the poller backs off).
+      10_000,
     );
     return {
       orderNumber: data.order_number,
