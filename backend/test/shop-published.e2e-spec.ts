@@ -22,10 +22,6 @@ interface OutletRow {
 interface ShopBody {
   published: boolean;
 }
-interface SitemapRow {
-  slug: string;
-}
-
 function body<T>(res: Response): T {
   return res.body as T;
 }
@@ -246,20 +242,14 @@ describe('Shop publish state (e2e)', () => {
     });
   });
 
-  describe('GET /public/shops/sitemap only includes published shops', () => {
-    it('excludes an unpublished shop, includes it once published', async () => {
-      // Publishing now requires meeting the readiness bar (see the
-      // publish-readiness describe block below) — setupOrderableShop, not
-      // the bare setupShop, since this test is about sitemap filtering, not
-      // readiness itself.
+  describe("a shop's own sitemap exists only once it is published", () => {
+    it('404 while unpublished, 200 once published', async () => {
+      // setupOrderableShop, not the bare setupShop, so the publish readiness
+      // bar is met; this test is about the sitemap gate, not readiness.
       const shop = await setupOrderableShop('pub-sitemap');
-
-      let sitemap = await request(app.getHttpServer())
-        .get('/public/shops/sitemap')
-        .expect(200);
-      expect(
-        body<SitemapRow[]>(sitemap).some((s) => s.slug === shop.slug),
-      ).toBe(false);
+      await request(app.getHttpServer())
+        .get(`/public/${shop.slug}/sitemap/index`)
+        .expect(404);
 
       await request(app.getHttpServer())
         .patch('/shop')
@@ -267,12 +257,9 @@ describe('Shop publish state (e2e)', () => {
         .send({ published: true })
         .expect(200);
 
-      sitemap = await request(app.getHttpServer())
-        .get('/public/shops/sitemap')
+      await request(app.getHttpServer())
+        .get(`/public/${shop.slug}/sitemap/index`)
         .expect(200);
-      expect(
-        body<SitemapRow[]>(sitemap).some((s) => s.slug === shop.slug),
-      ).toBe(true);
     });
   });
 

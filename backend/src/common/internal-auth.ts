@@ -30,13 +30,13 @@ export const INTERNAL_AUTH_SKEW_SECONDS = 60;
 const MAX_PATH_KEY = 200;
 
 // Read-only public routes the storefront server itself calls (host lookup, SSR
-// shop/theme/catalog reads, redirect map, sitemap). A reserved first segment
+// shop/theme/catalog reads, redirect map, a shop's own sitemap and robots). A reserved first segment
 // (orders, surveys, shops, abandoned-carts) is never a shop slug here, so the
 // token-lookup routes under them stay on the IP bucket.
 const SLUG_READS =
   'collections|regions|brands|homepage-templates|menu|theme-config|reviews/featured|bio-links|bio-page-config|templates|products|outlets|policy-pages|discounts/auto|redirects/map|sitemap|robots';
 const INTERNAL_BUCKET_ROUTES = new RegExp(
-  `^(?:/domains/resolve|/public/shops/sitemap|/public/(?!(?:orders|surveys|shops|abandoned-carts)(?:/|$))[^/]+(?:/(?:${SLUG_READS})(?:/[^/]+){0,3})?)$`,
+  `^(?:/domains/resolve|/public/(?!(?:orders|surveys|shops|abandoned-carts)(?:/|$))[^/]+(?:/(?:${SLUG_READS})(?:/[^/]+){0,3})?)$`,
 );
 
 export function isInternalBucketRoute(method: string, path: string): boolean {

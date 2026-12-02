@@ -1,14 +1,14 @@
 import type { MetadataRoute } from "next";
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3002";
+// robots.txt for a request that reaches the storefront on no shop's host
+// (local development, or a bare address). A shop host never gets this file:
+// proxy.ts rewrites /robots.txt there to that shop's own one
+// (app/[shop]/robots.txt). There is no platform-wide sitemap: a crawler must
+// never be handed a list of shops, so nothing here is indexable.
+export const PLATFORM_ROBOTS: MetadataRoute.Robots = {
+  rules: { userAgent: "*", disallow: "/" },
+};
 
-// The platform-wide sitemap (/sitemap.xml, see app/sitemap.xml/route.ts)
-// only lists each shop's home URL — crawlers reach each shop's full
-// per-shop sitemap (/<shop>/sitemap.xml) from there via that shop's own
-// page, same as any other site-of-sites index.
 export default function robots(): MetadataRoute.Robots {
-  return {
-    rules: { userAgent: "*", allow: "/" },
-    sitemap: `${SITE_URL}/sitemap.xml`,
-  };
+  return PLATFORM_ROBOTS;
 }
