@@ -1,3 +1,4 @@
+import { PUBLIC_PRODUCT_STATUS, publicProductSql } from './public-visibility';
 import {
   BadRequestException,
   ConflictException,
@@ -618,7 +619,7 @@ export class PublicService {
        WHERE b.shopId = ?
          AND EXISTS (
            SELECT 1 FROM product p
-           WHERE p.brandId = b.id AND p.status = 'Available'
+           WHERE p.brandId = b.id AND ${publicProductSql('p')}
          )
        ORDER BY b.name ASC`,
       [shop.id],
@@ -667,7 +668,7 @@ export class PublicService {
             await this.db.query<RowDataPacket[]>(
               `SELECT p.id FROM product p
        JOIN productcollection pc ON pc.productId = p.id
-       WHERE p.shopId = ? AND p.status = 'Available' AND pc.collectionId = ?
+       WHERE p.shopId = ? AND ${publicProductSql('p')} AND pc.collectionId = ?
        ORDER BY p.id ASC`,
               [shop.id, collection.id],
             )
@@ -831,7 +832,7 @@ export class PublicService {
   ) {
     const shop = await this.resolveShop(shopSlug);
     await this.assertPublishedOrPreview(shop, previewToken);
-    const conditions = ['shopId = ?', "status = 'Available'"];
+    const conditions = ['shopId = ?', publicProductSql()];
     const params: QueryParam[] = [shop.id];
     let automatedIds: number[] | null = null;
     if (collectionId !== undefined) {
@@ -906,7 +907,7 @@ export class PublicService {
     const shop = await this.resolveShop(shopSlug);
     await this.assertPublishedOrPreview(shop, previewToken);
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT id FROM product WHERE slug = ? AND shopId = ? AND status = 'Available' LIMIT 1`,
+      `SELECT id FROM product WHERE slug = ? AND shopId = ? AND ${publicProductSql()} LIMIT 1`,
       [slug, shop.id],
     );
     const row = rows[0];
@@ -930,7 +931,7 @@ export class PublicService {
     const shop = await this.resolveShop(shopSlug);
     this.assertPublished(shop);
     const productRows = await this.db.query<RowDataPacket[]>(
-      `SELECT id FROM product WHERE slug = ? AND shopId = ? AND status = 'Available' LIMIT 1`,
+      `SELECT id FROM product WHERE slug = ? AND shopId = ? AND ${publicProductSql()} LIMIT 1`,
       [slug, shop.id],
     );
     const productRow = productRows[0];
@@ -955,7 +956,7 @@ export class PublicService {
         const rows = await this.db.query<RowDataPacket[]>(
           `SELECT p.id FROM product p
            JOIN productcollection pc ON pc.productId = p.id
-           WHERE p.shopId = ? AND p.status = 'Available' AND p.id != ? AND pc.collectionId = ?
+           WHERE p.shopId = ? AND ${publicProductSql('p')} AND p.id != ? AND pc.collectionId = ?
            LIMIT 4`,
           [shop.id, productId, collectionId],
         );
@@ -1079,7 +1080,7 @@ export class PublicService {
         // 'YYYY-MM-DD' string (or null), never a timezone-ambiguous Date —
         // resolveProductIsNew compares it against today's date-key in the
         // shop's timezone below.
-        `SELECT *, DATE_FORMAT(newUntil, '%Y-%m-%d') AS newUntil FROM product WHERE id IN (${idList}) AND shopId = ? AND status = 'Available'`,
+        `SELECT *, DATE_FORMAT(newUntil, '%Y-%m-%d') AS newUntil FROM product WHERE id IN (${idList}) AND shopId = ? AND ${publicProductSql()}`,
         [...productIds, shopId],
       ),
       this.db.query<RowDataPacket[]>(
@@ -1565,7 +1566,7 @@ export class PublicService {
     // Same rule as createOrder: an unpublished product must not be priced
     // (or even confirmed to exist) through this unauthenticated endpoint.
     for (const { product } of resolved) {
-      if (product.status !== 'Available') {
+      if (product.status !== PUBLIC_PRODUCT_STATUS) {
         throw new BadRequestException(
           `${product.name} is not currently available`,
         );
@@ -2110,7 +2111,7 @@ export class PublicService {
     );
     assertOrderWithinLimits(resolvedItems);
     for (const { product } of resolvedItems) {
-      if (product.status !== 'Available') {
+      if (product.status !== PUBLIC_PRODUCT_STATUS) {
         throw new BadRequestException(
           `${product.name} is not currently available`,
         );
@@ -2866,7 +2867,7 @@ export class PublicService {
     const availableRows = await this.db.query<
       ({ id: number } & RowDataPacket)[]
     >(
-      `SELECT id FROM product WHERE shopId = ? AND status = 'Available' AND id IN (${askedIds
+      `SELECT id FROM product WHERE shopId = ? AND ${publicProductSql()} AND id IN (${askedIds
         .map(() => '?')
         .join(', ')})`,
       [shop.id, ...askedIds],
@@ -3324,6 +3325,13 @@ export class PublicService {
   // custom-order pay page): the same not-found rule as every public read,
   // including a suspended shop, but no "published" requirement.
   resolveShopBySlug(shopSlug: string): Promise<ShopRow> {
+    return this.resolveShop(shopSlug);
+  }
+
+  // The shop row behind a public slug, with the same 404s every public read
+  // gets (unknown or suspended). Publication is left to the caller: the
+  // sitemap 404s an unpublished shop, robots.txt answers "disallow all".
+  async resolvePublicShop(shopSlug: string): Promise<ShopRow> {
     return this.resolveShop(shopSlug);
   }
 
