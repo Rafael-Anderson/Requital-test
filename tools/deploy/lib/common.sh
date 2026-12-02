@@ -570,6 +570,23 @@ slider_report() {
     val="$(grep -E '^SLIDER_ENVIRONMENT=' "$envfile" | tail -n 1 | cut -d= -f2- | tr -d "\"' \r" || true)"
     case "$val" in sandbox|production) echo "    SLIDER_ENVIRONMENT in backend/.env: $val" ;; esac
   fi
+  # --- last 24 hours ---------------------------------------------------------
+  echo "  LAST 24 HOURS:"
+  if [ "$(db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'sliderwebhookcall'" 2>/dev/null)" = "1" ]; then
+    _slider_q "  webhook calls received, last 24 hours [outcome reason tokenHeader count last]:" \
+      "SELECT outcome, IFNULL(reason, '-'), IFNULL(tokenHeader, '-'), COUNT(*), DATE_FORMAT(MAX(receivedAt), '%Y-%m-%d %H:%i') FROM sliderwebhookcall WHERE receivedAt >= NOW() - INTERVAL 24 HOUR GROUP BY outcome, reason, tokenHeader ORDER BY outcome, reason, tokenHeader"
+    _slider_q "  last webhook call received ever [outcome reason at]:" \
+      "SELECT outcome, IFNULL(reason, '-'), DATE_FORMAT(receivedAt, '%Y-%m-%d %H:%i') FROM sliderwebhookcall ORDER BY id DESC LIMIT 1"
+  else
+    echo "    (no sliderwebhookcall table yet: calls are recorded from the slider_tracking migration on)"
+  fi
+  if [ "$(db_query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'externaldelivery' AND column_name = 'statusChangedAt'" 2>/dev/null)" = "1" ]; then
+    _slider_q "  open deliveries with no status change for over 2 hours [shopId deliveryStatus orderStatus count oldestHours lastPolled]:" \
+      "SELECT o.shopId, ed.status, o.status, COUNT(*), MAX(TIMESTAMPDIFF(HOUR, COALESCE(ed.statusChangedAt, ed.createdAt), NOW())), IFNULL(DATE_FORMAT(MAX(ed.lastPolledAt), '%Y-%m-%d %H:%i'), '-') FROM externaldelivery ed JOIN \`order\` o ON o.id = ed.orderId WHERE ed.provider = 'slider' AND ed.status IN ('searching_rider','rider_assigned','heading_to_pickup','at_pickup','picked_up','in_transit','at_dropoff','pending') AND COALESCE(ed.statusChangedAt, ed.createdAt) < NOW() - INTERVAL 2 HOUR GROUP BY o.shopId, ed.status, o.status ORDER BY o.shopId, ed.status, o.status"
+    _slider_q "  status changes in the last 24 hours [shopId deliveryStatus count]:" \
+      "SELECT o.shopId, ed.status, COUNT(*) FROM externaldelivery ed JOIN \`order\` o ON o.id = ed.orderId WHERE ed.provider = 'slider' AND ed.statusChangedAt >= NOW() - INTERVAL 24 HOUR GROUP BY o.shopId, ed.status ORDER BY o.shopId, ed.status"
+  fi
+  echo "  LAST 14 DAYS:"
   _slider_q "shops with Slider on or an account id [shopId sliderEnabled hasAccountId]:" \
     "SELECT id, sliderEnabled, sliderAccountId IS NOT NULL FROM shop WHERE sliderEnabled = 1 OR sliderAccountId IS NOT NULL ORDER BY id"
   _slider_q "Slider deliveries, last 14 days [shopId deliveryStatus count]:" \

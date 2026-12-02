@@ -89,6 +89,29 @@ test('gate: PIN equal to production is "already deployed", exit 0, nothing runs'
   noMutation(sb);
 }));
 
+test('already deployed + --dry-run: prints the read-only Udora and Slider reports, writes nothing', () => withSb((sb) => {
+  const r = sb.run('deploy.sh', [sb.base, '--dry-run']);
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /udora report/);
+  assert.match(r.out, /slider report/);
+  assert.match(r.out, /ALREADY DEPLOYED/);
+  assert.ok(r.out.indexOf('slider report') < r.out.indexOf('ALREADY DEPLOYED'), 'reports print before stopping');
+  noMutation(sb);
+  assert.equal(sb.hasMarker(sb.base), false, 'no dry-run marker written');
+  const sql = sb.calls().filter((c) => /^mysql\[/.test(c)).map((c) => c.replace(/^mysql\[[^\]]*\]\s*/, '').trim());
+  const writes = sql.filter((q) => !/^(SELECT|SHOW)\b/i.test(q));
+  assert.deepEqual(writes, [], 'only SELECT/SHOW queries ran');
+  const other = sb.calls().filter((c) => /pm2 (restart|reload|start|stop)|mysqldump|backup/.test(c));
+  assert.deepEqual(other, [], 'no restart or backup ran');
+}));
+
+test('already deployed, real run: prints no report', () => withSb((sb) => {
+  const r = sb.run('deploy.sh', [sb.base, '--ci-verified']);
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /ALREADY DEPLOYED/);
+  assert.doesNotMatch(r.out, /slider report|udora report/);
+}));
+
 test('gate: checkout not on main is refused', () => withSb((sb) => {
   const pin = standardChange(sb);
   sb.git('checkout', '-q', '-b', 'scratch');
