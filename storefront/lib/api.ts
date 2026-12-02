@@ -159,12 +159,6 @@ export async function unsubscribeNotifyMe(email: string, productId: number) {
   return res.json() as Promise<{ success: boolean }>;
 }
 
-// Backs the platform-wide sitemap (app/sitemap.xml/route.ts) — not
-// shop-scoped, so it doesn't go through /public/:shopSlug/....
-export function listShopsForSitemap() {
-  return get<{ slug: string; updatedAt: string }[]>(`/public/shops/sitemap`);
-}
-
 export function listCollections(shopSlug: string, previewToken?: string) {
   const qs = previewToken ? `?previewToken=${encodeURIComponent(previewToken)}` : "";
   return get<Collection[]>(`/public/${shopSlug}/collections${qs}`);

@@ -750,6 +750,14 @@ Migrations since `20261112100000`, all additive and applied in filename order wh
 
 **Open items (owner decisions, none blocking):** Deliveroo token URL/enablement and brand/site/location ids; `INTERNAL_API_SECRET` and `INTERNAL_API_URL` in production env plus a rebuild; `RESEND_DOMAINS_API_KEY`; TikTok/Snap tokens per shop and verification of the provider wire details; the Stripe 3-decimal question; an SMS/WhatsApp provider for OTP (and the D15 carve-out); billing prices, tier names and legal text; the Slider pin-vs-text disagreement; whether the pin-clear on any manual address edit is too eager; retention of `dropoffLatitude/Longitude`.
 
+## Sitemaps and robots.txt, per host (2026-12)
+
+Every shop host (subdomain and verified custom domain) serves its own `/sitemap.xml` (an index of `/sitemap-pages.xml`, `/sitemap-collections.xml`, `/sitemap-products-<n>.xml`) and `/robots.txt`, built by `backend/src/sitemap` (`GET /public/:shopSlug/sitemap/:file`, `GET /public/:shopSlug/robots`) and relayed by `storefront/lib/seo-files.ts`; `proxy.ts` rewrites the three names into the shop's tree (`app/[shop]/sitemap.xml`, `sitemaps/[file]`, `robots.txt`) and skips the redirect map for them.
+- **Visibility is `publicProductSql` (`backend/src/public/public-visibility.ts`), the one product rule every public read uses**; every collection; policy pages that exist; brands with a public product. URLs are on `resolveCanonicalOrigin(shop)`, the canonical tags' host. `lastmod` only from a real `updatedAt` (product and collection have none). Split under 50,000 URLs / 50 MB per file. Cached per shop by a fingerprint of the shop's own rows plus a 10-minute TTL; ETag and 304.
+- robots.txt on a shop host: allow, disallow cart/checkout/account/search/orders/pay/survey/unsubscribe/newsletter/api, `Sitemap: https://<canonical host>/sitemap.xml` on every host; unpublished shop `Disallow: /`; suspended or unknown shop 404.
+- **There is NO platform-wide sitemap and nothing may list shops**: `GET /public/shops/sitemap` and the storefront root `app/sitemap.xml` were removed (they served every published shop's slug). `requital.io`/`www` 301 to admin (Caddy); the admin host has no sitemap (404) and `app/robots.ts` disallows all; the API host answers `GET /robots.txt` with disallow all and 404 for `/sitemap.xml`; the storefront's root `app/robots.ts` (no shop host) disallows all. Unknown hosts and unverified custom domains resolve to no shop, so every crawler file there is the store-not-found 404. Tests: `test/shop-sitemap.e2e-spec.ts` (per host type), `storefront/proxy.test.ts`, `storefront/app/robots.test.ts`, `admin/app/robots.test.ts`.
+- There is no test/demo/internal flag on `shop` (testadmin is an ordinary shop), so no shop is excluded that way; adding one needs a migration and a platform-admin writer.
+
 ## Storefront frontend (`storefront/`)
 
 - **No em dashes in user-facing copy** — same rule as admin's.

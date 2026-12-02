@@ -167,3 +167,42 @@ describe("proxy crawler files (robots.txt, sitemaps)", () => {
     expect(re.test("/_next/static/x.js")).toBe(false);
   });
 });
+
+describe("crawler files by host type", () => {
+  // The backend's /domains/resolve answers 404 for every host that is not a
+  // shop's own: the platform root and www (no shop "www"), admin and api, an
+  // unknown subdomain and an unverified custom domain. Those must get a 404,
+  // never another shop's or a platform file.
+  for (const host of [
+    "requital.io",
+    "www.requital.io",
+    "admin.requital.io",
+    "api.requital.io",
+    "nosuchshop.requital.io",
+    "unverified-claim.example.com",
+  ]) {
+    it(`${host}: /sitemap.xml, /sitemap-products-1.xml and /robots.txt are a 404`, async () => {
+      answer = { status: 404 };
+      const proxy = await load();
+      for (const path of ["/sitemap.xml", "/sitemap-products-1.xml", "/robots.txt"]) {
+        const res = await proxy(req(path, host));
+        expect(res.status).toBe(404);
+        expect(rewriteOf(res)).toMatch(/\/store-not-found$/);
+      }
+    });
+  }
+
+  it("a verified custom domain gets the shop's own files", async () => {
+    answer = { status: 200, body: { subdomain: "dff" } };
+    const proxy = await load();
+    expect(rewriteOf(await proxy(req("/sitemap.xml", "dubaifreshflowers.com")))).toMatch(/\/dff\/sitemap\.xml$/);
+    expect(rewriteOf(await proxy(req("/robots.txt", "dubaifreshflowers.com")))).toMatch(/\/dff\/robots\.txt$/);
+  });
+
+  it("a shop subdomain gets that shop's own files and no other slug", async () => {
+    const proxy = await load();
+    const r = rewriteOf(await proxy(req("/sitemap-pages.xml", "acme.requital.io")));
+    expect(r).toMatch(/\/acme\/sitemaps\/pages\.xml$/);
+    expect(r).not.toMatch(/\/dff\//);
+  });
+});

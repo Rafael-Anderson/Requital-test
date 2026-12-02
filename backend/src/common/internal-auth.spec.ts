@@ -121,7 +121,8 @@ describe('isInternalBucketRoute (only read-only public GETs may leave the IP buc
   it('allows the routes the storefront server reads', () => {
     for (const path of [
       '/domains/resolve',
-      '/public/shops/sitemap',
+      '/public/acme/sitemap/index',
+      '/public/acme/robots',
       '/public/acme',
       '/public/acme/theme-config',
       '/public/acme/outlets',
@@ -143,6 +144,7 @@ describe('isInternalBucketRoute (only read-only public GETs may leave the IP buc
       '/public/orders/lookup',
       '/public/surveys/lookup',
       '/public/abandoned-carts/recover',
+      '/public/shops/sitemap',
       '/public/acme/geocode',
       '/public/acme/reverse-geocode',
       '/public/acme/discounts/validate',

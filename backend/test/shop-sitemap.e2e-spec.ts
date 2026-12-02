@@ -8,6 +8,7 @@ import { AppModule } from '../src/app.module';
 import { DatabaseService } from '../src/database/database.service';
 import { verifySignupEmail } from './helpers/verify-signup-email';
 import { assertSitemapSchema } from './helpers/sitemap-schema';
+import { API_ROBOTS_TXT } from '../src/sitemap/api-robots.controller';
 
 // Per-shop sitemap and robots.txt (backend/src/sitemap). The storefront relays
 // these bytes on the shop's own hosts, so this is where visibility, the
@@ -339,5 +340,115 @@ describe('Shop sitemap and robots.txt (e2e)', () => {
     expect(String(third.headers.etag)).not.toBe(etag);
     expect(text(third)).toContain(p2.slug);
     expect(text(third)).not.toContain(`/products/${p.slug}<`);
+  });
+
+  describe('per host type', () => {
+    const shopRobots = (origin: string) =>
+      [
+        'User-agent: *',
+        'Allow: /',
+        'Disallow: /cart',
+        'Disallow: /checkout',
+        'Disallow: /account',
+        'Disallow: /search',
+        'Disallow: /orders',
+        'Disallow: /pay',
+        'Disallow: /survey',
+        'Disallow: /unsubscribe',
+        'Disallow: /unsubscribe-notify',
+        'Disallow: /newsletter',
+        'Disallow: /api/',
+        '',
+        `Sitemap: ${origin}/sitemap.xml`,
+        '',
+      ].join('\n');
+
+    it('API host: robots.txt disallows everything and there is no /sitemap.xml', async () => {
+      const r = await request(http()).get('/robots.txt').expect(200);
+      expect(r.headers['content-type']).toMatch(/^text\/plain/);
+      expect(text(r)).toBe('User-agent: *\nDisallow: /\n');
+      expect(API_ROBOTS_TXT).toBe(text(r));
+      await request(http()).get('/sitemap.xml').expect(404);
+      // The old platform-wide list of every shop is gone.
+      await request(http()).get('/public/shops/sitemap').expect(404);
+    });
+
+    it('platform root, www, admin, api, unknown and unverified hosts resolve to no shop (the storefront 404s them)', async () => {
+      const { slug } = await setupShop('smhost');
+      const domain = `unverified-${runId}.example.com`;
+      await db.execute(
+        `UPDATE shop SET domainType = 'custom', customDomain = ?, customDomainStatus = 'pending' WHERE subdomain = ?`,
+        [domain, slug],
+      );
+      for (const host of [
+        'requital.io',
+        'www.requital.io',
+        'admin.requital.io',
+        'api.requital.io',
+        `nosuchshop-${runId}.requital.io`,
+        domain,
+      ]) {
+        const r = await request(http()).get(
+          `/domains/resolve?host=${encodeURIComponent(host)}`,
+        );
+        expect({ host, status: r.status }).toEqual({ host, status: 404 });
+        expect(JSON.stringify(r.body)).not.toContain(slug);
+      }
+      await request(http())
+        .get(
+          `/domains/resolve?host=${encodeURIComponent(`${slug}.requital.io`)}`,
+        )
+        .expect(200);
+    });
+
+    it('subdomain and verified custom domain: exact robots.txt, every URL on the one canonical host, no other shop anywhere', async () => {
+      const a = await setupShop('smha');
+      const b = await setupShop('smhb');
+      const c = await setupShop('smhc');
+      await product(a.token, a.collection.id, 'Host Rose');
+      await product(b.token, b.collection.id, 'Other Orchid');
+      await product(c.token, c.collection.id, 'Third Lily');
+      const others = [b.slug, c.slug, b.collection.slug, c.collection.slug];
+
+      const collect = async () => {
+        const out: string[] = [];
+        for (const f of ['index', 'pages', 'collections', 'products-1']) {
+          out.push(text(await get(a.slug, f).expect(200)));
+        }
+        out.push(
+          text(
+            await request(http()).get(`/public/${a.slug}/robots`).expect(200),
+          ),
+        );
+        out.push(text(await request(http()).get('/robots.txt').expect(200)));
+        return out;
+      };
+      const locsOf = (xml: string[]) =>
+        xml.slice(0, 4).flatMap((x) => assertSitemapSchema(x).locs);
+
+      // Subdomain host.
+      const sub = `https://${a.slug}.requital.io`;
+      let out = await collect();
+      expect(out[4]).toBe(shopRobots(sub));
+      expect(locsOf(out).every((l) => l.startsWith(`${sub}/`))).toBe(true);
+      for (const o of others) expect(out.join('\n')).not.toContain(o);
+
+      // Verified custom domain: the canonical host everywhere, the subdomain gone.
+      const domain = `a-${runId}.example.com`;
+      await db.execute(
+        `UPDATE shop SET domainType = 'custom', customDomain = ?, customDomainStatus = 'verified' WHERE subdomain = ?`,
+        [domain, a.slug],
+      );
+      await request(http())
+        .get(`/domains/resolve?host=${encodeURIComponent(domain)}`)
+        .expect(200);
+      out = await collect();
+      expect(out[4]).toBe(shopRobots(`https://${domain}`));
+      expect(locsOf(out).every((l) => l.startsWith(`https://${domain}/`))).toBe(
+        true,
+      );
+      expect(out.slice(0, 5).join('\n')).not.toContain(`${a.slug}.requital.io`);
+      for (const o of others) expect(out.join('\n')).not.toContain(o);
+    });
   });
 });

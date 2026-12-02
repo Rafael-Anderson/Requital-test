@@ -576,22 +576,6 @@ export class PublicService {
     };
   }
 
-  // Backs the platform-wide sitemap (storefront's root /sitemap.xml).
-  // shop.published (see migration 20260726100000_shop_published) is now the
-  // real gate — a shop that's never been explicitly published, or an
-  // abandoned mid-signup, never appears. Only slug + updatedAt are exposed:
-  // nothing beyond what the shop's own public storefront URL already
-  // reveals to anyone who visits it.
-  async listShopsForSitemap() {
-    const shops = await this.db.query<RowDataPacket[]>(
-      `SELECT subdomain, updatedAt FROM shop WHERE published = 1 ORDER BY id ASC`,
-    );
-    return shops.map((s) => ({
-      slug: s.subdomain as string,
-      updatedAt: s.updatedAt as Date,
-    }));
-  }
-
   async listCollections(shopSlug: string, previewToken?: string) {
     const shop = await this.resolveShop(shopSlug);
     await this.assertPublishedOrPreview(shop, previewToken);

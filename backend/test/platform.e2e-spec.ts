@@ -5,6 +5,7 @@ import request from 'supertest';
 import type { Response } from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
+import { DatabaseService } from '../src/database/database.service';
 import { verifySignupEmail } from './helpers/verify-signup-email';
 
 interface AuthResponse {
@@ -20,11 +21,6 @@ interface ProductBody {
   shortSummary: string | null;
   longSummary: string | null;
 }
-interface SitemapShopRow {
-  slug: string;
-  updatedAt: string;
-}
-
 function body<T>(res: Response): T {
   return res.body as T;
 }
@@ -118,93 +114,22 @@ describe('Platform (e2e)', () => {
     });
   });
 
-  describe('GET /public/shops/sitemap', () => {
-    // Publishing now requires meeting the readiness bar (an outlet with
-    // delivery or pickup enabled, and at least one product) — this suite is
-    // about sitemap listing behavior, not readiness itself, so this helper
-    // just does the minimum to make that bar met before publishing.
-    async function publish(adminToken: string, slugPrefix: string) {
-      const outlets = await request(app.getHttpServer())
-        .get('/outlets')
-        .set('Authorization', `Bearer ${adminToken}`)
-        .expect(200);
-      const outletId = body<IdRow[]>(outlets)[0].id;
-      await request(app.getHttpServer())
-        .patch(`/outlets/${outletId}`)
-        .set('Authorization', `Bearer ${adminToken}`)
-        .send({
-          active: true,
-          deliveryEnabled: true,
-          latitude: 25.2048,
-          longitude: 55.2708,
-          deliveryRadiusKm: 5,
-        })
-        .expect(200);
-      const collection = await request(app.getHttpServer())
-        .post('/collections')
-        .set('Authorization', `Bearer ${adminToken}`)
-        .send({ name: 'Flowers' })
-        .expect(201);
-      const collectionId = body<IdRow>(collection).id;
-      await request(app.getHttpServer())
-        .post('/products')
-        .set('Authorization', `Bearer ${adminToken}`)
-        .send({
-          name: 'Rose',
-          price: 50,
-          thumbnail: 'https://example.com/rose.jpg',
-          sku: `SITEMAP-${slugPrefix}-${runId}`,
-          collectionIds: [collectionId],
-        })
-        .expect(201);
-
-      await request(app.getHttpServer())
-        .patch('/shop')
-        .set('Authorization', `Bearer ${adminToken}`)
-        .send({ published: true })
-        .expect(200);
-    }
-
-    it('lists a published shop by its slug, with an updatedAt timestamp', async () => {
-      const shop = await setupShop('sitemap-list');
-      await publish(shop.adminToken, 'sitemap-list');
-
-      const res = await request(app.getHttpServer())
-        .get('/public/shops/sitemap')
-        .expect(200);
-      const shops = body<SitemapShopRow[]>(res);
-      const match = shops.find((s) => s.slug === shop.slug);
-      expect(match).toBeDefined();
-      expect(match!.updatedAt).toBeTruthy();
-    });
-
-    it('exposes only slug and updatedAt — no id, email, or other tenant data', async () => {
-      const shop = await setupShop('sitemap-shape');
-      await publish(shop.adminToken, 'sitemap-shape');
-      const res = await request(app.getHttpServer())
-        .get('/public/shops/sitemap')
-        .expect(200);
-      const shops = body<Record<string, unknown>[]>(res);
-      const match = shops.find((s) => s.slug === shop.slug)!;
-      expect(Object.keys(match).sort()).toEqual(['slug', 'updatedAt']);
-    });
-
-    it('is unauthenticated — no bearer token required', async () => {
-      await request(app.getHttpServer())
-        .get('/public/shops/sitemap')
-        .expect(200);
-    });
-
-    // shop.published (see migration 20260726100000_shop_published) is now
-    // the real gate — this used to document the opposite (every signed-up
-    // shop appeared here, including ones never configured beyond signup).
-    it('a freshly-signed-up shop is excluded until explicitly published', async () => {
-      const shop = await setupShop('sitemap-unconfigured');
-      const res = await request(app.getHttpServer())
-        .get('/public/shops/sitemap')
-        .expect(200);
-      const shops = body<SitemapShopRow[]>(res);
-      expect(shops.some((s) => s.slug === shop.slug)).toBe(false);
+  // The platform-wide list of every published shop is gone (it served every
+  // shop slug to anyone). Each shop has only its own sitemap now
+  // (backend/src/sitemap, test/shop-sitemap.e2e-spec.ts).
+  describe('GET /public/shops/sitemap (removed)', () => {
+    it('answers 404 and names no shop', async () => {
+      const shop = await setupShop('sitemap-gone');
+      await app
+        .get(DatabaseService)
+        .execute(`UPDATE shop SET published = 1 WHERE subdomain = ?`, [
+          shop.slug,
+        ]);
+      const res = await request(app.getHttpServer()).get(
+        '/public/shops/sitemap',
+      );
+      expect(res.status).toBe(404);
+      expect(JSON.stringify(res.body)).not.toContain(shop.slug);
     });
   });
 });

@@ -1,4 +1,5 @@
 import { SitemapController } from '../sitemap/sitemap.controller';
+import { ApiRobotsController } from '../sitemap/api-robots.controller';
 import { SitemapService } from '../sitemap/sitemap.service';
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
@@ -6,7 +7,6 @@ import { CodeGuessLimiter } from '../common/code-guess-limiter';
 import { PublicController } from './public.controller';
 import { PublicOrderLookupController } from './public-order-lookup.controller';
 import { PublicSurveyController } from './public-survey.controller';
-import { PublicShopsController } from './public-shops.controller';
 import { PublicAbandonedCartRecoveryController } from './public-abandoned-cart-recovery.controller';
 import { PublicService } from './public.service';
 import { OrdersModule } from '../orders/orders.module';
@@ -67,9 +67,9 @@ import { NewsletterModule } from '../newsletter/newsletter.module';
     PublicController,
     PublicOrderLookupController,
     PublicSurveyController,
-    PublicShopsController,
     PublicAbandonedCartRecoveryController,
     SitemapController,
+    ApiRobotsController,
   ],
   providers: [PublicService, CodeGuessLimiter, SitemapService],
   // CustomerAccountModule consumes PublicService.getProductsByIds for the
