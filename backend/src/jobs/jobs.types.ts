@@ -56,6 +56,11 @@ export interface SendMerchantWhatsAppAlertJobPayload {
 export interface ProcessSliderWebhookJobPayload {
   shopId: number;
   orderId: number;
+  // The externaldelivery row the call matched (absent on jobs queued before
+  // 2026-12, which are resolved by orderId + sliderOrderNumber instead).
+  deliveryId?: number;
+  // The sliderwebhookcall row, to record the final outcome on.
+  callId?: number | null;
   sliderOrderNumber: number;
   status: string;
   trackingLink: string | null;
@@ -65,6 +70,7 @@ export interface ProcessSliderWebhookJobPayload {
     phone_number?: string;
     latitude?: number;
     longitude?: number;
+    vehicle?: string;
   } | null;
 }
 

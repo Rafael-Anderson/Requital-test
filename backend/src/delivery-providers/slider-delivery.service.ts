@@ -1,5 +1,9 @@
 import { contactFor } from '../common/order-receiver';
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+} from '@nestjs/common';
 import type { RowDataPacket } from 'mysql2/promise';
 import { DatabaseService } from '../database/database.service';
 import { OrdersService } from '../orders/orders.service';
@@ -15,7 +19,11 @@ import { roundMoney } from '../common/currency-minor-units';
 import type { TenantContext } from '../common/tenant-context';
 import type { CreateSliderDeliveryDto } from './dto/create-slider-delivery.dto';
 import { DeliveryProviderNotConfiguredException } from './slider-not-configured.exception';
-import { mapSliderStatus } from './slider/slider-status-map';
+import {
+  cleanReportedStatus,
+  mapSliderStatus,
+} from './slider/slider-status-map';
+import { SliderPollService } from './slider-poll.service';
 import {
   assertPaymentOnDeliveryWithinCap,
   assertShopCountryIsUae,
@@ -34,6 +42,7 @@ export class SliderDeliveryService {
     private readonly externalDeliveriesService: ExternalDeliveriesService,
     private readonly sliderSettingsService: SliderSettingsService,
     private readonly sliderProvider: SliderDeliveryProvider,
+    private readonly sliderPoll: SliderPollService,
   ) {}
 
   async getQuote(ctx: TenantContext, orderId: number) {
@@ -61,6 +70,23 @@ export class SliderDeliveryService {
       'orders.manage',
     );
     await this.assertShopIsUae(ctx.shopId);
+    // Checked BEFORE calling Slider: a 409 after the call would leave a live
+    // Slider delivery with nothing in Requital pointing at it. Only a Slider
+    // delivery that failed (cancelled, or returned by the rider) may be
+    // replaced by a new one.
+    const existing =
+      await this.externalDeliveriesService.findByOrderIdOrNull(orderId);
+    if (
+      existing &&
+      !(
+        existing.provider === 'slider' &&
+        ['cancelled', 'return_trip_started'].includes(existing.status)
+      )
+    ) {
+      throw new ConflictException(
+        'This order already has an external delivery logged',
+      );
+    }
     const credentials = await this.sliderSettingsService.resolveCredentials(
       ctx.shopId,
     );
@@ -151,13 +177,22 @@ export class SliderDeliveryService {
     // ExternalDeliveriesService.createSliderDelivery) if this order somehow
     // already has a delivery logged — the unique index on orderId is the
     // real guard, not a separate pre-check.
+    const createdStatus = mapSliderStatus(created.status);
     await this.externalDeliveriesService.createSliderDelivery(orderId, {
       vehicleType: dto.vehicleType,
       price: created.fee,
       destination: order.customerAddress,
-      status: mapSliderStatus(created.status),
+      // Slider documents searching_rider as the initial status; anything it
+      // does not document is kept visible (unknownStatus), not guessed.
+      status: createdStatus ?? 'searching_rider',
+      reportedStatus: cleanReportedStatus(created.status),
+      unknownStatus: createdStatus ? null : cleanReportedStatus(created.status),
       sliderOrderNumber: created.orderNumber,
       trackingUrl: created.trackingUrl,
+      codType: paymentOnDelivery?.type ?? null,
+      codAmount: paymentOnDelivery?.amount ?? null,
+      pickup,
+      dropoff: delivery,
     });
 
     return this.ordersService.findOneDetail(ctx, orderId);
@@ -196,11 +231,99 @@ export class SliderDeliveryService {
       delivery.sliderOrderNumber,
       credentials,
     );
-    await this.externalDeliveriesService.updateSliderDeliveryByOrderNumber(
-      delivery.sliderOrderNumber,
-      { status: 'cancelled' },
+    // Cancelled by staff: recorded as such, and marked as already handled so
+    // the failed-delivery alert and the move back to preparing (meant for a
+    // cancellation on Slider's side) never fire for it.
+    await this.db.execute(
+      `UPDATE externaldelivery
+          SET status = 'cancelled', statusChangedAt = NOW(3), failedAt = COALESCE(failedAt, NOW(3)),
+              failureReason = COALESCE(failureReason, 'Cancelled by staff in Requital'),
+              failureAlertedAt = COALESCE(failureAlertedAt, NOW(3)), nextPollAt = NULL
+        WHERE id = ? AND provider = 'slider'`,
+      [delivery.id],
     );
     return this.ordersService.findOneDetail(ctx, orderId);
+  }
+
+  // Everything the admin's Slider tracking popup shows, from what Requital
+  // holds (the webhook and the poller keep it current). With refresh, an open
+  // delivery is read from Slider first, at most once a minute per delivery.
+  async tracking(ctx: TenantContext, orderId: number, refresh: boolean) {
+    const order = await this.ordersService.findOne(ctx, orderId);
+    const delivery =
+      await this.externalDeliveriesService.findByOrderIdOrNull(orderId);
+    if (!delivery || delivery.provider !== 'slider') {
+      throw new BadRequestException('This order has no Slider delivery');
+    }
+    let refreshed = false;
+    if (refresh) {
+      refreshed = await this.sliderPoll.refreshNow(delivery.id, ctx.shopId);
+    }
+    const d = refreshed
+      ? await this.externalDeliveriesService.findByOrderIdOrNull(orderId)
+      : delivery;
+    if (!d) throw new BadRequestException('This order has no Slider delivery');
+    const outlet = await this.outletsService.findOne(ctx, order.outletId);
+    const contact = contactFor(order);
+    const iso = (v: Date | null | undefined) =>
+      v ? new Date(v).toISOString() : null;
+    const num = (v: string | number | null | undefined) =>
+      v === null || v === undefined ? null : Number(v);
+    return {
+      orderId: order.id,
+      shopOrderNumber: order.shopOrderNumber,
+      sliderOrderNumber: d.sliderOrderNumber,
+      status: d.status,
+      reportedStatus: d.reportedStatus,
+      unknownStatus: d.unknownStatus,
+      trackingUrl: d.trackingUrl,
+      vehicleType: d.vehicleType,
+      etaMinutes: d.estimatedDeliveryMinutes,
+      stages: {
+        dispatchedAt: iso(d.dispatchedAt ?? d.createdAt),
+        riderAssignedAt: iso(d.riderAssignedAt),
+        pickedUpAt: iso(d.pickedUpAt),
+        startedAt: iso(d.inTransitAt),
+        reachedAt: iso(d.atDropoffAt),
+        completedAt: iso(d.completedAt),
+        failedAt: iso(d.failedAt),
+      },
+      failureReason: d.failureReason,
+      deliveredOutcome:
+        d.deliveredOutcome === 'applying' ? null : d.deliveredOutcome,
+      rider: d.driverName
+        ? {
+            name: d.driverName,
+            phone: d.driverPhone,
+            vehicle: d.driverVehicle,
+            latitude: num(d.driverLat),
+            longitude: num(d.driverLng),
+          }
+        : null,
+      pickup: {
+        address: [outlet.name, outlet.area].filter(Boolean).join(', '),
+        latitude: num(d.pickupLat) ?? outlet.latitude,
+        longitude: num(d.pickupLng) ?? outlet.longitude,
+      },
+      dropoff: {
+        address: order.customerAddress,
+        latitude: num(d.dropoffLat),
+        longitude: num(d.dropoffLng),
+      },
+      recipientPhone: contact.phone || null,
+      cod: d.codType
+        ? {
+            type: d.codType,
+            amount: d.codAmount === null ? null : String(Number(d.codAmount)),
+            currency: 'AED',
+            collectedAt: iso(d.codCollectedAt),
+          }
+        : null,
+      statusChangedAt: iso(d.statusChangedAt),
+      lastReportAt: iso(d.lastReportAt),
+      lastPolledAt: iso(d.lastPolledAt),
+      refreshed,
+    };
   }
 
   private async resolvePoints(

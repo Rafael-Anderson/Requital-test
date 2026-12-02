@@ -85,10 +85,11 @@ export class ExternalDeliveriesService {
     return this.findByOrderId(orderId);
   }
 
-  // Slider-specific insert — same table, same one-per-order uniqueness as
-  // the manual create() above (relies on the same ExternalDelivery_orderId_key
-  // unique index / isDuplicateKeyError handling), just with the extra
-  // provider-tracking columns manual logging never populates.
+  // Slider-specific insert: same table, same one-per-order uniqueness as the
+  // manual create() above, plus the provider-tracking columns. An order whose
+  // previous Slider delivery FAILED (cancelled, or returned by the rider) may be
+  // sent again: that row is reused (one delivery row per order) and every
+  // tracking column is reset. Anything else already logged is a 409.
   async createSliderDelivery(
     orderId: number,
     data: {
@@ -96,59 +97,70 @@ export class ExternalDeliveriesService {
       price: number;
       destination: string;
       status: string;
+      reportedStatus: string | null;
+      unknownStatus: string | null;
       sliderOrderNumber: number;
       trackingUrl: string;
+      codType: 'cash' | 'card' | null;
+      codAmount: number | null;
+      pickup: { latitude: number; longitude: number };
+      dropoff: { latitude: number; longitude: number };
     },
   ) {
+    const values = [
+      data.vehicleType,
+      data.price,
+      data.destination,
+      data.status,
+      data.reportedStatus,
+      data.unknownStatus,
+      data.sliderOrderNumber,
+      data.trackingUrl,
+      data.codType,
+      data.codAmount,
+      data.pickup.latitude,
+      data.pickup.longitude,
+      data.dropoff.latitude,
+      data.dropoff.longitude,
+    ];
     try {
       const result = await this.db.execute(
         `INSERT INTO externaldelivery
-           (orderId, carrier, vehicleType, price, destination, status, provider, sliderOrderNumber, trackingUrl, currency)
-         VALUES (?, 'Slider', ?, ?, ?, ?, 'slider', ?, ?,
+           (orderId, carrier, vehicleType, price, destination, status, reportedStatus, unknownStatus,
+            provider, sliderOrderNumber, trackingUrl, codType, codAmount,
+            pickupLat, pickupLng, dropoffLat, dropoffLng,
+            dispatchedAt, statusChangedAt, nextPollAt, currency)
+         VALUES (?, 'Slider', ?, ?, ?, ?, ?, ?, 'slider', ?, ?, ?, ?, ?, ?, ?, ?,
+                 NOW(3), NOW(3), NOW(3) + INTERVAL 3 MINUTE,
                  (SELECT currency FROM \`order\` WHERE id = ?))`,
-        [
-          orderId,
-          data.vehicleType,
-          data.price,
-          data.destination,
-          data.status,
-          data.sliderOrderNumber,
-          data.trackingUrl,
-          orderId, // the currency subselect above
-        ],
+        [orderId, ...values, orderId],
       );
       return this.findById(result.insertId);
     } catch (error) {
-      if (isDuplicateKeyError(error)) {
-        throw new ConflictException(
-          'This order already has an external delivery logged',
-        );
-      }
-      throw error;
+      if (!isDuplicateKeyError(error)) throw error;
     }
-  }
-
-  // Webhook-driven update — a plain SET clause, not CAS: Slider's own
-  // status transitions are the source of truth here, there's no concurrent
-  // local writer to race against the way order.status has.
-  async updateSliderDeliveryByOrderNumber(
-    sliderOrderNumber: number,
-    data: {
-      status?: string;
-      driverName?: string | null;
-      driverPhone?: string | null;
-      driverLat?: number | null;
-      driverLng?: number | null;
-      trackingUrl?: string;
-      estimatedDeliveryMinutes?: number | null;
-    },
-  ) {
-    const set = buildSetClause(data);
-    if (!set) return;
-    await this.db.execute(
-      `UPDATE externaldelivery SET ${set.setClause} WHERE sliderOrderNumber = ?`,
-      [...set.params, sliderOrderNumber],
+    const reused = await this.db.execute(
+      `UPDATE externaldelivery SET
+          carrier = 'Slider', vehicleType = ?, price = ?, destination = ?, status = ?,
+          reportedStatus = ?, unknownStatus = ?, sliderOrderNumber = ?, trackingUrl = ?,
+          codType = ?, codAmount = ?, pickupLat = ?, pickupLng = ?, dropoffLat = ?, dropoffLng = ?,
+          driverName = NULL, driverPhone = NULL, driverLat = NULL, driverLng = NULL,
+          driverVehicle = NULL, estimatedDeliveryMinutes = NULL,
+          dispatchedAt = NOW(3), statusChangedAt = NOW(3), lastReportAt = NULL,
+          lastPolledAt = NULL, nextPollAt = NOW(3) + INTERVAL 3 MINUTE, pollFailures = 0,
+          riderAssignedAt = NULL, pickedUpAt = NULL, inTransitAt = NULL, atDropoffAt = NULL,
+          completedAt = NULL, failedAt = NULL, failureReason = NULL, failureAlertedAt = NULL,
+          deliveredOutcome = NULL, deliveredAppliedAt = NULL, codCollectedAt = NULL,
+          currency = (SELECT currency FROM \`order\` WHERE id = ?)
+        WHERE orderId = ? AND provider = 'slider' AND status IN ('cancelled', 'return_trip_started')`,
+      [...values, orderId, orderId],
     );
+    if (reused.affectedRows !== 1) {
+      throw new ConflictException(
+        'This order already has an external delivery logged',
+      );
+    }
+    return this.findByOrderId(orderId);
   }
 
   private async findById(id: number) {
