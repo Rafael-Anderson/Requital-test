@@ -617,6 +617,24 @@ ${renderPeopleBlockHtml(people, 'left')}
     );
   }
 
+  // Slider could not deliver the order (return trip started, or the delivery
+  // was cancelled on Slider's side). Once per Slider delivery (the job key).
+  // Never throws.
+  async alertCourierDeliveryFailed(
+    shopId: number,
+    orderId: number,
+    jobKey: string,
+    reason: string,
+  ): Promise<boolean> {
+    return this.alertMerchantAboutOrder(
+      shopId,
+      orderId,
+      jobKey,
+      (n) =>
+        `Delivery of order #${n} did not go through. ${reason}. The order is back in preparation, ready to send again.`,
+    );
+  }
+
   // Nomod: a payment was reported for this order but did not match what was asked of
   // the gateway (amount or currency), so it was NOT marked paid. Once per order and
   // reason (the job key). Never throws.

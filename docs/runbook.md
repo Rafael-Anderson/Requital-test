@@ -1033,3 +1033,32 @@ A shop listed under "would FAIL" keeps working only until its next save (the sav
 - session start unknown (orders from before the column): cancelled only on a definite "expired".
 
 Nothing is sent to the customer. A payment that arrives after the cancel is recorded, the order stays cancelled, and the merchant gets one WhatsApp alert ("Fulfil it or refund it in the payment provider"); that custom order's pay link shows "being checked" and refuses another payment. BNPL and PayPal orders are never auto-cancelled.
+
+## Slider: status updates (webhook, polling) and reading the evidence
+
+Status changes reach Requital two ways, both through `SliderTrackingService.apply`:
+
+1. **Webhook** `POST https://api.requital.io/slider/webhook`, configured by the Slider partner in the Slider Partner Dashboard (Partner Applications, one URL for staging and one for production; Requital does not register it through the API). The token set there must equal the platform setting `SLIDER_WEBHOOK_TOKEN`; Slider lets the partner choose the header it goes in, and the backend accepts `X-Slider-Webhook-Token`, `X-Webhook-Token`, `X-API-Key`, `X-Slider-Token` or `Authorization` (optionally `Bearer `). No token configured on our side rejects every call.
+2. **Polling fallback** every 3 minutes (`SliderPollService`, GET `/deliveries/{order_number}` only) for open deliveries dispatched in the last 48 hours.
+
+Every webhook call leaves one `sliderwebhookcall` row (outcome and reason, no customer data). The deploy report's "slider report" section reads it, along with deliveries by status, accepted calls, stale open deliveries and log-line counts.
+
+**Read-only commands on the VPS** (counts and our own log fields only; the log lines carry shop and order ids, statuses and reasons, never a token, phone or address):
+
+```bash
+# How many webhook calls were refused, matched nothing, or were accepted (current pm2 log):
+ssh -i ~/.ssh/hostinger_vps root@187.52.114.246 \
+  'sudo -u deploy pm2 logs requital-backend --nostream --lines 5000 2>/dev/null | grep -oE "Slider webhook (rejected|for unknown order|ignored|accepted|processed)" | sort | uniq -c'
+
+# The last 30 Slider webhook / poll log lines (reason, status, ids):
+ssh -i ~/.ssh/hostinger_vps root@187.52.114.246 \
+  'sudo -u deploy pm2 logs requital-backend --nostream --lines 5000 2>/dev/null | grep -E "Slider webhook|Slider poll|Slider reconcile" | tail -n 30 | cut -c1-400'
+
+# Is the webhook token set (count only, never the value)?
+ssh -i ~/.ssh/hostinger_vps root@187.52.114.246 \
+  'sudo -u deploy grep -c "^SLIDER_WEBHOOK_TOKEN=." /home/deploy/requital/backend/.env'
+```
+
+The database side (outcomes, stale deliveries) needs no shell: run the Deploy workflow in `dry-run` mode and read its "slider report" section.
+
+Reading the outcome: `rejected missing_token` means Slider sends no token (or in a header we do not read); `rejected wrong_token` means the values differ; `rejected token_not_configured` means our side has none; `ignored unknown_delivery` means the call named an order/Slider number pair we do not have (a sandbox delivery hitting production, or another integration's order). No rows at all after a real delivery means the webhook URL is not set at Slider for that environment; polling still keeps the status current.

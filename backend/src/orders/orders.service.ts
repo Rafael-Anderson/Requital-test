@@ -30,6 +30,10 @@ import {
 } from '../channels/marketplace-channels';
 import { queueShopifyWriteback } from '../shopify/shopify-writeback-queue';
 import {
+  loadDeliveryAssignments,
+  type DeliveryAssignment,
+} from './delivery-assignment';
+import {
   markUdoraLinkState,
   queueUdoraWriteback,
   udoraWriteBackOnForOrder,
@@ -91,6 +95,8 @@ interface AssembledOrder extends OrderRow {
   cashCollectedByName: string | null;
   // Admin custom orders: the staff user who created the draft.
   createdByName?: string | null;
+  // Slider rider or in-house driver taking it out (null: neither).
+  deliveryAssignment?: DeliveryAssignment | null;
 }
 
 export interface AssembledOrderNote {
@@ -1029,7 +1035,9 @@ export class OrdersService {
         `UPDATE \`order\` SET cashCollectedAt = NOW(3), cashCollectedBy = ?, cashCollectedByDriverId = ?
           WHERE id = ? AND shopId = ? AND cashCollectedAt IS NULL`,
         [
-          ctx.driver ? null : ctx.userId,
+          // A system action (a courier webhook: "collected by the Slider
+          // rider") is not a staff member's doing: no user is recorded.
+          ctx.driver || ctx.systemActorLabel ? null : ctx.userId,
           ctx.driver?.id ?? null,
           id,
           ctx.shopId,
@@ -1203,6 +1211,41 @@ export class OrdersService {
     }    // A Udora order dispatched with a run is "handed over for delivery" on
     // Udora (a no-op for every other order, and while write-back is off).
     await queueUdoraWriteback(conn, ctx.shopId, orderId, 'courier_left');
+  }
+
+  // A courier reported that it could NOT deliver (Slider: return trip started
+  // or delivery cancelled). The order goes back from out for delivery to
+  // 'preparing' (ready to dispatch again), the one backward move the status
+  // flow allows, and only for this reason. CAS on the status, so a staff change
+  // made meanwhile wins. The failed attempt goes on the order's timeline (as the
+  // in-house driver flow does) whether or not the order moved. Returns whether
+  // the order moved.
+  async returnToReadyAfterFailedDelivery(
+    ctx: TenantContext,
+    orderId: number,
+    reason: string,
+  ): Promise<boolean> {
+    const result = await this.db.execute(
+      `UPDATE \`order\` SET status = 'preparing' WHERE id = ? AND shopId = ? AND status = 'out_for_delivery'`,
+      [orderId, ctx.shopId],
+    );
+    const moved = result.affectedRows === 1;
+    await this.auditLogService.logCtx(ctx, {
+      action: 'order.delivery_failed',
+      entityType: 'order',
+      entityId: orderId,
+      after: { status: moved ? 'preparing' : null, reason },
+    });
+    if (moved) {
+      await this.auditLogService.logCtx(ctx, {
+        action: 'order.status_changed',
+        entityType: 'order',
+        entityId: orderId,
+        before: { status: 'out_for_delivery' },
+        after: { status: 'preparing' },
+      });
+    }
+    return moved;
   }
 
   // Everything that follows a COMMITTED status change: affiliate sync, audit
@@ -2477,7 +2520,7 @@ export class OrdersService {
     const result = new Map<number, AssembledOrder>();
     if (ids.length === 0) return result;
     const idList = ids.map(() => '?').join(', ');
-    const [orders, items, payments] = await Promise.all([
+    const [orders, items, payments, assignments] = await Promise.all([
       this.db.query<
         (OrderRow & { cashCollectedByName: string | null } & RowDataPacket)[]
       >(
@@ -2503,6 +2546,7 @@ export class OrdersService {
         ids,
       ),
       this.loadLatestPaymentTransactions(ids),
+      loadDeliveryAssignments(this.db, ids),
     ]);
     const itemsByOrder = new Map<number, AssembledOrderItem[]>();
     for (const item of items) {
@@ -2515,6 +2559,7 @@ export class OrdersService {
         ...o,
         orderitem: itemsByOrder.get(o.id) ?? [],
         paymenttransaction: payments.get(o.id) ?? [],
+        deliveryAssignment: assignments.get(o.id) ?? null,
       });
     }
     return result;
@@ -2580,8 +2625,10 @@ export class OrdersService {
       ),
     ]);
     const [order] = await attachRegion(this.db, orderRows);
+    const assignments = await loadDeliveryAssignments(this.db, [id]);
     return {
       ...order,
+      deliveryAssignment: assignments.get(id) ?? null,
       orderitem: items.map((i) => ({
         ...(i as unknown as OrderitemRow),
         product: { thumbnail: i.productThumbnail as string },
@@ -2668,6 +2715,18 @@ export class OrdersService {
         ? {
             ...order.externaldelivery,
             price: trimDecimal(order.externaldelivery.price as string),
+            codAmount:
+              order.externaldelivery.codAmount === null ||
+              order.externaldelivery.codAmount === undefined
+                ? null
+                : trimDecimal(order.externaldelivery.codAmount as string),
+            // The points sent to Slider (the customer's pin among them) are
+            // shown only in the Slider tracking popup, whose first load is
+            // access-logged; the order detail does not carry them.
+            pickupLat: undefined,
+            pickupLng: undefined,
+            dropoffLat: undefined,
+            dropoffLng: undefined,
           }
         : null,
       ordernote: order.ordernote,

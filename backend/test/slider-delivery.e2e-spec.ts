@@ -582,7 +582,7 @@ describe('Slider delivery integration (e2e)', () => {
       .post('/slider/webhook')
       .set('x-slider-webhook-token', 'whsec_test_token')
       .send({ order_number: 999999, order_id: 999999999, status: 'in_transit' })
-      .expect(201);
+      .expect(200);
   });
 
   it('a webhook with no token at all is rejected with 401 before any DB work', async () => {
@@ -706,7 +706,7 @@ describe('Slider delivery integration (e2e)', () => {
         },
         timestamp: Date.now(),
       })
-      .expect(201);
+      .expect(200);
 
     const jobId = await latestJobId('process_slider_webhook');
     expect(await jobsWorker.processJobById(jobId)).toBe(true);
@@ -742,7 +742,7 @@ describe('Slider delivery integration (e2e)', () => {
         status: 'delivered',
         timestamp: Date.now(),
       })
-      .expect(201);
+      .expect(200);
 
     const jobId = await latestJobId('process_slider_webhook');
     expect(await jobsWorker.processJobById(jobId)).toBe(true);
@@ -971,7 +971,7 @@ describe('Slider delivery integration (e2e)', () => {
         status: 'in_transit',
         timestamp: Date.now(),
       })
-      .expect(201);
+      .expect(200);
     const jobId = await latestJobId('process_slider_webhook');
     expect(await jobsWorker.processJobById(jobId)).toBe(true);
 
@@ -1149,7 +1149,7 @@ describe('Slider delivery integration (e2e)', () => {
         status: 'at_pickup',
         timestamp: Date.now(),
       })
-      .expect(201);
+      .expect(200);
     const jobId = await latestJobId('process_slider_webhook');
     expect(await jobsWorker.processJobById(jobId)).toBe(true);
 

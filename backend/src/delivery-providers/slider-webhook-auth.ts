@@ -27,3 +27,55 @@ export function verifySliderWebhookToken(
   if (expectedBuf.length !== providedBuf.length) return false;
   return timingSafeEqual(expectedBuf, providedBuf);
 }
+
+// Slider's partner dashboard lets the partner CHOOSE the header the webhook
+// token is sent in ("Token Header ... Common examples: Authorization,
+// X-API-Key, X-Webhook-Token"), and authentication is optional there. This code
+// used to read only x-slider-webhook-token, so a token configured under any
+// other header name was rejected on every call. These are the header names
+// accepted now; the token must still match exactly (constant time). An
+// Authorization value may carry a "Bearer " or "Token " prefix.
+export const SLIDER_WEBHOOK_TOKEN_HEADERS = [
+  'x-slider-webhook-token',
+  'x-webhook-token',
+  'x-api-key',
+  'x-slider-token',
+  'authorization',
+] as const;
+
+export type SliderWebhookAuthResult =
+  | { ok: true; header: string }
+  | {
+      ok: false;
+      reason: 'token_not_configured' | 'missing_token' | 'wrong_token';
+    };
+
+export function checkSliderWebhookAuth(
+  headers: Record<string, string | string[] | undefined>,
+  expectedToken: string | undefined,
+): SliderWebhookAuthResult {
+  const candidates: { header: string; value: string }[] = [];
+  for (const header of SLIDER_WEBHOOK_TOKEN_HEADERS) {
+    const raw = headers[header];
+    const value = Array.isArray(raw) ? raw[0] : raw;
+    if (typeof value !== 'string' || !value.trim()) continue;
+    candidates.push({ header, value: value.trim() });
+    if (header === 'authorization') {
+      const m = /^(?:bearer|token)\s+(.+)$/i.exec(value.trim());
+      if (m) candidates.push({ header, value: m[1].trim() });
+    }
+  }
+  if (!expectedToken) return { ok: false, reason: 'token_not_configured' };
+  if (candidates.length === 0) return { ok: false, reason: 'missing_token' };
+  // Every candidate is compared (no early exit on the first header), so the
+  // time taken does not say which header was checked.
+  let matched: string | null = null;
+  for (const c of candidates) {
+    if (verifySliderWebhookToken(c.value, expectedToken) && !matched) {
+      matched = c.header;
+    }
+  }
+  return matched
+    ? { ok: true, header: matched }
+    : { ok: false, reason: 'wrong_token' };
+}

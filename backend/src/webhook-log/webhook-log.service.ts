@@ -6,7 +6,14 @@ import type { WebhookeventRow } from '../db/types';
 
 const logger = createLogger('WebhookLogService');
 
-export type WebhookLogResult = 'success' | 'duplicate' | 'rejected' | 'failed';
+export type WebhookLogResult =
+  | 'success'
+  | 'duplicate'
+  | 'rejected'
+  | 'failed'
+  // Slider: a stale or post-terminal report (ignored), an unknown status (parked).
+  | 'ignored'
+  | 'parked';
 
 // A pure diagnostics log for Integrations > Webhooks — "did the webhook
 // even arrive" is the #1 question a merchant asks when an order doesn't

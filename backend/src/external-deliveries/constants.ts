@@ -14,6 +14,10 @@ export const EXTERNAL_DELIVERY_STATUSES = [
   'heading_to_pickup',
   'at_pickup',
   'in_transit',
+  // Documented by Slider (status list, webhook events: "Rider arrived at
+  // dropoff location"); missing here until 2026-12, so it used to be stored
+  // as 'pending'.
+  'at_dropoff',
   'return_trip_started',
   'cancelled',
 ] as const;
