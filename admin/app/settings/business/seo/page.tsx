@@ -11,6 +11,7 @@ import ImageDropzone from "@/components/ui/ImageDropzone";
 import { useToast } from "@/components/ui/Toast";
 import PageShell from "@/components/ui/PageShell";
 import SettingsContentSkeleton, { SettingsLoadFailed } from "@/components/SettingsContentSkeleton";
+import SitemapCard from "@/components/SitemapCard";
 
 export default function SeoSettingsPage() {
   const toast = useToast();
@@ -91,7 +92,8 @@ export default function SeoSettingsPage() {
         <h3 className="text-[15px] font-bold text-text-primary dark:text-zinc-50">Search & social preview</h3>
         <p className="text-xs text-text-faint">
           Controls what shows up in Google search results and when a link to your storefront is shared on
-          WhatsApp, Instagram, etc. Falls back to your shop name if left blank.
+          WhatsApp, Instagram, etc. Falls back to your shop name if left blank. To get your pages into Google, submit
+          your sitemap (below) in Google Search Console.
         </p>
         <Input
           label="Meta title"
@@ -133,6 +135,8 @@ export default function SeoSettingsPage() {
       <Button variant="primary" onClick={handleSave} disabled={saving}>
         {saving ? "Saving…" : "Save changes"}
       </Button>
+
+      <SitemapCard />
       </div>
     </PageShell>
   );

@@ -5,6 +5,7 @@ import { createRedirectStore } from "./lib/redirect-map";
 import { resolveInternalApiOrigin } from "./lib/api-origin";
 import { createHostResolver } from "./lib/host-resolver";
 import { clientIpFromForwardedFor, internalAuthHeaders } from "./lib/internal-auth";
+import { isSeoFilePath, pathModeSitemapPath, shopTreePath } from "./lib/seo-paths";
 
 // Runs on every real navigation (see matcher below) before the app/[shop]/...
 // route tree ever sees the request. Requital's own tenant resolution is a
@@ -47,6 +48,9 @@ export async function proxy(request: NextRequest) {
   // domain-routing in the first place — keep the existing manual
   // /<shopSlug>/... path testing flow working exactly as before.
   if (!hostname || isLocalHost(hostname)) {
+    // Path mode: /<shop>/sitemap-<name>.xml is served from /<shop>/sitemaps/.
+    const sitemapPath = pathModeSitemapPath(pathname);
+    if (sitemapPath) return NextResponse.rewrite(new URL(`${sitemapPath}${search}`, request.url));
     return NextResponse.next();
   }
 
@@ -69,7 +73,7 @@ export async function proxy(request: NextRequest) {
   // Old-URL redirects (ONB-4), before the page tree can 404 on them. Only for
   // page reads, never the home page, and never allowed to break the request:
   // any failure inside the store already resolves to "no redirect".
-  if ((request.method === "GET" || request.method === "HEAD") && pathname !== "/") {
+  if ((request.method === "GET" || request.method === "HEAD") && pathname !== "/" && !isSeoFilePath(pathname)) {
     const hit = await redirects.lookup(subdomain, pathname, search).catch(() => null);
     if (hit) {
       // Next's middleware adapter runs `new URL(Location)` on a response and a
@@ -88,19 +92,22 @@ export async function proxy(request: NextRequest) {
     }
   }
 
+  // robots.txt and the sitemaps are the shop's own (app/[shop]/robots.txt,
+  // sitemap.xml, sitemaps/[file]), so they take the same slug prefix.
   return NextResponse.rewrite(
-    new URL(`/${subdomain}${pathname}${search}`, request.url),
+    new URL(`/${subdomain}${shopTreePath(pathname)}${search}`, request.url),
   );
 }
 
 export const config = {
   matcher: [
-    // Skip static assets, image optimization, and metadata files — none of
-    // these are ever shop-specific, and resolving a host on every one of
-    // them would be pure overhead. /store-not-found itself is also excluded
+    // Skip static assets and image optimization: none of these are ever
+    // shop-specific, and resolving a host on every one of them would be pure
+    // overhead. robots.txt and sitemap.xml are NOT skipped: on a shop host
+    // they are that shop's own files. /store-not-found itself is also excluded
     // so the rewrite above doesn't get intercepted again on its own way in.
     // `api/` is the same-origin backend proxy (next.config rewrites) — it must
     // reach the rewrite untouched, not be prefixed with a shop slug.
-    "/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|store-not-found|api/).*)",
+    "/((?!_next/static|_next/image|favicon.ico|store-not-found|api/).*)",
   ],
 };

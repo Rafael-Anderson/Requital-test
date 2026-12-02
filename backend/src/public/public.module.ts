@@ -1,3 +1,5 @@
+import { SitemapController } from '../sitemap/sitemap.controller';
+import { SitemapService } from '../sitemap/sitemap.service';
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { CodeGuessLimiter } from '../common/code-guess-limiter';
@@ -67,8 +69,9 @@ import { NewsletterModule } from '../newsletter/newsletter.module';
     PublicSurveyController,
     PublicShopsController,
     PublicAbandonedCartRecoveryController,
+    SitemapController,
   ],
-  providers: [PublicService, CodeGuessLimiter],
+  providers: [PublicService, CodeGuessLimiter, SitemapService],
   // CustomerAccountModule consumes PublicService.getProductsByIds for the
   // wishlist page's product resolution.
   exports: [PublicService],

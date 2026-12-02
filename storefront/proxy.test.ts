@@ -129,3 +129,41 @@ describe("proxy host resolution", () => {
     expect((await proxy(req())).status).toBe(503);
   });
 });
+
+describe("proxy crawler files (robots.txt, sitemaps)", () => {
+  it("rewrites /robots.txt and /sitemap.xml on a shop host into that shop's own tree", async () => {
+    const proxy = await load();
+    expect(rewriteOf(await proxy(req("/robots.txt")))).toMatch(/\/acme\/robots\.txt$/);
+    expect(rewriteOf(await proxy(req("/sitemap.xml")))).toMatch(/\/acme\/sitemap\.xml$/);
+  });
+
+  it("maps /sitemap-<name>.xml to /<shop>/sitemaps/<name>.xml", async () => {
+    const proxy = await load();
+    expect(rewriteOf(await proxy(req("/sitemap-pages.xml")))).toMatch(/\/acme\/sitemaps\/pages\.xml$/);
+    expect(rewriteOf(await proxy(req("/sitemap-products-2.xml")))).toMatch(/\/acme\/sitemaps\/products-2\.xml$/);
+    expect(rewriteOf(await proxy(req("/sitemap-other.xml")))).toMatch(/\/acme\/sitemap-other\.xml$/);
+  });
+
+  it("never asks the redirect map about a crawler file", async () => {
+    const proxy = await load();
+    await proxy(req("/robots.txt"));
+    await proxy(req("/sitemap-products-1.xml"));
+    const calls = (fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.map((c) => String(c[0]));
+    expect(calls.some((u) => u.includes("/redirects/"))).toBe(false);
+  });
+
+  it("maps path-mode /<shop>/sitemap-<name>.xml on a local host", async () => {
+    const proxy = await load();
+    const res = await proxy(req("/acme/sitemap-collections.xml", "localhost:3002"));
+    expect(rewriteOf(res)).toMatch(/\/acme\/sitemaps\/collections\.xml$/);
+  });
+
+  it("no longer excludes robots.txt and sitemap.xml from the matcher", async () => {
+    vi.resetModules();
+    const { config } = await import("./proxy");
+    const re = new RegExp(`^${config.matcher[0]}$`);
+    expect(re.test("/robots.txt")).toBe(true);
+    expect(re.test("/sitemap.xml")).toBe(true);
+    expect(re.test("/_next/static/x.js")).toBe(false);
+  });
+});
