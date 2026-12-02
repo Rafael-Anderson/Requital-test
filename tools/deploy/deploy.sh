@@ -416,6 +416,13 @@ if [ "$PROD" = "$PIN" ]; then
     "" | *" REAL OK "*)
       # the last real run for this PIN was OK, or nothing is recorded (a manual deploy)
       echo "PIN equals the commit already deployed: nothing to do."
+      # A dry-run of the live commit still prints the read-only reports (the
+      # only way to read them without a deploy): SELECTs and log-line counts,
+      # no marker, no backup, no writes, no restarts.
+      if [ "$DRY_RUN" = 1 ]; then
+        udora_report "now" || echo "udora report: skipped"
+        slider_report "now" || echo "slider report: skipped"
+      fi
       echo "ALREADY DEPLOYED"
       RESULT_LINE=no
       exit 0
