@@ -1,3 +1,4 @@
+import { htmlToPlainText } from '../common/plain-text';
 import { PUBLIC_PRODUCT_STATUS, publicProductSql } from './public-visibility';
 import {
   BadRequestException,
@@ -158,11 +159,16 @@ const META_DESCRIPTION_MAX = 160;
 const MANUAL_ADDRESS_MIN_LENGTH = 10;
 // What is sent to the geocoder is capped (the DTO also caps the address).
 const GEOCODE_QUERY_MAX_LENGTH = 300;
+// The fallback meta description is PLAIN TEXT: the description is rich-text
+// HTML (sometimes stored escaped), and cutting the raw markup at 160 characters
+// left an unterminated tag in the meta tag of a live shop. Text first, then cut.
 function truncateDescription(description: string | null): string | null {
-  if (!description) return null;
-  const trimmed = description.trim();
-  if (trimmed.length <= META_DESCRIPTION_MAX) return trimmed;
-  const cut = trimmed.slice(0, META_DESCRIPTION_MAX);
+  const trimmed = htmlToPlainText(description);
+  if (!trimmed) return null;
+  // By code point, so an emoji is never cut in half.
+  const chars = Array.from(trimmed);
+  if (chars.length <= META_DESCRIPTION_MAX) return trimmed;
+  const cut = chars.slice(0, META_DESCRIPTION_MAX).join('');
   const lastSpace = cut.lastIndexOf(' ');
   return `${cut.slice(0, lastSpace > 0 ? lastSpace : META_DESCRIPTION_MAX)}…`;
 }
