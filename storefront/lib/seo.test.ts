@@ -275,3 +275,34 @@ describe("favicon resolution", () => {
     expect(buildShopMetadata(shop({}), null).icons).toBeUndefined();
   });
 });
+
+describe("meta descriptions are never empty", () => {
+  it("plainDescription strips tags, collapses spaces and cuts at a word", async () => {
+    const { plainDescription } = await import("./seo");
+    expect(plainDescription("<p>Fresh <b>roses</b>&nbsp;&amp; lilies.</p>")).toBe("Fresh roses & lilies.");
+    expect(plainDescription("   ")).toBeUndefined();
+    expect(plainDescription(null)).toBeUndefined();
+    const long = plainDescription("word ".repeat(80));
+    expect(long!.length).toBeLessThanOrEqual(160);
+    expect(long!.endsWith("word...")).toBe(true);
+  });
+
+  it("falls back to a sentence with the business name", async () => {
+    const seo = await import("./seo");
+    const s = { name: "dff", displayName: "Dubai Fresh Flowers", description: "", metaDescription: "  ", canonicalOrigin: "https://dff.test", currency: "AED", ogImage: null } as unknown as Shop;
+    expect(seo.buildShopMetadata(s).description).toBe("Shop online at Dubai Fresh Flowers.");
+    expect(seo.buildCollectionMetadata(s, { name: "Roses", slug: "roses", description: "" }).description).toBe("Shop Roses at Dubai Fresh Flowers.");
+    const p = { name: "Rose Bouquet", slug: "rose", metaTitle: "Rose Bouquet", metaDescription: null, description: "", thumbnail: null, images: [{ url: "/uploads/rose.jpg" }], price: "10" } as unknown as Product;
+    const meta = seo.buildProductMetadata(p, s);
+    expect(meta.description).toBe("Buy Rose Bouquet at Dubai Fresh Flowers.");
+    // No thumbnail: the first gallery image is the link-preview photo.
+    expect(JSON.stringify(meta.openGraph)).toContain("/uploads/rose.jpg");
+    expect(meta.openGraph).toMatchObject({ siteName: "Dubai Fresh Flowers" });
+  });
+
+  it("a brand page has its own canonical", async () => {
+    const seo = await import("./seo");
+    const s = { name: "dff", displayName: null, canonicalOrigin: "https://dff.test", ogImage: null } as unknown as Shop;
+    expect(seo.buildBrandMetadata(s, { id: 7, name: "Rosewood" }).alternates).toEqual({ canonical: "https://dff.test/brands/7" });
+  });
+});

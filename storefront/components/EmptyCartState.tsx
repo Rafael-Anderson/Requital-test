@@ -118,7 +118,7 @@ export default function EmptyCartState({ variant = "page", onContinue }: { varia
         ) : (
           <h1 className="text-2xl font-semibold">Your cart is empty</h1>
         )}
-        <p className="text-foreground/60 max-w-sm">Add something you love and it will show up here.</p>
+        <p className="text-foreground/75 max-w-sm">Add something you love and it will show up here.</p>
         {onContinue ? (
           <button type="button" onClick={onContinue} className={button}>
             Continue shopping

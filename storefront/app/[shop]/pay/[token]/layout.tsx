@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 // or loads from (the gateway included).
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
+  alternates: { canonical: null },
   referrer: "no-referrer",
 };
 

@@ -45,7 +45,7 @@ function Money({ value, currency }: { value: string; currency: string }) {
 function Row({ label, children, strong }: { label: string; children: React.ReactNode; strong?: boolean }) {
   return (
     <div className={`flex items-baseline justify-between gap-4 ${strong ? "border-t border-foreground/10 pt-3 text-base font-semibold" : "text-sm"}`}>
-      <span className={strong ? "" : "text-foreground/60"}>{label}</span>
+      <span className={strong ? "" : "text-foreground/75"}>{label}</span>
       <span className="text-end">{children}</span>
     </div>
   );
@@ -139,7 +139,7 @@ function Timeline({ order }: { order: OrderLookupResult }) {
             </span>
             <span className={`h-0.5 flex-1 ${s.key === "delivered" ? "bg-transparent" : s.state === "done" ? "bg-accent" : "bg-foreground/15"}`} />
           </div>
-          <p className={`mt-2 text-[11px] leading-tight sm:text-xs ${s.state === "upcoming" ? "text-foreground/50" : "font-medium"}`}>{s.label}</p>
+          <p className={`mt-2 text-[11px] leading-tight sm:text-xs ${s.state === "upcoming" ? "text-foreground/70" : "font-medium"}`}>{s.label}</p>
         </li>
       ))}
     </ol>
@@ -197,9 +197,9 @@ function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupRes
                 )}
                 <div className="min-w-0 flex-1">
                   <p className="font-medium [overflow-wrap:anywhere]">{item.productName}</p>
-                  {item.variantLabel && <p className="text-sm text-foreground/60 [overflow-wrap:anywhere]">{item.variantLabel}</p>}
-                  {item.note && <p className="text-sm text-foreground/60 [overflow-wrap:anywhere]">Note: {item.note}</p>}
-                  <p className="text-sm text-foreground/60">
+                  {item.variantLabel && <p className="text-sm text-foreground/75 [overflow-wrap:anywhere]">{item.variantLabel}</p>}
+                  {item.note && <p className="text-sm text-foreground/75 [overflow-wrap:anywhere]">Note: {item.note}</p>}
+                  <p className="text-sm text-foreground/75">
                     {item.quantity} x <Money value={item.priceAtPurchase} currency={c} />
                   </p>
                 </div>
@@ -253,7 +253,7 @@ function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupRes
         <div className="space-y-3 text-sm">
           {isPickup && order.pickupLocation ? (
             <div className="flex gap-2">
-              <MapPin className="mt-0.5 size-4 shrink-0 text-foreground/60" aria-hidden="true" />
+              <MapPin className="mt-0.5 size-4 shrink-0 text-foreground/75" aria-hidden="true" />
               <div className="min-w-0 [overflow-wrap:anywhere]">
                 <p className="font-medium">{order.pickupLocation.name}</p>
                 {order.pickupLocation.area && <p className="text-foreground/70">{order.pickupLocation.area}</p>}
@@ -279,7 +279,7 @@ function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupRes
           ) : (
             order.deliveryAddress && (
               <div className="flex gap-2">
-                <MapPin className="mt-0.5 size-4 shrink-0 text-foreground/60" aria-hidden="true" />
+                <MapPin className="mt-0.5 size-4 shrink-0 text-foreground/75" aria-hidden="true" />
                 <div className="min-w-0 [overflow-wrap:anywhere]">
                   <p>{order.deliveryAddress}</p>
                   {(order.area || order.region) && (
@@ -333,7 +333,7 @@ function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupRes
 
       <section className={CARD}>
         <p className="text-sm font-medium">Your tracking code</p>
-        <p className="mt-1 text-xs text-foreground/60">Use it to check this order any time, no account needed.</p>
+        <p className="mt-1 text-xs text-foreground/75">Use it to check this order any time, no account needed.</p>
         <p className="mt-2 break-all font-mono text-sm tracking-wide">{token}</p>
       </section>
 

@@ -9,6 +9,26 @@ export function businessName(shop: Pick<Shop, "displayName" | "name">): string {
   return shop.displayName?.trim() || shop.name;
 }
 
+// A meta description from merchant text: tags stripped, whitespace collapsed,
+// cut at a word boundary to fit the ~160 characters a result snippet shows.
+// Empty (or missing) gives undefined so the caller's fallback applies; an
+// empty string must never reach <meta name="description">.
+export const META_DESCRIPTION_MAX = 160;
+export function plainDescription(text: string | null | undefined, max = META_DESCRIPTION_MAX): string | undefined {
+  if (!text) return undefined;
+  const plain = text
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!plain) return undefined;
+  if (plain.length <= max) return plain;
+  const cut = plain.slice(0, max - 3);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s.,;:]+$/, "")}...`;
+}
+
 // Tab titles: the home page is just the business name (or the merchant's own SEO
 // title when they set one, which always wins there); every other page is
 // "Page name | Business name". Next applies `template` to any descendant segment
@@ -68,10 +88,16 @@ export function canonicalUrlFor(
 // checkout will not honour is the same class of mis-pricing as DSC-1.
 export function buildProductMetadata(
   product: Product,
-  shop?: Pick<Shop, "canonicalOrigin" | "currency">,
+  shop?: Pick<Shop, "canonicalOrigin" | "currency"> & Partial<Pick<Shop, "name" | "displayName">>,
   options?: { price?: number },
 ): Metadata {
-  const image = resolveImageUrl(product.thumbnail);
+  // The photo a link preview shows: the thumbnail, else the first gallery image.
+  const image = resolveImageUrl(product.thumbnail || product.images?.[0]?.url || null);
+  const siteName = shop?.name ? businessName({ name: shop.name, displayName: shop.displayName ?? null }) : undefined;
+  const description =
+    plainDescription(product.metaDescription) ??
+    plainDescription(product.description) ??
+    (siteName ? `Buy ${product.name} at ${siteName}.` : `Buy ${product.name} online.`);
   const images = image ? [{ url: image }] : undefined;
   const canonical = shop
     ? canonicalUrlFor(shop, `/products/${product.slug}`)
@@ -79,19 +105,20 @@ export function buildProductMetadata(
   const price = options?.price ?? Number(product.price);
   return {
     title: product.metaTitle,
-    description: product.metaDescription ?? undefined,
+    description,
     ...(canonical ? { alternates: { canonical } } : {}),
     openGraph: {
       title: product.metaTitle,
-      description: product.metaDescription ?? undefined,
+      description,
       images,
       ...(canonical ? { url: canonical } : {}),
+      ...(siteName ? { siteName } : {}),
       type: "website",
     },
     twitter: {
       card: image ? "summary_large_image" : "summary",
       title: product.metaTitle,
-      description: product.metaDescription ?? undefined,
+      description,
       images: image ? [image] : undefined,
     },
     ...(shop?.currency && Number.isFinite(price)
@@ -120,7 +147,7 @@ export function buildCollectionMetadata(
   const title = collection.name;
   const fullTitle = `${collection.name} | ${name}`;
   const description =
-    collection.description ?? `Shop ${collection.name} at ${name}.`;
+    plainDescription(collection.description) ?? `Shop ${collection.name} at ${name}.`;
   const image = resolveImageUrl(shop.ogImage);
   const canonical = canonicalUrlFor(shop, `/collections/${collection.slug}`);
   return {
@@ -132,6 +159,7 @@ export function buildCollectionMetadata(
       description,
       images: image ? [{ url: image }] : undefined,
       ...(canonical ? { url: canonical } : {}),
+      siteName: name,
     },
     twitter: {
       card: image ? "summary_large_image" : "summary",
@@ -152,7 +180,10 @@ export function buildCollectionMetadata(
 export function buildShopMetadata(shop: Shop, themeConfig?: Pick<ThemeConfig, "globalSettings"> | null): Metadata {
   const title = shop.metaTitle?.trim() || businessName(shop);
   const favicon = resolveFaviconUrl(shop, themeConfig);
-  const description = shop.metaDescription ?? shop.description ?? undefined;
+  const description =
+    plainDescription(shop.metaDescription) ??
+    plainDescription(shop.description) ??
+    `Shop online at ${businessName(shop)}.`;
   const image = resolveImageUrl(shop.ogImage);
   const canonical = canonicalUrlFor(shop, "/");
   return {
@@ -165,6 +196,8 @@ export function buildShopMetadata(shop: Shop, themeConfig?: Pick<ThemeConfig, "g
       description,
       images: image ? [{ url: image }] : undefined,
       ...(canonical ? { url: canonical } : {}),
+      siteName: businessName(shop),
+      type: "website",
     },
     twitter: {
       card: image ? "summary_large_image" : "summary",
@@ -188,18 +221,28 @@ export function buildShopMetadata(shop: Shop, themeConfig?: Pick<ThemeConfig, "g
 // SEO fields exist, so the title/description are composed from the brand
 // name + the shop's own resolved name, and the OG image falls back to the
 // shop's — same "fallback lives here" shape as the helpers above.
-export function buildBrandMetadata(shop: Shop, brand: Pick<Brand, "name">): Metadata {
+export function buildBrandMetadata(shop: Shop, brand: Pick<Brand, "name"> & Partial<Pick<Brand, "id">>): Metadata {
   const shopName = businessName(shop);
   const fullTitle = `${brand.name} | ${shopName}`;
   const description = `Shop ${brand.name} products at ${shopName}.`;
   const image = resolveImageUrl(shop.ogImage);
+  const canonical = brand.id !== undefined ? canonicalUrlFor(shop, `/brands/${brand.id}`) : undefined;
   return {
     title: brand.name,
     description,
+    ...(canonical ? { alternates: { canonical } } : {}),
     openGraph: {
       title: fullTitle,
       description,
       images: image ? [{ url: image }] : undefined,
+      ...(canonical ? { url: canonical } : {}),
+      siteName: shopName,
+    },
+    twitter: {
+      card: image ? "summary_large_image" : "summary",
+      title: fullTitle,
+      description,
+      images: image ? [image] : undefined,
     },
   };
 }
@@ -207,7 +250,11 @@ export function buildBrandMetadata(shop: Shop, brand: Pick<Brand, "name">): Meta
 export function buildBioPageMetadata(shop: Shop, config: BioPageConfig): Metadata {
   const seoTitle = config.metaTitle?.trim() || shop.metaTitle?.trim();
   const title = seoTitle || `Bio | ${businessName(shop)}`;
-  const description = config.metaDescription ?? shop.metaDescription ?? shop.description ?? undefined;
+  const description =
+    plainDescription(config.metaDescription) ??
+    plainDescription(shop.metaDescription) ??
+    plainDescription(shop.description) ??
+    `Links from ${businessName(shop)}.`;
   const image = resolveImageUrl(shop.ogImage);
   return {
     // A merchant-set bio SEO title stands alone; otherwise the shop template adds the name.
