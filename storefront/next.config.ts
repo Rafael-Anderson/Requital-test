@@ -114,6 +114,10 @@ function imageRemotePattern(origin: string) {
 }
 
 const nextConfig: NextConfig = {
+  // proxy.ts removes trailing slashes itself, in the same single 301 as any
+  // other URL fix (old platform path, letter case, canonical host). Next's own
+  // 308 ran first and made those two hops (lib/legacy-urls.ts).
+  skipTrailingSlashRedirect: true,
   // Deploy builds land in a FRESH directory that tools/deploy then renames to
   // .next (lib/common.sh build_next_app / swap_next_app), so a deploy never
   // reuses an earlier build's output. NEXT_DIST_DIR is set only by the deploy

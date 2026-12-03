@@ -6,6 +6,7 @@ import { resolveInternalApiOrigin } from "./lib/api-origin";
 import { createHostResolver } from "./lib/host-resolver";
 import { clientIpFromForwardedFor, internalAuthHeaders } from "./lib/internal-auth";
 import { isSeoFilePath, pathModeSitemapPath, shopTreePath } from "./lib/seo-paths";
+import { legacyUrlDecision } from "./lib/legacy-urls";
 
 // Runs on every real navigation (see matcher below) before the app/[shop]/...
 // route tree ever sees the request. Requital's own tenant resolution is a
@@ -48,6 +49,11 @@ export async function proxy(request: NextRequest) {
   // domain-routing in the first place — keep the existing manual
   // /<shopSlug>/... path testing flow working exactly as before.
   if (!hostname || isLocalHost(hostname)) {
+    // Next's own trailing-slash redirect is off (next.config.ts), so path mode
+    // keeps the behaviour it had: one permanent redirect to the slash-less path.
+    if (pathname.length > 1 && pathname.endsWith("/")) {
+      return NextResponse.redirect(new URL(`${pathname.replace(/\/+$/, "")}${search}`, request.url), 308);
+    }
     // Path mode: /<shop>/sitemap-<name>.xml is served from /<shop>/sitemaps/.
     const sitemapPath = pathModeSitemapPath(pathname);
     if (sitemapPath) return NextResponse.rewrite(new URL(`${sitemapPath}${search}`, request.url));
@@ -69,27 +75,67 @@ export async function proxy(request: NextRequest) {
     });
   }
   const subdomain = resolved.subdomain;
+  const isRead = request.method === "GET" || request.method === "HEAD";
+  // The one host this shop is indexed under. Every redirect below lands on it,
+  // so a URL needing several fixes (old path, wrong case, the requital.io
+  // subdomain of a shop with its own domain) still takes exactly ONE hop.
+  const canonicalHost = resolved.canonicalHost ?? hostname;
+  const onCanonicalHost = canonicalHost === hostname;
+  const permanent = (location: string) =>
+    new NextResponse(null, {
+      status: 301,
+      // 301s are cached by browsers for an hour, not forever, so a mistaken
+      // redirect heals soon after it is fixed.
+      headers: { Location: location, "Cache-Control": "public, max-age=3600" },
+    });
+  const canonicalUrl = (path: string, query: string) => `https://${canonicalHost}${path}${query}`;
 
   // Old-URL redirects (ONB-4), before the page tree can 404 on them. Only for
   // page reads, never the home page, and never allowed to break the request:
-  // any failure inside the store already resolves to "no redirect".
-  if ((request.method === "GET" || request.method === "HEAD") && pathname !== "/" && !isSeoFilePath(pathname)) {
+  // any failure inside the store already resolves to "no redirect". The
+  // merchant's own map wins over the built-in old-platform rules below.
+  if (isRead && pathname !== "/" && !isSeoFilePath(pathname)) {
     const hit = await redirects.lookup(subdomain, pathname, search).catch(() => null);
     if (hit) {
       // Next's middleware adapter runs `new URL(Location)` on a response and a
       // bare relative path throws (a 500 in dev and prod), so resolve it against
-      // the request first. When it lands on the request's own host Next turns it
-      // back into a relative Location, so the client still sees a relative one.
-      // 301s are cached by browsers for an hour, not forever, so a mistaken
-      // redirect heals soon after it is fixed.
+      // the request first. A target on this shop's own non-canonical host (or
+      // a relative one) is moved to the canonical host: no second hop.
+      const target = new URL(hit.location, request.url);
+      if (target.hostname === hostname || target.hostname.startsWith(`${subdomain}.`)) {
+        target.protocol = "https:";
+        target.host = canonicalHost;
+      }
       return new NextResponse(null, {
         status: hit.status,
         headers: {
-          Location: new URL(hit.location, request.url).toString(),
+          Location: target.toString(),
           "Cache-Control": hit.status === 301 ? "public, max-age=3600" : "no-store",
         },
       });
     }
+  }
+
+  if (isRead) {
+    // Old-platform (Shopify) URLs and non-canonical forms (lib/legacy-urls.ts):
+    // one 301 to the matching page, or 410 when there is none.
+    const decision = legacyUrlDecision(pathname, search);
+    if (decision?.kind === "gone") {
+      return new NextResponse("Gone", {
+        status: 410,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "public, max-age=3600",
+          "X-Robots-Tag": "noindex",
+        },
+      });
+    }
+    if (decision?.kind === "redirect") return permanent(canonicalUrl(decision.path, decision.search));
+
+    // Any other host of this shop (its requital.io subdomain once it has a
+    // verified custom domain, or the www twin): the same path on the canonical
+    // host. /api and /_next never get here (handled above / not matched).
+    if (!onCanonicalHost && !pathname.startsWith("/_next/")) return permanent(canonicalUrl(pathname, search));
   }
 
   // robots.txt and the sitemaps are the shop's own (app/[shop]/robots.txt,

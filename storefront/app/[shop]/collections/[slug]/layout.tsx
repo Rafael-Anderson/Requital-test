@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
-import { getCollectionBySlug, getShop, listOutlets } from "@/lib/api";
+import { headers } from "next/headers";
+import { permanentRedirect } from "next/navigation";
+import { getCollectionBySlug, getShop, HttpError, listOutlets } from "@/lib/api";
+import { isLocalHost } from "@/lib/is-local-host";
 import { CollectionSeedProvider, type CollectionSeed } from "./collection-seed";
 import { buildCollectionMetadata, canonicalUrlFor } from "@/lib/seo";
 import { breadcrumbJsonLd } from "@/lib/structured-data";
@@ -39,6 +42,19 @@ export default async function CollectionLayout({
   children: React.ReactNode;
 }) {
   const { shop: shopSlug, slug } = await params;
+  // "/collections/all" is the old platform's (Shopify's) all-products page; on
+  // Requital that page is the shop home. Only when the shop has no collection
+  // of its own called "all": a real one always wins. One permanent redirect.
+  if (slug === "all") {
+    const missing = await getCollectionBySlug(shopSlug, slug).then(
+      () => false,
+      (e: unknown) => e instanceof HttpError && e.status === 404,
+    );
+    if (missing) {
+      const host = ((await headers()).get("host") ?? "").split(":")[0];
+      permanentRedirect(isLocalHost(host) ? `/${shopSlug}` : "/");
+    }
+  }
   // A missing collection is a real 404 (see lib/not-found-gate.ts); the probe
   // is the same fetch collectionBreadcrumb makes below, deduped by Next.
   await notFoundIfMissing(shopSlug, () => getCollectionBySlug(shopSlug, slug));

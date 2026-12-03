@@ -43,10 +43,10 @@ export class DomainsController {
   @Public()
   @Get('resolve')
   async resolve(@Query('host') host?: string) {
-    const subdomain = host ? await this.domainsService.resolveSubdomain(host) : null;
-    if (!subdomain) {
+    const hit = host ? await this.domainsService.resolveHost(host) : null;
+    if (!hit) {
       throw new NotFoundException();
     }
-    return { subdomain };
+    return { subdomain: hit.subdomain, canonicalHost: hit.canonicalHost };
   }
 }
