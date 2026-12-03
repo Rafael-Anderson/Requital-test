@@ -1,3 +1,4 @@
+import { htmlToPlainText } from '../common/plain-text';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import Fuse from 'fuse.js';
 import { DatabaseService } from '../database/database.service';
@@ -152,9 +153,13 @@ export class StorefrontSearchService {
       thumbnail: p.thumbnail as string,
       price: p.price as string,
       sku: p.sku as string,
-      description: [p.shortSummary as string | null, p.description as string | null]
-        .filter(Boolean)
-        .join(' '),
+      // Matched as text: the description is rich-text HTML, sometimes stored
+      // escaped, and "span" or "rgb" must not match every product.
+      description: htmlToPlainText(
+        [p.shortSummary as string | null, p.description as string | null]
+          .filter(Boolean)
+          .join(' '),
+      ),
       tags: (p.tags as string | null) ?? '',
       templates: (p.templates as string | null) ?? '',
     }));

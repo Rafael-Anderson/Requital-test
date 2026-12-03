@@ -367,6 +367,34 @@ describe('SEO (e2e)', () => {
       ).toBe(true);
     });
 
+    // The live Dubai Fresh Flowers shape: a rich-text description whose first
+    // 160 characters are mostly one styled <span>. Cutting the raw markup left
+    // an unterminated tag in the meta description; it must be the text.
+    it('a rich-text description falls back to its plain text, never markup', async () => {
+      const shop = await setupShop('product-seo-richtext');
+      const collectionId = await setupProductFixture(shop.adminToken);
+      const description =
+        '<p><span style="color: rgb(13, 13, 13); font-family: -apple-system-body, ui-sans-serif, -apple-system, system-ui, Segoe UI, Helvetica, Apple Color Emoji, Arial, sans-serif;">Dreamy hydrangeas &amp; chrysanthemums in a cascade.</span></p>';
+      const created = await request(app.getHttpServer())
+        .post('/products')
+        .set('Authorization', `Bearer ${shop.adminToken}`)
+        .send({
+          name: 'Cascade',
+          price: 100,
+          thumbnail: 'https://example.com/c.jpg',
+          sku: `CASCADE-${runId}`,
+          description,
+          collectionIds: [collectionId],
+        })
+        .expect(201);
+      const pub = await request(app.getHttpServer())
+        .get(`/public/${shop.slug}/products/${body<IdRow>(created).id}`)
+        .expect(200);
+      expect(body<PublicProductBody>(pub).metaDescription).toBe(
+        'Dreamy hydrangeas & chrysanthemums in a cascade.',
+      );
+    });
+
     it('explicit metaTitle/metaDescription override the fallback', async () => {
       const shop = await setupShop('product-seo-explicit');
       const collectionId = await setupProductFixture(shop.adminToken);

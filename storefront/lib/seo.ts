@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { BioPageConfig, Brand, Product, Shop } from "./types";
 import type { ThemeConfig } from "./theme-config-types";
 import { resolveImageUrl } from "./api";
+import { htmlToPlainText } from "./plain-text";
 
 // The name a shopper knows the business by. This, never a domain or slug, is what
 // the browser tab shows by default.
@@ -15,16 +16,14 @@ export function businessName(shop: Pick<Shop, "displayName" | "name">): string {
 // empty string must never reach <meta name="description">.
 export const META_DESCRIPTION_MAX = 160;
 export function plainDescription(text: string | null | undefined, max = META_DESCRIPTION_MAX): string | undefined {
-  if (!text) return undefined;
-  const plain = text
-    .replace(/<[^>]*>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/\s+/g, " ")
-    .trim();
+  // Entities decoded first, then tags stripped (lib/plain-text.ts), so a
+  // description stored escaped ("&lt;span style=...&gt;") becomes its text.
+  const plain = htmlToPlainText(text);
   if (!plain) return undefined;
-  if (plain.length <= max) return plain;
-  const cut = plain.slice(0, max - 3);
+  // By code point, so an emoji or other astral character is never cut in half.
+  const chars = Array.from(plain);
+  if (chars.length <= max) return plain;
+  const cut = chars.slice(0, max - 3).join("");
   const space = cut.lastIndexOf(" ");
   return `${(space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s.,;:]+$/, "")}...`;
 }
