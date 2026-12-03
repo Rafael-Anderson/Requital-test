@@ -151,16 +151,23 @@ export default function ProductCard({
     );
   }
 
+  // A <div> with one full-card link under the wishlist button, not one big <a>
+  // (a <button> inside <a> is invalid HTML); see GridProductCard.
   return (
-    <Link
-      href={`${shopBasePath}/products/${product.slug}`}
-      onClick={reportSelect}
-      className={`theme-product-card block group transition-all ${cardStyleClass}`}
+    <div
+      className={`theme-product-card block group relative transition-all ${cardStyleClass}`}
       // Phase A — the `rise` hover transform animates at the card-hover motion
       // duration (300ms fallback = today), matching GridProductCard.
       style={{ transitionDuration: "var(--theme-card-hover-transition-duration, 300ms)" }}
       {...handlers}
     >
+      <Link
+        href={`${shopBasePath}/products/${product.slug}`}
+        onClick={reportSelect}
+        aria-label={product.name}
+        className="absolute inset-0 z-[1] rounded-[inherit]"
+        data-product-card-link
+      />
       <div
         className={`${aspectClass} theme-round-lg overflow-hidden bg-black/5 relative shadow-sm shadow-black/5 group-hover:shadow-lg group-hover:shadow-black/10 transition-shadow`}
         style={{ transitionDuration: "var(--motion-duration-base, 300ms)" }}
@@ -208,6 +215,6 @@ export default function ProductCard({
       {productCards?.showProductDescriptions && density.showExcerpt && excerpt && (
         <p className="mt-1 text-xs leading-snug line-clamp-2 text-price-main">{excerpt}</p>
       )}
-    </Link>
+    </div>
   );
 }

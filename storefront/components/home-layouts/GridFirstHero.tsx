@@ -1,6 +1,7 @@
 "use client";
 
 import { useShop } from "@/lib/shop-context";
+import { businessName } from "@/lib/seo";
 
 // "Grid First" homepage layout — deliberately skips the tall banner/tinted
 // hero block entirely (unlike Classic's fallback, which still renders one)
@@ -13,7 +14,7 @@ export default function GridFirstHero({ heroText }: { heroText: string | null })
   if (!shop) return null;
   return (
     <div className="mb-5 flex items-baseline justify-between gap-4 flex-wrap">
-      <h1 className="text-xl sm:text-2xl font-semibold tracking-tight">{shop.displayName ?? shop.name}</h1>
+      <h1 className="text-xl sm:text-2xl font-semibold tracking-tight">{businessName(shop)}</h1>
       {heroText && <p className="text-sm text-zinc-500">{heroText}</p>}
     </div>
   );

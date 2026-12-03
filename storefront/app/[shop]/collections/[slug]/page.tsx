@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Check, ChevronDown, Search as SearchIcon } from "lucide-react";
 import { useShop } from "@/lib/shop-context";
 import { HttpError, getCollectionBySlug, listBrands, listCollections, resolveImageUrl } from "@/lib/api";
+import { useCollectionSeed } from "./collection-seed";
 import NotFoundContent from "@/components/NotFoundContent";
 import { sanitizeDescriptionHtml } from "@/lib/sanitize-html";
 import { resolveEarliestDeliveryLabel } from "@/lib/earliest-delivery";
@@ -180,7 +181,7 @@ function CollectionTitle({
 }) {
   return (
     <>
-      <nav className={`text-xs mb-2 ${light ? "text-white/80" : "text-zinc-500"}`}>
+      <nav aria-label="Breadcrumb" className={`text-xs mb-2 ${light ? "text-white/80" : "text-zinc-500"}`}>
         <Link href={shopBasePath || "/"} className="hover:underline">
           Home
         </Link>
@@ -209,7 +210,11 @@ export default function CollectionPage() {
   const params = useParams<{ shop: string; slug: string }>();
   const router = useRouter();
   const { shopSlug, shopBasePath, shop, outlets, themeConfig, previewToken, loading: shopLoading, error: shopError } = useShop();
-  const [collection, setCollection] = useState<CollectionDetail | null>(null);
+  // The collection the server layout already fetched for this exact request
+  // (collection-seed.tsx); kept as the first state so the grid is in the HTML.
+  const seed = useCollectionSeed();
+  const seeded = seed && !previewToken && seed.collection.slug === params.slug ? seed : null;
+  const [collection, setCollection] = useState<CollectionDetail | null>(seeded?.collection ?? null);
   const [allCollections, setAllCollections] = useState<Collection[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -220,6 +225,13 @@ export default function CollectionPage() {
 
   useEffect(() => {
     if (shopLoading) return;
+    if (seeded && seeded.collection.slug === params.slug && seeded.outletId === defaultOutletId) {
+      track("view_item_list", {
+        listName: seeded.collection.name,
+        items: seeded.collection.products.slice(0, 20).map((p) => ({ id: p.id, name: p.name, price: Number(p.price) })),
+      });
+      return;
+    }
     setCollection(null);
     getCollectionBySlug(shopSlug, params.slug, defaultOutletId, previewToken)
       .then((c) => {
@@ -235,6 +247,8 @@ export default function CollectionPage() {
         if (err instanceof HttpError && err.status === 404) setMissing(true);
         else setError(err instanceof Error ? err.message : "Collection not found");
       });
+    // `seeded` describes the first render only; it must not trigger a refetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shopSlug, params.slug, defaultOutletId, shopLoading, previewToken]);
 
   useEffect(() => {

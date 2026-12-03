@@ -8,6 +8,7 @@ import { sanitizeDescriptionHtml } from "@/lib/sanitize-html";
 import { resolveTextElementStyle } from "@/lib/theme-element-style";
 import { useAnnouncementRotation } from "@/lib/announcement-rotation";
 import type { SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
+import { readableTextOn } from "@/lib/color-contrast";
 
 // Same shape as RichTextSection.tsx's own local copy — this section-level
 // override was previously set by the admin panel's TypographyControls but
@@ -50,7 +51,16 @@ export default function AnnouncementBarSectionThemed({ sectionId, settings, bloc
   const displayText = rotating ? texts[index % texts.length] : texts.join("   •   ");
   const firstBlock = visible[0];
   const tagProps = firstBlock ? editableAttrs(previewMode, { id: firstBlock.id, sectionId, type: "announcement_text" }) : {};
-  const textStyle = { ...typographyStyle(settings.typography), ...(firstBlock ? resolveTextElementStyle(firstBlock.settings) : {}) };
+  const baseTextStyle: CSSProperties = { ...typographyStyle(settings.typography), ...(firstBlock ? resolveTextElementStyle(firstBlock.settings) : {}) };
+  // On a solid custom background the text must read (4.5:1): the merchant's
+  // colour is kept when it does, else black or white (lib/color-contrast.ts).
+  const solidBg =
+    settings.background && typeof settings.background === "object" && settings.background.type === "solid" && typeof settings.background.color === "string"
+      ? settings.background.color
+      : null;
+  const textStyle: CSSProperties = solidBg
+    ? { ...baseTextStyle, color: readableTextOn(solidBg, typeof baseTextStyle.color === "string" ? baseTextStyle.color : null) }
+    : baseTextStyle;
   const fadeStyle = rotating ? { transition: "opacity var(--motion-duration-base, 0.4s)", opacity: faded ? 0 : 1 } : undefined;
 
   // A hardcoded bg-accent class here was previously always opaque, so a

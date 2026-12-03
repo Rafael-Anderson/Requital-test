@@ -110,7 +110,7 @@ export default function CheckoutSummary({ state }: { state: CheckoutFormState })
           Your gift card and store credit are applied to this total when you place the order.
         </p>
       )}
-      {shop?.taxDisplayText && <p className="text-xs text-zinc-400">{shop.taxDisplayText}</p>}
+      {shop?.taxDisplayText && <p className="text-xs text-zinc-500">{shop.taxDisplayText}</p>}
     </div>
   );
 }

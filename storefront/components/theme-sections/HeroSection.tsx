@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useContext, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { bannerHeightVars } from "@/lib/banner-height";
 import { ArrowRight } from "lucide-react";
 import { useShop } from "@/lib/shop-context";
@@ -20,6 +20,7 @@ import {
 } from "@/lib/theme-element-style";
 import ThemeImageBlock from "./ThemeImageBlock";
 import type { ScrollAnimation, SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
+import { PageHeadingContext } from "@/lib/page-heading";
 
 const HEIGHT_CLASS: Record<string, string> = {
   small: "min-h-[240px]",
@@ -154,16 +155,22 @@ function HeroSlideshow({
           the universal convention, not a themeable surface). Sits above the
           hero link so a dot click never triggers the banner link. */}
       {showDots && (
-        <div className="absolute inset-x-0 bottom-4 z-20 flex justify-center gap-2">
+        <div className="absolute inset-x-0 bottom-3 z-20 flex justify-center">
           {images.map((_, i) => (
+            // A 24px tap target (WCAG 2.5.8) around the small visible dot.
             <button
               key={i}
               type="button"
               onClick={() => setIndex(i)}
               aria-label={`Go to slide ${i + 1}`}
               aria-current={i === active}
-              className={`h-2 rounded-full transition-all ${i === active ? "w-6 bg-white" : "w-2 bg-white/50 hover:bg-white/75"}`}
-            />
+              className="group flex h-6 min-w-6 items-center justify-center px-1 cursor-pointer"
+            >
+              <span
+                aria-hidden="true"
+                className={`block h-2 rounded-full transition-all ${i === active ? "w-6 bg-white" : "w-2 bg-white/50 group-hover:bg-white/75"}`}
+              />
+            </button>
           ))}
         </div>
       )}
@@ -204,6 +211,7 @@ function typographyStyle(typography: SectionSettings["typography"]): CSSProperti
 
 export default function HeroSection({ sectionId, settings, blocks }: { sectionId: string; settings: SectionSettings; blocks: ThemeBlock[] }) {
   const { previewMode, shop, themeConfig } = useShop();
+  const headingSectionId = useContext(PageHeadingContext);
   const primaryButton = themeConfig?.globalSettings.buttons.primary;
   const buttonHover = resolveButtonHoverClass(primaryButton?.hoverEffect, primaryButton?.pressEffect);
   const position = POSITION_CLASS[settings.contentPosition as string] ?? POSITION_CLASS["center-center"];
@@ -248,8 +256,11 @@ export default function HeroSection({ sectionId, settings, blocks }: { sectionId
       case "heading": {
         const text = typeof block.settings.text === "string" ? block.settings.text : "";
         if (!text) return null;
+        // Only the page's heading section renders an <h1> (lib/page-heading.ts);
+        // a second Hero's heading is an <h2> that looks the same.
+        const HeadingTag = headingSectionId === sectionId ? "h1" : "h2";
         return (
-          <h1
+          <HeadingTag
             key={block.id}
             {...editableAttrs(previewMode, { id: block.id, sectionId, type: "heading", reorderable: true })}
             className="text-3xl sm:text-4xl font-bold"

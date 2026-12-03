@@ -13,7 +13,7 @@
 // OS preference the shop never opted into.
 import { resolveAccentText } from "./accent-text";
 import { resolveFocusRingCssVars } from "./focus-ring";
-import { getReadableTextColor } from "./color-contrast";
+import { getReadableTextColor, readableTextOn } from "./color-contrast";
 import { parseJsonField } from "./notification-text";
 import { resolveScheme } from "./theme-color-scheme";
 import { WIRED_THEME_COLOR_FIELDS } from "./theme-colors";
@@ -44,7 +44,7 @@ export function resolveThemeCssVars(shop: Shop | null): Record<string, string> {
     // placeholder, replaced below once the page background override is known
     "--color-accent-text": accent,
     "--color-accent-hover": accentHover,
-    "--color-accent-foreground": getReadableTextColor(accent),
+    "--color-accent-foreground": readableTextOn(accent),
     "--font-sans": `var(--font-${shop?.fontFamily ?? "inter"})`,
   };
 
@@ -75,14 +75,14 @@ export function resolveThemeCssVars(shop: Shop | null): Record<string, string> {
   const addToCartButton =
     colors.addToCartButtonColor && HEX_COLOR.test(colors.addToCartButtonColor) ? colors.addToCartButtonColor : "#069494";
   if (!(colors.addToCartTextColor && HEX_COLOR.test(colors.addToCartTextColor))) {
-    vars["--color-add-to-cart-text"] = getReadableTextColor(addToCartButton);
+    vars["--color-add-to-cart-text"] = readableTextOn(addToCartButton);
   }
 
   // Derived (not a saved field of its own), same pattern as
   // --color-accent-foreground — auto-contrast text for bg-button, so a
   // merchant picking a near-white Button Color can't ship unreadable text.
   const buttonColor = colors.buttonColor && HEX_COLOR.test(colors.buttonColor) ? colors.buttonColor : "#069494";
-  vars["--color-button-foreground"] = getReadableTextColor(buttonColor);
+  vars["--color-button-foreground"] = readableTextOn(buttonColor);
 
   return vars;
 }
@@ -105,7 +105,7 @@ export function resolveSchemeCssVars(scheme: ColorScheme | null | undefined): Re
   return {
     "--color-accent": scheme.button,
     "--color-accent-hover": scheme.button,
-    "--color-accent-foreground": scheme.buttonLabel,
+    "--color-accent-foreground": readableTextOn(scheme.button, scheme.buttonLabel),
     "--color-accent-text": resolveAccentText(scheme.button, scheme.background),
     "--color-secondary-button-label": scheme.secondaryButtonLabel,
     "--background": scheme.background,

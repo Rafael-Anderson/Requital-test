@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { getCollectionBySlug, getShop } from "@/lib/api";
+import { getCollectionBySlug, getShop, listOutlets } from "@/lib/api";
+import { CollectionSeedProvider, type CollectionSeed } from "./collection-seed";
 import { buildCollectionMetadata, canonicalUrlFor } from "@/lib/seo";
 import { breadcrumbJsonLd } from "@/lib/structured-data";
 import JsonLd from "@/components/JsonLd";
@@ -41,13 +42,27 @@ export default async function CollectionLayout({
   // A missing collection is a real 404 (see lib/not-found-gate.ts); the probe
   // is the same fetch collectionBreadcrumb makes below, deduped by Next.
   await notFoundIfMissing(shopSlug, () => getCollectionBySlug(shopSlug, slug));
-  const breadcrumb = await collectionBreadcrumb(shopSlug, slug);
+  const [breadcrumb, seed] = await Promise.all([collectionBreadcrumb(shopSlug, slug), collectionSeed(shopSlug, slug)]);
   return (
     <>
       {breadcrumb && <JsonLd data={breadcrumb} />}
-      <RenderWhenShopLoaded>{children}</RenderWhenShopLoaded>
+      <CollectionSeedProvider value={seed}>
+        <RenderWhenShopLoaded>{children}</RenderWhenShopLoaded>
+      </CollectionSeedProvider>
     </>
   );
+}
+
+// The page's own first request (first outlet, for stock), made on the server so
+// the products render into the HTML. Any failure: no seed, the page fetches.
+async function collectionSeed(shopSlug: string, slug: string): Promise<CollectionSeed | null> {
+  try {
+    const outlets = await listOutlets(shopSlug).catch(() => []);
+    const outletId = outlets[0]?.id;
+    return { collection: await getCollectionBySlug(shopSlug, slug, outletId), outletId };
+  } catch {
+    return null;
+  }
 }
 
 // Home / collection, matching the trail the PDP's own breadcrumb uses for its

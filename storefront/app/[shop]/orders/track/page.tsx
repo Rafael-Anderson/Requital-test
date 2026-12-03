@@ -121,7 +121,7 @@ function TrackOrderContent() {
 
       {error && <p className="text-sm text-red-600 mt-4">{error}</p>}
       {!order && !error && shop && (
-        <p className="text-xs text-zinc-400 mt-4">Orders from {shop.name} can be tracked here.</p>
+        <p className="text-xs text-zinc-500 mt-4">Orders from {shop.name} can be tracked here.</p>
       )}
       </div>
 
@@ -136,7 +136,7 @@ function TrackOrderContent() {
             </div>
           )}
           <div>
-            <p className="text-xs text-zinc-400 uppercase tracking-wide">Order #{order.shopOrderNumber}</p>
+            <p className="text-xs text-zinc-500 uppercase tracking-wide">Order #{order.shopOrderNumber}</p>
             <p className="font-medium">{orderStatusLabel(order.status, order.orderType)}</p>
           </div>
           <div className="text-sm space-y-1">

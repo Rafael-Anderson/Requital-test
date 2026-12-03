@@ -59,7 +59,7 @@ export default function BrandsSection({ settings }: { sectionId: string; setting
   if (shown.length === 0) {
     if (!previewMode) return null;
     return (
-      <div className="mx-auto px-4 theme-section-py text-center text-sm text-zinc-400" style={{ maxWidth: "var(--theme-max-width, 80rem)" }}>
+      <div className="mx-auto px-4 theme-section-py text-center text-sm text-zinc-500" style={{ maxWidth: "var(--theme-max-width, 80rem)" }}>
         No brands yet. Add brands under Products to show them here.
       </div>
     );

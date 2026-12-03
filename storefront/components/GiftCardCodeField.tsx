@@ -91,7 +91,7 @@ export default function GiftCardCodeField({
           Gift card <strong>{giftCardCode}</strong>{" "}
           {checking ? "checking…" : remainingBalance !== null ? `applied (balance ${remainingBalance})` : "applied"}
         </span>
-        <button type="button" onClick={remove} className="text-zinc-400 hover:text-red-600 cursor-pointer">
+        <button type="button" onClick={remove} className="text-zinc-500 hover:text-red-600 cursor-pointer">
           Remove
         </button>
       </div>

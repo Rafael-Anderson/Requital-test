@@ -270,8 +270,8 @@ const market: ThemeConfig = (() => {
   const g = c.globalSettings;
 
   g.colorSchemes = [
-    scheme('scheme-1', 'Rose', { background: '#FFFFFF', text: '#232323', button: '#E24A6A', buttonLabel: '#FFFFFF', secondaryButtonLabel: '#E24A6A' }),
-    scheme('scheme-2', 'Blush', { background: '#FDF1F3', text: '#232323', button: '#E24A6A', buttonLabel: '#FFFFFF', secondaryButtonLabel: '#E24A6A' }),
+    scheme('scheme-1', 'Rose', { background: '#FFFFFF', text: '#232323', button: '#CC3656', buttonLabel: '#FFFFFF', secondaryButtonLabel: '#CC3656' }),
+    scheme('scheme-2', 'Blush', { background: '#FDF1F3', text: '#232323', button: '#CC3656', buttonLabel: '#FFFFFF', secondaryButtonLabel: '#CC3656' }),
   ];
   g.typography.pairing = 'modern-sans';
   g.typography.scale = 'compact';
@@ -371,8 +371,8 @@ const bloom: ThemeConfig = (() => {
   const g = c.globalSettings;
 
   g.colorSchemes = [
-    scheme('scheme-1', 'Violet', { background: '#FFFFFF', text: '#221B3A', button: '#7C5CFF', buttonLabel: '#FFFFFF', secondaryButtonLabel: '#7C5CFF' }),
-    scheme('scheme-2', 'Mint', { background: '#D6F5E8', text: '#221B3A', button: '#7C5CFF', buttonLabel: '#FFFFFF', secondaryButtonLabel: '#7C5CFF' }),
+    scheme('scheme-1', 'Violet', { background: '#FFFFFF', text: '#221B3A', button: '#7352F5', buttonLabel: '#FFFFFF', secondaryButtonLabel: '#7352F5' }),
+    scheme('scheme-2', 'Mint', { background: '#D6F5E8', text: '#221B3A', button: '#7352F5', buttonLabel: '#FFFFFF', secondaryButtonLabel: '#7352F5' }),
   ];
   g.typography.pairing = 'bold-display';
   g.typography.scale = 'spacious';
@@ -568,13 +568,13 @@ export const TEMPLATE_META: Record<TemplateKey, TemplateMeta> = {
     key: 'market',
     name: 'Market',
     blurb: 'Dense and warm. Compact type, four-up grids, snappy motion, trust signals up front.',
-    previewColors: { bg: '#FFFFFF', text: '#232323', button: '#E24A6A' },
+    previewColors: { bg: '#FFFFFF', text: '#232323', button: '#CC3656' },
   },
   bloom: {
     key: 'bloom',
     name: 'Bloom',
     blurb: 'Playful gifting. Very rounded, loud colour, big display type, bouncy motion that replays on scroll.',
-    previewColors: { bg: '#FFFFFF', text: '#221B3A', button: '#7C5CFF' },
+    previewColors: { bg: '#FFFFFF', text: '#221B3A', button: '#7352F5' },
   },
   heritage: {
     key: 'heritage',

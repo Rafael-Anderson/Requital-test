@@ -43,7 +43,7 @@ export default function TimeSlotPicker({
 
   if (slots.length === 0) {
     return (
-      <div className={`${FIELD_CLASS} flex items-center text-zinc-400 cursor-not-allowed`}>
+      <div className={`${FIELD_CLASS} flex items-center text-zinc-500 cursor-not-allowed`}>
         No time slots available
       </div>
     );
@@ -60,7 +60,7 @@ export default function TimeSlotPicker({
       >
         <span className="flex items-center gap-2 truncate">
           <Clock className="size-4 shrink-0 text-zinc-400" />
-          <span className={value ? "" : "text-zinc-400"}>{value || "Select a time slot"}</span>
+          <span className={value ? "" : "text-zinc-500"}>{value || "Select a time slot"}</span>
         </span>
         <ChevronDown className="size-4 shrink-0 text-zinc-400" />
       </button>

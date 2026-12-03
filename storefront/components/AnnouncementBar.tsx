@@ -8,6 +8,7 @@ import { sanitizeDescriptionHtml } from "@/lib/sanitize-html";
 import MarqueeTrack from "@/components/MarqueeTrack";
 import { announcementDismissKey, useAnnouncementRotation } from "@/lib/announcement-rotation";
 import type { AnnouncementBarConfig } from "@/lib/theme-config-types";
+import { readableTextOn } from "@/lib/color-contrast";
 
 // Slim bar above the header, persistent chrome on every page.
 //
@@ -82,9 +83,12 @@ function ThemedAnnouncementBar({
 
   if (!loaded || dismissed) return null;
 
+  // The merchant's text colour is kept when it reads on their background
+  // (4.5:1); otherwise black or white, whichever reads better. A white label on
+  // a light green bar was 2:1 on a live shop.
   const style = {
     background: cfg.background || undefined,
-    color: cfg.textColor || undefined,
+    color: cfg.background ? readableTextOn(cfg.background, cfg.textColor) : cfg.textColor || undefined,
   };
   const useAccentFallback = !cfg.background && !cfg.textColor;
   const joined = cfg.messages.join("   •   ");

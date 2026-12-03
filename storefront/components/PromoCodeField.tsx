@@ -99,7 +99,7 @@ export default function PromoCodeField({
         <span>
           Promo code <strong>{discountCode}</strong> {checking ? "checking…" : "applied"}
         </span>
-        <button type="button" onClick={remove} className="text-zinc-400 hover:text-red-600 cursor-pointer">
+        <button type="button" onClick={remove} className="text-zinc-500 hover:text-red-600 cursor-pointer">
           Remove
         </button>
       </div>

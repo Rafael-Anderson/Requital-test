@@ -56,3 +56,23 @@ export function contrastBetween(a: string | null | undefined, b: string | null |
   if (!ra || !rb) return null;
   return contrastRatio(relativeLuminance(ra), relativeLuminance(rb));
 }
+
+// WCAG AA for normal-size text (button labels, announcement text).
+export const WCAG_TEXT_THRESHOLD = 4.5;
+
+// The text colour to put on `bg`: the merchant's own `preferred` colour when it
+// reaches 4.5:1 (or either colour is not a plain hex, which we cannot judge),
+// else whichever of white and near-black reads better. Unlike
+// getReadableTextColor (3:1, for icons and UI parts), this is for TEXT, so a
+// purple at 4.34:1 with white gets near-black and a light green gets near-black
+// instead of an unreadable white.
+export function readableTextOn(bg: string | null | undefined, preferred?: string | null): string {
+  if (preferred) {
+    const ratio = contrastBetween(preferred, bg);
+    if (ratio === null || ratio >= WCAG_TEXT_THRESHOLD) return preferred;
+  }
+  const white = contrastBetween("#ffffff", bg);
+  const black = contrastBetween("#0a0a0a", bg);
+  if (white === null || black === null) return preferred || "#ffffff";
+  return black > white ? "#0a0a0a" : "#ffffff";
+}

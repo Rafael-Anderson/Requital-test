@@ -73,7 +73,7 @@ export default function FeaturedGrid({
                       className="w-full h-full object-cover theme-hover-zoom"
                     />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center text-zinc-400 text-xs px-2 text-center">
+                    <div className="w-full h-full flex items-center justify-center text-zinc-500 text-xs px-2 text-center">
                       {c.name}
                     </div>
                   )}

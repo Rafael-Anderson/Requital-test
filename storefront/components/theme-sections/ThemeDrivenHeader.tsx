@@ -21,6 +21,8 @@ import ThemeImageBlock from "./ThemeImageBlock";
 import { backgroundStyle } from "./SectionWrapper";
 import type { Customer, Shop } from "@/lib/types";
 import type { HeaderFooterConfig, HeaderScrollBehavior, SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
+import { businessName } from "@/lib/seo";
+import { cartIconLabel } from "@/lib/cart-label";
 
 const ROW_JUSTIFY: Record<string, string> = {
   left: "justify-start",
@@ -201,7 +203,7 @@ export default function ThemeDrivenHeader({
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={logoUrl}
-                alt={shop?.displayName ?? shop?.name}
+                alt={(shop ? businessName(shop) : undefined)}
                 // §8.7 item 2 — 'shrink' scales the logo down via a toggled
                 // class (transform, compositor-only, no reflow) rather than
                 // touching the --theme-logo-height var mechanism.
@@ -210,7 +212,7 @@ export default function ThemeDrivenHeader({
               />
             ) : (
               <span className={`font-semibold text-lg truncate ${NAME_MAX_W}`}>
-                {shop?.displayName ?? shop?.name ?? shopSlug}
+                {(shop ? businessName(shop) : shopSlug)}
               </span>
             )}
           </Link>
@@ -240,7 +242,7 @@ export default function ThemeDrivenHeader({
             <ShoppingCart className="size-5" {...iconProps} style={resolveIconElementStyle(block.settings)} />
             {cartShowLabel && <span className="text-sm">Cart</span>}
             {count > 0 && (
-              <span className="absolute -top-1 -end-1 flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-accent text-accent-foreground text-[10px] font-medium">
+              <span aria-hidden="true" className="absolute -top-1 -end-1 flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-accent text-accent-foreground text-[10px] font-medium">
                 {count}
               </span>
             )}
@@ -250,11 +252,11 @@ export default function ThemeDrivenHeader({
         // data-fly-to-cart-target: destination marker for the fly-to-cart
         // animation (lib/fly-to-cart.tsx). Inert.
         return shop?.cartLayout === "drawer" ? (
-          <button key="cart" type="button" onClick={openDrawer} aria-label="Open cart" data-fly-to-cart-target {...tagProps} className={`${cartClass} cursor-pointer`}>
+          <button key="cart" type="button" onClick={openDrawer} aria-label={cartIconLabel(count, true)} data-fly-to-cart-target {...tagProps} className={`${cartClass} cursor-pointer`}>
             {cartContent}
           </button>
         ) : (
-          <Link key="cart" href={`${shopBasePath}/cart`} data-fly-to-cart-target {...tagProps} className={cartClass}>
+          <Link key="cart" href={`${shopBasePath}/cart`} aria-label={cartIconLabel(count, false)} data-fly-to-cart-target {...tagProps} className={cartClass}>
             {cartContent}
           </Link>
         );

@@ -102,7 +102,7 @@ function QuickAddButton({
       type="button"
       {...tagProps}
       onClick={(e) => {
-        // Always prevent the parent <Link>'s navigation, in every mode.
+        // Never navigate (the card link sits underneath), in every mode.
         e.preventDefault();
         // Selection-only in preview — deliberately does NOT stopPropagation
         // here (unlike the real-mode path below): the click must keep
@@ -128,7 +128,8 @@ function QuickAddButton({
         flyToCart(e.currentTarget.closest(".theme-product-card")?.querySelector<HTMLElement>(".theme-product-image") ?? null);
       }}
       style={{ ...resolveButtonFillStyle(fill), background, color, ...style }}
-      className={className}
+      className={`${className} z-[2]`}
+      aria-label={`Add ${product.name} to cart`}
     >
       {label}
     </button>
@@ -305,13 +306,25 @@ function GridProductCard({
     </p>
   ) : null;
 
+  // The card is a <div> with one full-card link under its buttons, not one big
+  // <a>: the quick-add and wishlist <button>s used to sit inside the link, which
+  // is invalid HTML (interactive content inside <a>) and makes them unreachable
+  // as buttons for assistive technology. The link carries the product name. In
+  // the builder preview there is no link (clicks there select parts of the card).
   return (
-    <Link
-      href={`${shopBasePath}/products/${product.slug}`}
+    <div
       className={`theme-product-card block group relative transition-all theme-stagger-child ${cardStyle}`}
       style={{ transitionDuration: "var(--theme-card-hover-transition-duration, 300ms)", "--i": index } as CSSProperties}
       {...handlers}
     >
+      {!previewMode && (
+        <Link
+          href={`${shopBasePath}/products/${product.slug}`}
+          aria-label={product.name}
+          className="absolute inset-0 z-[1] rounded-[inherit]"
+          data-product-card-link
+        />
+      )}
       {showMedia && (
         <div className={`${aspectClass} overflow-hidden bg-black/5 relative`} style={{ borderRadius: "var(--theme-radius, 8px)" }}>
           {images.map((url, i) => (
@@ -366,7 +379,7 @@ function GridProductCard({
       {!isOverlay && priceEl}
       {!isOverlay && stockEl}
       {mobileQuickAdd}
-    </Link>
+    </div>
   );
 }
 
@@ -580,7 +593,7 @@ export default function ProductGridSection({ sectionId, settings, blocks }: { se
                   label={quickAddLabel}
                   previewMode={previewMode}
                   tagProps={editableAttrs(previewMode, { id: PRODUCT_CARDS_SENTINEL_ID, sectionId, type: "add_to_cart_button" })}
-                  className="sm:hidden mt-2 w-full h-8 text-xs font-medium rounded-full border border-stroke"
+                  className="relative sm:hidden mt-2 w-full h-8 text-xs font-medium rounded-full border border-stroke"
                 />
               ) : null
             }
