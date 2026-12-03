@@ -17,13 +17,38 @@ export class UdoraThrottledError extends Error {
   }
 }
 
-// Any other non-2xx. `message` is Udora's own text, clipped, never a token.
+// Any other non-2xx. `message` is Udora's own text, clipped, never a token;
+// `path` is the endpoint without its query string ("orders/list").
 export class UdoraApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly path: string = '',
+    readonly udoraMessage: string | null = null,
   ) {
     super(message);
+  }
+}
+
+// The endpoint part of a request path, for diagnostics: "/apiseller/orders/list?x"
+// gives "orders/list". Never carries the query string.
+export function udoraCallPath(path: string): string {
+  return path
+    .replace(/^\/apiseller\//, '')
+    .replace(/\?.*$/, '')
+    .slice(0, 64);
+}
+
+// A call that Requital refuses to send: the token was refused (a 401/403 stops
+// EVERY call for the token until it is replaced or Test connection succeeds:
+// Udora blocks the source IP after repeated 401s), or the connection is gone.
+export class UdoraPausedError extends Error {
+  constructor(readonly reason: 'rejected' | 'disconnected') {
+    super(
+      reason === 'rejected'
+        ? 'Udora refused the saved API token; calls are paused until it is replaced or Test connection succeeds'
+        : 'Udora is not connected',
+    );
   }
 }
 
@@ -37,16 +62,37 @@ export function retryAfterMs(header: string | null): number {
   return DEFAULT_RETRY_AFTER_MS;
 }
 
-function errorMessage(body: string, status: number): string {
+// Udora's error body (docs: { message, fields: [{ path, messages[] }] }) as one
+// short line: "Validation failed (page: must be at least 1)". Field errors are
+// kept because they are what says WHICH parameter Udora refused.
+export function udoraErrorText(body: string): string | null {
   try {
-    const parsed = JSON.parse(body) as { message?: unknown };
-    if (typeof parsed?.message === 'string' && parsed.message.trim()) {
-      return `Udora: ${parsed.message.trim().slice(0, 200)}`;
+    const parsed = JSON.parse(body) as { message?: unknown; fields?: unknown };
+    const parts: string[] = [];
+    if (typeof parsed?.message === 'string' && parsed.message.trim())
+      parts.push(parsed.message.trim());
+    if (Array.isArray(parsed?.fields)) {
+      const fields = (parsed.fields as Record<string, unknown>[])
+        .slice(0, 5)
+        .map((f) => {
+          const path = typeof f?.path === 'string' ? f.path : '?';
+          const msgs = Array.isArray(f?.messages)
+            ? (f.messages as unknown[]).filter((m) => typeof m === 'string')
+            : [];
+          return `${path}: ${msgs.join(', ')}`;
+        });
+      if (fields.length) parts.push(`(${fields.join('; ')})`);
     }
+    const text = parts.join(' ').replace(/\s+/g, ' ').trim();
+    return text ? text.slice(0, 240) : null;
   } catch {
-    // not JSON
+    return null;
   }
-  return `Udora answered ${status}`;
+}
+
+function errorMessage(body: string, status: number): string {
+  const text = udoraErrorText(body);
+  return text ? `Udora: ${text.slice(0, 200)}` : `Udora answered ${status}`;
 }
 
 export interface UdoraShop {
@@ -91,7 +137,12 @@ export class UdoraApiClient {
       throw new UdoraThrottledError(retryAfterMs(res.retryAfter));
     }
     if (res.status < 200 || res.status >= 300) {
-      throw new UdoraApiError(res.status, errorMessage(res.body, res.status));
+      throw new UdoraApiError(
+        res.status,
+        errorMessage(res.body, res.status),
+        udoraCallPath(path),
+        udoraErrorText(res.body),
+      );
     }
     if (!res.body) return null;
     try {
@@ -157,7 +208,7 @@ export class UdoraApiClient {
       page: number;
       limit: number;
     },
-  ): Promise<{ items: unknown[]; total: number }> {
+  ): Promise<{ items: unknown[]; total: number; notFound?: string | null }> {
     if (
       q.createdDate !== undefined &&
       !/^\d{4}-\d{2}-\d{2}$/.test(q.createdDate)
@@ -169,11 +220,22 @@ export class UdoraApiClient {
     if (q.status !== undefined) params.set('status', String(q.status));
     params.set('page', String(q.page));
     params.set('limit', String(Math.min(100, Math.max(1, q.limit))));
-    const r = (await this.call(
-      token,
-      'GET',
-      `/apiseller/orders/list?${params.toString()}`,
-    )) as { items?: unknown; total?: unknown } | null;
+    let r: { items?: unknown; total?: unknown } | null;
+    try {
+      r = (await this.call(
+        token,
+        'GET',
+        `/apiseller/orders/list?${params.toString()}`,
+      )) as { items?: unknown; total?: unknown } | null;
+    } catch (e) {
+      // The docs list 404 for orders/list. Asked for one day's orders (a day
+      // with none, such as tomorrow), it means "no orders", not a failure:
+      // returned as an empty page with Udora's text kept for the diagnostics.
+      if (e instanceof UdoraApiError && e.status === 404) {
+        return { items: [], total: 0, notFound: e.udoraMessage };
+      }
+      throw e;
+    }
     return {
       items: Array.isArray(r?.items) ? r.items : [],
       total: typeof r?.total === 'number' ? r.total : 0,

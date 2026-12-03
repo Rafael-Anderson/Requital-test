@@ -315,6 +315,7 @@ function LinkRow({
           <p className="text-xs text-text-muted">
             Udora shop {link.udoraShopId}
             {link.currency ? `, ${link.currency}` : ""}, last sync {link.lastSyncAt ? relativeTime(link.lastSyncAt) : "not yet"}
+            {link.lastAttemptAt && link.lastAttemptAt !== link.lastSyncAt ? `, last attempt ${relativeTime(link.lastAttemptAt)}` : ""}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

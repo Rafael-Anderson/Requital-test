@@ -1,7 +1,17 @@
 import { createHmac } from 'crypto';
 import { ChannelParseError } from '../channels/channel.types';
 import { staleAlertText } from '../channels/channel-sweep.service';
-import { retryAfterMs, DEFAULT_RETRY_AFTER_MS } from './udora-api.client';
+import {
+  retryAfterMs,
+  DEFAULT_RETRY_AFTER_MS,
+  UdoraApiClient,
+  UdoraApiError,
+  UdoraPausedError,
+  UdoraThrottledError,
+  UdoraUnauthorizedError,
+} from './udora-api.client';
+import { UdoraHttp } from './udora-http';
+import { diagnoseUdoraError } from './udora-diagnostics';
 import {
   deliveryWindow,
   isUdoraCancelledStatus,
@@ -453,5 +463,162 @@ describe('Udora rate limiting and alerts', () => {
         acceptBy: null,
       }),
     ).toMatch(/passed its acceptance deadline/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Request shape exactly as the Udora Seller API 0.0.1 OpenAPI documents it:
+// GET /apiseller/orders/list (query: shopId required; id, page, limit 1..100,
+// createdDate Y-m-d optional) and GET /apiseller/orders/view (query: shopId,
+// orderId, both required). Bearer token in Authorization, no request body.
+describe('Udora request shape (docs)', () => {
+  type Sent = {
+    url: string;
+    method: string;
+    headers: Record<string, string>;
+    body?: unknown;
+  };
+  const harness = (
+    status = 200,
+    payload: unknown = { items: [], total: 0 },
+  ) => {
+    const sent: Sent[] = [];
+    const http = new UdoraHttp();
+    http.useFetch((url, init) => {
+      sent.push({
+        url,
+        method: init.method,
+        headers: init.headers,
+        body: init.body,
+      });
+      return Promise.resolve({
+        status,
+        headers: { get: () => null },
+        text: () => Promise.resolve(JSON.stringify(payload)),
+      });
+    });
+    return { api: new UdoraApiClient(http), sent };
+  };
+
+  it('orders/list: GET with the documented query, the token only in Authorization', async () => {
+    const { api, sent } = harness();
+    await api.listOrders('tok-123', 282160, {
+      createdDate: '2026-12-03',
+      page: 0,
+      limit: 100,
+    });
+    expect(sent).toHaveLength(1);
+    const u = new URL(sent[0].url);
+    expect(sent[0].method).toBe('GET');
+    expect(`${u.origin}${u.pathname}`).toBe(
+      'https://apis.udora.com/apiseller/orders/list',
+    );
+    expect([...u.searchParams.keys()].sort()).toEqual([
+      'createdDate',
+      'limit',
+      'page',
+      'shopId',
+    ]);
+    expect(u.searchParams.get('shopId')).toBe('282160');
+    expect(u.searchParams.get('createdDate')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(u.searchParams.get('page')).toBe('0');
+    expect(Number(u.searchParams.get('limit'))).toBeLessThanOrEqual(100);
+    expect(sent[0].headers.Authorization).toBe('Bearer tok-123');
+    expect(sent[0].body).toBeUndefined();
+    expect(sent[0].url).not.toContain('tok-123');
+  });
+
+  it('orders/view: GET with shopId and orderId in the query', async () => {
+    const { api, sent } = harness(200, { id: 5 });
+    await api.viewOrder('tok-123', 162658, 57236022);
+    const u = new URL(sent[0].url);
+    expect(sent[0].method).toBe('GET');
+    expect(u.pathname).toBe('/apiseller/orders/view');
+    expect(Object.fromEntries(u.searchParams)).toEqual({
+      shopId: '162658',
+      orderId: '57236022',
+    });
+    expect(sent[0].body).toBeUndefined();
+  });
+
+  it('orders/list: a 404 (a day with no orders) is an empty page that keeps Udora text', async () => {
+    const { api } = harness(404, { message: 'Orders not found' });
+    await expect(
+      api.listOrders('t', 1, { page: 0, limit: 10 }),
+    ).resolves.toEqual({
+      items: [],
+      total: 0,
+      notFound: 'Orders not found',
+    });
+  });
+
+  it('keeps the field errors Udora sends with a 400', async () => {
+    const { api } = harness(400, {
+      message: 'Validation failed',
+      fields: [{ path: 'page', messages: ['must be at least 1'] }],
+    });
+    const err = await api
+      .listOrders('t', 1, { page: 0, limit: 10 })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(UdoraApiError);
+    expect((err as UdoraApiError).status).toBe(400);
+    expect((err as UdoraApiError).path).toBe('orders/list');
+    expect((err as UdoraApiError).udoraMessage).toBe(
+      'Validation failed (page: must be at least 1)',
+    );
+  });
+});
+
+describe('diagnoseUdoraError', () => {
+  const now = new Date('2026-12-03T10:00:00.000Z');
+  it('names each failure, never generically', () => {
+    expect(
+      diagnoseUdoraError(
+        new UdoraApiError(403, 'x', 'orders/list', 'Forbidden'),
+        now,
+      ),
+    ).toMatchObject({
+      outcome: 'http_error',
+      reachedUdora: true,
+      httpStatus: 403,
+      message: 'Udora refused the request (403, orders/list): Forbidden',
+    });
+    expect(
+      diagnoseUdoraError(new UdoraThrottledError(90_000), now),
+    ).toMatchObject({
+      outcome: 'throttled',
+      message: 'Udora rate limit, retrying at 10:01 UTC',
+    });
+    const dns = Object.assign(new TypeError('fetch failed'), {
+      cause: { code: 'ENOTFOUND' },
+    });
+    expect(diagnoseUdoraError(dns, now)).toMatchObject({
+      outcome: 'network_error',
+      reachedUdora: false,
+      message: 'Network error reaching Udora: ENOTFOUND',
+    });
+    const tls = Object.assign(new TypeError('fetch failed'), {
+      cause: { code: 'CERT_HAS_EXPIRED' },
+    });
+    expect(diagnoseUdoraError(tls, now).detail).toBe('CERT_HAS_EXPIRED');
+    const abort = Object.assign(new Error('aborted'), { name: 'AbortError' });
+    expect(diagnoseUdoraError(abort, now)).toMatchObject({
+      outcome: 'timeout',
+      message: 'Udora did not answer within 15 seconds',
+    });
+    expect(
+      diagnoseUdoraError(new UdoraUnauthorizedError(401), now).outcome,
+    ).toBe('token_refused');
+    expect(
+      diagnoseUdoraError(new UdoraPausedError('rejected'), now).outcome,
+    ).toBe('token_refused');
+    const ours = diagnoseUdoraError(new RangeError('bad index'), now);
+    expect(ours).toMatchObject({
+      outcome: 'internal_error',
+      detail: 'RangeError: bad index',
+    });
+    expect(ours.message).toBe(
+      "Requital could not process Udora's answer (RangeError)",
+    );
   });
 });

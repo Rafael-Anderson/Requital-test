@@ -1,3 +1,4 @@
+import { diagnoseUdoraError } from './udora-diagnostics';
 import {
   BadGatewayException,
   BadRequestException,
@@ -223,7 +224,7 @@ export class UdoraPreviewService {
           'Udora is limiting requests right now. Try again in a minute.',
         );
       if (e instanceof NotFoundException) throw e;
-      throw new BadGatewayException('Could not reach Udora.');
+      throw new BadGatewayException(diagnoseUdoraError(e).message);
     }
   }
 

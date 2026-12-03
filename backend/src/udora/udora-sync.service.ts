@@ -14,6 +14,10 @@ import {
 } from './udora-api.client';
 import { isUdoraCancelledStatus } from './udora-order-mapper';
 import {
+  diagnoseUdoraError,
+  type UdoraPollDiagnosis,
+} from './udora-diagnostics';
+import {
   UdoraConnectionsService,
   UdoraPausedError,
   type UdoraLinkContext,
@@ -113,24 +117,56 @@ export class UdoraSyncService {
     return this.connections.linkContext(shopId, rows[0].udoraShopId);
   }
 
+  // Records one poll: lastAttemptAt always; on success lastSyncAt and the
+  // outcome (ok, or ok_not_found when Udora answered 404 for a day with no
+  // orders); on failure the diagnosis (outcome, HTTP status, call, Udora's
+  // text) and the card line. Never a token or customer data.
   private async setLink(
     linkId: number,
     nextPollInMs: number,
-    lastError: string | null,
+    result:
+      | { ok: true; notFound: { path: string; detail: string | null } | null }
+      | { ok: false; diagnosis: UdoraPollDiagnosis },
   ) {
-    if (lastError === null) {
+    const now = new Date();
+    const next = new Date(Date.now() + nextPollInMs);
+    if (result.ok) {
+      const nf = result.notFound;
       // A parked-order message ("Udora order N is in ...") stays until that
       // order imports; any other last problem is cleared by a good poll.
       await this.db.execute(
-        `UPDATE udorashoplink SET lastSyncAt = ?, nextPollAt = ?, pollFailures = 0,
-                lastError = IF(lastError LIKE 'Udora order %', lastError, NULL), updatedAt = ? WHERE id = ?`,
-        [new Date(), new Date(Date.now() + nextPollInMs), new Date(), linkId],
+        `UPDATE udorashoplink SET lastSyncAt = ?, lastAttemptAt = ?, nextPollAt = ?, pollFailures = 0,
+                lastError = IF(lastError LIKE 'Udora order %', lastError, NULL),
+                lastOutcome = ?, lastHttpStatus = ?, lastCallPath = ?, lastErrorDetail = ?, updatedAt = ? WHERE id = ?`,
+        [
+          now,
+          now,
+          next,
+          nf ? 'ok_not_found' : 'ok',
+          nf ? 404 : null,
+          nf ? nf.path : null,
+          nf ? nf.detail : null,
+          now,
+          linkId,
+        ],
       );
       return;
     }
+    const d = result.diagnosis;
     await this.db.execute(
-      `UPDATE udorashoplink SET nextPollAt = ?, pollFailures = pollFailures + 1, lastError = ?, updatedAt = ? WHERE id = ?`,
-      [new Date(Date.now() + nextPollInMs), lastError, new Date(), linkId],
+      `UPDATE udorashoplink SET lastAttemptAt = ?, nextPollAt = ?, pollFailures = pollFailures + 1, lastError = ?,
+              lastOutcome = ?, lastHttpStatus = ?, lastCallPath = ?, lastErrorDetail = ?, updatedAt = ? WHERE id = ?`,
+      [
+        now,
+        next,
+        d.message.slice(0, 255),
+        d.outcome,
+        d.httpStatus,
+        d.callPath,
+        d.detail,
+        now,
+        linkId,
+      ],
     );
   }
 
@@ -149,6 +185,7 @@ export class UdoraSyncService {
     const { connection, link, anchor } = lctx;
     let queued = 0;
     let refreshed = 0;
+    let notFound: { path: string; detail: string | null } | null = null;
     try {
       const now = Date.now();
       const days = [
@@ -181,6 +218,8 @@ export class UdoraSyncService {
                 limit: PAGE_LIMIT,
               }),
           );
+          if (r.notFound !== undefined && !notFound)
+            notFound = { path: 'orders/list', detail: r.notFound ?? null };
           for (const it of r.items as Record<string, unknown>[]) {
             const id =
               typeof it.id === 'number' && Number.isInteger(it.id) && it.id > 0
@@ -219,27 +258,31 @@ export class UdoraSyncService {
       }
       refreshed = await this.sweepOpen(lctx);
     } catch (e) {
+      const diagnosis = diagnoseUdoraError(e);
+      if (diagnosis.outcome === 'internal_error') {
+        // Ours, not Udora's: the log line is the only place the stack goes.
+        logger.warn('udora poll internal error', {
+          shopId,
+          linkId: link.id,
+          error: diagnosis.detail ?? '',
+        });
+      }
       if (e instanceof UdoraThrottledError) {
-        await this.setLink(
-          link.id,
-          Math.max(e.retryAfterMs, 60_000),
-          'Udora is limiting requests',
-        );
+        await this.setLink(link.id, Math.max(e.retryAfterMs, 60_000), {
+          ok: false,
+          diagnosis,
+        });
         return {
           queued,
           refreshed,
-          message: 'Udora is limiting requests. Try again in a minute.',
+          message: `${diagnosis.message}.`,
         };
       }
       if (
         e instanceof UdoraPausedError ||
         e instanceof UdoraUnauthorizedError
       ) {
-        await this.setLink(
-          link.id,
-          PAUSED_RETRY_MS,
-          'Udora refused the saved API token',
-        );
+        await this.setLink(link.id, PAUSED_RETRY_MS, { ok: false, diagnosis });
         return {
           queued,
           refreshed,
@@ -247,14 +290,13 @@ export class UdoraSyncService {
             'Udora refused the saved API token. Requital stopped calling Udora until it is replaced or Test connection succeeds.',
         };
       }
-      await this.setLink(
-        link.id,
-        UDORA_POLL_INTERVAL_MS,
-        'Could not reach Udora',
-      );
-      return { queued, refreshed, message: 'Could not reach Udora.' };
+      await this.setLink(link.id, UDORA_POLL_INTERVAL_MS, {
+        ok: false,
+        diagnosis,
+      });
+      return { queued, refreshed, message: `${diagnosis.message}.` };
     }
-    await this.setLink(link.id, UDORA_POLL_INTERVAL_MS, null);
+    await this.setLink(link.id, UDORA_POLL_INTERVAL_MS, { ok: true, notFound });
     return {
       queued,
       refreshed,
