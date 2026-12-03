@@ -18,6 +18,7 @@ import {
 import { selectTiles } from "@/components/home-layouts/FeaturedGrid";
 import type { Collection } from "@/lib/types";
 import type { ButtonStyleSettings, SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
+import StoreImage from "@/components/StoreImage";
 
 // Tailwind's JIT scanner needs literal class strings. Mobile stays 2-up.
 // 2-6 was the original range; 7-8 added for #9/#14 (large tiles stay
@@ -125,8 +126,7 @@ export default function FeaturedCollectionsSection({ sectionId, settings, blocks
                 {/* The circle shows the collection's ICON only. The banner (c.image) belongs to
                     the collection's own page; with no icon the first letter shows, never the banner. */}
                 {collectionCircleImage(c) ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={resolveImageUrl(collectionCircleImage(c)) ?? undefined} alt="" className="w-full h-full object-cover theme-hover-zoom" />
+                  <StoreImage sizes="64px" maxWidth={64} src={resolveImageUrl(collectionCircleImage(c)) ?? undefined} alt="" className="w-full h-full object-cover theme-hover-zoom" />
                 ) : (
                   <span
                     className="w-full h-full flex items-center justify-center text-lg font-semibold uppercase"
@@ -161,8 +161,7 @@ export default function FeaturedCollectionsSection({ sectionId, settings, blocks
                 extreme configs are clamped. */}
             <div className={`relative ${aspect} max-h-[360px] bg-black/5 overflow-hidden`}>
               {collectionTileImage(c) ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
+                <StoreImage sizes="(min-width: 640px) 25vw, 50vw" maxWidth={600}
                   src={resolveImageUrl(collectionTileImage(c)) ?? undefined}
                   alt=""
                   className="w-full h-full object-cover theme-hover-zoom"

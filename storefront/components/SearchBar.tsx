@@ -4,13 +4,14 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { Search } from "lucide-react";
 import { useShop } from "@/lib/shop-context";
-import { resolveImageUrl, searchProducts } from "@/lib/api";
+import { searchProducts } from "@/lib/api";
 import { track } from "@/lib/analytics";
 import { iconStyleProps } from "@/lib/icon-style";
 import { OPEN_SEARCH_EVENT } from "@/lib/mobile-nav";
 import type { IconCornerProps } from "@/lib/theme-element-style";
 import CurrencySymbol from "@/components/CurrencySymbol";
 import type { SearchResultItem } from "@/lib/types";
+import StoreImage from "@/components/StoreImage";
 
 const DEBOUNCE_MS = 300;
 
@@ -175,9 +176,8 @@ export default function SearchBar({
                   onClick={() => setOpen(false)}
                   className="flex items-center gap-3 p-2.5 hover:bg-mouse-over/10 transition-colors"
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={resolveImageUrl(r.thumbnail) ?? undefined}
+                  <StoreImage sizes="40px" maxWidth={40}
+                    src={r.thumbnail}
                     alt=""
                     className="size-10 rounded object-cover shrink-0 bg-black/5"
                   />

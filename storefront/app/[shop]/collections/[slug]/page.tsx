@@ -20,6 +20,7 @@ import StorefrontLoadingSkeleton from "@/components/StorefrontLoadingSkeleton";
 import StorefrontErrorState from "@/components/StorefrontErrorState";
 import { resolveCollectionSort } from "@/lib/collection-sort";
 import { bannerHeightVars } from "@/lib/banner-height";
+import StoreImage from "@/components/StoreImage";
 
 const SORT_OPTIONS = [
   { value: "best_selling", label: "Best Selling" },
@@ -387,8 +388,7 @@ export default function CollectionPage() {
           className="theme-banner-h relative w-full flex items-end"
           style={bannerHeightVars(bannerSettings?.bannerHeight ?? 220, bannerSettings?.bannerMobileHeight ?? bannerSettings?.bannerHeight ?? 220)}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={bannerImage} alt="" className="absolute inset-0 w-full h-full object-cover" />
+          <StoreImage sizes="100vw" priority src={bannerImage} alt="" className="absolute inset-0 w-full h-full object-cover" />
           <div className="absolute inset-0 bg-black/40" />
           <div className="relative mx-auto w-full px-4 sm:px-6 pb-6" style={{ maxWidth: "var(--theme-max-width, 80rem)" }}>
             <CollectionTitle light collection={collection} parent={parent} shopBasePath={shopBasePath} />
@@ -493,8 +493,7 @@ export default function CollectionPage() {
                       className="size-4 accent-[var(--color-accent)]"
                     />
                     {logo && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={logo} alt="" className="size-6 rounded object-contain" />
+                      <StoreImage sizes="24px" maxWidth={24} src={logo} alt="" className="size-6 rounded object-contain" />
                     )}
                     <span className="text-foreground">{b.name}</span>
                   </label>

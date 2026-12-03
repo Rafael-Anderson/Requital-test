@@ -9,6 +9,7 @@ import { storeButtonClassName } from "@/lib/button-style";
 import { formatPriceAmount } from "@/lib/currency";
 import { useDialogBehavior } from "@/lib/use-dialog-behavior";
 import type { Product } from "@/lib/types";
+import StoreImage from "@/components/StoreImage";
 
 // Shown once per checkout attempt, before the real checkout layout renders,
 // when the cart doesn't already contain every isCheckoutAddon-flagged
@@ -107,8 +108,7 @@ export default function AddonPrompt({
                 onChange={() => toggle(product.id)}
                 className="size-4 shrink-0"
               />
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={product.thumbnail} alt="" className="size-12 rounded-lg object-cover bg-black/5 shrink-0" />
+              <StoreImage sizes="48px" maxWidth={48} src={product.thumbnail} alt="" className="size-12 rounded-lg object-cover bg-black/5 shrink-0" />
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate">{product.name}</p>
                 <p className="text-sm text-zinc-500">

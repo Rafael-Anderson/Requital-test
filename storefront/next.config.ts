@@ -103,6 +103,16 @@ const CSP = [
   "form-action 'self'",
 ].join('; ');
 
+function imageRemotePattern(origin: string) {
+  const u = new URL(origin);
+  return {
+    protocol: u.protocol.replace(":", "") as "http" | "https",
+    hostname: u.hostname,
+    port: u.port,
+    pathname: "/uploads/**",
+  };
+}
+
 const nextConfig: NextConfig = {
   // Deploy builds land in a FRESH directory that tools/deploy then renames to
   // .next (lib/common.sh build_next_app / swap_next_app), so a deploy never
@@ -139,6 +149,21 @@ const nextConfig: NextConfig = {
   // config, not a route handler — stays within this app's "no server
   // actions/route handlers" convention. proxy.ts (middleware) skips `/api/`
   // so it doesn't rewrite these onto the /[shop]/... tree.
+  // Merchant uploads are served through the image optimiser (lib/image-url.ts):
+  // responsive widths and WebP instead of multi-megabyte originals. Only the
+  // public API origin's /uploads/ is allowed; the sizes below must equal
+  // lib/image-url.ts IMAGE_SIZES + DEVICE_SIZES. Upload names never change
+  // content, so a year of caching is safe. AVIF is not enabled: it takes about
+  // 50% longer to encode on the first request, on the same small server.
+  images: {
+    remotePatterns: [imageRemotePattern(API_ORIGIN)],
+    deviceSizes: [640, 828, 1080, 1200, 1920],
+    imageSizes: [64, 128, 256, 384],
+    qualities: [75],
+    formats: ["image/webp"],
+    minimumCacheTTL: 31536000,
+    maximumResponseBody: 25_000_000,
+  },
   async rewrites() {
     return [
       { source: "/api/:path*", destination: `${REWRITE_ORIGIN}/:path*` },

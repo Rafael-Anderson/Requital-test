@@ -8,6 +8,7 @@ import ThemeDrivenFooter from "@/components/theme-sections/ThemeDrivenFooter";
 import { parseJsonField } from "@/lib/notification-text";
 import { POLICY_PAGE_LABELS, POLICY_PAGE_TYPES, type Density, type Shop } from "@/lib/types";
 import { businessName } from "@/lib/seo";
+import StoreImage from "@/components/StoreImage";
 
 // URL segment -> PolicyPageType — lowercase/hyphenated in the URL, the
 // backend's uppercase enum value everywhere else (DB, API). See
@@ -135,8 +136,7 @@ export default function Footer() {
       <footer style={{ background: "var(--color-footer-bg)", color: "var(--color-footer-fg)" }}>
         <div className={`max-w-2xl mx-auto px-4 sm:px-6 ${padding.main} flex flex-col items-center text-center gap-4`}>
           {logoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={logoUrl} alt={businessName(shop)} className="h-9 max-w-40 object-contain" />
+            <StoreImage sizes="160px" maxWidth={160} src={logoUrl} alt={businessName(shop)} className="h-9 max-w-40 object-contain" />
           ) : (
             <p className="text-lg font-bold">{businessName(shop)}</p>
           )}
@@ -178,8 +178,7 @@ export default function Footer() {
       <div className={`max-w-7xl mx-auto px-4 sm:px-6 ${padding.main} grid grid-cols-1 gap-10 sm:[grid-template-columns:repeat(auto-fit,minmax(220px,1fr))]`}>
         <div className="min-w-0">
           {logoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={logoUrl} alt={businessName(shop)} className="h-9 max-w-40 object-contain mb-3" />
+            <StoreImage sizes="160px" maxWidth={160} src={logoUrl} alt={businessName(shop)} className="h-9 max-w-40 object-contain mb-3" />
           ) : (
             <p className="text-lg font-bold mb-3">{businessName(shop)}</p>
           )}

@@ -6,6 +6,7 @@ import { editableAttrs } from "@/lib/editable-attrs";
 import { resolveTextElementStyle, resolveImageElementStyle, themeTextPresetStyle } from "@/lib/theme-element-style";
 import { sanitizeDescriptionHtml } from "@/lib/sanitize-html";
 import type { SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
+import StoreImage from "@/components/StoreImage";
 
 // image/text content now each live on their own block (see backend
 // constants.ts's BLOCK_TYPES.image_text) — imagePosition stays a
@@ -55,8 +56,7 @@ export default function ImageTextSection({ sectionId, settings, blocks }: { sect
             className="w-full sm:w-1/2 aspect-video overflow-hidden bg-black/5"
             style={{ borderRadius: "var(--theme-radius, 8px)" }}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={imageUrl} alt="" className="w-full h-full object-cover" style={resolveImageElementStyle(imageBlock.settings)} />
+            <StoreImage sizes="(min-width: 768px) 50vw, 100vw" maxWidth={960} src={imageUrl} alt="" className="w-full h-full object-cover" style={resolveImageElementStyle(imageBlock.settings)} />
           </div>
         )}
         {text && textBlock && (

@@ -4,6 +4,7 @@ import { useShop } from "@/lib/shop-context";
 import { lineAllowance, useCart } from "@/lib/cart";
 import CurrencySymbol from "@/components/CurrencySymbol";
 import { formatPriceAmount } from "@/lib/currency";
+import StoreImage from "@/components/StoreImage";
 
 // The actual line-item list + qty controls, shared verbatim between the
 // full-page cart (app/[shop]/cart/page.tsx) and the slide-out CartDrawer —
@@ -31,8 +32,7 @@ export default function CartLineItems() {
           key={`${item.productId}:${item.variantId ?? ""}`}
           className={`flex items-center gap-3 py-4${animateItems ? " theme-cart-item-in" : ""}`}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={item.thumbnail} alt={item.name} className="size-14 rounded-lg object-cover bg-black/5 shrink-0" />
+          <StoreImage sizes="56px" maxWidth={56} src={item.thumbnail} alt={item.name} className="size-14 rounded-lg object-cover bg-black/5 shrink-0" />
           <div className="flex-1 min-w-0">
             <p className="font-medium truncate text-sm text-product-name">{item.name}</p>
             {item.variantLabel && <p className="text-xs text-zinc-500">{item.variantLabel}</p>}

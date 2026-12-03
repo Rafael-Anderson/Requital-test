@@ -3,7 +3,6 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Menu, Phone, PackageSearch, ShoppingCart, User, X } from "lucide-react";
-import { resolveImageUrl } from "@/lib/api";
 import { iconStyleProps } from "@/lib/icon-style";
 import { useCartDrawer } from "@/lib/cart-drawer";
 import { useShop } from "@/lib/shop-context";
@@ -13,6 +12,7 @@ import { parseJsonField } from "@/lib/notification-text";
 import type { Customer, Density, Shop } from "@/lib/types";
 import { businessName } from "@/lib/seo";
 import { cartIconLabel } from "@/lib/cart-label";
+import StoreImage from "@/components/StoreImage";
 
 // Height/padding only — independent of which of the 3 layout variants below
 // renders, so any arrangement can pair with any density (see schema.prisma's
@@ -49,8 +49,7 @@ function Logo({ shopSlug, shop }: { shopSlug: string; shop: Shop | null }) {
   return (
     <Link href={shopBasePath || "/"} className="flex items-center gap-2 min-w-0">
       {shop?.logoUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={resolveImageUrl(shop.logoUrl) ?? undefined} alt={businessName(shop)} className="h-8 max-w-[36vw] sm:max-w-40 object-contain shrink-0" />
+        <StoreImage sizes="160px" maxWidth={160} eager src={shop.logoUrl} alt={businessName(shop)} className="h-8 max-w-[36vw] sm:max-w-40 object-contain shrink-0" />
       ) : (
         <span className="font-semibold text-lg truncate max-w-[36vw] sm:max-w-xs">{(shop ? businessName(shop) : shopSlug)}</span>
       )}

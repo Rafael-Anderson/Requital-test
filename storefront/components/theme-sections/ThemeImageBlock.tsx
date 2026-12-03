@@ -5,6 +5,7 @@ import { resolveImageUrl } from "@/lib/api";
 import { editableAttrs } from "@/lib/editable-attrs";
 import { resolveImageBlockWrapperStyle } from "@/lib/theme-element-style";
 import type { ThemeBlock } from "@/lib/theme-config-types";
+import StoreImage from "@/components/StoreImage";
 
 // Standalone "Image" block content (storefront-v2 Phase 4B) — shared by
 // every section this block type is now valid in (Header, Footer, Hero,
@@ -27,8 +28,7 @@ export default function ThemeImageBlock({
   const linkUrl = block.settings.linkUrl as string | undefined;
 
   const img = (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={imageUrl} alt={alt} className="w-full h-auto" />
+    <StoreImage sizes="100vw" src={imageUrl} alt={alt} className="w-full h-auto" />
   );
 
   return (
