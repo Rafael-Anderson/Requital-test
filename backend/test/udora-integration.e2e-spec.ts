@@ -183,6 +183,12 @@ class FakeUdora {
       const day = u.searchParams.get('createdDate');
       const forced = this.listOverride?.(day) ?? null;
       if (forced) return res(forced.status, forced.payload);
+      // As live Udora answers (2026-12-03): orders/list pages start at 1.
+      if (!(Number(u.searchParams.get('page')) >= 1))
+        return res(400, {
+          message: 'Validation error',
+          fields: [{ path: 'page', messages: ['Page must be no less than 1.'] }],
+        });
       const items = [...this.orders.values()]
         .filter((o) => o.shopId === shopId)
         .filter(
@@ -197,7 +203,7 @@ class FakeUdora {
           recipient: { name: o.recipient.name, phone: '' },
         }));
       return res(200, {
-        items: Number(u.searchParams.get('page')) === 0 ? items : [],
+        items: Number(u.searchParams.get('page')) === 1 ? items : [],
         total: items.length,
       });
     }
