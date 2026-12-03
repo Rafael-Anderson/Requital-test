@@ -66,8 +66,10 @@ function ThemedAnnouncementBar({
   cfg: AnnouncementBarConfig & { messages: string[] };
   shopSlug: string;
 }) {
+  // Shown from the first paint and hidden after mount only for a visitor who
+  // dismissed it: waiting for the storage check before rendering made every
+  // visitor's page jump down when the bar appeared.
   const [dismissed, setDismissed] = useState(false);
-  const [loaded, setLoaded] = useState(false);
   const key = announcementDismissKey(shopSlug, cfg.messages);
 
   useEffect(() => {
@@ -76,12 +78,11 @@ function ThemedAnnouncementBar({
     } catch {
       // blocked/corrupt storage — just show the bar
     }
-    setLoaded(true);
   }, [key]);
 
   const { rotating, index, faded } = useAnnouncementRotation(cfg.messages, !cfg.scrolling, cfg.speed);
 
-  if (!loaded || dismissed) return null;
+  if (dismissed) return null;
 
   // The merchant's text colour is kept when it reads on their background
   // (4.5:1); otherwise black or white, whichever reads better. A white label on

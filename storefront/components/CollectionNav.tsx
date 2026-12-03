@@ -28,7 +28,7 @@ const ARROW_CLASS_THEMED =
 // and may shrink to its cell (min-w-0); without that a bar built for the full width overflowed its grid cell on
 // top of the logo and icons (Heritage at 360px).
 export default function CollectionNav({ inline = false }: { inline?: boolean } = {}) {
-  const { shopSlug, shopBasePath, previewToken, themeConfig } = useShop();
+  const { shopSlug, shopBasePath, previewToken, themeConfig, initialTopCollections } = useShop();
   // The nav_menu block's link treatment applies to this auto-generated list too (it used to ignore it, so
   // an Atelier or Heritage shop with no configured menu got today's default grey pills in any header colour).
   const navBlock = themeConfig?.header.blocks.find((b) => b.type === "nav_menu");
@@ -39,14 +39,16 @@ export default function CollectionNav({ inline = false }: { inline?: boolean } =
   const activeSlug = relativePathname.startsWith("/collections/")
     ? relativePathname.slice("/collections/".length)
     : null;
-  const [collections, setCollections] = useState<Collection[]>([]);
+  const [collections, setCollections] = useState<Collection[]>(initialTopCollections ?? []);
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  const seeded = initialTopCollections !== undefined && !previewToken;
   useEffect(() => {
+    if (seeded) return;
     listCollections(shopSlug, previewToken)
       .then((all) => setCollections(all.filter((c) => c.parentCollectionId === null)))
       .catch(() => setCollections([]));
-  }, [shopSlug, previewToken]);
+  }, [shopSlug, previewToken, seeded]);
 
   if (collections.length === 0) return null;
 

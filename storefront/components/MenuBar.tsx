@@ -314,8 +314,10 @@ function CompactMegaMenuPanel({
 // rather than as its own full-width bar below the header: drop the <nav>
 // wrapper's border/background/centering so the row owns the layout.
 export default function MenuBar({ inline = false }: { inline?: boolean } = {}) {
-  const { shopSlug, shopBasePath, previewToken, previewMode, themeConfig } = useShop();
-  const [items, setItems] = useState<MenuItem[] | null>(null);
+  const { shopSlug, shopBasePath, previewToken, previewMode, themeConfig, initialMenu } = useShop();
+  // The server-rendered menu (when there is one) is the first paint, so the nav
+  // row never appears late and pushes the page down.
+  const [items, setItems] = useState<MenuItem[] | null>(initialMenu ?? null);
   const [openMegaId, setOpenMegaId] = useState<number | null>(null);
   const [megaTop, setMegaTop] = useState(0);
   const [megaLeft, setMegaLeft] = useState(0);
@@ -353,11 +355,13 @@ export default function MenuBar({ inline = false }: { inline?: boolean } = {}) {
     };
   }, [openMegaId]);
 
+  const seededMenu = initialMenu !== undefined && !previewToken;
   useEffect(() => {
+    if (seededMenu) return;
     getMenu(shopSlug, previewToken)
       .then(setItems)
       .catch(() => setItems([]));
-  }, [shopSlug, previewToken]);
+  }, [shopSlug, previewToken, seededMenu]);
 
   // left is the triggering item's own left edge, not the nav row's — the
   // panel opens flush with the item that triggered it (clamped against the

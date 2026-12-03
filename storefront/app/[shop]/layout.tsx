@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getShop, getThemeConfig, HttpError, listOutlets } from "@/lib/api";
+import { getMenu, getShop, getThemeConfig, HttpError, listCollections, listOutlets } from "@/lib/api";
 import { buildShopInitialData, type ShopInitialData } from "@/lib/shop-initial-data";
 import { colorSchemeFor, resolveThemeVarsWithScheme } from "@/lib/theme-css-vars";
 import { buildShopMetadata, canonicalUrlFor } from "@/lib/seo";
@@ -69,14 +69,17 @@ export default async function ShopLayout({
     // published Sections theme's scheme colours + its legacy-path CTA / font
     // remap — otherwise a themed shop's primary buttons (and every bg-accent
     // element) flash the legacy colour on cold load before hydration.
-    const [shop, themeConfig, outlets] = await Promise.all([
+    const [shop, themeConfig, outlets, menu, collections] = await Promise.all([
       getShop(shopSlug),
       // undefined = the fetch failed (initial data is then withheld); a successful
       // "no published theme" answer is null.
       getThemeConfig(shopSlug, { preview: false }).catch(() => undefined),
       listOutlets(shopSlug).catch(() => undefined),
+      // The header nav row, so it is in the first paint (see shop-initial-data.ts).
+      getMenu(shopSlug).catch(() => undefined),
+      listCollections(shopSlug).catch(() => undefined),
     ]);
-    initialData = buildShopInitialData(shopSlug, shop, themeConfig, outlets);
+    initialData = buildShopInitialData(shopSlug, shop, themeConfig, outlets, { menu, collections });
     const resolvedVars = resolveThemeVarsWithScheme(shop, themeConfig ?? null);
     themeVars = Object.entries(resolvedVars)
       .map(([k, v]) => `${k}:${v}`)
