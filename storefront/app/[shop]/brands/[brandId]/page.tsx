@@ -10,6 +10,7 @@ import StorefrontPageShell from "@/components/StorefrontPageShell";
 import StorefrontLoadingSkeleton from "@/components/StorefrontLoadingSkeleton";
 import StorefrontErrorState from "@/components/StorefrontErrorState";
 import type { Brand, Product } from "@/lib/types";
+import StoreImage from "@/components/StoreImage";
 
 type SortOption = "newest" | "price-asc" | "price-desc" | "name";
 
@@ -99,8 +100,7 @@ export default function BrandPage() {
 
       <div className="flex items-center gap-3 mb-6">
         {logo && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={logo} alt={brand.name} className="h-10 w-auto max-w-32 object-contain" />
+          <StoreImage sizes="160px" maxWidth={200} eager src={logo} alt={brand.name} className="h-10 w-auto max-w-32 object-contain" />
         )}
         <h1 className="text-[32px] font-extrabold leading-tight text-product-name">{brand.name}</h1>
       </div>

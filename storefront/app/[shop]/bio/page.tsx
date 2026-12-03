@@ -9,6 +9,7 @@ import { SOCIAL_ICONS } from "@/lib/social-icons";
 import type { BioLink, BioPageConfig } from "@/lib/types";
 import StorefrontLoadingSkeleton from "@/components/StorefrontLoadingSkeleton";
 import { businessName } from "@/lib/seo";
+import StoreImage from "@/components/StoreImage";
 
 const EMPTY_CONFIG: BioPageConfig = {
   logoUrl: null,
@@ -61,8 +62,7 @@ export default function BioPage() {
     >
       <div className="max-w-md mx-auto flex flex-col items-center py-6 px-4">
         {logo ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={logo} alt={displayName} className="size-20 rounded-full object-cover mb-3 border border-stroke" />
+          <StoreImage sizes="80px" maxWidth={80} eager src={logo} alt={displayName} className="size-20 rounded-full object-cover mb-3 border border-stroke" />
         ) : (
           <div className="size-20 rounded-full bg-accent/10 flex items-center justify-center mb-3">
             <span className="text-2xl font-semibold text-accent-text">{displayName.charAt(0).toUpperCase()}</span>
@@ -112,8 +112,7 @@ export default function BioPage() {
                 className="flex items-center gap-3 w-full rounded-xl border border-stroke bg-white px-4 py-3 text-sm font-medium hover:bg-black/[0.02] transition-colors"
               >
                 {resolvedThumbnail && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={resolvedThumbnail} alt="" className="size-9 rounded-lg object-cover shrink-0" />
+                  <StoreImage sizes="36px" maxWidth={36} src={resolvedThumbnail} alt="" className="size-9 rounded-lg object-cover shrink-0" />
                 )}
                 <span className="flex-1 text-center">{link.label}</span>
               </a>

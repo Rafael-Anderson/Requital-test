@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useShop } from "@/lib/shop-context";
-import { resolveImageUrl } from "@/lib/api";
 import { storeButtonClassName } from "@/lib/button-style";
 import { parseJsonField } from "@/lib/notification-text";
 import { businessName } from "@/lib/seo";
+import StoreImage from "@/components/StoreImage";
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
@@ -65,8 +65,7 @@ export default function ClassicHero({ bannerUrl, heroText }: { bannerUrl: string
   return (
     <div>
       {bannerUrl && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={resolveImageUrl(bannerUrl) ?? undefined} alt="" className="w-full h-48 sm:h-72 object-cover" />
+        <StoreImage sizes="100vw" priority src={bannerUrl} alt="" className="w-full h-48 sm:h-72 object-cover" />
       )}
       {heroText && <p className="px-4 py-3 text-sm text-center text-zinc-600 bg-homepage-info">{heroText}</p>}
     </div>

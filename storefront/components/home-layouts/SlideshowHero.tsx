@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { resolveImageUrl } from "@/lib/api";
 import type { Product } from "@/lib/types";
+import StoreImage from "@/components/StoreImage";
 
 const AUTO_ADVANCE_MS = 4000;
 const MAX_PRODUCT_SLIDES = 4;
@@ -75,8 +76,7 @@ export default function SlideshowHero({
   const track = (
     <div className="relative w-full h-48 sm:h-72">
       {slides.map((slide, i) => (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
+        <StoreImage sizes="100vw" priority={i === 0}
           key={i}
           src={slide.image}
           alt={slide.label ?? ""}

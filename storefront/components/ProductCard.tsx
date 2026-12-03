@@ -14,6 +14,7 @@ import CurrencySymbol from "@/components/CurrencySymbol";
 import WishlistButton from "@/components/WishlistButton";
 import { useProductCardImageIndex } from "@/lib/use-product-card-image-index";
 import type { Product } from "@/lib/types";
+import StoreImage from "@/components/StoreImage";
 
 // Struck-through original + discounted price, shared by the grid and list
 // card layouts below — an active auto discount needs zero customer action
@@ -136,8 +137,7 @@ export default function ProductCard({
         className="flex gap-4 items-center border-b border-stroke py-4"
         onClick={reportSelect}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={product.thumbnail} alt={product.name} className="size-20 theme-round-md object-cover shrink-0 bg-black/5" />
+        <StoreImage sizes="80px" maxWidth={80} src={product.thumbnail} alt={product.name} className="size-20 theme-round-md object-cover shrink-0 bg-black/5" />
         <div className="min-w-0 flex-1">
           <p className="font-medium truncate text-product-name" style={nameStyle} title={product.name}>{product.name}</p>
           {product.shortSummary && <p className="text-sm text-price-main truncate">{product.shortSummary}</p>}
@@ -173,8 +173,7 @@ export default function ProductCard({
         style={{ transitionDuration: "var(--motion-duration-base, 300ms)" }}
       >
         {images.map((url, i) => (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <StoreImage sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw" maxWidth={600}
             key={url}
             src={url}
             alt={product.name}

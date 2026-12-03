@@ -128,7 +128,15 @@ async function bootstrap() {
   // shape of what's under this root, just that it maps to a real file.
   // delivery-proof/ is private (storage/private-uploads.ts): 404 before static.
   app.use('/uploads', blockPrivateUploads);
-  app.useStaticAssets(join(process.cwd(), 'uploads'), { prefix: '/uploads/' });
+  // Every upload is written once under a fresh random name (StorageService:
+  // randomUUID keys) and never overwritten, so a URL's bytes never change:
+  // browsers and the storefront's image optimiser may keep them for a year.
+  // (It was max-age=0, so every page view revalidated multi-megabyte images.)
+  app.useStaticAssets(join(process.cwd(), 'uploads'), {
+    prefix: '/uploads/',
+    maxAge: '365d',
+    immutable: true,
+  });
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

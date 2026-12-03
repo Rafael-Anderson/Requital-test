@@ -4,6 +4,7 @@ import { useState } from "react";
 import { X, ZoomIn } from "lucide-react";
 import { useShop } from "@/lib/shop-context";
 import { iconStyleProps } from "@/lib/icon-style";
+import StoreImage from "@/components/StoreImage";
 
 // Baymard's product-page research treats a real gallery (multiple angles +
 // a genuinely usable zoom) as close to non-negotiable — a shopper can't
@@ -43,8 +44,7 @@ export default function ProductGallery({
         onMouseLeave={() => setHoverPos(null)}
         onClick={() => zoomEnabled && setZoomed(true)}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
+        <StoreImage sizes="(min-width: 768px) 50vw, 100vw" maxWidth={900} priority
           src={active}
           alt={productName}
           // data-pdp-fly-source: the fly-to-cart animation's source element
@@ -73,8 +73,7 @@ export default function ProductGallery({
                 i === activeIndex ? "border-accent" : "border-transparent hover:border-black/15"
               }`}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={url} alt="" className="w-full h-full object-cover" />
+              <StoreImage sizes="64px" maxWidth={64} src={url} alt="" className="w-full h-full object-cover" />
             </button>
           ))}
         </div>
@@ -93,8 +92,7 @@ export default function ProductGallery({
           >
             <X className="size-6" {...iconStyleProps(shop?.iconStyle, 2)} />
           </button>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+          <StoreImage sizes="100vw" eager
             src={active}
             alt={productName}
             className="max-w-full max-h-full object-contain"

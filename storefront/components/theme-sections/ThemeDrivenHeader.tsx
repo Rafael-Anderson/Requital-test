@@ -23,6 +23,7 @@ import type { Customer, Shop } from "@/lib/types";
 import type { HeaderFooterConfig, HeaderScrollBehavior, SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
 import { businessName } from "@/lib/seo";
 import { cartIconLabel } from "@/lib/cart-label";
+import StoreImage from "@/components/StoreImage";
 
 const ROW_JUSTIFY: Record<string, string> = {
   left: "justify-start",
@@ -200,10 +201,9 @@ export default function ThemeDrivenHeader({
             className="flex items-center gap-2 min-w-0"
           >
             {logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <StoreImage sizes="160px" maxWidth={160} eager
                 src={logoUrl}
-                alt={(shop ? businessName(shop) : undefined)}
+                alt={shop ? businessName(shop) : shopSlug}
                 // §8.7 item 2 — 'shrink' scales the logo down via a toggled
                 // class (transform, compositor-only, no reflow) rather than
                 // touching the --theme-logo-height var mechanism.
