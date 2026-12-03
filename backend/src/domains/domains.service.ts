@@ -3,6 +3,7 @@ import { Interval } from '@nestjs/schedule';
 import { DatabaseService } from '../database/database.service';
 import type { RowDataPacket } from 'mysql2/promise';
 import { createLogger } from '../common/logging/logger';
+import { resolveCanonicalOrigin } from '../common/storefront-url';
 
 // Same STOREFRONT_ROOT_DOMAIN as ShopService (duplicated, not shared — this
 // codebase already duplicates STOREFRONT_URL across half a dozen services
@@ -11,6 +12,12 @@ const STOREFRONT_ROOT_DOMAIN =
   process.env.STOREFRONT_ROOT_DOMAIN ?? 'requital.io';
 
 const logger = createLogger('DomainsService');
+
+export interface ResolvedHost {
+  subdomain: string;
+  // Host (no scheme) every public storefront URL of this shop should be on.
+  canonicalHost: string;
+}
 
 // resolveSubdomain is hit on EVERY storefront request (storefront/proxy.ts) and
 // every uncached TLS handshake for a custom domain (Caddy `ask`). A 30s
@@ -28,7 +35,7 @@ export class DomainsService {
 
   private readonly resolveCache = new Map<
     string,
-    { subdomain: string | null; expires: number }
+    { hit: ResolvedHost | null; expires: number }
   >();
   private cacheHits = 0;
   private cacheMisses = 0;
@@ -52,42 +59,71 @@ export class DomainsService {
   // internal routing key is always the subdomain, never the custom domain
   // itself). Result is TTL-cached — see RESOLVE_CACHE_TTL_MS.
   async resolveSubdomain(domain: string): Promise<string | null> {
-    const cached = this.resolveCache.get(domain);
-    if (cached && cached.expires > Date.now()) {
-      this.cacheHits++;
-      return cached.subdomain;
-    }
-    this.cacheMisses++;
-    const subdomain = await this.lookupSubdomain(domain);
-    this.putCache(domain, subdomain);
-    return subdomain;
+    return (await this.resolveHost(domain))?.subdomain ?? null;
   }
 
-  private async lookupSubdomain(domain: string): Promise<string | null> {
+  // The same lookup plus the shop's CANONICAL host (resolveCanonicalOrigin: the
+  // verified custom domain, else the subdomain host). proxy.ts 301s any other
+  // host of the shop to it, so a shop is indexed under one host only. A
+  // "www." twin of a verified custom domain (or the bare twin of a verified
+  // "www." domain) also resolves, only so it can be redirected there.
+  async resolveHost(domain: string): Promise<ResolvedHost | null> {
+    const host = domain.toLowerCase();
+    const cached = this.resolveCache.get(host);
+    if (cached && cached.expires > Date.now()) {
+      this.cacheHits++;
+      return cached.hit;
+    }
+    this.cacheMisses++;
+    const hit = await this.lookupHost(host);
+    this.putCache(host, hit);
+    return hit;
+  }
+
+  private async lookupHost(domain: string): Promise<ResolvedHost | null> {
     const suffix = `.${STOREFRONT_ROOT_DOMAIN}`;
     if (domain.endsWith(suffix)) {
       const subdomain = domain.slice(0, -suffix.length);
       const rows = await this.db.query<RowDataPacket[]>(
-        `SELECT id FROM shop WHERE subdomain = ? LIMIT 1`,
+        `SELECT subdomain, customDomain, domainType, customDomainStatus FROM shop WHERE subdomain = ? LIMIT 1`,
         [subdomain],
       );
-      return rows.length > 0 ? subdomain : null;
+      return rows.length > 0 ? this.hitOf({ ...rows[0], subdomain }) : null;
     }
     // A custom domain resolves ONLY once its DNS-TXT ownership check has passed
     // (customDomainStatus = 'verified' — see CustomDomainVerificationService).
     // A pending/verifying/failed claim must not route to any storefront. This
     // single clause also gates the Caddy on-demand-TLS `ask`
     // (GET /domains/verify), since isKnownDomain() above delegates here — an
-    // unverified domain is neither served nor issued a cert.
-    const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT subdomain FROM shop
-       WHERE customDomain = ? AND domainType = 'custom' AND customDomainStatus = 'verified' LIMIT 1`,
-      [domain],
-    );
-    return rows.length > 0 ? (rows[0].subdomain as string) : null;
+    // unverified domain is neither served nor issued a cert. Its www/bare twin
+    // is tried second and only ever answers for that same verified shop.
+    const twin = domain.startsWith('www.') ? domain.slice(4) : `www.${domain}`;
+    for (const candidate of [domain, twin]) {
+      if (!candidate.includes('.')) continue;
+      const rows = await this.db.query<RowDataPacket[]>(
+        `SELECT subdomain, customDomain, domainType, customDomainStatus FROM shop
+         WHERE customDomain = ? AND domainType = 'custom' AND customDomainStatus = 'verified' LIMIT 1`,
+        [candidate],
+      );
+      if (rows.length > 0) return this.hitOf(rows[0]);
+    }
+    return null;
   }
 
-  private putCache(domain: string, subdomain: string | null): void {
+  private hitOf(row: Record<string, unknown>): ResolvedHost {
+    const origin = resolveCanonicalOrigin({
+      subdomain: row.subdomain as string,
+      customDomain: (row.customDomain as string | null) ?? null,
+      domainType: (row.domainType as string | null) ?? null,
+      customDomainStatus: (row.customDomainStatus as string | null) ?? null,
+    });
+    return {
+      subdomain: row.subdomain as string,
+      canonicalHost: new URL(origin).host,
+    };
+  }
+
+  private putCache(domain: string, hit: ResolvedHost | null): void {
     if (this.resolveCache.size >= RESOLVE_CACHE_MAX) {
       // Cheap FIFO eviction — a flood of junk hostnames can't grow it unbounded.
       for (const oldest of this.resolveCache.keys()) {
@@ -96,16 +132,19 @@ export class DomainsService {
       }
     }
     this.resolveCache.set(domain, {
-      subdomain,
+      hit,
       expires: Date.now() + RESOLVE_CACHE_TTL_MS,
     });
   }
 
   // Called by ShopService.updateDomain (connect/disconnect) and
   // CustomDomainVerificationService.verifyClaim (verified/failed) so a domain
-  // state change is reflected on the very next request, not after ≤30s.
-  invalidate(domain: string): void {
-    this.resolveCache.delete(domain);
+  // state change is reflected on the very next request, not after ≤30s. The
+  // whole cache is dropped: a verify also changes the CANONICAL host cached
+  // under the shop's subdomain host and under the www twin (rare, cheap).
+  invalidate(domain?: string): void {
+    if (domain) logger.debug('resolve-cache cleared', { domain });
+    this.resolveCache.clear();
   }
 
   @Interval(60_000)

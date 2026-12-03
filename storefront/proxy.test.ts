@@ -206,3 +206,90 @@ describe("crawler files by host type", () => {
     expect(r).not.toMatch(/\/dff\//);
   });
 });
+
+// One host per shop and one hop per old URL (Search Console: "Page with
+// redirect", "Not found (404)", "Duplicate, Google chose different canonical").
+describe("proxy canonical host and old-platform URLs", () => {
+  const CUSTOM = "dubaifreshflowers.com";
+  const SUB = "dff.requital.io";
+  beforeEach(() => {
+    answer = { status: 200, body: { subdomain: "dff", canonicalHost: CUSTOM } };
+  });
+  const loc = (res: Response) => res.headers.get("location");
+
+  it.each([
+    ["subdomain home", SUB, "/", `https://${CUSTOM}/`],
+    ["subdomain product", SUB, "/products/rose?utm_source=ig", `https://${CUSTOM}/products/rose?utm_source=ig`],
+    ["subdomain robots.txt", SUB, "/robots.txt", `https://${CUSTOM}/robots.txt`],
+    ["www twin", `www.${CUSTOM}`, "/collections/roses", `https://${CUSTOM}/collections/roses`],
+  ])("%s: one 301 to the same path on the custom domain", async (_n, host, path, to) => {
+    const proxy = await load();
+    const res = await proxy(req(path, host));
+    expect(res.status).toBe(301);
+    expect(loc(res)).toBe(to);
+  });
+
+  it("the canonical host itself is served, not redirected", async () => {
+    const proxy = await load();
+    const res = await proxy(req("/products/rose", CUSTOM));
+    expect(res.status).not.toBe(301);
+    expect(rewriteOf(res)).toContain("/dff/products/rose");
+  });
+
+  it.each([
+    ["collection-scoped product", "/collections/al-best-sellers/products/rose", "/products/rose"],
+    ["Shopify ?variant= (other params kept)", "/products/rose?variant=123&utm_source=x", "/products/rose?utm_source=x"],
+    ["trailing slash", "/products/rose/", "/products/rose"],
+    ["letter case and trailing slash together", "/Products/Rose-Bouquet/", "/products/rose-bouquet"],
+    ["tag-filtered collection", "/collections/roses/red", "/collections/roses"],
+    ["Shopify policy handle", "/policies/privacy-policy", "/policies/privacy"],
+    ["Shopify sub-sitemap", "/sitemap_products_1.xml", "/sitemap.xml"],
+  ])("%s: one 301 to the Requital page on the canonical host", async (_n, from, to) => {
+    const proxy = await load();
+    // Asked on the SUBDOMAIN: both fixes (path and host) still take one hop.
+    const res = await proxy(req(from, SUB));
+    expect(res.status).toBe(301);
+    expect(loc(res)).toBe(`https://${CUSTOM}${to}`);
+  });
+
+  it.each([
+    "/pages/contact",
+    "/blogs/news/spring",
+    "/products/rose.json",
+    "/collections/roses.atom",
+    "/search?q=rose",
+    "/cart/add",
+    "/checkouts/abc",
+    "/12345/checkouts/abc",
+    "/collections/vendors?q=x",
+  ])("%s: 410 Gone (no Requital equivalent), never a redirect to home", async (path) => {
+    const proxy = await load();
+    const res = await proxy(req(path, CUSTOM));
+    expect(res.status).toBe(410);
+    expect(res.headers.get("x-robots-tag")).toBe("noindex");
+    expect(loc(res)).toBeNull();
+  });
+
+  it("never touches case-sensitive token paths", async () => {
+    const proxy = await load();
+    const token = "A1B2C3D4E5F60718293A4B5C6D7E8F90";
+    for (const path of [`/orders/${token}`, `/pay/${token}`, `/cart/recover?token=AbC`]) {
+      const res = await proxy(req(path, CUSTOM));
+      expect(res.status).not.toBe(301);
+      expect(rewriteOf(res)).toContain(`/dff${path.split("?")[0]}`);
+    }
+  });
+
+  it("an older backend that sends no canonicalHost redirects nothing by host", async () => {
+    answer = { status: 200, body: { subdomain: "dff" } };
+    const proxy = await load();
+    const res = await proxy(req("/products/rose", SUB));
+    expect(res.status).not.toBe(301);
+  });
+
+  it("only reads are redirected", async () => {
+    const proxy = await load();
+    const res = await proxy(new NextRequest(`https://${SUB}/products/rose/`, { method: "POST", headers: { host: SUB } }));
+    expect(res.status).not.toBe(301);
+  });
+});

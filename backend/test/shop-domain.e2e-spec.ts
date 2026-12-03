@@ -5,6 +5,8 @@ import request from 'supertest';
 import type { Response } from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
+import { DatabaseService } from '../src/database/database.service';
+import { DomainsService } from '../src/domains/domains.service';
 import { verifySignupEmail } from './helpers/verify-signup-email';
 
 interface AuthResponse {
@@ -279,6 +281,60 @@ describe('Shop domain configuration (e2e)', () => {
       .get('/domains/resolve')
       .query({ host: domain })
       .expect(404);
+  });
+
+  // One host per shop for search engines: proxy.ts 301s every other host of a
+  // shop to canonicalHost (resolveCanonicalOrigin).
+  describe('canonicalHost', () => {
+    const verify = async (shopId: number, domain: string) => {
+      const db = app.get(DatabaseService);
+      await db.execute(
+        `UPDATE shop SET domainType = 'custom', customDomain = ?, customDomainStatus = 'verified', customDomainVerifiedAt = NOW(3) WHERE id = ?`,
+        [domain, shopId],
+      );
+      app.get(DomainsService).invalidate();
+    };
+    const resolve = (host: string) =>
+      request(app.getHttpServer()).get('/domains/resolve').query({ host });
+
+    it('is the subdomain host while there is no verified custom domain', async () => {
+      const shop = await setupShop('canon-sub');
+      const res = await resolve(`${shop.subdomain}.requital.io`).expect(200);
+      expect(res.body).toEqual({
+        subdomain: shop.subdomain,
+        canonicalHost: `${shop.subdomain}.requital.io`,
+      });
+    });
+
+    it('is the verified custom domain, for the subdomain host and the domain itself', async () => {
+      const shop = await setupShop('canon-cus');
+      const domain = `shop-${runId}-canon.example.com`;
+      await verify(shop.shopId, domain);
+      for (const host of [`${shop.subdomain}.requital.io`, domain]) {
+        const res = await resolve(host).expect(200);
+        expect(res.body).toEqual({
+          subdomain: shop.subdomain,
+          canonicalHost: domain,
+        });
+      }
+    });
+
+    it('the www twin of a verified domain resolves to it (to be redirected); of an unverified one it does not', async () => {
+      const shop = await setupShop('canon-www');
+      const domain = `shop-${runId}-www.example.com`;
+      await resolve(`www.${domain}`).expect(404);
+      await verify(shop.shopId, domain);
+      const res = await resolve(`www.${domain}`).expect(200);
+      expect(res.body).toEqual({
+        subdomain: shop.subdomain,
+        canonicalHost: domain,
+      });
+      // Caddy's on-demand TLS ask shares the rule, so the twin can get a cert.
+      await request(app.getHttpServer())
+        .get('/domains/verify')
+        .query({ domain: `www.${domain}` })
+        .expect(200);
+    });
   });
 
   it('GET /domains/resolve returns 404 for a host that matches no shop', async () => {
