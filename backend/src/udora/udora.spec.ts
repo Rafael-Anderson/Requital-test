@@ -521,7 +521,8 @@ describe('Udora request shape (docs)', () => {
     ]);
     expect(u.searchParams.get('shopId')).toBe('282160');
     expect(u.searchParams.get('createdDate')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(u.searchParams.get('page')).toBe('0');
+    // Udora's orders/list pages start at 1 (live 400 for page=0, 2026-12-03).
+    expect(u.searchParams.get('page')).toBe('1');
     expect(Number(u.searchParams.get('limit'))).toBeLessThanOrEqual(100);
     expect(sent[0].headers.Authorization).toBe('Bearer tok-123');
     expect(sent[0].body).toBeUndefined();

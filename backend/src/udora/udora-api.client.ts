@@ -218,7 +218,11 @@ export class UdoraApiClient {
     if (q.id !== undefined) params.set('id', String(q.id));
     if (q.createdDate !== undefined) params.set('createdDate', q.createdDate);
     if (q.status !== undefined) params.set('status', String(q.status));
-    params.set('page', String(q.page));
+    // orders/list pages start at 1 (unlike /shops and /products, which start at
+    // 0): Udora answers page=0 with 400 "Validation error (page: Page must be no
+    // less than 1.)", seen live on 2026-12-03 through the poll diagnostics. The
+    // docs do not say; callers keep a 0-based page index.
+    params.set('page', String(q.page + 1));
     params.set('limit', String(Math.min(100, Math.max(1, q.limit))));
     let r: { items?: unknown; total?: unknown } | null;
     try {
