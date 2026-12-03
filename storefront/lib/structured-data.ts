@@ -65,10 +65,14 @@ export function productJsonLd(
 // schema.org property for "other authoritative profiles of this entity",
 // which is exactly what the merchant's own social links are.
 export function organizationJsonLd(
-  shop: Pick<Shop, "name" | "displayName" | "logoUrl" | "socialLinks">,
+  shop: Pick<Shop, "name" | "displayName" | "logoUrl" | "socialLinks"> &
+    Partial<Pick<Shop, "email" | "whatsappCountryCode" | "whatsappNumber">>,
   options: { url: string },
 ): JsonLdObject {
   const logo = resolveImageUrl(shop.logoUrl);
+  const rawEmail = shop.email?.trim();
+  const email = rawEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) ? rawEmail : undefined;
+  const telephone = publicTelephone(shop.whatsappCountryCode, shop.whatsappNumber);
   const sameAs = Object.values(shop.socialLinks ?? {})
     .map((v) => (typeof v === "string" ? v.trim() : ""))
     .filter((v) => v.startsWith("http"));
@@ -80,7 +84,28 @@ export function organizationJsonLd(
     url: options.url,
     ...(logo ? { logo } : {}),
     ...(sameAs.length > 0 ? { sameAs } : {}),
+    ...(email ? { email } : {}),
+    ...(telephone ? { telephone } : {}),
+    ...(email || telephone
+      ? {
+          contactPoint: {
+            "@type": "ContactPoint",
+            contactType: "customer service",
+            ...(email ? { email } : {}),
+            ...(telephone ? { telephone } : {}),
+          },
+        }
+      : {}),
   };
+}
+
+// The shop's public WhatsApp number (the one its storefront already shows) in
+// E.164; anything that is not plain digits gives nothing rather than a guess.
+function publicTelephone(countryCode: string | null | undefined, number: string | null | undefined): string | undefined {
+  const cc = (countryCode ?? "").replace(/[^\d]/g, "");
+  const n = (number ?? "").replace(/[\s-]/g, "").replace(/^0+/, "");
+  if (!cc || !/^\d{5,14}$/.test(n)) return undefined;
+  return `+${cc}${n}`;
 }
 
 // Mirrors the visible breadcrumb the PDP and collection pages already render
