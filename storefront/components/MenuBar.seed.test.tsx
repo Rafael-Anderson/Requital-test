@@ -28,10 +28,15 @@ describe("MenuBar with the server-rendered menu", () => {
     expect(getMenu).not.toHaveBeenCalled();
   });
 
-  it("fetches as before when there is no seed (preview session, failed server fetch)", () => {
+  it("fetches as before when there is no seed (preview session, failed server fetch)", async () => {
     initialMenu = undefined;
     previewToken = "t";
+    getMenu.mockResolvedValueOnce(menu);
     render(<MenuBar />);
     expect(getMenu).toHaveBeenCalledWith("s", "t");
+    // Wait for the fetched menu to render: ending the test with the fetch's state
+    // update still queued lets React run it after the environment is torn down
+    // ("window is not defined" as an unhandled error, a red CI run).
+    expect((await screen.findAllByText("Roses")).length).toBeGreaterThan(0);
   });
 });

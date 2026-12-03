@@ -1,6 +1,7 @@
 import type { Product, Shop } from "./types";
 import { resolveImageUrl } from "./api";
 import { businessName } from "./seo";
+import { htmlToPlainText } from "./plain-text";
 
 // JSON-LD builders, kept pure so the shapes are testable without rendering a
 // route (same reasoning as lib/seo.ts's metadata builders next door).
@@ -126,14 +127,8 @@ export function breadcrumbJsonLd(
   };
 }
 
-// Product descriptions are rich-text HTML (see sanitize-html.ts). schema.org
-// description wants plain text, and leaving tags in produces a snippet full
-// of markup.
+// Product descriptions are rich-text HTML (see sanitize-html.ts), sometimes
+// stored escaped. schema.org description wants plain text (lib/plain-text.ts).
 function stripTags(html: string): string {
-  return html
-    .replace(/<[^>]*>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/\s+/g, " ")
-    .trim();
+  return htmlToPlainText(html);
 }
