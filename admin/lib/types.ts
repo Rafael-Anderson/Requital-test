@@ -4505,6 +4505,8 @@ export interface UdoraLink {
   outletName: string | null;
   writeBackEnabled: boolean;
   lastSyncAt: string | null;
+  // When the last poll ran, successful or not (null = not yet recorded).
+  lastAttemptAt?: string | null;
   lastError: string | null;
 }
 

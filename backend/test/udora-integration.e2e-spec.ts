@@ -74,6 +74,12 @@ class FakeUdora {
   shopsByToken = new Map<string, UdoraShopFake[]>();
   rejectTokens = new Set<string>();
   throttleNext = 0;
+  // Overrides the orders/list answer for a day ("YYYY-MM-DD"); null = normal.
+  listOverride:
+    | ((day: string | null) => { status: number; payload: unknown } | null)
+    | null = null;
+  // The next authenticated call fails like Node's fetch does on a DNS error.
+  networkFailNext = 0;
 
   writes(): Call[] {
     return this.calls.filter((c) =>
@@ -129,6 +135,17 @@ class FakeUdora {
     const token = auth?.replace(/^Bearer /, '') ?? '';
     if (this.rejectTokens.has(token) || !this.shopsByToken.has(token))
       return res(401, { message: 'Unauthorized' });
+    if (this.networkFailNext > 0) {
+      this.networkFailNext -= 1;
+      throw Object.assign(new TypeError('fetch failed'), {
+        cause: Object.assign(
+          new Error('getaddrinfo ENOTFOUND apis.udora.com'),
+          {
+            code: 'ENOTFOUND',
+          },
+        ),
+      });
+    }
     if (this.throttleNext > 0) {
       this.throttleNext -= 1;
       return res(
@@ -164,6 +181,8 @@ class FakeUdora {
       const shopId = Number(u.searchParams.get('shopId'));
       if (!sees(shopId)) return res(403, { message: 'Forbidden' });
       const day = u.searchParams.get('createdDate');
+      const forced = this.listOverride?.(day) ?? null;
+      if (forced) return res(forced.status, forced.payload);
       const items = [...this.orders.values()]
         .filter((o) => o.shopId === shopId)
         .filter(
@@ -275,6 +294,7 @@ interface LinkView {
   outletId: number;
   writeBackEnabled: boolean;
   lastError: string | null;
+  lastAttemptAt?: string | null;
 }
 interface ConnView {
   id: number;
@@ -1360,7 +1380,7 @@ describe('Udora integration (e2e)', () => {
       [A.shopId],
     );
     const r = await app.get(UdoraSyncService).pollLink(A.shopId, l.id);
-    expect(r.message).toMatch(/limiting/);
+    expect(r.message).toMatch(/Udora rate limit, retrying at \d{2}:\d{2} UTC/);
     const c = await db.query<RowDataPacket[]>(
       `SELECT throttledUntil FROM udoraconnection WHERE id = ?`,
       [connA],
@@ -1375,6 +1395,91 @@ describe('Udora integration (e2e)', () => {
       `UPDATE udoraconnection SET throttledUntil = NULL WHERE id = ?`,
       [connA],
     );
+  });
+
+  // ------------------------------------------------- poll diagnostics
+  const linkRow = async (id: number) =>
+    (
+      await db.query<RowDataPacket[]>(
+        `SELECT lastSyncAt, lastAttemptAt, lastError, lastOutcome, lastHttpStatus, lastCallPath, lastErrorDetail, pollFailures
+           FROM udorashoplink WHERE id = ?`,
+        [id],
+      )
+    )[0];
+
+  it('a day with no orders answered 404 is "no orders": the poll succeeds and says so', async () => {
+    const l = await linkOf(A, UA);
+    const tomorrow = new Date(Date.now() + 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    fake.listOverride = (day) =>
+      day === tomorrow
+        ? { status: 404, payload: { message: 'Orders not found' } }
+        : null;
+    try {
+      const r = await app.get(UdoraSyncService).pollLink(A.shopId, l.id);
+      expect(r.message).toMatch(/^Checked Udora/);
+      const row = await linkRow(l.id);
+      expect(row.lastSyncAt).not.toBeNull();
+      // Only a parked-order note (an earlier test parked a USD order) may stay.
+      expect(row.lastError ?? 'Udora order').toMatch(/^Udora order /);
+      expect(row.lastOutcome).toBe('ok_not_found');
+      expect(row.lastHttpStatus).toBe(404);
+      expect(row.lastCallPath).toBe('orders/list');
+      expect(row.lastErrorDetail).toBe('Orders not found');
+      expect(row.pollFailures).toBe(0);
+    } finally {
+      fake.listOverride = null;
+    }
+  });
+
+  it("a refused request shows Udora's own reason and field errors, never a token", async () => {
+    const l = await linkOf(A, UA);
+    fake.listOverride = () => ({
+      status: 400,
+      payload: {
+        message: 'Validation failed',
+        fields: [{ path: 'createdDate', messages: ['Invalid date'] }],
+      },
+    });
+    try {
+      const r = await app.get(UdoraSyncService).pollLink(A.shopId, l.id);
+      const expected =
+        'Udora refused the request (400, orders/list): Validation failed (createdDate: Invalid date)';
+      expect(r.message).toBe(`${expected}.`);
+      const row = await linkRow(l.id);
+      expect(row.lastError).toBe(expected);
+      expect(row.lastOutcome).toBe('http_error');
+      expect(row.lastHttpStatus).toBe(400);
+      expect(row.lastCallPath).toBe('orders/list');
+      expect(row.lastAttemptAt).not.toBeNull();
+      expect(JSON.stringify(row)).not.toContain(TOKEN_A);
+      const view = await request(app.getHttpServer())
+        .get('/udora')
+        .set('Authorization', `Bearer ${A.token}`)
+        .expect(200);
+      const shown = (view.body as ViewBody).connections
+        .flatMap((c) => c.links)
+        .find((x) => x.id === l.id);
+      expect(shown?.lastError).toBe(expected);
+      expect(shown?.lastAttemptAt).toBeTruthy();
+    } finally {
+      fake.listOverride = null;
+    }
+  });
+
+  it('a network failure is named by its class', async () => {
+    const l = await linkOf(A, UA);
+    fake.networkFailNext = 1;
+    const r = await app.get(UdoraSyncService).pollLink(A.shopId, l.id);
+    expect(r.message).toBe('Network error reaching Udora: ENOTFOUND.');
+    const row = await linkRow(l.id);
+    expect(row.lastOutcome).toBe('network_error');
+    expect(row.lastErrorDetail).toBe('ENOTFOUND');
+    expect(row.lastHttpStatus).toBeNull();
+    // A good poll clears it.
+    await app.get(UdoraSyncService).pollLink(A.shopId, l.id);
+    expect((await linkRow(l.id)).lastError).toBeNull();
   });
 
   // ------------------------------------------------------------ C preview

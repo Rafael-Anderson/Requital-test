@@ -1,3 +1,4 @@
+import { diagnoseUdoraError } from './udora-diagnostics';
 import {
   BadGatewayException,
   BadRequestException,
@@ -28,6 +29,7 @@ import {
   UdoraThrottledError,
   UdoraUnauthorizedError,
   type UdoraShop,
+  UdoraPausedError,
 } from './udora-api.client';
 import { UdoraRateLimiter, udoraOwnBudget } from './udora-rate-limit';
 import {
@@ -47,18 +49,9 @@ const ALERT_INTERVAL_HOURS = 24;
 export const UDORA_IMPORT_LOOKBACK_MS = 24 * 3600_000;
 export const UDORA_DISPLAY_NAME_MAX = 100;
 
-// A call that Requital refuses to send: the token was refused (a 401/403 stops
-// EVERY call for the token until it is replaced or Test connection succeeds:
-// Udora blocks the source IP after repeated 401s), or the connection is gone.
-export class UdoraPausedError extends Error {
-  constructor(readonly reason: 'rejected' | 'disconnected') {
-    super(
-      reason === 'rejected'
-        ? 'Udora refused the saved API token; calls are paused until it is replaced or Test connection succeeds'
-        : 'Udora is not connected',
-    );
-  }
-}
+// Defined with the other Udora errors (udora-api.client.ts); re-exported here
+// for the existing importers.
+export { UdoraPausedError } from './udora-api.client';
 
 export interface UdoraLinkView {
   id: number;
@@ -71,6 +64,8 @@ export interface UdoraLinkView {
   outletName: string | null;
   writeBackEnabled: boolean;
   lastSyncAt: Date | null;
+  // When the last poll ran, successful or not (NULL = not since this was added).
+  lastAttemptAt: Date | null;
   lastError: string | null;
 }
 
@@ -353,6 +348,7 @@ export class UdoraConnectionsService {
               outletName: l.outletName,
               writeBackEnabled: !!l.writeBackEnabled,
               lastSyncAt: l.lastSyncAt,
+              lastAttemptAt: l.lastAttemptAt ?? null,
               lastError: l.lastError,
             })),
         };
@@ -417,9 +413,7 @@ export class UdoraConnectionsService {
           'Udora is limiting requests right now. Try again in a minute.',
         );
       }
-      throw new BadGatewayException(
-        'Could not reach Udora. Try again in a minute.',
-      );
+      throw new BadGatewayException(diagnoseUdoraError(e).message);
     }
   }
 
@@ -655,9 +649,7 @@ export class UdoraConnectionsService {
         throw new BadGatewayException(
           'Udora is limiting requests right now. Try again in a minute.',
         );
-      throw new BadGatewayException(
-        'Could not reach Udora. Try again in a minute.',
-      );
+      throw new BadGatewayException(diagnoseUdoraError(e).message);
     }
   }
 
@@ -979,7 +971,7 @@ export class UdoraConnectionsService {
         reachable,
         shopsVisible: null,
         missingShops: [],
-        message: 'Could not reach Udora.',
+        message: diagnoseUdoraError(e).message,
       };
     }
   }

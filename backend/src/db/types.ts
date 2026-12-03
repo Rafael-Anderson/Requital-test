@@ -2380,6 +2380,12 @@ export interface UdorashoplinkRow {
   nextPollAt: Date | null;
   pollFailures: number;
   lastError: string | null;
+  // Last poll diagnostics (migration 20261218100000); NULL = unknown.
+  lastAttemptAt: Date | null;
+  lastOutcome: string | null;
+  lastHttpStatus: number | null;
+  lastCallPath: string | null;
+  lastErrorDetail: string | null;
   linkedUdoraShopKey: number | null;
   createdAt: Date;
   updatedAt: Date;
