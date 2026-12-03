@@ -6,6 +6,7 @@ import { collectionTileImage } from "@/lib/collection-thumb";
 import { useShop } from "@/lib/shop-context";
 import type { Collection } from "@/lib/types";
 import ClassicHero from "./ClassicHero";
+import StoreImage from "@/components/StoreImage";
 
 // Pure (no DOM) so the filter/sort itself is directly testable. Shows every
 // top-level collection (same set CollectionNav already fetches), not just ones
@@ -66,8 +67,7 @@ export default function FeaturedGrid({
               >
                 <div className="aspect-square bg-black/5 overflow-hidden">
                   {collectionTileImage(c) ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
+                    <StoreImage sizes="(min-width: 640px) 25vw, 50vw" maxWidth={600}
                       src={resolveImageUrl(collectionTileImage(c)) ?? undefined}
                       alt=""
                       className="w-full h-full object-cover theme-hover-zoom"

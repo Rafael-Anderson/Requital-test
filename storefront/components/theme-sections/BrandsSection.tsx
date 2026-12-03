@@ -8,6 +8,7 @@ import { sanitizeDescriptionHtml } from "@/lib/sanitize-html";
 import { themeTextPresetStyle } from "@/lib/theme-element-style";
 import type { Brand } from "@/lib/types";
 import type { SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
+import StoreImage from "@/components/StoreImage";
 
 // Mobile / desktop column counts per "logos per row" setting — literal
 // class strings so Tailwind's JIT scanner picks them up (same pattern as
@@ -68,8 +69,7 @@ export default function BrandsSection({ settings }: { sectionId: string; setting
   function renderBrand(brand: Brand) {
     const logo = resolveImageUrl(brand.logoUrl);
     const inner: ReactNode = logo ? (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img src={logo} alt={brand.name} title={brand.name} className="max-h-12 w-auto max-w-full object-contain opacity-80 transition-opacity hover:opacity-100" />
+      <StoreImage sizes="160px" maxWidth={200} src={logo} alt={brand.name} title={brand.name} className="max-h-12 w-auto max-w-full object-contain opacity-80 transition-opacity hover:opacity-100" />
     ) : (
       <span className="text-sm font-medium text-zinc-500">{brand.name}</span>
     );

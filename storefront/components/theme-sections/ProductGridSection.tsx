@@ -19,6 +19,7 @@ import CurrencySymbol from "@/components/CurrencySymbol";
 import WishlistButton from "@/components/WishlistButton";
 import type { Collection, Product } from "@/lib/types";
 import type { SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
+import StoreImage from "@/components/StoreImage";
 
 // Split into a mobile piece (overridable via settings.mobileColumns, see
 // mobileColumnsFor()) and a tablet/desktop piece - Tailwind classes must be
@@ -328,8 +329,7 @@ function GridProductCard({
       {showMedia && (
         <div className={`${aspectClass} overflow-hidden bg-black/5 relative`} style={{ borderRadius: "var(--theme-radius, 8px)" }}>
           {images.map((url, i) => (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
+            <StoreImage sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw" maxWidth={600}
               key={url}
               src={url}
               alt={product.name}

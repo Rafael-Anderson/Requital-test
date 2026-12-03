@@ -21,6 +21,7 @@ const auth = vi.hoisted(() => ({ customer: null as null | { name: string; phone:
 vi.mock("@/lib/auth", () => ({ useAuth: () => ({ customer: auth.customer }) }));
 const api = vi.hoisted(() => ({ createOrder: vi.fn() }));
 vi.mock("@/lib/api", () => ({
+  resolveImageUrl: (u: string | null) => u,
   captureAbandonedCart: vi.fn().mockResolvedValue(undefined),
   createOrder: api.createOrder,
   listMyAddresses: vi.fn().mockResolvedValue([{ id: "a1", label: "Home", address: "1 Palm St" }]),

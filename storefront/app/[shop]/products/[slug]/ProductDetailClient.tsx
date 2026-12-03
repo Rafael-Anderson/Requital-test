@@ -28,6 +28,7 @@ import CurrencySymbol from "@/components/CurrencySymbol";
 import BnplWidgetCard from "@/components/BnplWidgetCard";
 import { tabbyWidgetPublicKey, tamaraWidgetPublicKey } from "@/lib/bnpl-widgets";
 import type { Collection, Product, ProductVariant, Shop } from "@/lib/types";
+import StoreImage from "@/components/StoreImage";
 
 // One selected value id per option, in option order (index i -> product.options[i]).
 type Selection = (number | null)[];
@@ -621,8 +622,7 @@ export default function ProductDetailClient({
                     return (
                     <div key={addon.id} className="flex items-center gap-3 rounded-lg border border-stroke p-2">
                       <Link href={`${shopBasePath}/products/${addon.slug}`} className="shrink-0">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={addon.thumbnail} alt={addon.name} className="size-14 rounded-md object-cover bg-black/5" />
+                        <StoreImage sizes="64px" maxWidth={64} src={addon.thumbnail} alt={addon.name} className="size-14 rounded-md object-cover bg-black/5" />
                       </Link>
                       <div className="min-w-0 flex-1">
                         <Link

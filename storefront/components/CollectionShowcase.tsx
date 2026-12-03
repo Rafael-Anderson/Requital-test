@@ -6,6 +6,7 @@ import { useShop } from "@/lib/shop-context";
 import { listCollections, resolveImageUrl } from "@/lib/api";
 import { collectionTileImage } from "@/lib/collection-thumb";
 import type { Collection, CollectionsGridAspectRatio, CollectionsGridColumns, CollectionsGridGap } from "@/lib/types";
+import StoreImage from "@/components/StoreImage";
 
 // Literal Tailwind class lookups, not string interpolation — Tailwind's
 // build-time scanner only picks up classes that appear as whole literals in
@@ -61,8 +62,7 @@ export default function CollectionShowcase() {
           >
             {collectionTileImage(c) ? (
               <>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+                <StoreImage sizes="(min-width: 640px) 25vw, 50vw" maxWidth={600}
                   src={resolveImageUrl(collectionTileImage(c)) ?? undefined}
                   alt=""
                   className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"

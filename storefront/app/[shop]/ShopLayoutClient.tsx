@@ -8,7 +8,6 @@ import { AuthProvider, useAuth } from "@/lib/auth";
 import { WishlistProvider } from "@/lib/wishlist";
 import { CartDrawerProvider } from "@/lib/cart-drawer";
 import { FlyToCartProvider } from "@/lib/fly-to-cart";
-import { resolveImageUrl } from "@/lib/api";
 import { businessName } from "@/lib/seo";
 import MenuBar from "@/components/MenuBar";
 import MobileNav from "@/components/MobileNav";
@@ -34,6 +33,7 @@ import PreviewImageDragGuard from "@/components/PreviewImageDragGuard";
 import type { Shop } from "@/lib/types";
 import type { ShopInitialData } from "@/lib/shop-initial-data";
 import type { HeaderScrollBehavior, MobileNavMode } from "@/lib/theme-config-types";
+import StoreImage from "@/components/StoreImage";
 
 // Whether the MenuBar row shows: a themed shop's own nav_menu header block
 // visibility wins (set in the builder's Header tree node) *when that block
@@ -160,8 +160,7 @@ function ComingSoon({ shop }: { shop: Shop }) {
   return (
     <div className="flex flex-col items-center text-center">
       {shop.logoUrl && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={resolveImageUrl(shop.logoUrl) ?? undefined} alt={businessName(shop)} className="h-12 max-w-48 object-contain mb-4" />
+        <StoreImage sizes="192px" maxWidth={192} eager src={shop.logoUrl} alt={businessName(shop)} className="h-12 max-w-48 object-contain mb-4" />
       )}
       <h1 className="text-2xl font-semibold mb-2">{businessName(shop)}</h1>
       <p className="text-zinc-500">This store is being set up and isn&apos;t open yet. Please check back soon.</p>

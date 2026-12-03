@@ -4,7 +4,6 @@ import { useContext, useEffect, useState, type CSSProperties, type ReactNode } f
 import { bannerHeightVars } from "@/lib/banner-height";
 import { ArrowRight } from "lucide-react";
 import { useShop } from "@/lib/shop-context";
-import { resolveImageUrl } from "@/lib/api";
 import { editableAttrs } from "@/lib/editable-attrs";
 import { sanitizeDescriptionHtml } from "@/lib/sanitize-html";
 import { useScrollValue } from "@/lib/use-scroll-value";
@@ -21,6 +20,7 @@ import {
 import ThemeImageBlock from "./ThemeImageBlock";
 import type { ScrollAnimation, SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
 import { PageHeadingContext } from "@/lib/page-heading";
+import StoreImage from "@/components/StoreImage";
 
 const HEIGHT_CLASS: Record<string, string> = {
   small: "min-h-[240px]",
@@ -94,8 +94,18 @@ function HeroSlideshow({
 }) {
   const reducedMotion = useReducedMotion();
   const [paused, setPaused] = useState(false);
-  const [index, setIndex] = useState(0);
+  const [index, setIndexState] = useState(0);
+  // The furthest slide shown so far. Only slides up to one past it are in the
+  // DOM, so the page downloads the first image (and the next), not every slide
+  // up front (a live shop's hero pulled six 2 MB images on first paint).
+  const [reached, setReached] = useState(0);
   const count = images.length;
+  const setIndex = (next: number | ((i: number) => number)) =>
+    setIndexState((i) => {
+      const n = typeof next === "function" ? next(i) : next;
+      setReached((r) => Math.max(r, n));
+      return n;
+    });
 
   const rotating = count > 1 && !reducedMotion && !paused;
 
@@ -135,11 +145,14 @@ function HeroSlideshow({
       onMouseLeave={() => setPaused(false)}
     >
       {images.map((img, i) => (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
+        i > reached + 1 ? null : (
+        <StoreImage
           key={`${img.url}-${i}`}
-          src={resolveImageUrl(img.url) ?? undefined}
+          src={img.url}
           alt=""
+          sizes="100vw"
+          priority={i === 0}
+          eager={i !== 0}
           className={`absolute inset-0 h-full w-full object-cover${kenBurnsOn && i === active ? " theme-ken-burns" : ""}`}
           style={{
             transition: transition === "none" ? undefined : `opacity ${SLIDE_TRANSITION}, transform ${SLIDE_TRANSITION}`,
@@ -149,6 +162,7 @@ function HeroSlideshow({
             ...(kenBurnsOn && i === active ? { animationDuration: `${durationMs}ms` } : {}),
           }}
         />
+        )
       ))}
       {activeLink && <a href={activeLink} className="absolute inset-0" aria-label="Hero banner" />}
       {/* Phase 4 — dot pagination (over the photo, so white/translucent is

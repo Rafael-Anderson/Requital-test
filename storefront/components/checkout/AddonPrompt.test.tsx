@@ -6,6 +6,7 @@ vi.mock("@/lib/shop-context", () => ({ useShop: () => ({ shop: { currency: "KWD"
 vi.mock("@/lib/cart", () => ({ useCart: () => ({ addItem: vi.fn() }) }));
 vi.mock("@/components/CurrencySymbol", () => ({ default: () => null }));
 vi.mock("@/lib/api", () => ({
+  resolveImageUrl: (u: string | null) => u,
   listProducts: vi.fn().mockResolvedValue([{ id: 5, name: "Ribbon", price: "2.5", thumbnail: "", stockQuantity: null, taxRate: null }]),
 }));
 
