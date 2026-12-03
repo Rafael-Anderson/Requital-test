@@ -1,5 +1,6 @@
 import type { Product, Shop } from "./types";
 import { resolveImageUrl } from "./api";
+import { businessName } from "./seo";
 
 // JSON-LD builders, kept pure so the shapes are testable without rendering a
 // route (same reasoning as lib/seo.ts's metadata builders next door).
@@ -15,7 +16,7 @@ export interface JsonLdObject {
 }
 
 function shopName(shop: Pick<Shop, "name" | "displayName">): string {
-  return shop.displayName ?? shop.name;
+  return businessName(shop);
 }
 
 // schema.org/ItemAvailability. `stockQuantity: null` means no outlet context

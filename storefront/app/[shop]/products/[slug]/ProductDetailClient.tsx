@@ -47,7 +47,17 @@ function findVariant(product: Product, selection: Selection): ProductVariant | u
   );
 }
 
-export default function ProductDetailClient() {
+// initialProduct: the same product the server rendered (page.tsx), fetched for
+// initialOutletId. Used as the first state so the page is in the HTML; the
+// client fetch below runs only when it does not match (preview, another outlet).
+function initialSelection(p: Product | null): Selection {
+  return p?.variants[0] ? variantOptionValueIds(p.variants[0]).slice(0, p.options.length) : [];
+}
+
+export default function ProductDetailClient({
+  initialProduct,
+  initialOutletId,
+}: { initialProduct?: Product; initialOutletId?: number } = {}) {
   const params = useParams<{ shop: string; slug: string }>();
   const router = useRouter();
   const { shopSlug, shopBasePath, shop, outlets, previewToken, autoDiscounts = [], themeConfig } = useShop();
@@ -55,8 +65,9 @@ export default function ProductDetailClient() {
   const { flyToCart } = useFlyToCart();
   const defaultOutletId = outlets[0]?.id;
 
-  const [product, setProduct] = useState<Product | null>(null);
-  const [selection, setSelection] = useState<Selection>([]);
+  const seeded = initialProduct && initialProduct.slug === params.slug ? initialProduct : null;
+  const [product, setProduct] = useState<Product | null>(seeded);
+  const [selection, setSelection] = useState<Selection>(() => initialSelection(seeded));
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [note, setNote] = useState("");
@@ -65,7 +76,9 @@ export default function ProductDetailClient() {
   // until they've actually chosen one, even if a default gets pre-selected
   // below (so "no selection yet" and "selected the first preset" stay
   // distinguishable while the product is loading).
-  const [giftCardAmount, setGiftCardAmount] = useState<number | null>(null);
+  const [giftCardAmount, setGiftCardAmount] = useState<number | null>(() =>
+    seeded?.isGiftCard ? (seeded.giftCardDenominations?.[0] ?? null) : null,
+  );
   const [customGiftCardAmount, setCustomGiftCardAmount] = useState("");
   // Breadcrumb (3A) and "You might also want" (3C) — both need data this
   // page's own product fetch doesn't return, so they're separate requests.
@@ -75,14 +88,23 @@ export default function ProductDetailClient() {
   // request; shows the not-found state and reports it to the 404 log.
   const [missing, setMissing] = useState(false);
 
+  // The server already rendered this exact request (same slug and outlet, no
+  // preview token): keep it and only record the view.
+  const serverRenderedKey = seeded && !previewToken ? `${seeded.slug}|${initialOutletId ?? ""}` : null;
   useEffect(() => {
+    if (serverRenderedKey && serverRenderedKey === `${params.slug}|${defaultOutletId ?? ""}` && seeded) {
+      track("view_item", {
+        items: [{ id: seeded.id, name: seeded.name, price: Number(seeded.price), brand: seeded.brand?.name }],
+      });
+      return;
+    }
     getProductBySlug(shopSlug, params.slug, defaultOutletId, previewToken)
       .then((p) => {
         track("view_item", {
           items: [{ id: p.id, name: p.name, price: Number(p.price), brand: p.brand?.name }],
         });
         setProduct(p);
-        setSelection(p.variants[0] ? variantOptionValueIds(p.variants[0]).slice(0, p.options.length) : []);
+        setSelection(initialSelection(p));
         setGiftCardAmount(p.isGiftCard ? (p.giftCardDenominations?.[0] ?? null) : null);
         setCustomGiftCardAmount("");
       })
@@ -90,6 +112,8 @@ export default function ProductDetailClient() {
         setProduct(null);
         setMissing(err instanceof HttpError && err.status === 404);
       });
+    // seeded and serverRenderedKey only describe the first render; they must not refetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shopSlug, params.slug, defaultOutletId, previewToken]);
 
   useEffect(() => {
@@ -720,7 +744,7 @@ export default function ProductDetailClient() {
 
   return (
     <StorefrontPageShell variant="wide">
-      <nav className="text-xs text-zinc-500 mb-4">
+      <nav aria-label="Breadcrumb" className="text-xs text-zinc-500 mb-4">
         <Link href={shopBasePath || "/"} className="hover:underline">
           Home
         </Link>

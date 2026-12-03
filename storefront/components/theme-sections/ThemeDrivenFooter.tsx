@@ -12,6 +12,7 @@ import BackToTopButton from "@/components/BackToTopButton";
 import { backgroundStyle } from "./SectionWrapper";
 import type { Shop } from "@/lib/types";
 import type { HeaderFooterConfig, SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
+import { businessName } from "@/lib/seo";
 
 // Matches admin/lib/useThemeEditor.ts's FOOTER_CHROME_ID by hand — same
 // convention as ThemeDrivenHeader.tsx's own HEADER_CHROME_ID copy.
@@ -102,7 +103,7 @@ export default function ThemeDrivenFooter({ shop, config }: { shop: Shop; config
   const copyrightText =
     copyrightBlock && typeof copyrightBlock.settings.text === "string" && copyrightBlock.settings.text
       ? copyrightBlock.settings.text
-      : `© ${new Date().getFullYear()} ${shop.displayName ?? shop.name}. All Rights Reserved`;
+      : `© ${new Date().getFullYear()} ${businessName(shop)}. All Rights Reserved`;
 
   // Bug 9 fix: was solid-only, same gap as ThemeDrivenHeader.tsx's own -
   // see backgroundStyle's comment. Default var stays for gradient/image's

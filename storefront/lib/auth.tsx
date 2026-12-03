@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { loginCustomer, logoutCustomer, registerCustomer, getMyProfile } from "./api";
+import { setSessionHint, shouldProbeSession } from "./session-hint";
 import type { Customer } from "./types";
 
 interface AuthContextValue {
@@ -41,11 +42,21 @@ export function AuthProvider({ shopSlug, children }: { shopSlug: string; childre
   // rather than a per-shop localStorage key.
   useEffect(() => {
     let cancelled = false;
-    getMyProfile(shopSlug)
+    // No sign-in from this browser and not an account/checkout page: nothing to
+    // ask (see lib/session-hint.ts). Resolved in a promise so the state update
+    // stays out of the effect body.
+    const probe = shouldProbeSession(shopSlug, window.location.pathname)
+      ? getMyProfile(shopSlug).then((profile) => {
+          setSessionHint(shopSlug, true);
+          return profile;
+        })
+      : Promise.reject(new Error("no session hint"));
+    probe
       .then((profile) => {
         if (!cancelled) setCustomer(profile);
       })
-      .catch(() => {
+      .catch((err: unknown) => {
+        if (err instanceof Error && err.message !== "no session hint") setSessionHint(shopSlug, false);
         if (!cancelled) setCustomer(null);
       })
       .finally(() => {
@@ -59,6 +70,7 @@ export function AuthProvider({ shopSlug, children }: { shopSlug: string; childre
   const login = useCallback(
     async (identifier: string, password: string) => {
       const result = await loginCustomer(shopSlug, { identifier, password });
+      setSessionHint(shopSlug, true);
       setCustomer(result.customer);
     },
     [shopSlug],
@@ -67,6 +79,7 @@ export function AuthProvider({ shopSlug, children }: { shopSlug: string; childre
   const register = useCallback(
     async (data: { name: string; phone: string; email?: string; password: string; phoneProof?: string }) => {
       const result = await registerCustomer(shopSlug, data);
+      setSessionHint(shopSlug, true);
       setCustomer(result.customer);
     },
     [shopSlug],
@@ -77,6 +90,7 @@ export function AuthProvider({ shopSlug, children }: { shopSlug: string; childre
   // removal.
   const logout = useCallback(async () => {
     await logoutCustomer(shopSlug);
+    setSessionHint(shopSlug, false);
     setCustomer(null);
   }, [shopSlug]);
 

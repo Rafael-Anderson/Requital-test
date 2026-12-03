@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { getProduct } from "@/lib/api";
+import { getProduct, getProductBySlug, listOutlets } from "@/lib/api";
+import type { Product } from "@/lib/types";
 import { isLocalHost } from "@/lib/is-local-host";
 import ProductDetailClient from "./ProductDetailClient";
 
@@ -37,5 +38,27 @@ export default async function ProductRoute({
     redirect(`${prefix}/products/${canonicalSlug}`);
   }
 
-  return <ProductDetailClient />;
+  // Render the product on the server (heading, gallery, price, description), so
+  // the first HTML a shopper or crawler gets already holds it: before this the
+  // page painted header + footer, fetched the product in the browser and then
+  // pushed the footer down (CLS 0.35 on mobile, the photos invisible to any
+  // check that does not run JavaScript). Same request the client makes (first
+  // outlet, for stock), so the client keeps it instead of fetching again. Any
+  // failure falls back to the client fetch exactly as before.
+  const initial = await initialProduct(shopSlug, slug);
+  return <ProductDetailClient initialProduct={initial?.product} initialOutletId={initial?.outletId} />;
+}
+
+async function initialProduct(
+  shopSlug: string,
+  slug: string,
+): Promise<{ product: Product; outletId: number | undefined } | null> {
+  try {
+    const outlets = await listOutlets(shopSlug).catch(() => []);
+    const outletId = outlets[0]?.id;
+    const product = await getProductBySlug(shopSlug, slug, outletId);
+    return { product, outletId };
+  } catch {
+    return null;
+  }
 }

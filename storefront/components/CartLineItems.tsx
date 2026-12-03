@@ -70,7 +70,7 @@ export default function CartLineItems() {
             type="button"
             onClick={() => removeItem(item.productId, item.variantId)}
             aria-label={`Remove ${item.name} from cart`}
-            className="text-xs text-zinc-400 hover:text-red-600 cursor-pointer shrink-0">
+            className="text-xs text-zinc-500 hover:text-red-600 cursor-pointer shrink-0">
             Remove
           </button>
         </div>

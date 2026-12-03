@@ -511,6 +511,7 @@ export default function MenuBar({ inline = false }: { inline?: boolean } = {}) {
 
   return (
     <nav
+      aria-label="Main menu"
       className={`${showOnMobile ? "" : "hidden md:block"}`}
       style={navStyle}
       {...(navBlock ? editableAttrs(previewMode, { id: navBlock.id, sectionId: HEADER_CHROME_ID, type: "nav_menu" }) : {})}

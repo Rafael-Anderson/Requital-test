@@ -8,6 +8,7 @@ import { resolveBioPageDisplay } from "@/lib/bio-page";
 import { SOCIAL_ICONS } from "@/lib/social-icons";
 import type { BioLink, BioPageConfig } from "@/lib/types";
 import StorefrontLoadingSkeleton from "@/components/StorefrontLoadingSkeleton";
+import { businessName } from "@/lib/seo";
 
 const EMPTY_CONFIG: BioPageConfig = {
   logoUrl: null,
@@ -47,7 +48,7 @@ export default function BioPage() {
   const display = resolveBioPageDisplay(shop, bioPageConfig);
   const logo = resolveImageUrl(display.logoUrl);
   const backgroundImage = resolveImageUrl(display.backgroundUrl);
-  const displayName = shop.displayName ?? shop.name ?? shopSlug;
+  const displayName = (businessName(shop) || shopSlug);
 
   return (
     <div
@@ -92,7 +93,7 @@ export default function BioPage() {
 
         <div className="w-full flex flex-col gap-3 mt-5">
           {otherLinks.length === 0 && socialLinks.length === 0 && (
-            <p className="text-sm text-zinc-400 text-center">No links yet.</p>
+            <p className="text-sm text-zinc-500 text-center">No links yet.</p>
           )}
           {otherLinks.map((link) => {
             const thumbnail =

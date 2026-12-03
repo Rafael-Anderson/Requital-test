@@ -127,16 +127,23 @@ export default function SlideshowHero({
         )}
       </div>
       {slides.length > 1 && (
-        <div className="flex items-center justify-center gap-1.5 py-2 bg-slider-bg">
+        <div className="flex items-center justify-center bg-slider-bg">
           {slides.map((_, i) => (
+            // A 24px tap target (WCAG 2.5.8) around the small visible dot.
             <button
               key={i}
               type="button"
               aria-label={`Go to slide ${i + 1}`}
+              aria-current={i === index}
               onClick={() => goTo(i)}
-              className="size-1.5 rounded-full transition-colors cursor-pointer"
-              style={{ background: i === index ? "var(--color-slider-fg)" : "color-mix(in srgb, var(--color-slider-fg) 30%, transparent)" }}
-            />
+              className="flex size-6 items-center justify-center cursor-pointer"
+            >
+              <span
+                aria-hidden="true"
+                className="block size-1.5 rounded-full transition-colors"
+                style={{ background: i === index ? "var(--color-slider-fg)" : "color-mix(in srgb, var(--color-slider-fg) 30%, transparent)" }}
+              />
+            </button>
           ))}
         </div>
       )}

@@ -7,6 +7,7 @@ import { paymentBadges } from "@/lib/payment-badges";
 import ThemeDrivenFooter from "@/components/theme-sections/ThemeDrivenFooter";
 import { parseJsonField } from "@/lib/notification-text";
 import { POLICY_PAGE_LABELS, POLICY_PAGE_TYPES, type Density, type Shop } from "@/lib/types";
+import { businessName } from "@/lib/seo";
 
 // URL segment -> PolicyPageType — lowercase/hyphenated in the URL, the
 // backend's uppercase enum value everywhere else (DB, API). See
@@ -135,9 +136,9 @@ export default function Footer() {
         <div className={`max-w-2xl mx-auto px-4 sm:px-6 ${padding.main} flex flex-col items-center text-center gap-4`}>
           {logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={logoUrl} alt={shop.displayName ?? shop.name} className="h-9 max-w-40 object-contain" />
+            <img src={logoUrl} alt={businessName(shop)} className="h-9 max-w-40 object-contain" />
           ) : (
-            <p className="text-lg font-bold">{shop.displayName ?? shop.name}</p>
+            <p className="text-lg font-bold">{businessName(shop)}</p>
           )}
           {shop.footerDescription && <p className="text-sm opacity-75 max-w-md break-words">{shop.footerDescription}</p>}
 
@@ -178,9 +179,9 @@ export default function Footer() {
         <div className="min-w-0">
           {logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={logoUrl} alt={shop.displayName ?? shop.name} className="h-9 max-w-40 object-contain mb-3" />
+            <img src={logoUrl} alt={businessName(shop)} className="h-9 max-w-40 object-contain mb-3" />
           ) : (
-            <p className="text-lg font-bold mb-3">{shop.displayName ?? shop.name}</p>
+            <p className="text-lg font-bold mb-3">{businessName(shop)}</p>
           )}
           {shop.footerDescription && (
             <p className="text-sm opacity-75 max-w-xs break-words">{shop.footerDescription}</p>
@@ -189,7 +190,7 @@ export default function Footer() {
 
         {usefulLinks.length > 0 && (
           <div className="min-w-0">
-            <h3 className="text-sm font-semibold mb-3">Useful Links</h3>
+            <h2 className="text-sm font-semibold mb-3">Useful Links</h2>
             <ul className="space-y-2 text-sm opacity-80">
               {usefulLinks.map((type) => (
                 <li key={type}>
@@ -206,13 +207,13 @@ export default function Footer() {
           <div className="space-y-6 min-w-0">
             {socialEntries.length > 0 && (
               <div>
-                <h3 className="text-sm font-semibold mb-3">Follow Us</h3>
+                <h2 className="text-sm font-semibold mb-3">Follow Us</h2>
                 <FollowUs socialEntries={socialEntries} />
               </div>
             )}
             {hasContact && (
               <div>
-                <h3 className="text-sm font-semibold mb-3">Contact Us</h3>
+                <h2 className="text-sm font-semibold mb-3">Contact Us</h2>
                 <ContactList shop={shop} />
               </div>
             )}

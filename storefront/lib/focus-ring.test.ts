@@ -11,12 +11,12 @@ const TEMPLATES: Record<string, { name: string; background: string; text: string
     { name: "Ink", background: "#1A1A17", text: "#FBFAF7", button: "#FBFAF7", buttonLabel: "#1A1A17" },
   ],
   market: [
-    { name: "Rose", background: "#FFFFFF", text: "#232323", button: "#E24A6A", buttonLabel: "#FFFFFF" },
-    { name: "Blush", background: "#FDF1F3", text: "#232323", button: "#E24A6A", buttonLabel: "#FFFFFF" },
+    { name: "Rose", background: "#FFFFFF", text: "#232323", button: "#CC3656", buttonLabel: "#FFFFFF" },
+    { name: "Blush", background: "#FDF1F3", text: "#232323", button: "#CC3656", buttonLabel: "#FFFFFF" },
   ],
   bloom: [
-    { name: "Violet", background: "#FFFFFF", text: "#221B3A", button: "#7C5CFF", buttonLabel: "#FFFFFF" },
-    { name: "Mint", background: "#D6F5E8", text: "#221B3A", button: "#7C5CFF", buttonLabel: "#FFFFFF" },
+    { name: "Violet", background: "#FFFFFF", text: "#221B3A", button: "#7352F5", buttonLabel: "#FFFFFF" },
+    { name: "Mint", background: "#D6F5E8", text: "#221B3A", button: "#7352F5", buttonLabel: "#FFFFFF" },
   ],
   heritage: [
     { name: "Cream", background: "#F6F3EC", text: "#2B2B2B", button: "#B08D3F", buttonLabel: "#2B2B2B" },

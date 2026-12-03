@@ -14,6 +14,7 @@ import NewsletterSection from "./NewsletterSection";
 import BrandsSection from "./BrandsSection";
 import ProductTabsSection from "./ProductTabsSection";
 import TrustBarSection from "./TrustBarSection";
+import { PageHeadingContext, pageHeadingSectionId } from "@/lib/page-heading";
 
 export interface SectionComponentProps {
   sectionId: string;
@@ -40,9 +41,10 @@ const SECTION_COMPONENTS: Record<ThemeSectionType, ComponentType<SectionComponen
 // not rendered here.
 export default function SectionRenderer({ sections }: { sections: ThemeSection[] }) {
   const visible = [...sections].filter((s) => s.visible).sort((a, b) => a.order - b.order);
+  const headingSectionId = pageHeadingSectionId(sections);
 
   return (
-    <>
+    <PageHeadingContext.Provider value={headingSectionId}>
       {visible.map((section) => {
         const Component = SECTION_COMPONENTS[section.type];
         return (
@@ -53,6 +55,6 @@ export default function SectionRenderer({ sections }: { sections: ThemeSection[]
           </ScrollAnimatedWrapper>
         );
       })}
-    </>
+    </PageHeadingContext.Provider>
   );
 }

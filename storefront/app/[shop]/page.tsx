@@ -14,6 +14,8 @@ import StorefrontPageShell from "@/components/StorefrontPageShell";
 import StorefrontLoadingSkeleton from "@/components/StorefrontLoadingSkeleton";
 import StorefrontErrorState from "@/components/StorefrontErrorState";
 import SectionRenderer from "@/components/theme-sections/SectionRenderer";
+import { pageHeadingSectionId } from "@/lib/page-heading";
+import { businessName } from "@/lib/seo";
 
 // The Home tab's hero, always shown — collection browsing lives on its own
 // real /collections/[slug] pages now, so there's no "filtered view" here to
@@ -100,6 +102,8 @@ function HomeContent() {
   if (themeConfig) {
     return (
       <>
+        {/* No Hero heading on this page: the page still needs its one <h1>. */}
+        {!pageHeadingSectionId(themeConfig.sections) && shop && <h1 className="sr-only">{businessName(shop)}</h1>}
         <SectionRenderer sections={themeConfig.sections} />
         <div id="shop" />
       </>
@@ -130,8 +134,15 @@ function HomeContent() {
     />
   );
 
+  // Classic (and custom, which falls back to it) shows the shop name as an <h1>
+  // only without a banner or hero text; Grid first always does. Every other
+  // layout gets a visually hidden <h1>, so the page has exactly one.
+  const layoutHasH1 =
+    layout === "grid_first" || ((layout === "classic" || layout === "custom") && !shop?.bannerUrl && !shop?.heroText);
+
   return (
     <>
+      {!layoutHasH1 && shop && <h1 className="sr-only">{businessName(shop)}</h1>}
       {fullBleedHero && heroNode}
       <StorefrontPageShell variant="wide">
         {!fullBleedHero && heroNode}

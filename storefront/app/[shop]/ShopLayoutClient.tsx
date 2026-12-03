@@ -9,6 +9,7 @@ import { WishlistProvider } from "@/lib/wishlist";
 import { CartDrawerProvider } from "@/lib/cart-drawer";
 import { FlyToCartProvider } from "@/lib/fly-to-cart";
 import { resolveImageUrl } from "@/lib/api";
+import { businessName } from "@/lib/seo";
 import MenuBar from "@/components/MenuBar";
 import MobileNav from "@/components/MobileNav";
 import { MobileNavProvider } from "@/lib/mobile-nav";
@@ -160,11 +161,26 @@ function ComingSoon({ shop }: { shop: Shop }) {
     <div className="flex flex-col items-center text-center">
       {shop.logoUrl && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={resolveImageUrl(shop.logoUrl) ?? undefined} alt={shop.displayName ?? shop.name} className="h-12 max-w-48 object-contain mb-4" />
+        <img src={resolveImageUrl(shop.logoUrl) ?? undefined} alt={businessName(shop)} className="h-12 max-w-48 object-contain mb-4" />
       )}
-      <h1 className="text-2xl font-semibold mb-2">{shop.displayName ?? shop.name}</h1>
+      <h1 className="text-2xl font-semibold mb-2">{businessName(shop)}</h1>
       <p className="text-zinc-500">This store is being set up and isn&apos;t open yet. Please check back soon.</p>
     </div>
+  );
+}
+
+// The first focusable element on every storefront page: a keyboard or screen
+// reader user can jump past the header and menu straight to the page content.
+// Visually hidden until it receives focus (WCAG 2.4.1, Bypass Blocks).
+function SkipToContent() {
+  return (
+    <a
+      href="#main"
+      data-skip-link
+      className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-[100] focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-lg focus:outline-2 focus:outline-offset-2"
+    >
+      Skip to main content
+    </a>
   );
 }
 
@@ -233,8 +249,9 @@ function Body({ children }: { children: React.ReactNode }) {
     return (
       <>
         <CustomCss />
+        <SkipToContent />
         <Header />
-        <main>
+        <main id="main" tabIndex={-1} className="outline-none">
           <StorefrontPageShell variant="narrow">
             <ComingSoon shop={shop} />
           </StorefrontPageShell>
@@ -246,18 +263,23 @@ function Body({ children }: { children: React.ReactNode }) {
   return (
     <>
       <CustomCss />
+      <SkipToContent />
       <ScrollProgressBar />
       <DecorativeParallax />
       <Header />
-      <main className="flex-1">
+      <main id="main" tabIndex={-1} className="flex-1 outline-none">
         <RouteTransition>{children}</RouteTransition>
       </main>
       <Footer />
       {/* Reserve the fixed bottom bar's height AFTER the footer (it used to be padding on <main>, which left the
           footer's last line under the bar at the end of the page). --bottom-nav-h is unset from md up. */}
       {bottomBarSpacing && <div aria-hidden="true" className="h-[var(--bottom-nav-h,0px)]" data-bottom-nav-spacer />}
-      <WhatsAppFloatingButton />
-      <FloatingCustomButtons />
+      {/* A landmark for the fixed floating links (WhatsApp, custom buttons), so
+          no content sits outside one (axe "region"). */}
+      <aside aria-label="Quick contact">
+        <WhatsAppFloatingButton />
+        <FloatingCustomButtons />
+      </aside>
       <CookieConsentBanner />
       <Analytics />
       {previewMode && (

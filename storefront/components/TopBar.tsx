@@ -11,6 +11,8 @@ import SearchBar from "@/components/SearchBar";
 import ThemeDrivenHeader from "@/components/theme-sections/ThemeDrivenHeader";
 import { parseJsonField } from "@/lib/notification-text";
 import type { Customer, Density, Shop } from "@/lib/types";
+import { businessName } from "@/lib/seo";
+import { cartIconLabel } from "@/lib/cart-label";
 
 // Height/padding only — independent of which of the 3 layout variants below
 // renders, so any arrangement can pair with any density (see schema.prisma's
@@ -48,9 +50,9 @@ function Logo({ shopSlug, shop }: { shopSlug: string; shop: Shop | null }) {
     <Link href={shopBasePath || "/"} className="flex items-center gap-2 min-w-0">
       {shop?.logoUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={resolveImageUrl(shop.logoUrl) ?? undefined} alt={shop.displayName ?? shop.name} className="h-8 max-w-[36vw] sm:max-w-40 object-contain shrink-0" />
+        <img src={resolveImageUrl(shop.logoUrl) ?? undefined} alt={businessName(shop)} className="h-8 max-w-[36vw] sm:max-w-40 object-contain shrink-0" />
       ) : (
-        <span className="font-semibold text-lg truncate max-w-[36vw] sm:max-w-xs">{shop?.displayName ?? shop?.name ?? shopSlug}</span>
+        <span className="font-semibold text-lg truncate max-w-[36vw] sm:max-w-xs">{(shop ? businessName(shop) : shopSlug)}</span>
       )}
     </Link>
   );
@@ -73,7 +75,7 @@ function CartIconButton({ shop, count }: { shop: Shop | null; count: number }) {
     <>
       <ShoppingCart className="size-5" {...iconProps} />
       {count > 0 && (
-        <span className="absolute -top-1 -end-1 flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-accent text-accent-foreground text-[10px] font-medium">{count}</span>
+        <span aria-hidden="true" className="absolute -top-1 -end-1 flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-accent text-accent-foreground text-[10px] font-medium">{count}</span>
       )}
     </>
   );
@@ -85,7 +87,7 @@ function CartIconButton({ shop, count }: { shop: Shop | null; count: number }) {
       <button
         type="button"
         onClick={openDrawer}
-        aria-label="Open cart"
+        aria-label={cartIconLabel(count, true)}
         data-fly-to-cart-target
         className={`${className} cursor-pointer`}
       >
@@ -94,7 +96,7 @@ function CartIconButton({ shop, count }: { shop: Shop | null; count: number }) {
     );
   }
   return (
-    <Link href={`${shopBasePath}/cart`} data-fly-to-cart-target className={className}>
+    <Link href={`${shopBasePath}/cart`} aria-label={cartIconLabel(count, false)} data-fly-to-cart-target className={className}>
       {content}
     </Link>
   );

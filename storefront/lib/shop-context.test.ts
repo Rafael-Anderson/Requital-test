@@ -220,11 +220,19 @@ describe("resolveThemeVarsWithScheme — pre-paint SSR vars", () => {
     const v = resolveThemeVarsWithScheme(legacyShop, themed());
     expect(v["--color-button"]).toBe("#7C5CFF");
     expect(v["--color-add-to-cart-button"]).toBe("#7C5CFF");
-    expect(v["--color-button-foreground"]).toBe("#ffffff");
-    expect(v["--color-add-to-cart-text"]).toBe("#ffffff");
+    // White on #7C5CFF is 4.35:1, under the 4.5:1 text minimum, so the label
+    // becomes near-black (lib/color-contrast.ts readableTextOn).
+    expect(v["--color-button-foreground"]).toBe("#0a0a0a");
+    expect(v["--color-add-to-cart-text"]).toBe("#0a0a0a");
     // and the scheme's own surface vars are present too
     expect(v["--color-accent"]).toBe("#7C5CFF");
     expect(v["--background"]).toBe("#0b1020");
+  });
+
+  it("keeps the merchant's button label when it reads on the button (4.5:1)", () => {
+    const v = resolveThemeVarsWithScheme(legacyShop, themed({ button: "#7352F5" }));
+    expect(v["--color-button-foreground"]).toBe("#ffffff");
+    expect(v["--color-accent-foreground"]).toBe("#ffffff");
   });
 
   it("a typography pairing remaps --font-sans + --theme-body-font to the pairing body font", () => {

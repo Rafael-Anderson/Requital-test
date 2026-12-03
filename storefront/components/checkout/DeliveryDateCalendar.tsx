@@ -131,7 +131,7 @@ export default function DeliveryDateCalendar({
       </div>
       <div className="grid grid-cols-7 gap-1 mb-1">
         {WEEKDAY_LABELS.map((w, i) => (
-          <div key={i} className="text-center text-xs text-zinc-400">
+          <div key={i} className="text-center text-xs text-zinc-500">
             {w}
           </div>
         ))}

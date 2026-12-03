@@ -5,6 +5,7 @@ import { useShop } from "@/lib/shop-context";
 import { resolveImageUrl } from "@/lib/api";
 import { storeButtonClassName } from "@/lib/button-style";
 import { parseJsonField } from "@/lib/notification-text";
+import { businessName } from "@/lib/seo";
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
@@ -39,7 +40,7 @@ export default function ClassicHero({ bannerUrl, heroText }: { bannerUrl: string
     return (
       <div className="px-6 py-16 sm:py-24 text-center" style={{ background }}>
         <h1 className="text-3xl sm:text-5xl font-semibold tracking-tight text-balance">
-          {shop.displayName ?? shop.name}
+          {businessName(shop)}
         </h1>
         {shop.description && (
           <p className="mt-4 text-sm sm:text-base text-zinc-500 max-w-md mx-auto">{shop.description}</p>

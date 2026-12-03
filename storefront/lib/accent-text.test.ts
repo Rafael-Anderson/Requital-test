@@ -5,8 +5,8 @@ import { contrastBetween } from "./color-contrast";
 // [accent (the scheme's button colour), page background], from backend/src/themes/templates.ts and the legacy default.
 const SURFACES: Record<string, [string, string]> = {
   atelier: ["#5A6B54", "#FBFAF7"],
-  market: ["#E24A6A", "#FFFFFF"],
-  bloom: ["#7C5CFF", "#FFFFFF"],
+  market: ["#CC3656", "#FFFFFF"],
+  bloom: ["#7352F5", "#FFFFFF"],
   heritage: ["#B08D3F", "#F6F3EC"],
   "requital default": ["#069494", "#FFFFFF"],
 };

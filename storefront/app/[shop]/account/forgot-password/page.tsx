@@ -39,7 +39,7 @@ export default function ForgotPasswordPage() {
             If a verified account with that email exists, we&apos;ve sent a link to reset your password.
           </p>
           {devResetLink && (
-            <p className="text-xs text-zinc-400 break-all">
+            <p className="text-xs text-zinc-500 break-all">
               Dev mode, reset link:{" "}
               <Link href={devResetLink.replace(/^https?:\/\/[^/]+/, "")} className="text-accent-text hover:underline">
                 {devResetLink}

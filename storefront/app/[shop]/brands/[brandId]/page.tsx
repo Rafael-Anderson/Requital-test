@@ -70,7 +70,7 @@ export default function BrandPage() {
 
   const notFound = (
     <StorefrontPageShell variant="wide">
-      <nav className="text-xs text-zinc-500 mb-4">
+      <nav aria-label="Breadcrumb" className="text-xs text-zinc-500 mb-4">
         <Link href={shopBasePath || "/"} className="hover:underline">
           Home
         </Link>
@@ -89,7 +89,7 @@ export default function BrandPage() {
 
   return (
     <StorefrontPageShell variant="wide">
-      <nav className="text-xs text-zinc-500 mb-4">
+      <nav aria-label="Breadcrumb" className="text-xs text-zinc-500 mb-4">
         <Link href={shopBasePath || "/"} className="hover:underline">
           Home
         </Link>
