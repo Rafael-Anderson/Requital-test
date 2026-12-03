@@ -36,9 +36,7 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts",
     ".next-deploy-build/types/**/*.ts",
-    ".next-deploy-build/dev/types/**/*.ts",
-    ".next-deploy-imgtest/types/**/*.ts",
-    ".next-deploy-imgtest/dev/types/**/*.ts"
+    ".next-deploy-build/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"
