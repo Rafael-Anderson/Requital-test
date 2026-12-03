@@ -1,4 +1,4 @@
-import type { Outlet, Shop } from "./types";
+import type { Collection, MenuItem, Outlet, Shop } from "./types";
 import type { ThemeConfig } from "./theme-config-types";
 
 // What the Server Component layout (app/[shop]/layout.tsx) already fetched for
@@ -14,6 +14,13 @@ export interface ShopInitialData {
   // null = "this shop has no published Sections theme" (a real answer, the legacy
   // layout renders), never "unknown": an unknown theme makes the whole bundle undefined.
   themeConfig: ThemeConfig | null;
+  // The header's nav row: the configured menu and, for the fallback nav, the
+  // top-level collections. Rendered on the server so the row is in the first
+  // paint; without them the row appeared after hydration and pushed the page
+  // down (desktop CLS 0.8 on a shop home). undefined = that fetch failed; the
+  // component then fetches it itself, as before.
+  menu?: MenuItem[];
+  topCollections?: Collection[];
 }
 
 // Pure so it can be unit-tested without a server. `undefined` for a part means
@@ -29,8 +36,16 @@ export function buildShopInitialData(
   shop: Shop,
   themeConfig: ThemeConfig | null | undefined,
   outlets: Outlet[] | undefined,
+  nav?: { menu?: MenuItem[]; collections?: Collection[] },
 ): ShopInitialData | undefined {
   if (!shop.published) return undefined;
   if (themeConfig === undefined || outlets === undefined) return undefined;
-  return { shopSlug, shop, outlets, themeConfig };
+  return {
+    shopSlug,
+    shop,
+    outlets,
+    themeConfig,
+    ...(nav?.menu ? { menu: nav.menu } : {}),
+    ...(nav?.collections ? { topCollections: nav.collections.filter((c) => c.parentCollectionId === null) } : {}),
+  };
 }

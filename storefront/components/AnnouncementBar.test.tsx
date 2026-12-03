@@ -94,6 +94,14 @@ describe("AnnouncementBar — themed persistent bar (Phase 5)", () => {
     expect(container.firstChild).toBeNull();
   });
 
+  // The bar is in the server HTML (first render), so it never appears late and
+  // pushes the page down. Rendered to a string: no effects run, as on the server.
+  it("is in the first render, before any effect has run", async () => {
+    withAnnouncementBar({ enabled: true, messages: ["Free delivery today"] });
+    const { renderToString } = await import("react-dom/server");
+    expect(renderToString(<AnnouncementBar />)).toContain("Free delivery today");
+  });
+
   it("no X button when dismissible is not set", () => {
     withAnnouncementBar({ enabled: true, messages: ["No dismiss"] });
     render(<AnnouncementBar />);

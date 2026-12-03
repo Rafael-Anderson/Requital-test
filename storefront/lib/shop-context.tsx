@@ -13,7 +13,7 @@ import { captureAttribution } from "./attribution";
 import { isTrustedAdminOrigin } from "./theme-preview-origin";
 import { resolveScheme } from "./theme-color-scheme";
 import { resolveLetterSpacing, resolveLineHeight, resolveScaleSizes, resolveTypographyPairing } from "./theme-typography";
-import type { AutoDiscount, Outlet, RegionsResponse, Shop } from "./types";
+import type { AutoDiscount, Collection, MenuItem, Outlet, RegionsResponse, Shop } from "./types";
 import type { ShopInitialData } from "./shop-initial-data";
 import type { ColorScheme, HeadingTextPreset, ThemeConfig } from "./theme-config-types";
 
@@ -67,6 +67,11 @@ interface ShopContextValue {
   // is what that country calls them ("Emirate", "Governorate", ...).
   regions: RegionsResponse["regions"];
   regionLabel: string;
+  // Server-fetched header nav (lib/shop-initial-data.ts), for the published shop
+  // only: undefined in a preview session or when that fetch failed, and the nav
+  // components then fetch it themselves.
+  initialMenu: MenuItem[] | undefined;
+  initialTopCollections: Collection[] | undefined;
 }
 
 const ShopContext = createContext<ShopContextValue | null>(null);
@@ -666,6 +671,8 @@ export function ShopProvider({
         autoDiscounts,
         regions: regionsRes?.regions ?? [],
         regionLabel: regionsRes?.country?.regionLabel ?? "Region",
+        initialMenu: previewToken ? undefined : seed?.menu,
+        initialTopCollections: previewToken ? undefined : seed?.topCollections,
       }}
     >
       {children}
