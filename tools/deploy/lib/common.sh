@@ -512,6 +512,20 @@ udora_report() {
       "SELECT shopId, status, IFNULL(credentialStatus, '-'), COUNT(*) FROM udoraconnection GROUP BY shopId, status, credentialStatus ORDER BY shopId"
     _udora_q "linked Udora shops [shopId status writeBackEnabled count]:" \
       "SELECT shopId, status, writeBackEnabled, COUNT(*) FROM udorashoplink GROUP BY shopId, status, writeBackEnabled ORDER BY shopId"
+    _udora_q "connections, detail [connectionId shopId credentialStatus throttledUntil holdingShopCount lastWebhookAt lastError]:" \
+      "SELECT id, shopId, IFNULL(credentialStatus, '-'), IFNULL(DATE_FORMAT(throttledUntil, '%Y-%m-%d %H:%i'), '-'), IFNULL(holdingShopCount, '-'), IFNULL(DATE_FORMAT(lastWebhookAt, '%Y-%m-%d %H:%i'), 'never'), IFNULL(REPLACE(REPLACE(LEFT(lastError, 120), '\t', ' '), '\n', ' '), '-') FROM udoraconnection WHERE status = 'active' ORDER BY id"
+    # Per linked Udora shop: ids, write-back value and what the last poll did.
+    # The diagnostics columns exist from migration 20261218100000; before it
+    # (a dry-run ahead of that migration) only the older columns are shown.
+    local diag=""
+    if [ "$(db_query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'udorashoplink' AND column_name = 'lastOutcome'" 2>/dev/null)" = "1" ]; then
+      diag=", IFNULL(DATE_FORMAT(lastAttemptAt, '%Y-%m-%d %H:%i'), '-'), IFNULL(lastOutcome, '-'), IFNULL(lastHttpStatus, '-'), IFNULL(lastCallPath, '-'), IFNULL(REPLACE(REPLACE(LEFT(lastErrorDetail, 160), '\t', ' '), '\n', ' '), '-')"
+    fi
+    _udora_q "linked Udora shops, last poll [linkId shopId udoraShopId writeBackEnabled linkedAt lastSyncAt nextPollAt pollFailures lastError${diag:+ lastAttemptAt outcome httpStatus call detail}]:" \
+      "SELECT id, shopId, udoraShopId, writeBackEnabled, IFNULL(DATE_FORMAT(linkedAt, '%Y-%m-%d %H:%i'), '-'), IFNULL(DATE_FORMAT(lastSyncAt, '%Y-%m-%d %H:%i'), 'never'), IFNULL(DATE_FORMAT(nextPollAt, '%Y-%m-%d %H:%i'), '-'), pollFailures, IFNULL(REPLACE(REPLACE(LEFT(lastError, 120), '\t', ' '), '\n', ' '), '-')${diag} FROM udorashoplink WHERE status = 'linked' ORDER BY shopId, id"
+    if [ "$(db_query "SELECT COUNT(*) FROM udoraconnection WHERE status = 'active'" 2>/dev/null)" != "0" ]; then
+      udora_reachability || true
+    fi
   fi
   _udora_q "imported orders by Requital status [shopId status count]:" \
     "SELECT co.shopId, o.status, COUNT(*) FROM channelorder co JOIN \`order\` o ON o.id = co.orderId AND o.shopId = co.shopId WHERE co.provider = 'udora' GROUP BY co.shopId, o.status ORDER BY co.shopId, o.status"
@@ -527,6 +541,8 @@ udora_report() {
     "SELECT shopId, kind, status, COUNT(*) FROM udorawriteback GROUP BY shopId, kind, status ORDER BY shopId, kind, status"
   _udora_q "inbox rows [shopId source status count]:" \
     "SELECT shopId, source, status, COUNT(*) FROM channelinboundevent WHERE provider = 'udora' GROUP BY shopId, source, status ORDER BY shopId, source, status"
+  backend_log_counts "backend log lines about Udora polling" \
+    'udora poll failed' 'udora poll internal error' 'udora open-order refresh failed' || true
   return 0
 }
 
@@ -623,10 +639,12 @@ slider_report() {
   return 0
 }
 
-# Counts (never content) of backend log lines about Slider webhook calls, read
-# from the pm2 log files of the backend process (current and rotated, not
-# gzipped). The paths come from `pm2 jlist` and are not printed.
-slider_log_counts() {
+# Counts (never content) of backend log lines matching each pattern, read from
+# the pm2 log files of the backend process (current and rotated, not gzipped).
+# The paths come from `pm2 jlist` and are not printed.
+# backend_log_counts <title> <pattern>...
+backend_log_counts() {
+  local title="$1"; shift
   local paths p pattern total last f n ts
   paths="$(pm2 jlist 2>/dev/null | node -e '
     let s = "";
@@ -640,9 +658,9 @@ slider_log_counts() {
         for (const k of ["pm_out_log_path", "pm_err_log_path"]) if (e[k]) console.log(e[k]);
       }
     });' "$PM2_BACKEND" 2>/dev/null || true)"
-  echo "  backend log lines about Slider webhooks [pattern: count, last time]:"
+  echo "  $title [pattern: count, last time]:"
   if [ -z "$paths" ]; then echo "    (backend log files not found)"; return 0; fi
-  for pattern in 'Slider webhook rejected' 'Slider webhook for unknown order' 'Slider webhook' 'SliderWebhookHandler'; do
+  for pattern in "$@"; do
     total=0; last=""
     while IFS= read -r p; do
       for f in "$p" "${p%.log}"__*.log "${p%.log}"-*.log; do
@@ -657,6 +675,36 @@ slider_log_counts() {
     done <<< "$paths"
     echo "    '$pattern': $total${last:+, last $last}"
   done
+}
+
+slider_log_counts() {
+  backend_log_counts "backend log lines about Slider webhooks" \
+    'Slider webhook rejected' 'Slider webhook for unknown order' 'Slider webhook' 'SliderWebhookHandler'
+}
+
+# Can this server reach Udora at all? GET /apiseller/ping/check is the one
+# documented call with NO authentication (docs: "security": []), so no token is
+# ever sent. Prints the DNS answer count, the HTTP status and the connect / TLS
+# / total times, or curl's exit code and its class when there is no answer.
+udora_reachability() {
+  local dns out rc
+  dns="$(getent ahosts apis.udora.com 2>/dev/null | awk '{print $1}' | sort -u | wc -l | tr -d ' ')"
+  out="$(curl -sS -o /dev/null -m 15 -w '%{http_code} connect=%{time_connect}s tls=%{time_appconnect}s total=%{time_total}s' 'https://apis.udora.com/apiseller/ping/check?say=hello' 2>/dev/null)" && rc=0 || rc=$?
+  echo "  reachability from this server (no token sent; GET /apiseller/ping/check):"
+  echo "    DNS addresses for apis.udora.com: ${dns:-0}"
+  if [ "$rc" -eq 0 ]; then
+    echo "    HTTP $out"
+  else
+    local cls="other"
+    case "$rc" in
+      6) cls="DNS (could not resolve host)" ;;
+      7) cls="connect refused or unreachable" ;;
+      28) cls="timeout" ;;
+      35|60|51|58|77|90|91) cls="TLS" ;;
+      52|56) cls="connection dropped" ;;
+    esac
+    echo "    no answer: curl exit $rc ($cls)"
+  fi
 }
 
 resolve_smoke_slug() {
