@@ -228,6 +228,17 @@ describe("UdoraCard", () => {
     expect((screen.getByRole("button", { name: "Test connection" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it("the connection shows its real state: last sync across its shops, and its problem line only while it has one", () => {
+    const recent = new Date(Date.now() - 2 * 60_000).toISOString();
+    const { unmount } = render(<UdoraCard initial={view([conn({ lastSyncAt: recent, lastError: null })])} />);
+    expect(screen.getByTestId("udora-connection-activity").textContent).toMatch(/^Last sync .*ago, last webhook none yet$/);
+    expect(screen.queryByTestId("udora-connection-error")).toBeNull();
+    unmount();
+    render(<UdoraCard initial={view([conn({ lastSyncAt: null, lastError: "Could not reach Udora" })])} />);
+    expect(screen.getByTestId("udora-connection-activity").textContent).toMatch(/^Last sync not yet/);
+    expect(screen.getByTestId("udora-connection-error").textContent).toBe("Could not reach Udora");
+  });
+
   it("unlink and disconnect are confirmed first", async () => {
     api.unlinkUdoraShop.mockResolvedValue(view([conn({ links: [] })]));
     api.disconnectUdora.mockResolvedValue(view([]));

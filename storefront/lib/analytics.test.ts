@@ -14,6 +14,19 @@ vi.mock("./load-script", () => ({
   },
 }));
 
+// The idle scheduler is held by hand: a provider script is only fetched when the
+// test says the browser went idle (flushIdle), like the real requestIdleCallback.
+const idleQueue: (() => void)[] = [];
+vi.mock("./idle", () => ({
+  whenIdle: (cb: () => void) => {
+    idleQueue.push(cb);
+    return () => {};
+  },
+}));
+const flushIdle = () => {
+  while (idleQueue.length) idleQueue.shift()!();
+};
+
 import {
   buildProviderCalls,
   initAnalytics,
@@ -33,10 +46,17 @@ const ALL = {
   googleAdsConversionLabel: "AbC_dEf-123",
 };
 
-const scriptSrcs = () => Array.from(document.querySelectorAll("script[src]")).map((s) => s.getAttribute("src"));
+const rawScriptSrcs = () => Array.from(document.querySelectorAll("script[src]")).map((s) => s.getAttribute("src"));
+// What is on the page once the browser has been idle (every pre-existing
+// assertion is about that state; the idle describe below checks before it).
+const scriptSrcs = () => {
+  flushIdle();
+  return rawScriptSrcs();
+};
 
 beforeEach(() => {
   loaded.length = 0;
+  idleQueue.length = 0;
   document.head.innerHTML = "";
   resetAnalyticsForTests();
   for (const k of ["dataLayer", "gtag", "fbq", "_fbq", "ttq", "snaptr", "TiktokAnalyticsObject"]) {
@@ -305,5 +325,40 @@ describe("vocabulary -> provider event names", () => {
     expect(calls.find((c) => c.provider === "meta")!.args).toEqual(["track", "PageView"]);
     expect(calls.find((c) => c.provider === "tiktok")!.args).toEqual(["page"]);
     expect(calls.find((c) => c.provider === "snap")!.args[1]).toBe("PAGE_VIEW");
+  });
+});
+
+describe("provider scripts load when the browser is idle, never during hydration", () => {
+  it("consent queues the first page_view in the stubs at once; the script tags wait for idle", () => {
+    initAnalytics(ALL, "AED");
+    setAnalyticsConsent(true);
+    track("page_view");
+    // Nothing fetched yet: no provider script while hydration may still be running.
+    expect(rawScriptSrcs()).toEqual([]);
+    // ...but the first page view is already held by every provider's queue.
+    const w = window as unknown as {
+      dataLayer: unknown[][];
+      fbq: { queue: unknown[][] };
+      ttq: unknown[][];
+      snaptr: { queue: unknown[][] };
+    };
+    expect(w.dataLayer.some((a) => a[0] === "event" && a[1] === "page_view")).toBe(true);
+    expect(w.fbq.queue.some((a) => a[0] === "track" && a[1] === "PageView")).toBe(true);
+    expect(w.ttq.some((a) => Array.isArray(a) && a[0] === "page")).toBe(true);
+    expect(w.snaptr.queue.some((a) => a[0] === "track" && a[1] === "PAGE_VIEW")).toBe(true);
+    // Idle: the scripts are added, and the queued page view is still there for them to send.
+    flushIdle();
+    expect(rawScriptSrcs()).toHaveLength(4);
+    expect(w.dataLayer.some((a) => a[0] === "event" && a[1] === "page_view")).toBe(true);
+    expect(w.fbq.queue.some((a) => a[0] === "track" && a[1] === "PageView")).toBe(true);
+  });
+
+  it("without consent nothing is scheduled at all", () => {
+    initAnalytics(ALL, "AED");
+    setAnalyticsConsent(false);
+    track("page_view");
+    expect(idleQueue).toHaveLength(0);
+    flushIdle();
+    expect(rawScriptSrcs()).toEqual([]);
   });
 });

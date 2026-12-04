@@ -158,12 +158,20 @@ describe("proxy crawler files (robots.txt, sitemaps)", () => {
     expect(rewriteOf(res)).toMatch(/\/acme\/sitemaps\/collections\.xml$/);
   });
 
-  it("no longer excludes robots.txt and sitemap.xml from the matcher", async () => {
+  it("rewrites /favicon.ico on a shop host into that shop's own tree, never to the redirect map", async () => {
+    const proxy = await load();
+    expect(rewriteOf(await proxy(req("/favicon.ico")))).toMatch(/\/acme\/favicon\.ico$/);
+    const calls = (fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.map((c) => String(c[0]));
+    expect(calls.some((u) => u.includes("/redirects/"))).toBe(false);
+  });
+
+  it("no longer excludes robots.txt, sitemap.xml and favicon.ico from the matcher", async () => {
     vi.resetModules();
     const { config } = await import("./proxy");
     const re = new RegExp(`^${config.matcher[0]}$`);
     expect(re.test("/robots.txt")).toBe(true);
     expect(re.test("/sitemap.xml")).toBe(true);
+    expect(re.test("/favicon.ico")).toBe(true);
     expect(re.test("/_next/static/x.js")).toBe(false);
   });
 });

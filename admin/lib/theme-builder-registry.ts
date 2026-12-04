@@ -66,7 +66,7 @@ export const LAYOUT_ENTRIES: readonly LayoutEntry[] = [
     // Sections mode the panel shows the presets alone (see HomeTabSetting).
     applies: always,
     evidence:
-      "Presets: useThemeEditor.applyHomepagePreset rewrites theme.config.sections (live in Sections mode). Mode toggle + collections grid: read only by app/[shop]/page.tsx after its `if (themeConfig)` early return, so dead in Sections mode and hidden there.",
+      "Presets: useThemeEditor.applyHomepagePreset rewrites theme.config.sections (live in Sections mode). Mode toggle + collections grid: read only by app/[shop]/HomeClient.tsx after its `if (themeConfig)` early return, so dead in Sections mode and hidden there.",
   },
   {
     id: "Menu",
@@ -80,7 +80,7 @@ export const LAYOUT_ENTRIES: readonly LayoutEntry[] = [
     description: "Classic, slideshow, featured grid or grid-first homepage",
     keywords: ["home", "hero", "slideshow", "featured grid", "classic"],
     applies: layoutModeOnly,
-    evidence: "shop.homepageLayout is read only in app/[shop]/page.tsx below `if (themeConfig) return <SectionRenderer/>`.",
+    evidence: "shop.homepageLayout is read only in app/[shop]/HomeClient.tsx below `if (themeConfig) return <SectionRenderer/>`.",
   },
   {
     id: "Top bar layout",

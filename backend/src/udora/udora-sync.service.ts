@@ -150,6 +150,16 @@ export class UdoraSyncService {
           linkId,
         ],
       );
+      // A good poll on any shop under the connection proves the token and the
+      // network work: the connection-level problem line is stale from then on
+      // (it was "Could not reach Udora", copied from the legacy row, for days
+      // after every shop was syncing). Only cleared, never set, here.
+      await this.db.execute(
+        `UPDATE udoraconnection c JOIN udorashoplink l ON l.udoraConnectionId = c.id
+            SET c.lastError = NULL, c.updatedAt = ?
+          WHERE l.id = ? AND c.lastError IS NOT NULL`,
+        [now, linkId],
+      );
       return;
     }
     const d = result.diagnosis;

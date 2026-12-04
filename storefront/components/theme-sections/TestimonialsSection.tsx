@@ -3,11 +3,16 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { useShop } from "@/lib/shop-context";
 import { listFeaturedReviews } from "@/lib/api";
+import { resolveReviewQuery, reviewKey } from "@/lib/home-section-queries";
+import { useHomeSeed } from "@/lib/home-seed";
+
 import { editableAttrs } from "@/lib/editable-attrs";
 import { sanitizeDescriptionHtml } from "@/lib/sanitize-html";
 import { resolveTextElementStyle, themeTextPresetStyle } from "@/lib/theme-element-style";
 import type { FeaturedReview } from "@/lib/types";
 import type { SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
+
+export { resolveReviewQuery };
 
 function StarRating({ rating }: { rating: number }) {
   const filled = Math.max(1, Math.min(5, Math.round(rating)));
@@ -20,15 +25,6 @@ function StarRating({ rating }: { rating: number }) {
 }
 
 // Bounds mirror the backend's public query (limit 1..12) and the editor's 3-12.
-const MAX_ITEMS_DEFAULT = 6;
-export function resolveReviewQuery(settings: SectionSettings): { limit: number; minRating?: number } {
-  const n = settings.maxItems;
-  const limit = typeof n === "number" && Number.isFinite(n) ? Math.max(3, Math.min(12, Math.round(n))) : MAX_ITEMS_DEFAULT;
-  const m = settings.minRating;
-  const minRating = typeof m === "number" && m >= 1 && m <= 5 ? Math.round(m) : undefined;
-  return { limit, minRating };
-}
-
 function formatDate(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
@@ -46,10 +42,15 @@ function formatDate(iso: string): string {
 // plain text node (React escapes it), never as HTML.
 export default function TestimonialsSection({ sectionId, settings, blocks }: { sectionId: string; settings: SectionSettings; blocks: ThemeBlock[] }) {
   const { shopSlug, previewMode } = useShop();
-  const [reviews, setReviews] = useState<FeaturedReview[] | null>(null);
   const { limit, minRating } = resolveReviewQuery(settings);
+  // Fetched on the server for the published home page (lib/home-seed.tsx), so the
+  // section is in the first HTML instead of appearing after hydration and pushing
+  // everything below it down.
+  const seeded = useHomeSeed()?.reviews?.[reviewKey({ limit, minRating })];
+  const [reviews, setReviews] = useState<FeaturedReview[] | null>(seeded ?? null);
 
   useEffect(() => {
+    if (seeded) return;
     let live = true;
     listFeaturedReviews(shopSlug, { limit, minRating })
       .then((r) => live && setReviews(Array.isArray(r) ? r : []))
@@ -57,7 +58,7 @@ export default function TestimonialsSection({ sectionId, settings, blocks }: { s
     return () => {
       live = false;
     };
-  }, [shopSlug, limit, minRating]);
+  }, [shopSlug, limit, minRating, seeded]);
 
   const headingBlock = blocks.find((b) => b.type === "heading" && b.visible);
   const heading = typeof headingBlock?.settings.text === "string" ? headingBlock.settings.text : "";

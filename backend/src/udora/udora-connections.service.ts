@@ -77,6 +77,8 @@ export interface UdoraConnectionView {
   hasWebhookSecret: boolean;
   webhookPath: string | null;
   lastWebhookAt: Date | null;
+  // Newest successful poll across the connection's linked shops (NULL = none yet).
+  lastSyncAt: Date | null;
   lastError: string | null;
   holdingShopCount: number | null;
   connectedAt: Date | null;
@@ -332,6 +334,11 @@ export class UdoraConnectionsService {
           hasWebhookSecret: !!c.webhookSecretEnc,
           webhookPath,
           lastWebhookAt: c.lastWebhookAt,
+          // The newest successful poll across this connection's shops: the
+          // connection's real state, shown beside the webhook time on the card.
+          lastSyncAt: latestDate(
+            links.filter((l) => l.udoraConnectionId === c.id).map((l) => l.lastSyncAt),
+          ),
           lastError: c.lastError,
           holdingShopCount: c.holdingShopCount,
           connectedAt: c.connectedAt,
@@ -1106,4 +1113,14 @@ export class UdoraConnectionsService {
     );
     return rows[0] ?? null;
   }
+}
+
+function latestDate(values: (Date | string | null | undefined)[]): Date | null {
+  let best: Date | null = null;
+  for (const v of values) {
+    if (!v) continue;
+    const d = v instanceof Date ? v : new Date(v);
+    if (!Number.isNaN(d.getTime()) && (!best || d > best)) best = d;
+  }
+  return best;
 }

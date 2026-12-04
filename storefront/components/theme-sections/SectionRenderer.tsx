@@ -15,6 +15,7 @@ import BrandsSection from "./BrandsSection";
 import ProductTabsSection from "./ProductTabsSection";
 import TrustBarSection from "./TrustBarSection";
 import { PageHeadingContext, pageHeadingSectionId } from "@/lib/page-heading";
+import { aboveFoldSectionCount, visibleSections } from "@/lib/home-section-queries";
 
 export interface SectionComponentProps {
   sectionId: string;
@@ -40,15 +41,20 @@ const SECTION_COMPONENTS: Record<ThemeSectionType, ComponentType<SectionComponen
 // separate global-chrome components (ThemeDrivenHeader/ThemeDrivenFooter),
 // not rendered here.
 export default function SectionRenderer({ sections }: { sections: ThemeSection[] }) {
-  const visible = [...sections].filter((s) => s.visible).sort((a, b) => a.order - b.order);
+  const visible = visibleSections(sections);
   const headingSectionId = pageHeadingSectionId(sections);
+  // The first screen renders without an entrance animation (see
+  // aboveFoldSectionCount): its content, the hero image included, is visible in
+  // the server HTML instead of waiting for a script. Below the fold unchanged.
+  const staticCount = aboveFoldSectionCount(sections);
 
   return (
     <PageHeadingContext.Provider value={headingSectionId}>
-      {visible.map((section) => {
+      {visible.map((section, index) => {
         const Component = SECTION_COMPONENTS[section.type];
+        const motion = resolveSectionMotion(section.settings);
         return (
-          <ScrollAnimatedWrapper key={section.id} motion={resolveSectionMotion(section.settings)}>
+          <ScrollAnimatedWrapper key={section.id} motion={index < staticCount ? { ...motion, entrance: "none" } : motion}>
             <SectionWrapper sectionId={section.id} settings={section.settings}>
               <Component sectionId={section.id} settings={section.settings} blocks={section.blocks} />
             </SectionWrapper>

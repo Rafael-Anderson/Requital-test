@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useShop } from "@/lib/shop-context";
 import { cookieConsentStorageKey, getConsent, setConsent, type CookieConsentChoice } from "@/lib/consent";
 import { purgeClickIds } from "@/lib/attribution";
+import { whenIdle } from "@/lib/idle";
 
 // Every other fixed bottom element (WhatsApp float, floating custom buttons,
 // back-to-top, the bottom-bar mobile nav, the PDP sticky add-to-cart bar)
@@ -32,7 +33,25 @@ export default function CookieConsentBanner() {
     // Blocked/corrupt storage reads as "no choice yet": the banner shows again.
     const stored = getConsent(shopSlug);
     if (stored) setChoice(stored);
-    setLoaded(true);
+    // The banner appears once the browser is idle and the two font weights it is
+    // drawn in (400 text, 500 buttons) are loaded. Shown earlier, its wrapped text
+    // re-flowed as those faces swapped in, the bottom-anchored box changed height and
+    // its top moved: a layout shift on every first visit (0.19 at 320px). Nothing
+    // needs consent before then: no provider script loads until it is given.
+    let live = true;
+    const show = () => live && setLoaded(true);
+    const cancelIdle = whenIdle(() => {
+      const fonts = (document as Document & { fonts?: FontFaceSet }).fonts;
+      if (!fonts?.load) return show();
+      const family = getComputedStyle(document.body).fontFamily || "sans-serif";
+      void Promise.all([fonts.load(`400 14px ${family}`), fonts.load(`500 14px ${family}`)])
+        .then(() => fonts.ready)
+        .then(show, show);
+    });
+    return () => {
+      live = false;
+      cancelIdle();
+    };
   }, [shopSlug]);
 
   function choose(next: CookieConsentChoice) {

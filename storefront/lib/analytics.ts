@@ -18,6 +18,7 @@
 // browser's own purchase event so each platform can deduplicate the pair.
 import { carriesToken, redactTokenUrl } from "./redact-token-url";
 import { loadScriptOnce } from "./load-script";
+import { whenIdle } from "./idle";
 import { sanitizeAnalyticsConfig, type PublicAnalyticsConfig } from "./analytics-ids";
 
 export type AnalyticsEventName =
@@ -303,6 +304,17 @@ export function isAnalyticsActive(): boolean {
   return state.active;
 }
 
+// A provider's script is fetched only once the browser is idle (never during
+// hydration). Everything a page reports before then is not lost: each provider's
+// stub (gtag's dataLayer, fbq/ttq/snaptr queues, installed synchronously below)
+// holds it, and the real script replays the queue when it arrives. Consent is
+// unchanged: nothing reaches this function without it.
+function loadProviderScript(src: string): void {
+  whenIdle(() => {
+    void loadScriptOnce(src).catch(() => {});
+  });
+}
+
 function installGtag(id: string, adsId?: string): void {
   const win = w();
   win.dataLayer = win.dataLayer ?? [];
@@ -318,7 +330,7 @@ function installGtag(id: string, adsId?: string): void {
   // reloads), so the automatic one is off.
   win.gtag("config", id, { send_page_view: false });
   if (adsId && adsId !== id) win.gtag("config", adsId, { send_page_view: false });
-  void loadScriptOnce(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`).catch(() => {});
+  loadProviderScript(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`);
 }
 
 function installMeta(pixelId: string): void {
@@ -341,7 +353,7 @@ function installMeta(pixelId: string): void {
   // Must be set before the script loads.
   (win.fbq as { disablePushState?: boolean }).disablePushState = true;
   win.fbq("init", pixelId);
-  void loadScriptOnce("https://connect.facebook.net/en_US/fbevents.js").catch(() => {});
+  loadProviderScript("https://connect.facebook.net/en_US/fbevents.js");
 }
 
 const TTQ_METHODS = [
@@ -366,7 +378,7 @@ function installTikTok(pixelId: string): void {
   ttq._i = { [pixelId]: instance };
   ttq._t = { [pixelId]: Date.now() };
   ttq._o = { [pixelId]: {} };
-  void loadScriptOnce(`${src}?sdkid=${encodeURIComponent(pixelId)}&lib=ttq`).catch(() => {});
+  loadProviderScript(`${src}?sdkid=${encodeURIComponent(pixelId)}&lib=ttq`);
 }
 
 function installSnap(pixelId: string): void {
@@ -380,7 +392,7 @@ function installSnap(pixelId: string): void {
     win.snaptr = snaptr;
   }
   win.snaptr("init", pixelId);
-  void loadScriptOnce("https://sc-static.net/scevent.min.js").catch(() => {});
+  loadProviderScript("https://sc-static.net/scevent.min.js");
 }
 
 // Called by <Analytics/> with the banner's current answer. The ONLY place a
