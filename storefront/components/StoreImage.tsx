@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ImgHTMLAttributes } from "react";
+import { preload } from "react-dom";
 import { resolveImageUrl } from "@/lib/api";
 import { isOptimizableImage, responsiveImageAttrs } from "@/lib/image-url";
 
@@ -34,6 +35,18 @@ export default function StoreImage({ src, alt, sizes, maxWidth = 1920, priority,
     const img = ref.current;
     if (optimize && img && img.complete && img.naturalWidth === 0) setFailed(true);
   }, [optimize]);
+
+  // The page's main image is also announced in <head> as a high-priority preload,
+  // so the browser starts it before it reaches the <img> in the body (and before
+  // any stylesheet or script). React hoists this into the server HTML's <head>
+  // and dedupes it per URL. Same srcset/sizes as the <img>, so it is the same file.
+  if (priority && resolved) {
+    preload(attrs?.src ?? resolved, {
+      as: "image",
+      fetchPriority: "high",
+      ...(attrs ? { imageSrcSet: attrs.srcSet, imageSizes: sizes } : {}),
+    });
+  }
 
   if (!resolved) return null;
   return (

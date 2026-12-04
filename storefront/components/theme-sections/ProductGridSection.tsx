@@ -6,6 +6,8 @@ import { useShop } from "@/lib/shop-context";
 import { useCart } from "@/lib/cart";
 import { useFlyToCart } from "@/lib/fly-to-cart";
 import { listProducts, listCollections } from "@/lib/api";
+import { useHomeSeed } from "@/lib/home-seed";
+import { productGridKey, productGridQuery } from "@/lib/home-section-queries";
 import { editableAttrs } from "@/lib/editable-attrs";
 import { sanitizeDescriptionHtml } from "@/lib/sanitize-html";
 import { resolveTextElementStyle, resolvePriceElementStyle, resolveButtonFillStyle, resolveButtonHoverClass, resolveSecondaryButtonStyle, themeTextPresetStyle, productCardNameStyle } from "@/lib/theme-element-style";
@@ -51,7 +53,6 @@ function mobileColumnsFor(desktopColumns: number, explicit: unknown): 1 | 2 {
 // merchant-configurable "Number of products" setting (settings.productLimit)
 // overrides this default; it stays as the fallback for sections saved
 // before that control existed.
-const DEFAULT_PRODUCT_LIMIT = 8;
 
 // No per-instance theme block backs the quick-add button — it's governed
 // entirely by globalSettings.productCards (quickAdd/quickAddBackground/
@@ -391,11 +392,19 @@ function GridProductCard({
 // would have none, per the breaking-migration note in the plan).
 export default function ProductGridSection({ sectionId, settings, blocks }: { sectionId: string; settings: SectionSettings; blocks: ThemeBlock[] }) {
   const { shopSlug, shopBasePath, shop, outlets, themeConfig, previewToken, previewMode, autoDiscounts = [] } = useShop();
-  const [products, setProducts] = useState<Product[] | null>(null);
-  const [collections, setCollections] = useState<Collection[]>([]);
   const outletId = outlets[0]?.id;
-  const collectionId = typeof settings.collectionId === "number" ? settings.collectionId : undefined;
-  const productLimit = typeof settings.productLimit === "number" && settings.productLimit > 0 ? settings.productLimit : DEFAULT_PRODUCT_LIMIT;
+  const { collectionId, limit: productLimit } = productGridQuery(settings);
+  // The published home page fetches these on the server (lib/home-seed.tsx) for the
+  // same first outlet, so the grid is in the first HTML instead of growing from 0px
+  // after hydration (layout shift). A preview, or another outlet, fetches its own.
+  const seed = useHomeSeed();
+  const usableSeed = !previewToken && seed && seed.outletId === outletId ? seed : null;
+  const seededProducts = usableSeed?.products[productGridKey(collectionId)]?.slice(0, productLimit);
+  const seededCollections = usableSeed?.collections;
+  const hasProductSeed = seededProducts !== undefined;
+  const hasCollectionSeed = seededCollections !== undefined;
+  const [products, setProducts] = useState<Product[] | null>(seededProducts ?? null);
+  const [collections, setCollections] = useState<Collection[]>(seededCollections ?? []);
   const quickAddLabel = typeof settings.quickAddLabel === "string" && settings.quickAddLabel ? settings.quickAddLabel : "Add";
   const sectionTitle = typeof settings.sectionTitle === "string" ? settings.sectionTitle.trim() : "";
   // Defaults to shown, same "on by default, opt out" reasoning as
@@ -414,15 +423,17 @@ export default function ProductGridSection({ sectionId, settings, blocks }: { se
   const viewAllHover = resolveButtonHoverClass(secondaryBtn?.hoverEffect, secondaryBtn?.pressEffect);
 
   useEffect(() => {
+    if (hasProductSeed) return;
     listProducts(shopSlug, outletId, collectionId, undefined, previewToken)
       .then((res) => setProducts(res.slice(0, productLimit)))
       .catch(() => setProducts([]));
-  }, [shopSlug, outletId, collectionId, productLimit, previewToken]);
+  }, [shopSlug, outletId, collectionId, productLimit, previewToken, hasProductSeed]);
 
   // Only fetched when scoped to a real collection — the common "all
   // products" case (collectionId unset) has no "View all" target at all, so
   // it skips this network call entirely.
   useEffect(() => {
+    if (hasCollectionSeed) return;
     if (collectionId === undefined) {
       setCollections([]);
       return;
@@ -430,7 +441,7 @@ export default function ProductGridSection({ sectionId, settings, blocks }: { se
     listCollections(shopSlug, previewToken)
       .then(setCollections)
       .catch(() => setCollections([]));
-  }, [shopSlug, collectionId, previewToken]);
+  }, [shopSlug, collectionId, previewToken, hasCollectionSeed]);
 
   const collectionSlug = collectionId !== undefined ? collections.find((c) => c.id === collectionId)?.slug : undefined;
 

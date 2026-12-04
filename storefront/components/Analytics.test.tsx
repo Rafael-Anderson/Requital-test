@@ -29,6 +29,16 @@ vi.mock("@/lib/load-script", () => ({
   },
 }));
 
+// Provider scripts and the banner wait for browser idle (lib/idle.ts). Here the
+// browser is idle at once: these tests are about consent, not timing (the
+// idle timing itself is pinned in lib/analytics.test.ts and lib/idle.test.ts).
+vi.mock("@/lib/idle", () => ({
+  whenIdle: (cb: () => void) => {
+    cb();
+    return () => {};
+  },
+}));
+
 import Analytics from "./Analytics";
 import CookieConsentBanner from "./CookieConsentBanner";
 import { cookieConsentStorageKey } from "@/lib/consent";

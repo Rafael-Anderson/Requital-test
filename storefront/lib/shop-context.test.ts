@@ -241,3 +241,12 @@ describe("resolveThemeVarsWithScheme — pre-paint SSR vars", () => {
     expect(v["--theme-body-font"]).toBe('"Inter", sans-serif');
   });
 });
+
+describe("needsGoogleFont", () => {
+  it("never loads Google's copy of a family the app already self-hosts (no font swap after paint)", async () => {
+    const { needsGoogleFont } = await import("./shop-context");
+    for (const f of ["Inter", "inter", " Poppins ", "Playfair Display", "Roboto", "Geist Mono"]) expect(needsGoogleFont(f)).toBe(false);
+    for (const f of ["Fraunces", "Caveat", "Archivo Black"]) expect(needsGoogleFont(f)).toBe(true);
+    expect(needsGoogleFont(undefined)).toBe(false);
+  });
+});

@@ -461,10 +461,18 @@ function ConnectionBlock({
             {pill.label}
           </span>
         </div>
-        <span className="text-xs text-text-muted">
-          Last webhook {connection.lastWebhookAt ? relativeTime(connection.lastWebhookAt) : "none yet"}
+        <span className="text-xs text-text-muted" data-testid="udora-connection-activity">
+          Last sync {connection.lastSyncAt ? relativeTime(connection.lastSyncAt) : "not yet"}, last webhook{" "}
+          {connection.lastWebhookAt ? relativeTime(connection.lastWebhookAt) : "none yet"}
         </span>
       </div>
+      {/* The connection's own problem line. It is cleared as soon as any of its shops
+          syncs, so what shows here is current, never a leftover. */}
+      {connection.lastError && !rejected && (
+        <p className={`rounded-md px-3 py-2 text-[13px] ${CHIP.warning}`} data-testid="udora-connection-error">
+          {connection.lastError}
+        </p>
+      )}
       {rejected && (
         <div role="alert" className={`rounded-md px-3 py-2 text-[13px] ${CHIP.danger}`} data-testid="udora-rejected">
           Udora refused this token, so Requital stopped calling Udora for it. Create a new token in your Udora account and use

@@ -4518,6 +4518,8 @@ export interface UdoraConnection {
   hasWebhookSecret: boolean;
   webhookPath: string | null;
   lastWebhookAt: string | null;
+  // Newest successful poll across the connection's linked shops.
+  lastSyncAt?: string | null;
   lastError: string | null;
   holdingShopCount: number | null;
   connectedAt: string | null;

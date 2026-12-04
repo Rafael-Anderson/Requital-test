@@ -301,6 +301,7 @@ interface LinkView {
   writeBackEnabled: boolean;
   lastError: string | null;
   lastAttemptAt?: string | null;
+  lastSyncAt?: string | null;
 }
 interface ConnView {
   id: number;
@@ -308,6 +309,8 @@ interface ConnView {
   throttledUntil: string | null;
   hasWebhookSecret: boolean;
   webhookPath: string | null;
+  lastSyncAt?: string | null;
+  lastError?: string | null;
   links: LinkView[];
 }
 interface ViewBody {
@@ -1437,6 +1440,31 @@ describe('Udora integration (e2e)', () => {
     } finally {
       fake.listOverride = null;
     }
+  });
+
+  it("a good poll clears the connection's stale problem line, and the card gets the connection's last sync", async () => {
+    const l = await linkOf(A, UA);
+    const conn = (await view(A)).connections.find((c) => c.links.some((x) => x.id === l.id))!;
+    // The legacy row's message, copied onto the connection by the multi-shop migration.
+    await db.execute(`UPDATE udoraconnection SET lastError = 'Could not reach Udora' WHERE id = ?`, [conn.id]);
+    expect((await view(A)).connections.find((c) => c.id === conn.id)!.lastError).toBe('Could not reach Udora');
+
+    // A failed poll leaves it (nothing has proven the connection works yet).
+    fake.listOverride = () => ({ status: 400, payload: { message: 'Validation error' } });
+    try {
+      await app.get(UdoraSyncService).pollLink(A.shopId, l.id);
+    } finally {
+      fake.listOverride = null;
+    }
+    expect((await view(A)).connections.find((c) => c.id === conn.id)!.lastError).toBe('Could not reach Udora');
+
+    const r = await app.get(UdoraSyncService).pollLink(A.shopId, l.id);
+    expect(r.message).toMatch(/^Checked Udora/);
+    const after = (await view(A)).connections.find((c) => c.id === conn.id)!;
+    expect(after.lastError).toBeNull();
+    expect(after.lastSyncAt).not.toBeNull();
+    const linkAfter = after.links.find((x) => x.id === l.id)!;
+    expect(new Date(after.lastSyncAt!).getTime()).toBe(new Date(linkAfter.lastSyncAt!).getTime());
   });
 
   it("a refused request shows Udora's own reason and field errors, never a token", async () => {

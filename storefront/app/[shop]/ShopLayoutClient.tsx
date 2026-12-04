@@ -27,6 +27,7 @@ import DecorativeParallax from "@/components/DecorativeParallax";
 import RouteTransition from "@/components/RouteTransition";
 import CookieConsentBanner from "@/components/CookieConsentBanner";
 import Analytics from "@/components/Analytics";
+import WhenIdle from "@/components/WhenIdle";
 import PreviewInteraction from "@/components/PreviewInteraction";
 import PreviewSectionOutline from "@/components/PreviewSectionOutline";
 import PreviewImageDragGuard from "@/components/PreviewImageDragGuard";
@@ -264,7 +265,10 @@ function Body({ children }: { children: React.ReactNode }) {
       <CustomCss />
       <SkipToContent />
       <ScrollProgressBar />
-      <DecorativeParallax />
+      {/* Decorative and floating extras mount once the browser is idle, after hydration. */}
+      <WhenIdle>
+        <DecorativeParallax />
+      </WhenIdle>
       <Header />
       <main id="main" tabIndex={-1} className="flex-1 outline-none">
         <RouteTransition>{children}</RouteTransition>
@@ -275,10 +279,12 @@ function Body({ children }: { children: React.ReactNode }) {
       {bottomBarSpacing && <div aria-hidden="true" className="h-[var(--bottom-nav-h,0px)]" data-bottom-nav-spacer />}
       {/* A landmark for the fixed floating links (WhatsApp, custom buttons), so
           no content sits outside one (axe "region"). */}
-      <aside aria-label="Quick contact">
-        <WhatsAppFloatingButton />
-        <FloatingCustomButtons />
-      </aside>
+      <WhenIdle>
+        <aside aria-label="Quick contact">
+          <WhatsAppFloatingButton />
+          <FloatingCustomButtons />
+        </aside>
+      </WhenIdle>
       <CookieConsentBanner />
       <Analytics />
       {previewMode && (

@@ -5,6 +5,15 @@ import CookieConsentBanner, { cookieConsentStorageKey, COOKIE_BANNER_HEIGHT_VAR 
 
 afterEach(cleanup);
 
+// The banner waits for browser idle and its fonts (see the component); here the
+// browser is idle at once and jsdom has no font loading.
+vi.mock("@/lib/idle", () => ({
+  whenIdle: (cb: () => void) => {
+    cb();
+    return () => {};
+  },
+}));
+
 vi.mock("@/lib/shop-context", () => ({
   useShop: () => ({ shopSlug: "test-shop", shopBasePath: "" }),
 }));
@@ -142,5 +151,37 @@ describe("CookieConsentBanner presentation", () => {
     render(<CookieConsentBanner />);
     expect(readVar()).toBe("");
     expect(document.querySelector("[data-cookie-banner]")).toBeNull();
+  });
+});
+
+describe("CookieConsentBanner timing", () => {
+  it("waits for the browser to be idle and for its font weights before it appears", async () => {
+    localStorage.clear();
+    const idle = await import("@/lib/idle");
+    const queue: (() => void)[] = [];
+    const spy = vi.spyOn(idle, "whenIdle").mockImplementation((cb) => {
+      queue.push(cb);
+      return () => {};
+    });
+    const loads: string[] = [];
+    let releaseFonts!: () => void;
+    const fontsLoaded = new Promise<void>((r) => (releaseFonts = r));
+    Object.defineProperty(document, "fonts", {
+      configurable: true,
+      value: { load: (f: string) => (loads.push(f), fontsLoaded), ready: Promise.resolve() },
+    });
+    try {
+      render(<CookieConsentBanner />);
+      expect(screen.queryByText("Accept all")).toBeNull();
+      expect(queue).toHaveLength(1);
+      queue.shift()!();
+      expect(loads.map((f) => f.split(" ")[0])).toEqual(["400", "500"]);
+      expect(screen.queryByText("Accept all")).toBeNull();
+      releaseFonts();
+      expect(await screen.findByText("Accept all")).toBeInTheDocument();
+    } finally {
+      spy.mockRestore();
+      delete (document as unknown as Record<string, unknown>).fonts;
+    }
   });
 });

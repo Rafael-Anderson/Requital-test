@@ -81,7 +81,7 @@ describe("layout predicates match the storefront code", () => {
   });
 
   it("Homepage layout and the Home tab toggle: the home page returns the Sections body before reading them", () => {
-    const page = sf("app/[shop]/page.tsx");
+    const page = sf("app/[shop]/HomeClient.tsx");
     expect(before(page, "if (themeConfig) {", "homeTabMode === ")).toBe(true);
     expect(before(page, "if (themeConfig) {", "<HomepageTop")).toBe(true);
   });

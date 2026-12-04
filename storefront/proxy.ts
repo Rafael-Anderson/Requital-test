@@ -149,11 +149,12 @@ export const config = {
   matcher: [
     // Skip static assets and image optimization: none of these are ever
     // shop-specific, and resolving a host on every one of them would be pure
-    // overhead. robots.txt and sitemap.xml are NOT skipped: on a shop host
-    // they are that shop's own files. /store-not-found itself is also excluded
+    // overhead. robots.txt, sitemap.xml and favicon.ico are NOT skipped: on a
+    // shop host they are that shop's own files (favicon.ico was skipped once,
+    // and then 404ed on every shop host without an app-level icon). /store-not-found itself is also excluded
     // so the rewrite above doesn't get intercepted again on its own way in.
     // `api/` is the same-origin backend proxy (next.config rewrites) — it must
     // reach the rewrite untouched, not be prefixed with a shop slug.
-    "/((?!_next/static|_next/image|favicon.ico|store-not-found|api/).*)",
+    "/((?!_next/static|_next/image|store-not-found|api/).*)",
   ],
 };

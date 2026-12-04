@@ -7,6 +7,8 @@ import type { SectionSettings } from "@/lib/theme-config-types";
 afterEach(() => {
   cleanup();
   themeConfig = undefined;
+  homeSeed = null;
+  listCollections.mockReset();
 });
 
 function headerWithViewAll(viewAllSettings: Record<string, unknown>) {
@@ -30,6 +32,9 @@ vi.mock("@/lib/api", () => ({
   listCollections: (...args: unknown[]) => listCollections(...args) as unknown,
   resolveImageUrl: (path: string | null) => path,
 }));
+
+let homeSeed: unknown = null;
+vi.mock("@/lib/home-seed", () => ({ useHomeSeed: () => homeSeed }));
 
 let themeConfig: unknown = undefined;
 vi.mock("@/lib/shop-context", () => ({
@@ -244,5 +249,22 @@ describe("FeaturedCollectionsSection header wrapping (N4)", () => {
     const header = viewAll.parentElement!;
     expect(header.className).toContain("flex-wrap");
     expect(header.className).toContain("justify-between");
+  });
+});
+
+describe("FeaturedCollectionsSection with the server seed", () => {
+  it("renders the seeded tiles on the very first render and never fetches", () => {
+    homeSeed = { outletId: 1, collections: [collection(1), collection(2)], products: {}, reviews: {} };
+    const { getAllByRole } = render(<FeaturedCollectionsSection sectionId="sec-1" settings={{} as SectionSettings} blocks={[]} />);
+    // Synchronous: no waiting for a fetch, so no growth from 0px after hydration.
+    expect(getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/collections/collection-1", "/collections/collection-2"]);
+    expect(listCollections).not.toHaveBeenCalled();
+  });
+
+  it("without a seed it fetches, as before", async () => {
+    listCollections.mockResolvedValue([collection(1)]);
+    const { findAllByRole } = render(<FeaturedCollectionsSection sectionId="sec-1" settings={{} as SectionSettings} blocks={[]} />);
+    expect(await findAllByRole("link")).toHaveLength(1);
+    expect(listCollections).toHaveBeenCalledTimes(1);
   });
 });

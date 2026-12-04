@@ -199,8 +199,18 @@ function applyHeadingPreset(root: CSSStyleDeclaration, key: string, preset: Head
 // Module-level Set (not component state) so the same family is never
 // injected twice across re-renders or shop navigations in one tab session.
 const loadedGoogleFonts = new Set<string>();
+// Families app/layout.tsx already self-hosts (next/font/local, all used weights).
+// A theme that names one of them must NOT also pull Google's copy: the extra
+// @font-face rules join the same family (names match case-insensitively), the
+// browser re-matches against faces it has not downloaded yet, falls back for a
+// moment and re-wraps every line of text after first paint (a layout shift on
+// every page, 0.19 at 320px for the cookie banner alone).
+export const SELF_HOSTED_FONT_FAMILIES = ["inter", "poppins", "playfair display", "roboto", "geist mono"];
+export function needsGoogleFont(family: string | undefined): boolean {
+  return !!family && !SELF_HOSTED_FONT_FAMILIES.includes(family.trim().toLowerCase());
+}
 function loadGoogleFont(family: string | undefined) {
-  if (!family || loadedGoogleFonts.has(family)) return;
+  if (!family || !needsGoogleFont(family) || loadedGoogleFonts.has(family)) return;
   loadedGoogleFonts.add(family);
   const link = document.createElement("link");
   link.rel = "stylesheet";

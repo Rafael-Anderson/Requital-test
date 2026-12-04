@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { useShop } from "@/lib/shop-context";
 import { listCollections, resolveImageUrl } from "@/lib/api";
+import { useHomeSeed } from "@/lib/home-seed";
 import { collectionCircleImage, collectionTileImage } from "@/lib/collection-thumb";
 import { editableAttrs } from "@/lib/editable-attrs";
 import { sanitizeDescriptionHtml } from "@/lib/sanitize-html";
@@ -50,13 +51,20 @@ const ASPECT_CLASS: Record<string, string> = {
 // collection as a pill row.
 export default function FeaturedCollectionsSection({ sectionId, settings, blocks }: { sectionId: string; settings: SectionSettings; blocks: ThemeBlock[] }) {
   const { shopSlug, shopBasePath, previewToken, previewMode, themeConfig } = useShop();
-  const [collections, setCollections] = useState<Collection[]>([]);
+  // The published home page fetches these on the server (lib/home-seed.tsx), so the
+  // tiles are in the first HTML instead of growing the section from 0px after
+  // hydration (layout shift). A theme-builder preview always fetches its own.
+  const homeSeed = useHomeSeed();
+  const seeded = previewToken ? undefined : homeSeed?.collections;
+  const [collections, setCollections] = useState<Collection[]>(seeded ?? []);
+  const hasSeed = seeded !== undefined;
 
   useEffect(() => {
+    if (hasSeed) return;
     listCollections(shopSlug, previewToken)
       .then(setCollections)
       .catch(() => setCollections([]));
-  }, [shopSlug, previewToken]);
+  }, [shopSlug, previewToken, hasSeed]);
 
   const headerBlock = blocks.find((b) => b.type === "collection_header" && b.visible);
   const titleBlock = headerBlock?.blocks?.find((b) => b.type === "collection_title");

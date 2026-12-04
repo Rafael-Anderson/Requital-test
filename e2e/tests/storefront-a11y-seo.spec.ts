@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Browser, type Page } from '@playwright/test';
 import { STOREFRONT_URL } from '../urls';
 import { api, seedShop, type SeedState } from '../seed';
 import { richResultProblems } from '../../storefront/lib/rich-results';
@@ -93,6 +93,48 @@ async function checkPage(page: Page, url: string, label: string, kind: 'home' | 
   if (kind === 'collection') expect(types).toContain('BreadcrumbList');
 }
 
+// Cumulative layout shift of a cold page load at one viewport width, measured the
+// way Lighthouse does (layout-shift entries without recent input, summed until the
+// page settles). Home sections that fetched their data in the browser used to start
+// at 0px and grow, pushing everything below them down (0.46 on a live shop home).
+async function loadCls(browser: Browser, url: string, width: number): Promise<{ cls: number; sources: string[] }> {
+  const context = await browser.newContext({ viewport: { width, height: width < 600 ? 780 : 900 } });
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    const w = window as unknown as { __cls: number; __clsSources: string[] };
+    w.__cls = 0;
+    w.__clsSources = [];
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries() as unknown as { value: number; hadRecentInput: boolean; sources?: { node?: Node }[] }[]) {
+        if (e.hadRecentInput) continue;
+        w.__cls += e.value;
+        for (const src of e.sources ?? []) {
+          const n = src.node as Element | undefined;
+          w.__clsSources.push(`${e.value.toFixed(3)} ${n?.nodeName ?? '?'}.${String(n?.className ?? '').slice(0, 50)}`);
+        }
+      }
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
+  // Every API call the BROWSER makes answers 800ms late, as on a real phone
+  // network: locally the API is so fast that data fetched after hydration lands
+  // before first paint and hides exactly the shift this check is for. Data the
+  // server rendered into the HTML is not affected.
+  await page.route('**/api/**', async (route) => {
+    await new Promise((r) => setTimeout(r, 800));
+    await route.continue();
+  });
+  await page.goto(url);
+  await settle(page);
+  // Images and idle-loaded widgets finish arriving.
+  await page.waitForTimeout(2_000);
+  const result = await page.evaluate(() => {
+    const w = window as unknown as { __cls: number; __clsSources: string[] };
+    return { cls: w.__cls, sources: w.__clsSources };
+  });
+  await context.close();
+  return result;
+}
+
 async function publish(fromTemplate: string | null) {
   const theme = await api<{ id: number }>(
     '/themes',
@@ -113,4 +155,50 @@ for (const variant of ['legacy', 'atelier', 'bloom', 'sections'] as const) {
     await checkPage(page, `${base}/cart`, `${variant} cart`, 'cart');
   });
 }
+
+// A Sections theme whose data-driven sections (a product grid, featured
+// collections, reviews) sit ABOVE the hero, so anything they render after first
+// paint visibly pushes the rest of the screen down (the shape of the live shop
+// home that measured 0.46). The hero has no entrance animation either way.
+async function publishDataFirstTheme() {
+  const theme = await api<{ id: number; config: { sections: { type: string; order: number; visible: boolean }[] } }>(
+    '/themes',
+    { method: 'POST', body: JSON.stringify({ name: 'CLS data first' }) },
+    seed.session,
+  );
+  const rank: Record<string, number> = { product_grid: 0, featured_collections: 1, testimonials: 2, hero: 3 };
+  const sections = theme.config.sections.map((sec) => ({
+    ...sec,
+    visible: true,
+    order: rank[sec.type] ?? 10 + sec.order,
+    settings: { ...(sec as { settings?: object }).settings, motion: { entrance: 'fade-in' } },
+  }));
+  await api(`/themes/${theme.id}`, { method: 'PATCH', body: JSON.stringify({ config: { ...theme.config, sections } }) }, seed.session);
+  await api(`/themes/${theme.id}/publish`, { method: 'POST', body: JSON.stringify({}) }, seed.session);
+}
+
+// Home and product pages must not move after they first paint, at the narrowest
+// supported phone width and at desktop width.
+for (const width of [320, 1440]) {
+  test(`storefront layout stability (CLS) at ${width}px`, async ({ browser }) => {
+    if (width === 320) await publishDataFirstTheme();
+    const base = `${STOREFRONT_URL}/${seed.subdomain}`;
+    for (const [label, url] of [
+      ['home', base],
+      ['product', `${base}/products/${seed.simpleProduct.slug}`],
+    ] as const) {
+      const { cls, sources } = await loadCls(browser, url, width);
+      expect(cls, `${label} at ${width}px: CLS ${cls.toFixed(3)} from ${sources.join(' | ')}`).toBeLessThan(0.1);
+    }
+  });
+}
+
+// Browsers ask every host for /favicon.ico whatever the page links. A shop with
+// no favicon or logo (this seeded one) gets a neutral default image, not a 404.
+test('favicon.ico answers with an image on a shop with no favicon', async ({ request }) => {
+  const res = await request.get(`${STOREFRONT_URL}/${seed.subdomain}/favicon.ico`);
+  expect(res.status()).toBe(200);
+  expect(res.headers()['content-type']).toMatch(/^image\//);
+  expect((await res.body()).length).toBeGreaterThan(0);
+});
 
