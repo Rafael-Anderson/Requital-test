@@ -72,3 +72,4 @@ export function formatAmount(
     maximumFractionDigits: currencyDecimals(currency),
   });
 }
+// measure: admin-only CI run (throw-away)
