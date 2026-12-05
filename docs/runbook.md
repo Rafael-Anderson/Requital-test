@@ -552,7 +552,7 @@ A deploy can be started from the GitHub Actions tab instead of a person with an 
    - `status`: prints the tail of the newest deploy log and the last `DEPLOY_RESULT`. No CI gate, no deploy.
    - `rollback`: CODE-ONLY rollback to `sha` (use the `PREVIOUS_SHA` a deploy printed).
 2. The **gate** job (no secrets) checks that the run is on `main`, that `sha` is an ancestor of `main`, and that the five required CI checks succeeded on it: `backend (tsc, unit, e2e)`, `admin (tsc, lint, vitest, build)`, `storefront (tsc, lint, vitest, build)`, `guardrails (outlet-scoping, page-width, sendEmail)`, `e2e (playwright)`.
-3. The **deploy** job waits for a reviewer to approve the `production` environment, then opens one SSH connection with a key that can run exactly `deploy <sha> [--dry-run] [--ci-verified]`, `rollback <sha>` or `status`, and streams the output.
+3. The **deploy** job reads the four repository secrets and opens one SSH connection with a key that can run exactly `deploy <sha> [--dry-run] [--ci-verified]`, `rollback <sha>` or `status`, and streams the output.
 4. The VPS holds **no GitHub token**. It cannot check CI itself, so a real deploy requires the `--ci-verified` flag that only the workflow's gate job sends. There is deliberately no token path.
 
 What `deploy.sh` does, in order (it stops at the first failed gate, and all of these also run in a dry-run up to step 5):
@@ -688,14 +688,9 @@ ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 
 The two `SHA256:...` values must be identical. If they differ, something is between you and the server: stop.
 
-#### 5. Create the GitHub Environment and secrets
+#### 5. Create the repository secrets
 
-In the repository on github.com:
-
-1. **Settings > Environments > New environment**, name it exactly `production`, click **Configure environment**.
-2. Tick **Required reviewers**, add yourself (and anyone else allowed to approve a deploy), click **Save protection rules**.
-3. Under **Deployment branches and tags** choose **Selected branches and tags**, click **Add deployment branch or tag rule**, enter `main`, and add it.
-4. Under **Environment secrets** click **Add environment secret** four times:
+The repository is private on the **GitHub Free** plan. There, environments, environment secrets, required reviewers, deployment-branch rules, branch protection and rulesets do not exist (they need Pro, Team, Enterprise, or a public repository). The four values are therefore **repository secrets**: **Settings > Secrets and variables > Actions > Repository secrets > New repository secret**, four times:
 
 | Secret | Value |
 |---|---|
@@ -704,14 +699,17 @@ In the repository on github.com:
 | `DEPLOY_USER` | `deploy` |
 | `DEPLOY_KNOWN_HOSTS` | the single `ssh-keyscan` line from step 4 |
 
-Environment secrets are only handed to jobs that passed the environment's rules. Put them nowhere else, and make the controls real:
+A GitHub secret cannot be read back, also not by its owner. If the private key file was deleted after the first dry-run (step 7 used to say so), make a NEW key: repeat step 1 (a new `requital_gha_deploy` file), replace the old `requital-gha-deploy` line in `authorized_keys` with the new public key exactly as in step 3 (same forced command and `restrict`), and store the new private key as the repository secret `DEPLOY_SSH_KEY`. The old key stops working the moment its line is gone. `DEPLOY_HOST`, `DEPLOY_USER` and `DEPLOY_KNOWN_HOSTS` can be re-created from step 4 at any time.
 
-- **The deployment-branches rule is THE control** that keeps code from other branches away from the secrets. The `if: github.ref == 'refs/heads/main'` lines inside `deploy.yml` are not a control: anyone who can push a branch can edit that file on their branch. Only the environment's "selected branches" rule stops a job on another branch from being given the secrets.
-- **Prevent self-review.** If more than one person can approve, tick **Prevent self-review** on the environment so whoever starts a run cannot approve it. If you are the only maintainer you cannot enable it without locking yourself out; then the reviewer step is a guard against mistakes, not a second pair of eyes, and the real barriers are the branch rule and branch protection on `main`.
-- **Environment secrets only.** The four secrets must be Environment secrets of `production`. Delete any repository-level or organisation-level secret with the same names (**Settings > Secrets and variables > Actions**, tabs "Repository secrets" and, for an organisation, its own Secrets page): those would be handed to workflows regardless of the environment's rules.
-- **Plan caveat.** Required reviewers and deployment-branch rules on environments are available for private repositories only on paid GitHub plans (Pro, Team, Enterprise); on the free plan they work for public repositories only. If **Settings > Environments** does not offer them, do not put the key into GitHub until it does.
-- **Verify the rule instead of trusting it.** (a) Run the workflow from any branch other than `main` with mode `status`: the jobs must be skipped. (b) That only proves the `if:` lines. To prove the environment rule itself, push a scratch branch on which you delete the two `if: github.ref == 'refs/heads/main'` lines from `deploy.yml`, then dispatch mode `status` from that branch: GitHub must refuse the `deploy` job with a message like "Branch ... is not allowed to deploy to production due to environment protection rules", and no step may run. If the job starts instead, the rule is missing: fix it before going on. Delete the scratch branch afterwards.
+**What is no longer enforced, and what still is.**
 
+- A repository secret is handed to a workflow run from **any branch** of the repository (including a pull request from a branch of this repository). The `if: github.ref == 'refs/heads/main'` lines in `deploy.yml` are not a control: whoever can push a branch can edit that file on the branch. With no deployment-branch rule, **anyone who can push to this repository can obtain the SSH key's power**. Keep push access to the owner and the automation the owner trusts.
+- That power is still only what the forced command allows (see "Risks and mitigations"): `deploy`, `dry-run`, `rollback` and `status` of commits already on `origin/main`, the mandatory dry-run before a real deploy, and every gate inside `deploy.sh`. It never gives a shell.
+- There is no required reviewer any more: dispatching the workflow on `main` runs it. The gate job (sha on `main`, the five required checks green on that sha) is unchanged.
+- Without branch protection GitHub will accept a direct push to `main`. The process (a PR, five green checks, an ancestry proof, never `--admin`) is now enforced only by whoever merges, and again by this deploy gate, which refuses a sha whose five checks are not green.
+- Delete the old `production` environment (**Settings > Environments**) once the repository secrets work, so there is one copy of the key.
+- Rotate the key whenever someone with push access leaves.
+- Check the `if:` lines once: run the workflow from any branch other than `main` with mode `status`; both jobs must be skipped. This only proves the `if:` lines, which a branch can edit, not a GitHub-enforced rule.
 
 #### 6. Check that GitHub's runners can reach port 22
 
@@ -727,8 +725,8 @@ Both should show password logins disabled (`no`) and fail2ban active. The forced
 #### 7. First run: dry-run, then deploy
 
 1. Get the full sha of the commit to deploy: `git rev-parse origin/main` or the copy-full-SHA button on the commit in GitHub.
-2. **Actions > Deploy > Run workflow**: branch `main`, mode `dry-run` (the default), paste the sha. A reviewer approves the `production` environment. Read the output: it must end with `DRYRUN OK`. (If the VPS is already at that sha it prints `ALREADY DEPLOYED`: pick a newer sha.)
-3. Once that dry-run has worked once, delete the local private key copy; GitHub holds the only one:
+2. **Actions > Deploy > Run workflow**: branch `main`, mode `dry-run` (the default), paste the sha. Read the output: it must end with `DRYRUN OK`. (If the VPS is already at that sha it prints `ALREADY DEPLOYED`: pick a newer sha.)
+3. Once that dry-run has worked once, you may delete the local private key copy (GitHub then holds the only one, and it cannot be read back: a later move needs a new key, see step 5):
 
 ```powershell
 Remove-Item "$env:USERPROFILE\.ssh\requital_gha_deploy"
@@ -758,15 +756,15 @@ Mode `status` shows how the last run ended, which is the thing to run after a dr
 
 ### Risks and mitigations
 
-**What the SSH key can do.** Whoever holds the key (the `DEPLOY_SSH_KEY` secret, or any copy of the private key file) can connect directly, without GitHub in the loop, and run `deploy <sha> --dry-run` followed by `deploy <sha> --ci-verified` for ANY sha that is an ancestor of `origin/main`, and `rollback` to any recorded sha. That bypasses the workflow's gate job and the `production` reviewer entirely. The VPS holds no GitHub token and cannot check CI itself, so `--ci-verified` is advisory on the VPS side: it is a statement by the caller, not a proof. What the key cannot do: run a commit that is not on `origin/main` (the entry script checks), run any other command, get a shell, forward ports.
+**What the SSH key can do.** Whoever holds the key (the `DEPLOY_SSH_KEY` secret, or any copy of the private key file) can connect directly, without GitHub in the loop, and run `deploy <sha> --dry-run` followed by `deploy <sha> --ci-verified` for ANY sha that is an ancestor of `origin/main`, and `rollback` to any recorded sha. That bypasses the workflow's gate job entirely. The VPS holds no GitHub token and cannot check CI itself, so `--ci-verified` is advisory on the VPS side: it is a statement by the caller, not a proof. What the key cannot do: run a commit that is not on `origin/main` (the entry script checks), run any other command, get a shell, forward ports.
 
-So a compromise of GitHub Actions, of the repository settings or of the `production` secrets gives an attacker exactly this: the power to deploy or roll back to commits that are already on `main`. What stops bad code from getting onto `main` is branch protection (pull requests and the required checks) and not this pipeline.
+So a compromise of GitHub Actions, of the repository settings, of the repository secrets or of any account that can push a branch gives an attacker exactly this: the power to deploy or roll back to commits that are already on `main`. What stops bad code from getting onto `main` is the merge discipline (a pull request, the five required checks green, the ancestry proof; GitHub Free enforces none of it on a private repository) and not this pipeline.
 
-Mitigations: keep the key only as an Environment secret of `production` (no repository or organisation copy, and delete the local copy on your PC after the first dry-run); a required reviewer on the environment, and "selected branches: main" as the deployment-branch rule (see step 5); the forced command with `restrict`; the sha-on-`main` and five-green-checks gate in the workflow; the mandatory dry-run; the pinned host key; rotate the key from time to time and whenever someone with access to the repository settings leaves (generate a new key, replace the line in `authorized_keys`, replace the secret); revoke at once by deleting the `authorized_keys` line.
+Mitigations: keep the key only as a repository secret (one copy; delete the old `production` environment and, if you want, the local copy on your PC after the first dry-run); keep push access to the repository small, because on GitHub Free a repository secret reaches workflows on any branch (see step 5); the forced command with `restrict`; the sha-on-`main` and five-green-checks gate in the workflow; the mandatory dry-run; the pinned host key; rotate the key from time to time and whenever someone with access to the repository settings leaves (generate a new key, replace the line in `authorized_keys`, replace the secret); revoke at once by deleting the `authorized_keys` line.
 
 ### Revoking access
 
-Delete the `requital-gha-deploy` line from `/home/deploy/.ssh/authorized_keys` on the VPS (`nano`, delete the line, save). The key stops working immediately. Then delete the four secrets and, if you want, the `production` environment on GitHub.
+Delete the `requital-gha-deploy` line from `/home/deploy/.ssh/authorized_keys` on the VPS (`nano`, delete the line, save). The key stops working immediately. Then delete the four repository secrets on GitHub.
 
 ### Not verified
 
