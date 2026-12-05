@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Layer_1" xmlns="http://www.w3.org/2000/svg" version="1.1" xmlns:i="http://ns.adobe.com/AdobeIllustrator/10.0/" viewBox="0 0 1080 1080">
+  <!-- Generator: Adobe Illustrator 29.7.1, SVG Export Plug-In . SVG Version: 2.1.1 Build 8)  -->
+  <defs>
+    <style>
+      .st0 {
+        fill: #0a1618;
+      }
+
+      .st1 {
+        fill: #00d2b4;
+      }
+
+      .st2 {
+        fill: #e6f7f5;
+      }
+    </style>
+  </defs>
+  <rect class="st0" x="0" width="1080" height="1080"/>
+  <g>
+    <path class="st2" d="M840,391.42c0-123.19-84.16-192.01-234.67-192.01h-197.76c7.88,15.15,12.33,32.33,12.33,50.56s-4.61,36.06-12.77,51.38h198.2c68.87,0,107.14,32.3,107.14,90.07s-38.27,90.91-107.14,90.91h-103.72c-153.06,0-238.09,79.03-238.09,220.92v175.86h119.06v-175.86c0-76.46,42.49-118.95,119.03-118.95h12.74l141.19,209.19c14.7-38.37,51.91-65.63,95.48-65.63,1.18,0,2.34.03,3.53.05l-99.06-146.16c119.91-14.45,184.51-80.73,184.51-190.34Z"/>
+    <ellipse class="st1" cx="310.02" cy="249.97" rx="70.02" ry="69.97"/>
+    <ellipse class="st1" cx="751.03" cy="830.03" rx="70.02" ry="69.97"/>
+  </g>
+</svg>
