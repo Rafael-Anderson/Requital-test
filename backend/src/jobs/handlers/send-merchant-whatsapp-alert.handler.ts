@@ -2,7 +2,8 @@ import {
   sendPlatformWhatsAppAlertOrThrow,
   sendWhatsAppStub,
 } from '../../common/whatsapp';
-import { sendEmailOrThrow } from '../../common/email';
+import { sendEmailOrThrow, textToSimpleHtml } from '../../common/email';
+import { requitalEmailLogoBlock } from '../../common/brand-email';
 import { createLogger } from '../../common/logging/logger';
 import { platformWhatsAppConfigured } from '../../platform-config/platform-config.store';
 import type { SendMerchantWhatsAppAlertJobPayload } from '../jobs.types';
@@ -51,11 +52,11 @@ export async function handleSendMerchantWhatsAppAlertJob(
   if (merchantAlert) {
     const email = await ownerEmail(shopId);
     if (email) {
-      await sendEmailOrThrow(
-        email,
-        MERCHANT_ALERT_EMAIL_SUBJECT,
-        `${payload.body}\n\nYou are receiving this by email because WhatsApp alerts are not available for your store right now.`,
-      );
+      const text = `${payload.body}\n\nYou are receiving this by email because WhatsApp alerts are not available for your store right now.`;
+      // Requital's own alert to the merchant, so it carries the Requital logo.
+      await sendEmailOrThrow(email, MERCHANT_ALERT_EMAIL_SUBJECT, text, {
+        html: `<div style="max-width:480px;margin:0 auto;">${requitalEmailLogoBlock()}${textToSimpleHtml(text)}</div>`,
+      });
       return;
     }
     logger.warn('merchant alert has no WhatsApp and no owner email', {

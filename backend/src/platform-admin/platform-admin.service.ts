@@ -19,6 +19,7 @@ import { escapeHtml } from '../common/email';
 import { FeaturesService } from '../features/features.service';
 import { isFeatureKey } from '../features/feature-keys';
 import type { ShopRow, OutletRow } from '../db/types';
+import { requitalEmailLogoBlock } from '../common/brand-email';
 
 export type ShopStatus = 'active' | 'suspended';
 
@@ -127,7 +128,7 @@ export class PlatformAdminService {
             'Requital support reset two-factor authentication on your account at your request. ' +
             'You have been signed out everywhere. Sign in with your password and set up two-factor again. ' +
             'If you did not ask for this, contact Requital support immediately and change your password.',
-          html: `<p>Hi ${escapeHtml(user.name as string)},</p><p>Requital support reset two-factor authentication on your account at your request. You have been signed out everywhere. Sign in with your password and set up two-factor again.</p><p>If you did not ask for this, contact Requital support immediately and change your password.</p>`,
+          html: `${requitalEmailLogoBlock()}<p>Hi ${escapeHtml(user.name as string)},</p><p>Requital support reset two-factor authentication on your account at your request. You have been signed out everywhere. Sign in with your password and set up two-factor again.</p><p>If you did not ask for this, contact Requital support immediately and change your password.</p>`,
         },
         `platform-2fa-reset-email:${userId}:${randomUUID()}`,
         { tx: conn },

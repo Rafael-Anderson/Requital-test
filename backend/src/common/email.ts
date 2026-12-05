@@ -50,7 +50,7 @@ export function escapeHtml(s: string): string {
 // bare URLs turned into clickable links — so every send is multipart
 // (better deliverability/accessibility) without redesigning content that
 // isn't broken.
-function textToSimpleHtml(bodyText: string): string {
+export function textToSimpleHtml(bodyText: string): string {
   const paragraphs = bodyText
     .split(/\n{2,}/)
     .map((block) =>

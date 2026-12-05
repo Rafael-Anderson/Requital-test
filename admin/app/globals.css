@@ -13,12 +13,17 @@
      README design handoff) — cards/surfaces sit on top of this at
      --color-surface (white), not the page color itself. */
   --background: #f7f8f8;
-  --foreground: #1b1f1e;
+  --foreground: #0a1618;
+  /* Requital logo colours (components/brand/RequitalLogo.tsx). */
+  --brand-logo-ink: #0a1618;
+  --brand-logo-accent: #008080;
 }
 
 .dark {
   --background: #0a0a0a;
   --foreground: #ededed;
+  --brand-logo-ink: #e6f7f5;
+  --brand-logo-accent: #00d2b4;
 }
 
 @theme inline {
@@ -58,17 +63,31 @@
      borders, and focus rings don't have this problem (WCAG's non-text 3:1
      threshold, or white-on-accent for filled buttons) and use
      --color-accent everywhere. */
-  --color-accent: #0f766e;
-  --color-accent-hover: #0b5c56;
-  --color-accent-text: #0b5c56;
-  --color-accent-tint: #e6f5f3;
-  --color-accent-mid: #93d5cb;
+  /* Requital brand (2026-12, brand/README.md): teal #008080, near-black ink
+     #0A1618, mint #00D2B4 on dark surfaces only. Contrast (WCAG): white on
+     accent 4.77:1, white on hover 6.33:1, accent-text on white 6.33:1 and on
+     accent-tint 5.53:1 (app/brand-contrast.test.ts pins these). */
+  --color-accent: #008080;
+  --color-accent-hover: #006b6b;
+  --color-accent-text: #006b6b;
+  --color-accent-tint: #e6f2f2;
+  --color-accent-mid: #8cc8c8;
+  --color-brand-ink: #0a1618;
+  --color-brand-mint: #00d2b4;
+  /* Platform admin (always dark): near-black surfaces, mint accent. The amber
+     "PLATFORM ADMIN" banner and amber status chips stay amber on purpose, so
+     warnings never look like the brand. Mint on surface 8.75:1, ink on mint
+     9.53:1. */
+  --color-platform-bg: #0a1618;
+  --color-platform-surface: #111f22;
+  --color-platform-accent: #00d2b4;
+  --color-platform-accent-hover: #33dbc3;
 
   --color-surface: #ffffff;
   --color-page: #f7f8f8;
   --color-border: #e4e7e7;
   --color-border-light: #f1f2f2;
-  --color-text-primary: #1b1f1e;
+  --color-text-primary: #0a1618;
   --color-text-secondary: #3e4443;
   --color-text-muted: #6b7573;
   --color-text-faint: #8b9391;
@@ -418,7 +437,7 @@ body {
 }
 /* Platform staff sign-in: always dark, whatever the admin's own theme. */
 .auth-surface-platform {
-  --field-bg: #020617;
+  --field-bg: #0a1618;
   --field-fg: #f1f5f9;
   --field-placeholder: #94a3b8;
   --field-border: #334155;

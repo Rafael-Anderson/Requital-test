@@ -5,6 +5,7 @@ import { usePlatformAuth } from "@/lib/platform-auth-context";
 import { PlatformApiError } from "@/lib/platform-api";
 import Input from "@/components/ui/Input";
 import Button from "@/components/ui/Button";
+import RequitalLogo from "@/components/brand/RequitalLogo";
 
 export default function PlatformLoginPage() {
   const { login, completeMfa } = usePlatformAuth();
@@ -51,11 +52,14 @@ export default function PlatformLoginPage() {
   }
 
   return (
-    <div className="auth-surface-platform flex min-h-screen items-center justify-center bg-slate-950 px-4">
-      <div className="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900 p-8">
+    <div className="auth-surface-platform flex min-h-screen items-center justify-center bg-platform-bg px-4">
+      <div className="w-full max-w-sm rounded-2xl border border-slate-800 bg-platform-surface p-8">
         <div className="mb-6 text-center">
-          <div className="text-sm font-extrabold tracking-wide text-amber-400">
-            REQUITAL · PLATFORM
+          <div className="flex items-center justify-center gap-2.5">
+            <RequitalLogo variant="horizontal" tone="dark" className="h-7 w-auto" />
+            <span className="rounded border border-platform-accent/40 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-platform-accent">
+              Platform
+            </span>
           </div>
           <p className="mt-1 text-xs text-slate-300">Platform staff sign-in only</p>
         </div>

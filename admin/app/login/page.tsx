@@ -90,7 +90,7 @@ export default function LoginPage() {
 
   if (mfaToken) {
     return (
-      <AuthCard heading="Requital" subtitle="Two-factor authentication" hideWordmark>
+      <AuthCard heading="Two-factor authentication" subtitle="Enter the code from your authenticator app">
         <form onSubmit={handleSubmit} className="space-y-4">
           <div key={`code-${shakeKey}`} className={error ? "shake" : undefined}>
             <Input
@@ -134,7 +134,7 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthCard heading="Requital" subtitle="Sign in to your shop" hideWordmark>
+    <AuthCard heading="Welcome back" subtitle="Sign in to your shop">
       <form onSubmit={handleSubmit} className="space-y-4">
         <div key={`email-${shakeKey}`} className={error ? "shake" : undefined}>
           <Input

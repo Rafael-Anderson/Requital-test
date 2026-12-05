@@ -67,9 +67,9 @@ export const PREVIEW_SELECTION_REQUEST = "preview-selection-request";
 
 // The builder's own accent, so the outline matches the panel's selected row (not the shop's colours).
 function builderAccent(): string {
-  if (typeof window === "undefined") return "#0f766e";
+  if (typeof window === "undefined") return "#008080";
   const v = getComputedStyle(document.documentElement).getPropertyValue("--color-accent").trim();
-  return /^#[0-9a-fA-F]{3,8}$/.test(v) ? v : "#0f766e";
+  return /^#[0-9a-fA-F]{3,8}$/.test(v) ? v : "#008080";
 }
 
 // Mirrors storefront/lib/is-local-host.ts by hand — same no-shared-package

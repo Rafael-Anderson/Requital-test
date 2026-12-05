@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import RequitalLogo from "@/components/brand/RequitalLogo";
 
 // Platform-branded shell for every unauthenticated admin screen (login,
 // signup, forgot/reset password, accept-invite, verify-email) — fixed
@@ -38,15 +39,9 @@ import type { ReactNode } from "react";
 interface AuthCardProps {
   heading: string;
   subtitle?: string;
-  // Only false on the login page, where "Requital" is already the heading
-  // itself — showing the wordmark a second time immediately above it would
-  // just repeat the same word for no reason. Every other screen has an
-  // action-specific heading ("Reset your password", "Set your password", …)
-  // with no existing brand mark at all, so this fills that gap. No square
-  // icon/logo mark exists anywhere in this codebase (checked admin/public/
-  // and grepped for one) — this reuses the existing "Requital" text
-  // wordmark rather than inventing a new graphic mark, per the redesign
-  // report's stated gap.
+  // Every auth screen shows the Requital logo above its heading (the brand
+  // files in brand/, drawn inline by RequitalLogo). Kept as a prop so a
+  // screen can still opt out; none does today.
   hideWordmark?: boolean;
   // Every screen but the Account Setup wizard is a handful of stacked
   // fields, well served by the original max-w-sm. The wizard's Business/
@@ -79,18 +74,14 @@ export default function AuthCard({
       <div
         aria-hidden
         className="pointer-events-none absolute -top-16 -right-12 h-[320px] w-[320px] rounded-full opacity-[0.24] blur-[70px] dark:-top-28 dark:-right-20 dark:h-[600px] dark:w-[600px] dark:opacity-[0.35] dark:blur-[120px]"
-        style={{ background: "radial-gradient(circle, #0F766E 0%, transparent 70%)" }}
+        style={{ background: "radial-gradient(circle, #008080 0%, transparent 70%)" }}
       />
       <div className="relative flex min-h-full items-center justify-center px-4 py-12">
         <div
           className={`w-full ${maxWidthClassName} rounded-2xl bg-white p-8 shadow-[0_4px_10px_rgba(0,0,0,0.05),0_24px_56px_-12px_rgba(0,0,0,0.20)] dark:bg-white/[0.045] dark:shadow-none dark:backdrop-blur-xl`}
         >
           <div className="text-center mb-6">
-            {!hideWordmark && (
-              <p className="text-xs font-semibold tracking-widest uppercase text-zinc-500 dark:text-zinc-400 mb-3">
-                Requital
-              </p>
-            )}
+            {!hideWordmark && <RequitalLogo variant="horizontal" className="mx-auto mb-5 h-9 w-auto" />}
             <h1 className="text-2xl font-bold text-zinc-900 dark:text-white">{heading}</h1>
             {subtitle && <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1.5">{subtitle}</p>}
           </div>

@@ -96,7 +96,7 @@ export default function StaffTwoFactorCard({ shopId }: { shopId: number }) {
   );
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6 lg:col-span-2">
+    <div className="rounded-2xl border border-slate-800 bg-platform-surface p-6 lg:col-span-2">
       <h2 className="mb-4 text-sm font-bold uppercase tracking-wide text-slate-400">Staff two-factor</h2>
       <p className="mb-3 text-xs text-slate-500">
         For a shop user who lost their device and recovery codes. Verify the person out of band before you press
@@ -154,7 +154,7 @@ export default function StaffTwoFactorCard({ shopId }: { shopId: number }) {
             {data.users.map((u) => {
               const st = status(u);
               return (
-                <li key={u.id} className="space-y-2 rounded-xl border border-slate-800 bg-slate-950 p-3">
+                <li key={u.id} className="space-y-2 rounded-xl border border-slate-800 bg-platform-bg p-3">
                   <div className="min-w-0">
                     <div className="truncate text-sm text-slate-200">{u.name}</div>
                     <div className="truncate text-xs text-slate-500">{u.email}</div>

@@ -97,7 +97,7 @@ function Row({
 
   const label = `${c.providerDisplayName}${c.outletName ? ` at ${c.outletName}` : ""}`;
   return (
-    <li aria-label={label} className="space-y-3 rounded-xl border border-slate-800 bg-slate-950 p-4">
+    <li aria-label={label} className="space-y-3 rounded-xl border border-slate-800 bg-platform-bg p-4">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-sm font-semibold text-slate-100">{label}</h3>
         <span
@@ -157,7 +157,7 @@ function Row({
               checked={confirmed}
               onChange={(e) => setConfirmed(e.target.checked)}
               disabled={!c.externalLocationId}
-              className="mt-0.5 size-4 accent-amber-500"
+              className="mt-0.5 size-4 accent-platform-accent"
             />
             <span>I confirmed these ids with the marketplace</span>
           </label>
@@ -166,7 +166,7 @@ function Row({
             type="button"
             onClick={() => void verify()}
             disabled={busy || !confirmed || !c.externalLocationId}
-            className="rounded-md bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-40"
+            className="rounded-md bg-platform-accent px-3 py-1.5 text-xs font-bold text-platform-bg hover:bg-platform-accent-hover disabled:opacity-40"
           >
             {busy ? "Verifying..." : "Verify location"}
           </button>
@@ -205,7 +205,7 @@ export default function ChannelConnectionsCard({ shopId }: { shopId: number }) {
   }
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6 lg:col-span-2">
+    <div className="rounded-2xl border border-slate-800 bg-platform-surface p-6 lg:col-span-2">
       <h2 className="mb-4 text-sm font-bold uppercase tracking-wide text-slate-400">Marketplace connections</h2>
       <p className="mb-3 text-xs text-slate-500">
         A merchant types these ids, so they are only a claim. Confirm them with the marketplace&apos;s integration team before

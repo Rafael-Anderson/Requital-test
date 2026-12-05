@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import PageShell from "@/components/ui/PageShell";
+import RequitalLogo from "@/components/brand/RequitalLogo";
 import { SUPPORT_EMAIL } from "@/lib/legal";
 
 export const metadata: Metadata = {
@@ -19,6 +20,7 @@ export default function SupportPage() {
   return (
     <PageShell variant="form">
       <article className="text-[15px] leading-relaxed text-text-secondary dark:text-zinc-300">
+        <RequitalLogo variant="horizontal" className="mb-8 h-8 w-auto" />
         <div role="note" className="mb-6 rounded-[10px] bg-warning-bg px-4 py-3 text-sm text-warning-text dark:bg-amber-500/15 dark:text-amber-400">
           Draft for review. This page has not been approved yet.
         </div>

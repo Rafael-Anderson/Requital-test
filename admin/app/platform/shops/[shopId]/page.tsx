@@ -32,7 +32,7 @@ const SLIDER_STATUS_STYLES: Record<string, string> = {
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6">
+    <div className="rounded-2xl border border-slate-800 bg-platform-surface p-6">
       <h2 className="mb-4 text-sm font-bold uppercase tracking-wide text-slate-400">{title}</h2>
       {children}
     </div>
@@ -206,7 +206,7 @@ export default function PlatformShopDetailPage() {
               <button
                 onClick={impersonate}
                 disabled={busy || !shop.owner}
-                className="w-full rounded-md bg-amber-500 px-4 py-2 text-sm font-bold text-black hover:bg-amber-400 disabled:opacity-40"
+                className="w-full rounded-md bg-platform-accent px-4 py-2 text-sm font-bold text-platform-bg hover:bg-platform-accent-hover disabled:opacity-40"
               >
                 Log in as this shop
               </button>
@@ -251,7 +251,7 @@ export default function PlatformShopDetailPage() {
                 value={accountIdInput}
                 onChange={(e) => setAccountIdInput(e.target.value)}
                 placeholder="acct_..."
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-slate-100 focus:border-amber-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-700 bg-platform-bg px-3 py-1.5 text-sm text-slate-100 focus:border-platform-accent focus:outline-none"
               />
             </div>
             <button
@@ -270,7 +270,7 @@ export default function PlatformShopDetailPage() {
             Test dispatch
           </button>
           {dispatchResult && (
-            <div className="mt-3 rounded-md border border-slate-700 bg-slate-950 p-3 text-xs text-slate-300">
+            <div className="mt-3 rounded-md border border-slate-700 bg-platform-bg p-3 text-xs text-slate-300">
               {typeof dispatchResult === "string" ? (
                 dispatchResult
               ) : (
@@ -298,7 +298,7 @@ export default function PlatformShopDetailPage() {
             onChange={(e) => setFeatureNote(e.target.value)}
             maxLength={500}
             placeholder="Note for the next change (optional)"
-            className="mb-3 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-slate-100 focus:border-amber-500 focus:outline-none"
+            className="mb-3 w-full rounded-lg border border-slate-700 bg-platform-bg px-3 py-1.5 text-sm text-slate-100 focus:border-platform-accent focus:outline-none"
           />
           <ul className="divide-y divide-slate-800">
             {features.map((f) => (

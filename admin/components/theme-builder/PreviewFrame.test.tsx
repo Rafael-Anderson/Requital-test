@@ -216,7 +216,7 @@ describe("PreviewFrame — section outline protocol", () => {
     await waitFor(() => {
       window.dispatchEvent(new MessageEvent("message", { data: { type: "preview-selection-request" }, origin: PREVIEW_ORIGIN, source: frameWindow }));
       expect(post).toHaveBeenCalledWith(
-        { type: "preview-select-section", sectionId: "sec-hero", label: "Hero", color: "#0f766e" },
+        { type: "preview-select-section", sectionId: "sec-hero", label: "Hero", color: "#008080" },
         PREVIEW_ORIGIN,
       );
     });

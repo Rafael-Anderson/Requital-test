@@ -30,7 +30,7 @@ export default function PendingChannelVerifications() {
   }, [nonce]);
 
   return (
-    <section aria-labelledby="pending-verification" className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+    <section aria-labelledby="pending-verification" className="rounded-2xl border border-slate-800 bg-platform-surface p-5">
       <h2 id="pending-verification" className="mb-1 text-sm font-bold uppercase tracking-wide text-slate-400">
         Marketplace verification requests
       </h2>
@@ -54,7 +54,7 @@ export default function PendingChannelVerifications() {
         <ul className="divide-y divide-slate-800">
           {rows.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5 text-sm">
-              <Link href={`/platform/shops/${r.shopId}`} className="min-w-0 font-semibold text-slate-100 hover:text-amber-400">
+              <Link href={`/platform/shops/${r.shopId}`} className="min-w-0 font-semibold text-slate-100 hover:text-platform-accent">
                 {r.shopName ?? `Shop ${r.shopId}`}
               </Link>
               <span className="text-slate-400">

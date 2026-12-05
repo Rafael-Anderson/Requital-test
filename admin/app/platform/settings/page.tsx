@@ -37,7 +37,7 @@ export default function PlatformSettingsPage() {
 
       <PlatformKeysCard />
 
-      <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6">
+      <div className="rounded-2xl border border-slate-800 bg-platform-surface p-6">
         <h2 className="mb-4 text-sm font-bold uppercase tracking-wide text-slate-400">
           Webhook URLs
         </h2>
@@ -49,7 +49,7 @@ export default function PlatformSettingsPage() {
           {Object.entries(settings.webhookUrls).map(([name, url]) => (
             <div
               key={name}
-              className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2"
+              className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-platform-bg px-3 py-2"
             >
               <div>
                 <div className="text-xs font-semibold uppercase text-slate-500">{name}</div>
