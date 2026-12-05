@@ -120,6 +120,19 @@ jobs:
             "https://api.github.com/repos/$REPO/commits/$SHA/check-runs?per_page=100" -o "$RUNNER_TEMP/check-runs.json"
           node tools/deploy/lib/check-runs.js "$RUNNER_TEMP/check-runs.json"
 
+      # CI reports a merge commit on main quickly (no second full run) when its tree
+      # is identical to its PR head's and that head's five checks were green
+      # (tools/ci/scope.js). The five checks above are then those quick ones; this
+      # step re-checks the PR head they relied on and records its sha in this log.
+      # A tree-identical merge whose head is not green fails the gate.
+      - name: Verified-merge record (the PR head a quick merge run relied on)
+        if: inputs.mode == 'dry-run' || inputs.mode == 'deploy'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ steps.validate.outputs.sha }}
+        run: node tools/ci/verified-merge.js --gate "$SHA"
+
   deploy:
     name: ${{ inputs.mode }} on the VPS
     needs: gate
