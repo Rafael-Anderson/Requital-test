@@ -13,8 +13,10 @@
 #            gate, no deploy
 #   rollback code-only rollback to `sha` (the PREVIOUS_SHA a deploy printed)
 #
-# Secrets (GitHub Environment "production", see docs/runbook.md "Deploy via
-# GitHub Actions"): DEPLOY_SSH_KEY, DEPLOY_HOST, DEPLOY_USER, DEPLOY_KNOWN_HOSTS.
+# Secrets (REPOSITORY secrets since the repository became private on the GitHub
+# Free plan, where environments, environment secrets and deployment-branch rules
+# do not exist; see docs/runbook.md "Deploy via GitHub Actions"): DEPLOY_SSH_KEY,
+# DEPLOY_HOST, DEPLOY_USER, DEPLOY_KNOWN_HOSTS.
 # User-controlled inputs reach shell code ONLY through env: and are validated by
 # tools/deploy/lib/validate-sha.sh; they are never interpolated into run: text.
 name: Deploy
@@ -137,7 +139,9 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    environment: production
+    # No `environment:`: on a private repository on GitHub Free there are no
+    # environments, so the job reads repository secrets. The gate job above (sha
+    # on main, five green checks) and the VPS forced command are the controls.
     steps:
       - name: Run over SSH
         env:
