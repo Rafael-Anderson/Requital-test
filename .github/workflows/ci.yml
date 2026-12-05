@@ -24,32 +24,72 @@ on:
   # is evidence about that combined tree, not about the eventual main diff.
   pull_request:
 
+# The token reads commits and check runs (tools/ci/verified-merge.js) and nothing else.
+permissions:
+  contents: read
+  checks: read
+
+# A newer push to the same pull request cancels the older run (its result could
+# never be the one that matters). A push to main is grouped by its own sha, so a
+# run on main is never cancelled.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Minutes (2026-12-05: the repository is private on GitHub Free, 2,000 minutes a
+# month, each job billed in whole minutes). Every job below runs tools/ci/scope.js
+# first and gates every later step on its answer, so a job that a change cannot
+# affect still REPORTS its required check name as successful in under a minute
+# (a job skipped with `if:` would report "skipped", not green). See the header of
+# tools/ci/scope.js for the rules: path filters per job, docs-only changes run
+# guardrails only, and a merge commit on main whose tree equals its PR head's
+# (whose five checks were green) reports quickly instead of a second full run.
+
 jobs:
   backend:
     name: backend (tsc, unit, e2e)
     runs-on: ubuntu-latest
-    services:
-      mysql:
-        image: mysql:8.0
-        env:
-          MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: shop_manager
-          MYSQL_USER: shop_app
-          MYSQL_PASSWORD: shop_app_pw
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=10
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: backend
     steps:
+      # fetch-depth 2: the pull_request merge ref and its first parent (the base),
+      # so tools/ci/scope.js can list exactly the files the PR changes.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Scope (does this change need this job?)
+        id: scope
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/ci/scope.js backend
+
+      - name: Not needed for this change
+        if: steps.scope.outputs.run != 'true'
+        working-directory: .
+        env:
+          REASON: ${{ steps.scope.outputs.reason }}
+        run: 'echo "skipped: $REASON"'
+
+      # The runner's preinstalled MySQL 8.0 (root/root, stopped by default), not a
+      # service container: a container starts before any step, so a job that turns
+      # out not to be needed would still wait for it. Same database, user and
+      # rights the mysql:8.0 container created (ALL on shop_manager only).
+      - name: Start MySQL (preinstalled on the runner)
+        if: steps.scope.outputs.run == 'true'
+        working-directory: .
+        timeout-minutes: 3
+        run: |
+          sudo systemctl start mysql.service
+          for _ in $(seq 1 30); do mysqladmin ping -h127.0.0.1 -uroot -proot --silent && break; sleep 1; done
+          mysql -h127.0.0.1 -uroot -proot -e "CREATE DATABASE IF NOT EXISTS shop_manager; CREATE USER IF NOT EXISTS 'shop_app'@'%' IDENTIFIED BY 'shop_app_pw'; CREATE USER IF NOT EXISTS 'shop_app'@'localhost' IDENTIFIED BY 'shop_app_pw'; GRANT ALL PRIVILEGES ON shop_manager.* TO 'shop_app'@'%'; GRANT ALL PRIVILEGES ON shop_manager.* TO 'shop_app'@'localhost'; FLUSH PRIVILEGES;"
+          mysql -h127.0.0.1 -ushop_app -pshop_app_pw -e "SELECT VERSION();" shop_manager
 
       - uses: actions/setup-node@v4
+        if: steps.scope.outputs.run == 'true'
         with:
           # Keep in sync with engines.node in backend/package.json.
           node-version: "22.x"
@@ -57,10 +97,12 @@ jobs:
           cache-dependency-path: backend/package-lock.json
 
       - run: npm ci
+        if: steps.scope.outputs.run == 'true'
 
       # Dummy-value env file, committed — no repo secrets, no real network
       # calls. See backend/.env.ci's own header comment.
       - name: Set up CI env
+        if: steps.scope.outputs.run == 'true'
         run: cp .env.ci .env
 
       # Applies the hand-authored migrations in prisma/migrations/ as-is
@@ -69,35 +111,61 @@ jobs:
       # CLAUDE.md's "never pass DATABASE_URL as --shadow-database-url" rule
       # (that flag isn't used here at all).
       - name: Apply migrations to a clean database
+        if: steps.scope.outputs.run == 'true'
         run: npm run db:migrate
 
       - run: npx tsc --noEmit
+        if: steps.scope.outputs.run == 'true'
 
       - run: npm test -- --ci
+        if: steps.scope.outputs.run == 'true'
 
       - run: npm run test:e2e -- --ci --maxWorkers=2
+        if: steps.scope.outputs.run == 'true'
 
       # Backend lint has pre-existing @typescript-eslint debt (see CLAUDE.md's
       # "Known pre-existing lint gap") — this only fails on a count increase
       # from the committed baseline (backend/lint-baseline.txt), never on
       # pre-existing debt. See tools/check-lint-baseline.js's own header.
       - name: Lint (baseline-pinned — fails only on new errors)
+        if: steps.scope.outputs.run == 'true'
         run: node ../tools/check-lint-baseline.js backend
 
       - name: npm audit (visible, non-blocking)
+        if: steps.scope.outputs.run == 'true'
         run: npm audit --audit-level=high
         continue-on-error: true
 
   admin:
     name: admin (tsc, lint, vitest, build)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: admin
     steps:
+      # fetch-depth 2: the pull_request merge ref and its first parent (the base),
+      # so tools/ci/scope.js can list exactly the files the PR changes.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Scope (does this change need this job?)
+        id: scope
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/ci/scope.js admin
+
+      - name: Not needed for this change
+        if: steps.scope.outputs.run != 'true'
+        working-directory: .
+        env:
+          REASON: ${{ steps.scope.outputs.reason }}
+        run: 'echo "skipped: $REASON"'
 
       - uses: actions/setup-node@v4
+        if: steps.scope.outputs.run == 'true'
         with:
           # Keep in sync with engines.node in admin/package.json.
           node-version: "22.x"
@@ -105,18 +173,23 @@ jobs:
           cache-dependency-path: admin/package-lock.json
 
       - run: npm ci
+        if: steps.scope.outputs.run == 'true'
 
       - run: npx tsc --noEmit
+        if: steps.scope.outputs.run == 'true'
 
       # admin lint has pre-existing react-hooks/set-state-in-effect debt (see
       # CLAUDE.md's admin section) — baseline-pinned the same way as backend,
       # see tools/check-lint-baseline.js's header for the full rationale.
       - name: Lint (baseline-pinned — fails only on new errors)
+        if: steps.scope.outputs.run == 'true'
         run: node ../tools/check-lint-baseline.js admin
 
       - run: npm test -- --run
+        if: steps.scope.outputs.run == 'true'
 
       - uses: actions/cache@v4
+        if: steps.scope.outputs.run == 'true'
         with:
           path: |
             ~/.npm
@@ -126,21 +199,43 @@ jobs:
             ${{ runner.os }}-nextjs-admin-${{ hashFiles('admin/package-lock.json') }}-
 
       - run: npm run build
+        if: steps.scope.outputs.run == 'true'
 
       - name: npm audit (visible, non-blocking)
+        if: steps.scope.outputs.run == 'true'
         run: npm audit --audit-level=high
         continue-on-error: true
 
   storefront:
     name: storefront (tsc, lint, vitest, build)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: storefront
     steps:
+      # fetch-depth 2: the pull_request merge ref and its first parent (the base),
+      # so tools/ci/scope.js can list exactly the files the PR changes.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Scope (does this change need this job?)
+        id: scope
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/ci/scope.js storefront
+
+      - name: Not needed for this change
+        if: steps.scope.outputs.run != 'true'
+        working-directory: .
+        env:
+          REASON: ${{ steps.scope.outputs.reason }}
+        run: 'echo "skipped: $REASON"'
 
       - uses: actions/setup-node@v4
+        if: steps.scope.outputs.run == 'true'
         with:
           # Keep in sync with engines.node in storefront/package.json.
           node-version: "22.x"
@@ -148,19 +243,24 @@ jobs:
           cache-dependency-path: storefront/package-lock.json
 
       - run: npm ci
+        if: steps.scope.outputs.run == 'true'
 
       - run: npx tsc --noEmit
+        if: steps.scope.outputs.run == 'true'
 
       # storefront lint has the same class of pre-existing debt as admin
       # (react-hooks/set-state-in-effect, plus a handful of
       # react/no-unescaped-entities and exhaustive-deps findings) —
       # baseline-pinned identically. See tools/check-lint-baseline.js.
       - name: Lint (baseline-pinned — fails only on new errors)
+        if: steps.scope.outputs.run == 'true'
         run: node ../tools/check-lint-baseline.js storefront
 
       - run: npm test -- --run
+        if: steps.scope.outputs.run == 'true'
 
       - uses: actions/cache@v4
+        if: steps.scope.outputs.run == 'true'
         with:
           path: |
             ~/.npm
@@ -170,8 +270,10 @@ jobs:
             ${{ runner.os }}-nextjs-storefront-${{ hashFiles('storefront/package-lock.json') }}-
 
       - run: npm run build
+        if: steps.scope.outputs.run == 'true'
 
       - name: npm audit (visible, non-blocking)
+        if: steps.scope.outputs.run == 'true'
         run: npm audit --audit-level=high
         continue-on-error: true
 
@@ -184,10 +286,30 @@ jobs:
     # never reports anymore.
     name: guardrails (outlet-scoping, page-width, sendEmail)
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
+      # fetch-depth 2: the pull_request merge ref and its first parent (the base),
+      # so tools/ci/scope.js can list exactly the files the PR changes.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Scope (does this change need this job?)
+        id: scope
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/ci/scope.js guardrails
+
+      - name: Not needed for this change
+        if: steps.scope.outputs.run != 'true'
+        working-directory: .
+        env:
+          REASON: ${{ steps.scope.outputs.reason }}
+        run: 'echo "skipped: $REASON"'
 
       - uses: actions/setup-node@v4
+        if: steps.scope.outputs.run == 'true'
         with:
           node-version: "22.x"
           cache: npm
@@ -198,72 +320,90 @@ jobs:
       # admin/storefront source as plain text, no install required there),
       # and the sendEmailStub guard is a backend Jest spec.
       - working-directory: backend
+        if: steps.scope.outputs.run == 'true'
         run: npm ci
 
       - name: Outlet-scoping guardrail (tenant-isolation)
+        if: steps.scope.outputs.run == 'true'
         run: node tools/check-outlet-scoping.js
 
       - name: Region-validation guardrail (every regionId write is country-checked)
+        if: steps.scope.outputs.run == 'true'
         run: node tools/check-region-validation.js
 
       - name: No-emirate-list guardrail (addresses use the region table)
+        if: steps.scope.outputs.run == 'true'
         run: node tools/check-no-emirate-list.js
 
       - name: Page-width guardrail
+        if: steps.scope.outputs.run == 'true'
         run: node tools/check-page-width.js
 
       - name: Form-width guardrail (no bare multi-column grids or fixed-width text inputs)
+        if: steps.scope.outputs.run == 'true'
         run: node tools/check-form-width.js
 
       - name: No-console-log guardrail (structured logging)
+        if: steps.scope.outputs.run == 'true'
         run: node tools/check-no-console-log.js
 
       # Job name above is a pinned branch-protection context and is NOT
       # renamed for this addition - adding a step is safe, renaming is not.
       - name: Storefront-URL guardrail (per-shop customer links)
+        if: steps.scope.outputs.run == 'true'
         run: node tools/check-storefront-url.js
 
       - name: Feature-flag guardrail (registry-backed shop columns read only via FeaturesService)
+        if: steps.scope.outputs.run == 'true'
         run: node tools/check-feature-flags.js
 
       - name: Platform-key guardrail (managed platform keys read only via platformEnv)
+        if: steps.scope.outputs.run == 'true'
         run: |
           node tools/check-platform-config.js --self-test
           node tools/check-platform-config.js
 
       - name: Nested-pool guardrail (nothing in a db.transaction callback may touch the pool)
+        if: steps.scope.outputs.run == 'true'
         run: |
           node tools/check-nested-pool.js --self-test
           node tools/check-nested-pool.js
 
       - name: Billing-isolation guardrail (billing tables and module stay out of the order path)
+        if: steps.scope.outputs.run == 'true'
         run: |
           node tools/check-billing-isolation.js --self-test
           node tools/check-billing-isolation.js
 
       - name: Logical-properties guardrail (no physical ml/mr/pl/pr/left/right utilities)
+        if: steps.scope.outputs.run == 'true'
         run: node tools/logical-properties-codemod.js --check
 
       - name: sendEmailStub bypass guardrail
+        if: steps.scope.outputs.run == 'true'
         working-directory: backend
         run: npm test -- email-callsites --ci
 
       - name: No-em-dash guardrail (no U+2014 in user-facing strings, all three apps)
+        if: steps.scope.outputs.run == 'true'
         run: |
           node tools/check-no-em-dash.js --self-test
           node tools/check-no-em-dash.js
 
       - name: No-native-dialogs guardrail (no window.confirm / alert / prompt in admin or storefront)
+        if: steps.scope.outputs.run == 'true'
         run: |
           node tools/check-native-dialogs.js --self-test
           node tools/check-native-dialogs.js
 
       - name: Dirham-symbol guardrail (no D-with-a-bar look-alike letters; one SVG source of truth)
+        if: steps.scope.outputs.run == 'true'
         run: |
           node tools/check-dirham-glyph.js --self-test
           node tools/check-dirham-glyph.js
 
       - name: List-pagination guardrail (an admin list fetch takes page/pageSize/limit or is allow-listed)
+        if: steps.scope.outputs.run == 'true'
         run: |
           node tools/check-list-pagination.js --self-test
           node tools/check-list-pagination.js
@@ -272,11 +412,13 @@ jobs:
       # Added as steps INSIDE this already-required job: the job name above is a
       # pinned branch-protection context and is not renamed.
       - name: Deploy tooling - shellcheck
+        if: steps.scope.outputs.run == 'true'
         run: |
           shellcheck --version
           shellcheck -x -P SCRIPTDIR tools/deploy/*.sh tools/deploy/lib/*.sh
 
       - name: Deploy tooling - actionlint (pinned release, sha256 verified)
+        if: steps.scope.outputs.run == 'true'
         env:
           ACTIONLINT_VERSION: "1.7.7"
           ACTIONLINT_SHA256: "023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757"
@@ -291,30 +433,54 @@ jobs:
 
       # A glob, not the directory: `node --test <dir>` does not work on Node 22.
       - name: Deploy tooling - tests (fakes, real temp git repos, no network)
+        if: steps.scope.outputs.run == 'true'
         run: node --test tools/deploy/test/*.test.js
+
+      - name: CI scope tooling - tests (path rules, verified merge)
+        if: steps.scope.outputs.run == 'true'
+        run: node --test tools/ci/test/*.test.js
 
   e2e:
     name: e2e (playwright)
     runs-on: ubuntu-latest
-    services:
-      mysql:
-        image: mysql:8.0
-        env:
-          MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: shop_manager
-          MYSQL_USER: shop_app
-          MYSQL_PASSWORD: shop_app_pw
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=10
+    timeout-minutes: 35
     steps:
+      # fetch-depth 2: the pull_request merge ref and its first parent (the base),
+      # so tools/ci/scope.js can list exactly the files the PR changes.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Scope (does this change need this job?)
+        id: scope
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/ci/scope.js e2e
+
+      - name: Not needed for this change
+        if: steps.scope.outputs.run != 'true'
+        working-directory: .
+        env:
+          REASON: ${{ steps.scope.outputs.reason }}
+        run: 'echo "skipped: $REASON"'
+
+      # The runner's preinstalled MySQL 8.0 (root/root, stopped by default), not a
+      # service container: a container starts before any step, so a job that turns
+      # out not to be needed would still wait for it. Same database, user and
+      # rights the mysql:8.0 container created (ALL on shop_manager only).
+      - name: Start MySQL (preinstalled on the runner)
+        if: steps.scope.outputs.run == 'true'
+        working-directory: .
+        timeout-minutes: 3
+        run: |
+          sudo systemctl start mysql.service
+          for _ in $(seq 1 30); do mysqladmin ping -h127.0.0.1 -uroot -proot --silent && break; sleep 1; done
+          mysql -h127.0.0.1 -uroot -proot -e "CREATE DATABASE IF NOT EXISTS shop_manager; CREATE USER IF NOT EXISTS 'shop_app'@'%' IDENTIFIED BY 'shop_app_pw'; CREATE USER IF NOT EXISTS 'shop_app'@'localhost' IDENTIFIED BY 'shop_app_pw'; GRANT ALL PRIVILEGES ON shop_manager.* TO 'shop_app'@'%'; GRANT ALL PRIVILEGES ON shop_manager.* TO 'shop_app'@'localhost'; FLUSH PRIVILEGES;"
+          mysql -h127.0.0.1 -ushop_app -pshop_app_pw -e "SELECT VERSION();" shop_manager
 
       - uses: actions/setup-node@v4
+        if: steps.scope.outputs.run == 'true'
         with:
           node-version: "22.x"
           cache: npm
@@ -328,14 +494,19 @@ jobs:
       # needed here, just a fast, stable boot) and started in the
       # background. Same dummy .env.ci every other backend CI step uses.
       - working-directory: backend
+        if: steps.scope.outputs.run == 'true'
         run: npm ci
       - working-directory: backend
+        if: steps.scope.outputs.run == 'true'
         run: cp .env.ci .env
       - working-directory: backend
+        if: steps.scope.outputs.run == 'true'
         run: npm run db:migrate
       - working-directory: backend
+        if: steps.scope.outputs.run == 'true'
         run: npm run build
       - name: Start backend (background)
+        if: steps.scope.outputs.run == 'true'
         working-directory: backend
         env:
           # The seed's password is in public breach corpora, and a CI run must not
@@ -346,6 +517,7 @@ jobs:
           E2E_FAKE_STRIPE_URL: http://127.0.0.1:12111
         run: nohup node dist/main.js > /tmp/backend.log 2>&1 &
       - name: Wait for backend
+        if: steps.scope.outputs.run == 'true'
         run: |
           for i in $(seq 1 30); do
             if curl -sf -o /dev/null http://localhost:3000/health; then echo "backend up after ${i}s"; exit 0; fi
@@ -358,8 +530,10 @@ jobs:
       # by default, so an explicit -p here avoids the auto-increment race
       # entirely rather than relying on start order).
       - working-directory: admin
+        if: steps.scope.outputs.run == 'true'
         run: npm ci
       - name: Start admin (background)
+        if: steps.scope.outputs.run == 'true'
         working-directory: admin
         env:
           NEXT_PUBLIC_API_URL: http://localhost:3000
@@ -367,8 +541,10 @@ jobs:
         run: nohup npx next dev -p 3001 > /tmp/admin.log 2>&1 &
 
       - working-directory: storefront
+        if: steps.scope.outputs.run == 'true'
         run: npm ci
       - name: Start storefront (background)
+        if: steps.scope.outputs.run == 'true'
         working-directory: storefront
         env:
           NEXT_PUBLIC_API_URL: http://localhost:3000
@@ -376,6 +552,7 @@ jobs:
         run: nohup npx next dev -p 3002 > /tmp/storefront.log 2>&1 &
 
       - name: Wait for admin + storefront
+        if: steps.scope.outputs.run == 'true'
         run: |
           for i in $(seq 1 60); do
             a=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:3001/login)
@@ -386,12 +563,41 @@ jobs:
           echo "admin/storefront never became ready (last admin /login: ${a}, storefront /: ${s})"; cat /tmp/admin.log; cat /tmp/storefront.log; exit 1
 
       - working-directory: e2e
+        if: steps.scope.outputs.run == 'true'
         run: npm ci
-      - name: Install Playwright chromium
+      # Browsers and the system packages Playwright needs are cached: the apt step
+      # (fonts and libraries) is the one that has timed out before. A cache hit
+      # installs from the saved .deb files without downloading them again.
+      - name: Cache Playwright browsers
+        if: steps.scope.outputs.run == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-browsers-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
+      - name: Cache Playwright system packages (.deb)
+        if: steps.scope.outputs.run == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/apt-debs
+          key: playwright-apt-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
+      - name: Install Playwright system packages
+        if: steps.scope.outputs.run == 'true'
         working-directory: e2e
-        run: npx playwright install --with-deps chromium
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          if compgen -G "$HOME/apt-debs/*.deb" > /dev/null; then sudo cp "$HOME"/apt-debs/*.deb /var/cache/apt/archives/; fi
+          npx playwright install-deps chromium
+          mkdir -p "$HOME/apt-debs"
+          cp /var/cache/apt/archives/*.deb "$HOME/apt-debs/" 2>/dev/null || true
+      - name: Install Playwright chromium (cached)
+        if: steps.scope.outputs.run == 'true'
+        working-directory: e2e
+        timeout-minutes: 5
+        run: npx playwright install chromium
 
       - name: Run Playwright tests
+        if: steps.scope.outputs.run == 'true'
         working-directory: e2e
         env:
           E2E_FAKE_STRIPE_URL: http://127.0.0.1:12111
@@ -401,7 +607,7 @@ jobs:
       # (retained on failure by playwright.config.ts) and the three server logs. Without these a
       # failure before or between tests (a dev server that never became ready) left no evidence.
       - name: Upload e2e diagnostics (traces, screenshots, server logs)
-        if: failure()
+        if: failure() && steps.scope.outputs.run == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: e2e-diagnostics
@@ -414,7 +620,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Upload Playwright report
-        if: always()
+        if: always() && steps.scope.outputs.run == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
