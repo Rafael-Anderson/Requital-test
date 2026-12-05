@@ -42,18 +42,18 @@ export default function PlatformWebhooksPage() {
           value={source}
           onChange={(e) => setSource(e.target.value)}
           placeholder="Source (slider, stripe, ...)"
-          className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
+          className="rounded-lg border border-slate-700 bg-platform-surface px-3 py-1.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-platform-accent focus:outline-none"
         />
         <input
           value={shopId}
           onChange={(e) => setShopId(e.target.value)}
           placeholder="Shop id"
-          className="w-28 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
+          className="w-28 rounded-lg border border-slate-700 bg-platform-surface px-3 py-1.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-platform-accent focus:outline-none"
         />
         <select
           value={result}
           onChange={(e) => setResult(e.target.value)}
-          className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-100 focus:border-amber-500 focus:outline-none"
+          className="rounded-lg border border-slate-700 bg-platform-surface px-3 py-1.5 text-sm text-slate-100 focus:border-platform-accent focus:outline-none"
         >
           <option value="">All results</option>
           <option value="success">Success</option>
@@ -63,7 +63,7 @@ export default function PlatformWebhooksPage() {
         </select>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900">
+      <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-platform-surface">
         <table className="w-full text-sm">
           <thead className="border-b border-slate-800 text-start text-[11.5px] font-bold uppercase tracking-wide text-slate-500">
             <tr>

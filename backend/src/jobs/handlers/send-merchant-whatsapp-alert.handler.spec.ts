@@ -49,7 +49,12 @@ describe('handleSendMerchantWhatsAppAlertJob', () => {
     expect(wa).not.toHaveBeenCalled();
     expect(stub).not.toHaveBeenCalled();
     expect(owner).toHaveBeenCalledWith(7);
-    expect(mail).toHaveBeenCalledWith('owner@shop.test', MERCHANT_ALERT_EMAIL_SUBJECT, expect.stringContaining('New order #42'));
+    expect(mail).toHaveBeenCalledTimes(1);
+    const [to, subject, text, options] = mail.mock.calls[0] as [string, string, string, { html?: string }];
+    expect([to, subject]).toEqual(['owner@shop.test', MERCHANT_ALERT_EMAIL_SUBJECT]);
+    expect(text).toContain('New order #42');
+    // Requital's own alert carries the Requital PNG logo.
+    expect(options.html).toMatch(/<img [^>]*alt="Requital"/);
   });
 
   it('emails the owner when the WhatsApp send fails, once, and does not rethrow', async () => {

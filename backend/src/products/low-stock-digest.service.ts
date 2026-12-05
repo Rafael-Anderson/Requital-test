@@ -7,6 +7,7 @@ import { JobsService } from '../jobs/jobs.service';
 import { SchedulerService } from '../jobs/scheduler.service';
 import { buildVariantLabel } from './variant-generator';
 import { escapeHtml } from '../common/email';
+import { requitalEmailHeaderRow } from '../common/brand-email';
 
 interface LowStockLine {
   label: string;
@@ -122,7 +123,7 @@ export class LowStockDigestService {
       .join('');
     const digestHtml = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f4;padding:32px 16px;"><tr><td align="center">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background-color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
-<tr><td style="background-color:#0d9488;height:60px;text-align:center;vertical-align:middle;"><span style="color:#ffffff;font-size:22px;font-weight:600;">Requital</span></td></tr>
+${requitalEmailHeaderRow()}
 <tr><td style="padding:40px;">
 <p style="margin:0 0 24px;font-size:15px;line-height:1.5;color:#111111;">${lines.length} item${lines.length === 1 ? ' is' : 's are'} at or below ${lines.length === 1 ? 'its' : 'their'} reorder threshold:</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e5e5e5;border-bottom:1px solid #e5e5e5;">${lineRows}</table>

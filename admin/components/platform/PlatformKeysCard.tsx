@@ -103,7 +103,7 @@ export default function PlatformKeysCard() {
         </div>
       )}
 
-      <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6">
+      <div className="rounded-2xl border border-slate-800 bg-platform-surface p-6">
         <h2 className="mb-1 text-sm font-bold uppercase tracking-wide text-slate-400">Environment variables</h2>
         <p className="mb-4 text-xs text-slate-400">
           A value saved here wins over the server .env value. Values are write-only: they are never shown again.

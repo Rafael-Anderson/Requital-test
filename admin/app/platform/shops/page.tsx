@@ -25,7 +25,7 @@ const ICON_BUTTON =
   "rounded p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100 transition-colors disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400";
 
 const PAGE_BUTTON =
-  "rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-40 disabled:hover:bg-slate-900";
+  "rounded-lg border border-slate-700 bg-platform-surface px-3 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-40 disabled:hover:bg-platform-surface";
 
 const PAGE_SIZE = 20;
 
@@ -94,13 +94,13 @@ export default function PlatformShopsPage() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search name or subdomain..."
-            className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-amber-500 focus:outline-none sm:w-64 sm:flex-none"
+            className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-platform-surface px-3 py-1.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-platform-accent focus:outline-none sm:w-64 sm:flex-none"
           />
           <select
             value={status}
             onChange={(e) => setStatus(e.target.value as "" | ShopStatus)}
             aria-label="Status"
-            className="shrink-0 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-100 focus:border-amber-500 focus:outline-none"
+            className="shrink-0 rounded-lg border border-slate-700 bg-platform-surface px-3 py-1.5 text-sm text-slate-100 focus:border-platform-accent focus:outline-none"
           >
             <option value="">All statuses</option>
             <option value="active">Active</option>
@@ -109,7 +109,7 @@ export default function PlatformShopsPage() {
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900">
+      <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-platform-surface">
         <table className="w-full text-sm">
           <thead className="border-b border-slate-800 text-start text-[11.5px] font-bold uppercase tracking-wide text-slate-500">
             <tr>
@@ -131,7 +131,7 @@ export default function PlatformShopsPage() {
                 <td className="p-3">
                   <Link
                     href={`/platform/shops/${shop.id}`}
-                    className="font-semibold text-slate-100 hover:text-amber-400"
+                    className="font-semibold text-slate-100 hover:text-platform-accent"
                   >
                     {shop.name}
                   </Link>

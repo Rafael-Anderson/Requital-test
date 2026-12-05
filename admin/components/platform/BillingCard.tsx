@@ -49,7 +49,7 @@ export default function BillingCard({ shopId }: { shopId: number }) {
 
   const sub = data?.subscription;
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6 lg:col-span-2">
+    <div className="rounded-2xl border border-slate-800 bg-platform-surface p-6 lg:col-span-2">
       <h2 className="mb-4 text-sm font-bold uppercase tracking-wide text-slate-400">Billing</h2>
       {failed ? (
         <LoadFailed what="billing" onRetry={retry} />

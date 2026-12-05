@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { PlatformAuthProvider, usePlatformAuth } from "@/lib/platform-auth-context";
 import RequirePlatformAuth from "@/components/RequirePlatformAuth";
 import ScrollFade from "@/components/ui/ScrollFade";
+import RequitalLogo from "@/components/brand/RequitalLogo";
 
 const NAV = [
   { href: "/platform/shops", label: "Shops" },
@@ -15,7 +16,7 @@ const NAV = [
 ];
 
 // Deliberately a completely different look from the merchant admin's TopBar
-// (dark slate, not the merchant's white/teal) — the scope explicitly asks
+// (near-black #0A1618 with a mint accent, not the merchant's white/teal) — the scope explicitly asks
 // for "no confusion about which you're in." AppChrome.tsx/RequireAuth.tsx
 // both bypass entirely for any /platform/* pathname, so this is the only
 // chrome that ever wraps these pages.
@@ -26,7 +27,7 @@ function PlatformChrome({ children }: { children: React.ReactNode }) {
   if (pathname === "/platform/login") return <>{children}</>;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
+    <div className="min-h-screen bg-platform-bg text-slate-100">
       <div className="border-b border-amber-500/30 bg-amber-500 px-4 py-1.5 text-center text-xs font-bold tracking-wide text-black md:px-6">
         PLATFORM ADMIN: this manages every shop on Requital, not one shop&apos;s own settings
       </div>
@@ -35,9 +36,12 @@ function PlatformChrome({ children }: { children: React.ReactNode }) {
           the header never makes the page wider than the viewport. From lg up
           it is the single row it always was. */}
       <header className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 border-b border-slate-800 px-4 py-3 md:px-8 lg:flex-nowrap lg:py-4">
-        <span className="shrink-0 text-sm font-extrabold tracking-wide text-amber-400">
-          REQUITAL · PLATFORM
-        </span>
+        <Link href="/platform/shops" className="flex shrink-0 items-center gap-2.5" aria-label="Requital Platform home">
+          <RequitalLogo variant="horizontal" tone="dark" title="" className="h-6 w-auto" />
+          <span className="rounded border border-platform-accent/40 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-platform-accent">
+            Platform
+          </span>
+        </Link>
         <div className="order-3 w-full min-w-0 lg:order-none lg:w-auto lg:flex-1">
           <ScrollFade activeSelector="[aria-current='page']">
             <nav aria-label="Platform" className="flex w-max items-center gap-6 py-1">
@@ -49,7 +53,7 @@ function PlatformChrome({ children }: { children: React.ReactNode }) {
                     href={item.href}
                     aria-current={active ? "page" : undefined}
                     className={`whitespace-nowrap text-sm font-semibold transition-colors ${
-                      active ? "text-amber-400" : "text-slate-400 hover:text-slate-100"
+                      active ? "text-platform-accent" : "text-slate-400 hover:text-slate-100"
                     }`}
                   >
                     {item.label}

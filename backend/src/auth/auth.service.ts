@@ -36,6 +36,7 @@ import { AuditLogService } from '../audit-log/audit-log.service';
 import { PasswordPolicyService } from '../common/password-policy/password-policy.service';
 import { TwoFactorService } from '../two-factor/two-factor.service';
 import { NO_SESSION_META, type SessionMeta } from './session-meta';
+import { requitalEmailHeaderRow } from '../common/brand-email';
 
 const BCRYPT_ROUNDS = 10;
 const ACCESS_TOKEN_LIFETIME = '15m';
@@ -689,7 +690,7 @@ export class AuthService {
     const resetLink = `${ADMIN_URL}/reset-password?token=${raw}`;
     const resetHtml = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f4;padding:32px 16px;"><tr><td align="center">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background-color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
-<tr><td style="background-color:#0d9488;height:60px;text-align:center;vertical-align:middle;"><span style="color:#ffffff;font-size:22px;font-weight:600;">Requital</span></td></tr>
+${requitalEmailHeaderRow()}
 <tr><td style="padding:40px;">
 <p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#111111;">Hi ${escapeHtml(user.name)},</p>
 <p style="margin:0 0 24px;font-size:15px;line-height:1.5;color:#111111;">We received a request to reset your Requital password. This link expires in ${RESET_TOKEN_LIFETIME_MINUTES} minutes.</p>
@@ -926,7 +927,7 @@ export class AuthService {
     const link = `${ADMIN_URL}/verify-email?token=${raw}`;
     const verifyHtml = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f4;padding:32px 16px;"><tr><td align="center">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background-color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
-<tr><td style="background-color:#0d9488;height:60px;text-align:center;vertical-align:middle;"><span style="color:#ffffff;font-size:22px;font-weight:600;">Requital</span></td></tr>
+${requitalEmailHeaderRow()}
 <tr><td style="padding:40px;">
 <p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#111111;">Hi ${escapeHtml(user.name)},</p>
 <p style="margin:0 0 24px;font-size:15px;line-height:1.5;color:#111111;">Please verify your email address to activate your Requital account.</p>
@@ -974,7 +975,7 @@ export class AuthService {
     const link = `${ADMIN_URL}/accept-invite?token=${raw}`;
     const inviteHtml = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f4;padding:32px 16px;"><tr><td align="center">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background-color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
-<tr><td style="background-color:#0d9488;height:60px;text-align:center;vertical-align:middle;"><span style="color:#ffffff;font-size:22px;font-weight:600;">Requital</span></td></tr>
+${requitalEmailHeaderRow()}
 <tr><td style="padding:40px;">
 <p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#111111;">Hi ${escapeHtml(user.name)},</p>
 <p style="margin:0 0 24px;font-size:15px;line-height:1.5;color:#111111;">You've been invited to a Requital staff account. Set your password to activate it. This link expires in ${INVITE_TOKEN_LIFETIME_DAYS} days.</p>

@@ -6,6 +6,7 @@ import { ExternalLink } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { getShop, storefrontUrlFor } from "@/lib/api";
 import UserMenu from "./UserMenu";
+import RequitalLogo from "@/components/brand/RequitalLogo";
 
 // Hidden on /login and /signup by RequireAuth not rendering children there —
 // this only ever mounts once a session exists.
@@ -56,8 +57,9 @@ export default function TopBar() {
       ref={barRef}
       className="sticky top-0 z-30 md:static md:top-auto md:z-auto flex items-center justify-between gap-3 border-b border-border bg-surface px-4 py-4 md:px-10 text-sm dark:border-white/10 dark:bg-zinc-950"
     >
-      <Link href="/" className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-sm font-extrabold text-white" aria-label="Requital home">
-        R
+      <Link href="/" className="flex shrink-0 items-center" aria-label="Requital home">
+        <RequitalLogo variant="icon" title="" className="h-8 w-auto md:hidden" />
+        <RequitalLogo variant="horizontal" title="" className="hidden h-7 w-auto md:block" />
       </Link>
       <div className="flex items-center gap-5">
         {storeUrl && (
