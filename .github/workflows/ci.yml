@@ -84,7 +84,7 @@ jobs:
         timeout-minutes: 3
         run: |
           sudo systemctl start mysql.service
-          for i in $(seq 1 30); do mysqladmin ping -h127.0.0.1 -uroot -proot --silent && break; sleep 1; done
+          for _ in $(seq 1 30); do mysqladmin ping -h127.0.0.1 -uroot -proot --silent && break; sleep 1; done
           mysql -h127.0.0.1 -uroot -proot -e "CREATE DATABASE IF NOT EXISTS shop_manager; CREATE USER IF NOT EXISTS 'shop_app'@'%' IDENTIFIED BY 'shop_app_pw'; CREATE USER IF NOT EXISTS 'shop_app'@'localhost' IDENTIFIED BY 'shop_app_pw'; GRANT ALL PRIVILEGES ON shop_manager.* TO 'shop_app'@'%'; GRANT ALL PRIVILEGES ON shop_manager.* TO 'shop_app'@'localhost'; FLUSH PRIVILEGES;"
           mysql -h127.0.0.1 -ushop_app -pshop_app_pw -e "SELECT VERSION();" shop_manager
 
@@ -475,7 +475,7 @@ jobs:
         timeout-minutes: 3
         run: |
           sudo systemctl start mysql.service
-          for i in $(seq 1 30); do mysqladmin ping -h127.0.0.1 -uroot -proot --silent && break; sleep 1; done
+          for _ in $(seq 1 30); do mysqladmin ping -h127.0.0.1 -uroot -proot --silent && break; sleep 1; done
           mysql -h127.0.0.1 -uroot -proot -e "CREATE DATABASE IF NOT EXISTS shop_manager; CREATE USER IF NOT EXISTS 'shop_app'@'%' IDENTIFIED BY 'shop_app_pw'; CREATE USER IF NOT EXISTS 'shop_app'@'localhost' IDENTIFIED BY 'shop_app_pw'; GRANT ALL PRIVILEGES ON shop_manager.* TO 'shop_app'@'%'; GRANT ALL PRIVILEGES ON shop_manager.* TO 'shop_app'@'localhost'; FLUSH PRIVILEGES;"
           mysql -h127.0.0.1 -ushop_app -pshop_app_pw -e "SELECT VERSION();" shop_manager
 
