@@ -20,5 +20,8 @@ export const BRAND_VIEWBOX = {
   wordmark: "201.25 677.25 680.75 139.38",
   stacked: "201.25 263.13 680.75 553.5",
   horizontal: "423.38 263.13 1052.28 280.13",
+  "wordmark-r": "200.45 676.43 681.55 140.2",
 } as const;
 export const BRAND_HORIZONTAL_WORDMARK_TRANSFORM = "translate(518.3 -390.98) scale(1.085444)";
+// The R wordmark: the mark drawn with this transform, then EQUITAL (BRAND_WORDMARK minus its R).
+export const BRAND_WORDMARK_R_MARK_TRANSFORM = "translate(33.15 572.45) scale(0.3951607)";

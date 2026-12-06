@@ -7,7 +7,7 @@ import RequitalLogo from "@/components/brand/RequitalLogo";
 export default function PageLoader() {
   return (
     <div className="fixed inset-0 flex flex-col items-center justify-center gap-3 bg-background">
-      <RequitalLogo variant="horizontal" className="h-8 w-auto" />
+      <RequitalLogo variant="wordmark-r" className="h-7 w-auto" />
       <Spinner size="md" className="text-zinc-400 dark:text-zinc-600" />
     </div>
   );

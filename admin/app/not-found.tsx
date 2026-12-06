@@ -7,7 +7,7 @@ export default function NotFound() {
   return (
     <div className="flex min-h-[70vh] items-center justify-center px-4">
       <div className="text-center">
-        <RequitalLogo variant="horizontal" className="mx-auto mb-8 h-9 w-auto" />
+        <RequitalLogo variant="wordmark-r" className="mx-auto mb-8 h-8 w-auto" />
         <h1 className="text-2xl font-bold text-text-primary dark:text-zinc-50">Page not found</h1>
         <p className="mt-2 text-sm text-text-muted">This page does not exist or has moved.</p>
         <Link

@@ -22,7 +22,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
   return (
     <div className="flex min-h-screen items-center justify-center bg-surface dark:bg-zinc-950">
       <div className="text-center">
-        <RequitalLogo variant="horizontal" className="mx-auto mb-6 h-8 w-auto" />
+        <RequitalLogo variant="wordmark-r" className="mx-auto mb-6 h-7 w-auto" />
         <p className="text-sm text-gray-500 dark:text-gray-400">Something went wrong. Refreshing…</p>
         <button type="button" onClick={reset} className="mt-4 text-sm text-accent-text dark:text-brand-mint underline">
           Try again

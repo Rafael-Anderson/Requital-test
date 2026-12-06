@@ -1,5 +1,5 @@
 import { isMyshopifyDomain } from './shopify-domain';
-import { REQUITAL_LOGO_HORIZONTAL_LIGHT_SVG } from '../common/brand-logo-svg';
+import { REQUITAL_WORDMARK_R_LIGHT_SVG } from '../common/brand-logo-svg';
 
 // The embedded App Home: the page Shopify admin loads in its iframe for
 // application_url (shopify.app.toml). Served by this API, not by the Next.js
@@ -42,10 +42,10 @@ export function appHomeCsp(shop: unknown): string {
   ].join('; ');
 }
 
-// Requital's logo as a data: URI (img-src allows data:; no extra request and
+// Requital's R wordmark as a data: URI (img-src allows data:; no extra request and
 // no CSP change).
 const REQUITAL_LOGO_DATA_URI = `data:image/svg+xml;base64,${Buffer.from(
-  REQUITAL_LOGO_HORIZONTAL_LIGHT_SVG,
+  REQUITAL_WORDMARK_R_LIGHT_SVG,
 ).toString('base64')}`;
 
 export function renderAppHomeHtml(opts: {
@@ -70,7 +70,7 @@ ${meta}
 </head>
 <body>
 <s-page heading="Requital" inline-size="small">
-  <img src="${REQUITAL_LOGO_DATA_URI}" alt="Requital" width="150" height="40" />
+  <img src="${REQUITAL_LOGO_DATA_URI}" alt="Requital" width="150" height="31" />
   <div id="state-loading">
     <s-section><s-paragraph>Loading your Requital connection.</s-paragraph></s-section>
   </div>
