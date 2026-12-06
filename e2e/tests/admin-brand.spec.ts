@@ -15,8 +15,9 @@ test('admin serves the Requital favicon, manifest, link-preview image and email 
     ['/manifest.webmanifest', /application\/manifest\+json|application\/json/],
     ['/brand/icon-192.png', /image\/png/],
     ['/brand/icon-maskable-512.png', /image\/png/],
-    ['/brand/email-logo-dark@2x.png', /image\/png/],
-    ['/brand/requital-logo-horizontal-light.svg', /image\/svg\+xml/],
+    ['/brand/email-wordmark-r-dark@2x.png', /image\/png/],
+    ['/brand/wordmark-r-light.svg', /image\/svg\+xml/],
+    ['/brand/wordmark-r-dark.svg', /image\/svg\+xml/],
   ];
   for (const [path, type] of files) {
     const res = await request.get(`${ADMIN_URL}${path}`);
@@ -33,6 +34,9 @@ for (const width of [1440, 390]) {
     await page.goto(`${ADMIN_URL}/login`);
     const logo = page.getByRole('img', { name: 'Requital' }).first();
     await expect(logo).toBeVisible({ timeout: 60_000 });
+    // The R wordmark (the R mark is the first letter), never an R icon next to the word.
+    await expect(logo).toHaveAttribute('data-requital-logo', 'wordmark-r');
+    await expect(page.locator('svg[data-requital-logo]')).toHaveCount(1);
     expect((await logo.boundingBox())!.width).toBeGreaterThan(80);
     // og:image points at the Requital link-preview image.
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /opengraph-image/);
@@ -43,6 +47,7 @@ for (const width of [1440, 390]) {
 
     await page.goto(`${ADMIN_URL}/platform/login`);
     await expect(page.getByRole('img', { name: 'Requital' }).first()).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('svg[data-requital-logo="wordmark-r"]')).toHaveCount(1);
     await expect(page.getByText('Platform', { exact: true })).toBeVisible();
     const fits = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
     expect(fits).toBe(true);

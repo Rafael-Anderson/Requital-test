@@ -45,6 +45,14 @@ const LOCKUP = { capsToIcon: 0.405, gapToIcon: 0.286 };
 // Tiles on the sheet are 170 square, corner radius 18 (0.106), the R 125 tall
 // (0.735), the outlined tile's border 4 (0.024).
 const TILE = { radius: 0.106, iconHeight: 0.735, stroke: 0.024 };
+// "R" wordmark (2026-12-06): the R mark (with its two dots) IS the first letter
+// of the word, followed by EQUITAL from the designer's wordmark. Option A of the
+// three previews: the mark's letter body (the R path without its dots) scaled to
+// exactly the capital height and set on the same baseline, so its stems line up
+// with E, U, I, T, A and L; the dots overshoot the cap line and the baseline as
+// they do in the mark. The gap from the R's bowl to the E is the designer's own
+// R-to-E gap in the wordmark (7.75 units at cap height 104.52).
+const WORDMARK_R = { gapToE: 7.75 };
 
 function sharp() {
   const p = path.join(ROOT, "storefront", "node_modules", "sharp");
@@ -153,6 +161,27 @@ async function build() {
     h: Math.max(iconBox.y + iconBox.h, wy + (wordBox.y + wordBox.h - capsTop) * s) - Math.min(iconBox.y, wy),
   };
 
+  // "R" wordmark: mark body (ICON[0], the R path) fitted to the capitals.
+  const markBody = await bbox([ICON[0]], VB);
+  const capsBottom = capsTop + capsH;
+  const eLeft = (await bbox([WORD[1]], VB)).x;
+  const rs = capsH / markBody.h;
+  const rtx = eLeft - WORDMARK_R.gapToE - (markBody.x + markBody.w) * rs;
+  const rty = capsBottom - (markBody.y + markBody.h) * rs;
+  const wordmarkRT = `translate(${r2(rtx)} ${r2(rty)}) scale(${r2(rs * 100000) / 100000})`;
+  const EQUITAL = WORD.slice(1); // drop the wordmark's own R
+  const equitalBox = await bbox(EQUITAL, VB);
+  const markX = iconBox.x * rs + rtx;
+  const markTop = iconBox.y * rs + rty;
+  const markBottom = (iconBox.y + iconBox.h) * rs + rty;
+  const wordRBox = {
+    x: markX,
+    y: Math.min(markTop, equitalBox.y),
+    w: equitalBox.x + equitalBox.w - markX,
+    h: Math.max(markBottom, equitalBox.y + equitalBox.h) - Math.min(markTop, equitalBox.y),
+  };
+  const wordmarkR = (col) => group(ICON, col, accentClass, wordmarkRT) + group(EQUITAL, col, accentClass);
+
   const variants = { light: LIGHT, dark: DARK };
   const svgs = {};
   for (const [name, col] of Object.entries(variants)) {
@@ -163,6 +192,7 @@ async function build() {
     );
     svgs[`requital-icon-${name}`] = svgDoc(vb(iconBox), group(ICON, col, accentClass));
     svgs[`requital-wordmark-${name}`] = svgDoc(vb(wordBox), group(WORD, col, accentClass));
+    svgs[`wordmark-r-${name}`] = svgDoc(vb(wordRBox), wordmarkR(col));
   }
 
   // App tiles (square, 0 0 100 100).
@@ -228,16 +258,16 @@ async function build() {
   files.set("brand/png/icon-maskable-512.png", await png(squareIcon(512, 0.5), 512, 512));
   files.set("brand/png/shopify-app-icon-1200.png", await png(squareIcon(1200, 0.6), 1200, 1200));
 
-  // Open Graph 1200x630: horizontal logo (dark variant) centred on ink.
+  // Open Graph 1200x630: the R wordmark (dark variant) centred on ink.
   {
     const W = 1200, H = 630;
     const logoW = 760;
-    const k = logoW / horizBox.w;
-    const tx = (W - logoW) / 2 - horizBox.x * k;
-    const ty = (H - horizBox.h * k) / 2 - horizBox.y * k;
+    const k = logoW / wordRBox.w;
+    const tx = (W - logoW) / 2 - wordRBox.x * k;
+    const ty = (H - wordRBox.h * k) / 2 - wordRBox.y * k;
     const og = svgDoc(
       `0 0 ${W} ${H}`,
-      `<rect width="${W}" height="${H}" fill="${C.ink}"/><g transform="translate(${r2(tx)} ${r2(ty)}) scale(${r2(k * 100000) / 100000})">${group(ICON, DARK, accentClass)}${group(WORD, DARK, accentClass, wordT)}</g>`,
+      `<rect width="${W}" height="${H}" fill="${C.ink}"/><g transform="translate(${r2(tx)} ${r2(ty)}) scale(${r2(k * 100000) / 100000})">${wordmarkR(DARK)}</g>`,
       { width: W, height: H },
     );
     files.set("brand/png/og-admin-1200x630.png", await png(og, W, H));
@@ -249,6 +279,12 @@ async function build() {
     const w = 360;
     const h = Math.round((horizBox.h / horizBox.w) * w);
     files.set(`brand/png/email-logo-${name}@2x.png`, await png(sized(svgs[`requital-logo-horizontal-${name}`], w, h), w, h));
+  }
+  // Email logos for the R wordmark, 2x: 400 px wide, shown at 200.
+  for (const [name] of Object.entries(variants)) {
+    const w = 400;
+    const h = Math.round((wordRBox.h / wordRBox.w) * w);
+    files.set(`brand/png/email-wordmark-r-${name}@2x.png`, await png(sized(svgs[`wordmark-r-${name}`], w, h), w, h));
   }
   // Generic logo PNGs (2x of a 240 wide stacked logo) for documents.
   for (const [name] of Object.entries(variants)) {
@@ -269,6 +305,8 @@ async function build() {
     "icon-maskable-512.png",
     "email-logo-light@2x.png",
     "email-logo-dark@2x.png",
+    "email-wordmark-r-light@2x.png",
+    "email-wordmark-r-dark@2x.png",
   ]) files.set(`admin/public/brand/${f}`, files.get(`brand/png/${f}`));
   for (const n of [
     "requital-logo-horizontal-light",
@@ -277,6 +315,8 @@ async function build() {
     "requital-logo-stacked-dark",
     "requital-icon-light",
     "requital-icon-dark",
+    "wordmark-r-light",
+    "wordmark-r-dark",
   ]) files.set(`admin/public/brand/${n}.svg`, svgs[n]);
 
   // Paths for the admin's inline <RequitalLogo> (admin/components/brand).
@@ -297,8 +337,11 @@ export const BRAND_VIEWBOX = {
   wordmark: "${vb(wordBox)}",
   stacked: "${vb(stackBox)}",
   horizontal: "${vb(horizBox)}",
+  "wordmark-r": "${vb(wordRBox)}",
 } as const;
 export const BRAND_HORIZONTAL_WORDMARK_TRANSFORM = "${wordT}";
+// The R wordmark: the mark drawn with this transform, then EQUITAL (BRAND_WORDMARK minus its R).
+export const BRAND_WORDMARK_R_MARK_TRANSFORM = "${wordmarkRT}";
 `,
   );
 
@@ -306,13 +349,13 @@ export const BRAND_HORIZONTAL_WORDMARK_TRANSFORM = "${wordT}";
   files.set(
     "backend/src/common/brand-logo-svg.ts",
     `// GENERATED by tools/brand/build-assets.js from brand/source. Do not edit.
-// Requital's horizontal logo for light backgrounds (ink #0A1618, teal #008080).
-export const REQUITAL_LOGO_HORIZONTAL_LIGHT_SVG =
-  '${svgs["requital-logo-horizontal-light"].trim().replace(/'/g, "&#39;")}';
+// Requital's R wordmark for light backgrounds (ink #0A1618, teal #008080).
+export const REQUITAL_WORDMARK_R_LIGHT_SVG =
+  '${svgs["wordmark-r-light"].trim().replace(/'/g, "&#39;")}';
 `,
   );
 
-  return { files, geometry: { iconBox, wordBox, stackBox, horizBox } };
+  return { files, geometry: { iconBox, wordBox, stackBox, horizBox, markBody, wordRBox, wordmarkRT } };
 }
 
 // ICO container holding PNG images (supported by every current browser).

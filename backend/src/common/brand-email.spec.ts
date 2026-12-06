@@ -4,14 +4,14 @@ import {
   requitalEmailLogoBlock,
   requitalEmailLogoUrl,
 } from './brand-email';
-import { REQUITAL_LOGO_HORIZONTAL_LIGHT_SVG } from './brand-logo-svg';
+import { REQUITAL_WORDMARK_R_LIGHT_SVG } from './brand-logo-svg';
 import { renderAppHomeHtml } from '../shopify/shopify-app-home.page';
 
 describe('Requital email logo', () => {
   it('is a PNG (not SVG) on the public admin host, with alt "Requital"', () => {
     for (const html of [requitalEmailHeaderRow(), requitalEmailLogoBlock()]) {
       expect(html).toMatch(
-        /<img src="https:\/\/[^"]+\/brand\/email-logo-dark@2x\.png" width="180" height="48" alt="Requital"/,
+        /<img src="https:\/\/[^"]+\/brand\/email-wordmark-r-dark@2x\.png" width="200" height="41" alt="Requital"/,
       );
       expect(html).not.toMatch(/\.svg/);
     }
@@ -19,13 +19,13 @@ describe('Requital email logo', () => {
 
   it('uses an https ADMIN_URL and never a local one', () => {
     expect(requitalEmailLogoUrl('https://admin.requital.io/')).toBe(
-      'https://admin.requital.io/brand/email-logo-dark@2x.png',
+      'https://admin.requital.io/brand/email-wordmark-r-dark@2x.png',
     );
     expect(requitalEmailLogoUrl('http://localhost:3001')).toBe(
-      'https://admin.requital.io/brand/email-logo-dark@2x.png',
+      'https://admin.requital.io/brand/email-wordmark-r-dark@2x.png',
     );
     expect(requitalEmailLogoUrl(undefined)).toBe(
-      'https://admin.requital.io/brand/email-logo-dark@2x.png',
+      'https://admin.requital.io/brand/email-wordmark-r-dark@2x.png',
     );
   });
 });
@@ -37,13 +37,13 @@ describe('Shopify App Home logo', () => {
       privacyUrl: 'https://admin.requital.io/legal/privacy',
       supportUrl: 'https://admin.requital.io/support',
     });
-    const b64 = Buffer.from(REQUITAL_LOGO_HORIZONTAL_LIGHT_SVG).toString(
+    const b64 = Buffer.from(REQUITAL_WORDMARK_R_LIGHT_SVG).toString(
       'base64',
     );
     expect(html).toContain(
       `<img src="data:image/svg+xml;base64,${b64}" alt="Requital"`,
     );
-    expect(REQUITAL_LOGO_HORIZONTAL_LIGHT_SVG).toContain('fill="#008080"');
+    expect(REQUITAL_WORDMARK_R_LIGHT_SVG).toContain('fill="#008080"');
   });
 });
 
@@ -73,5 +73,14 @@ describe('Requital emails use the logo, shop emails do not', () => {
     expect(src('orders/order-notifications.service.ts')).not.toContain(
       'brand-email',
     );
+  });
+});
+
+describe('the R wordmark', () => {
+  it('uses the R mark as its first letter and never repeats the R', () => {
+    // The mark's R body path, then the wordmark's own R path (dropped).
+    expect(REQUITAL_WORDMARK_R_LIGHT_SVG).toContain('d="M656.56,345.38');
+    expect(REQUITAL_WORDMARK_R_LIGHT_SVG).not.toContain('d="M270.35,708.92');
+    expect(REQUITAL_WORDMARK_R_LIGHT_SVG.match(/<circle /g)).toHaveLength(2);
   });
 });

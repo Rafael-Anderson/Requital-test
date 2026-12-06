@@ -81,7 +81,7 @@ export default function AuthCard({
           className={`w-full ${maxWidthClassName} rounded-2xl bg-white p-8 shadow-[0_4px_10px_rgba(0,0,0,0.05),0_24px_56px_-12px_rgba(0,0,0,0.20)] dark:bg-white/[0.045] dark:shadow-none dark:backdrop-blur-xl`}
         >
           <div className="text-center mb-6">
-            {!hideWordmark && <RequitalLogo variant="horizontal" className="mx-auto mb-5 h-9 w-auto" />}
+            {!hideWordmark && <RequitalLogo variant="wordmark-r" className="mx-auto mb-5 h-8 w-auto" />}
             <h1 className="text-2xl font-bold text-zinc-900 dark:text-white">{heading}</h1>
             {subtitle && <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1.5">{subtitle}</p>}
           </div>

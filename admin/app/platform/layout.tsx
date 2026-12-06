@@ -37,7 +37,7 @@ function PlatformChrome({ children }: { children: React.ReactNode }) {
           it is the single row it always was. */}
       <header className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 border-b border-slate-800 px-4 py-3 md:px-8 lg:flex-nowrap lg:py-4">
         <Link href="/platform/shops" className="flex shrink-0 items-center gap-2.5" aria-label="Requital Platform home">
-          <RequitalLogo variant="horizontal" tone="dark" title="" className="h-6 w-auto" />
+          <RequitalLogo variant="wordmark-r" tone="dark" title="" className="h-5 w-auto" />
           <span className="rounded border border-platform-accent/40 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-platform-accent">
             Platform
           </span>

@@ -21,7 +21,7 @@ export default function PrivacyPage() {
   return (
     <PageShell variant="form">
       <article className="text-[15px] leading-relaxed text-text-secondary dark:text-zinc-300">
-        <RequitalLogo variant="horizontal" className="mb-8 h-8 w-auto" />
+        <RequitalLogo variant="wordmark-r" className="mb-8 h-7 w-auto" />
         <div role="note" className="mb-6 rounded-[10px] bg-warning-bg px-4 py-3 text-sm text-warning-text dark:bg-amber-500/15 dark:text-amber-400">
           Draft for review. This text has not been approved yet and may change before it takes effect.
         </div>

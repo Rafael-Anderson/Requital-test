@@ -1,8 +1,8 @@
 import {
-  BRAND_HORIZONTAL_WORDMARK_TRANSFORM,
   BRAND_ICON,
   BRAND_VIEWBOX,
   BRAND_WORDMARK,
+  BRAND_WORDMARK_R_MARK_TRANSFORM,
   type BrandShape,
 } from "@/lib/brand-logo-paths";
 
@@ -12,7 +12,15 @@ import {
 // near-black #0A1618 and teal #008080 on light surfaces, off-white #E6F7F5
 // and mint #00D2B4 on dark ones. `tone` pins one pair regardless of mode
 // (the platform admin is always dark).
-export type RequitalLogoVariant = "horizontal" | "stacked" | "icon" | "wordmark";
+//
+// Two variants only (2026-12-06): "wordmark-r", the word REQUITAL whose first
+// letter IS the R mark with its two dots, used wherever the name is shown; and
+// "icon", the R mark alone, for square spots (the top bar on phones). The old
+// stacked and horizontal lockups showed the R twice and are not used anywhere.
+export type RequitalLogoVariant = "wordmark-r" | "icon";
+
+// The designer's wordmark without its own R (the mark takes its place).
+const EQUITAL = BRAND_WORDMARK.slice(1);
 
 interface Props {
   variant?: RequitalLogoVariant;
@@ -42,7 +50,7 @@ function Shapes({ list }: { list: BrandShape[] }) {
   );
 }
 
-export default function RequitalLogo({ variant = "horizontal", tone = "auto", className, title = "Requital" }: Props) {
+export default function RequitalLogo({ variant = "wordmark-r", tone = "auto", className, title = "Requital" }: Props) {
   const label = title ? { role: "img", "aria-label": title } : { "aria-hidden": true as const };
   return (
     <svg
@@ -55,12 +63,15 @@ export default function RequitalLogo({ variant = "horizontal", tone = "auto", cl
       {...label}
     >
       {title ? <title>{title}</title> : null}
-      {variant !== "wordmark" && <Shapes list={BRAND_ICON} />}
-      {variant === "stacked" || variant === "wordmark" ? <Shapes list={BRAND_WORDMARK} /> : null}
-      {variant === "horizontal" && (
-        <g transform={BRAND_HORIZONTAL_WORDMARK_TRANSFORM}>
-          <Shapes list={BRAND_WORDMARK} />
-        </g>
+      {variant === "icon" ? (
+        <Shapes list={BRAND_ICON} />
+      ) : (
+        <>
+          <g transform={BRAND_WORDMARK_R_MARK_TRANSFORM}>
+            <Shapes list={BRAND_ICON} />
+          </g>
+          <Shapes list={EQUITAL} />
+        </>
       )}
     </svg>
   );

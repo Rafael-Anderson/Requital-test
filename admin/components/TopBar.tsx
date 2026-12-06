@@ -59,7 +59,7 @@ export default function TopBar() {
     >
       <Link href="/" className="flex shrink-0 items-center" aria-label="Requital home">
         <RequitalLogo variant="icon" title="" className="h-8 w-auto md:hidden" />
-        <RequitalLogo variant="horizontal" title="" className="hidden h-7 w-auto md:block" />
+        <RequitalLogo variant="wordmark-r" title="" className="hidden h-6 w-auto md:block" />
       </Link>
       <div className="flex items-center gap-5">
         {storeUrl && (

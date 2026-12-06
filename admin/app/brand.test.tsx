@@ -1,3 +1,4 @@
+import { execSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { render, screen } from "@testing-library/react";
@@ -60,7 +61,7 @@ describe("brand colour tokens", () => {
 
 describe("RequitalLogo", () => {
   it("has an accessible name and uses the logo colour variables", () => {
-    const { container } = render(<RequitalLogo variant="horizontal" />);
+    const { container } = render(<RequitalLogo variant="wordmark-r" />);
     expect(screen.getByRole("img", { name: "Requital" })).toBeInTheDocument();
     const fills = [...container.querySelectorAll("path,circle,ellipse")].map((n) => n.getAttribute("fill"));
     expect(new Set(fills)).toEqual(new Set(["var(--brand-logo-ink)", "var(--brand-logo-accent)"]));
@@ -77,7 +78,28 @@ describe("RequitalLogo", () => {
         <p>form</p>
       </AuthCard>,
     );
-    expect(screen.getByRole("img", { name: "Requital" })).toBeInTheDocument();
+    const logos = screen.getAllByRole("img", { name: "Requital" });
+    expect(logos).toHaveLength(1);
+    expect(logos[0].getAttribute("data-requital-logo")).toBe("wordmark-r");
+  });
+
+  it("draws REQUITAL with the R mark as its first letter, the R only once", () => {
+    const { container } = render(<RequitalLogo />);
+    const svg = container.querySelector("svg")!;
+    expect(svg.getAttribute("data-requital-logo")).toBe("wordmark-r");
+    const ds = [...svg.querySelectorAll("path")].map((p) => p.getAttribute("d") ?? "");
+    expect(ds.some((d) => d.startsWith("M656.56,345.38"))).toBe(true); // the mark's R
+    expect(ds.some((d) => d.startsWith("M270.35,708.92"))).toBe(false); // the wordmark's own R
+    expect(svg.querySelectorAll("circle")).toHaveLength(2); // the mark's two dots
+    expect(ds).toHaveLength(1 + 7); // R mark + E Q U I T A L
+  });
+
+  it("no screen shows the R icon next to the word (no stacked or horizontal lockup)", () => {
+    const files = execSync("git ls-files 'app/**/*.tsx' 'components/**/*.tsx'", { cwd: join(__dirname, ".."), encoding: "utf8" })
+      .split("\n")
+      .filter((f) => f && !f.endsWith(".test.tsx"));
+    const offenders = files.filter((f) => /<RequitalLogo[^>]*variant="(horizontal|stacked|wordmark)"/.test(readFileSync(join(__dirname, "..", f), "utf8")));
+    expect(offenders).toEqual([]);
   });
 });
 
@@ -89,6 +111,10 @@ describe("admin icons and metadata", () => {
     for (const icon of ADMIN_MANIFEST.icons ?? []) {
       expect(existsSync(join(__dirname, "..", "public", icon.src)), icon.src).toBe(true);
     }
+    for (const f of ["email-wordmark-r-dark@2x.png", "email-wordmark-r-light@2x.png", "wordmark-r-light.svg", "wordmark-r-dark.svg"]) {
+      expect(existsSync(join(__dirname, "..", "public", "brand", f)), f).toBe(true);
+    }
+    // Kept so emails already delivered keep their image.
     expect(existsSync(join(__dirname, "..", "public", "brand", "email-logo-dark@2x.png"))).toBe(true);
   });
 
