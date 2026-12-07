@@ -1034,6 +1034,16 @@ A shop listed under "would FAIL" keeps working only until its next save (the sav
 
 Nothing is sent to the customer. A payment that arrives after the cancel is recorded, the order stays cancelled, and the merchant gets one WhatsApp alert ("Fulfil it or refund it in the payment provider"); that custom order's pay link shows "being checked" and refuses another payment. BNPL and PayPal orders are never auto-cancelled.
 
+## Scan to Stock AI reader (Anthropic key, limits, cost)
+
+Owner setup, once:
+1. In the Anthropic console (console.anthropic.com): create an API key for Requital and set a monthly spend limit for the organisation (Settings > Limits). The spend limit is the hard ceiling; the per-shop limits below are a second, softer one.
+2. Platform admin > Settings > Environment variables > AI document reading: paste `ANTHROPIC_API_KEY` (needs your two-factor code), then Test connection. It reads `GET /v1/models/<model>`, which costs nothing, and confirms the key and the model id.
+3. Optional: `SCAN_AI_MONTHLY_LIMIT_DEFAULT` (default 100 AI scans per shop per UTC month), `SCAN_AI_MAX_PAGES` (default 5), `SCAN_AI_MODEL` (default `claude-haiku-5-5`), the two `SCAN_AI_*_USD_PER_MTOK` prices used for the cost estimate (defaults 0.10 and 0.50, Claude Haiku 5.5 list prices for prompts under 100K tokens).
+4. Per shop: Platform admin > Shops > the shop > AI document reading (empty = the default). Usage and estimated cost: Platform admin > AI scans.
+
+Without a key every scan uses the basic scanner, exactly as before. A shop can switch AI reading off in Scan settings. A refused key (`auth_error` in `scanaiusage.outcome`) shows merchants "The AI reader could not be reached." and falls back; check the key with Test connection. Read usage with `SELECT outcome, COUNT(*), SUM(estimatedCostUsd) FROM scanaiusage WHERE createdAt >= '<YYYY-MM>-01' GROUP BY outcome;` (no document content is stored there).
+
 ## Slider: status updates (webhook, polling) and reading the evidence
 
 Status changes reach Requital two ways, both through `SliderTrackingService.apply`:

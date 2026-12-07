@@ -34,7 +34,26 @@ export interface ParsedLineItem {
   rawLine: string;
   name: string;
   quantity: number;
+  // false = no quantity pattern matched and quantity is the default 1.
+  quantityFound: boolean;
   price: number | null;
+}
+
+// One line's keep/drop decision under the shop's keyword rules: an exclude
+// keyword drops it; with include keywords set, only a line containing one is
+// kept. Shared by both readers (the basic scanner's raw OCR lines and the AI
+// reader's extracted line names), so the rules mean the same thing either way.
+export function lineKept(
+  text: string,
+  excludeKeywords: string[],
+  includeKeywords: string[],
+): boolean {
+  const lower = text.toLowerCase();
+  const excludes = excludeKeywords.map((k) => k.toLowerCase().trim()).filter(Boolean);
+  const includes = includeKeywords.map((k) => k.toLowerCase().trim()).filter(Boolean);
+  if (excludes.some((k) => lower.includes(k))) return false;
+  if (includes.length > 0 && !includes.some((k) => lower.includes(k))) return false;
+  return true;
 }
 
 // Case-insensitive substring match, same convention as CSV import's
@@ -85,11 +104,13 @@ const PRICE_PATTERN = /(?:AED\s*)?(\d+(?:\.\d{1,3})?)\s*(?:AED)?\s*$/i;
 export function parseLine(rawLine: string): ParsedLineItem {
   let line = rawLine;
   let quantity = 1;
+  let quantityFound = false;
 
   for (const pattern of QUANTITY_PATTERNS) {
     const match = line.match(pattern);
     if (match) {
       quantity = Number(match[1]);
+      quantityFound = true;
       line = (
         line.slice(0, match.index) +
         line.slice((match.index ?? 0) + match[0].length)
@@ -111,7 +132,7 @@ export function parseLine(rawLine: string): ParsedLineItem {
   line = line.replace(/^\d+[.)]\s*/, '').trim();
 
   const name = line.replace(/\s{2,}/g, ' ').trim();
-  return { rawLine, name, quantity, price };
+  return { rawLine, name, quantity, quantityFound, price };
 }
 
 export function parseInvoiceText(

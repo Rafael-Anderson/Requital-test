@@ -1,3 +1,6 @@
+import Anthropic from '@anthropic-ai/sdk';
+import { anthropicClient } from '../scan/extractors/anthropic-client';
+import { scanAiConfig } from '../scan/extractors/scan-ai-config';
 import {
   BadRequestException,
   ConflictException,
@@ -47,7 +50,7 @@ export interface PlatformKeyStatus {
   source: 'platform' | 'env' | 'none' | 'frontend';
   updatedAt: string | null;
   updatedBy: string | null;
-  test: 'whatsapp' | 'resend' | 'resend_domains' | null;
+  test: 'whatsapp' | 'resend' | 'resend_domains' | 'anthropic' | null;
 }
 
 export type PlatformKeyTestResult =
@@ -306,6 +309,7 @@ export class PlatformConfigService implements OnModuleInit {
       return networkFailure();
     }
     if (key.test === 'whatsapp') return this.testWhatsApp();
+    if (key.test === 'anthropic') return this.testAnthropic();
     return this.testResend(
       key.test === 'resend' ? 'RESEND_API_KEY' : 'RESEND_DOMAINS_API_KEY',
     );
@@ -336,6 +340,41 @@ export class PlatformConfigService implements OnModuleInit {
           ok: false,
           reason: err.friendly.reason,
           message: err.friendly.message,
+        };
+      }
+      return networkFailure();
+    }
+  }
+
+  // GET /v1/models/{model}: free, reads nothing of ours, and proves both the
+  // key and that the configured model id exists for it.
+  private async testAnthropic(): Promise<PlatformKeyTestResult> {
+    const cfg = scanAiConfig();
+    if (!cfg.apiKey) {
+      return { ok: false, reason: 'not_configured', message: 'Set the key first.' };
+    }
+    try {
+      const model = await anthropicClient(cfg.apiKey).models.retrieve(cfg.model);
+      return {
+        ok: true,
+        message: `Anthropic accepted the key. Model ${model.id} is available.`,
+      };
+    } catch (err) {
+      if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
+        return { ok: false, reason: 'rejected', message: 'Anthropic rejected the key.' };
+      }
+      if (err instanceof Anthropic.NotFoundError) {
+        return {
+          ok: false,
+          reason: 'model_not_found',
+          message: `The key works, but model ${cfg.model} was not found. Check SCAN_AI_MODEL.`,
+        };
+      }
+      if (err instanceof Anthropic.APIError && typeof err.status === 'number') {
+        return {
+          ok: false,
+          reason: 'rejected',
+          message: `Anthropic answered with HTTP ${err.status}.`,
         };
       }
       return networkFailure();

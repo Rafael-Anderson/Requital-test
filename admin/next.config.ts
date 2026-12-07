@@ -46,7 +46,7 @@ const CSP = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   // Map tiles/marker icons come from Google's domains; Roboto is the font
   // Google Maps' own UI (Autocomplete dropdown, etc.) requests.
-  `img-src 'self' data: ${API_ORIGIN} https://maps.googleapis.com https://maps.gstatic.com`,
+  `img-src 'self' data: blob: ${API_ORIGIN} https://maps.googleapis.com https://maps.gstatic.com`,
   `connect-src 'self' ${API_ORIGIN} https://maps.googleapis.com`,
   "font-src 'self' data: https://fonts.gstatic.com",
   "object-src 'none'",

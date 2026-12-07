@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type DragEvent } from "react";
-import { ImagePlus } from "lucide-react";
+import { FileText, ImagePlus } from "lucide-react";
 
 // Dropzone concept (dashed border, centered icon/copy, drag state) inspired
 // by @manuarora700's file-upload on 21st.dev
@@ -15,6 +15,9 @@ export default function ImageDropzone({
   error,
   label = "Image",
   hint,
+  accept = "image/*",
+  fileName,
+  emptyTitle = "Upload an image",
 }: {
   preview: string | null;
   onFileSelected: (file: File) => void;
@@ -23,6 +26,11 @@ export default function ImageDropzone({
   // Recommended-size copy shown under the dropzone, e.g. "Recommended size:
   // 300 x 90 px (WxH)" — optional, backward-compatible with existing call sites.
   hint?: string;
+  // File types the picker offers (default images only).
+  accept?: string;
+  // Name of a selected file that has no image preview (a PDF).
+  fileName?: string | null;
+  emptyTitle?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -61,7 +69,7 @@ export default function ImageDropzone({
         <input
           ref={inputRef}
           type="file"
-          accept="image/*"
+          accept={accept}
           className="hidden"
           onChange={(e) => handleFiles(e.target.files)}
         />
@@ -74,11 +82,13 @@ export default function ImageDropzone({
           />
         ) : (
           <div className="size-11 rounded-[10px] bg-neutral-chip-bg dark:bg-white/10 flex items-center justify-center text-text-faint shrink-0">
-            <ImagePlus className="size-5" />
+            {fileName ? <FileText className="size-5" /> : <ImagePlus className="size-5" />}
           </div>
         )}
-        <div className="text-[13.5px]">
-          <p className="font-semibold text-text-primary dark:text-zinc-100">{preview ? "Change image" : "Upload an image"}</p>
+        <div className="text-[13.5px] min-w-0">
+          <p className="font-semibold text-text-primary dark:text-zinc-100 truncate">
+            {preview ? "Change image" : fileName ? fileName : emptyTitle}
+          </p>
           <p className="text-[12.5px] text-text-faint">Drag and drop, or click to browse</p>
         </div>
       </div>

@@ -11,6 +11,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ScanService } from './scan.service';
 import { ScanSettingsService } from './scan-settings.service';
+import { ScanAiUsageService } from './scan-ai-usage.service';
 import { UpdateScanSettingsDto } from './dto/update-scan-settings.dto';
 import { CommitScanDto } from './dto/commit-scan.dto';
 import { createImageUploadOptions } from '../common/image-upload.config';
@@ -31,7 +32,14 @@ export class ScanController {
   constructor(
     private readonly scanService: ScanService,
     private readonly scanSettingsService: ScanSettingsService,
+    private readonly scanAiUsage: ScanAiUsageService,
   ) {}
+
+  // This shop's AI scans used and its limit this month (UTC calendar month).
+  @Get('ai-usage')
+  getAiUsage(@CurrentUser() ctx: TenantContext) {
+    return this.scanAiUsage.shopUsage(ctx.shopId);
+  }
 
   @Get('settings')
   getSettings(@CurrentUser() ctx: TenantContext) {

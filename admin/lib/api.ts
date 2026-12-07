@@ -150,6 +150,7 @@ import type {
   ScanCommitResult,
   ScanPreviewResult,
   ScanSettings,
+  ScanAiUsage,
   SeoSettings,
   SliderSettings,
   SliderTracking,
@@ -2508,6 +2509,10 @@ export function getScanSettings() {
 
 export function updateScanSettings(data: Partial<ScanSettings>) {
   return apiFetch<ScanSettings>("/scan/settings", { method: "PATCH", body: JSON.stringify(data) });
+}
+
+export function getScanAiUsage() {
+  return apiFetch<ScanAiUsage>("/scan/ai-usage");
 }
 
 // Read-only — parses the uploaded photo via OCR and returns candidate line

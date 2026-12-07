@@ -30,6 +30,8 @@ import { ChannelConnectionsService } from '../channels/channel-connections.servi
 import { VerifyChannelLocationDto } from '../channels/dto/channels.dto';
 import { CurrencyRatesService } from '../currency-rates/currency-rates.service';
 import { SetCurrencyRateDto } from '../currency-rates/dto/set-currency-rate.dto';
+import { ScanAiUsageService } from '../scan/scan-ai-usage.service';
+import { ScanAiUsageQueryDto, SetScanAiLimitDto } from './dto/set-scan-ai-limit.dto';
 import { PlatformAdminGuard } from '../platform-auth/guards/platform-admin.guard';
 import { CurrentPlatformAdmin } from '../platform-auth/decorators/current-platform-admin.decorator';
 import type { PlatformAdminContext } from '../platform-auth/guards/platform-admin.guard';
@@ -67,7 +69,33 @@ export class PlatformAdminController {
     private readonly channelConnections: ChannelConnectionsService,
     private readonly billing: BillingService,
     private readonly dataAccess: CustomerDataAccessService,
+    private readonly scanAiUsage: ScanAiUsageService,
   ) {}
+
+  // Scan to Stock AI reader: scans and estimated cost per shop for a month
+  // (UTC calendar month, default the current one), plus the total.
+  @Get('scan-ai/usage')
+  scanAiUsageReport(@Query() query: ScanAiUsageQueryDto) {
+    return this.scanAiUsage.platformUsage(query.month);
+  }
+
+  @Get('shops/:shopId/scan-ai-limit')
+  getScanAiLimit(@Param('shopId', ParseIntPipe) shopId: number) {
+    return this.scanAiUsage.platformShopLimit(shopId);
+  }
+
+  @Put('shops/:shopId/scan-ai-limit')
+  async setScanAiLimit(
+    @CurrentPlatformAdmin() admin: PlatformAdminContext,
+    @Param('shopId', ParseIntPipe) shopId: number,
+    @Body() dto: SetScanAiLimitDto,
+  ) {
+    const result = await this.scanAiUsage.setShopLimit(shopId, dto.limit ?? null, admin.id);
+    await this.platformAuditLogService.log(admin.id, 'shop.scan_ai_limit.set', shopId, {
+      limit: dto.limit ?? null,
+    });
+    return result;
+  }
 
   @Get('shops')
   listShops(@Query() query: ListShopsQueryDto) {

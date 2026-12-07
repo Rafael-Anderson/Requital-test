@@ -12,6 +12,7 @@ export interface ScanSettingsResponse {
   includeKeywords: string[];
   defaultOutletId: number | null;
   unmatchedBehavior: 'ask' | 'create';
+  aiScanningEnabled: boolean;
 }
 
 // Same upsert-by-shopId, defaults-when-no-row-yet convention as
@@ -33,6 +34,7 @@ export class ScanSettingsService {
         includeKeywords: [],
         defaultOutletId: null,
         unmatchedBehavior: 'ask',
+        aiScanningEnabled: true,
       };
     }
     return {
@@ -41,6 +43,7 @@ export class ScanSettingsService {
       includeKeywords: settings.includeKeywords as string[],
       defaultOutletId: settings.defaultOutletId as number | null,
       unmatchedBehavior: settings.unmatchedBehavior as 'ask' | 'create',
+      aiScanningEnabled: Boolean(settings.aiScanningEnabled),
     };
   }
 
@@ -65,6 +68,7 @@ export class ScanSettingsService {
     if (dto.includeKeywords !== undefined) updateColumns.push('includeKeywords');
     if (dto.defaultOutletId !== undefined) updateColumns.push('defaultOutletId');
     if (dto.unmatchedBehavior !== undefined) updateColumns.push('unmatchedBehavior');
+    if (dto.aiScanningEnabled !== undefined) updateColumns.push('aiScanningEnabled');
     updateColumns.push('updatedAt');
 
     await upsert(
@@ -76,6 +80,7 @@ export class ScanSettingsService {
         includeKeywords: JSON.stringify(dto.includeKeywords ?? []),
         defaultOutletId: dto.defaultOutletId ?? null,
         unmatchedBehavior: dto.unmatchedBehavior ?? 'ask',
+        aiScanningEnabled: dto.aiScanningEnabled ?? true,
         updatedAt: new Date(),
       },
       updateColumns,

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import type { RowDataPacket } from 'mysql2/promise';
 import { DatabaseService } from '../database/database.service';
@@ -6,7 +6,21 @@ import type { TenantContext } from '../common/tenant-context';
 import { slugify } from '../common/slugify';
 import { OcrService } from './ocr.service';
 import { ScanSettingsService } from './scan-settings.service';
-import { parseInvoiceText } from './ocr-parser';
+import { lineKept } from './ocr-parser';
+import { ScanAiUsageService } from './scan-ai-usage.service';
+import { normaliseScanUpload } from './scan-document';
+import { scanAiConfig } from './extractors/scan-ai-config';
+import {
+  emptyDocument,
+  type ScanDocumentInput,
+  type ScanExtraction,
+} from './extractors/scan-extraction';
+import { AiScanFailure, VisionLlmExtractor } from './extractors/vision-llm.extractor';
+import {
+  BasicScannerCannotReadPdfError,
+  TesseractExtractor,
+} from './extractors/tesseract.extractor';
+import { aiSkipMessage, type AiSkipReason } from './extractors/ai-skip-reason';
 import { findBestMatches, type MatchCandidate } from './fuzzy-match';
 import { CommitScanDto } from './dto/commit-scan.dto';
 import { StorageService } from '../storage/storage.service';
@@ -15,6 +29,9 @@ import { ProductsService } from '../products/products.service';
 
 @Injectable()
 export class ScanService {
+  private readonly logger = new Logger(ScanService.name);
+  private readonly basicExtractor: TesseractExtractor;
+
   constructor(
     private readonly db: DatabaseService,
     private readonly ocrService: OcrService,
@@ -22,40 +39,183 @@ export class ScanService {
     private readonly storageService: StorageService,
     private readonly notifySubscriptionsService: NotifySubscriptionsService,
     private readonly productsService: ProductsService,
-  ) {}
+    private readonly scanAiUsage: ScanAiUsageService,
+  ) {
+    this.basicExtractor = new TesseractExtractor(this.ocrService);
+  }
 
-  // Read-only — OCR + heuristic parsing + fuzzy-match suggestions against
-  // this shop's existing catalog. Nothing is persisted except the uploaded
-  // image itself (needed either way for the audit trail once/if the
-  // merchant confirms — see ScanController's multer config, same
-  // upload-now-reference-later pattern as products/upload). Routes through
-  // StorageService like every other image upload (Phase 6) — real
-  // magic-byte validation and shop-scoped storage apply here too, not just
-  // to customer-facing product photos; OCR runs against the same in-memory
-  // buffer, not the (thumbnail/medium) stored variants.
+  // Read-only: reads the document (the AI reader when it is allowed, else the
+  // basic scanner), applies the shop's keyword rules to the extracted lines,
+  // and suggests catalogue matches. Nothing is written to stock here; the only
+  // things persisted are the normalised upload (needed for the scanbatch audit
+  // row if the merchant confirms) and, for an AI scan, one usage row with
+  // counts and cost and no document content.
   async preview(ctx: TenantContext, file: Express.Multer.File) {
     const settings = await this.scanSettingsService.findOne(ctx);
-    const [rawText, uploaded] = await Promise.all([
-      this.ocrService.recognize(file.buffer),
-      this.storageService.uploadImage(ctx.shopId, 'scans', file),
-    ]);
-    const parsedLines = parseInvoiceText(
-      rawText,
-      settings.excludeKeywords,
-      settings.includeKeywords,
-    );
+    const input = await normaliseScanUpload(file.buffer);
 
+    const storePromise =
+      input.kind === 'pdf'
+        ? this.storageService.uploadScanPdf(ctx.shopId, input.buffer)
+        : this.storageService.uploadImage(ctx.shopId, 'scans', {
+            ...file,
+            originalname: 'scan.jpg',
+            mimetype: 'image/jpeg',
+            buffer: input.buffer,
+            size: input.buffer.length,
+          });
+
+    const read = await this.readDocument(ctx, input, settings.aiScanningEnabled);
+    const uploaded = await storePromise;
+
+    let droppedByKeywords = 0;
+    const keptLines = read.extraction.lines.filter((line) => {
+      const keep = lineKept(
+        line.rawLine === line.name ? line.name : `${line.rawLine} ${line.name}`,
+        settings.excludeKeywords,
+        settings.includeKeywords,
+      );
+      if (!keep) droppedByKeywords++;
+      return keep;
+    });
+
+    const candidates = await this.loadMatchCandidates(ctx.shopId);
+    const items = keptLines.map((line) => ({
+      rawLine: line.rawLine,
+      name: line.name,
+      quantity: line.quantity,
+      unit: line.unit,
+      unitPrice: line.unitPrice,
+      lineTotal: line.lineTotal,
+      // The cost per unit the review screen starts from: the printed unit
+      // price, else the line total over the quantity (when both were read).
+      price:
+        line.unitPrice !== null
+          ? line.unitPrice
+          : line.lineTotal !== null && line.quantity
+            ? Math.round((line.lineTotal / line.quantity) * 1000) / 1000
+            : null,
+      uncertainFields: line.uncertainFields,
+      suggestions: findBestMatches(line.name, candidates),
+    }));
+
+    return {
+      imageUrl: uploaded.url,
+      documentType: input.kind,
+      extractor: read.extraction.extractor,
+      aiSkippedReason: read.aiSkippedReason,
+      aiSkippedMessage: read.aiSkippedMessage,
+      basicScannerMessage: read.basicScannerMessage,
+      rawText: read.extraction.rawText,
+      document: read.extraction.document,
+      items,
+      droppedByKeywords,
+      aiUsage: await this.scanAiUsage.shopUsage(ctx.shopId),
+      defaultOutletId: settings.defaultOutletId,
+      unmatchedBehavior: settings.unmatchedBehavior,
+    };
+  }
+
+  // The reader choice and the fallback. The AI reader is used only when the
+  // shop has it on, a key is configured, a PDF is within the page limit and
+  // the shop is under its monthly limit (a usage row is reserved first). Any
+  // failure, timeout, refusal or answer that does not validate falls back to
+  // the basic scanner with the reason.
+  async readDocument(
+    ctx: TenantContext,
+    input: ScanDocumentInput,
+    aiEnabled: boolean,
+  ): Promise<{
+    extraction: ScanExtraction;
+    aiSkippedReason: AiSkipReason | null;
+    aiSkippedMessage: string | null;
+    basicScannerMessage: string | null;
+  }> {
+    const cfg = scanAiConfig();
+    let reason: AiSkipReason | null = null;
+    let detail: { used?: number; limit?: number; pages?: number } = {};
+
+    if (!aiEnabled) reason = 'disabled';
+    else if (!cfg.apiKey) reason = 'not_configured';
+    else if (input.kind === 'pdf' && input.pages !== null && input.pages > cfg.maxPages) {
+      reason = 'too_many_pages';
+      detail = { pages: input.pages, limit: cfg.maxPages };
+    }
+
+    if (reason === null && cfg.apiKey) {
+      const reserved = await this.scanAiUsage.reserve(
+        ctx.shopId,
+        ctx.userId ?? null,
+        cfg.model,
+        input.kind,
+        input.pages,
+      );
+      if (!reserved.ok) {
+        reason = 'limit_reached';
+        detail = { used: reserved.used, limit: reserved.limit };
+      } else {
+        const started = Date.now();
+        const extractor = new VisionLlmExtractor(cfg.apiKey, cfg.model);
+        try {
+          const r = await extractor.run(input);
+          await this.scanAiUsage.finish(reserved.usageId, 'ok', r.usage, Date.now() - started);
+          this.logger.log(`scan ai ok shop=${ctx.shopId} lines=${r.extraction.lines.length}`);
+          return {
+            extraction: r.extraction,
+            aiSkippedReason: null,
+            aiSkippedMessage: null,
+            basicScannerMessage: null,
+          };
+        } catch (err) {
+          const failure =
+            err instanceof AiScanFailure
+              ? err
+              : new AiScanFailure('network_error', { inputTokens: null, outputTokens: null, httpStatus: null }, 'unexpected');
+          await this.scanAiUsage.finish(
+            reserved.usageId,
+            failure.outcome,
+            failure.usage,
+            Date.now() - started,
+          );
+          this.logger.warn(
+            `scan ai fallback shop=${ctx.shopId} outcome=${failure.outcome} status=${failure.usage.httpStatus ?? '-'}`,
+          );
+          reason = failure.outcome;
+        }
+      }
+    }
+
+    const skipped = reason ?? 'not_configured';
+    const message = aiSkipMessage(skipped, detail);
+    try {
+      const extraction = await this.basicExtractor.extract(input);
+      return { extraction, aiSkippedReason: skipped, aiSkippedMessage: message, basicScannerMessage: null };
+    } catch (err) {
+      if (err instanceof BasicScannerCannotReadPdfError) {
+        return {
+          extraction: { extractor: 'basic', lines: [], document: emptyDocument(), rawText: null },
+          aiSkippedReason: skipped,
+          aiSkippedMessage: message,
+          basicScannerMessage:
+            'The basic scanner reads photos only, not PDFs. Upload a photo of the invoice instead.',
+        };
+      }
+      throw err;
+    }
+  }
+
+  private async loadMatchCandidates(shopId: number): Promise<MatchCandidate[]> {
     const [products, ingredients] = await Promise.all([
       this.db.query<RowDataPacket[]>(
-        `SELECT id, name FROM product WHERE shopId = ?`,
-        [ctx.shopId],
+        `SELECT id, name FROM product WHERE shopId = ? AND systemRole IS NULL`,
+        [shopId],
       ),
       this.db.query<RowDataPacket[]>(
         `SELECT id, name FROM ingredient WHERE shopId = ?`,
-        [ctx.shopId],
+        [shopId],
       ),
     ]);
-    const candidates: MatchCandidate[] = [
+    return [
       ...products.map((p) => ({
         id: p.id as number,
         type: 'product' as const,
@@ -67,22 +227,6 @@ export class ScanService {
         name: i.name as string,
       })),
     ];
-
-    const items = parsedLines.map((line) => ({
-      rawLine: line.rawLine,
-      name: line.name,
-      quantity: line.quantity,
-      price: line.price,
-      suggestions: findBestMatches(line.name, candidates),
-    }));
-
-    return {
-      imageUrl: uploaded.url,
-      rawText,
-      items,
-      defaultOutletId: settings.defaultOutletId,
-      unmatchedBehavior: settings.unmatchedBehavior,
-    };
   }
 
   // Everything the merchant reviewed/edited on the preview screen, applied

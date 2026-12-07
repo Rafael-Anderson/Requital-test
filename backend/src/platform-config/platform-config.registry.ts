@@ -9,8 +9,9 @@
 // fails a direct process.env read of any of these names.
 
 import { appOrigin, appStoreListingUrl, SHOPIFY_APP_HANDLE_RE } from '../shopify/shopify-config';
+import { MAX_PAGES_CEILING, MODEL_ID_RE } from '../scan/extractors/scan-ai-config';
 
-export type PlatformKeyTest = 'whatsapp' | 'resend' | 'resend_domains';
+export type PlatformKeyTest = 'whatsapp' | 'resend' | 'resend_domains' | 'anthropic';
 
 export interface EditablePlatformKey {
   name: string;
@@ -52,6 +53,17 @@ const secret = (extra?: (v: string) => string | null) => (v: string) =>
 const STRIPE_SECRET = /^(sk|rk)_(live|test)_[A-Za-z0-9]+$/;
 const STRIPE_WEBHOOK = /^whsec_[A-Za-z0-9+/=_-]+$/;
 const RESEND_KEY = /^re_[A-Za-z0-9_-]+$/;
+const ANTHROPIC_KEY = /^sk-ant-[A-Za-z0-9_-]+$/;
+
+const decimalIn = (min: number, max: number, what: string) => (v: string) => {
+  if (!/^\d+(\.\d+)?$/.test(v)) return `Enter ${what} as a number, like 0.10.`;
+  const n = Number(v);
+  return n >= min && n <= max ? null : `Enter ${what} between ${min} and ${max}.`;
+};
+const intIn = (min: number, max: number) => (v: string) =>
+  /^\d+$/.test(v) && Number(v) >= min && Number(v) <= max
+    ? null
+    : `Enter a whole number from ${min} to ${max}.`;
 
 export const EDITABLE_PLATFORM_KEYS: readonly EditablePlatformKey[] = [
   // Slider
@@ -99,6 +111,55 @@ export const EDITABLE_PLATFORM_KEYS: readonly EditablePlatformKey[] = [
       RESEND_KEY.test(v) ? null : 'A Resend API key starts with re_.',
     ),
     test: 'resend_domains',
+  },
+  // AI document reading (Scan to Stock)
+  {
+    name: 'ANTHROPIC_API_KEY',
+    group: 'AI document reading',
+    description:
+      'Anthropic API key used by Scan to Stock to read invoices and receipts. Without it every scan uses the basic scanner.',
+    secret: true,
+    validate: secret((v) =>
+      ANTHROPIC_KEY.test(v) ? null : 'An Anthropic API key starts with sk-ant-.',
+    ),
+    test: 'anthropic',
+  },
+  {
+    name: 'SCAN_AI_MODEL',
+    group: 'AI document reading',
+    description: 'Claude model id for reading documents. Default claude-haiku-5-5.',
+    secret: false,
+    validate: (v) =>
+      MODEL_ID_RE.test(v) ? null : 'Enter a Claude model id, like claude-haiku-5-5.',
+    test: 'anthropic',
+  },
+  {
+    name: 'SCAN_AI_INPUT_USD_PER_MTOK',
+    group: 'AI document reading',
+    description: 'Input price in USD per million tokens, for the cost estimate. Default 0.10.',
+    secret: false,
+    validate: decimalIn(0, 1000, 'the price'),
+  },
+  {
+    name: 'SCAN_AI_OUTPUT_USD_PER_MTOK',
+    group: 'AI document reading',
+    description: 'Output price in USD per million tokens, for the cost estimate. Default 0.50.',
+    secret: false,
+    validate: decimalIn(0, 1000, 'the price'),
+  },
+  {
+    name: 'SCAN_AI_MONTHLY_LIMIT_DEFAULT',
+    group: 'AI document reading',
+    description: 'AI scans each shop may use per month unless its own limit is set. Default 100.',
+    secret: false,
+    validate: intIn(0, 100000),
+  },
+  {
+    name: 'SCAN_AI_MAX_PAGES',
+    group: 'AI document reading',
+    description: 'Most PDF pages the AI reader accepts in one scan. Default 5.',
+    secret: false,
+    validate: intIn(1, MAX_PAGES_CEILING),
   },
   // Platform WhatsApp
   {

@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, FileText, Sparkles, ScanLine } from "lucide-react";
 import {
   commitScan,
+  getScanAiUsage,
   getScanSettings,
   listCollections,
   listIngredients,
@@ -17,7 +18,9 @@ import type {
   Ingredient,
   Outlet,
   Product,
+  ScanAiUsage,
   ScanCommitItem,
+  ScanLineField,
   ScanMatchSuggestion,
   ScanPreviewResult,
   ScanSettings,
@@ -57,6 +60,24 @@ interface ReviewRow {
   // OCR-parsed cost, editable, sent as the commit item's `price` regardless
   // of matched vs. newly-created (see ScanCommitItem.price).
   costPrice: string;
+  // What the reader could not read with confidence (highlighted for review).
+  uncertainFields: ScanLineField[];
+  // As read from the document, for the "Read:" line.
+  readQuantity: number | null;
+  readUnit: string | null;
+  readLineTotal: number | null;
+}
+
+const UNCERTAIN_RING = "border-amber-500 ring-2 ring-amber-400/40 dark:border-amber-500";
+
+function CheckHint({ show }: { show: boolean }) {
+  if (!show) return null;
+  return <p className="mt-1 text-[11px] font-medium text-amber-700 dark:text-amber-400">Check this value</p>;
+}
+
+function formatAmount(n: number | null): string {
+  if (n === null) return "?";
+  return Number.isInteger(n) ? String(n) : String(Number(n.toFixed(3)));
 }
 
 const SELECT_CLASS =
@@ -135,6 +156,7 @@ export default function ScanToStockPage() {
 
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [aiUsage, setAiUsage] = useState<ScanAiUsage | null>(null);
   const [scanning, setScanning] = useState(false);
   const [result, setResult] = useState<ScanPreviewResult | null>(null);
   const [rows, setRows] = useState<ReviewRow[]>([]);
@@ -150,6 +172,7 @@ export default function ScanToStockPage() {
 
   useEffect(() => {
     getScanSettings().then(setSettings).catch(failed("scan settings"));
+    getScanAiUsage().then(setAiUsage).catch(failed("AI scan usage"));
     listOutlets().then(setOutlets).catch(failed("branches"));
     listCollections().then(setCollections).catch(failed("collections"));
     refreshCatalog();
@@ -168,7 +191,7 @@ export default function ScanToStockPage() {
 
   function handleFileSelected(f: File) {
     setFile(f);
-    setPreview(URL.createObjectURL(f));
+    setPreview(f.type === "application/pdf" ? null : URL.createObjectURL(f));
     setResult(null);
     setRows([]);
   }
@@ -179,6 +202,7 @@ export default function ScanToStockPage() {
     try {
       const res = await previewScan(file);
       setResult(res);
+      setAiUsage(res.aiUsage);
       setRows(
         res.items.map((item, i) => {
           // "always ask" still seeds the top suggestion (it's just a
@@ -190,7 +214,7 @@ export default function ScanToStockPage() {
             key: `row-${i}`,
             rawLine: item.rawLine,
             name: item.name,
-            quantity: String(item.quantity || 1),
+            quantity: item.quantity !== null ? String(item.quantity) : "",
             targetType: (topMatch?.type ?? "product") as "product" | "ingredient",
             matchedId: topMatch?.id ?? null,
             variantId: null,
@@ -201,6 +225,10 @@ export default function ScanToStockPage() {
             newCollectionId: "",
             newUnit: "",
             costPrice: item.price !== null ? String(item.price) : "",
+            uncertainFields: item.uncertainFields,
+            readQuantity: item.quantity,
+            readUnit: item.unit,
+            readLineTotal: item.lineTotal,
           };
         }),
       );
@@ -225,6 +253,10 @@ export default function ScanToStockPage() {
     for (const r of active) {
       if (!r.outletId) {
         toast(`Pick an outlet for "${r.name}"`, "error");
+        return;
+      }
+      if (!(Number(r.quantity) > 0)) {
+        toast(`Enter a quantity for "${r.name}"`, "error");
         return;
       }
       if (r.matchedId === null) {
@@ -254,7 +286,7 @@ export default function ScanToStockPage() {
       const items: ScanCommitItem[] = active.map((r) => ({
         targetType: r.targetType,
         outletId: Number(r.outletId),
-        quantity: Number(r.quantity) || 1,
+        quantity: Number(r.quantity),
         ...(r.costPrice && { price: Number(r.costPrice) }),
         ...(r.matchedId !== null
           ? { matchedId: r.matchedId, ...(r.variantId !== null && { variantId: r.variantId }) }
@@ -289,8 +321,8 @@ export default function ScanToStockPage() {
         <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Scan to Stock</h1>
       </div>
       <p className="text-sm text-text-muted -mt-2 mb-4">
-        Photograph a supplier invoice or receipt. OCR pulls out candidate line items for you to review before
-        anything is added to stock.
+        Photograph a supplier invoice or receipt, or upload its PDF. The line items are read for you to review
+        before anything is added to stock.
       </p>
 
       <Card className="mb-4">
@@ -304,9 +336,26 @@ export default function ScanToStockPage() {
         </button>
         {settingsOpen && settings && (
           <div className="mt-4 space-y-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <Toggle
+                  checked={settings.aiScanningEnabled}
+                  onChange={(checked) => saveSettings({ aiScanningEnabled: checked })}
+                  label="Read documents with AI"
+                />
+                <span className="text-sm font-medium" aria-hidden="true">
+                  Read documents with AI
+                </span>
+              </div>
+              <p className="text-xs text-text-faint mt-1.5">
+                The photo or PDF is sent to Anthropic (Claude) to read the line items, which works much better on phone
+                photos and Arabic receipts. When off, or when the monthly AI limit is reached, the basic scanner reads
+                photos instead (English, photos only).
+              </p>
+            </div>
             <KeywordChips
               label="Exclude keywords"
-              hint="Any OCR line containing one of these (case-insensitive) is dropped before parsing: subtotal, tax, etc."
+              hint="Any line containing one of these (case-insensitive) is dropped: subtotal, tax, etc."
               values={settings.excludeKeywords}
               onChange={(v) => saveSettings({ excludeKeywords: v })}
             />
@@ -353,8 +402,22 @@ export default function ScanToStockPage() {
       </Card>
 
       <Card className="mb-4">
-        <ImageDropzone preview={preview} onFileSelected={handleFileSelected} label="Invoice / receipt photo" />
-        <div className="mt-4 flex justify-end">
+        <ImageDropzone
+          preview={preview}
+          onFileSelected={handleFileSelected}
+          label="Invoice or receipt (photo or PDF)"
+          accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
+          fileName={file && !preview ? file.name : null}
+          emptyTitle="Upload a photo or PDF"
+        />
+        <div className="mt-4 flex items-center justify-between gap-3 flex-wrap">
+          <p className="text-xs text-text-muted" data-testid="ai-usage">
+            {aiUsage
+              ? settings && !settings.aiScanningEnabled
+                ? "AI reading is off. The basic scanner is used."
+                : `AI scans this month: ${aiUsage.used} of ${aiUsage.limit}`
+              : ""}
+          </p>
           <Button variant="primary" onClick={handleScan} disabled={!file || scanning}>
             {scanning ? "Scanning…" : "Scan"}
           </Button>
@@ -363,27 +426,105 @@ export default function ScanToStockPage() {
 
       {result && (
         <>
-          <Card className="mb-4">
-            <button
-              type="button"
-              onClick={() => setRawTextOpen((o) => !o)}
-              className="flex items-center gap-1.5 text-sm font-medium cursor-pointer"
-            >
-              {rawTextOpen ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-              Raw OCR text (for manual cross-check)
-            </button>
-            {rawTextOpen && (
-              <pre className="mt-3 text-xs whitespace-pre-wrap bg-black/5 dark:bg-white/5 rounded p-3 max-h-64 overflow-y-auto">
-                {result.rawText || "(no text detected)"}
-              </pre>
+          <Card className="mb-4" data-testid="scan-reader">
+            <div className="flex items-center gap-2 flex-wrap">
+              {result.extractor === "ai" ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-tint px-2.5 py-1 text-xs font-semibold text-accent-text">
+                  <Sparkles className="size-3.5" aria-hidden="true" />
+                  Read by AI
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-black/5 dark:bg-white/10 px-2.5 py-1 text-xs font-semibold text-text-secondary dark:text-zinc-300">
+                  <ScanLine className="size-3.5" aria-hidden="true" />
+                  Read by basic scanner
+                </span>
+              )}
+              {result.aiSkippedMessage && result.aiSkippedReason !== "disabled" && (
+                <span className="text-xs text-text-muted">{result.aiSkippedMessage}</span>
+              )}
+            </div>
+            {result.basicScannerMessage && (
+              <p className="mt-2 text-sm text-amber-700 dark:text-amber-400">{result.basicScannerMessage}</p>
+            )}
+            {result.extractor === "ai" && (
+              <dl className="mt-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-4 gap-y-2 text-xs">
+                {(
+                  [
+                    ["Supplier", result.document.supplierName, "supplier_name"],
+                    ["Invoice no.", result.document.invoiceNumber, "invoice_number"],
+                    ["Date", result.document.invoiceDate, "invoice_date"],
+                    ["Currency", result.document.currency, "currency"],
+                    ["Tax", result.document.tax === null ? null : formatAmount(result.document.tax), "tax"],
+                    ["Total", result.document.total === null ? null : formatAmount(result.document.total), "total"],
+                  ] as const
+                ).map(([label, value, field]) => {
+                  const unsure = result.document.uncertainFields.includes(field);
+                  return (
+                    <div key={field} className={unsure ? "rounded bg-amber-50 dark:bg-amber-900/20 px-1.5 -mx-1.5" : ""}>
+                      <dt className="text-text-faint">{label}</dt>
+                      <dd className="font-medium text-text-primary dark:text-zinc-100 break-words" dir="auto">
+                        {value ?? "Not read"}
+                        {unsure && <span className="sr-only"> (check this value)</span>}
+                      </dd>
+                    </div>
+                  );
+                })}
+              </dl>
+            )}
+            {result.droppedByKeywords > 0 && (
+              <p className="mt-2 text-xs text-text-faint">
+                {result.droppedByKeywords} line{result.droppedByKeywords === 1 ? " was" : "s were"} left out by your
+                keyword rules.
+              </p>
+            )}
+            {result.rawText !== null && (
+              <div className="mt-3">
+                <button
+                  type="button"
+                  onClick={() => setRawTextOpen((o) => !o)}
+                  className="flex items-center gap-1.5 text-sm font-medium cursor-pointer"
+                >
+                  {rawTextOpen ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+                  Raw OCR text (for manual cross-check)
+                </button>
+                {rawTextOpen && (
+                  <pre className="mt-3 text-xs whitespace-pre-wrap bg-black/5 dark:bg-white/5 rounded p-3 max-h-64 overflow-y-auto">
+                    {result.rawText || "(no text detected)"}
+                  </pre>
+                )}
+              </div>
             )}
           </Card>
 
+          <div className="lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-4 lg:items-start">
+            <Card className="mb-4 lg:sticky lg:top-4" data-testid="scan-original">
+              <p className="text-xs font-medium text-text-muted mb-2">Original document</p>
+              {result.documentType === "pdf" ? (
+                <a
+                  href={result.imageUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-accent-text hover:underline"
+                >
+                  <FileText className="size-4" aria-hidden="true" />
+                  Open the PDF in a new tab
+                </a>
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={preview ?? result.imageUrl}
+                  alt="The scanned invoice or receipt"
+                  className="w-full max-h-[75vh] object-contain rounded border border-black/10 dark:border-white/10 bg-white"
+                />
+              )}
+            </Card>
+
+            <div className="min-w-0">
           {rows.length === 0 ? (
             <Card>
               <p className="text-sm text-text-muted">
-                No candidate lines survived filtering. Check Scan settings, or use the raw OCR text above to add
-                items in the normal Inventory pages.
+                No line items were found. Check Scan settings, compare with the original document, or add items in the
+                normal Inventory pages.
               </p>
             </Card>
           ) : (
@@ -398,10 +539,24 @@ export default function ScanToStockPage() {
                         </p>
                         <input
                           type="text"
+                          dir="auto"
+                          aria-label="Item name"
                           value={row.name}
                           onChange={(e) => updateRow(row.key, { name: e.target.value })}
-                          className="mt-1 w-full border border-border dark:border-white/15 rounded px-2.5 py-1.5 text-sm font-medium dark:bg-zinc-900 outline-none focus:border-accent transition-colors"
+                          className={`mt-1 w-full border border-border dark:border-white/15 rounded px-2.5 py-1.5 text-sm font-medium dark:bg-zinc-900 outline-none focus:border-accent transition-colors ${row.uncertainFields.includes("name") ? UNCERTAIN_RING : ""}`}
                         />
+                        {result.extractor === "ai" && (
+                          <p className="mt-1 text-[11px] text-text-faint">
+                            Read: {formatAmount(row.readQuantity)}
+                            {row.readUnit ? ` ${row.readUnit}` : ""}
+                            {row.readLineTotal !== null ? `, line total ${formatAmount(row.readLineTotal)}` : ""}
+                            {row.uncertainFields.length > 0 && (
+                              <span className="ms-1 font-medium text-amber-700 dark:text-amber-400">
+                                (some values need checking)
+                              </span>
+                            )}
+                          </p>
+                        )}
                       </div>
                       <label className="flex items-center gap-1.5 text-xs text-text-muted shrink-0 pt-1 cursor-pointer">
                         <input
@@ -506,8 +661,9 @@ export default function ScanToStockPage() {
                             step="0.01"
                             value={row.costPrice}
                             onChange={(e) => updateRow(row.key, { costPrice: e.target.value })}
-                            className="flex h-9 w-full rounded-lg border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 px-3 py-2 text-sm shadow-sm shadow-black/5 outline-none transition-shadow focus:border-accent focus:ring-[3px] focus:ring-accent/20"
+                            className={`flex h-9 w-full rounded-lg border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 px-3 py-2 text-sm shadow-sm shadow-black/5 outline-none transition-shadow focus:border-accent focus:ring-[3px] focus:ring-accent/20 ${row.uncertainFields.includes("unit_price") ? UNCERTAIN_RING : ""}`}
                           />
+                          <CheckHint show={row.uncertainFields.includes("unit_price")} />
                         </div>
 
                         <div>
@@ -517,8 +673,9 @@ export default function ScanToStockPage() {
                             min="0"
                             value={row.quantity}
                             onChange={(e) => updateRow(row.key, { quantity: e.target.value })}
-                            className="flex h-9 w-full rounded-lg border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 px-3 py-2 text-sm shadow-sm shadow-black/5 outline-none transition-shadow focus:border-accent focus:ring-[3px] focus:ring-accent/20"
+                            className={`flex h-9 w-full rounded-lg border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 px-3 py-2 text-sm shadow-sm shadow-black/5 outline-none transition-shadow focus:border-accent focus:ring-[3px] focus:ring-accent/20 ${row.uncertainFields.includes("quantity") ? UNCERTAIN_RING : ""}`}
                           />
+                          <CheckHint show={row.uncertainFields.includes("quantity")} />
                         </div>
 
                         <div>
@@ -595,6 +752,8 @@ export default function ScanToStockPage() {
               </div>
             </>
           )}
+            </div>
+          </div>
         </>
       )}
     </PageShell>
