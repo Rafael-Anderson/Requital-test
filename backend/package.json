@@ -27,6 +27,7 @@
     "db:reset-platform-2fa": "ts-node -r tsconfig-paths/register scripts/reset-platform-admin-2fa.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.17.0",
     "@aws-sdk/client-s3": "^3.1104.0",
     "@nestjs/common": "^11.0.1",
     "@nestjs/core": "^11.0.1",

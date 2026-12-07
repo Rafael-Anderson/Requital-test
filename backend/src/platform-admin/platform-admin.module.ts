@@ -10,6 +10,7 @@ import { JobsModule } from '../jobs/jobs.module';
 import { ChannelsModule } from '../channels/channels.module';
 import { BillingModule } from '../billing/billing.module';
 import { CurrencyRatesModule } from '../currency-rates/currency-rates.module';
+import { ScanAiUsageService } from '../scan/scan-ai-usage.service';
 
 @Module({
   imports: [
@@ -23,7 +24,7 @@ import { CurrencyRatesModule } from '../currency-rates/currency-rates.module';
     BillingModule,
   ],
   controllers: [PlatformAdminController],
-  providers: [PlatformAdminService, PlatformAuditLogService],
+  providers: [PlatformAdminService, PlatformAuditLogService, ScanAiUsageService],
   // PlatformConfigModule reuses this instance (one audit writer per module graph).
   exports: [PlatformAuditLogService],
 })

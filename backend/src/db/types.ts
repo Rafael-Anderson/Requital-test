@@ -1212,8 +1212,32 @@ export interface ScansettingsRow {
   includeKeywords: unknown;
   defaultOutletId: number | null;
   unmatchedBehavior: string;
+  aiScanningEnabled: boolean;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface ScanailimitRow {
+  shopId: number;
+  monthlyLimit: number;
+  updatedAt: Date;
+  updatedBy: number | null;
+}
+
+export interface ScanaiusageRow {
+  id: number;
+  shopId: number;
+  userId: number | null;
+  createdAt: Date;
+  model: string;
+  documentType: string;
+  pages: number | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  estimatedCostUsd: string | null;
+  outcome: string;
+  httpStatus: number | null;
+  durationMs: number | null;
 }
 
 export interface ThemesettingsRow {

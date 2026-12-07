@@ -21,6 +21,7 @@ import { confirmSuspend, startImpersonation } from "@/lib/impersonation";
 import StaffTwoFactorCard from "@/components/platform/StaffTwoFactorCard";
 import ChannelConnectionsCard from "@/components/platform/ChannelConnectionsCard";
 import BillingCard from "@/components/platform/BillingCard";
+import ScanAiLimitCard from "@/components/platform/ScanAiLimitCard";
 import { ACCESS_LOG_DESCRIPTION, CustomerDataAccessList } from "@/components/security/CustomerDataAccessCard";
 import Money from "@/components/Money";
 
@@ -287,6 +288,8 @@ export default function PlatformShopDetailPage() {
         </Section>
 
         <BillingCard shopId={shopId} />
+
+        <ScanAiLimitCard shopId={shopId} />
 
         <Section title="Feature flags">
           <p className="mb-3 text-xs text-slate-500">

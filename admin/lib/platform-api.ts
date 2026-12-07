@@ -462,7 +462,7 @@ export interface PlatformKeyStatus {
   source: PlatformKeySource;
   updatedAt: string | null;
   updatedBy: string | null;
-  test: "whatsapp" | "resend" | "resend_domains" | null;
+  test: "whatsapp" | "resend" | "resend_domains" | "anthropic" | null;
 }
 export interface PlatformKeys {
   keys: PlatformKeyStatus[];
@@ -493,6 +493,54 @@ export function clearPlatformKey(name: string, code: string) {
 export function testPlatformKey(name: string) {
   return platformFetch<PlatformKeyTestResult>(`/platform-admin/settings/keys/${encodeURIComponent(name)}/test`, {
     method: "POST",
+  });
+}
+
+// Scan to Stock AI reader: usage and estimated cost per shop for one month
+// (UTC calendar month), and each shop's monthly limit.
+export interface ScanAiUsageShopRow {
+  shopId: number;
+  shopName: string;
+  subdomain: string | null;
+  scans: number;
+  succeeded: number;
+  inputTokens: number;
+  outputTokens: number;
+  estimatedCostUsd: number;
+  limit: number;
+  limitSource: "shop" | "platform";
+}
+export interface ScanAiUsageReport {
+  month: string;
+  defaultLimit: number;
+  model: string;
+  configured: boolean;
+  shops: ScanAiUsageShopRow[];
+  total: { scans: number; estimatedCostUsd: number };
+}
+export interface ShopScanAiLimit {
+  shopId: number;
+  limit: number;
+  limitSource: "shop" | "platform";
+  defaultLimit: number;
+  usedThisMonth: number;
+  month: string;
+}
+
+export function getScanAiUsageReport(month?: string) {
+  const q = month ? `?month=${encodeURIComponent(month)}` : "";
+  return platformFetch<ScanAiUsageReport>(`/platform-admin/scan-ai/usage${q}`);
+}
+
+export function getShopScanAiLimit(shopId: number) {
+  return platformFetch<ShopScanAiLimit>(`/platform-admin/shops/${shopId}/scan-ai-limit`);
+}
+
+// null = back to the platform default.
+export function setShopScanAiLimit(shopId: number, limit: number | null) {
+  return platformFetch<ShopScanAiLimit>(`/platform-admin/shops/${shopId}/scan-ai-limit`, {
+    method: "PUT",
+    body: JSON.stringify({ limit }),
   });
 }
 

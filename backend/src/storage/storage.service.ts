@@ -98,6 +98,25 @@ export class StorageService {
     return { url: original.url, thumbnailUrl: thumb.url, mediumUrl: medium.url };
   }
 
+  // A Scan to Stock PDF (supplier invoice). The caller has already checked the
+  // %PDF- signature and the upload size cap. Stored once, no variants, under
+  // the shop's own scans/ namespace; the returned URL goes on the scanbatch
+  // audit row exactly like a scanned photo's.
+  async uploadScanPdf(shopId: number, buffer: Buffer): Promise<{ url: string }> {
+    if (buffer.length > getMaxUploadBytes()) {
+      throw new BadRequestException('File exceeds the upload limit');
+    }
+    if (buffer.subarray(0, 5).toString('latin1') !== '%PDF-') {
+      throw new BadRequestException('Not a PDF');
+    }
+    const saved = await this.provider.save({
+      key: buildImageKey('scans', shopId, randomUUID(), '', 'pdf'),
+      buffer,
+      contentType: 'application/pdf',
+    });
+    return { url: saved.url };
+  }
+
   // Scoped by the shopId embedded in the key itself (see
   // extractShopIdFromKey) — a key with no shopId segment (every pre-Phase-6
   // file) or a shopId that doesn't match the caller's own ctx.shopId 404s,

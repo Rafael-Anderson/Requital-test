@@ -92,10 +92,32 @@ export default function PrivacyPage() {
           people who operate the service and is recorded. Test data is kept apart from live data.
         </p>
 
+        <H2>Reading supplier invoices (Scan to Stock)</H2>
+        <p>
+          When a merchant uses Scan to Stock with AI reading switched on, the photo or PDF of the supplier invoice or receipt is sent to
+          Anthropic (the Claude API) so the line items can be read. Before a photo is sent it is turned upright and its metadata, such as
+          location, is removed. Nothing else about the shop or its customers is sent with it. A merchant can switch AI reading off in
+          Scan settings; the document is then read on Requital&apos;s own servers only.
+        </p>
+        <ul className="mt-2 list-disc space-y-1 ps-5">
+          <li>
+            Anthropic states that it does not retain API prompts and answers by default, may keep content its safety systems flag
+            for up to 2 years, and does not use API data to train models without permission.
+          </li>
+          <li>
+            Requital keeps the uploaded photo or PDF in the merchant&apos;s file storage as the record behind the stock that was received.
+            It is not deleted automatically; it stays while the merchant uses Requital.
+          </li>
+          <li>
+            For each AI reading Requital records only the time, the number of pages, token counts, an estimated cost and whether it
+            worked. No text or image from the document is kept in that record.
+          </li>
+        </ul>
+
         <H2>Service providers</H2>
         <p>
-          Requital uses service providers to host the service, store backups and send email and WhatsApp notifications. They process
-          data only to provide those services to Requital.
+          Requital uses service providers to host the service, store backups, send email and WhatsApp notifications, and read supplier
+          invoices for Scan to Stock (Anthropic). They process data only to provide those services to Requital.
         </p>
 
         <H2>Contact</H2>

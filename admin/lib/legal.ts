@@ -7,7 +7,7 @@
 export const SUPPORT_EMAIL = "info.requital.support@gmail.com";
 
 // Shown as "last updated" on the privacy page. Update with every change.
-export const PRIVACY_LAST_UPDATED = "30 November 2026";
+export const PRIVACY_LAST_UPDATED = "7 December 2026";
 
 // How long nightly database backups are kept (tools/backup-cron.sh: 14 daily,
 // 8 weekly), so deleted data can remain in a backup for up to this long.

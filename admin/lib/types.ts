@@ -1159,6 +1159,37 @@ export interface ScanSettings {
   includeKeywords: string[];
   defaultOutletId: number | null;
   unmatchedBehavior: "ask" | "create";
+  // Read invoices with AI (default on). Off = the basic scanner, nothing sent out.
+  aiScanningEnabled: boolean;
+}
+
+// This shop's AI scans in the current (UTC) month and its monthly limit.
+export interface ScanAiUsage {
+  month: string;
+  used: number;
+  limit: number;
+  limitSource: "shop" | "platform";
+}
+
+export type ScanLineField = "name" | "quantity" | "unit" | "unit_price" | "line_total";
+export type ScanDocumentField =
+  | "supplier_name"
+  | "invoice_number"
+  | "invoice_date"
+  | "currency"
+  | "subtotal"
+  | "tax"
+  | "total";
+
+export interface ScanExtractedDocument {
+  supplierName: string | null;
+  invoiceNumber: string | null;
+  invoiceDate: string | null;
+  currency: string | null;
+  subtotal: number | null;
+  tax: number | null;
+  total: number | null;
+  uncertainFields: ScanDocumentField[];
 }
 
 export interface ScanMatchSuggestion {
@@ -1171,15 +1202,31 @@ export interface ScanMatchSuggestion {
 export interface ScanPreviewItem {
   rawLine: string;
   name: string;
-  quantity: number;
+  // null = could not be read (flagged in uncertainFields).
+  quantity: number | null;
+  unit: string | null;
+  unitPrice: number | null;
+  lineTotal: number | null;
+  // Cost per unit to start from: unit price, else line total / quantity.
   price: number | null;
+  uncertainFields: ScanLineField[];
   suggestions: ScanMatchSuggestion[];
 }
 
 export interface ScanPreviewResult {
   imageUrl: string;
-  rawText: string;
+  documentType: "image" | "pdf";
+  extractor: "ai" | "basic";
+  // Why the AI reader was not used (null when it was).
+  aiSkippedReason: string | null;
+  aiSkippedMessage: string | null;
+  basicScannerMessage: string | null;
+  // Raw OCR text: basic scanner only.
+  rawText: string | null;
+  document: ScanExtractedDocument;
   items: ScanPreviewItem[];
+  droppedByKeywords: number;
+  aiUsage: ScanAiUsage;
   defaultOutletId: number | null;
   unmatchedBehavior: "ask" | "create";
 }
