@@ -111,7 +111,9 @@ export function canonicalizeRequestPath(pathname: string): string | null {
 // A source path an admin or a CSV supplies. Strict: see the policy above.
 export function validateFromPath(raw: string): Checked<string> {
   if (typeof raw !== 'string') return fail('From path is required');
-  const trimmed = raw.trim();
+  const stripped = stripFromHost(raw.trim());
+  if (stripped === null) return fail('From is not a valid URL');
+  const trimmed = stripped;
   if (!trimmed) return fail('From path is required');
   if (trimmed.length > 1000) return fail('From path is too long');
   if (CONTROL_CHARS.test(trimmed) || INVISIBLE_CHARS.test(trimmed)) {
@@ -139,6 +141,22 @@ export function validateFromPath(raw: string): Checked<string> {
     );
   }
   return { ok: true, value: canonical };
+}
+
+// A "from" given as a full URL (a Search Console export, an old sitemap) is
+// matched by its path alone: the host is whatever the old site used, and the
+// query string and fragment never take part in matching. Anything that is not
+// an http(s) URL is returned unchanged for the path checks below.
+export function stripFromHost(raw: string): string | null {
+  if (!/^https?:\/\//i.test(raw)) return raw;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.username || url.password) return null;
+  return url.pathname || '/';
 }
 
 function normalizeHost(host: string): string | null {
@@ -271,31 +289,47 @@ export interface RedirectEntry {
   active: boolean;
 }
 
-// Write-time loop / long-chain check for `fromPath -> target`, walking the
-// existing active rows. Resolution itself is bounded to one extra hop whatever
-// is stored (resolveRedirect), so this is guard-rails for the merchant, not the
-// safety mechanism.
+export type ChainProblem = { kind: 'loop' | 'chain'; message: string };
+
+// Write-time loop and chain check for `fromPath -> target` against the active
+// rows (an import passes the state the file would leave behind). Every redirect
+// must land on a real page in ONE hop, so this refuses:
+//   - a target equal to the source, or one that leads back to it (a loop);
+//   - a target that is itself an active redirect source (A->B, B->C);
+//   - a source that an active redirect already points at (C->A, then A->B).
+// resolveRedirect still bounds a stored chain to one extra hop for rows saved
+// before this rule.
 export function checkChain(
   fromPath: string,
   target: ValidTarget,
   existing: ReadonlyMap<string, RedirectEntry>,
   hosts: readonly string[],
-): string | null {
-  if (target.canonicalPath === fromPath) {
-    return 'From and target are the same page';
+): ChainProblem | null {
+  const to = target.canonicalPath;
+  if (to === fromPath) {
+    return { kind: 'loop', message: 'From and target are the same page' };
   }
-  let current = target.canonicalPath;
-  let hops = 0;
-  while (current !== null) {
-    if (current === fromPath) return 'This redirect would create a loop';
-    const next = existing.get(current);
-    if (!next || !next.active) break;
-    const checked = validateTarget(next.toTarget, hosts);
-    if (!checked.ok) break;
-    current = checked.value.canonicalPath;
-    hops += 1;
-    if (hops > MAX_CHAIN_HOPS) {
-      return `This redirect would start a chain longer than ${MAX_CHAIN_HOPS} hops`;
+  if (to !== null) {
+    const next = existing.get(to);
+    if (next && next.active && next.fromPath !== fromPath) {
+      const nextTarget = validateTarget(next.toTarget, hosts);
+      if (nextTarget.ok && nextTarget.value.canonicalPath === fromPath) {
+        return { kind: 'loop', message: 'This redirect would create a loop' };
+      }
+      return {
+        kind: 'chain',
+        message: `The target ${to} is itself redirected. Point this redirect at the final page instead.`,
+      };
+    }
+  }
+  for (const entry of existing.values()) {
+    if (!entry.active || entry.fromPath === fromPath) continue;
+    const t = validateTarget(entry.toTarget, hosts);
+    if (t.ok && t.value.canonicalPath === fromPath) {
+      return {
+        kind: 'chain',
+        message: `${entry.fromPath} already redirects here. Point it at the final page instead.`,
+      };
     }
   }
   return null;
@@ -351,7 +385,93 @@ export function normalizeNotFoundPath(raw: string): string | null {
   if (canonical === null || canonical === '/') return null;
   const first = decodeURIComponent(canonical.split('/')[1]);
   if (RESERVED_FROM_SEGMENTS.has(first)) return null;
+  if (isBotNoisePath(canonical)) return null;
   return canonical;
+}
+
+// Paths only vulnerability scanners ask for: never a link a merchant can fix.
+const BOT_NOISE_SEGMENTS = new Set([
+  'wp-admin',
+  'wp-content',
+  'wp-includes',
+  'wp-login',
+  'wp-json',
+  'xmlrpc',
+  'cgi-bin',
+  'phpmyadmin',
+  'pma',
+  'vendor',
+  'node_modules',
+  '.git',
+  '.svn',
+  '.aws',
+  '.ssh',
+  '.vscode',
+  '.idea',
+  'actuator',
+  'owa',
+  'autodiscover',
+  'boaform',
+  'hnap1',
+]);
+const BOT_NOISE_EXTENSIONS =
+  /\.(php\d?|phtml|asp|aspx|jsp|cgi|pl|env|ini|cfg|conf|config|bak|old|orig|sql|sh|bash|git|svn|log|yml|yaml|toml|ds_store|htaccess|htpasswd|swp)$/i;
+
+export function isBotNoisePath(canonicalPath: string): boolean {
+  const segments = canonicalPath
+    .split('/')
+    .slice(1)
+    .map((s) => {
+      try {
+        return decodeURIComponent(s).toLowerCase();
+      } catch {
+        return s.toLowerCase();
+      }
+    });
+  if (segments.some((s) => BOT_NOISE_SEGMENTS.has(s))) return true;
+  if (segments.some((s) => s.startsWith('.env') || s === '.well-known'))
+    return true;
+  return segments.some((s) => BOT_NOISE_EXTENSIONS.test(s));
+}
+
+// First path segments that are real storefront routes (app/[shop]/<segment>)
+// or reserved by the platform: an old-website path never starts with one, so
+// the automatic fallback below never runs for them. Mirrored by hand in
+// storefront/lib/old-url-fallback.ts (a test there pins it to the app tree).
+export const STOREFRONT_ROUTE_SEGMENTS: ReadonlySet<string> = new Set([
+  ...RESERVED_FROM_SEGMENTS,
+  'products',
+  'collections',
+  'brands',
+  'policies',
+  'newsletter',
+  'sitemaps',
+  'unsubscribe',
+  'search',
+  'pages',
+  'blogs',
+]);
+
+const SLUG_SHAPE = /^[\p{Ll}\p{Lo}\p{Nd}][\p{Ll}\p{Lo}\p{Nd}\p{M}_-]{0,190}$/u;
+
+// The automatic fallback's ONE candidate slug for a request path, or null.
+// Only a path with 2+ segments under no storefront route qualifies, and the
+// slug is the last segment exactly as written (decoded, lower-cased). No
+// partial or fuzzy matching: "gold-leaf-cake.html" is not "gold-leaf-cake".
+export function fallbackSlugFor(canonicalPath: string): string | null {
+  if (!canonicalPath.startsWith('/')) return null;
+  const segments = canonicalPath.split('/').slice(1);
+  if (segments.length < 2 || segments.some((s) => s === '')) return null;
+  let decoded: string[];
+  try {
+    decoded = segments.map((s) => decodeURIComponent(s));
+  } catch {
+    return null;
+  }
+  if (STOREFRONT_ROUTE_SEGMENTS.has(decoded[0])) return null;
+  if (isBotNoisePath(canonicalPath)) return null;
+  const slug = decoded[decoded.length - 1].normalize('NFC').toLowerCase();
+  return SLUG_SHAPE.test(slug) ? slug : null;
 }
 
 // A referrer reduced to its host: nothing but a hostname can be stored.

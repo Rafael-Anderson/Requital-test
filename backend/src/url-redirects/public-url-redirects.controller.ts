@@ -35,6 +35,21 @@ export class PublicUrlRedirectsController {
     return resolved;
   }
 
+  // Automatic fallback for an old-website path the map does not know: the one
+  // product or collection whose slug is exactly the path's last segment, when
+  // the shop has "Auto-redirect old URLs" on. Empty 404 otherwise. Called by
+  // storefront/proxy.ts (cached there), like the map.
+  @Public()
+  @Get('redirects/fallback')
+  async fallback(
+    @Param('shopSlug') shopSlug: string,
+    @Query('path') path?: string,
+  ) {
+    const found = await this.service.fallback(shopSlug, path ?? '');
+    if (!found) throw new NotFoundException();
+    return found;
+  }
+
   // The shop's whole resolved map, ETag-versioned, for storefront/proxy.ts.
   // NOT throttled: its one legitimate caller is the storefront server itself,
   // so every request arrives from one IP (same reason as GET /domains/resolve).

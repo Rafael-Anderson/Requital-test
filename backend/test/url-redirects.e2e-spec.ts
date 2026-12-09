@@ -263,29 +263,27 @@ describe('URL redirects and 404 log (e2e)', () => {
       }).expect(400);
     });
 
-    it('rejects a chain that is too long', async () => {
+    it('rejects any chain, in either direction (old URLs point at the final page)', async () => {
       await createRedirect(a.token, {
         fromPath: '/c1',
         toTarget: '/c2',
       }).expect(201);
-      await createRedirect(a.token, {
+      const forward = await createRedirect(a.token, {
         fromPath: '/c2',
         toTarget: '/c3',
-      }).expect(201);
-      await createRedirect(a.token, {
-        fromPath: '/c3',
-        toTarget: '/c4',
-      }).expect(201);
-      await createRedirect(a.token, {
-        fromPath: '/c4',
-        toTarget: '/c5',
-      }).expect(201);
-      const res = await createRedirect(a.token, {
+      });
+      expect(forward.status).toBe(400);
+      expect((forward.body as { message: string }).message).toMatch(
+        /already redirects here/,
+      );
+      const backward = await createRedirect(a.token, {
         fromPath: '/c0',
         toTarget: '/c1',
       });
-      expect(res.status).toBe(400);
-      expect((res.body as { message: string }).message).toMatch(/chain/);
+      expect(backward.status).toBe(400);
+      expect((backward.body as { message: string }).message).toMatch(
+        /itself redirected/,
+      );
     });
   });
 
@@ -509,15 +507,14 @@ describe('URL redirects and 404 log (e2e)', () => {
         .expect(404);
     });
 
-    it('collapses one extra hop', async () => {
-      await createRedirect(a.token, {
-        fromPath: '/hop-1',
-        toTarget: '/hop-2',
-      }).expect(201);
-      await createRedirect(a.token, {
-        fromPath: '/hop-2',
-        toTarget: '/hop-3',
-      }).expect(201);
+    it('collapses one extra hop left by rows saved before chains were refused', async () => {
+      // Written straight to the table: the API refuses a chain now, but rows
+      // saved before that rule still resolve in one hop.
+      await db.execute(
+        `INSERT INTO urlredirect (shopId, fromPath, toTarget, statusCode, active)
+         VALUES (?, '/hop-1', '/hop-2', 301, 1), (?, '/hop-2', '/hop-3', 301, 1)`,
+        [a.shopId, a.shopId],
+      );
       const res = await request(app.getHttpServer())
         .get(`/public/${a.slug}/redirects/resolve?path=/hop-1`)
         .expect(200);
@@ -841,7 +838,7 @@ describe('URL redirects and 404 log (e2e)', () => {
       expect(empty.total).toBe(0);
     });
 
-    it('caps distinct paths per shop and evicts the least valuable row, never growing past the cap', async () => {
+    it('caps distinct paths per shop and evicts the oldest row, never growing past the cap', async () => {
       const c = await setupShop('redir-cap');
       await db.execute(
         `INSERT INTO notfoundlog (shopId, path, hitCount)
@@ -858,10 +855,11 @@ describe('URL redirects and 404 log (e2e)', () => {
       );
       expect(count[0].c).toBe(5000);
       const rows = await db.query<RowDataPacket[]>(
-        `SELECT path FROM notfoundlog WHERE shopId = ? AND path IN ('/seed-1', '/fresh-path')`,
+        `SELECT path FROM notfoundlog WHERE shopId = ? AND path = '/fresh-path'`,
         [c.shopId],
       );
-      // The single 1-hit seed row was the one evicted; the new path got in.
+      // One seed row was evicted and the new path got in (which row goes is
+      // pinned by url-redirects-old-urls.e2e-spec.ts: the oldest).
       expect(rows.map((r) => r.path as string)).toEqual(['/fresh-path']);
     });
   });
@@ -906,7 +904,10 @@ describe('URL redirects and 404 log (e2e)', () => {
         skipped: 1,
         errors: 7,
       });
-      const errorRows = res.rows.filter((r) => r.action === 'error');
+      const errorRows = res.rows.filter(
+        (r) => r.action === 'invalid' || r.action === 'loop',
+      );
+      expect(res.rows.filter((r) => r.action === 'loop').length).toBe(2);
       expect(errorRows.every((r) => r.errors.length > 0)).toBe(true);
       expect(errorRows.some((r) => r.errors.join(' ').includes('loop'))).toBe(
         true,

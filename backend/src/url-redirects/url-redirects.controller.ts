@@ -9,6 +9,7 @@ import {
   Patch,
   Post,
   Query,
+  Res,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
@@ -21,6 +22,8 @@ import { UrlRedirectsService } from './url-redirects.service';
 import { CreateUrlRedirectDto } from './dto/create-url-redirect.dto';
 import { UpdateUrlRedirectDto } from './dto/update-url-redirect.dto';
 import { ListUrlRedirectsQueryDto } from './dto/list-url-redirects-query.dto';
+import { UpdateUrlRedirectSettingsDto } from './dto/update-url-redirect-settings.dto';
+import type { Response } from 'express';
 
 // Admin-only, reads included: this is a Settings > Storefront surface and the
 // 404 report exposes what visitors request. Every query is scoped by
@@ -40,6 +43,34 @@ export class UrlRedirectsController {
   }
 
   // Static segments are declared before ':id' so they are never captured by it.
+  @Get('settings')
+  getSettings(@CurrentUser() ctx: TenantContext) {
+    return this.service.getSettings(ctx);
+  }
+
+  @Patch('settings')
+  updateSettings(
+    @CurrentUser() ctx: TenantContext,
+    @Body() dto: UpdateUrlRedirectSettingsDto,
+  ) {
+    return this.service.updateSettings(ctx, dto.autoRedirectOldUrls);
+  }
+
+  // Every redirect as CSV (from,to,status), the same columns import reads.
+  @Get('export')
+  async exportCsv(
+    @CurrentUser() ctx: TenantContext,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="url-redirects.csv"',
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    return this.service.exportCsv(ctx);
+  }
+
   @Post('import/preview')
   @UseInterceptors(FileInterceptor('file', csvUploadOptions))
   previewImport(
