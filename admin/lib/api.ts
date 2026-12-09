@@ -61,6 +61,7 @@ import type {
   SupplierSuggestion,
   UrlRedirect,
   UrlRedirectInput,
+  UrlRedirectSettings,
   UrlRedirectList,
   RedirectImportReport,
   NotFoundLogList,
@@ -2687,6 +2688,41 @@ export function deleteUrlRedirect(id: number) {
 
 // Same stateless pair as the product import: confirm re-uploads the file and
 // the server re-validates it, nothing from the preview is trusted.
+export function getUrlRedirectSettings() {
+  return apiFetch<UrlRedirectSettings>("/url-redirects/settings");
+}
+
+export function updateUrlRedirectSettings(data: UrlRedirectSettings) {
+  return apiFetch<UrlRedirectSettings>("/url-redirects/settings", { method: "PATCH", body: JSON.stringify(data) });
+}
+
+// All of this shop's redirects as CSV (from,to,status), the import's format.
+export async function downloadUrlRedirectsCsv(isRetry = false): Promise<void> {
+  const res = await fetch(`${API_URL}/url-redirects/export`, { credentials: "include" });
+  if (!res.ok) {
+    if (res.status === 401 && !isRetry) {
+      try {
+        await refreshAccessToken();
+        return downloadUrlRedirectsCsv(true);
+      } catch {
+        notifyUnauthorized();
+      }
+    } else if (res.status === 401) {
+      notifyUnauthorized();
+    }
+    throw new ApiError(`Export failed (${res.status})`, res.status);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "url-redirects.csv";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
 export function previewUrlRedirectImport(file: File) {
   const formData = new FormData();
   formData.append("file", file);

@@ -38,9 +38,10 @@ export default function UrlRedirectFormModal({
     setError(null);
     try {
       const data = { fromPath: fromPath.trim(), toTarget: toTarget.trim(), statusCode, active };
-      if (redirect) await updateUrlRedirect(redirect.id, data);
-      else await createUrlRedirect(data);
-      toast(redirect ? "Redirect updated" : "Redirect created");
+      const saved = redirect ? await updateUrlRedirect(redirect.id, data) : await createUrlRedirect(data);
+      const done = redirect ? "Redirect updated" : "Redirect created";
+      // A missing target is a warning, not a block: the page may be created next.
+      toast(saved.warning ? `${done}. ${saved.warning}` : done);
       onSaved();
       onClose();
     } catch (err) {

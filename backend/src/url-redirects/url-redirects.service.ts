@@ -13,6 +13,7 @@ import type { TenantContext } from '../common/tenant-context';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { parseCsv } from '../common/csv.util';
 import { shopOwnHosts } from '../common/storefront-url';
+import { publicProductSql } from '../public/public-visibility';
 import { CreateUrlRedirectDto } from './dto/create-url-redirect.dto';
 import { UpdateUrlRedirectDto } from './dto/update-url-redirect.dto';
 import { ListUrlRedirectsQueryDto } from './dto/list-url-redirects-query.dto';
@@ -22,6 +23,7 @@ import {
   MAX_REDIRECTS_PER_SHOP,
   canonicalizeRequestPath,
   checkChain,
+  fallbackSlugFor,
   normalizeNotFoundPath,
   referrerHost,
   resolveRedirect,
@@ -34,16 +36,17 @@ import {
 } from './redirect-rules';
 
 // The 404 log is written by an UNAUTHENTICATED endpoint, so it is advisory and
-// bounded: distinct paths per shop are capped and the least valuable row is
-// evicted to make room (fewest hits, then oldest), so junk cannot grow the
-// table and a flood of one-off junk paths cannot displace a path that has been
-// hit many times.
+// bounded: distinct paths per shop are capped and the row seen longest ago is
+// dropped to make room, so the list stays the shop's RECENT 404s. Bot noise
+// (wp-admin, .php, .env, ...) is never logged (redirect-rules.ts).
 const MAX_NOT_FOUND_PATHS_PER_SHOP = 5_000;
 const MAX_IMPORT_ROWS = MAX_REDIRECTS_PER_SHOP;
 const IMPORT_REPORT_ROW_CAP = 1_000;
 const UPSERT_CHUNK = 500;
 
-export type ImportAction = 'create' | 'update' | 'skip' | 'error';
+// invalid = the row itself is wrong (bad path, other host, reserved...);
+// loop = the row is valid but would create a loop or a chain of redirects.
+export type ImportAction = 'create' | 'update' | 'skip' | 'invalid' | 'loop';
 
 export interface ImportRowReport {
   rowNumber: number;
@@ -52,6 +55,9 @@ export interface ImportRowReport {
   status: number;
   action: ImportAction;
   errors: string[];
+  // The target is not a product, collection or page this shop has. Saved
+  // anyway (the page may be created next), but the merchant is told.
+  warnings: string[];
 }
 
 export interface ImportReport {
@@ -59,7 +65,11 @@ export interface ImportReport {
   created: number;
   updated: number;
   skipped: number;
+  // invalid + loops (kept for older clients).
   errors: number;
+  invalid: number;
+  loops: number;
+  warnings: number;
   // Errors first, then the rest, capped; the counts above are always complete.
   rows: ImportRowReport[];
   truncated: boolean;
@@ -73,6 +83,61 @@ interface PlannedRow {
 }
 
 type RedirectRow = UrlRedirectRow & RowDataPacket;
+
+// What a redirect target may point at, for the "this page does not exist"
+// warning. Loaded once per write or import.
+export interface TargetCatalog {
+  productSlugs: ReadonlySet<string>;
+  collectionSlugs: ReadonlySet<string>;
+  brandIds: ReadonlySet<string>;
+}
+
+// Storefront pages that exist for every shop (no catalogue row behind them).
+const ALWAYS_PAGES = new Set([
+  'cart',
+  'checkout',
+  'account',
+  'policies',
+  'newsletter',
+  'bio',
+  'search',
+]);
+
+// A warning when the target is not a product, collection or page of this
+// shop, else null. Never blocks: the page may simply be created later.
+export function targetWarning(
+  target: ValidTarget,
+  catalog: TargetCatalog,
+): string | null {
+  const path = target.canonicalPath;
+  if (path === null || path === '/') return null;
+  const segments = path
+    .split('/')
+    .slice(1)
+    .map((x) => {
+      try {
+        return decodeURIComponent(x);
+      } catch {
+        return x;
+      }
+    });
+  const [first, second] = segments;
+  if (ALWAYS_PAGES.has(first)) return null;
+  if (segments.length === 2) {
+    if (first === 'products' && catalog.productSlugs.has(second)) return null;
+    if (first === 'collections' && catalog.collectionSlugs.has(second))
+      return null;
+    if (first === 'brands' && catalog.brandIds.has(second)) return null;
+  }
+  return `No product, collection or page was found at ${path}. The redirect is saved; check the target.`;
+}
+
+// CSV cells are text the merchant opens in a spreadsheet: neutralise formula
+// starters (the ANL-11 rule) and quote.
+function csvCell(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
 
 function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (c) => `\\${c}`);
@@ -154,7 +219,11 @@ export class UrlRedirectsService {
         entityId: result.insertId,
         after: { fromPath: valid.from, toTarget: valid.target.value },
       });
-      return this.findOne(ctx, result.insertId);
+      return this.withWarning(
+        ctx.shopId,
+        await this.findOne(ctx, result.insertId),
+        valid.target,
+      );
     } catch (error) {
       this.rethrowDuplicate(error, valid.from);
     }
@@ -199,7 +268,11 @@ export class UrlRedirectsService {
       before: { fromPath: current.fromPath, toTarget: current.toTarget },
       after: { fromPath: valid.from, toTarget: valid.target.value },
     });
-    return this.findOne(ctx, id);
+    return this.withWarning(
+      ctx.shopId,
+      await this.findOne(ctx, id),
+      valid.target,
+    );
   }
 
   async remove(ctx: TenantContext, id: number) {
@@ -306,6 +379,7 @@ export class UrlRedirectsService {
       target: ValidTarget;
       status: 301 | 302;
       errors: string[];
+      loop: boolean;
       rawFrom: string;
       rawTo: string;
     }
@@ -337,6 +411,7 @@ export class UrlRedirectsService {
           : { value: rawTo, kind: 'path', canonicalPath: null },
         status: status.ok ? status.value : 301,
         errors,
+        loop: false,
         rawFrom,
         rawTo,
       });
@@ -358,21 +433,34 @@ export class UrlRedirectsService {
     for (const c of candidates) {
       if (c.errors.length > 0) continue;
       const chain = checkChain(c.from, c.target, finalState, hosts);
-      if (chain) c.errors.push(chain);
+      if (chain) {
+        c.errors.push(chain.message);
+        c.loop = true;
+      }
     }
+    const catalog = await this.loadTargetCatalog(ctx.shopId);
 
     const planned: PlannedRow[] = [];
     const reportRows: ImportRowReport[] = [];
     let created = 0;
     let updated = 0;
     let skipped = 0;
-    let errors = 0;
+    let invalid = 0;
+    let loops = 0;
+    let warned = 0;
     for (const c of candidates) {
       let action: ImportAction;
+      const warnings: string[] = [];
       if (c.errors.length > 0) {
-        action = 'error';
-        errors += 1;
+        action = c.loop ? 'loop' : 'invalid';
+        if (c.loop) loops += 1;
+        else invalid += 1;
       } else {
+        const missing = targetWarning(c.target, catalog);
+        if (missing) {
+          warnings.push(missing);
+          warned += 1;
+        }
         const current = existing.get(c.from);
         if (!current) {
           action = 'create';
@@ -402,18 +490,25 @@ export class UrlRedirectsService {
         status: c.status,
         action,
         errors: c.errors,
+        warnings,
       });
     }
+    const isError = (r: ImportRowReport) =>
+      r.action === 'invalid' || r.action === 'loop';
     const ordered = [
-      ...reportRows.filter((r) => r.action === 'error'),
-      ...reportRows.filter((r) => r.action !== 'error'),
+      ...reportRows.filter(isError),
+      ...reportRows.filter((r) => !isError(r) && r.warnings.length > 0),
+      ...reportRows.filter((r) => !isError(r) && r.warnings.length === 0),
     ];
     const report: ImportReport = {
       total: candidates.length,
       created,
       updated,
       skipped,
-      errors,
+      errors: invalid + loops,
+      invalid,
+      loops,
+      warnings: warned,
       rows: ordered.slice(0, IMPORT_REPORT_ROW_CAP),
       truncated: ordered.length > IMPORT_REPORT_ROW_CAP,
     };
@@ -598,7 +693,7 @@ export class UrlRedirectsService {
     if (Number(count[0].c) >= MAX_NOT_FOUND_PATHS_PER_SHOP) {
       await this.db.execute(
         `DELETE FROM notfoundlog WHERE shopId = ?
-         ORDER BY hitCount ASC, lastSeenAt ASC LIMIT 1`,
+         ORDER BY lastSeenAt ASC, id ASC LIMIT 1`,
         [shop.id],
       );
     }
@@ -611,7 +706,126 @@ export class UrlRedirectsService {
     );
   }
 
+  // ------------------------------------------------- settings and export
+
+  async getSettings(ctx: TenantContext) {
+    const shop = await this.loadShopById(ctx.shopId);
+    return { autoRedirectOldUrls: Boolean(shop.autoRedirectOldUrls) };
+  }
+
+  async updateSettings(ctx: TenantContext, autoRedirectOldUrls: boolean) {
+    const before = await this.getSettings(ctx);
+    await this.db.execute(
+      `UPDATE shop SET autoRedirectOldUrls = ? WHERE id = ?`,
+      [autoRedirectOldUrls, ctx.shopId],
+    );
+    await this.auditLogService.logCtx(ctx, {
+      action: 'url_redirect.settings_updated',
+      entityType: 'shop',
+      entityId: ctx.shopId,
+      before,
+      after: { autoRedirectOldUrls },
+    });
+    return { autoRedirectOldUrls };
+  }
+
+  // Every redirect of this shop as CSV (from,to,status): the same columns the
+  // import reads, so an export can be edited and imported back.
+  async exportCsv(ctx: TenantContext): Promise<string> {
+    const rows = await this.db.query<RedirectRow[]>(
+      `SELECT fromPath, toTarget, statusCode FROM urlredirect
+       WHERE shopId = ? ORDER BY fromPath ASC`,
+      [ctx.shopId],
+    );
+    const lines = ['from,to,status'];
+    for (const r of rows) {
+      lines.push(
+        `${csvCell(r.fromPath)},${csvCell(r.toTarget)},${r.statusCode}`,
+      );
+    }
+    return `${lines.join('\r\n')}\r\n`;
+  }
+
+  // ------------------------------------------------- automatic fallback
+
+  // For a storefront path the shop has no redirect row for: when the shop has
+  // "Auto-redirect old URLs" on and the path is an old-website shape (2+
+  // segments under no Requital route), its last segment is tried as a slug.
+  // Exactly one Available product -> /products/<slug>; else exactly one
+  // collection -> /collections/<slug>; else nothing. Exact match only.
+  async fallback(
+    shopSlug: string,
+    rawPath: string,
+  ): Promise<{ to: string; status: 301 } | null> {
+    const shop = await this.resolvePublicShop(shopSlug);
+    if (!shop.autoRedirectOldUrls) return null;
+    const requestPath = canonicalizeRequestPath(rawPath ?? '');
+    if (requestPath === null) return null;
+    const slug = fallbackSlugFor(requestPath);
+    if (slug === null) return null;
+    // A merchant row for this path always wins (the storefront asks only after
+    // its map missed; this re-check covers a row added in the last 30s).
+    const own = await this.db.query<RowDataPacket[]>(
+      `SELECT id FROM urlredirect WHERE shopId = ? AND fromPath = ? AND active = 1 LIMIT 1`,
+      [shop.id, requestPath],
+    );
+    if (own.length > 0) return null;
+    const products = await this.db.query<RowDataPacket[]>(
+      `SELECT slug FROM product WHERE shopId = ? AND slug = ? AND ${publicProductSql()} LIMIT 2`,
+      [shop.id, slug],
+    );
+    if (products.length === 1) {
+      return {
+        to: `/products/${encodeURIComponent(String(products[0].slug))}`,
+        status: 301,
+      };
+    }
+    if (products.length > 1) return null;
+    const collections = await this.db.query<RowDataPacket[]>(
+      `SELECT slug FROM collection WHERE shopId = ? AND slug = ? LIMIT 2`,
+      [shop.id, slug],
+    );
+    if (collections.length === 1) {
+      return {
+        to: `/collections/${encodeURIComponent(String(collections[0].slug))}`,
+        status: 301,
+      };
+    }
+    return null;
+  }
+
   // -------------------------------------------------------------- helpers
+
+  private async loadTargetCatalog(shopId: number): Promise<TargetCatalog> {
+    const [products, collections, brands] = await Promise.all([
+      this.db.query<RowDataPacket[]>(
+        `SELECT slug FROM product WHERE shopId = ? AND ${publicProductSql()}`,
+        [shopId],
+      ),
+      this.db.query<RowDataPacket[]>(
+        `SELECT slug FROM collection WHERE shopId = ?`,
+        [shopId],
+      ),
+      this.db.query<RowDataPacket[]>(`SELECT id FROM brand WHERE shopId = ?`, [
+        shopId,
+      ]),
+    ]);
+    const lower = (v: unknown) => String(v).normalize('NFC').toLowerCase();
+    return {
+      productSlugs: new Set(products.map((r) => lower(r.slug))),
+      collectionSlugs: new Set(collections.map((r) => lower(r.slug))),
+      brandIds: new Set(brands.map((r) => String(r.id))),
+    };
+  }
+
+  private async withWarning(
+    shopId: number,
+    row: RedirectRow,
+    target: ValidTarget,
+  ) {
+    const warning = targetWarning(target, await this.loadTargetCatalog(shopId));
+    return { ...row, warning };
+  }
 
   private validateOne(
     rawFrom: string,
@@ -627,7 +841,7 @@ export class UrlRedirectsService {
     const status = validateStatusCode(rawStatus);
     if (!status.ok) throw new BadRequestException(status.error);
     const chain = checkChain(from.value, target.value, existing, hosts);
-    if (chain) throw new BadRequestException(chain);
+    if (chain) throw new BadRequestException(chain.message);
     return { from: from.value, target: target.value, status: status.value };
   }
 

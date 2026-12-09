@@ -12,7 +12,16 @@ const ACTION_STYLES: Record<RedirectImportRow["action"], string> = {
   create: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200",
   update: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200",
   skip: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
-  error: "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200",
+  invalid: "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200",
+  loop: "bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200",
+};
+
+const ACTION_LABELS: Record<RedirectImportRow["action"], string> = {
+  create: "Create",
+  update: "Update",
+  skip: "Unchanged",
+  invalid: "Invalid",
+  loop: "Loop",
 };
 
 // Preview, then confirm: the same file is uploaded twice and the server
@@ -108,8 +117,15 @@ export default function UrlRedirectImportModal({
       {report && (
         <div className="border border-border rounded-lg dark:border-white/10 overflow-hidden mb-4">
           <div className="px-3 py-2 text-sm border-b border-gray-200 dark:border-white/10">
-            {report.created} to create, {report.updated} to update, {report.skipped} unchanged, {report.errors} with
-            errors (out of {report.total} rows)
+            {report.created} to create, {report.updated} to update, {report.skipped} unchanged, {report.invalid}{" "}
+            invalid, {report.loops} {report.loops === 1 ? "loop" : "loops"} (out of {report.total} rows).
+            {report.warnings > 0 && (
+              <>
+                {" "}
+                {report.warnings} {report.warnings === 1 ? "target was" : "targets were"} not found; those rows are
+                still saved.
+              </>
+            )}
           </div>
           <div className="max-h-72 overflow-y-auto divide-y divide-black/5 dark:divide-white/10">
             {report.rows.map((row) => (
@@ -126,9 +142,16 @@ export default function UrlRedirectImportModal({
                       ))}
                     </ul>
                   )}
+                  {(row.warnings ?? []).length > 0 && (
+                    <ul className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">
+                      {(row.warnings ?? []).map((w, j) => (
+                        <li key={j}>{w}</li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
                 <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${ACTION_STYLES[row.action]}`}>
-                  {row.action}
+                  {ACTION_LABELS[row.action] ?? row.action}
                 </span>
               </div>
             ))}

@@ -34,7 +34,7 @@ const MAX_PATH_KEY = 200;
 // (orders, surveys, shops, abandoned-carts) is never a shop slug here, so the
 // token-lookup routes under them stay on the IP bucket.
 const SLUG_READS =
-  'collections|regions|brands|homepage-templates|menu|theme-config|reviews/featured|bio-links|bio-page-config|templates|products|outlets|policy-pages|discounts/auto|redirects/map|sitemap|robots';
+  'collections|regions|brands|homepage-templates|menu|theme-config|reviews/featured|bio-links|bio-page-config|templates|products|outlets|policy-pages|discounts/auto|redirects/map|redirects/fallback|sitemap|robots';
 const INTERNAL_BUCKET_ROUTES = new RegExp(
   `^(?:/domains/resolve|/public/(?!(?:orders|surveys|shops|abandoned-carts)(?:/|$))[^/]+(?:/(?:${SLUG_READS})(?:/[^/]+){0,3})?)$`,
 );

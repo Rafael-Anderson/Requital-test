@@ -654,6 +654,8 @@ export interface ShopRow {
   whatsappCredentials: string | null;
   sliderAccountId: string | null;
   sliderEnabled: boolean;
+  // Auto-redirect old-website URLs by exact slug (default on).
+  autoRedirectOldUrls: boolean;
   suspendedAt: Date | null;
   trn: string | null;
   websiteUrl: string | null;

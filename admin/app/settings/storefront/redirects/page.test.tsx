@@ -19,9 +19,20 @@ vi.mock("@/lib/api", async (importOriginal) => {
     clearNotFoundLog: vi.fn(),
     previewUrlRedirectImport: vi.fn(),
     confirmUrlRedirectImport: vi.fn(),
+    getUrlRedirectSettings: vi.fn(),
+    updateUrlRedirectSettings: vi.fn(),
+    downloadUrlRedirectsCsv: vi.fn(),
   };
 });
-import { createUrlRedirect, listNotFoundLog, listUrlRedirects } from "@/lib/api";
+import {
+  createUrlRedirect,
+  downloadUrlRedirectsCsv,
+  getUrlRedirectSettings,
+  listNotFoundLog,
+  listUrlRedirects,
+  previewUrlRedirectImport,
+  updateUrlRedirectSettings,
+} from "@/lib/api";
 
 const ROW = {
   id: 1,
@@ -54,6 +65,9 @@ beforeEach(() => {
     total: 1,
   });
   vi.mocked(createUrlRedirect).mockResolvedValue(ROW);
+  vi.mocked(getUrlRedirectSettings).mockResolvedValue({ autoRedirectOldUrls: true });
+  vi.mocked(updateUrlRedirectSettings).mockImplementation(async (d) => d);
+  vi.mocked(downloadUrlRedirectsCsv).mockResolvedValue();
 });
 
 function renderPage() {
@@ -109,5 +123,76 @@ describe("Redirects settings page", () => {
     await user.click(screen.getByRole("button", { name: "Create redirect" }));
     expect(await screen.findByText(/would leave the site/)).toBeTruthy();
     expect(screen.getByLabelText("Old URL path")).toBeTruthy();
+  });
+
+  it("shows the Auto-redirect old URLs toggle, on by default, and saves a change", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const toggle = await screen.findByRole("switch", { name: "Auto-redirect old URLs" });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    await user.click(toggle);
+    await waitFor(() => expect(updateUrlRedirectSettings).toHaveBeenCalledWith({ autoRedirectOldUrls: false }));
+    await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("false"));
+  });
+
+  it("hides the toggle when the setting cannot be read", async () => {
+    vi.mocked(getUrlRedirectSettings).mockRejectedValueOnce(new Error("nope"));
+    renderPage();
+    await screen.findAllByText("/old-page");
+    expect(screen.queryByRole("switch", { name: "Auto-redirect old URLs" })).toBeNull();
+  });
+
+  it("exports the redirects as CSV", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findAllByText("/old-page");
+    await user.click(screen.getByRole("button", { name: /Export CSV/ }));
+    expect(downloadUrlRedirectsCsv).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves a redirect to a missing page but tells the merchant", async () => {
+    vi.mocked(createUrlRedirect).mockResolvedValueOnce({
+      ...ROW,
+      warning: "No product, collection or page was found at /products/nope. The redirect is saved; check the target.",
+    });
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findAllByText("/old-page");
+    await user.click(screen.getByRole("button", { name: /Add redirect/ }));
+    await user.type(await screen.findByLabelText("Old URL path"), "/a/b");
+    await user.type(screen.getByLabelText("Send visitors to"), "/products/nope");
+    await user.click(screen.getByRole("button", { name: "Create redirect" }));
+    expect(await screen.findByText(/Redirect created\. No product, collection or page was found/)).toBeTruthy();
+  });
+
+  it("labels import rows as invalid or loop and lists target warnings", async () => {
+    vi.mocked(previewUrlRedirectImport).mockResolvedValueOnce({
+      total: 3,
+      created: 1,
+      updated: 0,
+      skipped: 0,
+      invalid: 1,
+      loops: 1,
+      warnings: 1,
+      errors: 2,
+      truncated: false,
+      rows: [
+        { rowNumber: 2, from: "https://old.example/a/b", to: "/x", status: 301, action: "invalid", errors: ["Bad target"], warnings: [] },
+        { rowNumber: 3, from: "/l2", to: "/l1", status: 301, action: "loop", errors: ["That would loop"], warnings: [] },
+        { rowNumber: 4, from: "/c", to: "/products/none", status: 301, action: "create", errors: [], warnings: ["Not found here"] },
+      ],
+    });
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findAllByText("/old-page");
+    await user.click(screen.getByRole("button", { name: /Import CSV/ }));
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, new File(["from,to\n"], "r.csv", { type: "text/csv" }));
+    const preview = screen.queryByRole("button", { name: /Preview/ });
+    if (preview) await user.click(preview);
+    expect(await screen.findByText("Invalid")).toBeTruthy();
+    expect(screen.getByText("Loop")).toBeTruthy();
+    expect(screen.getByText("Not found here")).toBeTruthy();
+    expect(screen.getByText(/1 invalid, 1 loop/)).toBeTruthy();
   });
 });

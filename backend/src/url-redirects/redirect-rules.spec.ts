@@ -1,6 +1,9 @@
 import {
   canonicalizeRequestPath,
   checkChain,
+  fallbackSlugFor,
+  isBotNoisePath,
+  stripFromHost,
   normalizeNotFoundPath,
   referrerHost,
   resolveRedirect,
@@ -223,30 +226,47 @@ describe('checkChain', () => {
     if (!r.ok) throw new Error(r.error);
     return r.value;
   };
+  const kind = (r: ReturnType<typeof checkChain>) => r?.kind ?? null;
 
   it('rejects from == to, ignoring a query string on the target', () => {
-    expect(checkChain('/a', target('/a'), mapOf(), HOSTS)).toMatch(/same page/);
-    expect(checkChain('/a', target('/a?x=1'), mapOf(), HOSTS)).toMatch(
+    expect(checkChain('/a', target('/a'), mapOf(), HOSTS)?.message).toMatch(
       /same page/,
     );
+    expect(kind(checkChain('/a', target('/a?x=1'), mapOf(), HOSTS))).toBe(
+      'loop',
+    );
     expect(
-      checkChain('/a', target('https://acme.requital.io/A/'), mapOf(), HOSTS),
-    ).toMatch(/same page/);
+      kind(
+        checkChain('/a', target('https://acme.requital.io/A/'), mapOf(), HOSTS),
+      ),
+    ).toBe('loop');
   });
 
   it('detects a two-step loop a -> b -> a', () => {
-    expect(
-      checkChain('/a', target('/b'), mapOf(entry('/b', '/a')), HOSTS),
-    ).toMatch(/loop/);
+    const r = checkChain('/a', target('/b'), mapOf(entry('/b', '/a')), HOSTS);
+    expect(r).toEqual({
+      kind: 'loop',
+      message: expect.stringMatching(/loop/) as string,
+    });
   });
 
-  it('detects a longer loop', () => {
+  it('refuses a target that is itself a redirect source (no chains)', () => {
+    expect(
+      kind(checkChain('/a', target('/b'), mapOf(entry('/b', '/c')), HOSTS)),
+    ).toBe('chain');
+    // A longer loop is refused at its first hop as a chain.
     const existing = mapOf(
       entry('/b', '/c'),
       entry('/c', '/d'),
       entry('/d', '/a'),
     );
-    expect(checkChain('/a', target('/b'), existing, HOSTS)).toMatch(/loop/);
+    expect(kind(checkChain('/x', target('/b'), existing, HOSTS))).toBe('chain');
+  });
+
+  it('refuses a source that another redirect already points at', () => {
+    const r = checkChain('/b', target('/c'), mapOf(entry('/a', '/b')), HOSTS);
+    expect(r?.kind).toBe('chain');
+    expect(r?.message).toMatch(/\/a already redirects here/);
   });
 
   it('ignores inactive rows', () => {
@@ -258,30 +278,98 @@ describe('checkChain', () => {
         HOSTS,
       ),
     ).toBeNull();
-  });
-
-  it('rejects a chain that is too long and accepts a short one', () => {
-    const long = mapOf(
-      entry('/b', '/c'),
-      entry('/c', '/d'),
-      entry('/d', '/e'),
-      entry('/e', '/f'),
-    );
-    expect(checkChain('/a', target('/b'), long, HOSTS)).toMatch(/longer than/);
-    expect(
-      checkChain('/a', target('/b'), mapOf(entry('/b', '/c')), HOSTS),
-    ).toBeNull();
-  });
-
-  it('does not walk through a stored target that is no longer valid', () => {
     expect(
       checkChain(
-        '/a',
-        target('/b'),
-        mapOf(entry('/b', 'https://evil.com/a')),
+        '/b',
+        target('/c'),
+        mapOf(entry('/a', '/b', 301, false)),
         HOSTS,
       ),
     ).toBeNull();
+  });
+
+  it('allows many old paths to the same page and an edit of the row itself', () => {
+    const existing = mapOf(entry('/old-1', '/products/rose'));
+    expect(
+      checkChain('/old-2', target('/products/rose'), existing, HOSTS),
+    ).toBeNull();
+    expect(
+      checkChain('/old-1', target('/products/lily'), existing, HOSTS),
+    ).toBeNull();
+  });
+
+  it('a stored source with an invalid target is still a source', () => {
+    expect(
+      kind(
+        checkChain(
+          '/a',
+          target('/b'),
+          mapOf(entry('/b', 'https://evil.com/a')),
+          HOSTS,
+        ),
+      ),
+    ).toBe('chain');
+  });
+});
+
+describe('stripFromHost and full-URL sources', () => {
+  it('a full URL source keeps only its path (host, query and fragment dropped)', () => {
+    expect(
+      validateFromPath(
+        'https://dubaifreshflowers.com/Custom-Cakes/Wedding-Anniversary-Cakes/gold-leaf-cake/?utm_source=x#top',
+      ),
+    ).toEqual({
+      ok: true,
+      value: '/custom-cakes/wedding-anniversary-cakes/gold-leaf-cake',
+    });
+    expect(stripFromHost('/plain/path')).toBe('/plain/path');
+    expect(validateFromPath('https://user:pw@old.com/a').ok).toBe(false);
+    expect(validateFromPath('ftp://old.com/a').ok).toBe(false);
+  });
+});
+
+describe('isBotNoisePath', () => {
+  it.each([
+    '/wp-admin/install.php',
+    '/wp-login.php',
+    '/.env',
+    '/.env.production',
+    '/config/.git/config',
+    '/vendor/phpunit/x',
+    '/xmlrpc.php',
+    '/backup.sql',
+    '/cgi-bin/test.cgi',
+  ])('%s is bot noise', (p) => {
+    expect(isBotNoisePath(p)).toBe(true);
+    expect(normalizeNotFoundPath(p)).toBeNull();
+  });
+
+  it.each([
+    '/custom-cakes/gold-leaf-cake',
+    '/old-shop/roses.html',
+    '/about-us',
+  ])('%s is a real old link', (p) => {
+    expect(isBotNoisePath(p)).toBe(false);
+    expect(normalizeNotFoundPath(p)).toBe(p);
+  });
+});
+
+describe('fallbackSlugFor', () => {
+  it('takes the exact last segment of a 2+ segment old-website path', () => {
+    expect(
+      fallbackSlugFor('/custom-cakes/wedding-anniversary-cakes/gold-leaf-cake'),
+    ).toBe('gold-leaf-cake');
+    expect(fallbackSlugFor('/shop/red-roses')).toBe('red-roses');
+  });
+
+  it('never runs for one segment, a Requital route, bot noise or a non-slug', () => {
+    expect(fallbackSlugFor('/gold-leaf-cake')).toBeNull();
+    expect(fallbackSlugFor('/products/gold-leaf-cake/extra')).toBeNull();
+    expect(fallbackSlugFor('/collections/a/b')).toBeNull();
+    expect(fallbackSlugFor('/account/orders')).toBeNull();
+    expect(fallbackSlugFor('/wp-admin/setup')).toBeNull();
+    expect(fallbackSlugFor('/old/gold-leaf-cake.html')).toBeNull();
+    expect(fallbackSlugFor('/old/gold%20leaf')).toBeNull();
   });
 });
 

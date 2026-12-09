@@ -3815,6 +3815,11 @@ export interface UrlRedirect {
   lastHitAt: string | null;
   createdAt: string;
   updatedAt: string;
+  // Present on a create/update response when the target page was not found.
+  warning?: string | null;
+}
+export interface UrlRedirectSettings {
+  autoRedirectOldUrls: boolean;
 }
 export interface UrlRedirectInput {
   fromPath: string;
@@ -3834,14 +3839,19 @@ export interface RedirectImportRow {
   from: string;
   to: string;
   status: number;
-  action: "create" | "update" | "skip" | "error";
+  action: "create" | "update" | "skip" | "invalid" | "loop";
   errors: string[];
+  // The target page was not found: saved anyway, but worth checking.
+  warnings: string[];
 }
 export interface RedirectImportReport {
   total: number;
   created: number;
   updated: number;
   skipped: number;
+  invalid: number;
+  loops: number;
+  warnings: number;
   errors: number;
   rows: RedirectImportRow[];
   truncated: boolean;
