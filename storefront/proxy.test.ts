@@ -301,3 +301,73 @@ describe("proxy canonical host and old-platform URLs", () => {
     expect(res.status).not.toBe(301);
   });
 });
+
+describe("proxy: auto-redirect old URLs", () => {
+  let fallbackCalls: string[];
+  beforeEach(() => {
+    fallbackCalls = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const u = String(url);
+        if (u.includes("/domains/resolve")) {
+          return new Response(JSON.stringify({ subdomain: "acme", canonicalHost: "acme.example" }), { status: 200 });
+        }
+        if (u.includes("/redirects/fallback")) {
+          fallbackCalls.push(decodeURIComponent(u.split("path=")[1] ?? ""));
+          if (u.includes("gold-leaf-cake")) {
+            return new Response(JSON.stringify({ to: "/products/gold-leaf-cake", status: 301 }), { status: 200 });
+          }
+          if (u.includes("evil")) {
+            return new Response(JSON.stringify({ to: "https://evil.example/x", status: 301 }), { status: 200 });
+          }
+          return new Response(null, { status: 404 });
+        }
+        return new Response(null, { status: 404 });
+      }),
+    );
+  });
+
+  it("301s an old path to the matching product on the canonical host, query kept", async () => {
+    const proxy = await load();
+    const res = await proxy(
+      req("/custom-cakes/wedding-anniversary-cakes/gold-leaf-cake?utm_source=x", "acme.example"),
+    );
+    expect(res.status).toBe(301);
+    expect(res.headers.get("location")).toBe("https://acme.example/products/gold-leaf-cake?utm_source=x");
+  });
+
+  it("takes one hop from a non-canonical host", async () => {
+    const proxy = await load();
+    const res = await proxy(req("/old/gold-leaf-cake", "acme.requital.io"));
+    expect(res.headers.get("location")).toBe("https://acme.example/products/gold-leaf-cake");
+  });
+
+  it("falls through to the page tree (and its 404) when the backend finds nothing", async () => {
+    const proxy = await load();
+    const res = await proxy(req("/old/unknown-thing", "acme.example"));
+    expect(res.status).toBe(200);
+    expect(rewriteOf(res)).toContain("/acme/old/unknown-thing");
+  });
+
+  it("never follows a target that is not a same-shop product or collection path", async () => {
+    const proxy = await load();
+    const res = await proxy(req("/old/evil", "acme.example"));
+    expect(res.headers.get("location")).toBeNull();
+  });
+
+  it("never asks for real routes, single segments, files or scanner paths", async () => {
+    const proxy = await load();
+    for (const p of ["/products/x/y", "/collections/a/b", "/gold-leaf-cake", "/old/cake.html", "/wp-admin/x", "/account/orders"]) {
+      await proxy(req(p, "acme.example"));
+    }
+    expect(fallbackCalls).toEqual([]);
+  });
+
+  it("caches the answer per shop and path", async () => {
+    const proxy = await load();
+    await proxy(req("/old/unknown-thing", "acme.example"));
+    await proxy(req("/old/unknown-thing", "acme.example"));
+    expect(fallbackCalls).toHaveLength(1);
+  });
+});

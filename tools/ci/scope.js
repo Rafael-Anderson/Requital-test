@@ -31,11 +31,12 @@ const LINT_BASELINE = 'tools/check-lint-baseline.js';
 // Which files each job tests. Cross-app reads are listed on purpose: backend's
 // order-sources.spec.ts compares the admin and storefront mirrors, admin's
 // theme-builder registry tests read storefront source, and the storefront's
-// CurrencySymbol test compares admin's Dirham path.
+// CurrencySymbol test compares admin's Dirham path, and its old-url-fallback
+// test compares the backend's redirect route segments.
 const RULES = {
   backend: (f) => f.startsWith('backend/') || f === 'admin/lib/order-sources.ts' || f === 'storefront/lib/order-sources.ts' || f === LINT_BASELINE,
   admin: (f) => f.startsWith('admin/') || f.startsWith('storefront/') || f === LINT_BASELINE,
-  storefront: (f) => f.startsWith('storefront/') || f === 'admin/lib/dirham-symbol.ts' || f === LINT_BASELINE,
+  storefront: (f) => f.startsWith('storefront/') || f === 'admin/lib/dirham-symbol.ts' || f === 'backend/src/url-redirects/redirect-rules.ts' || f === LINT_BASELINE,
   e2e: (f) => /^(backend|admin|storefront|e2e)\//.test(f),
 };
 

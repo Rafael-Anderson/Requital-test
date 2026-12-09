@@ -7,6 +7,7 @@ import { createHostResolver } from "./lib/host-resolver";
 import { clientIpFromForwardedFor, internalAuthHeaders } from "./lib/internal-auth";
 import { isSeoFilePath, pathModeSitemapPath, shopTreePath } from "./lib/seo-paths";
 import { legacyUrlDecision } from "./lib/legacy-urls";
+import { createOldUrlFallback } from "./lib/old-url-fallback";
 
 // Runs on every real navigation (see matcher below) before the app/[shop]/...
 // route tree ever sees the request. Requital's own tenant resolution is a
@@ -31,6 +32,10 @@ const hosts = createHostResolver({ apiUrl: API_URL, headersFor: (url, ip) => int
 // ONB-4 URL redirects: a per-shop cached map, matched in-process (see
 // lib/redirect-map.ts for why this is not a backend call per request).
 const redirects = createRedirectStore({ apiUrl: API_URL, headersFor: (m, url) => internalAuthHeaders(m, url) });
+
+// "Auto-redirect old URLs" (lib/old-url-fallback.ts): the last segment of an
+// old multi-segment path, when it is exactly one product's or collection's slug.
+const oldUrls = createOldUrlFallback({ apiUrl: API_URL, headersFor: (m, url) => internalAuthHeaders(m, url) });
 
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
@@ -131,6 +136,14 @@ export async function proxy(request: NextRequest) {
       });
     }
     if (decision?.kind === "redirect") return permanent(canonicalUrl(decision.path, decision.search));
+
+    // An old website's path ending in exactly one product's or collection's
+    // slug: one 301 there, on the canonical host, query string kept. Only
+    // asked for paths no storefront route can serve (lib/old-url-fallback.ts).
+    if (pathname !== "/" && !isSeoFilePath(pathname)) {
+      const to = await oldUrls.lookup(subdomain, pathname).catch(() => null);
+      if (to) return permanent(canonicalUrl(to, search));
+    }
 
     // Any other host of this shop (its requital.io subdomain once it has a
     // verified custom domain, or the www twin): the same path on the canonical

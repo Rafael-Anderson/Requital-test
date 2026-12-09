@@ -865,6 +865,7 @@ This project's migrations are hand-authored `migration.sql` files applied by `np
 | `20261023100000_survey_publish_consent` | Schema-only, additive | `ALTER TABLE surveyresponse DROP INDEX <the (shopId, featuredAt) index>, DROP COLUMN featuredAt, DROP COLUMN publishConsent`. Every featured review goes offline and every recorded consent is lost, so a re-migrated shop must re-collect consent. Roll the storefront and admin back first (the survey form sends `publishConsent`). |
 | `20261024100000_user_must_enrol_2fa` | Schema-only, additive | `ALTER TABLE user DROP COLUMN mustEnrol2fa`. A user who was waiting to re-enrol after a platform reset is no longer confined (their 2FA was already removed), so roll the backend back first or support must re-check those users. |
 | `20261119100000_maps_degradation` | Schema-only, additive | `DROP TABLE mapserrorlog; ALTER TABLE \`order\` DROP COLUMN addressUnverified`. Orders flagged "address not verified" lose the flag (the packing slip and admin order card stop warning). Roll the backend back first: it inserts `addressUnverified` on every storefront order. |
+| `20261220100000_shop_auto_redirect_old_urls` | Safe revert | `ALTER TABLE shop DROP COLUMN autoRedirectOldUrls`. Roll the backend back first (it selects the column). Old URLs then 404 again unless a merchant redirect covers them. |
 
 For any "Data-loss revert" row above, the actually-safe rollback procedure is: **restore from a backup taken before the migration was applied** (see Backup/Restore above), not attempt the down-path against a live database that already has real post-migration data in it. The down-paths listed are what you'd run to make the *schema* match a pre-migration state, not to un-lose the data that lived in the tables/columns being dropped.
 
@@ -975,6 +976,20 @@ Migration `20261024100000_user_must_enrol_2fa` (additive `user.mustEnrol2fa`, de
 ### Added since `b9aed0f7` (the UI fix batch, 2026-10-03)
 
 One migration, additive: `20261023100000_survey_publish_consent` (two nullable columns and one index on `surveyresponse`, no backfill). **Order: migrate, backend, storefront, admin**: the new storefront survey form sends `publishConsent`, which an old backend's whitelist pipe would 400. Production theme data is untouched, but a shop on the Bloom template with the old manual testimonial blocks loses that section (the blocks are ignored, not deleted) until a review is approved under Customers > Reviews. Smoke checks: `GET /public/<testadmin slug>/reviews/featured` returns `[]` or the approved reviews with exactly four keys; Settings > Business > Information on a phone-width window shows the two-column settings with the content skeleton while it loads.
+
+## Old website URLs after a move to Requital (merchant steps)
+
+A link from the merchant's previous website (for example `/custom-cakes/wedding-anniversary-cakes/gold-leaf-cake`) is handled in this order: the merchant's own redirect, the built-in old-Shopify rules, then "Auto-redirect old URLs" (on by default: 301 to the one product, else one collection, whose web address equals the last part of the old path; exact match only), else a real 404 that is recorded in the shop's 404 report.
+
+For the addresses the automatic rule cannot place (a product that was renamed, a category page), the merchant:
+
+1. In Google Search Console: Indexing > Pages > "Not found (404)", export the list (Export > Download CSV).
+2. Turn it into a two-column CSV `from,to`: the old address (a full `https://...` URL is fine, the host is removed) and the new page, for example `/products/gold-leaf-cake` or `/collections/cakes`. Leave out rows the automatic rule already sends to the right page.
+3. In Requital: Settings > Storefront > Redirects > Import CSV. The preview labels every row Create, Update, Unchanged, Invalid or Loop and warns when the new page does not exist (the row is still saved). Fix the Invalid and Loop rows and import again; confirm.
+4. Check Settings > Storefront > Redirects > 404 report over the next days and use "Create redirect" on any address that still matters.
+5. In Search Console: Sitemaps > resubmit `https://<shop domain>/sitemap.xml`, and use "Validate fix" on the Not found (404) report.
+
+Platform staff never add redirect rows for a merchant.
 
 ## Nomod setup (UAE hosted checkout)
 

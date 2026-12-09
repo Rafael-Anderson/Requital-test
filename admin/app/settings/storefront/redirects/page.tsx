@@ -1,14 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRightLeft, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { ArrowRightLeft, Download, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import {
   clearNotFoundLog,
   deleteUrlRedirect,
   dismissNotFoundEntry,
+  downloadUrlRedirectsCsv,
+  getUrlRedirectSettings,
   listNotFoundLog,
   listUrlRedirects,
   updateUrlRedirect,
+  updateUrlRedirectSettings,
 } from "@/lib/api";
 import type { NotFoundLogList, UrlRedirect, UrlRedirectList } from "@/lib/types";
 import Button from "@/components/ui/Button";
@@ -55,6 +58,10 @@ export default function RedirectsPage() {
   const [confirmDelete, setConfirmDelete] = useState<UrlRedirect | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [busy, setBusy] = useState(false);
+  // null while loading or when it could not be read (the toggle then hides).
+  const [autoRedirect, setAutoRedirect] = useState<boolean | null>(null);
+  const [savingAuto, setSavingAuto] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const toast = useToast();
 
   // The two lists load on independent chains (neither waits on the other), each
@@ -96,6 +103,44 @@ export default function RedirectsPage() {
   useEffect(() => {
     refreshLog();
   }, [refreshLog]);
+
+  useEffect(() => {
+    let live = true;
+    getUrlRedirectSettings()
+      .then((s) => {
+        if (live) setAutoRedirect(s.autoRedirectOldUrls);
+      })
+      .catch(() => {
+        if (live) setAutoRedirect(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  async function changeAutoRedirect(value: boolean) {
+    setSavingAuto(true);
+    try {
+      const s = await updateUrlRedirectSettings({ autoRedirectOldUrls: value });
+      setAutoRedirect(s.autoRedirectOldUrls);
+      toast(value ? "Old URLs will redirect automatically" : "Automatic redirects turned off");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Failed to save the setting", "error");
+    } finally {
+      setSavingAuto(false);
+    }
+  }
+
+  async function exportCsv() {
+    setExporting(true);
+    try {
+      await downloadUrlRedirectsCsv();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Export failed", "error");
+    } finally {
+      setExporting(false);
+    }
+  }
 
   async function toggleActive(row: UrlRedirect, active: boolean) {
     try {
@@ -151,7 +196,11 @@ export default function RedirectsPage() {
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <h1 className="text-2xl font-semibold">Redirects</h1>
         {tab === "redirects" && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={exportCsv} loading={exporting} disabled={exporting}>
+              <Download className="size-4 inline -mt-0.5 me-1" />
+              Export CSV
+            </Button>
             <Button variant="secondary" onClick={() => setImporting(true)}>
               <Upload className="size-4 inline -mt-0.5 me-1" />
               Import CSV
@@ -168,6 +217,28 @@ export default function RedirectsPage() {
         Send visitors from an old address to the right page, so links and search rankings survive a move. The 404
         report lists addresses visitors asked for that do not exist, so you can redirect the ones that matter.
       </p>
+
+      {autoRedirect !== null && (
+        <Card className="mb-4">
+          <div className="flex items-start gap-3">
+            <Toggle
+              checked={autoRedirect}
+              onChange={changeAutoRedirect}
+              disabled={savingAuto}
+              label="Auto-redirect old URLs"
+            />
+            <div className="min-w-0">
+              <div className="text-sm font-medium">Auto-redirect old URLs</div>
+              <p className="text-sm text-text-muted">
+                When an address from your old website ends in the exact web address of one of your products (or, if
+                none, one of your collections), visitors are sent there. Example: /cakes/anniversary/gold-leaf-cake
+                goes to /products/gold-leaf-cake. Nothing is guessed: no partial matches. Your own redirects always
+                come first.
+              </p>
+            </div>
+          </div>
+        </Card>
+      )}
 
       <div className="mb-4">
         <SegmentedToggle
