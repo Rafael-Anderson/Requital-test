@@ -2625,13 +2625,16 @@ export const PROVIDER_CREDENTIAL_FIELDS: Record<PaymentGatewayProvider, Credenti
     { key: "webhookId", label: "Webhook ID" },
   ],
   tabby: [
-    { key: "publicKey", label: "Public Key" },
+    // Public values (Tabby's own docs: the banner "only needs your Public Key
+    // and merchant code"), so shown as typed. They drive the "pay in 4" banner
+    // (backend PaymentSettingsService.resolveTabbyPromo).
+    { key: "publicKey", label: "Public Key", secret: false },
     { key: "secretKey", label: "Secret Key" },
     { key: "webhookSecret", label: "Webhook Secret" },
-    // Optional — the TabbyPromo PDP widget needs this alongside publicKey;
-    // falls back to publicKey when left blank (see backend
-    // PaymentSettingsService.resolveTabbyMerchantCode).
-    { key: "merchantCode", label: "Merchant Code (for the BNPL widget)" },
+    { key: "merchantCode", label: "Merchant Code", secret: false },
+    // "true" | "false"; absent = on.
+    { key: "promoOnProduct", label: "Show Tabby banner on product pages", secret: false },
+    { key: "promoOnCart", label: "Show Tabby banner on the cart page", secret: false },
   ],
   tamara: [
     // Not used by the real checkout integration (that only needs apiToken,

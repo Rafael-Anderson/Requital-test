@@ -37,7 +37,7 @@ export default function ProductPageSettings({ editor }: { editor: ThemeEditorSta
         <span className="text-sm font-medium">
           Show &quot;Buy Now Pay Later&quot; card
           <span className="block text-xs font-normal text-zinc-500">
-            Tabby / Tamara installment promo, shown only when a provider is enabled and configured.
+            The Tabby &quot;pay in 4&quot; banner under the price (and Tamara&apos;s card), shown only when the provider is enabled and set up in Integrations, Payments.
           </span>
         </span>
         <Toggle checked={settings.showBnplWidget} onChange={(v) => update({ showBnplWidget: v })} />

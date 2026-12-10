@@ -136,11 +136,12 @@ export interface Shop {
   // all; entirely separate from enabledPaymentProviders above (checkout
   // method availability).
   tabbyPublicKey: string | null;
-  // Distinct from tabbyPublicKey per Tabby's own TabbyPromo widget docs —
-  // see backend PaymentSettingsService.resolveTabbyMerchantCode. Only ever
-  // non-null alongside tabbyPublicKey (falls back to it when a merchant
-  // hasn't set a separate merchant code).
+  // Tabby's banner (TabbyPromo) needs the public key AND the merchant code
+  // (backend PaymentSettingsService.resolveTabbyPromo); both null unless Tabby
+  // is on and both are set. The two switches say where the merchant wants it.
   tabbyMerchantCode: string | null;
+  tabbyPromoOnProduct?: boolean;
+  tabbyPromoOnCart?: boolean;
   tamaraPublicKey: string | null;
   // MKT-4: public pixel / measurement ids, only the configured ones; null when
   // the merchant configured none. Never contains a secret. Nothing here is

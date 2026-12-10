@@ -89,16 +89,33 @@ export const PROVIDER_CREDENTIAL_FIELDS: Record<
     { key: 'webhookId', label: 'Webhook ID' },
   ],
   tabby: [
-    { key: 'publicKey', label: 'Public Key' },
+    // The public key and merchant code are PUBLIC (Tabby's own docs: "Snippets
+    // only need your Public Key and merchant code, never expose the Secret Key
+    // in frontend code"), so they are plain settings, shown back as typed. They
+    // feed the TabbyPromo banner (PaymentSettingsService.resolveTabbyPromo).
+    { key: 'publicKey', label: 'Public Key', secret: false },
     { key: 'secretKey', label: 'Secret Key' },
     { key: 'webhookSecret', label: 'Webhook Secret' },
-    // Optional — the TabbyPromo on-site-messaging widget (PDP BNPL card,
-    // see PaymentSettingsService.resolveTabbyMerchantCode) needs this
-    // alongside publicKey; Tabby's own docs describe it as a distinct,
-    // currency-tied identifier, not the same value as the public key.
-    // Falls back to publicKey when left blank, so no existing shop
-    // regresses by not filling this in.
-    { key: 'merchantCode', label: 'Merchant Code (for the BNPL widget)' },
+    {
+      key: 'merchantCode',
+      label: 'Merchant Code',
+      secret: false,
+      optional: true,
+    },
+    // 'true' | 'false'; absent = on. The banner still needs Tabby on, a public
+    // key and a merchant code.
+    {
+      key: 'promoOnProduct',
+      label: 'Show Tabby banner on product pages',
+      secret: false,
+      optional: true,
+    },
+    {
+      key: 'promoOnCart',
+      label: 'Show Tabby banner on the cart page',
+      secret: false,
+      optional: true,
+    },
   ],
   tamara: [
     // publicKey has no bearing on the real checkout integration (that only
