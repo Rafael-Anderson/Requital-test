@@ -126,20 +126,29 @@ const EN: Record<PaymentGuideId, PaymentGuide> = {
   },
   tabby: {
     title: "Connect Tabby",
-    intro: "Tabby gives you your keys when it approves your merchant account.",
+    intro:
+      "Tabby gives you your keys when it approves your merchant account. The \"pay in 4\" banner on your product and cart pages needs only your Public Key and your Merchant Code; the Secret Key stays on our server and is never shown to shoppers.",
     steps: [
-      { text: "Sign in to the Tabby merchant dashboard, or ask your Tabby account manager for your keys." },
-      { text: "Copy your Public Key into the Public Key field on this page." },
-      { text: "Copy your Secret Key into the Secret Key field." },
+      { text: "Sign in to the Tabby merchant dashboard (or ask your Tabby account manager)." },
+      {
+        text:
+          "Open the API keys section and copy the Public Key (it starts with pk_) into the Public Key field on this page. Use the test key while testing and the live key when Tabby approves your account.",
+      },
+      { text: "Copy the Secret Key (it starts with sk_) into the Secret Key field." },
       { text: "Paste the Webhook Secret Tabby gave you for webhook signing into the Webhook Secret field." },
       {
         text:
-          "If you show the Tabby widget on product pages, paste your Merchant Code into the Merchant Code field. Leave it blank to reuse the Public Key.",
+          "Copy your Merchant Code into the Merchant Code field. It is set per store currency (for example one for AED and one for SAR); use the one for your shop's currency. If you cannot find it, ask your Tabby account manager for the merchant code for your currency.",
+      },
+      {
+        text:
+          "Leave \"Show Tabby banner on product pages\" and \"Show Tabby banner on the cart page\" on to show the banner (it appears only for AED and SAR prices), or turn either off.",
       },
       { text: "Turn Tabby on, then press Save." },
     ],
     notes: [
       KEEP_PRIVATE,
+      "The banner shows only when Tabby is on and both the Public Key and the Merchant Code are filled in.",
       "Tabby sends its payment updates to Requital's shared Tabby webhook address, so there is no shop-specific URL to register. If Tabby asks you for a webhook URL, ask Requital support for it.",
       "Use Tabby's test credentials first and switch to live ones when Tabby approves your account.",
     ],

@@ -30,6 +30,11 @@ import PageShell from "@/components/ui/PageShell";
 
 const INDEPENDENT_PROVIDERS: PaymentGatewayProvider[] = ["paypal", "tabby", "tamara"];
 
+// Plain yes/no credential settings, shown as a switch.
+const BOOLEAN_FIELDS = new Set(["allowPartialRefunds", "promoOnProduct", "promoOnCart"]);
+// Switches that read as on while nothing is saved yet.
+const DEFAULT_ON_FIELDS = new Set(["promoOnProduct", "promoOnCart"]);
+
 // Only relevant once a shop has saved its own Stripe secretKey — the
 // platform-wide /payments/webhook/stripe route (no shopId) keeps working
 // for everyone else. Pointing Stripe's own Dashboard webhook config at
@@ -78,13 +83,15 @@ function CredentialFields({
       {PROVIDER_CREDENTIAL_FIELDS[provider].map((field) => {
         if (field.secret === false) {
           const current = values[field.key] ?? publicValues?.[field.key] ?? "";
-          if (field.key === "allowPartialRefunds") {
+          // Yes/no settings. The Tabby banner switches are on until turned off.
+          if (BOOLEAN_FIELDS.has(field.key)) {
+            const checked = DEFAULT_ON_FIELDS.has(field.key) ? current !== "false" : current === "true";
             return (
               <div key={field.key} className="flex items-center justify-between gap-3">
                 <span className="text-[13px] font-medium text-text-secondary dark:text-zinc-400">{field.label}</span>
                 <Toggle
-                  checked={current === "true"}
-                  onChange={(checked) => onChange(field.key, checked ? "true" : "false")}
+                  checked={checked}
+                  onChange={(next) => onChange(field.key, next ? "true" : "false")}
                   label={field.label}
                 />
               </div>
@@ -466,6 +473,7 @@ export default function PaymentIntegrationsPage() {
             provider={provider}
             values={independentCredentials[provider] ?? {}}
             maskedCredentials={rowFor(provider)?.maskedCredentials ?? null}
+            publicValues={rowFor(provider)?.publicValues}
             onChange={(key, value) =>
               setIndependentCredentials((prev) => ({
                 ...prev,

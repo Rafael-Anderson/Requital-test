@@ -292,7 +292,7 @@ const THEME_SETTING_FIELDS: Partial<Record<(typeof THEME_SETTINGS_CATEGORY_LABEL
   ],
   "Product page": [
     { label: "Earliest delivery", description: "Show the earliest delivery day on product pages", keywords: ["delivery estimate"] },
-    { label: "Buy Now Pay Later", description: "Tabby and Tamara card on product pages", keywords: ["bnpl", "tabby", "tamara", "instalments"] },
+    { label: "Buy Now Pay Later", description: "Tabby pay in 4 banner and Tamara card on product pages", keywords: ["bnpl", "tabby", "tamara", "instalments"] },
   ],
   "Floating elements": [
     { label: "WhatsApp", description: "Floating WhatsApp button", keywords: ["chat"] },

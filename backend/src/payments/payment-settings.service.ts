@@ -149,6 +149,11 @@ export class PaymentSettingsService {
           ? (row?.credentialStatusAt ?? null)
           : null;
       }
+      if (provider === 'tabby') {
+        response.publicValues = decrypted
+          ? this.publicValues(provider, decrypted)
+          : {};
+      }
       if (provider === 'nomod') {
         response.available = nomodGranted;
         response.publicValues = decrypted
@@ -267,10 +272,22 @@ export class PaymentSettingsService {
     // others: new values are merged over what is stored, and a blank optional field
     // clears it. (The other gateways keep their replace-the-blob behaviour.)
     let nextCredentials = dto.credentials;
+    // Tabby keeps plain settings (public key, merchant code, the two banner
+    // switches) beside its secrets too, so it merges the same way: turning a
+    // banner switch off must not wipe the secret key.
+    if (typedProvider === 'tabby' && dto.credentials) {
+      const existing = await this.resolveCredentials(ctx.shopId, 'tabby');
+      nextCredentials = this.mergeCredentials(
+        'tabby',
+        existing ?? {},
+        dto.credentials,
+      );
+    }
     if (typedProvider === 'nomod') {
       const existing = await this.resolveCredentials(ctx.shopId, 'nomod');
       if (dto.credentials) {
-        nextCredentials = this.mergeNomodCredentials(
+        nextCredentials = this.mergeCredentials(
+          'nomod',
           existing ?? {},
           dto.credentials,
         );
@@ -450,22 +467,32 @@ export class PaymentSettingsService {
     return key?.trim() ? key : null;
   }
 
-  // TabbyPromo's widget constructor needs `merchantCode` alongside
-  // `publicKey` — a genuinely distinct value per Tabby's own docs ("based on
-  // your store currency"), not just the public key under another name. Most
-  // shops won't have filled in the optional Merchant Code field, so this
-  // falls back to the public key rather than resolving to null and hiding
-  // the whole Tabby widget row for them — same gate (enabled + a real key)
-  // as resolvePublicWidgetKey, since a merchant code with no public key (or
-  // Tabby disabled) is meaningless on its own.
-  async resolveTabbyMerchantCode(shopId: number): Promise<string | null> {
-    if (!(await this.isEnabled(shopId, 'tabby'))) return null;
+  // Everything the storefront's TabbyPromo banner needs, or null when it must
+  // not show. Per Tabby's on-site messaging docs
+  // (https://docs.tabby.ai/pay-in-4-custom-integration/on-site-messaging) the
+  // snippet needs the PUBLIC key and the MERCHANT CODE ("based on your store
+  // currency"), never the secret key. Both are this shop's own settings: the
+  // merchant code no longer falls back to the public key (a different value
+  // that Tabby does not document as interchangeable). Null unless Tabby is on
+  // for checkout (isEnabled), a public key resolves (resolvePublicWidgetKey)
+  // and a merchant code is set. Only these four values ever leave the server.
+  async resolveTabbyPromo(shopId: number): Promise<{
+    publicKey: string;
+    merchantCode: string;
+    onProduct: boolean;
+    onCart: boolean;
+  } | null> {
+    const publicKey = await this.resolvePublicWidgetKey(shopId, 'tabby');
+    if (!publicKey) return null;
     const credentials = await this.resolveCredentials(shopId, 'tabby');
-    const key =
-      credentials?.merchantCode?.trim() ||
-      credentials?.publicKey?.trim() ||
-      platformEnv('TABBY_PUBLIC_KEY');
-    return key?.trim() ? key : null;
+    const merchantCode = credentials?.merchantCode?.trim();
+    if (!merchantCode) return null;
+    return {
+      publicKey: publicKey.trim(),
+      merchantCode,
+      onProduct: credentials?.promoOnProduct?.trim() !== 'false',
+      onCart: credentials?.promoOnCart?.trim() !== 'false',
+    };
   }
 
   // Whether `provider` (an online-payment provider, not cod) should be
@@ -606,6 +633,16 @@ export class PaymentSettingsService {
       }
     }
     if (provider === 'nomod') this.assertValidNomodSettings(credentials);
+    if (provider === 'tabby') {
+      for (const key of ['promoOnProduct', 'promoOnCart']) {
+        const v = credentials[key]?.trim();
+        if (v && v !== 'true' && v !== 'false') {
+          throw new BadRequestException(
+            'The Tabby banner switches must be true or false',
+          );
+        }
+      }
+    }
     const problems = credentialProblems(provider, credentials);
     const fields = Object.keys(problems);
     if (fields.length > 0) {
@@ -642,12 +679,13 @@ export class PaymentSettingsService {
   }
 
   // New values over the stored ones; a blank optional field removes its key.
-  private mergeNomodCredentials(
+  private mergeCredentials(
+    provider: 'nomod' | 'tabby',
     existing: Record<string, string>,
     incoming: Record<string, string>,
   ): Record<string, string> {
     const merged = { ...existing };
-    for (const field of PROVIDER_CREDENTIAL_FIELDS.nomod) {
+    for (const field of PROVIDER_CREDENTIAL_FIELDS[provider]) {
       const value = incoming[field.key];
       if (value === undefined) continue;
       if (!value.trim()) delete merged[field.key];

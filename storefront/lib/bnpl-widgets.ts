@@ -1,5 +1,8 @@
 import type { Product, Shop } from "./types";
 
+// Tabby's banner lives in lib/tabby-promo.ts (it needs the merchant code and
+// the shop's own switches too).
+
 // Pure (no React) so the PDP's "is this BNPL provider available to promote"
 // decision is directly unit-testable without standing up a full
 // ProductDetailClient render harness. Returns the key string (not a bool)
@@ -9,14 +12,6 @@ import type { Product, Shop } from "./types";
 // unless that provider is both enabled for checkout AND has a real public
 // key configured (see PaymentSettingsService.resolvePublicWidgetKey) —
 // never shown for a gift card, which has no BNPL-installment concept.
-export function tabbyWidgetPublicKey(
-  product: Pick<Product, "isGiftCard">,
-  shop: Pick<Shop, "tabbyPublicKey"> | null | undefined,
-): string | null {
-  if (product.isGiftCard) return null;
-  return shop?.tabbyPublicKey ?? null;
-}
-
 export function tamaraWidgetPublicKey(
   product: Pick<Product, "isGiftCard">,
   shop: Pick<Shop, "tamaraPublicKey"> | null | undefined,

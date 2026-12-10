@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import PaymentIntegrationsPage from "./page";
 import type { PaymentProviderSettings, Shop } from "@/lib/types";
 
@@ -208,5 +208,41 @@ describe("Payments page: credential safeguards (JOB A)", () => {
     render(<PaymentIntegrationsPage />);
     expect(await screen.findByText("Copy to your Stripe dashboard")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy Stripe webhook URL" })).toBeInTheDocument();
+  });
+});
+
+describe("Payments page Tabby banner settings", () => {
+  const TABBY_ROW = {
+    provider: "tabby",
+    enabled: true,
+    isCardProcessor: false,
+    hasCredentials: true,
+    maskedCredentials: { secretKey: "••••abcd", webhookSecret: "••••wxyz" },
+    publicValues: { publicKey: "pk_test_shop_public", merchantCode: "mc_ae" },
+  };
+
+  it("shows the public key and merchant code as saved, the secrets masked, and both banner switches on", async () => {
+    vi.mocked(getShop).mockResolvedValue({ currency: "AED" } as unknown as Shop);
+    vi.mocked(getPaymentSettings).mockResolvedValue([STRIPE_ROW, TABBY_ROW] as unknown as PaymentProviderSettings[]);
+    render(<PaymentIntegrationsPage />);
+    expect(await screen.findByDisplayValue("pk_test_shop_public")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("mc_ae")).toBeInTheDocument();
+    expect(screen.getByText("••••abcd")).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Show Tabby banner on product pages" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("switch", { name: "Show Tabby banner on the cart page" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("turning the product banner off sends only that switch, never a secret", async () => {
+    vi.mocked(getShop).mockResolvedValue({ currency: "AED" } as unknown as Shop);
+    vi.mocked(getPaymentSettings).mockResolvedValue([STRIPE_ROW, TABBY_ROW] as unknown as PaymentProviderSettings[]);
+    vi.mocked(updatePaymentProvider).mockResolvedValue([] as unknown as PaymentProviderSettings[]);
+    render(<PaymentIntegrationsPage />);
+    fireEvent.click(await screen.findByRole("switch", { name: "Show Tabby banner on product pages" }));
+    const tabbyCard = screen.getByText("Tabby").closest("div.space-y-4") as HTMLElement;
+    fireEvent.click(within(tabbyCard).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(updatePaymentProvider).toHaveBeenCalled());
+    const [provider, payload] = vi.mocked(updatePaymentProvider).mock.calls.at(-1)!;
+    expect(provider).toBe("tabby");
+    expect(payload.credentials).toEqual({ promoOnProduct: "false" });
   });
 });

@@ -26,7 +26,8 @@ import AdditionalInfoAccordion from "@/components/AdditionalInfoAccordion";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
 import CurrencySymbol from "@/components/CurrencySymbol";
 import BnplWidgetCard from "@/components/BnplWidgetCard";
-import { tabbyWidgetPublicKey, tamaraWidgetPublicKey } from "@/lib/bnpl-widgets";
+import TabbyPromoBanner from "@/components/TabbyPromoBanner";
+import { tamaraWidgetPublicKey } from "@/lib/bnpl-widgets";
 import type { Collection, Product, ProductVariant, Shop } from "@/lib/types";
 import StoreImage from "@/components/StoreImage";
 
@@ -197,7 +198,6 @@ export default function ProductDetailClient({
     shop && !product.isGiftCard && !outOfStock
       ? formatDeliveryTimeLabel(resolveDeliveryTimeEstimate(product, shop))
       : null;
-  const tabbyKey = tabbyWidgetPublicKey(product, shop);
   const tamaraKey = tamaraWidgetPublicKey(product, shop);
 
   // Theme builder > Theme settings > Product page — toggles/colors for the
@@ -406,6 +406,22 @@ export default function ProductDetailClient({
             )}
           </div>
 
+          {/* Tabby "pay in 4" banner, right under the price as Tabby's docs
+              advise. The amount is what this line costs (unit price after any
+              automatic discount, times the quantity), so it re-renders when the
+              variant or quantity changes. Hidden for gift cards, by the theme's
+              Product page "Show Buy Now Pay Later card" switch, by the shop's
+              own "Show Tabby banner on product pages" switch, or when Tabby is
+              not set up (lib/tabby-promo.ts). */}
+          {showBnplWidget && !product.isGiftCard && (
+            <TabbyPromoBanner
+              shop={shop}
+              source="product"
+              amount={Number(autoDiscounted?.discountedPrice ?? displayPrice) * quantity}
+              className="mt-3"
+            />
+          )}
+
           {product.shortSummary && <p className="text-zinc-600 mt-3">{product.shortSummary}</p>}
 
           {product.hasVariants && (
@@ -576,19 +592,12 @@ export default function ProductDetailClient({
             </p>
           )}
 
-          {/* "Buy Now Pay Later!" card — each configured provider's own
-              real widget (see BnplWidgetCard's own comment), under the CTA
-              row. Hidden by the theme's Product page > "Show Buy Now Pay
-              Later card" toggle, or when neither provider is enabled +
-              configured (tabbyKey/tamaraKey resolve to null otherwise). */}
-          {showBnplWidget && (tabbyKey || tamaraKey) && shop && (
-            <BnplWidgetCard
-              tabbyPublicKey={tabbyKey}
-              tabbyMerchantCode={shop.tabbyMerchantCode}
-              tamaraPublicKey={tamaraKey}
-              price={String(displayPrice)}
-              currency={shop.currency}
-            />
+          {/* "Buy Now Pay Later!" card, Tamara only now (Tabby has its own
+              banner under the price, above). Hidden by the theme's Product page
+              > "Show Buy Now Pay Later card" toggle, or when Tamara is not
+              enabled + configured (tamaraKey resolves to null otherwise). */}
+          {showBnplWidget && tamaraKey && shop && (
+            <BnplWidgetCard tamaraPublicKey={tamaraKey} price={String(displayPrice)} />
           )}
 
           {cartMode !== "contact" && (

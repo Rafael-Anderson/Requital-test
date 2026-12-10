@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import TabbyPromoBanner from "@/components/TabbyPromoBanner";
 import { useShop } from "@/lib/shop-context";
 import { useCart } from "@/lib/cart";
 import { quoteCartTax } from "@/lib/order-tax";
@@ -89,6 +90,14 @@ export default function CartPage() {
           </span>
         </div>
       </div>
+      {/* Tabby "pay in 4" banner on the cart total (before delivery, which is
+          only known at checkout), above the checkout button. */}
+      <TabbyPromoBanner
+        shop={shop}
+        source="cart"
+        amount={shop?.taxInclusive ? total : total + taxQuote.taxAmount}
+        className="mt-4"
+      />
       <Link
         href={`${shopBasePath}/checkout`}
         className={`mt-4 block w-full text-center h-11 leading-[44px] font-medium ${storeButtonClassName(shop)}`}

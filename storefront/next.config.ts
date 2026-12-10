@@ -76,22 +76,34 @@ const ANALYTICS_IMG_SRC = [
   "https://tr.snapchat.com",
 ].join(" ");
 
+// Tabby's "pay in 4" banner (components/TabbyPromoBanner.tsx). Exactly the hosts
+// tabby-promo.js was observed using (Playwright, 2026-12-10, banner plus its
+// "Learn more" popup, which renders in the page, no iframe): the script, its
+// API call and image on checkout.tabby.ai, its fonts on cdn.tabby.ai. Nothing
+// runs unless the shop turned Tabby on and set its public key and merchant code.
+const TABBY_HOSTS = {
+  script: "https://checkout.tabby.ai",
+  connect: "https://checkout.tabby.ai",
+  img: "https://checkout.tabby.ai",
+  font: "https://cdn.tabby.ai",
+};
+
 const CSP = [
   "default-src 'self'",
   // https://maps.googleapis.com loads the Maps JS API script itself
   // (MapPicker.tsx, checkout/account address entry) — Google's own
   // documented CSP recipe for embedding the JS API.
-  `script-src 'self' 'unsafe-inline' https://maps.googleapis.com ${ANALYTICS_SCRIPT_SRC}`,
+  `script-src 'self' 'unsafe-inline' https://maps.googleapis.com ${ANALYTICS_SCRIPT_SRC} ${TABBY_HOSTS.script}`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   // Map tiles/marker icons come from Google's domains; Roboto is the font
   // Google Maps' own UI (Autocomplete dropdown, etc.) requests.
-  `img-src 'self' data: ${API_ORIGIN} https://maps.googleapis.com https://maps.gstatic.com ${ANALYTICS_IMG_SRC}`,
+  `img-src 'self' data: ${API_ORIGIN} https://maps.googleapis.com https://maps.gstatic.com ${ANALYTICS_IMG_SRC} ${TABBY_HOSTS.img}`,
   // 'self' only — every browser fetch() goes to the same-origin `/api/*`
   // rewrite now (Phase 5). A missed absolute call site would trip a visible
   // CSP violation here instead of silently working cross-site and failing on
   // custom domains, which is the point.
-  `connect-src 'self' https://maps.googleapis.com ${ANALYTICS_CONNECT_SRC}`,
-  "font-src 'self' data: https://fonts.gstatic.com",
+  `connect-src 'self' https://maps.googleapis.com ${ANALYTICS_CONNECT_SRC} ${TABBY_HOSTS.connect}`,
+  `font-src 'self' data: https://fonts.gstatic.com ${TABBY_HOSTS.font}`,
   "object-src 'none'",
   // 'self' covers this app embedding its own pages; the two admin origins
   // are what actually make the theme builder's preview iframe renderable —

@@ -33,96 +33,78 @@ const mockFeatures = {
 } as unknown as FeaturesService;
 const registry = new PaymentProviderRegistry();
 
-describe('PaymentSettingsService.resolveTabbyMerchantCode', () => {
+describe('PaymentSettingsService.resolveTabbyPromo', () => {
   const oldEnv = process.env.TABBY_PUBLIC_KEY;
   afterEach(() => {
     process.env.TABBY_PUBLIC_KEY = oldEnv;
   });
-
-  it('returns null when Tabby is not enabled for the shop', async () => {
-    const db = createMockDb([
-      {
-        provider: 'tabby',
-        enabled: false,
-        credentials: JSON.stringify({ merchantCode: 'mc_1' }),
-      },
-    ]);
-    const service = new PaymentSettingsService(
-      db,
+  const serviceFor = (
+    rows: { provider: string; enabled: boolean; credentials: string | null }[],
+  ) =>
+    new PaymentSettingsService(
+      createMockDb(rows),
       mockShopService,
       registry,
       mockFeatures,
     );
+  const tabby = (enabled: boolean, creds: Record<string, string> | null) => [
+    {
+      provider: 'tabby',
+      enabled,
+      credentials: creds ? JSON.stringify(creds) : null,
+    },
+  ];
 
-    expect(await service.resolveTabbyMerchantCode(1)).toBeNull();
-  });
-
-  it('returns the stored merchantCode when set', async () => {
-    const db = createMockDb([
-      {
-        provider: 'tabby',
-        enabled: true,
-        credentials: JSON.stringify({
-          publicKey: 'pk_1',
-          merchantCode: 'mc_1',
-        }),
-      },
-    ]);
-    const service = new PaymentSettingsService(
-      db,
-      mockShopService,
-      registry,
-      mockFeatures,
+  it('is null when Tabby is not enabled for the shop', async () => {
+    const s = serviceFor(
+      tabby(false, { publicKey: 'pk_1', merchantCode: 'mc_1' }),
     );
-
-    expect(await service.resolveTabbyMerchantCode(1)).toBe('mc_1');
+    expect(await s.resolveTabbyPromo(1)).toBeNull();
   });
 
-  it('falls back to publicKey when merchantCode is not set', async () => {
-    const db = createMockDb([
-      {
-        provider: 'tabby',
-        enabled: true,
-        credentials: JSON.stringify({ publicKey: 'pk_1' }),
-      },
-    ]);
-    const service = new PaymentSettingsService(
-      db,
-      mockShopService,
-      registry,
-      mockFeatures,
+  it('returns only the public key, merchant code and switches (never the secret key)', async () => {
+    const s = serviceFor(
+      tabby(true, {
+        publicKey: 'pk_1',
+        merchantCode: 'mc_1',
+        secretKey: 'sk_secret_1',
+        webhookSecret: 'whsec_1',
+      }),
     );
-
-    expect(await service.resolveTabbyMerchantCode(1)).toBe('pk_1');
+    const promo = await s.resolveTabbyPromo(1);
+    expect(promo).toEqual({
+      publicKey: 'pk_1',
+      merchantCode: 'mc_1',
+      onProduct: true,
+      onCart: true,
+    });
+    expect(JSON.stringify(promo)).not.toContain('sk_secret_1');
+    expect(JSON.stringify(promo)).not.toContain('whsec_1');
   });
 
-  it('falls back to the platform TABBY_PUBLIC_KEY env var when the shop has no credentials at all', async () => {
-    process.env.TABBY_PUBLIC_KEY = 'pk_platform';
-    const db = createMockDb([
-      { provider: 'tabby', enabled: true, credentials: null },
-    ]);
-    const service = new PaymentSettingsService(
-      db,
-      mockShopService,
-      registry,
-      mockFeatures,
+  it('honours the product and cart switches', async () => {
+    const s = serviceFor(
+      tabby(true, {
+        publicKey: 'pk_1',
+        merchantCode: 'mc_1',
+        promoOnProduct: 'false',
+        promoOnCart: 'true',
+      }),
     );
-
-    expect(await service.resolveTabbyMerchantCode(1)).toBe('pk_platform');
+    expect(await s.resolveTabbyPromo(1)).toMatchObject({
+      onProduct: false,
+      onCart: true,
+    });
   });
 
-  it('returns null when nothing is configured anywhere', async () => {
+  it('is null without a merchant code (no fallback to the public key)', async () => {
+    const s = serviceFor(tabby(true, { publicKey: 'pk_1' }));
+    expect(await s.resolveTabbyPromo(1)).toBeNull();
+  });
+
+  it('is null when no public key resolves anywhere', async () => {
     delete process.env.TABBY_PUBLIC_KEY;
-    const db = createMockDb([
-      { provider: 'tabby', enabled: true, credentials: null },
-    ]);
-    const service = new PaymentSettingsService(
-      db,
-      mockShopService,
-      registry,
-      mockFeatures,
-    );
-
-    expect(await service.resolveTabbyMerchantCode(1)).toBeNull();
+    const s = serviceFor(tabby(true, { merchantCode: 'mc_1' }));
+    expect(await s.resolveTabbyPromo(1)).toBeNull();
   });
 });

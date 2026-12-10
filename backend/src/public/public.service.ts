@@ -394,8 +394,7 @@ export class PublicService {
       cardProcessorEnabled,
       banners,
       publishedPolicyPages,
-      tabbyPublicKey,
-      tabbyMerchantCode,
+      tabbyPromo,
       tamaraPublicKey,
       analytics,
     ] = await Promise.all([
@@ -421,8 +420,9 @@ export class PublicService {
       // Public-safe (see resolvePublicWidgetKey's own comment) — drives the
       // PDP's Tabby/Tamara installment-promo widgets, entirely separate from
       // enabledPaymentProviders above (checkout method availability).
-      this.paymentSettingsService.resolvePublicWidgetKey(shop.id, 'tabby'),
-      this.paymentSettingsService.resolveTabbyMerchantCode(shop.id),
+      // Public key + merchant code + the two banner switches only; the
+      // secret key and webhook secret are never part of this.
+      this.paymentSettingsService.resolveTabbyPromo(shop.id),
       this.paymentSettingsService.resolvePublicWidgetKey(shop.id, 'tamara'),
       // MKT-4: public pixel / measurement ids only, and only the configured
       // ones (null when none). The Meta CAPI token and test event code are not
@@ -511,8 +511,10 @@ export class PublicService {
       // storefront can name it. A name only, never a credential.
       cardProcessor: cardProcessorEnabled ? shop.paymentGateway : null,
       enabledPaymentProviders,
-      tabbyPublicKey,
-      tabbyMerchantCode,
+      tabbyPublicKey: tabbyPromo?.publicKey ?? null,
+      tabbyMerchantCode: tabbyPromo?.merchantCode ?? null,
+      tabbyPromoOnProduct: tabbyPromo?.onProduct ?? false,
+      tabbyPromoOnCart: tabbyPromo?.onCart ?? false,
       tamaraPublicKey,
       analytics,
       brandColor: theme?.brandColor ?? null,
