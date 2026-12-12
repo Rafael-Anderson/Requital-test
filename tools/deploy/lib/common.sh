@@ -677,6 +677,83 @@ backend_log_counts() {
   done
 }
 
+# payments_report <phase>: READ-ONLY evidence for card checkout failures ("We
+# could not start your online payment"). Shop ids, gateways, error classes,
+# HTTP statuses, provider codes, counts and times only: never a key, a message,
+# a customer or an amount.
+payments_report() {
+  local phase="$1"
+  echo "payments report ($phase) (read-only; shop ids, gateways, error classes and counts only):"
+  _pay_q() {
+    local label="$1" sql="$2" out
+    echo "  $label"
+    if out="$(db_query "$sql" 2>/dev/null)"; then
+      if [ -n "$out" ]; then printf '%s\n' "$out" | tr '\t' ' ' | sed 's/^/    /'; else echo "    (none)"; fi
+    else
+      echo "    (query failed)"
+    fi
+  }
+  _pay_q "card processor rows [shopId provider enabled credentialStatus statusAt alertedAt]:" \
+    "SELECT shopId, provider, enabled, IFNULL(credentialStatus, '-'), IFNULL(DATE_FORMAT(credentialStatusAt, '%Y-%m-%d %H:%i'), '-'), IFNULL(DATE_FORMAT(credentialAlertedAt, '%Y-%m-%d %H:%i'), '-') FROM shoppaymentprovider WHERE provider IN ('nomod', 'stripe') AND (enabled = 1 OR credentialStatus IS NOT NULL) ORDER BY shopId, provider"
+  _pay_q "orders auto-cancelled after a gateway failure, last 30 days [shopId gateway count first last]:" \
+    "SELECT shopId, IFNULL(JSON_UNQUOTE(JSON_EXTRACT(metadata, '\$.gateway')), '-'), COUNT(*), DATE_FORMAT(MIN(createdAt), '%Y-%m-%d %H:%i'), DATE_FORMAT(MAX(createdAt), '%Y-%m-%d %H:%i') FROM auditlog WHERE action = 'order.status_changed' AND JSON_UNQUOTE(JSON_EXTRACT(metadata, '\$.reason')) = 'payment_gateway_failure' AND createdAt >= NOW() - INTERVAL 30 DAY GROUP BY shopId, 2 ORDER BY shopId, 2"
+  _pay_q "online card orders by payment status, last 30 days [shopId status paymentStatus count]:" \
+    "SELECT shopId, status, paymentStatus, COUNT(*) FROM \`order\` WHERE paymentMethod = 'card_online' AND createdAt >= NOW() - INTERVAL 30 DAY GROUP BY shopId, status, paymentStatus ORDER BY shopId, status, paymentStatus"
+  gateway_failure_log_summary
+  return 0
+}
+
+# Aggregates the backend's own structured lines for a failed gateway session and
+# a rejected key, last 30 days: [event shopId gateway errorClass status
+# providerCode count last]. Parsed fields only; no line content is printed.
+gateway_failure_log_summary() {
+  local paths
+  paths="$(pm2 jlist 2>/dev/null | node -e '
+    let s = "";
+    process.stdin.on("data", (d) => (s += d)).on("end", () => {
+      const i = s.indexOf("[");
+      let list = [];
+      try { list = JSON.parse(i >= 0 ? s.slice(i) : "[]"); } catch {}
+      for (const p of list) {
+        if (p.name !== process.argv[1]) continue;
+        const e = p.pm2_env || {};
+        for (const k of ["pm_out_log_path", "pm_err_log_path"]) if (e[k]) console.log(e[k]);
+      }
+    });' "$PM2_BACKEND" 2>/dev/null || true)"
+  echo "  backend log lines, last 30 days [event shopId gateway errorClass status providerCode count last]:"
+  if [ -z "$paths" ]; then echo "    (backend log files not found)"; return 0; fi
+  local files=() p f
+  while IFS= read -r p; do
+    for f in "$p" "${p%.log}"__*.log "${p%.log}"-*.log; do [ -f "$f" ] && files+=("$f"); done
+  done <<< "$paths"
+  [ "${#files[@]}" -gt 0 ] || { echo "    (none)"; return 0; }
+  grep -h -e 'payment session could not be created' -e 'payment credentials rejected by provider' -e 'auto-cancel after a gateway failure FAILED' "${files[@]}" 2>/dev/null | node -e '
+    const since = Date.now() - 30 * 86400000;
+    const agg = new Map();
+    const clip = (v) => (v === undefined || v === null ? "-" : String(v).replace(/[^A-Za-z0-9_.:-]/g, "").slice(0, 40) || "-");
+    let s = "";
+    process.stdin.on("data", (d) => (s += d)).on("end", () => {
+      for (const line of s.split("\n")) {
+        const i = line.indexOf("{");
+        if (i < 0) continue;
+        let o;
+        try { o = JSON.parse(line.slice(i)); } catch { continue; }
+        const t = Date.parse(o.timestamp || "");
+        if (!Number.isFinite(t) || t < since) continue;
+        const msg = String(o.message || "");
+        const ev = msg.includes("could not be created") ? "session_failed" : msg.includes("credentials rejected") ? "key_rejected" : msg.includes("auto-cancel") ? "autocancel_failed" : null;
+        if (!ev) continue;
+        const key = [ev, clip(o.shopId), clip(o.gateway ?? o.provider), clip(o.errorClass), clip(o.status), clip(o.providerCode)].join(" ");
+        const cur = agg.get(key) || { n: 0, last: "" };
+        cur.n++;
+        if (o.timestamp > cur.last) cur.last = o.timestamp;
+        agg.set(key, cur);
+      }
+      if (agg.size === 0) console.log("    (none)");
+      for (const [k, v] of [...agg.entries()].sort()) console.log(`    ${k} ${v.n} ${String(v.last).slice(0, 16)}`);
+    });' 2>/dev/null || echo "    (could not read)"
+}
+
 slider_log_counts() {
   backend_log_counts "backend log lines about Slider webhooks" \
     'Slider webhook rejected' 'Slider webhook for unknown order' 'Slider webhook' 'SliderWebhookHandler'
