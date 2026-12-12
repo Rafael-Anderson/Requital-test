@@ -750,7 +750,7 @@ gateway_failure_log_summary() {
         agg.set(key, cur);
       }
       if (agg.size === 0) console.log("    (none)");
-      for (const [k, v] of [...agg.entries()].sort()) console.log(`    ${k} ${v.n} ${String(v.last).slice(0, 16)}`);
+      for (const [k, v] of [...agg.entries()].sort()) console.log("    " + k + " " + v.n + " " + String(v.last).slice(0, 16));
     });' 2>/dev/null || echo "    (could not read)"
 }
 
