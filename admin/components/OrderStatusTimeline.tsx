@@ -7,13 +7,19 @@ import type { OrderHistoryEntry, OrderStatus } from "@/lib/types";
 // "pending" only ever appears once, as the synthesized first entry (see
 // backend OrdersService.getHistory) — "Order Placed" reads better there
 // than "Pending" would.
-const TIMELINE_LABELS: Record<OrderStatus, string> = {
+const TIMELINE_LABELS: Record<OrderStatus | string, string> = {
   pending: "Order Placed",
   confirmed: "Confirmed",
   preparing: "Preparing",
   out_for_delivery: "Out for Delivery",
   delivered: "Delivered",
   cancelled: "Cancelled",
+  delivery_failed: "Delivery failed",
+  // The customer's WhatsApp order confirmation (last send).
+  whatsapp_confirmation_sent: "WhatsApp confirmation: Sent",
+  whatsapp_confirmation_failed: "WhatsApp confirmation: Failed",
+  whatsapp_confirmation_skipped: "WhatsApp confirmation: Not sent",
+  whatsapp_confirmation_queued: "WhatsApp confirmation: Sending",
 };
 
 // Mapped straight off the CAS order state machine's own real transitions
@@ -51,6 +57,13 @@ export default function OrderStatusTimeline({ orderId, refreshKey }: { orderId: 
               </span>
             </div>
             {entry.actorName && <p className="text-xs text-text-muted mt-0.5">by {entry.actorName}</p>}
+            {entry.detail && (
+              <p
+                className={`text-xs mt-0.5 ${entry.status === "whatsapp_confirmation_failed" ? "text-red-700 dark:text-red-300" : "text-text-muted"}`}
+              >
+                {entry.detail}
+              </p>
+            )}
           </li>
         ))}
       </ol>

@@ -1,4 +1,8 @@
-import { friendlyMetaError, parseMetaError } from './meta-graph-error';
+import {
+  friendlyMetaError,
+  isRetryableMetaError,
+  parseMetaError,
+} from './meta-graph-error';
 
 const body = (code: number, subcode?: number) =>
   JSON.stringify({
@@ -39,7 +43,7 @@ describe('Meta Graph API error mapping', () => {
   });
 
   it('anything else is unknown, with Meta message and fbtrace_id kept as details', () => {
-    const f = friendlyMetaError(parseMetaError(400, body(131030)));
+    const f = friendlyMetaError(parseMetaError(400, body(131999)));
     expect(f.reason).toBe('unknown');
     expect(f.details.fbtraceId).toBe('AbCdTrace1');
   });
@@ -54,5 +58,44 @@ describe('Meta Graph API error mapping', () => {
       status: 502,
     });
     expect(JSON.stringify(friendlyMetaError(d))).not.toContain('EAAB');
+  });
+
+  it('maps template, delivery and blocked-access errors to clear reasons', () => {
+    const r = (status: number, code: number, msg?: string) =>
+      friendlyMetaError(
+        parseMetaError(
+          status,
+          JSON.stringify({ error: { message: msg ?? 'x', code } }),
+        ),
+      );
+    expect(r(404, 132001).reason).toBe('template_not_found');
+    expect(r(400, 132000).reason).toBe('template_parameters');
+    expect(r(400, 132015).reason).toBe('template_paused');
+    expect(r(400, 131026).reason).toBe('not_on_whatsapp');
+    expect(r(400, 131030).reason).toBe('recipient_not_allowed');
+    expect(r(429, 130429).reason).toBe('rate_limited');
+    const blocked = r(403, 200, 'API access blocked.');
+    expect(blocked.reason).toBe('api_access_blocked');
+    expect(blocked.message).toMatch(
+      /System users.*Generate new token.*Account quality/s,
+    );
+    const perm = r(403, 10);
+    expect(perm.reason).toBe('missing_permission');
+    expect(perm.message).toMatch(
+      /whatsapp_business_messaging.*whatsapp_business_management.*Never/s,
+    );
+  });
+
+  it('only busy and rate-limit answers are retried', () => {
+    const f = (status: number, code: number) =>
+      isRetryableMetaError(
+        friendlyMetaError(
+          parseMetaError(status, JSON.stringify({ error: { code } })),
+        ),
+      );
+    expect(f(429, 130429)).toBe(true);
+    expect(f(500, 1)).toBe(true);
+    expect(f(404, 132001)).toBe(false);
+    expect(f(403, 10)).toBe(false);
   });
 });

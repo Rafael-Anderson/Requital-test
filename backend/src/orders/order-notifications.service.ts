@@ -9,6 +9,7 @@ import { generateSurveyToken } from '../common/token-hash';
 import { isDuplicateKeyError } from '../database/mysql-errors';
 import { escapeHtml } from '../common/email';
 import { WhatsAppSettingsService } from '../whatsapp/whatsapp-settings.service';
+import { WhatsAppOrderConfirmationService } from './whatsapp-order-confirmation.service';
 import { MetaWhatsAppProvider } from '../whatsapp/providers/meta-whatsapp.provider';
 import { createLogger } from '../common/logging/logger';
 import { JobsService } from '../jobs/jobs.service';
@@ -85,6 +86,7 @@ export class OrderNotificationsService {
     private readonly metaWhatsAppProvider: MetaWhatsAppProvider,
     private readonly jobsService: JobsService,
     private readonly features: FeaturesService,
+    private readonly waConfirmation: WhatsAppOrderConfirmationService,
   ) {}
 
   // A marketplace (Deliveroo / Talabat) order is the marketplace's customer, not
@@ -122,9 +124,34 @@ export class OrderNotificationsService {
         email.html,
         `order:${order.id}:confirmed-email`,
       ),
-      this.sendWhatsApp(shopId, order, bodyText),
+      this.sendWhatsAppConfirmation(shopId, order, bodyText),
       this.sendMerchantAlert(shopId, order),
     ]);
+  }
+
+  // The customer's WhatsApp confirmation. Gated by "Notify customers via
+  // WhatsApp" (notify_customers_whatsapp) like every customer WhatsApp message;
+  // with "Send order confirmation on WhatsApp" on and credentials saved, the
+  // approved template is queued once per order INSTEAD of the free-text line
+  // (which WhatsApp only delivers inside a 24-hour customer service window).
+  private async sendWhatsAppConfirmation(
+    shopId: number,
+    order: NotifiableOrder,
+    bodyText: string,
+  ) {
+    try {
+      if (!(await this.features.isEnabled(shopId, 'notify_customers_whatsapp')))
+        return;
+      if (await this.waConfirmation.enqueueIfEnabled(shopId, order.id)) return;
+    } catch (err) {
+      logger.error(`order #${order.id}: WhatsApp confirmation check failed`, {
+        orderId: order.id,
+        shopId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return;
+    }
+    await this.sendWhatsApp(shopId, order, bodyText);
   }
 
   private async buildConfirmationEmail(

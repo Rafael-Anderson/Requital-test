@@ -11,7 +11,8 @@ export type JobType =
   | 'import_copy_image'
   | 'delete_proof_photo'
   | 'loyalty_earn'
-  | 'send_campaign_batch';
+  | 'send_campaign_batch'
+  | 'send_whatsapp_order_confirmation';
 
 export interface SendEmailJobPayload {
   to: string;
@@ -146,7 +147,14 @@ export interface SendCampaignBatchJobPayload {
   batch: number;
 }
 
+// The customer's WhatsApp order confirmation (template). Only ids: the handler
+// re-reads the order, shop-scoped by the job's own shopId.
+export interface SendWhatsAppOrderConfirmationJobPayload {
+  orderId: number;
+}
+
 export type JobPayload =
+  | SendWhatsAppOrderConfirmationJobPayload
   | LoyaltyEarnJobPayload
   | SendCampaignBatchJobPayload
   | DeleteProofPhotoJobPayload
