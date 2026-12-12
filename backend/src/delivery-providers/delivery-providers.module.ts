@@ -15,6 +15,7 @@ import { SliderWebhookJobHandler } from './slider-webhook.handler';
 import { SliderTrackingService } from './slider-tracking.service';
 import { SliderPollService } from './slider-poll.service';
 import { OrderNotificationsModule } from '../orders/order-notifications.module';
+import { AuditLogModule } from '../audit-log/audit-log.module';
 
 // Platform-level Slider credentials (SLIDER_API_KEY/SLIDER_ENVIRONMENT/
 // SLIDER_WEBHOOK_TOKEN) are platform settings, resolved directly by
@@ -31,6 +32,7 @@ import { OrderNotificationsModule } from '../orders/order-notifications.module';
     JobsModule,
     WebhookLogModule,
     OrderNotificationsModule,
+    AuditLogModule,
   ],
   controllers: [
     SliderSettingsController,

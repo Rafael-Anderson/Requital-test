@@ -635,7 +635,10 @@ slider_report() {
     "SELECT o.shopId, ed.status, o.status, COUNT(*), MAX(TIMESTAMPDIFF(HOUR, GREATEST(ed.createdAt, IFNULL(w.lastAt, ed.createdAt)), NOW())) FROM externaldelivery ed JOIN \`order\` o ON o.id = ed.orderId LEFT JOIN (SELECT CAST(JSON_EXTRACT(payload, '\$.orderId') AS UNSIGNED) AS orderId, MAX(createdAt) AS lastAt FROM job WHERE type = 'process_slider_webhook' GROUP BY 1) w ON w.orderId = ed.orderId WHERE ed.provider = 'slider' AND ed.status NOT IN ('delivered', 'cancelled', 'failed') AND GREATEST(ed.createdAt, IFNULL(w.lastAt, ed.createdAt)) < NOW() - INTERVAL 2 HOUR GROUP BY o.shopId, ed.status, o.status ORDER BY o.shopId, ed.status, o.status"
   _slider_q "  ...Slider deliveries with no webhook ever accepted [shopId deliveryStatus count]:" \
     "SELECT o.shopId, ed.status, COUNT(*) FROM externaldelivery ed JOIN \`order\` o ON o.id = ed.orderId WHERE ed.provider = 'slider' AND ed.createdAt >= NOW() - INTERVAL 14 DAY AND NOT EXISTS (SELECT 1 FROM job j WHERE j.type = 'process_slider_webhook' AND CAST(JSON_EXTRACT(j.payload, '\$.orderId') AS UNSIGNED) = ed.orderId) GROUP BY o.shopId, ed.status ORDER BY o.shopId, ed.status"
+  _slider_q "delivery orders with an address not verified on a map, last 30 days [shopId orders withSliderDelivery]:" \
+    "SELECT o.shopId, COUNT(*), SUM(EXISTS (SELECT 1 FROM externaldelivery ed WHERE ed.orderId = o.id AND ed.provider = 'slider')) FROM \`order\` o WHERE o.addressUnverified = 1 AND o.orderType = 'delivery' AND o.createdAt >= NOW() - INTERVAL 30 DAY GROUP BY o.shopId ORDER BY o.shopId"
   slider_log_counts
+  slider_dropoff_log_counts
   return 0
 }
 
@@ -675,6 +678,13 @@ backend_log_counts() {
     done <<< "$paths"
     echo "    '$pattern': $total${last:+, last $last}"
   done
+}
+
+# The Slider dropoff lookup: tiers matched and lookups that found nothing (the
+# "No location found" 404 was never logged before this line existed).
+slider_dropoff_log_counts() {
+  backend_log_counts "backend log lines about Slider dropoff lookups" \
+    'Slider dropoff geocoded' 'Slider dropoff not found' '"tier":"full"' '"tier":"building"' '"tier":"area"' '"tier":"locality"' 'No location found for that search'
 }
 
 slider_log_counts() {

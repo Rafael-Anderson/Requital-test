@@ -2245,6 +2245,27 @@ export function getSliderQuote(orderId: number) {
   return apiFetch<SliderQuote>(`/orders/${orderId}/slider-delivery/quote`, { method: "POST" });
 }
 
+// The map pin picker for a dropoff the lookup could not find (and for the order
+// modal's "Address not verified" notice).
+export interface DropoffSearchResult {
+  latitude: number;
+  longitude: number;
+  displayName: string;
+}
+
+export function searchDropoffLocation(orderId: number, q: string) {
+  return apiFetch<DropoffSearchResult[]>(
+    `/orders/${orderId}/slider-delivery/dropoff-search?q=${encodeURIComponent(q)}`,
+  );
+}
+
+export function saveDropoffPin(orderId: number, latitude: number, longitude: number) {
+  return apiFetch<{ saved: true; addressUnverified: false }>(`/orders/${orderId}/slider-delivery/dropoff-pin`, {
+    method: "PUT",
+    body: JSON.stringify({ latitude, longitude }),
+  });
+}
+
 export function dispatchSliderDelivery(
   orderId: number,
   data: { vehicleType: "bike" | "car" | "any"; scheduleAt?: string; driverTip?: number },

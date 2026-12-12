@@ -3,6 +3,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import type { RowDataPacket } from 'mysql2/promise';
 import { DatabaseService } from '../database/database.service';
@@ -12,7 +13,14 @@ import { BranchRolesService } from '../branch-roles/branch-roles.service';
 import { ExternalDeliveriesService } from '../external-deliveries/external-deliveries.service';
 import { SliderSettingsService } from './slider-settings.service';
 import { SliderDeliveryProvider } from './slider/slider-delivery.provider';
-import { geocodeAddress } from '../common/nominatim';
+import { geocodeCandidates } from '../common/nominatim';
+import { createLogger } from '../common/logging/logger';
+import {
+  buildDropoffQueries,
+  confidentMatch,
+  resolveDropoffByTiers,
+} from './slider/dropoff-geocode';
+import { AuditLogService } from '../audit-log/audit-log.service';
 import { isUsablePin } from '../common/geo';
 import { normalizePhoneToE164 } from '../common/phone';
 import { roundMoney } from '../common/currency-minor-units';
@@ -32,6 +40,17 @@ import {
   isWithinUae,
 } from './slider/slider-caps';
 
+const logger = createLogger('SliderDropoff');
+
+// The stable reason the admin reads to open the map pin picker.
+export const DROPOFF_NOT_FOUND_CODE = 'dropoff_location_not_found';
+export const DROPOFF_NOT_FOUND_MESSAGE =
+  "We couldn't find this address on the map";
+
+// Only UAE places are looked up for a Slider dropoff (Slider is UAE-only).
+const lookupUae = (query: string) =>
+  geocodeCandidates(query, { countryCodes: 'ae', limit: 5 });
+
 @Injectable()
 export class SliderDeliveryService {
   constructor(
@@ -43,7 +62,62 @@ export class SliderDeliveryService {
     private readonly sliderSettingsService: SliderSettingsService,
     private readonly sliderProvider: SliderDeliveryProvider,
     private readonly sliderPoll: SliderPollService,
+    private readonly auditLog: AuditLogService,
   ) {}
+
+  // Text search for the map pin picker ("try another text"): UAE places only,
+  // at most 5, each a point the merchant can then confirm on the map.
+  async searchDropoff(ctx: TenantContext, orderId: number, query: string) {
+    await this.ordersService.findOne(ctx, orderId);
+    const q = (query ?? '').trim().slice(0, 200);
+    if (!q) throw new BadRequestException('Type an address or area to search');
+    const results = await lookupUae(q);
+    return results
+      .filter((r) => confidentMatch([r]) !== null)
+      .slice(0, 5)
+      .map((r) => ({
+        latitude: r.latitude,
+        longitude: r.longitude,
+        displayName: r.displayName,
+      }));
+  }
+
+  // The merchant placed the dropoff on a map: saved on the order (shop-scoped,
+  // same columns as the shopper's checkout pin) and the address counts as
+  // verified. Every later quote and dispatch uses this point, no text search.
+  async saveDropoffPin(
+    ctx: TenantContext,
+    orderId: number,
+    latitude: number,
+    longitude: number,
+  ) {
+    const order = await this.ordersService.findOne(ctx, orderId);
+    await this.branchRolesService.assertPermission(
+      ctx,
+      order.outletId,
+      'orders.manage',
+    );
+    if (!isUsablePin(latitude, longitude)) {
+      throw new BadRequestException('Choose a point on the map');
+    }
+    const res = await this.db.execute(
+      `UPDATE \`order\` SET dropoffLatitude = ?, dropoffLongitude = ?, addressUnverified = 0
+        WHERE id = ? AND shopId = ?`,
+      [latitude, longitude, order.id, ctx.shopId],
+    );
+    if (res.affectedRows !== 1) throw new NotFoundException('Order not found');
+    await this.auditLog.log(
+      { shopId: ctx.shopId, actorUserId: ctx.userId },
+      {
+        action: 'order.dropoff_pin_set',
+        entityType: 'order',
+        entityId: order.id,
+        // No coordinates: the customer's location is personal data.
+        metadata: { wasUnverified: !!order.addressUnverified },
+      },
+    );
+    return { saved: true, addressUnverified: false };
+  }
 
   async getQuote(ctx: TenantContext, orderId: number) {
     const order = await this.ordersService.findOne(ctx, orderId);
@@ -365,20 +439,35 @@ export class SliderDeliveryService {
         },
       };
     }
-    // Manual-trigger geocode (the merchant clicking "Send to Slider"), same
-    // rate-limit-friendly usage pattern common/nominatim.ts already
-    // documents for outlet-address entry / checkout pin-drag — never
-    // autocomplete-as-you-type.
-    const deliveryPoint = await geocodeAddress(
-      [
-        order.customerAddress,
-        order.area,
-        await this.regionName(order.regionId),
-        'UAE',
-      ]
-        .filter(Boolean)
-        .join(', '),
-    );
+    // Manual-trigger geocode (the merchant clicking Calculate or Send),
+    // never autocomplete-as-you-type: progressively simpler queries, first
+    // single confident match wins (dropoff-geocode.ts). Only the tier is
+    // logged, never the address.
+    const queries = buildDropoffQueries({
+      address: order.customerAddress,
+      area: order.area,
+      regionName: await this.regionName(order.regionId),
+      cityNames: await this.uaeRegionNames(),
+    });
+    const match = await resolveDropoffByTiers(queries, lookupUae);
+    if (!match) {
+      logger.info('Slider dropoff not found', {
+        shopId: ctx.shopId,
+        orderId: order.id,
+        tiersTried: queries.length,
+      });
+      throw new NotFoundException({
+        statusCode: 404,
+        message: DROPOFF_NOT_FOUND_MESSAGE,
+        code: DROPOFF_NOT_FOUND_CODE,
+      });
+    }
+    logger.info('Slider dropoff geocoded', {
+      shopId: ctx.shopId,
+      orderId: order.id,
+      tier: match.tier,
+    });
+    const deliveryPoint = match.point;
     return {
       outlet,
       pickup: { latitude: outlet.latitude, longitude: outlet.longitude },
@@ -394,6 +483,14 @@ export class SliderDeliveryService {
       ({ countryCode: string | null } & RowDataPacket)[]
     >(`SELECT countryCode FROM shop WHERE id = ?`, [shopId]);
     assertShopCountryIsUae(rows[0]?.countryCode ?? null);
+  }
+
+  // The emirates' English names (Slider is UAE-only), from the region table.
+  private async uaeRegionNames(): Promise<string[]> {
+    const rows = await this.db.query<({ nameEn: string } & RowDataPacket)[]>(
+      `SELECT nameEn FROM region WHERE countryCode = 'AE'`,
+    );
+    return rows.map((r) => r.nameEn);
   }
 
   // The region's English name for the printed address; nothing when the order or

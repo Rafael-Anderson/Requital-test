@@ -15,6 +15,41 @@ export interface GeocodeResult {
   displayName: string;
 }
 
+// Several candidates for one query (the Slider dropoff tiers decide whether
+// they describe one place). An empty list means "nothing found", never an error;
+// a failed or slow lookup is the same 400 as geocodeAddress. countryCodes limits
+// the search to those countries (ISO 3166-1 alpha-2, comma separated).
+export async function geocodeCandidates(
+  query: string,
+  opts: { countryCodes?: string; limit?: number } = {},
+): Promise<GeocodeResult[]> {
+  if (!query?.trim()) {
+    throw new BadRequestException('A search query is required');
+  }
+  const limit = Math.min(Math.max(opts.limit ?? 5, 1), 10);
+  const cc = opts.countryCodes
+    ? `&countrycodes=${encodeURIComponent(opts.countryCodes)}`
+    : '';
+  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=${limit}${cc}&q=${encodeURIComponent(query)}`;
+  let results: { lat: string; lon: string; display_name: string }[];
+  try {
+    const res = await fetch(url, {
+      headers: { 'User-Agent': NOMINATIM_USER_AGENT },
+      signal: AbortSignal.timeout(NOMINATIM_TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`status ${res.status}`);
+    results = (await res.json()) as typeof results;
+  } catch {
+    throw new BadRequestException('Geocoding lookup failed. Try again');
+  }
+  if (!Array.isArray(results)) return [];
+  return results.map((r) => ({
+    latitude: Number(r.lat),
+    longitude: Number(r.lon),
+    displayName: r.display_name,
+  }));
+}
+
 export interface ReverseGeocodeResult {
   displayName: string;
 }
@@ -78,9 +113,7 @@ export async function reverseGeocodeAddress(
     if (!res.ok) throw new Error(`status ${res.status}`);
     result = (await res.json()) as typeof result;
   } catch {
-    throw new BadRequestException(
-      'Reverse geocoding lookup failed. Try again',
-    );
+    throw new BadRequestException('Reverse geocoding lookup failed. Try again');
   }
   if (!result.display_name) {
     throw new NotFoundException('No address found for that location');

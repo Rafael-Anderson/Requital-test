@@ -3,7 +3,15 @@
 // order detail (full sentence, matching the packing slip's wording).
 export const ADDRESS_UNVERIFIED_MESSAGE = "Address not verified on a map, please confirm with the customer";
 
-export default function AddressUnverifiedNotice({ compact = false }: { compact?: boolean }) {
+// With onConfirm, the full notice is a button that opens the map pin picker
+// (the order modal); the saved pin marks the address as verified.
+export default function AddressUnverifiedNotice({
+  compact = false,
+  onConfirm,
+}: {
+  compact?: boolean;
+  onConfirm?: () => void;
+}) {
   if (compact) {
     return (
       <span
@@ -12,6 +20,17 @@ export default function AddressUnverifiedNotice({ compact = false }: { compact?:
       >
         Address not verified
       </span>
+    );
+  }
+  if (onConfirm) {
+    return (
+      <button
+        type="button"
+        onClick={onConfirm}
+        className="mt-2 block text-start text-sm font-medium text-amber-800 dark:text-amber-300 underline decoration-dotted underline-offset-2 hover:decoration-solid"
+      >
+        {ADDRESS_UNVERIFIED_MESSAGE}. Set it on the map
+      </button>
     );
   }
   return (

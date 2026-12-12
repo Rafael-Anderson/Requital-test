@@ -9,7 +9,8 @@
 // tested backend endpoints (getSliderQuote/dispatchSliderDelivery from
 // lib/api.ts) — no new backend work.
 import { useState } from "react";
-import { dispatchSliderDelivery, getSliderQuote } from "@/lib/api";
+import { ApiError, dispatchSliderDelivery, getSliderQuote } from "@/lib/api";
+import DropoffPinPicker from "@/components/DropoffPinPicker";
 import type { Order, SliderQuote, SliderVehicleType } from "@/lib/types";
 import Modal from "@/components/ui/Modal";
 import Select from "@/components/ui/Select";
@@ -78,6 +79,9 @@ export default function ManageDeliveryModal({
   const [quotedAt, setQuotedAt] = useState<Date | null>(null);
   const [quoting, setQuoting] = useState(false);
   const [quoteError, setQuoteError] = useState<string | null>(null);
+  // The address could not be found on the map: the pin picker replaces the
+  // dead-end error until a point is saved.
+  const [needsPin, setNeedsPin] = useState(false);
   const [deliveryType, setDeliveryType] = useState<"immediate" | "schedule">("immediate");
   const [scheduleAt, setScheduleAt] = useState<string | null>(null);
   const [dispatching, setDispatching] = useState(false);
@@ -103,7 +107,12 @@ export default function ManageDeliveryModal({
       const result = await getSliderQuote(order.id);
       setQuote(result);
       setQuotedAt(new Date());
+      setNeedsPin(false);
     } catch (err) {
+      if (err instanceof ApiError && err.code === "dropoff_location_not_found") {
+        setNeedsPin(true);
+        return;
+      }
       setQuoteError(err instanceof Error ? err.message : "Failed to get a quote");
     } finally {
       setQuoting(false);
@@ -178,6 +187,19 @@ export default function ManageDeliveryModal({
         </div>
 
         {quoteError && <InlineErrorMessage>{quoteError}</InlineErrorMessage>}
+
+        {needsPin && (
+          <DropoffPinPicker
+            orderId={order.id}
+            initialQuery={formatDeliveryAddress(order)}
+            onSaved={() => {
+              setNeedsPin(false);
+              toast("Location saved");
+              onChanged();
+              void handleCalculate();
+            }}
+          />
+        )}
 
         {quote && selectedVehicle && (
           <div className="space-y-4">
