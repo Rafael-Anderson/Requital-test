@@ -6,6 +6,7 @@ import {
   Param,
   ParseIntPipe,
   Post,
+  Put,
   Query,
   Req,
 } from '@nestjs/common';
@@ -13,6 +14,8 @@ import type { Request } from 'express';
 import { CustomerDataAccessService } from '../customer-data-access/customer-data-access.service';
 import { SliderDeliveryService } from './slider-delivery.service';
 import { CreateSliderDeliveryDto } from './dto/create-slider-delivery.dto';
+import { SetDropoffPinDto } from './dto/set-dropoff-pin.dto';
+import { Throttle } from '@nestjs/throttler';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { TenantContext } from '../common/tenant-context';
@@ -54,6 +57,34 @@ export class SliderDeliveryController {
       );
     }
     return view;
+  }
+
+  // The map pin picker shown when a dropoff address cannot be found: a text
+  // search (UAE places, at most 5) ...
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Get('dropoff-search')
+  searchDropoff(
+    @CurrentUser() ctx: TenantContext,
+    @Param('orderId', ParseIntPipe) orderId: number,
+    @Query('q') q: string | undefined,
+  ) {
+    return this.sliderDeliveryService.searchDropoff(ctx, orderId, q ?? '');
+  }
+
+  // ... and saving the chosen point on the order (also used by the order
+  // modal's "Address not verified" notice).
+  @Put('dropoff-pin')
+  saveDropoffPin(
+    @CurrentUser() ctx: TenantContext,
+    @Param('orderId', ParseIntPipe) orderId: number,
+    @Body() dto: SetDropoffPinDto,
+  ) {
+    return this.sliderDeliveryService.saveDropoffPin(
+      ctx,
+      orderId,
+      dto.latitude,
+      dto.longitude,
+    );
   }
 
   @Post('quote')
