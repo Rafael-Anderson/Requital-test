@@ -8,10 +8,16 @@
 const CHILD = /^\/sitemap-((?:pages|collections(?:-\d{1,5})?|products-\d{1,6}))\.xml$/;
 const PATH_MODE_CHILD = /^\/([a-z0-9-]{1,63})\/sitemap-((?:pages|collections(?:-\d{1,5})?|products-\d{1,6}))\.xml$/;
 
-// Also /favicon.ico: a file of the shop's own (app/[shop]/favicon.ico), never an
+// Also /favicon.ico and the Google Merchant Center feed: files of the shop's own (app/[shop]/favicon.ico), never an
 // old-URL redirect candidate.
 export function isSeoFilePath(pathname: string): boolean {
-  return pathname === "/robots.txt" || pathname === "/sitemap.xml" || pathname === "/favicon.ico" || CHILD.test(pathname);
+  return (
+    pathname === "/robots.txt" ||
+    pathname === "/sitemap.xml" ||
+    pathname === "/favicon.ico" ||
+    pathname === "/feeds/google-merchant.xml" ||
+    CHILD.test(pathname)
+  );
 }
 
 // Host mode: the path inside the shop's tree ("/sitemap-pages.xml" ->

@@ -137,6 +137,13 @@ describe("proxy crawler files (robots.txt, sitemaps)", () => {
     expect(rewriteOf(await proxy(req("/sitemap.xml")))).toMatch(/\/acme\/sitemap\.xml$/);
   });
 
+  it("rewrites the Google Merchant Center feed into the shop's tree, keeping the token", async () => {
+    const proxy = await load();
+    expect(rewriteOf(await proxy(req("/feeds/google-merchant.xml?token=abc")))).toMatch(
+      /\/acme\/feeds\/google-merchant\.xml\?token=abc$/,
+    );
+  });
+
   it("maps /sitemap-<name>.xml to /<shop>/sitemaps/<name>.xml", async () => {
     const proxy = await load();
     expect(rewriteOf(await proxy(req("/sitemap-pages.xml")))).toMatch(/\/acme\/sitemaps\/pages\.xml$/);

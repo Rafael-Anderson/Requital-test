@@ -158,6 +158,8 @@ import type {
   SliderQuote,
   WebhookEvent,
   WhatsAppSettings,
+  MerchantFeedStatus,
+  MerchantFeedValidation,
   WhatsAppConnectionTest,
   AnalyticsSettings,
   AnalyticsSettingsUpdate,
@@ -3276,4 +3278,20 @@ export function uploadUdoraPhoto(orderId: number, type: "before" | "after", file
 // origin plus the per-shop path the backend returns.
 export function udoraWebhookUrl(path: string): string {
   return `${API_URL}${path}`;
+}
+
+// Integrations > Google Merchant Center.
+export function getMerchantFeed() {
+  return apiFetch<MerchantFeedStatus>("/merchant-feed");
+}
+
+export function validateMerchantFeed() {
+  return apiFetch<MerchantFeedValidation>("/merchant-feed/validate", { method: "POST" });
+}
+
+export function setMerchantFeedToken(required: boolean) {
+  return apiFetch<MerchantFeedStatus>("/merchant-feed/token", {
+    method: "PUT",
+    body: JSON.stringify({ required }),
+  });
 }

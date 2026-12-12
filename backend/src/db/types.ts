@@ -676,6 +676,8 @@ export interface ShopRow {
   branchCount: string | null;
   businessType: string | null;
   defaultLanguage: string;
+  // Google Merchant Center feed secret (migration 20261222100000). NULL = public.
+  merchantFeedToken: string | null;
   defaultDeliveryFee: string;
   taxDisplayText: string | null;
   productDisplayOrientation: string;

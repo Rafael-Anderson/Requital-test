@@ -46,6 +46,7 @@ import { SendingDomainsModule } from './sending-domains/sending-domains.module';
 import { DeliveryZonesModule } from './delivery-zones/delivery-zones.module';
 import { RegionsModule } from './regions/regions.module';
 import { PublicModule } from './public/public.module';
+import { MerchantFeedModule } from './merchant-feed/merchant-feed.module';
 import { CustomersModule } from './customers/customers.module';
 import { CustomerCrmModule } from './customer-crm/customer-crm.module';
 import { CustomerSegmentsModule } from './customer-segments/customer-segments.module';
@@ -175,6 +176,7 @@ function isSignupRequest(context: ExecutionContext): boolean {
     DeliveryZonesModule,
     RegionsModule,
     PublicModule,
+    MerchantFeedModule,
     CustomersModule,
     CustomerCrmModule,
     CustomerSegmentsModule,

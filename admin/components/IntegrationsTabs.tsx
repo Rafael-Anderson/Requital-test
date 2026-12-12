@@ -12,6 +12,7 @@ const TABS = [
   { href: "/integrations/analytics", label: "Analytics & Pixels" },
   // Shopify, Deliveroo and Talabat (was Settings > Integrations > Sales channels).
   { href: "/integrations/sales-channels", label: "Sales channels" },
+  { href: "/integrations/google-merchant", label: "Google Merchant Center" },
   // "Incoming", not "Webhooks": the page is a read-only log of deliveries
   // RECEIVED from Slider/payment gateways. The bare name reads as outbound
   // webhook management, which this app does not have at all.
