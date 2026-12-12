@@ -196,6 +196,26 @@ const INDEPENDENT_ONLINE_PROVIDERS = ['paypal', 'tabby', 'tamara'] as const;
 // now that assembly happens in one pass at query time (see that method).
 type PublicProductResponse = Record<string, unknown>;
 
+// Order columns naming staff, drivers or a manual payment record: never part of
+// the shopper's own checkout response (a replay can return an order staff have
+// since handled).
+const ORDER_STAFF_COLUMNS = [
+  'createdByUserId',
+  'cashCollectedBy',
+  'cashCollectedByDriverId',
+  'manualPaymentReference',
+  'adminSource',
+] as const;
+
+function omitKeys<T extends Record<string, unknown>>(
+  row: T,
+  keys: readonly string[],
+): T {
+  const copy: Record<string, unknown> = { ...row };
+  for (const k of keys) delete copy[k];
+  return copy as T;
+}
+
 @Injectable()
 export class PublicService {
   constructor(
@@ -587,8 +607,11 @@ export class PublicService {
   async listCollections(shopSlug: string, previewToken?: string) {
     const shop = await this.resolveShop(shopSlug);
     await this.assertPublishedOrPreview(shop, previewToken);
+    // Explicit columns: the rule config (collectionType, matchMode), shopId and
+    // createdAt are internal and the storefront renders none of them.
     return this.db.query<(CollectionRow & RowDataPacket)[]>(
-      `SELECT * FROM collection WHERE shopId = ? ORDER BY displayOrder ASC, name ASC`,
+      `SELECT id, name, slug, displayOrder, image, icon, isFeatured, parentCollectionId, description, defaultSort
+       FROM collection WHERE shopId = ? ORDER BY displayOrder ASC, name ASC`,
       [shop.id],
     );
   }
@@ -1253,8 +1276,33 @@ export class PublicService {
     for (const p of products) {
       const id = p.id;
       const options_ = [...(optionsByProduct.get(id)?.values() ?? [])];
+      // An explicit ALLOWLIST, never a `...p` spread: the product row carries
+      // internal columns (costPrice, vendor, weight, shopId, systemRole, ...)
+      // that must never reach a shopper. A new public field is added here on
+      // purpose; test/public-no-cost-leak.e2e-spec.ts deep-scans every public
+      // product endpoint for cost-like keys.
       result.set(id, {
-        ...p,
+        id: p.id,
+        slug: p.slug,
+        name: p.name,
+        description: p.description,
+        shortSummary: p.shortSummary,
+        longSummary: p.longSummary,
+        thumbnail: p.thumbnail,
+        sku: p.sku,
+        barcode: p.barcode,
+        status: p.status,
+        trackInventory: p.trackInventory,
+        continueSellingOutOfStock: p.continueSellingOutOfStock,
+        isCheckoutAddon: p.isCheckoutAddon,
+        estimatedDeliveryTimeFrom: p.estimatedDeliveryTimeFrom,
+        estimatedDeliveryTimeTo: p.estimatedDeliveryTimeTo,
+        estimatedDeliveryTimeUnit: p.estimatedDeliveryTimeUnit,
+        showAttributes: p.showAttributes,
+        showFaqs: p.showFaqs,
+        isGiftCard: p.isGiftCard,
+        giftCardDenominations: p.giftCardDenominations,
+        additionalInfo: p.additionalInfo,
         price: trimDecimal(p.price),
         compareAtPrice: trimDecimal(p.compareAtPrice),
         // Resolved server-side (shop timezone) so the storefront just gets
@@ -1264,17 +1312,13 @@ export class PublicService {
           (p.newUntil as string | null) ?? null,
           shopTimezone,
         ),
-        newUntil: undefined,
         // The rate this product would be taxed at, for the checkout quote. The
         // class ID itself is internal and deliberately not exposed.
         taxRate:
           p.taxClassId != null
             ? (taxRateByClassId.get(p.taxClassId as number) ?? defaultTaxRate)
             : defaultTaxRate,
-        taxClassId: undefined,
         metafields: metafieldsByProduct.get(id) ?? {},
-        costPrice: trimDecimal(p.costPrice),
-        weight: trimDecimal(p.weight),
         giftCardCustomAmountMin: trimDecimal(p.giftCardCustomAmountMin),
         giftCardCustomAmountMax: trimDecimal(p.giftCardCustomAmountMax),
         collections: (collectionsByProduct.get(id) ?? []).map((c) => ({
@@ -1756,7 +1800,7 @@ export class PublicService {
     return {
       // attributionJson (click ids, fbp/fbc, user agent) and the idempotency key
       // are stripped: the customer's own checkout response has no use for them.
-      ...stripAttribution(orderRows[0]),
+      ...stripAttribution(omitKeys(orderRows[0], ORDER_STAFF_COLUMNS)),
       id: orderRows[0].id as number,
       shopOrderNumber: orderRows[0].shopOrderNumber as number,
       trackingToken: orderRows[0].trackingToken as string | null,
@@ -1774,8 +1818,9 @@ export class PublicService {
       giftCardAmount: trimDecimal(orderRows[0].giftCardAmount as string),
       storeCreditAmount: trimDecimal(orderRows[0].storeCreditAmount as string),
       total: trimDecimal(orderRows[0].total as string),
+      // unitCost(+Currency) is the merchant's captured cost of the line: never sent to the shopper.
       orderitem: itemRows.map((i) => ({
-        ...i,
+        ...omitKeys(i, ['unitCost', 'unitCostCurrency']),
         priceAtPurchase: trimDecimal(i.priceAtPurchase as string),
         autoDiscountAmount: trimDecimal(i.autoDiscountAmount as string | null),
       })),
