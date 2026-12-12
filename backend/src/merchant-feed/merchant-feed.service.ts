@@ -24,6 +24,7 @@ import {
   itemXml,
   money,
   plainText,
+  productTypeValues,
   truncate,
   validGtin,
   validateItem,
@@ -446,14 +447,18 @@ export class MerchantFeedService {
     const uniqueImages = [...new Set(images)];
     if (uniqueImages.length === 0) return exclude('No image');
     const isGiftCard = !!p.isGiftCard;
-    const collections = (p.collections as { id: number; name: string }[]) ?? [];
+    const collections =
+      (p.collections as {
+        id: number;
+        name: string;
+        displayOrder?: number;
+        parentCollectionId?: number | null;
+      }[]) ?? [];
     const collectionIds = [
       ...collections.map((c) => c.id),
       ...o.automatedCollectionIds,
     ];
-    const productType = collections.length
-      ? truncate(collections.map((c) => c.name).join(' > '), LIMITS.productType)
-      : null;
+    const productTypes = productTypeValues(collections);
     const description =
       plainText(p.description as string | null, LIMITS.description) ||
       plainText(p.metaDescription as string | null, LIMITS.description) ||
@@ -524,7 +529,7 @@ export class MerchantFeedService {
       brand,
       mpn: null,
       googleProductCategory: isGiftCard ? GIFT_CARD_CATEGORY : null,
-      productType,
+      productTypes,
       shipping: isGiftCard ? null : o.shipping,
     };
 

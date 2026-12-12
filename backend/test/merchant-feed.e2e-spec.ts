@@ -163,7 +163,15 @@ describe('Google Merchant Center feed (e2e)', () => {
     shopA = await setupShop('a');
     shopB = await setupShop('b');
 
+    // A sub-collection of Bouquets: product_type is one value per collection,
+    // the more specific one first, never joined with " > ".
+    const sub = await request(http())
+      .post('/collections')
+      .set(auth(shopA))
+      .send({ name: 'Red Roses', parentCollectionId: shopA.collectionId })
+      .expect(201);
     simpleId = await product(shopA, {
+      collectionIds: [shopA.collectionId, body<{ id: number }>(sub).id],
       name: 'Rose & <Lily> "Bouquet" باقة ورد',
       price: 100,
       costPrice: 37.77,
@@ -316,7 +324,8 @@ describe('Google Merchant Center feed (e2e)', () => {
       'https://cdn.example.com/b.jpg',
       'https://api.requital.io/uploads/products/c.jpg',
     ]);
-    expect(one(s, 'product_type')).toBe('Bouquets');
+    expect(s.product_type).toEqual(['Red Roses', 'Bouquets']);
+    expect(xml).not.toContain('Bouquets &gt; ');
   });
 
   it('one item per variant, grouped by product id, stock per variant', async () => {
