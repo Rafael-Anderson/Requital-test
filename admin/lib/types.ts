@@ -242,9 +242,13 @@ export interface SurveyResponse {
 // for order creation, which is never itself a logged transition) — backs
 // the order detail modal's timeline. See backend OrdersService.getHistory.
 export interface OrderHistoryEntry {
-  status: OrderStatus | null;
+  // A real status, or a pseudo-status: delivery_failed,
+  // whatsapp_confirmation_{sent,failed,skipped,queued}.
+  status: OrderStatus | string | null;
   timestamp: string;
   actorName: string | null;
+  // WhatsApp confirmation entries: the reason a send failed or was skipped.
+  detail?: string | null;
 }
 
 export interface OrderReturnItem {
@@ -2716,6 +2720,27 @@ export interface MetaErrorDetails {
   code: number | null;
   subcode: number | null;
   status: number;
+}
+
+// "Send order confirmation on WhatsApp": the switch, the templates and the exact
+// template the merchant creates in WhatsApp Manager (with this shop's own URL).
+export interface WhatsAppOrderConfirmationSettings {
+  enabled: boolean;
+  templateName: string | null;
+  templateLanguage: string | null;
+  templateNameAr: string | null;
+  templateLanguageAr: string | null;
+  defaults: { templateName: string; templateLanguage: string };
+  shopLanguage: string | null;
+  customerNotificationsOn: boolean;
+  template: {
+    category: string;
+    header: string;
+    body: string;
+    buttonText: string;
+    buttonUrl: string;
+    buttonUrlExample: string;
+  };
 }
 
 export type WhatsAppConnectionTest =

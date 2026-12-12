@@ -20,6 +20,8 @@ import {
 } from "@/lib/types";
 import { sanitizeCredentialValue, whatsappCredentialProblems } from "@/lib/whatsapp-credentials";
 import WhatsAppConnectionResult, { MetaErrorDetailsBlock } from "@/components/WhatsAppConnectionResult";
+import WhatsAppOrderConfirmationCard from "@/components/WhatsAppOrderConfirmationCard";
+import WhatsAppPermissionGuide, { isPermissionReason } from "@/components/WhatsAppPermissionGuide";
 import Card from "@/components/ui/Card";
 import Input from "@/components/ui/Input";
 import SecretField from "@/components/ui/SecretField";
@@ -54,7 +56,11 @@ export default function MessagingIntegrationsPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [connection, setConnection] = useState<WhatsAppConnectionTest | null>(null);
   const [testingConnection, setTestingConnection] = useState(false);
-  const [testError, setTestError] = useState<{ message: string; details: MetaErrorDetails | null } | null>(null);
+  const [testError, setTestError] = useState<{
+    message: string;
+    details: MetaErrorDetails | null;
+    reason?: string | null;
+  } | null>(null);
 
   const [testNumber, setTestNumber] = useState("");
   const [sendingTest, setSendingTest] = useState(false);
@@ -196,7 +202,7 @@ export default function MessagingIntegrationsPage() {
       const message = err instanceof Error ? err.message : "Failed to send test message";
       const details =
         err instanceof ApiError && err.details ? (err.details as MetaErrorDetails) : null;
-      setTestError({ message, details });
+      setTestError({ message, details, reason: err instanceof ApiError ? (err.reason ?? null) : null });
       toast(message, "error");
     } finally {
       setSendingTest(false);
@@ -366,11 +372,14 @@ export default function MessagingIntegrationsPage() {
           {testError && (
             <div role="alert" data-testid="whatsapp-test-message-error" className="text-sm text-red-700 dark:text-red-300">
               <p>{testError.message}</p>
+              {isPermissionReason(testError.reason) && <WhatsAppPermissionGuide />}
               <MetaErrorDetailsBlock details={testError.details} />
             </div>
           )}
         </Card>
         )}
+
+        {credentials && <WhatsAppOrderConfirmationCard hasCredentials={credentials.hasCredentials} />}
       </CardGrid>
     </PageShell>
   );
