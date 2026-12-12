@@ -6,6 +6,7 @@ import type { Response } from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { DatabaseService } from '../src/database/database.service';
+import type { RowDataPacket } from 'mysql2/promise';
 import { verifySignupEmail } from './helpers/verify-signup-email';
 
 // Structural guardrail: no public (unauthenticated or shopper) endpoint that
@@ -288,11 +289,11 @@ describe('Public endpoints never return cost data (e2e)', () => {
     ).order.id;
 
     // The line really did capture a cost: this is what must not leak.
-    const [line] = await db.query<{ unitCost: string | null }[]>(
+    const [line] = await db.query<RowDataPacket[]>(
       `SELECT unitCost FROM orderitem WHERE orderId = ?`,
       [orderId],
     );
-    expect(Number(line.unitCost)).toBe(8);
+    expect(Number(line.unitCost as string | null)).toBe(8);
 
     const token = body<{ order: { trackingToken: string } }>(order).order
       .trackingToken;
