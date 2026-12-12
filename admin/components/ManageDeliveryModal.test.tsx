@@ -8,11 +8,19 @@ import type { Order, SliderQuote } from "@/lib/types";
 afterEach(cleanup);
 afterEach(() => vi.clearAllMocks());
 
-vi.mock("@/lib/api", () => ({
-  getSliderQuote: vi.fn(),
-  dispatchSliderDelivery: vi.fn(),
-}));
-import { dispatchSliderDelivery, getSliderQuote } from "@/lib/api";
+vi.mock("@/lib/api", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+  return {
+    ApiError: actual.ApiError,
+    getSliderQuote: vi.fn(),
+    dispatchSliderDelivery: vi.fn(),
+    searchDropoffLocation: vi.fn(),
+    saveDropoffPin: vi.fn(),
+  };
+});
+// The real map needs Google; the picker's search list is what these tests drive.
+vi.mock("@/components/MapPicker", () => ({ default: () => <div data-testid="map" /> }));
+import { ApiError, dispatchSliderDelivery, getSliderQuote, saveDropoffPin, searchDropoffLocation } from "@/lib/api";
 
 function fakeOrder(overrides: Partial<Order> = {}): Order {
   return {
@@ -159,6 +167,40 @@ describe("ManageDeliveryModal", () => {
 });
 
 describe("formatDuration", () => {
+  it("an address the lookup cannot find opens the pin picker; saving the pin calculates again", async () => {
+    vi.mocked(getSliderQuote)
+      .mockRejectedValueOnce(
+        new ApiError("We couldn't find this address on the map", 404, "dropoff_location_not_found"),
+      )
+      .mockResolvedValueOnce(quoteFixture);
+    vi.mocked(searchDropoffLocation).mockResolvedValue([
+      { latitude: 25.165, longitude: 55.41, displayName: "International City, Dubai" },
+    ]);
+    vi.mocked(saveDropoffPin).mockResolvedValue({ saved: true, addressUnverified: false });
+    const onChanged = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <ToastProvider>
+        <ManageDeliveryModal order={fakeOrder({ customerAddress: "Motiwala Warehouse 12" })} onClose={vi.fn()} onChanged={onChanged} />
+      </ToastProvider>,
+    );
+    await user.selectOptions(screen.getByLabelText("Delivery Company"), "slider");
+    await user.click(screen.getByRole("button", { name: "Calculate" }));
+    expect(await screen.findByText("We couldn't find this address on the map")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    const search = screen.getByLabelText("Search another address");
+    expect(search).toHaveValue("Motiwala Warehouse 12, Al Barsha");
+    await user.clear(search);
+    await user.type(search, "International City");
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    expect(await screen.findByTestId("dropoff-pin-chosen")).toHaveTextContent("International City, Dubai");
+    await user.click(screen.getByRole("button", { name: "Save location" }));
+    await waitFor(() => expect(saveDropoffPin).toHaveBeenCalledWith(42, 25.165, 55.41));
+    await waitFor(() => expect(getSliderQuote).toHaveBeenCalledTimes(2));
+    expect(screen.queryByTestId("dropoff-pin-picker")).toBeNull();
+    expect(onChanged).toHaveBeenCalled();
+  });
+
   it("formats minutes under an hour plainly", () => {
     expect(formatDuration(35)).toBe("35 min");
   });

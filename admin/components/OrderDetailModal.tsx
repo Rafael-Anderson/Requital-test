@@ -29,6 +29,7 @@ import OrderNotesSection from "@/components/OrderNotesSection";
 import TruncatedRef from "@/components/ui/TruncatedRef";
 import OrderSourceCard from "@/components/OrderSourceCard";
 import AddressUnverifiedNotice from "@/components/AddressUnverifiedNotice";
+import DropoffPinPicker from "@/components/DropoffPinPicker";
 import OrderReturnsSection from "@/components/OrderReturnsSection";
 import OrderStatusTimeline from "@/components/OrderStatusTimeline";
 import OrderInvoiceTab from "@/components/OrderInvoiceTab";
@@ -71,6 +72,7 @@ export default function OrderDetailModal({
   const [error, setError] = useState<string | null>(null);
   const [taxDisplayText, setTaxDisplayText] = useState<string | null>(null);
   const [editingFee, setEditingFee] = useState(false);
+  const [settingPin, setSettingPin] = useState(false);
   const [feeInput, setFeeInput] = useState("");
   const [savingFee, setSavingFee] = useState(false);
   const [loggingDelivery, setLoggingDelivery] = useState(false);
@@ -483,7 +485,26 @@ export default function OrderDetailModal({
                     {order.area ? `${order.area}, ` : ""}
                     {order.region?.nameEn}
                   </p>
-                  {order.addressUnverified && <AddressUnverifiedNotice />}
+                  {order.addressUnverified && (
+                    <AddressUnverifiedNotice
+                      onConfirm={user && SLIDER_ROLES.includes(user.role) ? () => setSettingPin(true) : undefined}
+                    />
+                  )}
+                  {settingPin && (
+                    <Modal title="Set the delivery point" onClose={() => setSettingPin(false)} size="lg">
+                      <DropoffPinPicker
+                        orderId={order.id}
+                        heading="Confirm the delivery address on the map"
+                        initialQuery={[order.customerAddress, order.area, order.region?.nameEn].filter(Boolean).join(", ")}
+                        onSaved={() => {
+                          setSettingPin(false);
+                          toast("Location saved");
+                          refetch();
+                          onChanged?.();
+                        }}
+                      />
+                    </Modal>
+                  )}
                   {order.deliveryNotes && (
                     <p className="text-sm text-text-muted mt-2">
                       <span className="text-text-faint">Notes: </span>
