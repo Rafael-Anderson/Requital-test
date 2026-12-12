@@ -96,6 +96,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { href: "/integrations/messaging", label: "Messaging", description: "WhatsApp number, notifications and API credentials", external: true },
       { href: "/integrations/analytics", label: "Analytics & Pixels", description: "Tracking pixels and analytics credentials", external: true },
       { href: "/integrations/sales-channels", label: "Sales channels", description: "Shopify, Deliveroo and Talabat connections, item links and order alerts", external: true },
+      { href: "/integrations/google-merchant", label: "Google Merchant Center", description: "Product feed for Google Shopping and free listings", external: true },
     ],
   },
   {
@@ -196,6 +197,7 @@ const SETTINGS: SettingEntry[] = [
   { label: "Talabat", page: "/integrations/sales-channels", keywords: "marketplace aggregator orders connection" },
   { label: "Unmapped marketplace items", page: "/integrations/sales-channels", keywords: "link product item mapping marketplace" },
   { label: "Marketplace order alerts", page: "/integrations/sales-channels", keywords: "whatsapp accept new order alert" },
+  { label: "Google Merchant Center feed", page: "/integrations/google-merchant", keywords: "google shopping product feed xml free listings" },
   // Diagnostics
   { label: "Webhook activity", page: "/settings/diagnostics", keywords: "log delivery payment did it arrive" },
   { label: "Failed jobs", page: "/settings/diagnostics", keywords: "retry dismiss background queue" },

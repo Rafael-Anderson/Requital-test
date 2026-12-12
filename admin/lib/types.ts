@@ -4710,3 +4710,22 @@ export interface UdoraOrderPanel {
   writebacks: { kind: UdoraWritebackKind; status: "pending" | "synced" | "failed"; lastError: string | null; syncedAt: string | null; updatedAt: string }[];
   hasDriverProofPhoto: boolean;
 }
+
+// Integrations > Google Merchant Center: the shop's product feed.
+export interface MerchantFeedStatus {
+  feedUrl: string;
+  tokenRequired: boolean;
+  published: boolean;
+  currency: string;
+  itemCount: number;
+  lastGeneratedAt: string;
+  excluded: { productId: number; name: string; reason: string }[];
+}
+
+export interface MerchantFeedValidation {
+  itemCount: number;
+  lastGeneratedAt: string;
+  ok: boolean;
+  problems: { id: string; problems: string[] }[];
+  shopProblems: string[];
+}

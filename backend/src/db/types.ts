@@ -676,6 +676,8 @@ export interface ShopRow {
   branchCount: string | null;
   businessType: string | null;
   defaultLanguage: string;
+  // Google Merchant Center feed secret (migration 20261222100000). NULL = public.
+  merchantFeedToken: string | null;
   // WhatsApp order confirmation to the customer (migration 20261221100000).
   // NULL template name / language = the defaults (order_confirmation / en).
   waConfirmEnabled: boolean;
