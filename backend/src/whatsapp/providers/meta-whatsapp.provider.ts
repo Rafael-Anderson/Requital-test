@@ -5,6 +5,7 @@ import type {
   WhatsAppSendResult,
 } from '../whatsapp-provider.interface';
 import { sanitizeCredentialValue } from '../../common/credential-sanitize';
+import type { TemplateMessage } from '../order-confirmation-template';
 import {
   MetaGraphError,
   friendlyMetaError,
@@ -76,6 +77,34 @@ export class MetaWhatsAppProvider implements WhatsAppProvider {
 
     if (!res.ok) await throwMetaError(res);
 
+    const data = (await res.json()) as MetaSendResponse;
+    return { providerReference: data.messages?.[0]?.id ?? '' };
+  }
+
+  // A template message (the only kind WhatsApp delivers outside a 24-hour
+  // customer service window). The body is built by order-confirmation-template.
+  async sendTemplate(
+    message: TemplateMessage,
+    credentials: Record<string, string>,
+  ): Promise<WhatsAppSendResult> {
+    const { phoneNumberId, accessToken } = cleanCredentials(credentials);
+    if (!phoneNumberId || !accessToken) {
+      throw new InternalServerErrorException(
+        'Meta WhatsApp Cloud API credentials are incomplete for this shop',
+      );
+    }
+    const res = await fetch(
+      `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(phoneNumberId)}/messages`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(message),
+      },
+    );
+    if (!res.ok) await throwMetaError(res);
     const data = (await res.json()) as MetaSendResponse;
     return { providerReference: data.messages?.[0]?.id ?? '' };
   }

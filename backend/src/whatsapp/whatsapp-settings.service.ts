@@ -18,6 +18,23 @@ import {
 import { whatsappCredentialProblems } from './whatsapp-credential-validation';
 import { MetaGraphError, type MetaErrorDetails } from './meta-graph-error';
 import { createLogger } from '../common/logging/logger';
+import { storefrontUrl } from '../common/storefront-url';
+import {
+  CONFIRMATION_TEMPLATE_BODY,
+  CONFIRMATION_TEMPLATE_BUTTON,
+  CONFIRMATION_TEMPLATE_HEADER,
+  DEFAULT_CONFIRMATION_LANGUAGE,
+  DEFAULT_CONFIRMATION_TEMPLATE,
+  buildConfirmationMessage,
+  deliveryEstimate,
+  pickConfirmationTemplate,
+} from './order-confirmation-template';
+import type {
+  OrderConfirmationSettingsDto,
+  SendTestConfirmationDto,
+} from './dto/order-confirmation-settings.dto';
+import { AuditLogService } from '../audit-log/audit-log.service';
+import { FeaturesService } from '../features/features.service';
 
 const logger = createLogger('WhatsAppSettingsService');
 
@@ -68,7 +85,157 @@ export class WhatsAppSettingsService {
   constructor(
     private readonly db: DatabaseService,
     private readonly metaWhatsAppProvider: MetaWhatsAppProvider,
+    private readonly auditLog: AuditLogService,
+    private readonly features: FeaturesService,
   ) {}
+
+  // The order confirmation card: the switch, the templates, and what the
+  // merchant must create in WhatsApp Manager (the button's base URL is this
+  // shop's own storefront address).
+  async getOrderConfirmation(ctx: TenantContext) {
+    const rows = await this.db.query<RowDataPacket[]>(
+      `SELECT subdomain, domainType, customDomain, customDomainStatus,
+              waConfirmEnabled, waConfirmTemplateName, waConfirmTemplateLanguage,
+              waConfirmTemplateNameAr, waConfirmTemplateLanguageAr, defaultLanguage
+         FROM shop WHERE id = ?`,
+      [ctx.shopId],
+    );
+    const r = rows[0];
+    if (!r) throw new NotFoundException(`Shop ${ctx.shopId} not found`);
+    const trackingUrl = storefrontUrl(
+      {
+        subdomain: r.subdomain as string,
+        domainType: r.domainType as string | null,
+        customDomain: r.customDomain as string | null,
+        customDomainStatus: r.customDomainStatus as string | null,
+      },
+      '/orders/',
+    );
+    return {
+      enabled: !!r.waConfirmEnabled,
+      templateName: (r.waConfirmTemplateName as string | null) ?? null,
+      templateLanguage: (r.waConfirmTemplateLanguage as string | null) ?? null,
+      templateNameAr: (r.waConfirmTemplateNameAr as string | null) ?? null,
+      templateLanguageAr:
+        (r.waConfirmTemplateLanguageAr as string | null) ?? null,
+      defaults: {
+        templateName: DEFAULT_CONFIRMATION_TEMPLATE,
+        templateLanguage: DEFAULT_CONFIRMATION_LANGUAGE,
+      },
+      shopLanguage: (r.defaultLanguage as string | null) ?? null,
+      // The master switch every customer WhatsApp message needs.
+      customerNotificationsOn: await this.features.isEnabled(
+        ctx.shopId,
+        'notify_customers_whatsapp',
+      ),
+      template: {
+        category: 'Utility',
+        header: CONFIRMATION_TEMPLATE_HEADER,
+        body: CONFIRMATION_TEMPLATE_BODY,
+        buttonText: CONFIRMATION_TEMPLATE_BUTTON,
+        buttonUrl: `${trackingUrl}{{1}}`,
+        buttonUrlExample: `${trackingUrl}3F2A9C0D1E4B5A6978C1D2E3F4A5B6C7`,
+      },
+    };
+  }
+
+  async setOrderConfirmation(
+    ctx: TenantContext,
+    dto: OrderConfirmationSettingsDto,
+  ) {
+    const sets: string[] = [];
+    const params: (string | number | null)[] = [];
+    const put = (col: string, v: unknown) => {
+      if (v === undefined) return;
+      sets.push(`${col} = ?`);
+      params.push(
+        typeof v === 'boolean' ? (v ? 1 : 0) : ((v as string | null) ?? null),
+      );
+    };
+    put('waConfirmEnabled', dto.enabled);
+    put('waConfirmTemplateName', dto.templateName);
+    put('waConfirmTemplateLanguage', dto.templateLanguage);
+    put('waConfirmTemplateNameAr', dto.templateNameAr);
+    put('waConfirmTemplateLanguageAr', dto.templateLanguageAr);
+    if (sets.length > 0) {
+      params.push(ctx.shopId);
+      await this.db.execute(
+        `UPDATE shop SET ${sets.join(', ')} WHERE id = ?`,
+        params,
+      );
+      await this.auditLog.log(
+        { shopId: ctx.shopId, actorUserId: ctx.userId },
+        {
+          action: 'whatsapp.order_confirmation_updated',
+          entityType: 'shop',
+          entityId: ctx.shopId,
+          after: { ...dto },
+        },
+      );
+    }
+    return this.getOrderConfirmation(ctx);
+  }
+
+  // "Send test confirmation": the real template, to a number the admin types,
+  // filled with a sample order. Nothing is stored.
+  async sendTestConfirmation(
+    ctx: TenantContext,
+    dto: SendTestConfirmationDto,
+  ): Promise<{ sent: true; templateName: string; language: string }> {
+    const credentials = await this.resolveCredentials(ctx.shopId);
+    if (!credentials) {
+      throw new BadRequestException(
+        'Save your WhatsApp Business API credentials before sending a test',
+      );
+    }
+    const cfg = await this.getOrderConfirmation(ctx);
+    const shopRows = await this.db.query<RowDataPacket[]>(
+      `SELECT countryCode FROM shop WHERE id = ?`,
+      [ctx.shopId],
+    );
+    const to = normalizePhoneToE164(
+      dto.phoneNumber,
+      shopRows[0]?.countryCode as string | null | undefined,
+    );
+    if (!to) throw new BadRequestException('Enter a valid phone number');
+    const template = pickConfirmationTemplate(
+      cfg,
+      dto.language === 'ar' ? 'ar' : 'en',
+    );
+    const message = buildConfirmationMessage({
+      to,
+      templateName: template.name,
+      language: template.language,
+      firstName: template.arabic ? 'سارة' : 'Sara',
+      orderNumber: '#1001',
+      estimate: deliveryEstimate(
+        new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+        '2:00 PM - 4:00 PM',
+        template.arabic,
+      ),
+      trackingSuffix: 'SAMPLE',
+    });
+    try {
+      await this.metaWhatsAppProvider.sendTemplate(message, credentials);
+    } catch (err) {
+      if (err instanceof MetaGraphError) {
+        throw new BadRequestException({
+          statusCode: 400,
+          message: err.friendly.message,
+          reason: err.friendly.reason,
+          details: err.friendly.details,
+        });
+      }
+      throw new BadRequestException(
+        'Could not reach Meta. Try again in a moment.',
+      );
+    }
+    return {
+      sent: true,
+      templateName: template.name,
+      language: template.language,
+    };
+  }
 
   async find(ctx: TenantContext): Promise<WhatsAppSettingsResponse> {
     const rows = await this.db.query<RowDataPacket[]>(

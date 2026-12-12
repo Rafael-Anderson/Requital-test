@@ -678,6 +678,13 @@ export interface ShopRow {
   defaultLanguage: string;
   // Google Merchant Center feed secret (migration 20261222100000). NULL = public.
   merchantFeedToken: string | null;
+  // WhatsApp order confirmation to the customer (migration 20261221100000).
+  // NULL template name / language = the defaults (order_confirmation / en).
+  waConfirmEnabled: boolean;
+  waConfirmTemplateName: string | null;
+  waConfirmTemplateLanguage: string | null;
+  waConfirmTemplateNameAr: string | null;
+  waConfirmTemplateLanguageAr: string | null;
   defaultDeliveryFee: string;
   taxDisplayText: string | null;
   productDisplayOrientation: string;

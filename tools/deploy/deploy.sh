@@ -422,6 +422,7 @@ if [ "$PROD" = "$PIN" ]; then
       if [ "$DRY_RUN" = 1 ]; then
         udora_report "now" || echo "udora report: skipped"
         slider_report "now" || echo "slider report: skipped"
+        payments_report "now" || echo "payments report: skipped"
       fi
       echo "ALREADY DEPLOYED"
       RESULT_LINE=no
@@ -559,6 +560,7 @@ resolve_smoke_slug
 echo "smoke shop slug: $SMOKE_SLUG"
 udora_report "before" || echo "udora report: skipped"
 slider_report "before" || echo "slider report: skipped"
+payments_report "before" || echo "payments report: skipped"
 
 if [ "$DRY_RUN" = 1 ] && [ "$RESUME" = 1 ]; then
   echo
@@ -745,6 +747,7 @@ step 12 "smoke"
 smoke_redirect_map
 udora_report "after" || echo "udora report: skipped"
 slider_report "after" || echo "slider report: skipped"
+payments_report "after" || echo "payments report: skipped"
 for app in "${RESTARTED[@]}"; do scan_logs "$app" "${LOGBASE[$app]}"; done
 check_backup_log
 

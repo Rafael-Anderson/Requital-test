@@ -1208,7 +1208,7 @@ export class OrdersService {
     if ((result as { affectedRows: number }).affectedRows === 0) {
       const label = await shopOrderNumberLabel(conn, ctx.shopId, orderId);
       throw new ConflictException(`${label} is no longer ready to leave`);
-    }    // A Udora order dispatched with a run is "handed over for delivery" on
+    } // A Udora order dispatched with a run is "handed over for delivery" on
     // Udora (a no-op for every other order, and while write-back is off).
     await queueUdoraWriteback(conn, ctx.shopId, orderId, 'courier_left');
   }
@@ -1983,10 +1983,12 @@ export class OrdersService {
     if (udoraRefuse) {
       const r = udoraRefuse.reason;
       if (!Number.isInteger(r) || r < 1 || r > 6) {
-        throw new BadRequestException('Choose one of Udora\'s refusal reasons');
+        throw new BadRequestException("Choose one of Udora's refusal reasons");
       }
       if (r === 6 && !(udoraRefuse.reasonText ?? '').trim()) {
-        throw new BadRequestException('Describe the reason (Udora needs it for "Other reason")');
+        throw new BadRequestException(
+          'Describe the reason (Udora needs it for "Other reason")',
+        );
       }
     }
     await this.branchRolesService.assertPermission(
@@ -2311,6 +2313,29 @@ export class OrdersService {
         timestamp: e.createdAt,
         actorName: e.actorName as string,
       })),
+      // The customer's WhatsApp order confirmation (template), its last send:
+      // Sent, Failed with the reason, or Skipped. Pseudo-statuses like
+      // delivery_failed; no phone or message text is stored or shown.
+      ...(await this.whatsappConfirmationEntry(ctx.shopId, id)),
+    ];
+  }
+
+  private async whatsappConfirmationEntry(shopId: number, orderId: number) {
+    const rows = await this.db.query<RowDataPacket[]>(
+      `SELECT status, reason, message, updatedAt FROM orderwhatsappmessage
+        WHERE orderId = ? AND shopId = ? AND kind = 'order_confirmation'`,
+      [orderId, shopId],
+    );
+    const r = rows[0];
+    if (!r) return [];
+    return [
+      {
+        status: `whatsapp_confirmation_${r.status as string}`,
+        timestamp: r.updatedAt as Date,
+        actorName: null,
+        detail: (r.message as string | null) ?? null,
+        reason: (r.reason as string | null) ?? null,
+      },
     ];
   }
 

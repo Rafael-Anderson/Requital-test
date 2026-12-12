@@ -160,6 +160,7 @@ import type {
   WhatsAppSettings,
   MerchantFeedStatus,
   MerchantFeedValidation,
+  WhatsAppOrderConfirmationSettings,
   WhatsAppConnectionTest,
   AnalyticsSettings,
   AnalyticsSettingsUpdate,
@@ -1131,6 +1132,31 @@ export function testWhatsAppConnection() {
 
 // Sends a real WhatsApp message via this shop's own configured credentials,
 // so a merchant can verify them without waiting for a real order.
+export function getWhatsAppOrderConfirmation() {
+  return apiFetch<WhatsAppOrderConfirmationSettings>("/whatsapp-settings/order-confirmation");
+}
+
+export function updateWhatsAppOrderConfirmation(
+  data: Partial<
+    Pick<
+      WhatsAppOrderConfirmationSettings,
+      "enabled" | "templateName" | "templateLanguage" | "templateNameAr" | "templateLanguageAr"
+    >
+  >,
+) {
+  return apiFetch<WhatsAppOrderConfirmationSettings>("/whatsapp-settings/order-confirmation", {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  });
+}
+
+export function sendWhatsAppTestConfirmation(phoneNumber: string, language: "en" | "ar") {
+  return apiFetch<{ sent: true; templateName: string; language: string }>("/whatsapp-settings/test-confirmation", {
+    method: "POST",
+    body: JSON.stringify({ phoneNumber, language }),
+  });
+}
+
 export function sendWhatsAppTestMessage(phoneNumber: string) {
   return apiFetch<{ sent: boolean }>("/whatsapp-settings/test", {
     method: "POST",
