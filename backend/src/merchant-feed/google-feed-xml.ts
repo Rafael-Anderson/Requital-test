@@ -21,7 +21,10 @@ export const LIMITS = {
   description: 5000,
   url: 2000,
   additionalImages: 10,
+  // product_type is a repeated field: up to 5 values, each 0-750 characters;
+  // Google Ads uses only the first (support.google.com/merchants/answer/6324406).
   productType: 750,
+  productTypes: 5,
 } as const;
 
 // XML 1.0 forbids most control characters even when escaped.
@@ -108,7 +111,9 @@ export interface FeedItem {
   gtin: string | null;
   mpn: string | null;
   googleProductCategory: string | null;
-  productType: string | null;
+  // One value per collection, most specific first; never joined with " > "
+  // (Google reads " > " as one category hierarchy).
+  productTypes: string[];
   shipping: { country: string; price: string } | null;
   // Variant option values (Google reads color / size; the rest go to item_group).
   color: string | null;
@@ -152,7 +157,9 @@ export function itemXml(i: FeedItem): string {
     tag('mpn', i.mpn),
     i.gtin || i.mpn ? '' : tag('identifier_exists', 'no'),
     tag('google_product_category', i.googleProductCategory),
-    tag('product_type', i.productType),
+    ...i.productTypes
+      .slice(0, LIMITS.productTypes)
+      .map((t) => tag('product_type', t)),
     tag('color', i.color),
     tag('size', i.size),
     i.shipping
@@ -196,5 +203,47 @@ export function validateItem(i: FeedItem): string[] {
   )
     problems.push('price missing or zero');
   if (!i.brand && !i.gtin && !i.mpn) problems.push('no brand, GTIN or MPN');
+  if (i.productTypes.length > LIMITS.productTypes)
+    problems.push('more than 5 product_type values');
+  if (i.productTypes.some((t) => [...t].length > LIMITS.productType))
+    problems.push('product_type over 750 characters');
   return problems;
+}
+
+export interface FeedCollection {
+  id: number;
+  name: string;
+  displayOrder?: number;
+  parentCollectionId?: number | null;
+}
+
+// The product_type values for one product: one per collection, at most 5, each
+// at most 750 characters, most specific first. "Specific" from what the product
+// row knows: a collection that is the parent of another of its collections
+// comes after it, a sub-collection comes before a top-level one; then the
+// merchant's display order, then the name. Duplicate names are sent once.
+export function productTypeValues(collections: FeedCollection[]): string[] {
+  const parents = new Set(
+    collections.map((c) => c.parentCollectionId).filter((x) => x != null),
+  );
+  const rank = (c: FeedCollection) =>
+    (parents.has(c.id) ? 2 : 0) + (c.parentCollectionId == null ? 1 : 0);
+  const sorted = [...collections].sort(
+    (a, b) =>
+      rank(a) - rank(b) ||
+      (a.displayOrder ?? 0) - (b.displayOrder ?? 0) ||
+      a.name.localeCompare(b.name) ||
+      a.id - b.id,
+  );
+  const out: string[] = [];
+  for (const c of sorted) {
+    const name = truncate(
+      plainText(c.name, LIMITS.productType),
+      LIMITS.productType,
+    );
+    if (!name || out.includes(name)) continue;
+    out.push(name);
+    if (out.length === LIMITS.productTypes) break;
+  }
+  return out;
 }

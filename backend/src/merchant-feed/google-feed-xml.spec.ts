@@ -2,6 +2,7 @@ import {
   escapeXml,
   itemXml,
   plainText,
+  productTypeValues,
   truncate,
   validGtin,
   validateItem,
@@ -24,7 +25,7 @@ const item: FeedItem = {
   gtin: null,
   mpn: null,
   googleProductCategory: null,
-  productType: null,
+  productTypes: [],
   shipping: null,
   color: null,
   size: null,
@@ -77,6 +78,49 @@ describe('google feed xml', () => {
       ),
     });
     expect(x.match(/additional_image_link>/g)?.length).toBe(20);
+  });
+
+  it('sends product_type as separate repeated values, never joined', () => {
+    const x = itemXml({ ...item, productTypes: ['Birthday', 'Roses'] });
+    expect(x).toContain(
+      '<g:product_type>Birthday</g:product_type><g:product_type>Roses</g:product_type>',
+    );
+    expect(x).not.toContain('&gt;');
+    const seven = itemXml({
+      ...item,
+      productTypes: ['a', 'b', 'c', 'd', 'e', 'f', 'g'],
+    });
+    expect(seven.match(/<g:product_type>/g)?.length).toBe(5);
+    expect(itemXml(item)).not.toContain('product_type');
+  });
+
+  it('orders product_type most specific first, at most 5, each within 750 characters', () => {
+    expect(
+      productTypeValues([
+        { id: 1, name: 'Flowers', displayOrder: 0, parentCollectionId: null },
+        { id: 2, name: 'Roses', displayOrder: 5, parentCollectionId: 1 },
+        { id: 3, name: 'Birthday', displayOrder: 1, parentCollectionId: null },
+        { id: 4, name: 'Birthday', displayOrder: 2, parentCollectionId: null },
+      ]),
+    ).toEqual(['Roses', 'Birthday', 'Flowers']);
+    const many = Array.from({ length: 8 }, (_, i) => ({
+      id: i + 1,
+      name: `C${i}`,
+      displayOrder: i,
+    }));
+    expect(productTypeValues(many)).toEqual(['C0', 'C1', 'C2', 'C3', 'C4']);
+    const [long] = productTypeValues([{ id: 1, name: 'x'.repeat(900) }]);
+    expect([...long].length).toBeLessThanOrEqual(750);
+    expect(productTypeValues([])).toEqual([]);
+  });
+
+  it('validate flags too many or too long product_type values', () => {
+    expect(
+      validateItem({ ...item, productTypes: ['a', 'b', 'c', 'd', 'e', 'f'] }),
+    ).toEqual(['more than 5 product_type values']);
+    expect(validateItem({ ...item, productTypes: ['x'.repeat(751)] })).toEqual([
+      'product_type over 750 characters',
+    ]);
   });
 
   it('validates the required attributes', () => {
