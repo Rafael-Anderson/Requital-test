@@ -9,7 +9,11 @@
 #                             `ask` -> http://localhost:3000/domains/verify
 #                             (the backend DomainsController). Consulted only by
 #                             the `https://` catch-all below.
-#   requital.io, www.         301 redirect to admin.requital.io.
+#   requital.io, www.         -> :3002 (storefront). The storefront's proxy.ts
+#                             serves the landing page on the bare host, 301s
+#                             www to it and every other path to
+#                             admin.requital.io (lib/platform-home.ts). Cert:
+#                             automatic (HTTP-01).
 #   admin.requital.io         -> :3001 (admin app). Cert: automatic (HTTP-01).
 #   api.requital.io           -> :3000 (NestJS backend). Cert: automatic.
 #   *.requital.io             -> :3002 (storefront). Cert: ONE Cloudflare DNS-01
@@ -38,7 +42,7 @@
 }
 
 requital.io, www.requital.io {
-	redir https://admin.requital.io{uri} 301
+	reverse_proxy localhost:3002
 }
 
 admin.requital.io {

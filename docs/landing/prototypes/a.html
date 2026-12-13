@@ -1,0 +1,299 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hero prototype A</title>
+<style>@font-face{font-family:'Host Grotesk';src:url('../../../storefront/public/landing-assets/fonts/host-grotesk-latin-var.woff2') format('woff2');font-weight:400 700;}body{margin:0}.lp{--font-landing:'Host Grotesk'}/* requital.io landing page. Loaded only by app/(marketing)/requital.io/layout.tsx,
+   every selector is under .lp so nothing here reaches a shop page. Tokens are
+   plain custom properties named --l-* (outside every Tailwind namespace). Design:
+   docs/landing/DESIGN.md. */
+
+.lp {
+  --l-bg: #ffffff;
+  --l-surface: #e6f2f2;
+  --l-ink: #0a1618;
+  --l-muted: #4f5b5d;
+  --l-line: #d5e3e3;
+  --l-action: #008080;
+  --l-action-hover: #006b6b;
+  --l-action-ink: #ffffff;
+  --l-tonal: #e6f2f2;
+  --l-tonal-hover: #d3e9e9;
+  --l-mint: #00d2b4;
+  --l-mint-tint: #e6f7f5;
+  --l-card: #ffffff;
+  --l-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --l-gut: 24px;
+  --l-wrap: min(100% - 2 * var(--l-gut), 1280px);
+  --l-nav: 64px;
+  --l-padt: 96px;
+  --l-padb: 64px;
+
+  background: var(--l-bg);
+  color: var(--l-ink);
+  font-family: var(--font-landing), system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 26px;
+  font-feature-settings: "ss01" 0;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  min-height: 100svh;
+  width: 100%;
+  overflow-x: clip;
+}
+@media (min-width: 640px) { .lp { --l-gut: 48px; --l-padt: 112px; } }
+@media (min-width: 1024px) { .lp { --l-gut: 80px; --l-padt: 120px; --l-padb: 80px; } }
+
+.lp :lang(ar), .lp [lang="ar"] { font-family: var(--font-landing-ar), var(--font-landing), system-ui, sans-serif; }
+
+.lp *, .lp *::before, .lp *::after { box-sizing: border-box; }
+.lp a { color: inherit; text-decoration: none; }
+.lp h1, .lp h2, .lp h3, .lp p, .lp ul, .lp ol, .lp dl, .lp dd, .lp figure { margin: 0; padding: 0; }
+.lp ul { list-style: none; }
+.lp :focus-visible { outline: 2px solid var(--l-action); outline-offset: 3px; border-radius: 6px; }
+.lp .lp-wrap { width: var(--l-wrap); margin-inline: auto; }
+.lp .lp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Skip link: the first Tab stop, visible at once, never under the nav. */
+.lp .lp-skip {
+  position: fixed; inset-inline-start: 12px; top: 12px; z-index: 100;
+  transform: translateY(-160%);
+  background: var(--l-ink); color: #fff; padding: 12px 16px; border-radius: 8px; font-weight: 500;
+}
+.lp .lp-skip:focus { transform: none; }
+
+/* ---------- type ---------- */
+.lp .lp-h1 {
+  font-size: 40px; line-height: 42px; font-weight: 500; letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.lp .lp-h2 {
+  font-size: 30px; line-height: 34px; font-weight: 500; letter-spacing: -0.03em;
+  text-wrap: balance; max-width: 22ch;
+}
+.lp .lp-h3 { font-size: 18px; line-height: 26px; font-weight: 500; letter-spacing: -0.01em; }
+.lp .lp-lead { font-size: 18px; line-height: 28px; color: var(--l-muted); text-wrap: pretty; }
+.lp .lp-body { color: var(--l-muted); text-wrap: pretty; }
+.lp .lp-intro { margin-top: 16px; max-width: 56ch; }
+@media (min-width: 1024px) {
+  .lp .lp-h1 { font-size: 72px; line-height: 74px; letter-spacing: -0.04em; }
+  .lp .lp-h2 { font-size: 48px; line-height: 52px; letter-spacing: -0.035em; }
+  .lp .lp-h3 { font-size: 20px; line-height: 28px; }
+  .lp .lp-lead { font-size: 20px; line-height: 30px; }
+}
+
+/* ---------- buttons (tonal deal) ---------- */
+.lp .lp-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 48px; padding: 0 22px; border-radius: 10px;
+  font-size: 16px; line-height: 1; font-weight: 500; white-space: nowrap;
+  transition: background-color 150ms ease, transform 160ms var(--l-ease);
+  -webkit-tap-highlight-color: transparent;
+}
+.lp .lp-btn-main { background: var(--l-action); color: var(--l-action-ink); }
+.lp .lp-btn-tonal { background: var(--l-tonal); color: var(--l-ink); }
+.lp .lp-btn:active { transform: scale(0.97); transition-duration: 120ms; }
+@media (hover: hover) and (pointer: fine) {
+  .lp .lp-btn-main:hover { background: var(--l-action-hover); transform: translateY(-1px); }
+  .lp .lp-btn-tonal:hover { background: var(--l-tonal-hover); transform: translateY(-1px); }
+  .lp .lp-btn:active { transform: scale(0.97); }
+}
+.lp .lp-link { color: var(--l-action-hover); font-weight: 500; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+
+/* ---------- nav ---------- */
+.lp .lp-nav {
+  position: fixed; inset-inline: 0; top: 0; z-index: 50; height: var(--l-nav);
+  background: rgba(255, 255, 255, 0.82);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  backdrop-filter: blur(16px) saturate(180%);
+}
+@media (prefers-reduced-transparency: reduce) { .lp .lp-nav { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; } }
+.lp .lp-nav-in { height: 100%; display: flex; align-items: center; gap: 24px; }
+.lp .lp-logo { display: inline-flex; align-items: center; min-height: 48px; }
+.lp .lp-logo svg { height: 22px; width: auto; display: block; }
+.lp .lp-nav-links { display: none; gap: 4px; margin-inline: auto; }
+.lp .lp-nav-links a {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 8px;
+  font-size: 15px; color: var(--l-muted); transition: color 150ms ease;
+}
+@media (hover: hover) and (pointer: fine) { .lp .lp-nav-links a:hover { color: var(--l-ink); } }
+.lp .lp-nav-cta { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; }
+.lp .lp-nav-login { display: none; align-items: center; min-height: 44px; padding: 0 12px; font-size: 15px; color: var(--l-ink); }
+.lp .lp-nav .lp-btn { min-height: 44px; padding: 0 16px; font-size: 15px; }
+@media (min-width: 900px) {
+  .lp .lp-nav-links { display: flex; }
+  .lp .lp-nav-login { display: inline-flex; }
+  .lp .lp-nav-cta { margin-inline-start: 0; }
+}
+
+/* ---------- sections: one per screen from 1024 up ---------- */
+.lp main > section { position: relative; padding-top: var(--l-padt); padding-bottom: var(--l-padb); scroll-margin-top: 0; }
+@media (min-width: 1024px) and (min-height: 760px) {
+  .lp main > section { min-height: calc(var(--h, 1) * 100svh); }
+}
+.lp .lp-ground-surface { background: var(--l-surface); }
+
+/* ---------- hero ---------- */
+.lp .lp-hero { padding-top: calc(var(--l-nav) + 40px); padding-bottom: 0; overflow: hidden; }
+@media (min-width: 1024px) { .lp .lp-hero { padding-top: calc(var(--l-nav) + 56px); height: 100svh; min-height: 760px; max-height: 1100px; } }
+.lp .lp-hero-text { text-align: center; margin-inline: auto; max-width: 880px; }
+.lp .lp-hero .lp-h1 { margin-inline: auto; max-width: 16ch; }
+.lp .lp-hero .lp-lead { margin: 18px auto 0; max-width: 52ch; }
+.lp .lp-hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 28px; }
+.lp .lp-trust { margin-top: 16px; font-size: 14px; line-height: 20px; color: var(--l-muted); }
+@media (max-width: 639px) {
+  .lp .lp-hero-actions { flex-direction: column; align-items: stretch; }
+  .lp .lp-hero-actions .lp-btn { width: 100%; }
+}
+
+.lp .lp-frame {
+  position: relative; margin-top: 32px; border-radius: 20px 20px 0 0;
+  padding: 24px 12px 0;
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(0, 128, 128, 0.14), rgba(0, 210, 180, 0.06) 45%, rgba(255, 255, 255, 0) 75%);
+  height: 340px;
+  -webkit-mask-image: linear-gradient(#000 72%, transparent);
+  mask-image: linear-gradient(#000 72%, transparent);
+}
+@media (min-width: 640px) { .lp .lp-frame { padding: 32px 32px 0; height: 400px; } }
+@media (min-width: 1024px) {
+  .lp .lp-frame { height: auto; position: absolute; inset-inline: 0; bottom: 0; top: auto; margin: 0 auto; width: var(--l-wrap); padding-top: 36px;
+    height: max(300px, calc(100svh - 470px)); -webkit-mask-image: linear-gradient(#000 82%, transparent); mask-image: linear-gradient(#000 82%, transparent); }
+}
+
+/* ---------- the order board window (demo data) ---------- */
+.lp .lp-window {
+  width: min(100%, 1040px); margin-inline: auto;
+  background: #fff; color: var(--l-ink); border-radius: 14px;
+  box-shadow: 0 0 0 1px rgba(10, 22, 24, 0.08), 0 24px 60px -24px rgba(10, 22, 24, 0.28), 0 2px 6px rgba(10, 22, 24, 0.06);
+  overflow: hidden; text-align: start; font-size: 13px; line-height: 18px;
+}
+.lp .lp-win-bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid #e8eeee; }
+.lp .lp-win-mark { width: 22px; height: 22px; flex: none; }
+.lp .lp-win-shop { font-weight: 500; }
+.lp .lp-win-branch { color: var(--l-muted); padding: 2px 8px; border-radius: 6px; background: #f2f6f6; }
+.lp .lp-win-search { margin-inline-start: auto; color: #6b7678; border: 1px solid #e3eaea; border-radius: 8px; padding: 4px 10px; min-width: 160px; display: none; }
+@media (min-width: 640px) { .lp .lp-win-search { display: block; } }
+.lp .lp-board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px; background: #f6f9f9; }
+@media (min-width: 640px) { .lp .lp-board { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .lp .lp-board { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.lp .lp-col-hide-sm { display: none; }
+.lp .lp-col-hide-md { display: none; }
+@media (min-width: 640px) { .lp .lp-col-hide-sm { display: block; } }
+@media (min-width: 1024px) { .lp .lp-col-hide-md { display: block; } }
+.lp .lp-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.lp .lp-col-h { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 4px; font-weight: 500; color: #2a3739; }
+.lp .lp-col-h b { font-weight: 500; font-size: 12px; color: var(--l-muted); background: #e8efef; border-radius: 999px; padding: 0 8px; }
+.lp .lp-card { background: #fff; border: 1px solid #e3eaea; border-radius: 10px; padding: 10px 11px; display: grid; gap: 4px; min-width: 0; }
+.lp .lp-card-done { opacity: 0.72; }
+.lp .lp-card-top { display: flex; justify-content: space-between; gap: 6px; align-items: center; }
+.lp .lp-no { font-weight: 500; font-variant-numeric: tabular-nums; }
+.lp .lp-src { font-size: 11px; line-height: 16px; color: #3d4a4c; background: #eef3f3; border-radius: 5px; padding: 0 6px; white-space: nowrap; }
+.lp .lp-src-custom { background: #fdf1e3; color: #7a4a10; }
+.lp .lp-item { color: #2a3739; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp .lp-card-foot { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lp .lp-amt { font-weight: 500; font-variant-numeric: tabular-nums; display: inline-flex; align-items: baseline; gap: 2px; }
+.lp .lp-aed { width: 0.83em; height: 0.72em; fill: currentColor; display: inline-block; vertical-align: baseline; }
+.lp .lp-chip { font-size: 11px; line-height: 16px; padding: 1px 7px; border-radius: 999px; background: #eef3f3; color: #3d4a4c; white-space: nowrap; }
+.lp .lp-chip-paid { background: #dff3ee; color: #05584e; }
+.lp .lp-chip-wait { background: #fdf1e3; color: #7a4a10; }
+.lp .lp-meta { color: var(--l-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The board's one sequence: plays once on load, then rests. */
+.lp .lp-swap { display: inline-grid; }
+.lp .lp-swap > * { grid-area: 1 / 1; }
+@keyframes lp-land { from { opacity: 0; transform: translateY(-10px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes lp-fade-out { to { opacity: 0; filter: blur(2px); } }
+@keyframes lp-fade-in { from { opacity: 0; filter: blur(2px); } to { opacity: 1; filter: none; } }
+.lp .lp-anim-new { animation: lp-land 520ms var(--l-ease) 900ms both; }
+.lp .lp-anim-out { animation: lp-fade-out 260ms ease-out 1800ms both; }
+.lp .lp-anim-in { animation: lp-fade-in 260ms ease-out 1800ms both; }
+.lp .lp-anim-out2 { animation: lp-fade-out 260ms ease-out 2700ms both; }
+.lp .lp-anim-in2 { animation: lp-fade-in 260ms ease-out 2700ms both; }
+
+/* Hero entrance (data-enter): words, then the window. */
+@keyframes lp-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes lp-rise-lg { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+.lp [data-enter] .lp-e1 { animation: lp-rise 500ms var(--l-ease) 40ms both; }
+.lp [data-enter] .lp-e2 { animation: lp-rise 500ms var(--l-ease) 100ms both; }
+.lp [data-enter] .lp-e3 { animation: lp-rise 500ms var(--l-ease) 160ms both; }
+.lp [data-enter] .lp-e4 { animation: lp-rise-lg 700ms var(--l-ease) 220ms both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lp [data-enter] .lp-e1, .lp [data-enter] .lp-e2, .lp [data-enter] .lp-e3, .lp [data-enter] .lp-e4,
+  .lp .lp-anim-new { animation: none; }
+  .lp .lp-anim-out, .lp .lp-anim-out2 { animation: none; opacity: 0; }
+  .lp .lp-anim-in, .lp .lp-anim-in2 { animation: none; }
+  .lp .lp-btn, .lp .lp-btn:active { transition: background-color 150ms ease; transform: none; }
+}
+</style></head><body><div class="lp"><svg width="0" height="0" style="position:absolute"><defs><symbol id="aed" viewBox="0 0 1151 1000"><path fill-rule="evenodd" d="M105 1 132 53 147 108 151 169 150 348 147 350 50 351 29 345 0 325 0 355 6 385 18 409 37 431 58 443 76 449 147 450 150 452 148 550 54 551 29 545 3 526 0 528 1 561 8 591 19 611 38 631 56 643 76 649 150 651 150 813 146 902 131 955 104 999 512 999 604 990 683 972 734 953 800 919 844 888 882 853 914 813 944 765 965 717 986 650 1106 651 1124 656 1149 676 1151 675 1147 622 1136 593 1121 574 1102 561 1078 552 1004 549 1002 547 1002 452 1005 449 1103 450 1124 456 1151 476 1151 433 1137 396 1118 373 1097 358 1083 353 986 349 959 271 932 218 915 191 869 137 836 108 802 84 759 60 693 33 635 17 565 5 480 0ZM301 949 303 651 810 650 814 652 804 700 792 738 777 773 758 807 740 832 713 862 684 886 660 902 622 920 596 929 535 943 425 951 305 951ZM301 452 303 450 823 450 826 452 826 548 823 551 304 551 301 548ZM301 52 303 50 428 50 538 55 599 68 627 78 662 96 690 114 717 138 740 163 760 191 776 222 792 259 807 309 814 348 303 349 301 346Z"/></symbol></defs></svg><header class="lp-nav"><div class="lp-wrap lp-nav-in"><a class="lp-logo" href="#"><svg xmlns="http://www.w3.org/2000/svg" viewBox="200.45 676.43 681.55 140.2" role="img" aria-label="Requital"><title>Requital</title><g transform="translate(33.15 572.45) scale(0.3951607)"><path fill="#0A1618" d="M656.56,345.38c0-47.9-32.7-74.66-91.18-74.66h-76.84c3.06,5.89,4.79,12.57,4.79,19.66s-1.79,14.02-4.96,19.98h77.01c26.76,0,41.63,12.56,41.63,35.02s-14.87,35.35-41.63,35.35h-40.3c-59.47,0-92.51,30.73-92.51,85.9v68.38h46.26v-68.38c0-29.73,16.51-46.25,46.25-46.25h4.95l54.86,81.34c5.71-14.92,20.17-25.52,37.1-25.52.46,0,.91.01,1.37.02l-38.49-56.83c46.59-5.62,71.69-31.39,71.69-74.01Z"/><circle fill="#008080" cx="450.64" cy="290.38" r="27.2"/><circle fill="#008080" cx="622" cy="515.93" r="27.2"/></g><path fill="#0A1618" d="M378.52,679.39v15.68h-78.13v-15.68h78.13ZM375.91,733.35h-38.93c-11.76,0-18.29,6.53-18.29,18.29v16.59h59.84v15.68h-78.13v-29.66c0-23.52,13.06-36.58,36.58-36.58h38.93v15.68Z"/><path fill="#008080" d="M471.93,731.65c0-22.73-13.46-38.67-32.66-38.67s-32.66,15.94-32.66,38.67c0,23.91,12.67,37.76,45.86,50.04,24.04,9.01,42.2,15.81,42.2,34.88h-18.29c0-6.53-11.24-10.19-34.23-19.21-39.06-15.29-55.13-36.19-55.13-65.71,0-31.88,21.56-54.35,52.26-54.35s52.26,22.47,52.26,54.35c0,21.69-9.93,39.06-26,47.82l-22.47-9.41c17.12-1.96,28.87-17.25,28.87-38.41Z"/><path fill="#0A1618" d="M573.84,679.39h18.29v61.27c0,29.79-15.94,45.33-44.29,45.33s-44.55-15.55-44.55-45.33v-61.27h18.29v63.36c0,18.42,8.62,27.57,26.13,27.57s26.13-9.15,26.13-27.57v-63.36Z"/><path fill="#0A1618" d="M623.48,679.39v104.52h-18.29v-104.52h18.29Z"/><path fill="#0A1618" d="M686.84,715.71v68.2h-18.29v-68.2c0-8.62,1.96-15.42,5.62-20.64h-40.89v-15.68h88.84v15.68h-16.98c-12.28,0-18.29,6.01-18.29,20.64Z"/><path fill="#0A1618" d="M720.55,739.49l21.82-60.1h18.29l37.89,104.52h-19.46l-10.06-27.83h-15.02c-13.72,0-21.56,4.31-26.26,17.38l-3.79,10.45h-19.47l3.27-9.01c9.28-25.74,23.26-34.49,50.69-34.49h4.83l-11.76-32.4-9.93,27.31c-5.23.65-12.15,3.13-17.77,6.53-3.01,1.96-4.44,1.04-3.27-2.35Z"/><path fill="#0A1618" d="M824.67,768.23h57.22v15.68h-75.51v-104.52h18.29v88.84Z"/></svg>
+</a>
+<nav class="lp-nav-links"><a href="#">Orders</a><a href="#">Delivery</a><a href="#">Stock</a><a href="#">Questions</a></nav>
+<div class="lp-nav-cta"><a class="lp-nav-login" href="#">Log in</a><a class="lp-btn lp-btn-main" href="#">Start your store free</a></div></div></header><main><section class="lp-hero" data-enter><div class="lp-wrap lp-hero-text"><h1 class="lp-h1 lp-e1">Online store and order desk for Gulf shops</h1><p class="lp-lead lp-e2">Take orders on your own site, send pay links for the rest, dispatch your drivers or a Slider rider, and keep recipe stock right. Priced in AED, with VAT invoices.</p><div class="lp-hero-actions lp-e3"><a class="lp-btn lp-btn-main" href="#">Start your store free</a><a class="lp-btn lp-btn-tonal" href="#">Book a demo</a></div><p class="lp-trust lp-e3">Free to start, no card needed. Tabby, Tamara, Stripe and Nomod at checkout.</p></div><div class="lp-frame lp-e4"><div class="lp-window" aria-label="The Requital order board with demo orders" role="img">
+  <div class="lp-win-bar">
+    <svg class="lp-win-mark" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#008080"/><path d="M8 6.5h5.2c2.6 0 4.1 1.3 4.1 3.4 0 1.9-1.2 3.1-3.3 3.4l3.5 4.7h-2.8l-3.2-4.5H10.3v4.5H8Z" fill="#fff"/></svg>
+    <span class="lp-win-shop">Demo Flowers</span>
+    <span class="lp-win-branch">Main branch</span>
+    <span class="lp-win-search">Search orders</span>
+  </div>
+  <div class="lp-board">
+    <div class="lp-col">
+      <div class="lp-col-h"><span>New</span><b>3</b></div>
+      <div class="lp-card lp-anim-new">
+        <div class="lp-card-top"><span class="lp-no">#1048</span><span class="lp-src">Website</span></div>
+        <div class="lp-item">24 white roses, gift box</div>
+        <div class="lp-card-foot"><span class="lp-amt"><svg class="lp-aed"><use href="#aed"/></svg>420.00</span><span class="lp-chip lp-chip-paid">Paid, card</span></div>
+        <div class="lp-meta">Today, 4 to 6 PM</div>
+      </div>
+      <div class="lp-card">
+        <div class="lp-card-top"><span class="lp-no">#1047</span><span class="lp-src lp-src-custom">Custom order</span></div>
+        <div class="lp-item">Birthday cake, 1.5 kg</div>
+        <div class="lp-card-foot"><span class="lp-amt"><svg class="lp-aed"><use href="#aed"/></svg>260.00</span>
+          <span class="lp-swap"><span class="lp-chip lp-chip-wait lp-anim-out">Pay link sent</span><span class="lp-chip lp-chip-paid lp-anim-in">Paid, Tabby</span></span></div>
+        <div class="lp-meta">Tomorrow, 10 AM to 12 PM</div>
+      </div>
+    </div>
+    <div class="lp-col">
+      <div class="lp-col-h"><span>Preparing</span><b>2</b></div>
+      <div class="lp-card">
+        <div class="lp-card-top"><span class="lp-no">#1044</span><span class="lp-src">Website</span></div>
+        <div class="lp-item">Oud gift set</div>
+        <div class="lp-card-foot"><span class="lp-amt"><svg class="lp-aed"><use href="#aed"/></svg>395.00</span><span class="lp-chip">Pickup</span></div>
+        <div class="lp-meta">Jumeirah branch, 6 PM</div>
+      </div>
+      <div class="lp-card">
+        <div class="lp-card-top"><span class="lp-no">#1043</span><span class="lp-src">Website</span></div>
+        <div class="lp-item">12 red roses, vase</div>
+        <div class="lp-card-foot"><span class="lp-amt"><svg class="lp-aed"><use href="#aed"/></svg>185.00</span><span class="lp-chip">Cash on delivery</span></div>
+        <div class="lp-meta">Today, 2 to 4 PM</div>
+      </div>
+    </div>
+    <div class="lp-col lp-col-hide-sm">
+      <div class="lp-col-h"><span>Out for delivery</span><b>2</b></div>
+      <div class="lp-card">
+        <div class="lp-card-top"><span class="lp-no">#1041</span><span class="lp-src">Website</span></div>
+        <div class="lp-item">Chocolate tray, 40 pieces</div>
+        <div class="lp-card-foot"><span class="lp-amt"><svg class="lp-aed"><use href="#aed"/></svg>310.00</span><span class="lp-chip lp-chip-paid">Paid, Nomod</span></div>
+        <div class="lp-meta"><span class="lp-swap"><span class="lp-anim-out2">Slider rider, picked up</span><span class="lp-anim-in2">Slider rider, at drop-off</span></span></div>
+      </div>
+      <div class="lp-card">
+        <div class="lp-card-top"><span class="lp-no">#1039</span><span class="lp-src">Website</span></div>
+        <div class="lp-item">Mixed bouquet, large</div>
+        <div class="lp-card-foot"><span class="lp-amt"><svg class="lp-aed"><use href="#aed"/></svg>240.00</span><span class="lp-chip">Cash on delivery</span></div>
+        <div class="lp-meta">Driver: Omar, stop 2 of 5</div>
+      </div>
+    </div>
+    <div class="lp-col lp-col-hide-md">
+      <div class="lp-col-h"><span>Delivered</span><b>14</b></div>
+      <div class="lp-card lp-card-done">
+        <div class="lp-card-top"><span class="lp-no">#1037</span><span class="lp-src">Website</span></div>
+        <div class="lp-item">Sunflowers, 10 stems</div>
+        <div class="lp-card-foot"><span class="lp-amt"><svg class="lp-aed"><use href="#aed"/></svg>150.00</span><span class="lp-chip lp-chip-paid">Cash collected</span></div>
+        <div class="lp-meta">Photo proof saved</div>
+      </div>
+      <div class="lp-card lp-card-done">
+        <div class="lp-card-top"><span class="lp-no">#1036</span><span class="lp-src lp-src-custom">Custom order</span></div>
+        <div class="lp-item">Corporate hamper x 6</div>
+        <div class="lp-card-foot"><span class="lp-amt"><svg class="lp-aed"><use href="#aed"/></svg>1,890.00</span><span class="lp-chip lp-chip-paid">Paid, Stripe</span></div>
+        <div class="lp-meta">VAT invoice sent</div>
+      </div>
+    </div>
+  </div>
+</div>
+</div></section></main></div></body></html>
