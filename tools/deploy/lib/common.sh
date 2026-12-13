@@ -794,6 +794,53 @@ udora_reachability() {
   fi
 }
 
+# host_routing_report <label>: read-only. Asks the LOCAL storefront
+# (127.0.0.1:$PORT_STOREFRONT, never Caddy or the internet) what it answers for
+# the platform host and for shop hosts, by Host header, so the requital.io
+# landing page (storefront/lib/platform-home.ts) can be checked before Caddy
+# sends real traffic there. GET only. Prints the status code, a redirect
+# target, and which kind of page answered (the landing page is <body class="lp">);
+# never page content. A merchant's custom domain is named by shop id only.
+_host_probe() {
+  # _host_probe <label> <host> <path> <expected kind>
+  local tmp hdr code loc kind verdict
+  tmp="$(mktemp)"; hdr="$(mktemp)"
+  code="$(curl -s -o "$tmp" -D "$hdr" -w '%{http_code}' --max-time 10 -H "Host: $2" "http://127.0.0.1:$PORT_STOREFRONT$3" 2>/dev/null || true)"
+  loc="$(tr -d '\r' < "$hdr" | sed -n 's/^[Ll]ocation: //p' | sed -n '1p')"
+  if grep -q '<body class="lp"' "$tmp" 2>/dev/null; then kind=landing
+  elif grep -qi '<html' "$tmp" 2>/dev/null; then kind=other-html
+  elif [ -s "$tmp" ]; then kind=text
+  else kind=empty; fi
+  rm -f "$tmp" "$hdr"
+  case "$4" in
+    landing) [ "$code" = 200 ] && [ "$kind" = landing ] && verdict=OK || verdict=UNEXPECTED ;;
+    shop) [ "$code" = 200 ] && [ "$kind" = other-html ] && verdict=OK || verdict=UNEXPECTED ;;
+    text) [ "$code" = 200 ] && [ "$kind" = text ] && verdict=OK || verdict=UNEXPECTED ;;
+    301:*) [ "$code" = 301 ] && [ "$loc" = "${4#301:}" ] && verdict=OK || verdict=UNEXPECTED ;;
+    *) verdict=- ;;
+  esac
+  printf '    %-34s %-4s %-11s %s %s\n' "$1" "${code:-000}" "$kind" "${loc:--}" "$verdict"
+}
+
+host_routing_report() {
+  echo "host routing report ($1) (read-only; local storefront by Host header; GET only):"
+  echo "    [probe status page location verdict]"
+  _host_probe "requital.io /" "requital.io" "/" landing
+  _host_probe "requital.io /robots.txt" "requital.io" "/robots.txt" text
+  _host_probe "requital.io /login" "requital.io" "/login" "301:https://admin.requital.io/login"
+  _host_probe "www.requital.io /" "www.requital.io" "/" "301:https://requital.io/"
+  if [ -n "${SMOKE_SLUG:-}" ]; then
+    _host_probe "shop subdomain (smoke shop) /" "$SMOKE_SLUG.requital.io" "/" shop
+  fi
+  local row id dom
+  row="$(db_query "SELECT id, customDomain FROM shop WHERE customDomainStatus = 'verified' AND customDomain IS NOT NULL AND suspendedAt IS NULL AND published = 1 ORDER BY id LIMIT 1" 2>/dev/null | sed -n '1p')"
+  id="${row%%$'\t'*}"; dom="${row#*$'\t'}"
+  case "$dom" in
+    *[!a-z0-9.-]*|'') echo "    custom domain: none verified and published" ;;
+    *) _host_probe "custom domain of shop $id /" "$dom" "/" shop ;;
+  esac
+}
+
 resolve_smoke_slug() {
   SMOKE_SLUG="${SMOKE_SHOP_SLUG:-}"
   if [ -z "$SMOKE_SLUG" ]; then
