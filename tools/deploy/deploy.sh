@@ -421,6 +421,7 @@ if [ "$PROD" = "$PIN" ]; then
       # no marker, no backup, no writes, no restarts.
       if [ "$DRY_RUN" = 1 ]; then
         udora_report "now" || echo "udora report: skipped"
+        host_routing_report "now" || echo "host routing report: skipped"
         slider_report "now" || echo "slider report: skipped"
         payments_report "now" || echo "payments report: skipped"
       fi
@@ -559,6 +560,7 @@ echo "$ENV_BEFORE" | sed 's/^/  /'
 resolve_smoke_slug
 echo "smoke shop slug: $SMOKE_SLUG"
 udora_report "before" || echo "udora report: skipped"
+host_routing_report "before" || echo "host routing report: skipped"
 slider_report "before" || echo "slider report: skipped"
 payments_report "before" || echo "payments report: skipped"
 
@@ -746,6 +748,7 @@ if [ "$ADMIN_CHANGED" = 1 ]; then restart_one "$PM2_ADMIN"; RESTARTED+=("$PM2_AD
 step 12 "smoke"
 smoke_redirect_map
 udora_report "after" || echo "udora report: skipped"
+host_routing_report "after" || echo "host routing report: skipped"
 slider_report "after" || echo "slider report: skipped"
 payments_report "after" || echo "payments report: skipped"
 for app in "${RESTARTED[@]}"; do scan_logs "$app" "${LOGBASE[$app]}"; done
