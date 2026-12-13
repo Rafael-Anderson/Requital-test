@@ -6,7 +6,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { renderLandingDocument } from "./document";
+import { gzipSync } from "node:zlib";
+import { LOOP_SCRIPT, renderLandingDocument } from "./document";
 import { DEMO_MESSAGE, DEMO_URL, SIGNUP_URL, SUPPORT_EMAIL, TESTIMONIALS, WHATSAPP_NUMBER, copy } from "./copy.en";
 
 const OUT = path.join(__dirname, "../public/landing-assets/index.html");
@@ -25,13 +26,17 @@ describe("requital.io landing page", () => {
     expect(copy.hero.h1.join(" ").replace(/\u00a0/g, " ")).toBe("Sell online. Deliver across the Gulf. Run it from one place.");
   });
 
-  it("ships no client JavaScript beyond the one-line entrance switch and the JSON-LD block", () => {
+  it("ships only the entrance switch, the loop observer and the JSON-LD block, all under budget", () => {
     const scripts = html.match(/<script\b[^>]*>[\s\S]*?<\/script>/g) ?? [];
-    expect(scripts).toHaveLength(2);
+    expect(scripts).toHaveLength(3);
     expect(scripts[0]).toBe('<script>document.documentElement.classList.add("m-enter")</script>');
-    expect(scripts[1].startsWith('<script type="application/ld+json">')).toBe(true);
+    expect(scripts[1]).toBe(`<script type="module">${LOOP_SCRIPT}</script>`);
+    expect(scripts[2].startsWith('<script type="application/ld+json">')).toBe(true);
     expect(html).not.toMatch(/<script[^>]+src=/);
     expect(html).not.toMatch(/\son[a-z]+=/i);
+    // The page's JS budget is 20 KB gzip; the executable scripts are a few hundred bytes.
+    const js = scripts.slice(0, 2).join("");
+    expect(gzipSync(js).length).toBeLessThan(1024);
   });
 
   it("sends the main button to the admin signup", () => {

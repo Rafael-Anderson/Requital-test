@@ -154,3 +154,6 @@ e2e/blob-report/
 
 # Deploy build staging (tools/deploy builds into a fresh dir, then renames it to .next)
 .next-deploy-*
+
+# Third-party reference screenshots for the landing page research (notes live in docs/landing/research-v2.md)
+docs/landing/references/

@@ -59,3 +59,9 @@ NOT claimed on the page.
 - **Claimed now:** Udora order sync (production evidence above) and daily encrypted backups (production evidence above).
 - **Still not claimed:** Shopify order sync (the Shopify app is not publicly approved), Talabat, Deliveroo.
 - **Demo contact:** "Book a demo on WhatsApp" opens `https://wa.me/<WHATSAPP_NUMBER>?text=...` (the number is one constant, `WHATSAPP_NUMBER` in `storefront/landing/copy.en.ts`, given by the owner); the email stays in the footer and the FAQ.
+
+## Changes 2026-12-13 (landing v2)
+
+- **Corrected: a custom order's pay link is paid by card only.** v1 said the customer pays "by card or Tabby". The pay link mints its session through `PaymentsService.getCheckoutSession` with the shop's card processor (`backend/src/draft-orders/draft-pay.service.ts`, `createSession`; Stripe or Nomod), so Tabby is not offered there. v2 says "pays by card". Tabby is still claimed where it is real: storefront checkout and the product page banner.
+- **Shown as text, not logos:** the payment and delivery partners Requital works with (Stripe, Nomod, Tabby, Tamara, PayPal, Slider, Udora), each already claimed above. Udora stays "once we connect it" in the copy.
+- **Storefront mock:** an HTML drawing of the invented shop "Demo Flowers" replaces the theme-builder screenshot; the Tabby line on its product page mirrors the storefront's real Tabby banner (`components/TabbyPromoBanner.tsx`), the delivery slot the real slot picker.

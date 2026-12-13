@@ -1,144 +1,113 @@
-# requital.io landing page: design direction
+# requital.io landing page: design direction v2 (2026-12-13)
 
-Skills used: `frontend-design` (plan, review the plan against the brief), `design-taste-frontend`
-2.5.1 (kind, deal, copy rules, page plan, checker), `apple-design` (motion, depth, type), and
-`review-animations` (final motion review). Research: `research.md`. Claims: `facts.md`.
+v1 (PR #369, `DESIGN-v1.md`) shipped a correct but flat page. The owner's review found eight
+problems (flat white ground, no scroll motion, 300 to 450px dead gaps, lopsided splits, one
+repeated section template, a broken-looking hero board, an off-brand storefront screenshot, a
+12,500px phone page). v2 keeps the copy facts, the headline and subhead, the WhatsApp demo link,
+the HTML product mocks and the static generation, and redesigns everything around them.
 
-## Positioning
+Skills: `frontend-design` (plan, then review the plan against the brief), `design-taste-frontend`
+2.5.1 (copy-lint and the checks that still apply), `apple-design` (easing, depth, type tracking,
+reduced motion), `find-animation-opportunities` and `choreograph` (what moves and in what order),
+`review-animations` (final motion review). References: `research-v2.md` (Linear, Stripe, Mercury).
 
-**Headline (owner, 2026-12-13):** "Sell online. Deliver across the Gulf. Run it from one place." Subhead: "An online store, one board for every order, card and Tabby payments, and delivery by your drivers or Slider."
+## Owner overrides to the taste skill (logged, and followed)
 
-**Line:** Requital is the online store and order desk for Gulf shops: the storefront, the order
-board, delivery, payments and recipe stock in one place, priced in AED with VAT invoices.
+| Taste rule | v2 does | Why |
+|---|---|---|
+| One section per screen (section height = N screens) | Sections size to their content, with one vertical spacing scale | It created the 300 to 450px dead gaps (problem 3) |
+| No fade-in on scroll, nothing moves because the page scrolled | Headings and tiles rise and fade on view (scroll-driven CSS), the hero board settles in depth, the partner strip drifts, one pinned "Follow an order" sequence | The brief asks for purposeful scroll motion (problem 2) |
+| No tilt | The hero board is staged in perspective and flattens as you scroll | The brief asks for depth on the product |
+| No carousels | The hero board is a horizontal snap row on a phone | The brief asks for it; it keeps whole cards legible at 390 |
 
-**Single goal:** a merchant starts a store (admin signup, `https://admin.requital.io/signup`).
-Secondary: book a demo by email. Nothing else is a filled button.
+## Atmosphere
 
-**Audience:** owners and managers of small Gulf shops that sell and deliver: flowers, gifts, cakes
-and food, perfume, retail. Not florist-only. Many run on Instagram, WhatsApp and a payment link
-today; some are moving off Shopify.
-
-**What they do today instead:** orders in WhatsApp chats, a payment link from another app, the
-driver on the phone, stock in a notebook or a spreadsheet.
-
-**Tone (voice card):**
+- **Dark hero** on ink `#0A1618`: a mint `#00D2B4` and teal `#008080` radial glow rising from
+  behind the board (one light source, from below, as Mercury and Raycast do), a dot grid that fades
+  out toward the edges, and fine film grain (SVG `feTurbulence`, 4% opacity, one data URI).
+- **Light sections** on a warm off-white `#F6F7F4` with a faint teal tint at their top edge; cards
+  are white. Not cream (`#F4F1EA` is a generated-page tell) and not pure white.
+- **Two more dark bands** so the page alternates with intent: the Gulf section (ink with a large
+  Dirham symbol drawn in teal at low opacity) and the closing.
+- Brand colours only: teal `#008080`, hover `#006B6B`, ink `#0A1618`, mint `#00D2B4`, tint
+  `#E6F7F5`. No purple, no gradient blobs: every glow is a radial gradient anchored to an object.
 
 ```
-Voice: plain-operator (direct, exact, shop-floor nouns)
-Pairs: specific, not salesy; sure, not loud
-Person: "you" for the merchant, "Requital" as the subject of feature lines
-Sentences: 8 to 16 words; one longer one a section where it explains
-Humour: none
-House words: orders, order board, pay link, drivers, riders, stock, recipe, branch, AED, VAT
-Never: virtue words about ourselves, invented numbers, "seamless", "unlock", "empower", em dashes
+ ┌───────────────── dark ─────────────────┐  Hero: h1 / lead / actions, board in perspective, glow + grid + grain
+ ├──────────── dark (continues) ──────────┤  Works with: Stripe Nomod Tabby Tamara PayPal Slider Udora (drifts with scroll)
+ ├───────────────── light ────────────────┤  Follow an order: text steps left, the board pinned right, #1047 travels
+ ├───────────────── light ────────────────┤  Bento: 6 tiles of mixed size, each with its own small UI moment
+ ├───────────────── light ────────────────┤  Storefront: desktop browser + phone of a demo shop, points beside
+ ├───────────────── dark ─────────────────┤  Gulf: currencies set large, four fact columns
+ ├───────────────── light ────────────────┤  Security: heading left, 2x2 icon grid right
+ ├───────────────── light ────────────────┤  FAQ: heading + help row left (sticky), accordion right
+ └───────────────── dark ─────────────────┘  Close: h2 + actions, breathing room, wordmark, footer
 ```
 
-**Differentiator (the one memorable thing):** the hero is the order board itself, built in live
-HTML, with real Gulf details a merchant recognises in one glance: the new UAE Dirham symbol drawn
-from the exact path Requital ships, a Tabby payment, a delivery slot, a Slider rider. The board
-plays one short sequence on load (a new order lands, another moves to Out for delivery) and rests.
-Salla and Zid lead with merchant counts; Requital leads with the day's work.
+No two neighbours share a layout: centred hero, full-width strip, pinned two-column stage, bento,
+overlapping device composition, statement-plus-columns band, heading-plus-grid, sticky aside
+accordion, centred close.
 
-**One admission:** storefronts are in English today (FAQ).
+## Type
 
-## The deal (design-taste-frontend, kind = software)
+Host Grotesk (self-hosted variable, 400 to 700, metric-matched fallback so the swap shifts nothing).
 
-| Part | Dealt | Built as |
-|---|---|---|
-| Hero | `centred` | Centred h1 and lead, two buttons, the order-board window rising out of a lit frame that fades at the hero's foot |
-| Type | `host` | Host Grotesk (display 500, text 400/500); JetBrains Mono dropped (no data labels need it; one font file fewer) |
-| Palette | `start.mjs brand` with Requital's own colours | below |
-| Nav | `nav-cards` re-dealt to `nav-centre` (no photographs to put in cards) | Wordmark left, three section links centred, Log in and the main button right |
-| Footer | `footer-columns` | Product / Company / Legal columns, one legal row |
-| Close | `close-word` | h2 and the main button, then the Requital wordmark set across the wrap |
-| Rhythm | `surface-pairs` | One `#E6F2F2` band of two sections (Gulf, Security) |
-| Buttons | `tonal` | Filled teal main button; tonal (teal tint) secondary |
-| Mark | `stack` | Replaced by Requital's own wordmark (`brand/svg/wordmark-r-*.svg`) |
-| Moments | `counter-rolls`, `iris-opens` | Neither shipped. `counter-rolls` needs proof figures the page does not have; `iris-opens` was built (CSS scroll-driven) and removed in review (`animation-review.md`). The page's one moment is the order board's load sequence; the gate's `moment-none` is waived for that reason |
+| Role | 1440 | 390 | Weight | Tracking |
+|---|---|---|---|---|
+| h1 | 96 / 92 | 40 / 42 | 600 | -0.045em / -0.035em |
+| h2 | 56 / 58 | 32 / 35 | 600 | -0.035em |
+| h3 | 20 / 28 | 18 / 26 | 600 | -0.01em |
+| lead | 20 / 30 | 17 / 27 | 400 | 0 |
+| body | 16 / 26 | 16 / 25 | 400 | 0 |
+| UI in mocks | 13 / 18 | 12 / 17 | 400 / 600 | 0 |
 
-Kept from apple-design: one critically damped feel (no overshoot) for UI motion, press feedback on
-pointer-down (`:active scale(.97)`, 120ms), hover only behind `(hover:hover) and (pointer:fine)`,
-translucent sticky nav (`backdrop-filter`, solid under `prefers-reduced-transparency`), size-specific
-tracking (-0.035em at display size, 0 at body), reduced motion = cross-fades or rest.
+Weight contrast is 600 display against 400 text. No accent word in the h1 (one underlined word
+reads as a template tell; the glow carries the colour).
 
-## Type scale (1440 / 390)
+## Spacing
 
-| Role | Size / leading | Weight | Tracking |
-|---|---|---|---|
-| h1 | 72/74 / 40/42 | 500 | -0.04em / -0.03em |
-| h2 | 48/52 / 30/34 | 500 | -0.035em |
-| h3, card titles | 20/28 / 18/26 | 500 | -0.01em |
-| lead | 20/30 / 18/28 | 400 | 0 |
-| body | 16/26 | 400 | 0 |
-| small, UI | 14/20, 13/18 | 400/500 | 0.005em |
+One scale: 8, 12, 16, 24, 32, 48, 64, 96, 128. Sections: 128px top and bottom at 1024 and up,
+96px at 640 to 1023, 72px on a phone. Heading to content 48px (32 on a phone).
 
-Faces are self-hosted (`storefront/public/landing-assets/fonts`, OFL texts beside them), no
-build-time or runtime Google request. Host Grotesk is one 20 KB variable file (latin), preloaded,
-with a metric-matched Arial fallback (`size-adjust` and ascent/descent overrides) so the swap does
-not shift layout. IBM Plex Sans Arabic (400, 500, Arabic subset) is declared with an Arabic
-`unicode-range` and not preloaded, so it downloads only when Arabic text is on the page (none yet).
+## Motion (choreograph timeline)
 
-## Colour
+| Element | Role | Trigger | Duration | Motion | Relationship |
+|---|---|---|---|---|---|
+| h1 | Lead | load | 600ms | 16px rise, no fade (the LCP text paints at once) | first |
+| lead, actions | Support | load | 500ms | 10px rise | overlap h1 at +80, +140ms |
+| hero board | Lead object | load | 800ms | 40px rise, from rotateX 14deg | +200ms |
+| "Pay link sent" chip | Decoration | load +1.6s | 280ms | rolls to "Paid, card" | once |
+| hero board | Support | scroll | scroll-linked | rotateX 14 to 0, scale .94 to 1 as the hero leaves | with the glow |
+| partner strip | Decoration | scroll | scroll-linked | drifts 0 to -25% sideways | |
+| section h2 + intro | Lead | view entry | 0 to 40% of entry | 24px rise + fade | |
+| bento tiles | Support | view entry | ranges staggered 0, 8, 14, 18% | 28px rise + fade | non-uniform |
+| Follow an order | Lead | pinned scroll | 300vh | #1047 travels four columns, its chip and the step text change | |
+| bento tile loops | Decoration | in view | 2 to 3 cycles, under 5s | one small UI change each | paused out of view |
+| FAQ answer | State | click | 260ms | height (interpolate-size) + 6px rise | |
 
-| Token | Hex | Use |
-|---|---|---|
-| `--l-bg` | `#FFFFFF` | page ground |
-| `--l-surface` | `#E6F2F2` | the one surface band, window chrome |
-| `--l-ink` | `#0A1618` | text, footer ground |
-| `--l-muted` | `#4F5B5D` | secondary text (7.0:1 on white, 6.1:1 on surface) |
-| `--l-action` | `#008080` | main button, links (4.77:1 white on it) |
-| `--l-action-hover` | `#006B6B` | hover, accent text (6.33:1 on white) |
-| `--l-mint` | `#00D2B4` | accents on the ink footer only |
-| `--l-mint-tint` | `#E6F7F5` | text on ink |
+Easing: `cubic-bezier(0.23, 1, 0.32, 1)` everywhere (one family). Buttons press `scale(.97)` on
+pointer-down in 120ms, hover lifts 1px; cards lift 2px; text links draw their underline in 220ms.
+Hover motion only behind `(hover:hover) and (pointer:fine)`.
 
-No gradients as decoration; one soft lit frame behind the hero window (teal at 10% fading to white).
-No violet anywhere. Dark mode: the page follows the system with the ink ground and mint accents
-(`prefers-color-scheme: dark`), the window stays light (it is the admin, which is light).
+**Reduced motion:** no scroll-linked or entrance motion, no loops; "Follow an order" is a static
+stepped list of four states; FAQ opens instantly. **No support for scroll-driven animations:** the
+same static page (every element at rest and visible), via `@supports (animation-timeline: view())`.
+**No JS:** everything renders; only the bento loops (started by a 0.6 KB IntersectionObserver
+module) do not play.
 
-## Grid, spacing, sections
+## JS budget
 
-- One `.wrap`: `min(100% - 2 * gutter, 1280px)`, gutter 80 at 1440, 48 at tablet, 24 on a phone.
-  12 columns, 24px gap (12 on a phone). Text starts on the left line or the split line (column 7).
-- One section per screen at 1440x900 (`height: calc(var(--h) * 100svh)` from 1024 up; content height
-  below that), h2 first and top aligned, 120px top padding (96 on a phone). No rules or shadows
-  between sections; separation by space and the one surface band.
-- Radius: 8px buttons and inputs, 14px cards and windows, 20px the hero frame.
+Total page JS under 20 KB gzip: the one-line `m-enter` switch and one inline module (the loop
+observer, under 1 KB). No framework runtime, no scroll library, no scroll-jacking.
 
-## Motion principles
+## Product staging
 
-1. The hero window plays once on load (3 steps, 0.9s apart, done by about 3s) and rests.
-   Transform and clip-path only (no half-transparent text), ease-out `cubic-bezier(0.23, 1, 0.32, 1)`.
-2. The `data-enter` hero entrance: words and buttons rise 10px over 520ms, 50ms apart, without
-   fading; the window rises 24px over 700ms. It runs only when the one-line `html.m-enter` script ran,
-   so a no-script visit and reduced motion show the page at rest.
-3. No scroll-driven motion (an `iris-opens` scroll moment was built and removed in review).
-4. Buttons: hover steps -1px and darkens (150ms ease), press `scale(.97)` on pointer-down (120ms).
-   Linked cards lift 2px on hover. All hover motion is gated to fine pointers.
-5. No fade-in on scroll for cards or sections, no parallax, no carousels, no tilt.
+- Hero: the whole order board, four columns of two full cards, nothing clipped or faded, on a lit
+  plane in perspective. On a phone the columns are a horizontal snap row (whole cards, 82% width,
+  the next column peeking).
+- Follow an order: the same board, simplified, with order #1047 (12 red roses, a custom order paid
+  by card through its pay link) as the one moving card.
+- Storefront: an HTML mock of "Demo Flowers" in a desktop browser with a phone overlapping its
+  corner, on the brand teal; product pictures are drawn in SVG (no stock photographs, no live shop).
 
-## Imagery plan
-
-- The UI is built in HTML (crisp at any DPR, a few KB): the order board, a custom order with its pay
-  link, a delivery run, the Scan to Stock review, a VAT invoice with its tax summary, the security
-  page. Every name, product and amount is demo data invented for the page (for example "Demo
-  Flowers", "12 red roses"), no customer data.
-- Real screenshots captured with Playwright from a local seeded demo shop: the admin theme builder
-  and the storefront it edits, exported as AVIF and WebP at 1x and 2x, shown in a plain browser frame.
-- No stock photographs, no people, no logos of customers. Partner names (Stripe, Nomod, Tabby,
-  Tamara, PayPal, Slider) as text only.
-
-## Three hero directions (prototypes)
-
-Static prototypes in `docs/landing/prototypes/` (hero only), screenshotted at 1440 and 390:
-
-| | Direction | Read in 5 seconds? | Risk |
-|---|---|---|---|
-| A | **Product-led, centred** (the dealt hero): the h1, lead and buttons centred, the live order board below in a lit frame | Yes: headline names the category, the board shows the work | Centred hero is common on SaaS pages; the board's Gulf details carry the difference |
-| B | **Editorial statement**: a 120px two-line statement across the wrap with small UI chips set inline in the line (a Tabby payment, a rider, an AED total), lead and buttons below | Mostly: the statement reads first, the product reads second | The product is shown only as fragments (the taste skill flags this as weaker for software) |
-| C | **Dark "shop operating system"**: ink ground, mint accents, text on the left, a stack of live order cards on the right | Yes, but darker and more "tech" | Near-black with one bright accent is one of the generated-page tells, and Gulf shop owners are not buying a developer tool |
-
-**Chosen: A.** It shows the real product big on the first screen (the strongest proof Requital has,
-with no customer figures to show), keeps the admin's light look so the page and the product feel
-like one thing, and its Gulf details (Dirham symbol, Tabby, Slider, delivery slot) are what make it
-not a template. B is kept as the alternative if the owner wants a more editorial brand; C is
-rejected for the reasons above but kept in the PR so the owner can overrule.
+All shop names, products, people and amounts are invented demo data.
