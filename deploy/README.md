@@ -8,13 +8,21 @@ Mirror of `/etc/caddy/Caddyfile` on the production VPS (`187.52.114.246`).
 Captured verbatim on 2026-08-31; the only repo-side addition is the leading `#`
 comment block (a no-op for Caddy).
 
+### Landing page on requital.io (2026-12, not yet applied)
+
+The `requital.io, www.requital.io` block changed from `redir https://admin.requital.io{uri} 301`
+to `reverse_proxy localhost:3002`. Deploy the storefront FIRST (its `proxy.ts` must know the
+host), then copy this Caddyfile and reload Caddy. Before the reload every path still redirects to
+the admin, exactly as today; after it, `/` is the landing page and every other path still
+redirects to the admin. Rollback: restore the old block and reload.
+
 ### What it does
 
 See the comment header in the file itself. The short version:
 
 | Host | Backend | TLS |
 |---|---|---|
-| `requital.io`, `www.requital.io` | 301 → `admin.requital.io` | automatic |
+| `requital.io`, `www.requital.io` | `:3002` (storefront: the landing page on `/`, `www` 301 to the bare host, every other path 301 to `admin.requital.io`, see `storefront/lib/platform-home.ts`) | automatic |
 | `admin.requital.io` | `:3001` (admin) | automatic (HTTP-01) |
 | `api.requital.io` | `:3000` (backend) | automatic (HTTP-01) |
 | `*.requital.io` | `:3002` (storefront) | **one Cloudflare DNS-01 wildcard cert** |

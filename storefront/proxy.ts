@@ -8,6 +8,7 @@ import { clientIpFromForwardedFor, internalAuthHeaders } from "./lib/internal-au
 import { isSeoFilePath, pathModeSitemapPath, shopTreePath } from "./lib/seo-paths";
 import { legacyUrlDecision } from "./lib/legacy-urls";
 import { createOldUrlFallback } from "./lib/old-url-fallback";
+import { platformHomeDecision } from "./lib/platform-home";
 
 // Runs on every real navigation (see matcher below) before the app/[shop]/...
 // route tree ever sees the request. Requital's own tenant resolution is a
@@ -48,6 +49,18 @@ export async function proxy(request: NextRequest) {
   // rewrite. The matcher below also excludes it; this is belt-and-braces.
   if (pathname.startsWith("/api/")) {
     return NextResponse.next();
+  }
+
+  // requital.io / www.requital.io: Requital's own landing page, decided before
+  // any backend call (lib/platform-home.ts). Every other host is untouched.
+  const home = platformHomeDecision(hostname, pathname, search);
+  if (home) {
+    if (home.kind === "pass") return NextResponse.next();
+    if (home.kind === "rewrite") return NextResponse.rewrite(new URL(home.to, request.url));
+    return new NextResponse(null, {
+      status: 301,
+      headers: { Location: home.location, "Cache-Control": "public, max-age=3600" },
+    });
   }
 
   // Local dev (and any *.local hostname) never went through Caddy's

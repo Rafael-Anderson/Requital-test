@@ -1,0 +1,71 @@
+<div class="lp-window" aria-label="The Requital order board with demo orders" role="img">
+  <div class="lp-win-bar">
+    <svg class="lp-win-mark" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#008080"/><path d="M8 6.5h5.2c2.6 0 4.1 1.3 4.1 3.4 0 1.9-1.2 3.1-3.3 3.4l3.5 4.7h-2.8l-3.2-4.5H10.3v4.5H8Z" fill="#fff"/></svg>
+    <span class="lp-win-shop">Demo Flowers</span>
+    <span class="lp-win-branch">Main branch</span>
+    <span class="lp-win-search">Search orders</span>
+  </div>
+  <div class="lp-board">
+    <div class="lp-col">
+      <div class="lp-col-h"><span>New</span><b>3</b></div>
+      <div class="lp-card lp-anim-new">
+        <div class="lp-card-top"><span class="lp-no">#1048</span><span class="lp-src">Website</span></div>
+        <div class="lp-item">24 white roses, gift box</div>
+        <div class="lp-card-foot"><span class="lp-amt"><svg class="lp-aed"><use href="#aed"/></svg>420.00</span><span class="lp-chip lp-chip-paid">Paid, card</span></div>
+        <div class="lp-meta">Today, 4 to 6 PM</div>
+      </div>
+      <div class="lp-card">
+        <div class="lp-card-top"><span class="lp-no">#1047</span><span class="lp-src lp-src-custom">Custom order</span></div>
+        <div class="lp-item">Birthday cake, 1.5 kg</div>
+        <div class="lp-card-foot"><span class="lp-amt"><svg class="lp-aed"><use href="#aed"/></svg>260.00</span>
+          <span class="lp-swap"><span class="lp-chip lp-chip-wait lp-anim-out">Pay link sent</span><span class="lp-chip lp-chip-paid lp-anim-in">Paid, Tabby</span></span></div>
+        <div class="lp-meta">Tomorrow, 10 AM to 12 PM</div>
+      </div>
+    </div>
+    <div class="lp-col">
+      <div class="lp-col-h"><span>Preparing</span><b>2</b></div>
+      <div class="lp-card">
+        <div class="lp-card-top"><span class="lp-no">#1044</span><span class="lp-src">Website</span></div>
+        <div class="lp-item">Oud gift set</div>
+        <div class="lp-card-foot"><span class="lp-amt"><svg class="lp-aed"><use href="#aed"/></svg>395.00</span><span class="lp-chip">Pickup</span></div>
+        <div class="lp-meta">Jumeirah branch, 6 PM</div>
+      </div>
+      <div class="lp-card">
+        <div class="lp-card-top"><span class="lp-no">#1043</span><span class="lp-src">Website</span></div>
+        <div class="lp-item">12 red roses, vase</div>
+        <div class="lp-card-foot"><span class="lp-amt"><svg class="lp-aed"><use href="#aed"/></svg>185.00</span><span class="lp-chip">Cash on delivery</span></div>
+        <div class="lp-meta">Today, 2 to 4 PM</div>
+      </div>
+    </div>
+    <div class="lp-col lp-col-hide-sm">
+      <div class="lp-col-h"><span>Out for delivery</span><b>2</b></div>
+      <div class="lp-card">
+        <div class="lp-card-top"><span class="lp-no">#1041</span><span class="lp-src">Website</span></div>
+        <div class="lp-item">Chocolate tray, 40 pieces</div>
+        <div class="lp-card-foot"><span class="lp-amt"><svg class="lp-aed"><use href="#aed"/></svg>310.00</span><span class="lp-chip lp-chip-paid">Paid, Nomod</span></div>
+        <div class="lp-meta"><span class="lp-swap"><span class="lp-anim-out2">Slider rider, picked up</span><span class="lp-anim-in2">Slider rider, at drop-off</span></span></div>
+      </div>
+      <div class="lp-card">
+        <div class="lp-card-top"><span class="lp-no">#1039</span><span class="lp-src">Website</span></div>
+        <div class="lp-item">Mixed bouquet, large</div>
+        <div class="lp-card-foot"><span class="lp-amt"><svg class="lp-aed"><use href="#aed"/></svg>240.00</span><span class="lp-chip">Cash on delivery</span></div>
+        <div class="lp-meta">Driver: Omar, stop 2 of 5</div>
+      </div>
+    </div>
+    <div class="lp-col lp-col-hide-md">
+      <div class="lp-col-h"><span>Delivered</span><b>14</b></div>
+      <div class="lp-card lp-card-done">
+        <div class="lp-card-top"><span class="lp-no">#1037</span><span class="lp-src">Website</span></div>
+        <div class="lp-item">Sunflowers, 10 stems</div>
+        <div class="lp-card-foot"><span class="lp-amt"><svg class="lp-aed"><use href="#aed"/></svg>150.00</span><span class="lp-chip lp-chip-paid">Cash collected</span></div>
+        <div class="lp-meta">Photo proof saved</div>
+      </div>
+      <div class="lp-card lp-card-done">
+        <div class="lp-card-top"><span class="lp-no">#1036</span><span class="lp-src lp-src-custom">Custom order</span></div>
+        <div class="lp-item">Corporate hamper x 6</div>
+        <div class="lp-card-foot"><span class="lp-amt"><svg class="lp-aed"><use href="#aed"/></svg>1,890.00</span><span class="lp-chip lp-chip-paid">Paid, Stripe</span></div>
+        <div class="lp-meta">VAT invoice sent</div>
+      </div>
+    </div>
+  </div>
+</div>

@@ -185,12 +185,11 @@ describe("proxy crawler files (robots.txt, sitemaps)", () => {
 
 describe("crawler files by host type", () => {
   // The backend's /domains/resolve answers 404 for every host that is not a
-  // shop's own: the platform root and www (no shop "www"), admin and api, an
+  // shop's own: admin and api (requital.io and www are the landing page, tested
+  // in "requital.io landing page" below), an
   // unknown subdomain and an unverified custom domain. Those must get a 404,
   // never another shop's or a platform file.
   for (const host of [
-    "requital.io",
-    "www.requital.io",
     "admin.requital.io",
     "api.requital.io",
     "nosuchshop.requital.io",
@@ -376,5 +375,76 @@ describe("proxy: auto-redirect old URLs", () => {
     await proxy(req("/old/unknown-thing", "acme.example"));
     await proxy(req("/old/unknown-thing", "acme.example"));
     expect(fallbackCalls).toHaveLength(1);
+  });
+});
+
+describe("requital.io landing page", () => {
+  it("serves the landing page on the bare host without asking the backend", async () => {
+    const proxy = await load();
+    const res = await proxy(req("/", "requital.io"));
+    expect(rewriteOf(res)).toMatch(/\/landing-assets\/index\.html$/);
+    expect(resolveCalls).toBe(0);
+  });
+
+  it("serves its own robots.txt, sitemap.xml and favicon", async () => {
+    const proxy = await load();
+    expect(rewriteOf(await proxy(req("/robots.txt", "requital.io")))).toMatch(/\/requital\.io\/robots\.txt$/);
+    expect(rewriteOf(await proxy(req("/sitemap.xml", "requital.io")))).toMatch(/\/requital\.io\/sitemap\.xml$/);
+    expect(rewriteOf(await proxy(req("/favicon.ico", "requital.io")))).toMatch(/\/landing-assets\/favicon\.ico$/);
+    expect(resolveCalls).toBe(0);
+  });
+
+  it("moves www to the bare host in one hop, path and query kept", async () => {
+    const proxy = await load();
+    const res = await proxy(req("/?utm_source=x", "www.requital.io"));
+    expect(res.status).toBe(301);
+    expect(res.headers.get("location")).toBe("https://requital.io/?utm_source=x");
+  });
+
+  it("keeps every other requital.io path going to the admin, as Caddy did", async () => {
+    const proxy = await load();
+    const res = await proxy(req("/login?next=%2Forders", "requital.io"));
+    expect(res.status).toBe(301);
+    expect(res.headers.get("location")).toBe("https://admin.requital.io/login?next=%2Forders");
+  });
+
+  it("never exposes the internal folder as a second home page address", async () => {
+    const proxy = await load();
+    const res = await proxy(req("/requital.io", "requital.io"));
+    expect(res.status).toBe(301);
+    expect(res.headers.get("location")).toBe("https://requital.io/");
+  });
+
+  it.each([
+    ["a shop subdomain", "acme.requital.io", { status: 200, body: { subdomain: "acme" } }],
+    ["a verified custom domain", "dubaifreshflowers.com", { status: 200, body: { subdomain: "dff" } }],
+  ])("%s still renders the shop, never the landing page", async (_label, host, a) => {
+    answer = a as Answer;
+    const proxy = await load();
+    for (const path of ["/", "/robots.txt", "/sitemap.xml"]) {
+      const rewritten = rewriteOf(await proxy(req(path, host)));
+      expect(rewritten).not.toContain("landing-assets");
+      expect(rewritten).not.toContain("/requital.io/");
+      expect(rewritten).toContain(`/${(a.body as { subdomain: string }).subdomain}`);
+    }
+  });
+
+  it("path mode on localhost is untouched: a shop path is served as it is, never the landing page", async () => {
+    const proxy = await load();
+    for (const path of ["/", "/acme", "/acme/products/rose"]) {
+      const res = await proxy(req(path, "localhost:3002"));
+      expect(rewriteOf(res)).toBe("");
+      expect(res.headers.get("location")).toBeNull();
+    }
+    expect(resolveCalls).toBe(0);
+  });
+
+  it("a host that only contains requital.io is not the platform host", async () => {
+    answer = { status: 404 };
+    const proxy = await load();
+    for (const host of ["requital.io.evil.example", "notrequital.io", "shop-requital.io"]) {
+      const res = await proxy(req("/", host));
+      expect(rewriteOf(res)).not.toContain("landing-assets");
+    }
   });
 });
