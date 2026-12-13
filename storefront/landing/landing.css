@@ -393,3 +393,11 @@
 .lp .lp-wm-light { --lp-wm-ink: #0a1618; --lp-wm-accent: #008080; }
 .lp .lp-wm-dark { --lp-wm-ink: #e6f7f5; --lp-wm-accent: #00d2b4; }
 @media (prefers-color-scheme: dark) { .lp .lp-wm-light { --lp-wm-ink: #e6f7f5; --lp-wm-accent: #00d2b4; } }
+
+/* The hero h1 is three short sentences: one per line from 640px up, balanced
+   inline flow on a phone (one per line there would leave single words alone). */
+.lp .lp-hero .lp-h1 { max-width: none; text-wrap: balance; }
+@media (min-width: 640px) { .lp .lp-h1-line { display: block; text-wrap: balance; } }
+@media (max-width: 639px) { .lp .lp-hero .lp-h1 { font-size: 36px; line-height: 39px; } }
+@media (max-width: 359px) { .lp .lp-hero .lp-h1 { font-size: 32px; line-height: 35px; } }
+.lp .lp-hero .lp-lead { text-wrap: balance; }

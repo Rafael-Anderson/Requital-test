@@ -108,11 +108,18 @@ export function Landing({ storeShot }: { storeShot: React.ReactNode }) {
           <div className="lp-wrap wrap">
           <div className="lp-hero-in hero-text">
           <div className="lp-hero-text">
-            <h1 className="lp-h1 lp-e1">{copy.hero.h1}</h1>
+            <h1 className="lp-h1 lp-e1">
+              {copy.hero.h1.map((line, i) => (
+                <span key={line} className="lp-h1-line">
+                  {i > 0 ? " " : null}
+                  {line}
+                </span>
+              ))}
+            </h1>
             <p className="lp-lead lp-e2">{copy.hero.lead}</p>
             <div className="lp-hero-actions lp-e3">
               <MainButton />
-              <a className="lp-btn lp-btn-tonal" href={DEMO_URL}>
+              <a className="lp-btn lp-btn-tonal" href={DEMO_URL} target="_blank" rel="noopener">
                 {copy.cta.demo}
               </a>
             </div>
@@ -227,7 +234,7 @@ export function Landing({ storeShot }: { storeShot: React.ReactNode }) {
                 ))}
               </dl>
               <p className="lp-faq-more">
-                <a className="lp-btn lp-btn-tonal" href={DEMO_URL}>
+                <a className="lp-btn lp-btn-tonal" href={DEMO_URL} target="_blank" rel="noopener">
                   {copy.cta.demo}
                 </a>
               </p>

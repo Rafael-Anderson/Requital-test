@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderLandingDocument } from "./document";
-import { DEMO_URL, SIGNUP_URL, TESTIMONIALS, copy } from "./copy.en";
+import { DEMO_MESSAGE, DEMO_URL, SIGNUP_URL, SUPPORT_EMAIL, TESTIMONIALS, WHATSAPP_NUMBER, copy } from "./copy.en";
 
 const OUT = path.join(__dirname, "../public/landing-assets/index.html");
 const html = renderLandingDocument();
@@ -21,7 +21,8 @@ describe("requital.io landing page", () => {
   it("is one document with exactly one h1 naming the category", () => {
     expect(html.startsWith("<!DOCTYPE html><html lang=\"en\"")).toBe(true);
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
-    expect(html).toContain(`>${copy.hero.h1}</h1>`);
+    expect(html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)![1].replace(/<[^>]+>/g, "").replace(/\u00a0/g, " ")).toBe(copy.hero.h1.join(" ").replace(/\u00a0/g, " "));
+    expect(copy.hero.h1.join(" ").replace(/\u00a0/g, " ")).toBe("Sell online. Deliver across the Gulf. Run it from one place.");
   });
 
   it("ships no client JavaScript beyond the one-line entrance switch and the JSON-LD block", () => {
@@ -33,9 +34,31 @@ describe("requital.io landing page", () => {
     expect(html).not.toMatch(/\son[a-z]+=/i);
   });
 
-  it("sends the main button to the admin signup and the demo button to email", () => {
+  it("sends the main button to the admin signup", () => {
     expect(html.split(`href="${SIGNUP_URL}"`).length - 1).toBeGreaterThanOrEqual(3);
-    expect(html).toContain(`href="${DEMO_URL.replace(/&/g, "&amp;")}"`);
+  });
+
+  it("books a demo on WhatsApp: wa.me, digits-only number, the message URL-encoded, new tab", () => {
+    expect(WHATSAPP_NUMBER).toMatch(/^[1-9]\d{7,14}$/);
+    expect(DEMO_URL).toMatch(/^https:\/\/wa\.me\/[1-9]\d{7,14}\?text=[^\s&#]+$/);
+    const url = new URL(DEMO_URL);
+    expect(url.pathname).toBe(`/${WHATSAPP_NUMBER}`);
+    expect(url.searchParams.get("text")).toBe(DEMO_MESSAGE);
+    expect(DEMO_URL).toContain("Hi%2C%20I%27d%20like%20a%20demo");
+    expect(DEMO_URL).not.toMatch(/['!()*\s]/);
+    const links = html.match(/<a [^>]*href="https:\/\/wa\.me\/[^"]*"[^>]*>[^<]*<\/a>/g) ?? [];
+    expect(links.length).toBeGreaterThanOrEqual(2);
+    for (const a of links) {
+      expect(a).toContain(`href="${DEMO_URL}"`);
+      expect(a).toContain('target="_blank"');
+      expect(a).toContain('rel="noopener"');
+      expect(a).toContain(`>${copy.cta.demo}<`);
+    }
+  });
+
+  it("keeps the email as a secondary contact in the footer", () => {
+    const footer = html.slice(html.indexOf("<footer"));
+    expect(footer).toContain(`href="mailto:${SUPPORT_EMAIL}"`);
   });
 
   it("carries the head tags search engines and link previews read", () => {
@@ -68,7 +91,8 @@ describe("requital.io landing page", () => {
 
   it("loads no third-party resource", () => {
     const urls = [...html.matchAll(/(?:src|href|srcSet)="([^"]+)"/g)].map((m) => m[1]);
-    const external = urls.filter((u) => /^https?:/.test(u) && !/^https:\/\/(admin\.)?requital\.io\//.test(u));
+    // Links out are fine (admin signup, WhatsApp); nothing third-party is loaded.
+    const external = urls.filter((u) => /^https?:/.test(u) && !/^https:\/\/((admin\.)?requital\.io|wa\.me)\//.test(u));
     expect(external).toEqual([]);
   });
 });

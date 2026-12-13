@@ -8,7 +8,13 @@
 export const SIGNUP_URL = "https://admin.requital.io/signup";
 export const LOGIN_URL = "https://admin.requital.io/login";
 export const SUPPORT_EMAIL = "info.requital.support@gmail.com";
-export const DEMO_URL = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Requital demo")}`;
+/** Requital's WhatsApp number for demo requests: international format, digits only. */
+export const WHATSAPP_NUMBER = "971525320247";
+export const DEMO_MESSAGE = "Hi, I'd like a demo of Requital for my shop.";
+/** Strict RFC 3986 encoding: encodeURIComponent leaves ! ' ( ) * as they are. */
+const encodeText = (t: string) => encodeURIComponent(t).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+/** "Book a demo" opens WhatsApp with the message already typed. */
+export const DEMO_URL = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeText(DEMO_MESSAGE)}`;
 export const PRIVACY_URL = "https://admin.requital.io/legal/privacy";
 export const SUPPORT_URL = "https://admin.requital.io/support";
 export const SITE_URL = "https://requital.io";
@@ -19,9 +25,9 @@ export type Qa = { q: string; a: string };
 
 export const copy = {
   meta: {
-    title: "Requital: online store and order desk for Gulf shops",
+    title: "Requital: sell online and deliver across the Gulf",
     description:
-      "Sell on your own site, send pay links, dispatch your drivers or Slider riders and keep recipe stock right. AED, VAT invoices, Tabby and Tamara. Free to start.",
+      "Sell online, deliver across the Gulf and run it from one place: your store, every order, card and Tabby payments, your drivers or Slider. Free to start.",
   },
   skip: "Skip to content",
   nav: {
@@ -34,10 +40,12 @@ export const copy = {
     login: "Log in",
     homeLabel: "Requital home",
   },
-  cta: { main: "Start your store free", demo: "Book a demo" },
+  cta: { main: "Start your store free", demo: "Book a demo on WhatsApp" },
   hero: {
-    h1: "Online store and order desk for Gulf shops",
-    lead: "Take orders on your own site, send pay links for the rest, dispatch your drivers or a Slider rider, and keep recipe stock right. Priced in AED, with VAT invoices.",
+    // Owner's headline (2026-12-13): three sentences, rendered one per line from 640px up.
+    // \u00a0 keeps "the Gulf", "Run it" and "one place" together when a line wraps.
+    h1: ["Sell online.", "Deliver across the\u00a0Gulf.", "Run\u00a0it from one\u00a0place."],
+    lead: "An online store, one board for every order, card and Tabby payments, and delivery by your drivers or Slider.",
     trust: "Free to start, no card needed. Tabby, Tamara, Stripe and Nomod at checkout. Built in Dubai.",
     boardLabel:
       "The Requital order board with demo orders: new, preparing, out for delivery and delivered, each with its total in dirhams, payment and delivery slot.",
@@ -45,7 +53,7 @@ export const copy = {
   orders: {
     h2: "Every order on one board",
     intro:
-      "Website orders land on the board by themselves. Orders you take on WhatsApp or the phone become custom orders with a pay link, so they sit beside the rest.",
+      "Website orders land on the board by themselves, and so do orders from your Udora shop once we connect it. Orders you take on WhatsApp or the phone become custom orders with a pay link.",
     points: [
       {
         title: "Sends a pay link for phone orders",
@@ -118,7 +126,7 @@ export const copy = {
       { term: "Payment keys", detail: "Your gateway and WhatsApp keys are encrypted with AES-256-GCM and never shown again." },
       { term: "Sign-in", detail: "Two-factor sign-in for staff, and a list of active sessions you can end." },
       { term: "Access log", detail: "Each time staff open a customer or an order, or export customer data, it is logged and kept for a year." },
-      { term: "Backups", detail: "The database is backed up every night and restore-tested before each release." },
+      { term: "Backups", detail: "Daily encrypted backups of the database, restore-tested before each release." },
     ] as Row[],
     visualLabel: "A demo security page: two-factor sign-in on, two active sessions, and recent customer data views.",
   },
@@ -163,7 +171,7 @@ export const copy = {
       },
       {
         q: "How do I get help?",
-        a: `Email ${SUPPORT_EMAIL} about setup, payments or delivery.`,
+        a: `Message us on WhatsApp with the demo button, or email ${SUPPORT_EMAIL}, about setup, payments or delivery.`,
       },
     ] as Qa[],
   },

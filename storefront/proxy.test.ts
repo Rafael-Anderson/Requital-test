@@ -429,6 +429,16 @@ describe("requital.io landing page", () => {
     }
   });
 
+  it("path mode on localhost is untouched: a shop path is served as it is, never the landing page", async () => {
+    const proxy = await load();
+    for (const path of ["/", "/acme", "/acme/products/rose"]) {
+      const res = await proxy(req(path, "localhost:3002"));
+      expect(rewriteOf(res)).toBe("");
+      expect(res.headers.get("location")).toBeNull();
+    }
+    expect(resolveCalls).toBe(0);
+  });
+
   it("a host that only contains requital.io is not the platform host", async () => {
     answer = { status: 404 };
     const proxy = await load();

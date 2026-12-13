@@ -36,3 +36,10 @@ desk for shops", primary action "Start your store free". The checker served a co
 
 The real `requital.io` host (Caddy is not changed until the owner deploys it) and Safari or
 Firefox rendering; all runs used the preinstalled Chromium.
+
+## Re-check 2026-12-13 (owner headline, WhatsApp demo, claim changes)
+
+- `copy-lint.mjs --kind software`: **0 FAIL, 0 WARN** (879 words).
+- `consistency.mjs --quick --widths 1440,390`: 7 FAIL, 28 WARN. Six are the five findings waived above (one of them reported at both widths). The seventh is new: **`phone-number`** on the hero's "Book a demo on WhatsApp" link (the kit's house rule 9 forbids a phone number in a real format). The owner asked for exactly this link (decision 2, 2026-12-13), so it stays; it is not added as a sixth waiver because the gate allows five.
+- Section heights unchanged (every section one or two screens at 1440x900; the orders section's content is 780px of its 900).
+- The owner's headline is three sentences; the kit's rule 1 asks for a category noun in the h1. The owner's words win; the subhead carries the category (store, orders, payments, delivery).

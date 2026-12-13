@@ -6,6 +6,8 @@ Skills used: `frontend-design` (plan, review the plan against the brief), `desig
 
 ## Positioning
 
+**Headline (owner, 2026-12-13):** "Sell online. Deliver across the Gulf. Run it from one place." Subhead: "An online store, one board for every order, card and Tabby payments, and delivery by your drivers or Slider."
+
 **Line:** Requital is the online store and order desk for Gulf shops: the storefront, the order
 board, delivery, payments and recipe stock in one place, priced in AED with VAT invoices.
 

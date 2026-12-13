@@ -57,7 +57,7 @@ function Head() {
       <meta property="og:image" content={og} />
       <meta property="og:image:width" content="1200" />
       <meta property="og:image:height" content="630" />
-      <meta property="og:image:alt" content="Requital, the online store and order desk for Gulf shops" />
+      <meta property="og:image:alt" content="Requital: sell online, deliver across the Gulf, run it from one place" />
       <meta property="og:locale" content="en_AE" />
       <meta name="twitter:card" content="summary_large_image" />
       <meta name="twitter:title" content={t} />

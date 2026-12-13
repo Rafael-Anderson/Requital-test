@@ -35,3 +35,7 @@ table, what remains is in the verdict.
 6. **Accessibility**: `prefers-reduced-motion: reduce` removes every movement and shows the final state; every hover is gated to fine pointers.
 
 **Decision: Approve.**
+
+## Re-check 2026-12-13
+
+No motion was added or changed. The new h1 is three `<span>` lines inside the same `lp-e1` entrance (transform only, 520ms, no fade); the WhatsApp button uses the existing tonal button and its transitions. Verdict unchanged: **Approve**.
