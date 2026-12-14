@@ -93,3 +93,26 @@ Hover motion is gated to `(hover: hover) and (pointer: fine)`; press feedback is
 no layout-property animation outside the documented accordion height, reduced motion complete.
 What cannot be judged from code: whether the pinned stage's pace (one step per 80vh) feels right on
 a trackpad; scrub `video/scroll-1440.mp4` from 0:05 to 0:15.
+
+## Polish round (2026-12-14): what changed and the review of it
+
+New or changed motion, all scroll-linked CSS inside `@supports (animation-timeline: view())` and
+`prefers-reduced-motion: no-preference`:
+
+| Before | After | Why |
+|---|---|---|
+| Marquee drift on `view()` inside `overflow: hidden` | `overflow: clip` | `hidden` makes a scroll container, so `view()` bound to the strip itself and the drift never ran (it sat at a fixed offset, cutting the first name). Latent since v2 |
+| #1047 lifted only mid-move (`lp-lift`) | Rests at `translateY(-4px)` with a teal ring and glow; `-10px` + `scale(1.03)` mid-move | The highlight must read at rest, not only while travelling; transform only |
+| Chip swaps over 6% to 12% of a quarter | 6% to 10% | Shorter bridge, fewer half-faded frames when the reader stops |
+| No progress beside the step text | Rail: circle fill and colour (paint), connector `scaleY` from the top (transform) | Explains where the order is; the circle lights only after the card has landed (causality) |
+| Phone: no motion in this section | Lane card `translateY` by whole rows over `cover 30%` to `cover 75%`, holds at each row, chip swaps in a 2% window, row number lights on arrival | Spatial: the card is seen moving down the same four stages the desktop board crosses |
+
+Accepted with reason: the rail circles and lane numbers animate `background-color`, `color` and an
+inset `box-shadow` (paint on a 24 to 30px circle, scroll-linked, no layout). Nothing new is on a
+hover, keyboard or high-frequency action; there are no new loops.
+
+Reduced motion and no support: the rail is not shown (the step label carries the status), the
+desktop stage is the stepped grid, the phone lane shows the card in each row at its own stage, the
+strip does not drift and starts with a whole name.
+
+**Decision: Approve.**

@@ -175,6 +175,7 @@ export const copy = {
   },
   faq: {
     h2: "Questions merchants ask",
+    intro: "Short answers about price, payments, delivery and moving your shop.",
     helpTitle: "Still have a question?",
     helpBody: "Message us on WhatsApp and we will show you Requital with your own products.",
     items: [

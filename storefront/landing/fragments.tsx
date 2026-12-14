@@ -172,42 +172,106 @@ export function StepCard({ step, i }: { step: Step; i: number }) {
   );
 }
 
+/** The busy board around #1047: real demo orders, drawn quieter (greyed, not faded). */
+const FOLLOW_OTHERS: Array<Array<[string, CardProps["src"], string, string, string, ("paid" | "wait" | undefined), string]>> = [
+  [
+    ["#1050", "Website", "Peonies, 15 stems", "290.00", "Pay link sent", "wait", "Tomorrow, 10 AM to 12 PM"],
+    ["#1049", "Website", "24 white roses, gift box", "420.00", "Paid, card", "paid", "Today, 4 to 6 PM"],
+  ],
+  [
+    ["#1046", "Website", "Oud gift set", "395.00", "Pickup", undefined, "Jumeirah branch, 6 PM"],
+    ["#1045", "Website", "12 red roses, vase", "185.00", "Cash on delivery", undefined, "Today, 2 to 4 PM"],
+  ],
+  [
+    ["#1043", "Website", "Chocolate tray, 40 pieces", "310.00", "Paid, Tabby", "paid", "Slider rider, picked up"],
+    ["#1042", "Website", "Mixed bouquet, large", "240.00", "Cash on delivery", undefined, "Driver: Omar, stop 2 of 5"],
+  ],
+  [
+    ["#1040", "Website", "Sunflowers, 10 stems", "150.00", "Cash collected", "paid", "Photo proof saved"],
+    ["#1039", "Custom order", "Corporate hamper x 6", "1,890.00", "Paid, card", "paid", "VAT invoice sent"],
+  ],
+];
+
+/** #1047 itself: its chip and line under the price change with the stage. */
+function HotCard({ steps }: { steps: Step[] }) {
+  return (
+    <div className="lp-card lp-card-hot">
+      <div className="lp-card-top">
+        <span className="lp-no">#1047</span>
+        <span className="lp-src lp-src-custom">Custom order</span>
+      </div>
+      <div className="lp-item">12 red roses, kraft wrap</div>
+      <div className="lp-card-foot">
+        <Aed amount="185.00" />
+        <span className="lp-stack">
+          {steps.map((s, i) => (
+            <span key={s.status} className={`lp-st lp-st-${i}`}>{followChip(i, s.chip)}</span>
+          ))}
+        </span>
+      </div>
+      <div className="lp-meta lp-stack">
+        {steps.map((s, i) => (
+          <span key={s.status} className={`lp-st lp-st-${i}`}>{s.meta}</span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Follow an order: the pinned board. Decorative; the steps list beside it carries the words. */
 export function FollowBoard({ label, steps }: { label: string; steps: Step[] }) {
   return (
     <div className="lp-window lp-follow-window" role="img" aria-label={label}>
-      <WinBar title="Demo Flowers" crumb="Main branch" />
+      <WinBar title="Demo Flowers" crumb="Main branch" right="Search orders" />
       <div className="lp-fboard" aria-hidden="true">
         {COLUMNS.map((c, i) => (
           <div key={c} className={`lp-fcol lp-fcol-${i}`}>
-            <div className="lp-col-h"><span>{c}</span></div>
-            <div className="lp-ghost" />
-            <div className="lp-ghost lp-ghost-2" />
-            <div className="lp-ghost lp-ghost-2 lp-ghost-3" />
+            <div className="lp-col-h"><span>{c}</span><b>{FOLLOW_OTHERS[i].length + 1}</b></div>
+            <div className="lp-slot-drop">
+              <HotCard steps={steps} />
+            </div>
+            {FOLLOW_OTHERS[i].map(([no, src, item, amount, text, tone, meta]) => (
+              <OrderCard key={no} className="lp-card-dim" no={no} src={src} item={item} amount={amount} chip={chip(text, tone)} meta={meta} />
+            ))}
           </div>
         ))}
         <div className="lp-mover">
-          <div className="lp-card lp-card-hot">
-            <div className="lp-card-top">
-              <span className="lp-no">#1047</span>
-              <span className="lp-src lp-src-custom">Custom order</span>
-            </div>
-            <div className="lp-item">12 red roses, kraft wrap</div>
-            <div className="lp-card-foot">
-              <Aed amount="185.00" />
-              <span className="lp-stack">
-                {steps.map((s, i) => (
-                  <span key={s.status} className={`lp-st lp-st-${i}`}>{followChip(i, s.chip)}</span>
-                ))}
-              </span>
-            </div>
-            <div className="lp-meta lp-stack">
-              {steps.map((s, i) => (
-                <span key={s.status} className={`lp-st lp-st-${i}`}>{s.meta}</span>
-              ))}
-            </div>
-          </div>
+          <HotCard steps={steps} />
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** Follow an order on a phone: a small four-row board, #1047 sliding down it as the section
+ *  scrolls past. Without scroll-driven animation (or with reduced motion) every row shows the
+ *  card as it is at that stage, so nothing has to move for the board to make sense. */
+export function FollowLane({ label, steps }: { label: string; steps: Step[] }) {
+  return (
+    <div className="lp-lane" role="img" aria-label={label}>
+      {steps.map((s, i) => (
+        <div key={s.status} className={`lp-lane-row lp-lane-row-${i}`} aria-hidden="true">
+          <span className="lp-lane-k">
+            <span className="lp-lane-n">{i + 1}</span>
+            {s.status}
+          </span>
+          <span className="lp-lane-slot">
+            <span className="lp-mini">
+              <span className="lp-no">#1047</span>
+              {followChip(i, s.chip)}
+            </span>
+          </span>
+        </div>
+      ))}
+      <div className="lp-lane-mover" aria-hidden="true">
+        <span className="lp-mini lp-mini-hot">
+          <span className="lp-no">#1047</span>
+          <span className="lp-stack">
+            {steps.map((s, i) => (
+              <span key={s.status} className={`lp-st lp-st-${i}`}>{followChip(i, s.chip)}</span>
+            ))}
+          </span>
+        </span>
       </div>
     </div>
   );
@@ -345,7 +409,6 @@ const PRODUCTS: Array<[string, string, string, string]> = [
   ["lp-p-roses", "12 red roses", "185.00", "#f8e3e6"],
   ["lp-p-cake", "Birthday cake", "220.00", "#f7eee2"],
   ["lp-p-gift", "Gift box", "150.00", "#e3f1ef"],
-  ["lp-p-oud", "Oud, 50 ml", "395.00", "#f3e9df"],
 ];
 
 function Art({ id, bg }: { id: string; bg: string }) {

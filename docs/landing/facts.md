@@ -65,3 +65,11 @@ NOT claimed on the page.
 - **Corrected: a custom order's pay link is paid by card only.** v1 said the customer pays "by card or Tabby". The pay link mints its session through `PaymentsService.getCheckoutSession` with the shop's card processor (`backend/src/draft-orders/draft-pay.service.ts`, `createSession`; Stripe or Nomod), so Tabby is not offered there. v2 says "pays by card". Tabby is still claimed where it is real: storefront checkout and the product page banner.
 - **Shown as text, not logos:** the payment and delivery partners Requital works with (Stripe, Nomod, Tabby, Tamara, PayPal, Slider, Udora), each already claimed above. Udora stays "once we connect it" in the copy.
 - **Storefront mock:** an HTML drawing of the invented shop "Demo Flowers" replaces the theme-builder screenshot; the Tabby line on its product page mirrors the storefront's real Tabby banner (`components/TabbyPromoBanner.tsx`), the delivery slot the real slot picker.
+
+## Changes 2026-12-14 (polish)
+
+- The pinned "Follow an order" board now shows other demo orders around #1047. Every chip and line on
+  them already appears on the hero board (pay link sent, paid by card or Tabby, pickup, cash on
+  delivery, cash collected, Slider rider, driver stop, photo proof, VAT invoice), so no new claim.
+- FAQ line "Short answers about price, payments, delivery and moving your shop." describes the
+  questions already on the page (cost, payment methods, who delivers, moving from Shopify).

@@ -85,3 +85,33 @@ but our light source barely showed above the fold (Mercury's light reads at once
 Not judged in a real browser: Safari and Firefox (Chromium only here). Both are covered by feature
 queries: without `animation-timeline` the page is fully static and complete; without
 `::details-content` the FAQ opens instantly.
+
+## Round 5: owner polish (2026-12-14)
+
+The owner reviewed v2 and asked for five fixes. Before/after shots, light and dark, at 1440, 768
+and 390: `screenshots/v2/polish/<n>-<section>-<width>-<scheme>-<before|after>.webp`. Follow-section
+scroll videos: `video/follow-1440.mp4`, `video/follow-390.mp4`.
+
+| # | Owner's note | Fix | Shots |
+|---|---|---|---|
+| 1 | The pinned board looks empty: every card except #1047 is a grey skeleton; a sea of white beside the step | Real demo orders in every column (two per column, names, prices, chips), drawn quieter by colour, not opacity (grey type at 5:1 and more); #1047 lifted 4px with a 2px teal ring and a soft glow; a 1 to 4 rail beside the words (a step lights when the card lands, the line between steps fills as it travels); the board widened to 8 of 12 columns | `1-follow-*` |
+| 2 | The laptop's 4th product card is cut off at the right | Three products, the grid ending exactly 14px before the phone at every width (640 to 1920 measured) | `2-store-*` |
+| 3 | ~150px of dead space after the security grid; the FAQ's left column is only a heading | Security bottom padding 128 to 64px (40px on a phone); FAQ left column has the heading, a line ("Short answers about price, payments, delivery and moving your shop.") and the WhatsApp card; the questions stay right. On a phone the card stays under the questions | `3-security-faq-*` |
+| 4 | Mobile follow section: only swipe cards | A four-row board above the swipe row; #1047 slides down it (a `view()` timeline on the board) and each row's number lights as it arrives. Reduced motion or no support: each row shows the card at its own stage. Under 360px the label sits above its slot. 390 total 7,982px | `4-follow-390-*`, `video/follow-390.mp4` |
+| 5 | The strip opens on a clipped word | Root cause: `overflow: hidden` made the strip its own scroll container, so `view()` measured the wrong scroller and the drift sat at a fixed mid-offset (about -240px at 1440) that cut the first name. `overflow: clip` (not a scroll container) gives the root timeline back; the track starts with padding the width of the fade, and both edges fade the same (9%) | `5-marquee-*` |
+
+Also found and fixed on the way: at 1024 to 1279 the pinned board's cards overflowed (8 cards);
+the drop slot now holds an invisible copy of #1047 so it is always the card's exact size, card rows
+may wrap, and the source tag and counts hide under 1280. 0 overflowing cards at 1024.
+
+Checks: no horizontal overflow at 1440, 1024, 768, 640, 390, 360 and 320 at any scroll position;
+tap targets 48px (skip link aside); keyboard order unchanged; dark mode and reduced motion shot
+(`screenshots/v2/polish/*-dark-*`). Lighthouse on the production build (`next start`), two runs
+each: mobile 100/100/100 (Performance, Accessibility, Best Practices), LCP 0.8 s, CLS 0, TBT 0 to
+20 ms; desktop 100/100/100, LCP 0.2 s, CLS 0. SEO 100 on the static server (66 on 127.0.0.1 only
+because of the localhost platform robots.txt). Executable JS 538 B raw, 267 B gzip (unchanged);
+page 22.9 KB gzip. Page heights: 1440 10,920px, 390 7,982px.
+
+Rubric after round 5: Layout balance 9 to 10 (no dead bands, FAQ columns balance), Product staging
+9 to 10 (a busy live board, the storefront mock with nothing cut), Mobile design 9 (the moving
+lane added within the 8,000px budget); the rest unchanged.

@@ -5,6 +5,7 @@
 import {
   AedDefs,
   FollowBoard,
+  FollowLane,
   Icon,
   OrderBoard,
   RunMini,
@@ -152,10 +153,22 @@ export function Landing() {
         <section className="lp-sec lp-light lp-follow" id="follow" aria-labelledby="follow-h">
           <div className="lp-wrap wrap">
             <Head id="follow-h" h2={copy.follow.h2} intro={copy.follow.intro} />
+            <div className="lp-follow-phone">
+              <FollowLane label={copy.follow.boardLabel} steps={steps} />
+            </div>
           </div>
           <div className="lp-follow-track">
             <div className="lp-follow-pin">
               <div className="lp-wrap wrap lp-follow-grid">
+                <div className="lp-follow-text">
+                <ol className="lp-progress" aria-hidden="true">
+                  {steps.map((s, i) => (
+                    <li key={s.status} className={`lp-prog lp-prog-${i}`}>
+                      <span className="lp-prog-n">{i + 1}</span>
+                      <span className="lp-prog-l">{s.status}</span>
+                    </li>
+                  ))}
+                </ol>
                 <ol className="lp-steps lp-snap" tabIndex={0} aria-label={copy.follow.stepsLabel}>
                   {steps.map((s, i) => (
                     <li key={s.status} className={`lp-step lp-step-${i}`}>
@@ -171,6 +184,7 @@ export function Landing() {
                     </li>
                   ))}
                 </ol>
+                </div>
                 <div className="lp-follow-stage">
                   <FollowBoard label={copy.follow.boardLabel} steps={steps} />
                 </div>
@@ -258,30 +272,28 @@ export function Landing() {
         <section className="lp-sec lp-light lp-tint" id="faq" aria-labelledby="faq-h">
           <div className="lp-wrap wrap lp-faq">
             <div className="lp-faq-aside">
-              <Head id="faq-h" h2={copy.faq.h2} />
+              <Head id="faq-h" h2={copy.faq.h2} intro={copy.faq.intro} />
               <Testimonials />
             </div>
-            <div className="lp-faq-main">
-              <div className="lp-acc">
-                {copy.faq.items.map((f) => (
-                  <details key={f.q} name="faq">
-                    <summary>
-                      <span>{f.q}</span>
-                      <svg className="lp-plus" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8 3v10" /></svg>
-                    </summary>
-                    <div className="lp-acc-a">
-                      <p className="lp-body">{f.a}</p>
-                    </div>
-                  </details>
-                ))}
+            <div className="lp-acc">
+              {copy.faq.items.map((f) => (
+                <details key={f.q} name="faq">
+                  <summary>
+                    <span>{f.q}</span>
+                    <svg className="lp-plus" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8 3v10" /></svg>
+                  </summary>
+                  <div className="lp-acc-a">
+                    <p className="lp-body">{f.a}</p>
+                  </div>
+                </details>
+              ))}
+            </div>
+            <div className="lp-help">
+              <div>
+                <h3 className="lp-h3">{copy.faq.helpTitle}</h3>
+                <p className="lp-body">{copy.faq.helpBody}</p>
               </div>
-              <div className="lp-help">
-                <div>
-                  <h3 className="lp-h3">{copy.faq.helpTitle}</h3>
-                  <p className="lp-body">{copy.faq.helpBody}</p>
-                </div>
-                <DemoButton className="lp-btn-tonal" />
-              </div>
+              <DemoButton className="lp-btn-tonal" />
             </div>
           </div>
         </section>

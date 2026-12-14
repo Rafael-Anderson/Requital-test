@@ -35,12 +35,12 @@ reduced motion), `find-animation-opportunities` and `choreograph` (what moves an
 ```
  ┌───────────────── dark ─────────────────┐  Hero: h1 / lead / actions, board in perspective, glow + grid + grain
  ├──────────── dark (continues) ──────────┤  Works with: Stripe Nomod Tabby Tamara PayPal Slider Udora (drifts with scroll)
- ├───────────────── light ────────────────┤  Follow an order: text steps left, the board pinned right, #1047 travels
+ ├───────────────── light ────────────────┤  Follow an order: 1-4 rail + step text left, a busy board pinned right, #1047 lifted and travelling; phone: a 4-row lane it slides down
  ├───────────────── light ────────────────┤  Bento: 6 tiles of mixed size, each with its own small UI moment
  ├───────────────── light ────────────────┤  Storefront: desktop browser + phone of a demo shop, points beside
  ├───────────────── dark ─────────────────┤  Gulf: currencies set large, four fact columns
  ├───────────────── light ────────────────┤  Security: heading left, 2x2 icon grid right
- ├───────────────── light ────────────────┤  FAQ: heading + help row left (sticky), accordion right
+ ├───────────────── light ────────────────┤  FAQ: heading, a line and the WhatsApp card left, accordion right
  └───────────────── dark ─────────────────┘  Close: h2 + actions, breathing room, wordmark, footer
 ```
 

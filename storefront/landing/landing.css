@@ -229,8 +229,11 @@
 .lp .lp-partners-in { display: grid; gap: 18px; align-items: center; }
 @media (min-width: 768px) { .lp .lp-partners-in { grid-template-columns: auto 1fr; gap: 40px; } }
 .lp .lp-partners-h { font-size: 14px; line-height: 20px; font-weight: 500; color: var(--l-d-muted); white-space: nowrap; }
-.lp .lp-marquee { overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
-.lp .lp-marquee-track { display: flex; gap: 56px; width: max-content; padding-inline: 24px; }
+.lp .lp-marquee { overflow: clip; -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); }
+/* Starts with the first name clear of the left fade (padding = the fade width), so it never
+   opens on half a word; both edges fade the same. */
+.lp .lp-marquee-track { display: flex; gap: 56px; width: max-content; padding-inline: calc(9cqw + 32px); }
+.lp .lp-marquee { container-type: inline-size; }
 .lp .lp-marquee-track li { font-size: 22px; line-height: 30px; font-weight: 600; letter-spacing: -0.02em; color: rgba(230, 247, 245, 0.62); }
 @media (min-width: 1024px) { .lp .lp-marquee-track { gap: 72px; } .lp .lp-marquee-track li { font-size: 26px; } }
 
@@ -253,47 +256,83 @@
 .lp .lp-step-n { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--l-tint); color: var(--l-teal-hover); font-size: 13px; }
 .lp .lp-step-card { margin-top: 10px; font-size: 13px; line-height: 18px; }
 .lp .lp-step-card .lp-card { background: #fff; }
-.lp .lp-follow-stage { display: none; }
+.lp .lp-follow-stage, .lp .lp-progress, .lp .lp-follow-phone { display: none; }
 
-/* The pinned stage: wide screens, motion allowed, scroll-driven animations supported. */
+/* Desktop with scroll-driven animation: the board pins and #1047 crosses it. A 1 to 4 rail
+   beside the words says where the order is; the words for each stage take turns in one place. */
 @supports (animation-timeline: view()) {
   @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
     .lp .lp-follow-track { height: 320vh; view-timeline: --follow block; }
     .lp .lp-follow-pin { position: sticky; top: var(--l-nav); height: calc(100vh - var(--l-nav)); display: flex; align-items: center; }
     .lp .lp-follow-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 24px; align-items: center; }
-    .lp .lp-steps { grid-column: 1 / span 4; align-self: center; display: grid; grid-template-columns: none; }
-    .lp .lp-step { grid-area: 1 / 1; background: none; box-shadow: none; padding: 0; gap: 12px; animation: lp-step linear both; animation-timeline: --follow; }
-    .lp .lp-step .lp-h3 { font-size: 32px; line-height: 36px; letter-spacing: -0.025em; }
-    .lp .lp-step .lp-body { font-size: 18px; line-height: 28px; max-width: 34ch; }
+    .lp .lp-follow-text { grid-column: 1 / span 4; display: grid; grid-template-columns: 30px minmax(0, 1fr); column-gap: 28px; align-items: center; }
+    .lp .lp-progress { display: grid; gap: var(--l-prog-gap); }
+    .lp .lp-steps { align-self: center; display: grid; grid-template-columns: none; }
+    .lp .lp-step { grid-area: 1 / 1; background: none; box-shadow: none; padding: 0; gap: 14px; animation: lp-step linear both; animation-timeline: --follow; }
+    .lp .lp-step .lp-step-n { display: none; }
+    .lp .lp-step .lp-h3 { font-size: 30px; line-height: 35px; letter-spacing: -0.025em; text-wrap: balance; }
+    .lp .lp-step .lp-body { font-size: 18px; line-height: 28px; max-width: 32ch; }
     .lp .lp-step-card { display: none; }
     .lp .lp-step-0 { animation-name: lp-step-first; animation-range: contain 0% contain 25%; }
     .lp .lp-step-1 { animation-range: contain 25% contain 50%; }
     .lp .lp-step-2 { animation-range: contain 50% contain 75%; }
     .lp .lp-step-3 { animation-name: lp-step-last; animation-range: contain 75% contain 100%; }
     .lp .lp-follow-stage { display: block; grid-column: 5 / span 8; position: relative; }
-    .lp .lp-follow-stage::before { content: ""; position: absolute; inset: -12% -8%; z-index: -1; background: radial-gradient(closest-side, rgba(0, 210, 180, 0.22), transparent 75%); }
+    .lp .lp-follow-stage::before { content: ""; position: absolute; inset: -12% -8%; z-index: -1; background: radial-gradient(closest-side, rgba(0, 210, 180, 0.2), transparent 75%); }
   }
 }
 @keyframes lp-step { 0% { opacity: 0; transform: translateY(24px); } 9%, 91% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-24px); } }
 @keyframes lp-step-first { 0%, 91% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-24px); } }
 @keyframes lp-step-last { 0% { opacity: 0; transform: translateY(24px); } 9%, 100% { opacity: 1; transform: none; } }
 
-.lp .lp-fboard { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 16px 14px 20px; background: #f5f8f8; font-size: 14px; line-height: 19px; }
+/* The 1 to 4 rail: a step lights when #1047 reaches it and stays done; the line between two
+   steps fills as the card travels. Color changes and a scaleY, nothing that moves layout. */
+.lp .lp-progress { --l-prog-gap: 64px; }
+.lp .lp-prog { position: relative; display: flex; }
+.lp .lp-prog-l { display: none; }
+.lp .lp-prog-n { position: relative; z-index: 1; display: inline-grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--l-card); box-shadow: inset 0 0 0 1.5px #c9d6d6; color: var(--l-muted); font-size: 13px; }
+.lp .lp-prog + .lp-prog::before, .lp .lp-prog + .lp-prog::after { content: ""; position: absolute; inset-inline-start: 14px; bottom: calc(100% + 5px); width: 2px; height: calc(var(--l-prog-gap) - 10px); border-radius: 1px; background: #d8e3e3; }
+.lp .lp-prog + .lp-prog::after { background: var(--l-teal); transform: scaleY(0); transform-origin: 50% 0%; }
+@supports (animation-timeline: view()) {
+  @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+    .lp .lp-prog-n { animation: lp-prog-n linear both; animation-timeline: --follow; }
+    .lp .lp-prog + .lp-prog::after { animation: lp-prog-line linear both; animation-timeline: --follow; }
+    .lp .lp-prog-1 .lp-prog-n { animation-range: contain 25% contain 50%; }
+    .lp .lp-prog-2 .lp-prog-n { animation-range: contain 50% contain 75%; }
+    .lp .lp-prog-3 .lp-prog-n { animation-range: contain 75% contain 100%; }
+    .lp .lp-prog-0 .lp-prog-n { animation-name: lp-prog-n-first; }
+    .lp .lp-prog + .lp-prog-1::after { animation-range: contain 17% contain 25%; }
+    .lp .lp-prog + .lp-prog-2::after { animation-range: contain 42% contain 50%; }
+    .lp .lp-prog + .lp-prog-3::after { animation-range: contain 67% contain 75%; }
+  }
+}
+@keyframes lp-prog-n { 0%, 8% { background: var(--l-card); color: var(--l-muted); box-shadow: inset 0 0 0 1.5px #c9d6d6; } 16%, 100% { background: var(--l-teal); color: #fff; box-shadow: inset 0 0 0 1.5px var(--l-teal); } }
+@keyframes lp-prog-n-first { 0%, 100% { background: var(--l-teal); color: #fff; box-shadow: inset 0 0 0 1.5px var(--l-teal); } }
+@keyframes lp-prog-line { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+
+/* The board: the other orders are real demo cards drawn quieter (grey type and chips, no
+   opacity, still 5:1), the dashed slot is where #1047 lands, and #1047 is lifted and lit. */
+.lp .lp-fboard { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 16px 14px 20px; background: #f3f6f6; font-size: 13px; line-height: 18px; }
 .lp .lp-fcol { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
 .lp .lp-fcol .lp-col-h { border-radius: 8px; padding: 6px 8px; transition: none; }
-.lp .lp-ghost { height: 118px; border-radius: 11px; border: 1px dashed #cfdcdc; }
-.lp .lp-ghost-2 {
-  height: 96px; border: 1px solid #e3eaea; background-color: #fff;
-  background-image: linear-gradient(#e6eded, #e6eded), linear-gradient(#eef3f3, #eef3f3), linear-gradient(#eef3f3, #eef3f3);
-  background-size: 38% 8px, 78% 7px, 52% 7px; background-position: 12px 14px, 12px 36px, 12px 56px; background-repeat: no-repeat;
-}
-.lp .lp-ghost-3 { height: 80px; opacity: 0.6; }
-.lp .lp-mover { position: absolute; top: 58px; inset-inline-start: 14px; width: calc((100% - 28px - 36px) / 4); }
-.lp .lp-card-hot { box-shadow: 0 0 0 2px var(--l-teal), 0 18px 40px -16px rgba(0, 128, 128, 0.55); }
+/* The slot holds an invisible copy of #1047, so it is always exactly the card's size. */
+.lp .lp-slot-drop { border-radius: 11px; outline: 1px dashed #c9d6d6; outline-offset: -1px; }
+.lp .lp-slot-drop > * { visibility: hidden; }
+.lp .lp-fboard .lp-col-h span { white-space: nowrap; }
+.lp .lp-fboard .lp-card-top, .lp .lp-fboard .lp-card-foot { flex-wrap: wrap; row-gap: 4px; }
+@media (max-width: 1279px) { .lp .lp-fboard .lp-col-h b, .lp .lp-card-dim .lp-src { display: none; } }
+.lp .lp-card-dim { background: #fafbfb; border-color: #e6ecec; box-shadow: none; color: #5b6769; }
+.lp .lp-card-dim .lp-no, .lp .lp-card-dim .lp-item, .lp .lp-card-dim .lp-amt { color: #4c585a; }
+.lp .lp-card-dim .lp-meta { color: #5b6769; }
+.lp .lp-card-dim .lp-src, .lp .lp-card-dim .lp-chip { background: #edf1f1; color: #55615f; }
+.lp .lp-mover { position: absolute; top: 55px; inset-inline-start: 14px; width: calc((100% - 28px - 36px) / 4); }
+.lp .lp-card-hot { background: #fff; border-color: transparent; transform: translateY(-4px); box-shadow: 0 0 0 2px var(--l-teal), 0 0 0 7px rgba(0, 210, 180, 0.16), 0 22px 40px -18px rgba(0, 128, 128, 0.6); }
 .lp .lp-stack { display: inline-grid; }
 .lp .lp-stack > * { grid-area: 1 / 1; }
-.lp .lp-follow-window .lp-st { opacity: 0; }
-.lp .lp-follow-window .lp-st-0 { opacity: 1; }
+.lp .lp-meta.lp-stack { display: grid; }
+.lp .lp-meta.lp-stack > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lp .lp-follow-window .lp-st, .lp .lp-lane .lp-st { opacity: 0; }
+.lp .lp-follow-window .lp-st-0, .lp .lp-lane .lp-st-0 { opacity: 1; }
 @supports (animation-timeline: view()) {
   @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
     .lp .lp-mover { animation: lp-move linear both; animation-timeline: --follow; animation-range: contain 0% contain 100%; }
@@ -317,15 +356,67 @@
   75%, 100% { transform: translateX(calc(300% + 36px)); }
 }
 @keyframes lp-lift {
-  0%, 17%, 25%, 42%, 50%, 67%, 75%, 100% { transform: none; }
-  21%, 46%, 71% { transform: translateY(-6px) scale(1.03); }
+  0%, 17%, 25%, 42%, 50%, 67%, 75%, 100% { transform: translateY(-4px); }
+  21%, 46%, 71% { transform: translateY(-10px) scale(1.03); }
 }
-@keyframes lp-st { 0%, 6% { opacity: 0; } 12%, 94% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes lp-st-first { 0%, 94% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes lp-st-last { 0%, 6% { opacity: 0; } 12%, 100% { opacity: 1; } }
+@keyframes lp-st { 0%, 6% { opacity: 0; } 10%, 96% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes lp-st-first { 0%, 96% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes lp-st-last { 0%, 6% { opacity: 0; } 10%, 100% { opacity: 1; } }
 @keyframes lp-col-on { 0%, 8% { background: transparent; color: #2a3739; } 18%, 92% { background: var(--l-tint); color: #05584e; } 100% { background: transparent; color: #2a3739; } }
 @keyframes lp-col-first { 0%, 92% { background: var(--l-tint); color: #05584e; } 100% { background: transparent; color: #2a3739; } }
 @keyframes lp-col-last { 0%, 8% { background: transparent; color: #2a3739; } 18%, 100% { background: var(--l-tint); color: #05584e; } }
+
+/* Phone: a four-row board above the swipe row. #1047 slides down it while the board crosses
+   the middle of the screen; without that (or with reduced motion) each row shows the card at
+   its own stage, the stepped version. */
+.lp .lp-lane { position: relative; display: grid; grid-auto-rows: 1fr; gap: 6px; margin-top: 24px; padding: 12px; border-radius: 16px; background: #f3f6f6; box-shadow: 0 0 0 1px rgba(10, 22, 24, 0.06); color: #0a1618; font-size: 13px; line-height: 18px; }
+.lp .lp-lane-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px; align-items: center; gap: 10px; padding: 7px 7px 7px 10px; border-radius: 11px; background: #fff; }
+.lp .lp-lane-k { display: flex; align-items: center; gap: 9px; font-weight: 600; color: #2a3739; }
+.lp .lp-lane-n { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: #e6f2f2; color: #05584e; font-size: 12px; }
+.lp .lp-lane-slot { display: block; height: 36px; border-radius: 9px; }
+.lp .lp-mini { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 36px; padding: 0 8px 0 10px; border-radius: 9px; background: #fff; box-shadow: 0 0 0 1px #dfe7e7; }
+.lp .lp-mini-hot { box-shadow: 0 0 0 2px var(--l-teal), 0 0 0 6px rgba(0, 210, 180, 0.16), 0 10px 22px -12px rgba(0, 128, 128, 0.6); }
+.lp .lp-lane-mover { display: none; }
+@media (max-width: 639px) {
+  .lp .lp-follow-phone { display: block; }
+  .lp .lp-step-card { display: none; }
+  .lp .lp-follow .lp-snap { margin-top: 14px; }
+}
+@supports (animation-timeline: view()) {
+  @media (max-width: 639px) and (prefers-reduced-motion: no-preference) {
+    .lp .lp-lane { view-timeline: --lane block; }
+    .lp .lp-lane-slot { border: 1px dashed #c9d6d6; }
+    .lp .lp-lane-slot .lp-mini { visibility: hidden; }
+    .lp .lp-lane-mover { display: block; position: absolute; top: 19px; inset-inline-end: 19px; width: 150px; height: calc((100% - 24px - 18px) / 4); animation: lp-lane-move linear both; animation-timeline: --lane; animation-range: cover 30% cover 75%; }
+    .lp .lp-lane .lp-st { animation: linear both; animation-timeline: --lane; animation-range: cover 30% cover 75%; }
+    .lp .lp-lane .lp-st-0 { animation-name: lp-lane-st-0; }
+    .lp .lp-lane .lp-st-1 { animation-name: lp-lane-st-1; }
+    .lp .lp-lane .lp-st-2 { animation-name: lp-lane-st-2; }
+    .lp .lp-lane .lp-st-3 { animation-name: lp-lane-st-3; }
+    .lp .lp-lane-n { animation: lp-lane-n linear both; animation-timeline: --lane; }
+    .lp .lp-lane-row-0 .lp-lane-n { animation-name: none; background: var(--l-teal); color: #fff; }
+    .lp .lp-lane-row-1 .lp-lane-n { animation-range: cover 38% cover 42%; }
+    .lp .lp-lane-row-2 .lp-lane-n { animation-range: cover 50% cover 54%; }
+    .lp .lp-lane-row-3 .lp-lane-n { animation-range: cover 62% cover 66%; }
+  }
+}
+/* Under 360px the label sits above its slot, so the card has the full row width. */
+@media (max-width: 359px) {
+  .lp .lp-lane-row { grid-template-columns: none; gap: 6px; padding: 7px; }
+  .lp .lp-lane-mover { top: 49px; inset-inline-start: 19px; width: auto; }
+}
+/* Moves sit between holds; a row is 36px of card plus 14px of row padding and 6px of gap. */
+@keyframes lp-lane-move {
+  0%, 12% { transform: translateY(0); }
+  27%, 39% { transform: translateY(calc(100% + 6px)); }
+  54%, 66% { transform: translateY(calc(200% + 12px)); }
+  81%, 100% { transform: translateY(calc(300% + 18px)); }
+}
+@keyframes lp-lane-st-0 { 0%, 19% { opacity: 1; } 21%, 100% { opacity: 0; } }
+@keyframes lp-lane-st-1 { 0%, 19% { opacity: 0; } 21%, 46% { opacity: 1; } 48%, 100% { opacity: 0; } }
+@keyframes lp-lane-st-2 { 0%, 46% { opacity: 0; } 48%, 73% { opacity: 1; } 75%, 100% { opacity: 0; } }
+@keyframes lp-lane-st-3 { 0%, 73% { opacity: 0; } 75%, 100% { opacity: 1; } }
+@keyframes lp-lane-n { from { background: #e6f2f2; color: #05584e; } to { background: var(--l-teal); color: #fff; } }
 
 /* ---------- bento ---------- */
 .lp .lp-bento { display: grid; gap: 16px; }
@@ -449,7 +540,7 @@
 .lp .lp-points { display: grid; gap: 20px; padding-top: 24px; border-top: 1px solid var(--l-line); }
 .lp .lp-points li { display: grid; gap: 4px; }
 .lp .lp-devices {
-  position: relative; border-radius: 28px; padding: 40px 112px 64px 32px; overflow: hidden;
+  container-type: inline-size; position: relative; border-radius: 28px; padding: 40px 112px 64px 32px; overflow: hidden;
   background: radial-gradient(120% 90% at 80% 0%, #0a9e93, #008080 45%, #006b6b);
   box-shadow: 0 30px 70px -40px rgba(0, 107, 107, 0.8);
 }
@@ -468,7 +559,11 @@
 .lp .lp-shop-hero span { color: #4f5b5d; }
 .lp .lp-shop-btn { display: inline-flex; padding: 6px 12px; border-radius: 8px; background: #008080; color: #fff !important; font-weight: 600; }
 .lp .lp-shop-btn-full { justify-content: center; width: 100%; padding: 9px; margin-top: 4px; }
-.lp .lp-shop-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+/* Three products that end 14px before the phone, so it covers white space, never part of a
+   card. cqw is the frame's content box (its padding is 144px across), while the phone's 31%
+   is of the padding box: phone = min(31cqw + 44.64px, 210px); the grid then has to give up
+   phone - 94px at its end. */
+.lp .lp-shop-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px; padding-inline-end: max(0px, calc(min(31cqw + 44.64px, 210px) - 94px)); }
 .lp .lp-shop-card { display: grid; gap: 3px; color: #2a3739; }
 .lp .lp-art { display: block; border-radius: 8px; aspect-ratio: 1; }
 .lp .lp-art svg { display: block; width: 100%; height: 100%; }
@@ -483,9 +578,9 @@
 .lp .lp-pdp-label { margin-top: 4px; color: #4f5b5d; font-size: 9px; }
 .lp .lp-pdp .lp-slot { padding: 4px 8px; font-size: 10px; }
 @media (max-width: 639px) {
-  .lp .lp-devices { padding: 28px 0; display: grid; place-items: center; }
+  .lp .lp-devices { padding: 24px 0; display: grid; place-items: center; }
   .lp .lp-laptop { display: none; }
-  .lp .lp-phone { position: relative; inset: auto; width: 74%; max-width: 280px; }
+  .lp .lp-phone { position: relative; inset: auto; width: 70%; max-width: 268px; }
   .lp .lp-phone-in { font-size: 13px; line-height: 18px; }
   .lp .lp-pdp b { font-size: 16px; line-height: 21px; }
   .lp .lp-pdp-label { font-size: 12px; }
@@ -507,6 +602,7 @@
 .lp .lp-facts dd { color: var(--l-d-muted); }
 
 /* ---------- security ---------- */
+.lp #security { padding-bottom: clamp(40px, 4.4vw, 64px); }
 .lp .lp-sec2 { display: grid; gap: 8px; }
 @media (min-width: 1024px) {
   .lp .lp-sec2 { grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 24px; align-items: start; }
@@ -522,11 +618,15 @@
 
 /* ---------- faq ---------- */
 .lp .lp-faq { display: grid; gap: 8px; }
+.lp .lp-faq-aside .lp-head { margin-bottom: 0; }
+/* Desktop: heading, a line and the WhatsApp card on the left, the questions on the right. */
 @media (min-width: 1024px) {
-  .lp .lp-faq { grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 24px; align-items: start; }
-  .lp .lp-faq-aside { grid-column: 1 / span 4; position: sticky; top: calc(var(--l-nav) + 40px); }
-  .lp .lp-faq-main { grid-column: 6 / span 7; }
+  .lp .lp-faq { grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: auto 1fr; column-gap: 24px; row-gap: 40px; align-items: start; }
+  .lp .lp-faq-aside { grid-column: 1 / span 4; grid-row: 1; }
+  .lp .lp-acc { grid-column: 6 / span 7; grid-row: 1 / span 2; }
+  .lp .lp-faq .lp-help { grid-column: 1 / span 4; grid-row: 2; margin-top: 0; grid-template-columns: none; justify-items: start; }
 }
+@media (max-width: 1023px) { .lp .lp-faq-aside { margin-bottom: 20px; } }
 .lp .lp-acc { border-top: 1px solid var(--l-line); }
 .lp .lp-acc details { border-bottom: 1px solid var(--l-line); }
 .lp .lp-acc summary {
@@ -619,6 +719,8 @@
   .lp .lp-step-k, .lp .lp-step-n, .lp .lp-acc summary:hover { color: var(--l-mint); }
   .lp .lp-step-n, .lp .lp-icon { background: rgba(0, 210, 180, 0.12); stroke: var(--l-mint); }
   .lp .lp-plus { stroke: var(--l-mint); }
+  .lp .lp-prog + .lp-prog::before { background: rgba(230, 247, 245, 0.16); }
+  .lp .lp-prog-n { box-shadow: inset 0 0 0 1.5px rgba(230, 247, 245, 0.3); }
   .lp .lp-tile-viz { background: linear-gradient(160deg, #e9f2f1, #dde9e8); }
   .lp .lp-btn-tonal { background: rgba(0, 210, 180, 0.12); color: var(--l-d-text); box-shadow: inset 0 0 0 1px rgba(0, 210, 180, 0.45); }
 }
