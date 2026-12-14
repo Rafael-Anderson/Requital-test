@@ -43,3 +43,13 @@ Firefox rendering; all runs used the preinstalled Chromium.
 - `consistency.mjs --quick --widths 1440,390`: 7 FAIL, 28 WARN. Six are the five findings waived above (one of them reported at both widths). The seventh is new: **`phone-number`** on the hero's "Book a demo on WhatsApp" link (the kit's house rule 9 forbids a phone number in a real format). The owner asked for exactly this link (decision 2, 2026-12-13), so it stays; it is not added as a sixth waiver because the gate allows five.
 - Section heights unchanged (every section one or two screens at 1440x900; the orders section's content is 780px of its 900).
 - The owner's headline is three sentences; the kit's rule 1 asks for a category noun in the h1. The owner's words win; the subhead carries the category (store, orders, payments, delivery).
+
+## v2 (2026-12-13): owner overrides
+
+The owner's v2 brief outranks the gate where they conflict (logged in `DESIGN.md`): the one-section-
+per-screen rule, the no-scroll-motion rule and the no-tilt rule are dropped, so the checker's
+`section-height`, `scroll-linked`, `scroll-reveal`, `pinned` and `tilt` findings no longer apply.
+What still applies and passed: `copy-lint.mjs --kind software` **0 FAIL, 0 WARN** (948 words); the
+equal-edges, overflow, tap-size (48px), focus, heading-order and head-tag checks were re-measured
+with Playwright and Lighthouse (`review-v2.md`). The `phone-number` finding on the WhatsApp demo
+link stays the owner's exception.

@@ -23,6 +23,9 @@ export type Point = { title: string; body: string };
 export type Row = { term: string; detail: string };
 export type Qa = { q: string; a: string };
 
+export type Step = { status: string; title: string; body: string; chip: string; meta: string };
+export type Tile = { id: string; title: string; body: string; label: string };
+
 export const copy = {
   meta: {
     title: "Requital: sell online and deliver across the Gulf",
@@ -32,9 +35,9 @@ export const copy = {
   skip: "Skip to content",
   nav: {
     links: [
-      { href: "#orders", label: "Orders" },
-      { href: "#delivery", label: "Delivery" },
-      { href: "#stock", label: "Stock" },
+      { href: "#follow", label: "Orders" },
+      { href: "#features", label: "Delivery and stock" },
+      { href: "#store", label: "Storefront" },
       { href: "#faq", label: "Questions" },
     ],
     login: "Log in",
@@ -46,96 +49,139 @@ export const copy = {
     // \u00a0 keeps "the Gulf", "Run it" and "one place" together when a line wraps.
     h1: ["Sell online.", "Deliver across the\u00a0Gulf.", "Run\u00a0it from one\u00a0place."],
     lead: "An online store, one board for every order, card and Tabby payments, and delivery by your drivers or Slider.",
-    trust: "Free to start, no card needed. Tabby, Tamara, Stripe and Nomod at checkout. Built in Dubai.",
+    trust: "Free to start, no card needed. Built in Dubai.",
     boardLabel:
       "The Requital order board with demo orders: new, preparing, out for delivery and delivered, each with its total in dirhams, payment and delivery slot.",
+    boardHint: "Swipe the board to see every column.",
   },
-  orders: {
-    h2: "Every order on one board",
+  partners: {
+    label: "Works with",
+    names: ["Stripe", "Nomod", "Tabby", "Tamara", "PayPal", "Slider", "Udora"],
+  },
+  follow: {
+    h2: "Follow one order from the first message to the door",
     intro:
-      "Website orders land on the board by themselves, and so do orders from your Udora shop once we connect it. Orders you take on WhatsApp or the phone become custom orders with a pay link.",
-    points: [
+      "Website orders land on the board by themselves, and so do orders from your Udora shop once we connect it. This one started on WhatsApp.",
+    stepsLabel: "The four steps of one order",
+    swipe: "Swipe for the next step.",
+    boardLabel: "A demo order, number 1047, moving across the order board from New to Delivered.",
+    steps: [
       {
-        title: "Sends a pay link for phone orders",
-        body: "Build the order, send the link, and it becomes a paid order the moment the customer pays by card or Tabby.",
+        status: "New",
+        title: "The pay link gets paid",
+        body: "Build a custom order from the chat and send the pay link. The order shows as paid the moment the customer pays by card.",
+        chip: "Paid, card",
+        meta: "Receiver: Sara, card message added",
       },
       {
-        title: "Keeps the receiver and the card message",
-        body: "The receiver's name and phone, the gift message and the delivery slot stay on the order.",
+        status: "Preparing",
+        title: "Stock follows the recipe",
+        body: "Accept it and Requital takes 12 roses, one wrap and one ribbon out of the branch's stock. Cancel it and they go back.",
+        chip: "Stock taken",
+        meta: "12 roses, 1 wrap, 1 ribbon",
       },
       {
-        title: "Prints invoices and packing slips",
-        body: "Each order gets a VAT invoice and a packing slip that shows the driver the cash to collect.",
+        status: "Out for delivery",
+        title: "A Slider rider is on the way",
+        body: "In the UAE, book a Slider rider from the order, or add it to your own driver's run. The rider's progress shows on the board.",
+        chip: "Slider rider",
+        meta: "Picked up, Al Barsha",
       },
-    ] as Point[],
-    visualLabel: "A demo custom order for a birthday cake with its pay link sent and then paid by Tabby.",
+      {
+        status: "Delivered",
+        title: "Delivered, with proof",
+        body: "The card moves to Delivered when Slider drops it off. Your own drivers add a proof photo and the cash they collected.",
+        chip: "Delivered",
+        meta: "Today, 4:52 PM",
+      },
+    ] as Step[],
   },
-  delivery: {
-    h2: "Delivery by your drivers or a Slider rider",
-    intro: "Set fees by area, let customers pick a slot, and see where every order is without calling anyone.",
-    cards: [
-      { title: "Charges by area or map circle", body: "Each zone has its own fee. A customer's pin or emirate picks the zone." },
-      { title: "Offers delivery slots", body: "Customers choose a slot. Past slots and cut-offs follow your shop's time zone." },
-      { title: "Gives drivers their run", body: "Drivers open the run on their phone, take a proof photo and record the cash." },
-      { title: "Books Slider riders in the UAE", body: "Send an order to a Slider rider from the board and follow it to the door." },
-    ] as Point[],
-    visualLabels: [
-      "Demo delivery zones with their fees in dirhams: Dubai Marina 25, Jumeirah 20, Sharjah 35.",
-      "Demo delivery slots: a past slot crossed out, Today 4 to 6 PM chosen, and later slots open.",
-      "A demo driver run: the first stop delivered with a photo, the second collecting cash, the third next.",
-      "A demo Slider delivery: rider assigned, picked up, now at the drop-off.",
-    ],
-  },
-  stock: {
-    h2: "Stock that follows the recipe",
-    intro:
-      "A bouquet uses roses, wrap and ribbon. Requital takes each one out of stock with the order and puts it back if the order is cancelled.",
-    points: [
-      { title: "Reads supplier invoices", body: "Photograph an invoice. Requital reads the lines, you check them and add them to stock." },
-      { title: "Keeps stock per branch", body: "Each branch has its own stock, staff and delivery settings." },
-      { title: "Orders from suppliers", body: "Purchase orders, receiving and a movement history for every item." },
-    ] as Point[],
-    visualLabel: "A demo supplier invoice read into stock lines: red roses, kraft wrap and satin ribbon.",
+  features: {
+    h2: "Delivery, stock and invoices in the same place",
+    intro: "Everything that happens around an order, set up once and running every day.",
+    listLabel: "Delivery, stock and invoice features",
+    swipe: "Swipe for more.",
+    tiles: [
+      {
+        id: "zones",
+        title: "Delivery fees by area or map circle",
+        body: "Each zone has its own fee. The customer's pin or emirate picks the zone at checkout.",
+        label: "Demo delivery zones on a map with their fees in dirhams: Dubai Marina 25, Jumeirah 20, Sharjah 35.",
+      },
+      {
+        id: "slots",
+        title: "Slots in your time zone",
+        body: "Customers choose a slot. Past slots and cut-offs close by themselves.",
+        label: "Demo delivery slots: a past slot crossed out, Today 4 to 6 PM chosen, later slots open.",
+      },
+      {
+        id: "slider",
+        title: "Slider riders in the UAE",
+        body: "Book a rider from the board and follow it to the door, once we set up your Slider account.",
+        label: "A demo Slider delivery: rider assigned, picked up, at the drop-off, delivered.",
+      },
+      {
+        id: "run",
+        title: "A run for every driver",
+        body: "Drivers open their stops on the phone, take a proof photo and record the cash.",
+        label: "A demo driver run: the first stop delivered with a photo, the second collecting cash, the third next.",
+      },
+      {
+        id: "scan",
+        title: "Supplier invoices read into stock",
+        body: "Photograph an invoice. Requital reads the lines, you check them and add them to the branch's stock. Purchase orders and receiving too.",
+        label: "A demo supplier invoice read into stock lines: red roses, kraft wrap and satin ribbon.",
+      },
+      {
+        id: "vat",
+        title: "VAT invoices and packing slips",
+        body: "VAT on every line with a tax summary, credit notes for returns, and a packing slip that shows the driver the cash to collect.",
+        label: "A demo tax invoice in dirhams with VAT on each line and a tax summary.",
+      },
+    ] as Tile[],
   },
   store: {
-    h2: "A storefront you can make your own",
-    intro:
-      "Start from one of four templates, edit it in the theme builder and publish it on your own domain.",
+    h2: "A storefront that looks like your shop",
+    intro: "Start from one of four templates, change it in the theme builder and publish it on your own domain.",
     points: [
-      { title: "Uses your own domain", body: "Connect your domain with one DNS record. The certificate is issued for you." },
-      { title: "Lists your products on Google", body: "Per-shop sitemaps, product data for search, and a Google Merchant Center feed." },
-      { title: "Runs your promotions", body: "Discount codes, automatic discounts, gift cards and affiliate links." },
+      { title: "Your own domain", body: "Connect it with one DNS record. The certificate is issued for you." },
+      { title: "Found on Google", body: "Sitemaps, product data for search and a Google Merchant Center feed." },
+      { title: "Your promotions", body: "Discount codes, automatic discounts, gift cards and affiliate links." },
     ] as Point[],
-    shotAlt: "The Requital theme builder editing a demo shop's home page, with the section list on the left and the live preview on the right.",
+    mockLabel:
+      "A demo storefront called Demo Flowers on a laptop and a phone: a home page with bouquets priced in dirhams, and a product page with a delivery slot and a Tabby option.",
   },
   gulf: {
     h2: "Made for selling in the Gulf",
     intro: "Currency, tax, payments and addresses work the way your customers expect.",
+    currencies: ["AED", "SAR", "QAR", "KWD", "BHD", "OMR", "USD"],
+    currenciesLabel: "Sell in any of seven currencies",
     rows: [
       { term: "Currency", detail: "AED with the new Dirham symbol, or SAR, QAR, KWD, BHD, OMR and USD." },
       { term: "VAT", detail: "Tax classes per product (standard, zero-rated, exempt), VAT on every invoice line, credit notes." },
       { term: "Payments", detail: "Stripe or Nomod cards, Tabby and Tamara pay-later, PayPal, cash on delivery and pay at pickup." },
       { term: "Addresses", detail: "Emirates and governorates as real fields, with a map pin for the driver." },
     ] as Row[],
-    invoiceLabel: "A demo tax invoice in dirhams with VAT on each line and a tax summary.",
   },
   security: {
     h2: "Your keys and customer data, protected",
     intro: "The parts that hold your money and your customers' details get the most care.",
     rows: [
-      { term: "Payment keys", detail: "Your gateway and WhatsApp keys are encrypted with AES-256-GCM and never shown again." },
-      { term: "Sign-in", detail: "Two-factor sign-in for staff, and a list of active sessions you can end." },
+      { term: "Encrypted keys", detail: "Your payment and WhatsApp keys are encrypted with AES-256-GCM and never shown again." },
+      { term: "Two-factor sign-in", detail: "Authenticator codes for staff, and a list of active sessions you can end." },
       { term: "Access log", detail: "Each time staff open a customer or an order, or export customer data, it is logged and kept for a year." },
-      { term: "Backups", detail: "Daily encrypted backups of the database, restore-tested before each release." },
+      { term: "Daily backups", detail: "Encrypted copies of the database, restore-tested before each release." },
     ] as Row[],
-    visualLabel: "A demo security page: two-factor sign-in on, two active sessions, and recent customer data views.",
   },
   faq: {
     h2: "Questions merchants ask",
+    intro: "Short answers about price, payments, delivery and moving your shop.",
+    helpTitle: "Still have a question?",
+    helpBody: "Message us on WhatsApp and we will show you Requital with your own products.",
     items: [
       {
         q: "What does Requital cost?",
-        a: "Starting a store is free and needs no card. Paid plans are not published yet; email us to talk about pricing.",
+        a: "Starting a store is free and needs no card. Paid plans are not published yet; message us to talk about pricing.",
       },
       {
         q: "Which payment methods can my customers use?",
@@ -184,10 +230,10 @@ export const copy = {
       {
         title: "Product",
         links: [
-          { href: "#orders", label: "Orders" },
-          { href: "#delivery", label: "Delivery" },
-          { href: "#stock", label: "Stock" },
+          { href: "#follow", label: "Orders" },
+          { href: "#features", label: "Delivery and stock" },
           { href: "#store", label: "Storefront" },
+          { href: "#faq", label: "Questions" },
         ],
       },
       {

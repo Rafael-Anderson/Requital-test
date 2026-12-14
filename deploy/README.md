@@ -8,13 +8,17 @@ Mirror of `/etc/caddy/Caddyfile` on the production VPS (`187.52.114.246`).
 Captured verbatim on 2026-08-31; the only repo-side addition is the leading `#`
 comment block (a no-op for Caddy).
 
-### Landing page on requital.io (2026-12, not yet applied)
+### Landing page on requital.io (applied 2026-12-13)
 
 The `requital.io, www.requital.io` block changed from `redir https://admin.requital.io{uri} 301`
 to `reverse_proxy localhost:3002`. Deploy the storefront FIRST (its `proxy.ts` must know the
 host), then copy this Caddyfile and reload Caddy. Before the reload every path still redirects to
 the admin, exactly as today; after it, `/` is the landing page and every other path still
 redirects to the admin. Rollback: restore the old block and reload.
+
+**Applied on the VPS on 2026-12-13** by the owner's local session, after the storefront deploy of
+`224c492c`; the previous file is kept as `/etc/caddy/Caddyfile.bak-20261213-170714`. To roll back:
+copy that file over `/etc/caddy/Caddyfile` and reload Caddy.
 
 ### What it does
 
