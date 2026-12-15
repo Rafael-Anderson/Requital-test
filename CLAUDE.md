@@ -943,7 +943,7 @@ Adapted from forrestchang/andrej-karpathy-skills (MIT). Project rules above win 
 - **Verifiable goals.** Turn a task into a check: a bug fix starts with a test that reproduces it; a refactor keeps the same tests passing before and after. For multi-step work, state a short plan with a check per step.
 - **Loop until verified,** then say what was verified and what was not.
 
-## Claude Code tooling (skills and RTK)
+## Claude Code tooling (skills)
 
 Repo skills live in `.claude/skills/` (sources, commits and what was left out: `.claude/skills/THIRD_PARTY.md`). Plugins stay governed by "Plugins" above; these are skills, not plugins.
 
@@ -952,4 +952,4 @@ Repo skills live in `.claude/skills/` (sources, commits and what was left out: `
   - **Admin and storefront app UI** (`admin/`, `storefront/app`, `storefront/components`, theme sections): `impeccable` and `ui-ux-pro-max`. They work inside the rules in this file (page shells, logical properties, no em dashes, theme tokens), never against them.
   - `impeccable` here has no engine: skip every `scripts/impeccable` step (Setup step 1, `shot`, `pin`, `hooks`, `doctor`, `live`) and use Playwright for screenshots. `design-taste-frontend` has no `scripts/` or `assets/`: its checker, photo and icon tools are unavailable.
 - **Debugging and handover**: `diagnosing-bugs` for a hard bug or regression (build the red loop first); `handoff` only when asked to hand a session over.
-- **RTK** (rtk-ai/rtk, a token-saving hook that rewrites some shell commands and compacts their output) may be active in a session. When a command fails, or when reporting exact output (CI, deploy gates, test failures), re-run it without RTK and quote the raw output. Bypass it with `command <cmd>` or `rtk proxy <cmd>`. RTK must never touch CI workflows, deploy scripts or the VPS: `gh`, `ssh`, `scp`, `rsync`, `curl` and `pm2` are excluded in `~/.config/rtk/config.toml`, and nothing RTK-related is committed to `.github/` or `tools/deploy/`.
+- RTK and Graphify were trialled on 2026-12-15 and not adopted (low savings, hidden output, weaker answers than targeted grep).
