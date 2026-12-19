@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   ArrayNotEmpty,
   IsArray,
   IsBoolean,
@@ -15,6 +16,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { MAX_TAG_LENGTH, MAX_TAGS_PER_PRODUCT } from '../product-tags';
 import { ProductIngredientInput } from './product-ingredient-input.dto';
 
 export const PRODUCT_STATUSES = [
@@ -367,7 +369,9 @@ export class CreateProductDto {
   // Free-form tags, e.g. "roses", "boxes" (SRS FR-4.2, distinct from collection).
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(MAX_TAGS_PER_PRODUCT)
   @IsString({ each: true })
+  @MaxLength(MAX_TAG_LENGTH, { each: true })
   tags?: string[];
 
   // Auto-derived from name if omitted (see ProductsService.resolveUniqueSlug).

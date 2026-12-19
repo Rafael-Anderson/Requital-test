@@ -69,4 +69,16 @@ export class CreateCollectionDto extends CollectionRulesFieldsDto {
   @IsOptional()
   @IsIn(COLLECTION_SORT_KEYS)
   defaultSort?: string | null;
+
+  // Search engine listing. Blank or omitted: the storefront uses the name and
+  // description. Explicit null on update clears it.
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  metaTitle?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  metaDescription?: string | null;
 }

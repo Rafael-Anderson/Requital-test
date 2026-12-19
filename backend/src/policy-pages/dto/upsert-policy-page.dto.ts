@@ -1,4 +1,4 @@
-import { IsString } from 'class-validator';
+import { IsOptional, IsString, MaxLength } from 'class-validator';
 
 // content is rich-text HTML from the shared RichTextEditor (same
 // contentEditable-sourced HTML as product descriptions) — no separate
@@ -8,4 +8,15 @@ import { IsString } from 'class-validator';
 export class UpsertPolicyPageDto {
   @IsString()
   content!: string;
+
+  // Search engine listing; omitted = unchanged, blank or null = cleared.
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  metaTitle?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  metaDescription?: string | null;
 }

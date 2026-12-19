@@ -19,6 +19,11 @@ import {
 } from '../notify-subscriptions/notify-subscriptions.service';
 import { ProductBomService } from './product-bom.service';
 import { ProductStockService } from './product-stock.service';
+import {
+  MAX_TAG_LENGTH,
+  MAX_TAGS_PER_PRODUCT,
+  normalizeTagNames,
+} from './product-tags';
 
 // CSV import working types — see products-import.ts for the header
 // contract and classifyImportRows below for how raw CSV rows become these.
@@ -120,7 +125,7 @@ export class ProductImportService {
 
         let productId: number;
         if (group.action === 'create') {
-          const root = slugify(group.data.name);
+          const root = slugify(group.data.name, 'product');
           let slug = root;
           let suffix = 2;
           for (;;) {
@@ -382,14 +387,17 @@ export class ProductImportService {
     ctx: TenantContext,
     names: string[],
   ): Promise<number[]> {
-    const uniqueNames = [
-      ...new Set(names.map((n) => n.trim()).filter(Boolean)),
-    ];
+    // Same rule as the product form: case-insensitive dedupe, a tag longer
+    // than the column is dropped, at most MAX_TAGS_PER_PRODUCT kept.
+    const uniqueNames = normalizeTagNames(names)
+      .filter((n) => n.length <= MAX_TAG_LENGTH)
+      .slice(0, MAX_TAGS_PER_PRODUCT);
     const tagIds: number[] = [];
     for (const name of uniqueNames) {
+      // A no-op on a duplicate: an existing tag keeps its spelling.
       await conn.query(
         `INSERT INTO tag (shopId, name) VALUES (?, ?)
-         ON DUPLICATE KEY UPDATE name = VALUES(name)`,
+         ON DUPLICATE KEY UPDATE id = id`,
         [ctx.shopId, name],
       );
       const [rows] = await conn.query<RowDataPacket[]>(

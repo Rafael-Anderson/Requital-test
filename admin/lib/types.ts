@@ -632,6 +632,9 @@ export interface Collection {
   matchMode?: "all" | "any";
   // Storefront opens the collection in this order (NULL = Newest). See lib/collection-sort.ts.
   defaultSort?: string | null;
+  // Search engine listing; null = built from the name and description.
+  metaTitle?: string | null;
+  metaDescription?: string | null;
 }
 
 export type CollectionRuleField =
@@ -3531,6 +3534,9 @@ export interface PrepTimeReport {
 export interface PolicyPage {
   type: PolicyPageType;
   content: string | null;
+  // Search engine listing; null = the page name and its own text.
+  metaTitle?: string | null;
+  metaDescription?: string | null;
   updatedAt: string | null;
 }
 

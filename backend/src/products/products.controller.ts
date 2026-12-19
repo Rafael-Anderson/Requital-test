@@ -27,6 +27,7 @@ import { BulkProductIdsDto } from './dto/bulk-product-ids.dto';
 import { BulkUpdateProductStatusDto } from './dto/bulk-update-product-status.dto';
 import { BulkPriceUpdateDto } from './dto/bulk-price-update.dto';
 import { ListProductsQueryDto } from './dto/list-products-query.dto';
+import { CheckSlugQueryDto } from './dto/check-slug-query.dto';
 import { ListProductsPageQueryDto } from './dto/list-products-page-query.dto';
 import { ImportQueryDto } from './dto/import-query.dto';
 import { ProductShopifyImportService } from './product-shopify-import.service';
@@ -82,7 +83,22 @@ export class ProductsController {
       pageSize: query.pageSize,
       collectionId: query.collectionId,
       search: query.search,
+      tag: query.tag,
     });
+  }
+
+  // Before `:id`, so "tags" and "slug-check" are not read as product ids.
+  @Get('tags')
+  listTags(@CurrentUser() ctx: TenantContext) {
+    return this.productsService.listTags(ctx);
+  }
+
+  @Get('slug-check')
+  checkSlug(
+    @CurrentUser() ctx: TenantContext,
+    @Query() query: CheckSlugQueryDto,
+  ) {
+    return this.productsService.checkSlug(ctx, query.slug, query.excludeId);
   }
 
   @Roles('admin')

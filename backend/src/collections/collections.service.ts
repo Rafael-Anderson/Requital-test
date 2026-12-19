@@ -70,8 +70,8 @@ export class CollectionsService {
     try {
       const insertId = await this.db.transaction(async (conn) => {
         const [result] = await conn.query<ResultSetHeader>(
-          `INSERT INTO collection (shopId, name, slug, parentCollectionId, displayOrder, image, icon, isFeatured, description, collectionType, matchMode, defaultSort)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO collection (shopId, name, slug, parentCollectionId, displayOrder, image, icon, isFeatured, description, collectionType, matchMode, defaultSort, metaTitle, metaDescription)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             ctx.shopId,
             dto.name,
@@ -85,6 +85,8 @@ export class CollectionsService {
             automated ? 'automated' : 'manual',
             dto.matchMode ?? 'all',
             dto.defaultSort ?? null,
+            blankToNull(dto.metaTitle),
+            blankToNull(dto.metaDescription),
           ],
         );
         await this.rulesService.replace(conn, ctx.shopId, result.insertId, rules);
@@ -127,6 +129,12 @@ export class CollectionsService {
         collectionType: dto.collectionType,
         matchMode: dto.matchMode,
         defaultSort: dto.defaultSort,
+        metaTitle:
+          dto.metaTitle === undefined ? undefined : blankToNull(dto.metaTitle),
+        metaDescription:
+          dto.metaDescription === undefined
+            ? undefined
+            : blankToNull(dto.metaDescription),
       });
       await this.db.transaction(async (conn) => {
         if (set) {
@@ -267,4 +275,9 @@ export class CollectionsService {
     }
     throw error;
   }
+}
+
+function blankToNull(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
 }
