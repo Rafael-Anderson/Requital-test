@@ -10,6 +10,7 @@ import Card from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
 import PageShell from "@/components/ui/PageShell";
 import SettingsContentSkeleton, { SettingsLoadFailed } from "@/components/SettingsContentSkeleton";
+import { normalizeSocialUrl, readSocialLinks, socialUrlProblem } from "@/lib/social-links";
 
 // lucide-react has no brand/social icons (removed upstream for trademark
 // reasons — confirmed against the installed version) — these are generic
@@ -25,35 +26,6 @@ const PLATFORM_META: Record<SocialPlatform, { label: string; icon: typeof Camera
   youtube: { label: "YouTube", icon: Play },
   pinterest: { label: "Pinterest", icon: Pin },
 };
-
-// Mirrors backend/src/shop/constants.ts SOCIAL_PLATFORM_DOMAINS — kept in
-// sync by hand, same tradeoff as the order-status flow duplication.
-const EXPECTED_DOMAINS: Record<SocialPlatform, string[]> = {
-  instagram: ["instagram.com"],
-  facebook: ["facebook.com", "fb.com"],
-  tiktok: ["tiktok.com"],
-  telegram: ["t.me", "telegram.me", "telegram.org"],
-  snapchat: ["snapchat.com"],
-  x: ["x.com", "twitter.com"],
-  threads: ["threads.net", "threads.com"],
-  youtube: ["youtube.com", "youtu.be"],
-  pinterest: ["pinterest.com", "pin.it"],
-};
-
-function validateUrl(platform: SocialPlatform, value: string): string | null {
-  if (!value.trim()) return "Required";
-  let parsed: URL;
-  try {
-    parsed = new URL(value);
-  } catch {
-    return "Not a valid URL";
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "Must be http(s)";
-  if (!EXPECTED_DOMAINS[platform].some((domain) => parsed.hostname.endsWith(domain))) {
-    return `Doesn't look like a ${PLATFORM_META[platform].label} link`;
-  }
-  return null;
-}
 
 export default function OnlinePresencePage() {
   const [shop, setShop] = useState<Shop | null>(null);
@@ -74,7 +46,10 @@ export default function OnlinePresencePage() {
         if (!live) return;
         setLoadError(null);
         setShop(s);
-        const links = s.socialLinks ?? {};
+        // Only known platforms, whatever shape the row is in: a legacy
+        // JSON-string value used to turn into "platforms" 0, 1, 2... that the
+        // page could not show, and Save then refused without a word.
+        const links = readSocialLinks(s.socialLinks);
         setEnabled(new Set(Object.keys(links) as SocialPlatform[]));
         setUrls(links);
       })
@@ -108,19 +83,34 @@ export default function OnlinePresencePage() {
 
   async function handleSave() {
     const nextErrors: Partial<Record<SocialPlatform, string>> = {};
-    for (const platform of enabled) {
-      const error = validateUrl(platform, urls[platform] ?? "");
-      if (error) nextErrors[platform] = error;
+    const socialLinks: Record<string, string> = {};
+    const normalised: Partial<Record<SocialPlatform, string>> = {};
+    for (const platform of SOCIAL_PLATFORMS) {
+      if (!enabled.has(platform)) continue;
+      const url = normalizeSocialUrl(platform, urls[platform] ?? "");
+      if (url === null) {
+        nextErrors[platform] = "Enter a link or an @handle, or switch this platform off";
+        continue;
+      }
+      const problem = socialUrlProblem(platform, url, PLATFORM_META[platform].label);
+      if (problem) nextErrors[platform] = problem;
+      normalised[platform] = url;
+      socialLinks[platform] = url;
     }
+    setUrls((u) => ({ ...u, ...normalised }));
     setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
+    if (Object.keys(nextErrors).length > 0) {
+      toast("Some links need fixing. Check the highlighted fields.", "error");
+      return;
+    }
 
     setSaving(true);
     try {
-      const socialLinks: Record<string, string> = {};
-      for (const platform of enabled) socialLinks[platform] = urls[platform]!;
-      await updateShop({ socialLinks });
-      toast("Online presence saved");
+      const saved = await updateShop({ socialLinks });
+      const links = readSocialLinks(saved.socialLinks);
+      setEnabled(new Set(Object.keys(links) as SocialPlatform[]));
+      setUrls(links);
+      toast("Social links saved");
     } catch (err) {
       toast(err instanceof Error ? err.message : "Failed to save online presence", "error");
     } finally {
@@ -185,7 +175,7 @@ export default function OnlinePresencePage() {
               <Input
                 key={platform}
                 label={PLATFORM_META[platform].label}
-                placeholder="https://"
+                placeholder="https:// or @handle"
                 value={urls[platform] ?? ""}
                 onChange={(e) => {
                   setUrls((u) => ({ ...u, [platform]: e.target.value }));
