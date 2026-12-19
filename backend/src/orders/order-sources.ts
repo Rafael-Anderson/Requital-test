@@ -58,6 +58,14 @@ export const ORDER_SOURCES = [
     icon: 'store',
     channel: 'udora',
   },
+  {
+    key: 'noon',
+    label: 'noon',
+    tag: 'noon',
+    tone: 'accent',
+    icon: 'store',
+    channel: 'noon',
+  },
 ] as const;
 
 export type OrderSource = (typeof ORDER_SOURCES)[number]['key'];

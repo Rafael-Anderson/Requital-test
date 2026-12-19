@@ -47,6 +47,6 @@ import { TaxClassesModule } from '../tax-classes/tax-classes.module';
   // (see ProductsService.resolveOrderItems) — one shared place for "does
   // this item need a variant, and what's its effective price/label", same
   // reuse pattern as AffiliateService.resolveAttribution.
-  exports: [ProductsService, LowStockDigestService],
+  exports: [ProductsService, LowStockDigestService, ProductReadService],
 })
 export class ProductsModule {}

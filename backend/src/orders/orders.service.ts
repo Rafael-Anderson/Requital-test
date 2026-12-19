@@ -22,11 +22,13 @@ import type { OrderRow, OrderitemRow } from '../db/types';
 import type { TenantContext } from '../common/tenant-context';
 import { resolveOutletFilter } from '../common/outlet-scope';
 import { shopOrderNumberLabel, withShopOrderNumber } from './order-number';
+import { requestNoonCancel } from '../noon/noon-cancel-queue';
 import {
   isMarketplaceChannel,
   isReservedChannelValue,
   SHOPIFY_ORDER_CHANNEL,
   UDORA_ORDER_CHANNEL,
+  NOON_ORDER_CHANNEL,
 } from '../channels/marketplace-channels';
 import { queueShopifyWriteback } from '../shopify/shopify-writeback-queue';
 import {
@@ -913,6 +915,11 @@ export class OrdersService {
         'This order came from Udora. Its items and amounts are what Udora charged',
       );
     }
+    if (order.channel === NOON_ORDER_CHANNEL) {
+      throw new ConflictException(
+        'This order came from noon. Its items and amounts are what noon charged',
+      );
+    }
     if (order.status === 'delivered' || order.status === 'cancelled') {
       throw new BadRequestException(
         `Cannot edit delivery fee for an order that is already '${order.status}'`,
@@ -1359,6 +1366,11 @@ export class OrdersService {
     if (await this.isUdoraLinked(order)) {
       throw new ConflictException(
         'This order came from Udora. Its items and amounts are what Udora charged',
+      );
+    }
+    if (order.channel === NOON_ORDER_CHANNEL) {
+      throw new ConflictException(
+        'This order came from noon. Its items and amounts are what noon charged',
       );
     }
     if (!EDITABLE_ORDER_STATUSES.includes(order.status as OrderStatus)) {
@@ -2019,6 +2031,11 @@ export class OrdersService {
         await queueShopifyWriteback(conn, ctx.shopId, id, 'cancel', {
           restock: true,
         });
+      }
+      // noon: a staff cancel is sent to noon (items out of stock) by the noon
+      // sweep. A cancel noon itself caused (channelDesk) is never echoed.
+      if (order.channel === NOON_ORDER_CHANNEL && !options.channelDesk) {
+        await requestNoonCancel(conn, ctx.shopId, id);
       }
       if (udoraLinked) {
         await markUdoraLinkState(conn, ctx.shopId, id, 'rejected');

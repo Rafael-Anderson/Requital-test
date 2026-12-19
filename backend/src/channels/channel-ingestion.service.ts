@@ -446,6 +446,9 @@ export class ChannelIngestionService {
     conn: ChannelconnectionRow,
     order: CanonicalChannelOrder,
     payloadHash: string,
+    // A provider whose orders are acknowledged automatically (noon) says so in
+    // the merchant alert instead of "waiting for you to accept it".
+    opts: { autoAccepted?: boolean } = {},
   ): Promise<'created' | 'needs_mapping' | 'duplicate'> {
     assertCanonicalOrder(order);
     // Cheap short-circuit only. The UNIQUE (connectionId, externalOrderId) insert
@@ -512,7 +515,9 @@ export class ChannelIngestionService {
       {
         const label = clip(order.displayId ?? order.externalOrderId, 64);
         const body = complete
-          ? `New ${conn.provider} order ${label} is waiting for you to accept it.`
+          ? opts.autoAccepted
+            ? `New ${conn.provider} order ${label} arrived. Open Requital to prepare and ship it.`
+            : `New ${conn.provider} order ${label} is waiting for you to accept it.`
           : `New ${conn.provider} order ${label} has items that are not set up yet. Map them in Requital so the order can be accepted.`;
         await this.jobs.enqueue(
           conn.shopId,
