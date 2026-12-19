@@ -215,6 +215,20 @@ describe('Old URLs: fallback, import, chains, 404 noise (e2e)', () => {
     it('is tenant isolated: shop B never redirects to shop A products', async () => {
       await fallback(b.slug, '/old/gold-leaf-cake').expect(404);
       await fallback(b.slug, '/shop/anniversary-cakes').expect(404);
+      // A slug that exists in exactly ONE shop of the whole database (shop A),
+      // so a fallback query that lost its shop scope would find exactly one
+      // match and redirect. The fixed slugs above also exist in other test
+      // shops of a long-lived dev database, which hides that bug (2 matches =
+      // no redirect).
+      const onlyInA = `only-in-a-${runId}`;
+      await makeProduct(a, onlyInA);
+      await fallback(a.slug, `/old/${onlyInA}`)
+        .expect(200)
+        .expect((res) => expect(res.body).toEqual({ to: `/products/${onlyInA}`, status: 301 }));
+      await fallback(b.slug, `/old/${onlyInA}`).expect(404);
+      const onlyInACollection = `only-in-a-col-${runId}`;
+      await makeCollection(a, onlyInACollection);
+      await fallback(b.slug, `/old/${onlyInACollection}`).expect(404);
     });
 
     it('a merchant redirect row for the same path wins over the fallback', async () => {
