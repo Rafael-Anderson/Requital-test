@@ -12,11 +12,11 @@ import type { ShopRow } from '../db/types';
 import { UpdateShopDto } from './dto/update-shop.dto';
 import { UpdateShopDomainDto } from './dto/update-shop-domain.dto';
 import {
-  SOCIAL_PLATFORM_DOMAINS,
   SOCIAL_PLATFORMS,
   countryCodeFor,
 } from './constants';
 import { isValidCustomDomain } from './domain-validation';
+import { normalizeSocialUrl, readSocialLinks, socialUrlProblem } from './social-links';
 import {
   VERIFY_RECORD_PREFIX,
   type CustomDomainStatus,
@@ -71,6 +71,7 @@ export class ShopService {
       ...safeShop,
       defaultDeliveryFee: trimDecimal(shop.defaultDeliveryFee),
       taxRate: trimDecimal(shop.taxRate),
+      socialLinks: readSocialLinks(shop.socialLinks),
     };
   }
 
@@ -120,7 +121,7 @@ export class ShopService {
 
   async update(ctx: TenantContext, dto: UpdateShopDto) {
     if (dto.socialLinks) {
-      this.validateSocialLinks(dto.socialLinks);
+      dto.socialLinks = this.normalizeSocialLinks(dto.socialLinks);
     }
 
     // Country is settable once (at signup, or on first save here for a shop
@@ -410,33 +411,26 @@ export class ShopService {
     return rows[0];
   }
 
-  // Key must be a known platform; value must be a syntactically valid
-  // http(s) URL whose hostname loosely matches that platform's domain. Not
-  // checking the link actually resolves — just catches typos/wrong-platform
-  // pastes, per the "don't over-engineer this" brief.
-  private validateSocialLinks(socialLinks: Record<string, string>) {
-    for (const [platform, url] of Object.entries(socialLinks)) {
+  // Key must be a known platform; a handle or a scheme-less URL is turned
+  // into the platform URL (social-links.ts), then it must be an http(s) URL on
+  // that platform's domain. Not checking the link resolves; it catches typos
+  // and wrong-platform pastes. A blank value removes the link.
+  private normalizeSocialLinks(socialLinks: Record<string, string>) {
+    const out: Record<string, string> = {};
+    for (const [platform, raw] of Object.entries(socialLinks)) {
       if (!SOCIAL_PLATFORMS.includes(platform)) {
         throw new BadRequestException(`Unknown social platform '${platform}'`);
       }
-      let parsed: URL;
-      try {
-        parsed = new URL(url);
-      } catch {
-        throw new BadRequestException(
-          `'${url}' is not a valid URL for ${platform}`,
-        );
+      if (typeof raw !== 'string') {
+        throw new BadRequestException(`${platform} link must be text`);
       }
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-        throw new BadRequestException(`${platform} link must be http(s)`);
-      }
-      const expectedDomains = SOCIAL_PLATFORM_DOMAINS[platform];
-      if (!expectedDomains.some((domain) => parsed.hostname.endsWith(domain))) {
-        throw new BadRequestException(
-          `'${url}' doesn't look like a ${platform} link`,
-        );
-      }
+      const url = normalizeSocialUrl(platform, raw);
+      if (url === null) continue;
+      const problem = socialUrlProblem(platform, url);
+      if (problem) throw new BadRequestException(problem);
+      out[platform] = url;
     }
+    return out;
   }
 
   private assertAtLeastOnePaymentMethod(

@@ -15,6 +15,7 @@ import { ReorderBioLinksDto } from './dto/reorder-bio-links.dto';
 import { UpdateBioPageConfigDto } from './dto/update-bio-page-config.dto';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { storefrontUrl } from '../common/storefront-url';
+import { readSocialLinks } from '../shop/social-links';
 
 const PLATFORM_LABELS: Record<string, string> = {
   instagram: 'Instagram',
@@ -484,7 +485,7 @@ export class BioLinksService {
         );
       return digits ? `https://wa.me/${digits}` : null;
     }
-    const links = (shop.socialLinks as Record<string, string> | null) ?? {};
+    const links = readSocialLinks(shop.socialLinks);
     return links[platform] ?? null;
   }
 

@@ -118,6 +118,7 @@ import { SubscribeNewsletterDto } from './dto/subscribe-newsletter.dto';
 import { PolicyPagesService } from '../policy-pages/policy-pages.service';
 import { ThemesService } from '../themes/themes.service';
 import { CurrencyRatesService } from '../currency-rates/currency-rates.service';
+import { readSocialLinks } from '../shop/social-links';
 import { RegionsService, attachRegion } from '../regions/regions.service';
 import { FeaturesService } from '../features/features.service';
 import { ShopAnalyticsService } from '../shop-analytics/shop-analytics.service';
@@ -494,7 +495,7 @@ export class PublicService {
       whatsappFloatingButtonEnabled: flags.whatsapp_floating_button,
       disableStoreCart: shop.disableStoreCart,
       cartDisabledMode: shop.cartDisabledMode,
-      socialLinks: shop.socialLinks,
+      socialLinks: readSocialLinks(shop.socialLinks),
       productDisplayOrientation: shop.productDisplayOrientation,
       productImageZoomEnabled: flags.product_image_zoom,
       showCollectionMenu: flags.collection_menu,
