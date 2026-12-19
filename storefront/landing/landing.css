@@ -382,6 +382,27 @@
   .lp .lp-step-card { display: none; }
   .lp .lp-follow .lp-snap { margin-top: 14px; }
 }
+/* Phone with scroll-driven animation: the step words follow the lane's own timeline, so the
+   card under the board always names the stage #1047 is in. timeline-scope lifts --lane to the
+   section (the steps are not inside .lp-lane). The four cards share one grid cell and take
+   turns at the board's chip changes (cover 39, 51, 63 percent: 20, 47 and 74 percent of the
+   lane's 30-75 range); the swipe row and its hint are not needed then. Without support, with
+   reduced motion or with JS off, the swipe row of all four cards stays. */
+@supports (animation-timeline: view()) and (timeline-scope: --lane) {
+  @media (max-width: 639px) and (prefers-reduced-motion: no-preference) {
+    .lp .lp-follow { timeline-scope: --lane; }
+    .lp .lp-follow .lp-snap {
+      display: grid; grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: minmax(0, 1fr);
+      overflow: visible; scroll-snap-type: none; margin-inline: 0; padding: 0;
+    }
+    .lp .lp-follow .lp-step { grid-area: 1 / 1; animation: linear both; animation-timeline: --lane; animation-range: cover 30% cover 75%; }
+    .lp .lp-follow .lp-step-0 { animation-name: lp-lane-st-0; }
+    .lp .lp-follow .lp-step-1 { animation-name: lp-lane-st-1; }
+    .lp .lp-follow .lp-step-2 { animation-name: lp-lane-st-2; }
+    .lp .lp-follow .lp-step-3 { animation-name: lp-lane-st-3; }
+    .lp .lp-follow .lp-swipe { display: none; }
+  }
+}
 @supports (animation-timeline: view()) {
   @media (max-width: 639px) and (prefers-reduced-motion: no-preference) {
     .lp .lp-lane { view-timeline: --lane block; }
