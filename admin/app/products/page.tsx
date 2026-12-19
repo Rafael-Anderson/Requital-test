@@ -46,6 +46,7 @@ import Checkbox from "@/components/ui/Checkbox";
 import Select from "@/components/ui/Select";
 import InlineErrorMessage from "@/components/ui/InlineErrorMessage";
 import BulkActionBar from "@/components/ui/BulkActionBar";
+import NoonBulkSendButton from "@/components/noon/NoonBulkSendButton";
 import Thumbnail from "@/components/ui/Thumbnail";
 import { useToast } from "@/components/ui/Toast";
 import { useUndoableDelete } from "@/lib/useUndoableDelete";
@@ -570,6 +571,7 @@ function InventoryPageContent() {
         <Button size="sm" variant="secondary" onClick={handleBulkExport} disabled={bulkBusy}>
           Export CSV
         </Button>
+        <NoonBulkSendButton productIds={selection.selectedIds} disabled={bulkBusy} />
         <Button size="sm" variant="danger" onClick={handleBulkDelete} disabled={bulkBusy}>
           Delete
         </Button>

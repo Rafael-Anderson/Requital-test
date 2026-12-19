@@ -31,6 +31,7 @@ import Money from "@/components/Money";
 import CancelOrderDialog from "@/components/orders/CancelOrderDialog";
 import ShopifyOrderPanel from "@/components/shopify/ShopifyOrderPanel";
 import UdoraOrderPanel from "@/components/udora/UdoraOrderPanel";
+import NoonOrderPanel from "@/components/noon/NoonOrderPanel";
 import DeliveryAssignmentTag from "@/components/orders/DeliveryAssignmentTag";
 import { orderItemName } from "@/lib/variant-label";
 
@@ -156,6 +157,12 @@ export default function OrderDetailPage() {
           </div>
         )}
       </div>
+
+      {order.channel === "noon" && (
+        <div className="mb-4">
+          <NoonOrderPanel orderId={order.id} canManage={!!user && SLIDER_ROLES.includes(user.role)} />
+        </div>
+      )}
 
       <Card className="mb-4">
         <h2 className="font-medium mb-2">Customer</h2>

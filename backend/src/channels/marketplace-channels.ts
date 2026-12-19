@@ -46,11 +46,19 @@ export const SHOPIFY_ORDER_CHANNEL = 'shopify';
 // customer, the money was taken by Udora and the amounts are Udora's.
 export const UDORA_ORDER_CHANNEL = 'udora';
 
+// noon.com FBPI orders: imported like Udora (own module), handled in the
+// ordinary order screens; amounts frozen as noon reported them.
+export const NOON_ORDER_CHANNEL = 'noon';
+
 // Providers whose orders live in the ordinary order screens rather than on the
 // Marketplace desk. Every desk / marketplace-only query excludes them with
 // OWN_SCREEN_PROVIDERS_SQL (a literal list, never user input).
-export const OWN_SCREEN_PROVIDERS = [SHOPIFY_ORDER_CHANNEL, UDORA_ORDER_CHANNEL] as const;
-export const OWN_SCREEN_PROVIDERS_SQL = "('shopify', 'udora')";
+export const OWN_SCREEN_PROVIDERS = [
+  SHOPIFY_ORDER_CHANNEL,
+  UDORA_ORDER_CHANNEL,
+  NOON_ORDER_CHANNEL,
+] as const;
+export const OWN_SCREEN_PROVIDERS_SQL = "('shopify', 'udora', 'noon')";
 
 // "This order was sold and paid somewhere else": a marketplace OR a connected
 // Shopify store. Nothing customer facing is sent for it (no email, WhatsApp,
@@ -63,7 +71,8 @@ export function isImportedOrderChannel(
   return (
     isMarketplaceChannel(channel) ||
     channel === SHOPIFY_ORDER_CHANNEL ||
-    channel === UDORA_ORDER_CHANNEL
+    channel === UDORA_ORDER_CHANNEL ||
+    channel === NOON_ORDER_CHANNEL
   );
 }
 

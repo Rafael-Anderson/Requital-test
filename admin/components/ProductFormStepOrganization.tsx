@@ -14,6 +14,7 @@ import VariantsSection from "@/components/VariantsSection";
 import AttributesSection from "@/components/AttributesSection";
 import FaqsSection from "@/components/FaqsSection";
 import AdditionalInfoSection from "@/components/AdditionalInfoSection";
+import NoonProductPanel from "@/components/noon/NoonProductPanel";
 import ImageDropzone from "@/components/ui/ImageDropzone";
 import { useToast } from "@/components/ui/Toast";
 import {
@@ -302,6 +303,9 @@ export default function ProductFormStepOrganization({
           <MetafieldsSection editor={form.metafields} />
         </Card>
       )}
+
+      {/* noon marketplace listing: renders nothing unless noon is connected. */}
+      {form.product && <NoonProductPanel product={form.product} />}
 
       {creating && (
         <Modal

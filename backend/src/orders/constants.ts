@@ -2,6 +2,7 @@ import {
   MARKETPLACE_ORDER_CHANNELS,
   SHOPIFY_ORDER_CHANNEL,
   UDORA_ORDER_CHANNEL,
+  NOON_ORDER_CHANNEL,
 } from '../channels/marketplace-channels';
 
 export const ORDER_STATUSES = [
@@ -61,6 +62,9 @@ export const IMMEDIATE_STOCK_RESERVATION_CHANNELS: string[] = [
   SHOPIFY_ORDER_CHANNEL,
   // Udora orders take NO stock in v1 either (same rule as Shopify).
   UDORA_ORDER_CHANNEL,
+  // noon orders hold REAL stock from arrival (ChannelIngestionService.ingestOrder
+  // writes the consumption record), so confirming must not decrement again.
+  NOON_ORDER_CHANNEL,
 ];
 
 // #9: items can be added/removed/quantity-adjusted only while the order is

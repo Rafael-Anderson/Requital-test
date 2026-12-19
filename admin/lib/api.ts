@@ -6,6 +6,14 @@ import type {
   UdoraShopChoice,
   UdoraTestResult,
   UdoraView,
+  NoonStatus,
+  NoonTestResult,
+  NoonListingItem,
+  NoonListingInput,
+  NoonProductRow,
+  NoonRecentOrder,
+  NoonLogRow,
+  NoonOrderPanel,
   UdoraWritebackKind,
   Campaign,
   CampaignStatusInfo,
@@ -3342,4 +3350,88 @@ export function setMerchantFeedToken(required: boolean) {
     method: "PUT",
     body: JSON.stringify({ required }),
   });
+}
+
+// ---- noon.com marketplace (FBPI). Shipped off: every route 404s until the
+// platform switch and the shop's noon_marketplace feature are both on. ----
+export function noonWebhookUrl(path: string): string {
+  return `${API_URL}${path}`;
+}
+export function getNoonStatus() {
+  return apiFetch<NoonStatus>("/noon/status");
+}
+export function saveNoonKey(input: { keyFile: string; projectCode?: string; countries?: string[] }) {
+  return apiFetch<NoonTestResult>("/noon/key", { method: "PUT", body: JSON.stringify(input) });
+}
+export function updateNoonSettings(input: { countries?: string[]; priceMarkup?: Record<string, number>; stockBuffer?: number; enabled?: boolean }) {
+  return apiFetch<NoonStatus>("/noon/settings", { method: "PATCH", body: JSON.stringify(input) });
+}
+export function testNoonConnection() {
+  return apiFetch<NoonTestResult>("/noon/test", { method: "POST" });
+}
+export function mapNoonWarehouse(warehouseCode: string, outletId: number | null) {
+  return apiFetch<NoonStatus>(`/noon/warehouses/${encodeURIComponent(warehouseCode)}`, {
+    method: "PUT",
+    body: JSON.stringify({ outletId }),
+  });
+}
+export function createNoonWebhookCredentials() {
+  return apiFetch<{ webhookPath: string; apiKey: string }>("/noon/webhook-credentials", { method: "POST" });
+}
+export function disconnectNoon() {
+  return apiFetch<NoonStatus>("/noon", { method: "DELETE" });
+}
+export function listNoonProducts() {
+  return apiFetch<NoonProductRow[]>("/noon/products");
+}
+export function getNoonListing(productId: number) {
+  return apiFetch<NoonListingItem[]>(`/noon/products/${productId}`);
+}
+export function saveNoonListing(productId: number, input: NoonListingInput) {
+  return apiFetch<NoonListingItem[]>(`/noon/products/${productId}`, { method: "PUT", body: JSON.stringify(input) });
+}
+export function pushNoonProduct(productId: number) {
+  return apiFetch<NoonListingItem[]>(`/noon/products/${productId}/push`, { method: "POST" });
+}
+export function refreshNoonProduct(productId: number) {
+  return apiFetch<NoonListingItem[]>(`/noon/products/${productId}/refresh`, { method: "POST" });
+}
+export function bulkSendToNoon(productIds: number[]) {
+  return apiFetch<{ results: { productId: number; ok: boolean; error?: string }[] }>("/noon/products/bulk-send", {
+    method: "POST",
+    body: JSON.stringify({ productIds }),
+  });
+}
+export function searchNoonCategories(q: string) {
+  return apiFetch<Record<string, unknown>>(`/noon/categories?q=${encodeURIComponent(q)}`);
+}
+export function getNoonCategoryAttributes(code: string) {
+  return apiFetch<Record<string, unknown>>(`/noon/categories/${encodeURIComponent(code)}/attributes`);
+}
+export function syncNoonPrices(force = false) {
+  return apiFetch<{ sent: number; skipped: string | null }>("/noon/sync/prices", { method: "POST", body: JSON.stringify({ force }) });
+}
+export function syncNoonStock(force = false) {
+  return apiFetch<{ sent: number; skipped: string | null }>("/noon/sync/stock", { method: "POST", body: JSON.stringify({ force }) });
+}
+export function listNoonOrders() {
+  return apiFetch<NoonRecentOrder[]>("/noon/orders");
+}
+export function retryNoonOrder(orderNr: string) {
+  return apiFetch<{ ok: boolean }>(`/noon/orders/${encodeURIComponent(orderNr)}/retry`, { method: "POST" });
+}
+export function getNoonLog() {
+  return apiFetch<NoonLogRow[]>("/noon/log");
+}
+export function getNoonOrderPanel(orderId: number) {
+  return apiFetch<NoonOrderPanel>(`/noon/order/${orderId}`);
+}
+export function createNoonShipment(orderId: number, input: { courier: "noon" | "own"; courierName?: string; awbNr?: string }) {
+  return apiFetch<NoonOrderPanel>(`/noon/order/${orderId}/shipment`, { method: "POST", body: JSON.stringify(input) });
+}
+export function cancelNoonShipment(orderId: number) {
+  return apiFetch<NoonOrderPanel>(`/noon/order/${orderId}/shipment`, { method: "DELETE" });
+}
+export function uploadNoonInvoice(orderId: number, input: { pdfBase64: string; invoiceNr: string; issuedAt: string }) {
+  return apiFetch<NoonOrderPanel>(`/noon/order/${orderId}/invoice`, { method: "POST", body: JSON.stringify(input) });
 }

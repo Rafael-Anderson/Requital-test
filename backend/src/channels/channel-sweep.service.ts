@@ -168,8 +168,11 @@ export class ChannelSweepService {
   async pollConnections(): Promise<number> {
     const due = new Date(Date.now() - POLL_INTERVAL_SECONDS * 1000);
     const rows = await this.db.query<(ChannelconnectionRow & RowDataPacket)[]>(
+      // Own-screen anchors (Shopify, Udora, noon) are never polled here; left
+      // in, their never-set lastSyncAt sorts first and starves the batch.
       `SELECT * FROM channelconnection
-        WHERE enabled = 1 AND (lastSyncAt IS NULL OR lastSyncAt < ?)
+        WHERE enabled = 1 AND provider NOT IN ${OWN_SCREEN_PROVIDERS_SQL}
+          AND (lastSyncAt IS NULL OR lastSyncAt < ?)
         ORDER BY lastSyncAt ASC LIMIT ?`,
       [due, BATCH],
     );

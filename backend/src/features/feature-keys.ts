@@ -182,7 +182,16 @@ export const FEATURE_KEYS = {
   udora_integration: {
     source: 'table',
     default: false,
-    description: 'Udora seller connection: order import and optional status write-back',
+    description:
+      'Udora seller connection: order import and optional status write-back',
+  },
+  // noon.com marketplace (FBPI): products, prices, stock and orders. Also needs
+  // the platform switch NOON_MARKETPLACE_ENABLED. Consumer: noon/*.
+  noon_marketplace: {
+    source: 'table',
+    default: false,
+    description:
+      'noon.com marketplace: list products, sync prices and stock, import orders',
   },
 } as const satisfies Record<string, FeatureDef>;
 

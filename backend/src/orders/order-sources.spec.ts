@@ -15,9 +15,11 @@ function entriesFrom(text: string) {
     text.indexOf('] as const'),
   );
   const field = (name: string) =>
-    [...block.matchAll(new RegExp(`${name}: (?:["']([^"']*)["']|(null))`, 'g'))].map(
-      (m) => (m[2] === 'null' ? null : m[1]),
-    );
+    [
+      ...block.matchAll(
+        new RegExp(`${name}: (?:["']([^"']*)["']|(null))`, 'g'),
+      ),
+    ].map((m) => (m[2] === 'null' ? null : m[1]));
   const keys = field('key');
   return keys.map((key, i) => ({
     key,
@@ -40,7 +42,7 @@ describe('order source registry', () => {
     expect(entriesFrom(text)).toEqual(canonical);
   });
 
-  it('has Website, Custom order, Talabat, Deliveroo, Shopify and Udora, keys unique', () => {
+  it('has Website, Custom order, Talabat, Deliveroo, Shopify, Udora and noon, keys unique', () => {
     expect(ORDER_SOURCES.map((s) => s.key)).toEqual([
       'website',
       'custom',
@@ -48,8 +50,11 @@ describe('order source registry', () => {
       'deliveroo',
       'shopify',
       'udora',
+      'noon',
     ]);
-    expect(new Set(ORDER_SOURCES.map((s) => s.key)).size).toBe(ORDER_SOURCES.length);
+    expect(new Set(ORDER_SOURCES.map((s) => s.key)).size).toBe(
+      ORDER_SOURCES.length,
+    );
   });
 
   it('maps a marketplace channel to its source, and nothing else', () => {
@@ -72,7 +77,7 @@ describe('order source registry', () => {
 
   it('sorts in registry order, then newest first, then id', () => {
     expect(orderSourceSortSql('o')).toMatch(
-      /^FIELD\(COALESCE\(o\.source,[\s\S]*\), 'website', 'custom', 'talabat', 'deliveroo', 'shopify', 'udora'\) ASC, o\.createdAt DESC, o\.id DESC$/,
+      /^FIELD\(COALESCE\(o\.source,[\s\S]*\), 'website', 'custom', 'talabat', 'deliveroo', 'shopify', 'udora', 'noon'\) ASC, o\.createdAt DESC, o\.id DESC$/,
     );
   });
 });

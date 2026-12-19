@@ -4739,3 +4739,109 @@ export interface MerchantFeedValidation {
   problems: { id: string; problems: string[] }[];
   shopProblems: string[];
 }
+
+// ---- noon.com marketplace (FBPI) ----
+export interface NoonWarehouse {
+  warehouseCode: string;
+  name: string | null;
+  countryCode: string | null;
+  outletId: number | null;
+  outletName: string | null;
+}
+export interface NoonStatus {
+  platformEnabled: boolean;
+  featureEnabled: boolean;
+  connected: boolean;
+  enabled: boolean;
+  keyIdLast4: string | null;
+  projectCode: string | null;
+  countries: string[];
+  // 'connected' | 'credentials_rejected' | 'rate_limited' | null (never tested)
+  status: string | null;
+  statusAt: string | null;
+  lastError: string | null;
+  throttledUntil: string | null;
+  webhookConfigured: boolean;
+  priceMarkup: Record<string, number>;
+  stockBuffer: number;
+  lastPriceSyncAt: string | null;
+  lastStockSyncAt: string | null;
+  lastStockReconcileAt: string | null;
+  lastOrderAt: string | null;
+  warehouses: NoonWarehouse[];
+}
+export type NoonTestResult =
+  | { ok: true; warehouses: number; status: NoonStatus }
+  | { ok: false; message: string; status: NoonStatus };
+export interface NoonListingItem {
+  variantId: number | null;
+  partnerSku: string;
+  enabled: boolean;
+  categoryCode: string | null;
+  brand: string | null;
+  barcode: string | null;
+  attributes: Record<string, string>;
+  skuParent: string | null;
+  reviewStatus: string | null;
+  rejectionReasons: string[];
+  lastPushedAt: string | null;
+  lastCheckedAt: string | null;
+  lastError: string | null;
+}
+export interface NoonListingInput {
+  enabled: boolean;
+  categoryCode?: string | null;
+  brand?: string | null;
+  attributes?: Record<string, string>;
+  items: { variantId: number | null; partnerSku: string; barcode?: string | null }[];
+}
+export interface NoonProductRow {
+  productId: number;
+  name: string;
+  variantId: number | null;
+  partnerSku: string;
+  enabled: boolean;
+  reviewStatus: string | null;
+  rejectionReasons: string[];
+  lastPushedAt: string | null;
+  lastError: string | null;
+}
+export interface NoonRecentOrder {
+  orderNr: string;
+  orderId: number | null;
+  shopOrderNumber: number | null;
+  orderStatus: string | null;
+  state: string;
+  lastError: string | null;
+  estimatedShipBy: string | null;
+  createdAt: string;
+}
+export interface NoonLogRow {
+  kind: string;
+  ok: boolean;
+  itemCount: number | null;
+  httpStatus: number | null;
+  detail: string | null;
+  createdAt: string;
+}
+export interface NoonShipment {
+  integrationShipmentNr: string;
+  courier: string | null;
+  awbNr: string | null;
+  status: string;
+  invoiceNr: string | null;
+  invoiceUploadedAt: string | null;
+  lastError: string | null;
+  createdAt: string;
+}
+export interface NoonOrderPanel {
+  orderNr: string;
+  warehouseCode: string | null;
+  countryCode: string | null;
+  estimatedShipBy: string | null;
+  items: { mpItemNr: string; partnerSku: string; mpStatus: string; integrationStatus: string }[];
+  cancelRequestedAt: string | null;
+  cancelSentAt: string | null;
+  cancelError: string | null;
+  shipments: NoonShipment[];
+}
