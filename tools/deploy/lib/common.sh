@@ -684,6 +684,34 @@ backend_log_counts() {
 # could not start your online payment"). Shop ids, gateways, error classes,
 # HTTP statuses, provider codes, counts and times only: never a key, a message,
 # a customer or an amount.
+# Scan to Stock's AI reader: whether the platform key and the price settings
+# are set (yes/no and where, never a value) and AI scans by outcome. Counts,
+# token sums and the estimated cost only; no document content exists to print.
+scan_ai_report() {
+  local phase="$1" envfile="$APP_DIR/backend/.env" key src out
+  echo "scan ai report ($phase) (read-only; set/unset, outcomes, counts and token sums only):"
+  echo "  platform settings [name: source]:"
+  for key in ANTHROPIC_API_KEY SCAN_AI_MODEL SCAN_AI_INPUT_USD_PER_MTOK SCAN_AI_OUTPUT_USD_PER_MTOK SCAN_AI_MONTHLY_LIMIT_DEFAULT SCAN_AI_MAX_PAGES; do
+    src="unset (code default)"
+    if [ -f "$envfile" ] && grep -qE "^${key}=.+" "$envfile"; then src="backend/.env"; fi
+    if [ "$(db_query "SELECT COUNT(*) FROM platformsetting WHERE name = '$key' AND valueEnc IS NOT NULL" 2>/dev/null)" = "1" ]; then
+      src="platform admin setting (overrides .env)"
+    fi
+    echo "    $key: $src"
+  done
+  if [ "$(db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'scanaiusage'" 2>/dev/null)" != "1" ]; then
+    echo "  (no scanaiusage table yet)"
+    return 0
+  fi
+  echo "  AI scans ever [outcome documentType count inputTokens outputTokens estimatedCostUsd first last]:"
+  if out="$(db_query "SELECT outcome, documentType, COUNT(*), IFNULL(SUM(inputTokens), 0), IFNULL(SUM(outputTokens), 0), IFNULL(SUM(estimatedCostUsd), 0), DATE_FORMAT(MIN(createdAt), '%Y-%m-%d %H:%i'), DATE_FORMAT(MAX(createdAt), '%Y-%m-%d %H:%i') FROM scanaiusage GROUP BY outcome, documentType ORDER BY outcome, documentType" 2>/dev/null)"; then
+    if [ -n "$out" ]; then printf '%s\n' "$out" | tr '\t' ' ' | sed 's/^/    /'; else echo "    (none)"; fi
+  else
+    echo "    (query failed)"
+  fi
+  return 0
+}
+
 payments_report() {
   local phase="$1"
   echo "payments report ($phase) (read-only; shop ids, gateways, error classes and counts only):"
