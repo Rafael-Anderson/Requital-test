@@ -3350,6 +3350,9 @@ export function setMerchantFeedToken(required: boolean) {
 
 // ---- noon.com marketplace (FBPI). Shipped off: every route 404s until the
 // platform switch and the shop's noon_marketplace feature are both on. ----
+export function noonWebhookUrl(path: string): string {
+  return `${API_URL}${path}`;
+}
 export function getNoonStatus() {
   return apiFetch<NoonStatus>("/noon/status");
 }
