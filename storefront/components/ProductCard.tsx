@@ -15,6 +15,7 @@ import WishlistButton from "@/components/WishlistButton";
 import { useProductCardImageIndex } from "@/lib/use-product-card-image-index";
 import type { Product } from "@/lib/types";
 import StoreImage from "@/components/StoreImage";
+import { formatPriceAmount } from "@/lib/currency";
 
 // Struck-through original + discounted price, shared by the grid and list
 // card layouts below — an active auto discount needs zero customer action
@@ -33,20 +34,20 @@ function PriceDisplay({
   if (!discounted) {
     return (
       <>
-        {product.price} <span className="font-normal text-price-main"><CurrencySymbol code={currency} /></span>
+        {formatPriceAmount(product.price, currency)} <span className="font-normal text-price-main"><CurrencySymbol code={currency} /></span>
       </>
     );
   }
   return (
     <>
       <span className="line-through text-price-main font-normal me-1.5">
-        {discounted.originalPrice} <CurrencySymbol code={currency} />
+        {formatPriceAmount(discounted.originalPrice, currency)} <CurrencySymbol code={currency} />
       </span>
       {/* Phase B1 — `text-sale-price` (default #dc2626 = the old `text-red-600`),
           overridable via prices.salePriceColor. `strikethrough-only` drops the
           colour entirely (only the struck original marks the discount). */}
       <span className={saleStyle === "strikethrough-only" ? "" : "text-sale-price"}>
-        {discounted.discountedPrice} <span className="font-normal"><CurrencySymbol code={currency} /></span>
+        {formatPriceAmount(discounted.discountedPrice, currency)} <span className="font-normal"><CurrencySymbol code={currency} /></span>
       </span>
     </>
   );

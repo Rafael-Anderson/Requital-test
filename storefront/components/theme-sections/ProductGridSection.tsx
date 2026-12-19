@@ -22,6 +22,7 @@ import WishlistButton from "@/components/WishlistButton";
 import type { Collection, Product } from "@/lib/types";
 import type { SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
 import StoreImage from "@/components/StoreImage";
+import { formatPriceAmount } from "@/lib/currency";
 
 // Split into a mobile piece (overridable via settings.mobileColumns, see
 // mobileColumnsFor()) and a tablet/desktop piece - Tailwind classes must be
@@ -269,7 +270,7 @@ function GridProductCard({
         <>
           <span className="line-through text-price-main font-normal me-1.5">
             {currencyPrefix}
-            {discounted.originalPrice}
+            {formatPriceAmount(discounted.originalPrice, shopCurrency)}
           </span>
           {/* ponytail: the colour token only, not prices.salePriceStyle's
               `strikethrough-only` variant that ProductCard also honours -
@@ -278,13 +279,13 @@ function GridProductCard({
               (which salePriceColor sets) applies either way. */}
           <span className="text-sale-price">
             {currencyPrefix}
-            {discounted.discountedPrice}
+            {formatPriceAmount(discounted.discountedPrice, shopCurrency)}
           </span>
         </>
       ) : (
         <>
           {currencyPrefix}
-          {product.price}
+          {formatPriceAmount(product.price, shopCurrency)}
         </>
       )}
     </p>

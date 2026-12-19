@@ -9,6 +9,7 @@ import { JobsService } from '../jobs/jobs.service';
 import { SchedulerService } from '../jobs/scheduler.service';
 import { generateOpaqueToken } from '../common/token-hash';
 import { escapeHtml } from '../common/email';
+import { formatMoney } from '../common/money-format';
 import type { TenantContext } from '../common/tenant-context';
 import { CaptureAbandonedCartDto } from './dto/capture-abandoned-cart.dto';
 import { storefrontUrl } from '../common/storefront-url';
@@ -216,7 +217,7 @@ export class AbandonedCartsService {
   ) {
     const shopRows = await this.db.query<RowDataPacket[]>(
       `SELECT subdomain, customDomain, customDomainStatus,
-              domainType
+              domainType, currency
          FROM shop WHERE id = ?`,
       [shopId],
     );
@@ -233,6 +234,9 @@ export class AbandonedCartsService {
       customDomain: shopRows[0].customDomain as string | null,
       customDomainStatus: shopRows[0].customDomainStatus as string | null,
     };
+    // Cart line prices are numbers from the storefront cart (an auto-discount
+    // can leave 449.09999999999997); print them as money, not raw.
+    const shopCurrency = shopRows[0].currency as string | null;
 
     const cutoff = new Date(Date.now() - windowMinutes * 60 * 1000);
     const candidates = await this.db.query<(AbandonedcartRow & RowDataPacket)[]>(
@@ -261,7 +265,7 @@ export class AbandonedCartsService {
         '',
         ...items.map(
           (i) =>
-            `- ${i.quantity}x ${i.name}${i.variantLabel ? ` (${i.variantLabel})` : ''}: ${i.price}`,
+            `- ${i.quantity}x ${i.name}${i.variantLabel ? ` (${i.variantLabel})` : ''}: ${formatMoney(i.price, shopCurrency)}`,
         ),
         '',
         `Pick up where you left off: ${storefrontUrl(
@@ -276,7 +280,7 @@ export class AbandonedCartsService {
       const itemRows = items
         .map(
           (i) =>
-            `<tr><td style="padding:6px 0;font-size:14px;color:#111111;">${i.quantity}&times; ${escapeHtml(i.name)}${i.variantLabel ? ` (${escapeHtml(i.variantLabel)})` : ''}</td><td style="padding:6px 0;font-size:14px;color:#111111;text-align:right;">${escapeHtml(String(i.price))}</td></tr>`,
+            `<tr><td style="padding:6px 0;font-size:14px;color:#111111;">${i.quantity}&times; ${escapeHtml(i.name)}${i.variantLabel ? ` (${escapeHtml(i.variantLabel)})` : ''}</td><td style="padding:6px 0;font-size:14px;color:#111111;text-align:right;">${escapeHtml(formatMoney(i.price, shopCurrency))}</td></tr>`,
         )
         .join('');
       const cartHtml = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f4;padding:32px 16px;"><tr><td align="center">

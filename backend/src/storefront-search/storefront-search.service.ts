@@ -2,6 +2,7 @@ import { htmlToPlainText } from '../common/plain-text';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import Fuse from 'fuse.js';
 import { DatabaseService } from '../database/database.service';
+import { trimDecimal } from '../database/decimal.util';
 import type { RowDataPacket } from 'mysql2/promise';
 
 const PAGE_SIZE = 20;
@@ -151,7 +152,9 @@ export class StorefrontSearchService {
       name: p.name as string,
       slug: p.slug as string,
       thumbnail: p.thumbnail as string,
-      price: p.price as string,
+      // Trimmed here too, not only by the pool's typeCast: this string goes
+      // straight into the search dropdown (a 30-digit price was live there).
+      price: trimDecimal(p.price as string),
       sku: p.sku as string,
       // Matched as text: the description is rich-text HTML, sometimes stored
       // escaped, and "span" or "rgb" must not match every product.

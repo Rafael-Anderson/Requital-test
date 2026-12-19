@@ -30,6 +30,7 @@ import TabbyPromoBanner from "@/components/TabbyPromoBanner";
 import { tamaraWidgetPublicKey } from "@/lib/bnpl-widgets";
 import type { Collection, Product, ProductVariant, Shop } from "@/lib/types";
 import StoreImage from "@/components/StoreImage";
+import { formatPriceAmount } from "@/lib/currency";
 
 // One selected value id per option, in option order (index i -> product.options[i]).
 type Selection = (number | null)[];
@@ -386,20 +387,20 @@ export default function ProductDetailClient({
             {autoDiscounted ? (
               <>
                 <p className="text-sm text-price-secondary line-through">
-                  {autoDiscounted.originalPrice} <CurrencySymbol code={shop?.currency} />
+                  {formatPriceAmount(autoDiscounted.originalPrice, shop?.currency)} <CurrencySymbol code={shop?.currency} />
                 </p>
                 <p className="text-xl font-semibold text-red-600">
-                  {autoDiscounted.discountedPrice} <span className="text-base font-normal"><CurrencySymbol code={shop?.currency} /></span>
+                  {formatPriceAmount(autoDiscounted.discountedPrice, shop?.currency)} <span className="text-base font-normal"><CurrencySymbol code={shop?.currency} /></span>
                 </p>
               </>
             ) : (
               <>
                 <p className="text-xl font-semibold text-product-name">
-                  {displayPrice} <span className="text-base font-normal text-price-main"><CurrencySymbol code={shop?.currency} /></span>
+                  {formatPriceAmount(displayPrice, shop?.currency)} <span className="text-base font-normal text-price-main"><CurrencySymbol code={shop?.currency} /></span>
                 </p>
                 {displayCompareAtPrice && (
                   <p className="text-sm text-price-secondary line-through">
-                    {displayCompareAtPrice} <CurrencySymbol code={shop?.currency} />
+                    {formatPriceAmount(displayCompareAtPrice, shop?.currency)} <CurrencySymbol code={shop?.currency} />
                   </p>
                 )}
               </>
@@ -641,7 +642,7 @@ export default function ProductDetailClient({
                           {addon.name}
                         </Link>
                         <p className="text-xs text-price-main mt-0.5">
-                          {addonPrice} <CurrencySymbol code={shop?.currency} />
+                          {formatPriceAmount(addonPrice, shop?.currency)} <CurrencySymbol code={shop?.currency} />
                         </p>
                       </div>
                       <button
@@ -795,11 +796,11 @@ export default function ProductDetailClient({
             <p className="font-semibold text-product-name">
               {autoDiscounted ? (
                 <span className="text-red-600">
-                  {autoDiscounted.discountedPrice} <span className="text-xs font-normal"><CurrencySymbol code={shop?.currency} /></span>
+                  {formatPriceAmount(autoDiscounted.discountedPrice, shop?.currency)} <span className="text-xs font-normal"><CurrencySymbol code={shop?.currency} /></span>
                 </span>
               ) : (
                 <>
-                  {displayPrice} <span className="text-xs font-normal text-price-main"><CurrencySymbol code={shop?.currency} /></span>
+                  {formatPriceAmount(displayPrice, shop?.currency)} <span className="text-xs font-normal text-price-main"><CurrencySymbol code={shop?.currency} /></span>
                 </>
               )}
             </p>
