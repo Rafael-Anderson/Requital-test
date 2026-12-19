@@ -700,6 +700,8 @@ export class PublicService {
       image: collection.image,
       icon: collection.icon ?? null,
       description: collection.description,
+      metaTitle: collection.metaTitle ?? null,
+      metaDescription: collection.metaDescription ?? null,
       parentCollectionId: collection.parentCollectionId,
       // NULL = the page's own default (Newest); see collections/collection-sort.ts
       defaultSort: collection.defaultSort ?? null,

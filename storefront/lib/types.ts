@@ -219,6 +219,9 @@ export interface Collection {
   isFeatured: boolean;
   parentCollectionId: number | null;
   description: string | null;
+  // Search engine listing; null = built from the name and description.
+  metaTitle?: string | null;
+  metaDescription?: string | null;
 }
 
 // Collection (taxonomy node) detail page — /[shop]/collections/[slug].
@@ -814,6 +817,9 @@ export interface SearchResponse {
 export interface PolicyPage {
   type: PolicyPageType;
   content: string;
+  // Search engine listing; null = the page name and its own text.
+  metaTitle?: string | null;
+  metaDescription?: string | null;
   updatedAt: string;
 }
 

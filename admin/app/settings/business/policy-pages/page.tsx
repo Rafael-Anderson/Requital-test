@@ -9,12 +9,28 @@ import RichTextEditor from "@/components/ui/RichTextEditor";
 import SettingsContentSkeleton, { SettingsLoadFailed } from "@/components/SettingsContentSkeleton";
 import { useToast } from "@/components/ui/Toast";
 import PageShell from "@/components/ui/PageShell";
+import SearchEngineListingCard from "@/components/SearchEngineListingCard";
+import { useStorefrontBaseUrl } from "@/lib/useStorefrontBaseUrl";
+
+function plainText(html: string | null | undefined): string {
+  return (html ?? "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+}
 
 export default function PolicyPagesSettingsPage() {
   const toast = useToast();
   const [pages, setPages] = useState<PolicyPage[] | null>(null);
   const [selected, setSelected] = useState<PolicyPageType>("TERMS");
   const [draft, setDraft] = useState("");
+  const [metaTitle, setMetaTitle] = useState("");
+  const [metaDescription, setMetaDescription] = useState("");
+  const storefrontBase = useStorefrontBaseUrl();
+
+  function loadDraft(rows: PolicyPage[] | null, type: PolicyPageType) {
+    const row = rows?.find((p) => p.type === type);
+    setDraft(row?.content ?? "");
+    setMetaTitle(row?.metaTitle ?? "");
+    setMetaDescription(row?.metaDescription ?? "");
+  }
   const [saving, setSaving] = useState(false);
 
   // Try again bumps `reloadKey`; a failed request ends in an error with Try
@@ -28,7 +44,7 @@ export default function PolicyPagesSettingsPage() {
         if (!live) return;
         setLoadError(null);
         setPages(rows);
-        setDraft(rows.find((p) => p.type === selected)?.content ?? "");
+        loadDraft(rows, selected);
       })
       .catch((err) => {
         if (live) setLoadError(err instanceof Error ? err.message : "Failed to load settings");
@@ -41,15 +57,25 @@ export default function PolicyPagesSettingsPage() {
 
   function selectType(type: PolicyPageType) {
     setSelected(type);
-    setDraft(pages?.find((p) => p.type === type)?.content ?? "");
+    loadDraft(pages, type);
   }
 
   async function handleSave() {
     setSaving(true);
     try {
-      const updated = await updatePolicyPage(selected, draft);
+      const updated = await updatePolicyPage(selected, draft, { metaTitle, metaDescription });
       setPages((prev) =>
-        (prev ?? []).map((p) => (p.type === selected ? { type: p.type, content: updated.content, updatedAt: updated.updatedAt } : p)),
+        (prev ?? []).map((p) =>
+          p.type === selected
+            ? {
+                type: p.type,
+                content: updated.content,
+                metaTitle: updated.metaTitle ?? null,
+                metaDescription: updated.metaDescription ?? null,
+                updatedAt: updated.updatedAt,
+              }
+            : p,
+        ),
       );
       toast(`${POLICY_PAGE_LABELS[selected]} saved`);
     } catch (err) {
@@ -101,6 +127,7 @@ export default function PolicyPagesSettingsPage() {
           </nav>
         </Card>
 
+        <div className="space-y-4 min-w-0">
         <Card className="space-y-4">
           <div>
             <h3 className="text-[15px] font-bold text-text-primary dark:text-zinc-50">{POLICY_PAGE_LABELS[selected]}</h3>
@@ -110,12 +137,23 @@ export default function PolicyPagesSettingsPage() {
             </p>
           </div>
           <RichTextEditor label="Content" value={draft} onChange={setDraft} />
-          <div className="flex justify-end">
-            <Button variant="primary" onClick={handleSave} disabled={saving}>
-              {saving ? "Saving…" : "Save"}
-            </Button>
-          </div>
         </Card>
+        <SearchEngineListingCard
+          title={metaTitle}
+          onTitleChange={setMetaTitle}
+          description={metaDescription}
+          onDescriptionChange={setMetaDescription}
+          fallbackTitle={POLICY_PAGE_LABELS[selected]}
+          fallbackDescription={plainText(draft)}
+          baseUrl={storefrontBase}
+          path={`/policies/${selected.toLowerCase()}`}
+        />
+        <div className="flex justify-end">
+          <Button variant="primary" onClick={handleSave} disabled={saving}>
+            {saving ? "Saving…" : "Save"}
+          </Button>
+        </div>
+        </div>
       </div>
     </PageShell>
   );

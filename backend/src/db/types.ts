@@ -573,6 +573,8 @@ export interface CollectionRow {
   // One of collections/collection-sort.ts's keys, or NULL (= Newest).
   defaultSort: string | null;
   createdAt: Date;
+  metaTitle: string | null;
+  metaDescription: string | null;
 }
 
 export interface CollectionruleRow {
@@ -844,6 +846,8 @@ export interface PolicypageRow {
   type: string;
   content: string;
   updatedAt: Date;
+  metaTitle: string | null;
+  metaDescription: string | null;
 }
 
 export interface BannerimageRow {

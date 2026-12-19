@@ -826,6 +826,16 @@ export function deleteDeliveryZone(outletId: number, zoneId: number) {
   });
 }
 
+export function listProductTags() {
+  return apiFetch<{ name: string; productCount: number }[]>(`/products/tags`);
+}
+
+export function checkProductSlug(slug: string, excludeId?: number) {
+  const q = new URLSearchParams({ slug });
+  if (excludeId) q.set("excludeId", String(excludeId));
+  return apiFetch<{ slug: string; available: boolean; suggestion: string | null }>(`/products/slug-check?${q}`);
+}
+
 export function getShop() {
   return apiFetch<Shop>("/shop");
 }
@@ -1040,10 +1050,14 @@ export function getPolicyPages() {
   return apiFetch<PolicyPage[]>("/shop/policy-pages");
 }
 
-export function updatePolicyPage(type: PolicyPageType, content: string) {
+export function updatePolicyPage(
+  type: PolicyPageType,
+  content: string,
+  listing?: { metaTitle: string; metaDescription: string },
+) {
   return apiFetch<PolicyPage>(`/shop/policy-pages/${type}`, {
     method: "PATCH",
-    body: JSON.stringify({ content }),
+    body: JSON.stringify({ content, ...listing }),
   });
 }
 
@@ -1361,8 +1375,10 @@ export function listProductsPage(params: {
   outletId?: number;
   collectionId?: number;
   search?: string;
+  tag?: string;
 }) {
   const q = new URLSearchParams({ page: String(params.page), pageSize: String(params.pageSize) });
+  if (params.tag?.trim()) q.set("tag", params.tag.trim());
   if (params.outletId) q.set("outletId", String(params.outletId));
   if (params.collectionId) q.set("collectionId", String(params.collectionId));
   if (params.search?.trim()) q.set("search", params.search.trim());
@@ -1781,6 +1797,8 @@ export function listCollections() {
 export interface CollectionInput {
   name: string;
   slug?: string;
+  metaTitle?: string | null;
+  metaDescription?: string | null;
   parentCollectionId?: number | null;
   displayOrder?: number;
   image?: string | null;

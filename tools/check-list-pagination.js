@@ -33,6 +33,7 @@ const ALLOWLIST = {
   listMenuItems: 'the storefront menu',
   listIngredientCategories: 'a small taxonomy',
   listTaxClasses: 'a few VAT classes',
+  listProductTags: 'one row per distinct tag name (autocomplete and the list filter need them all)',
   listMetafieldDefinitions: 'merchant-defined fields',
   listCollections: 'a tree the product form and filters need whole',
   listBrands: 'a few brands',

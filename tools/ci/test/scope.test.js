@@ -32,6 +32,8 @@ test('cross-app mirrors pull in the app whose test reads them', () => {
   assert.equal(jobNeeded('backend', ['admin/lib/order-sources.ts']).run, true);
   assert.equal(jobNeeded('backend', ['storefront/lib/order-sources.ts']).run, true);
   assert.equal(jobNeeded('storefront', ['admin/lib/dirham-symbol.ts']).run, true);
+  assert.equal(jobNeeded('admin', ['backend/src/common/slugify.ts']).run, true);
+  assert.equal(jobNeeded('admin', ['backend/src/products/product-tags.ts']).run, true);
   assert.equal(jobNeeded('storefront', ['backend/src/url-redirects/redirect-rules.ts']).run, true);
   assert.equal(jobNeeded('storefront', ['admin/next.config.ts']).run, true);
   assert.equal(jobNeeded('storefront', ['admin/lib/other.ts']).run, false);

@@ -7,6 +7,8 @@ import PolicyPagesSettingsPage from "./page";
 afterEach(cleanup);
 
 vi.mock("@/lib/api", () => ({
+  getShop: vi.fn().mockResolvedValue({ subdomain: "petals", domainType: "subdomain", customDomain: null }),
+  storefrontUrlFor: () => "https://petals.requital.io",
   getPolicyPages: vi.fn(),
   updatePolicyPage: vi.fn(),
 }));
@@ -58,7 +60,7 @@ describe("PolicyPagesSettingsPage", () => {
     await user.click(screen.getByRole("button", { name: /save/i }));
 
     await waitFor(() => {
-      expect(updatePolicyPage).toHaveBeenCalledWith("TERMS", "");
+      expect(updatePolicyPage).toHaveBeenCalledWith("TERMS", "", { metaTitle: "", metaDescription: "" });
     });
   });
 });

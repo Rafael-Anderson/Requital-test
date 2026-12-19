@@ -40,4 +40,10 @@ export class ListProductsPageQueryDto extends ListProductsQueryDto {
   @IsString()
   @MaxLength(100)
   search?: string;
+
+  // Only products carrying this tag (exact name, case-insensitive).
+  @IsOptional()
+  @IsString()
+  @MaxLength(191)
+  tag?: string;
 }

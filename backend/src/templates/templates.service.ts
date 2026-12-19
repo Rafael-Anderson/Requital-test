@@ -90,7 +90,7 @@ export class TemplatesService {
         [
           ctx.shopId,
           dto.title,
-          dto.slug ?? slugify(dto.title),
+          dto.slug ?? slugify(dto.title, 'template'),
           dto.description ?? null,
           dto.image ?? null,
           dto.type,

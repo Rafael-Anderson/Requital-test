@@ -29,6 +29,8 @@ export class PolicyPagesService {
       return {
         type,
         content: row?.content ?? null,
+        metaTitle: row?.metaTitle ?? null,
+        metaDescription: row?.metaDescription ?? null,
         updatedAt: row?.updatedAt ?? null,
       };
     });
@@ -37,12 +39,19 @@ export class PolicyPagesService {
   async upsert(ctx: TenantContext, type: PolicyPageType, dto: UpsertPolicyPageDto) {
     // updatedAt has no DB-level default-on-update — Prisma's @updatedAt
     // was an application-level behavior, so it's set explicitly here now.
-    await upsert(
-      this.db.pool,
-      'policypage',
-      { shopId: ctx.shopId, type, content: dto.content, updatedAt: new Date() },
-      ['content', 'updatedAt'],
-    );
+    const data: Record<string, string | number | Date | null> = {
+      shopId: ctx.shopId,
+      type,
+      content: dto.content,
+      updatedAt: new Date(),
+    };
+    const updateCols = ['content', 'updatedAt'];
+    for (const key of ['metaTitle', 'metaDescription'] as const) {
+      if (dto[key] === undefined) continue;
+      data[key] = dto[key]?.trim() || null;
+      updateCols.push(key);
+    }
+    await upsert(this.db.pool, 'policypage', data, updateCols);
     return this.findByShopAndType(ctx.shopId, type);
   }
 

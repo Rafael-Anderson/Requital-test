@@ -4,6 +4,7 @@ import {
   buildBioPageMetadata,
   buildBrandMetadata,
   buildCollectionMetadata,
+  buildPolicyMetadata,
   buildProductMetadata,
   buildShopMetadata,
   canonicalUrlFor,
@@ -231,6 +232,36 @@ describe("buildCollectionMetadata", () => {
       { name: "Roses", slug: "roses" },
     );
     expect(meta.description).toBe("Shop Roses at Petals.");
+  });
+
+  it("uses the merchant's page title and meta description when set", () => {
+    const meta = buildCollectionMetadata(
+      shop({ name: "Petals" } as Partial<Shop>),
+      { name: "Roses", slug: "roses", description: "Our roses", metaTitle: "Red roses delivered", metaDescription: "Same day roses." },
+    );
+    expect(meta.title).toBe("Red roses delivered");
+    expect(meta.description).toBe("Same day roses.");
+    expect(meta.openGraph?.title).toBe("Red roses delivered | Petals");
+  });
+});
+
+describe("buildPolicyMetadata", () => {
+  it("falls back to the page name and its text", () => {
+    const meta = buildPolicyMetadata(
+      shop({ name: "Petals", canonicalOrigin: "https://s.requital.io" } as Partial<Shop>),
+      { content: "<p>We refund within <b>7 days</b></p>" },
+      "Refund Policy",
+      "/policies/refund",
+    );
+    expect(meta.title).toBe("Refund Policy");
+    expect(meta.description).toBe("We refund within 7 days");
+    expect(meta.alternates?.canonical).toBe("https://s.requital.io/policies/refund");
+  });
+
+  it("uses the merchant's listing when set", () => {
+    const meta = buildPolicyMetadata(shop({ name: "Petals" } as Partial<Shop>), { content: "x", metaTitle: "Returns", metaDescription: "Easy returns." }, "Refund Policy", "/policies/refund");
+    expect(meta.title).toBe("Returns");
+    expect(meta.description).toBe("Easy returns.");
   });
 });
 

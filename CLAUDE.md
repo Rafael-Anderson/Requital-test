@@ -830,6 +830,13 @@ Requital's own marketing page for merchants, served on the bare `requital.io` ho
 - **Every claim on the page must be in `docs/landing/facts.md` with the code that proves it is live.** Claimed since 2026-12-13 with production evidence: Udora order sync ("once we connect it") and daily encrypted backups. Not claimed: Talabat, Deliveroo, Shopify order sync (app not publicly approved), Arabic storefront, TRN on invoices, Telr/PayTabs, pricing. "Book a demo on WhatsApp" is `wa.me/<WHATSAPP_NUMBER>` with an encoded message, one constant in `copy.en.ts`. No invented numbers, ratings or quotes: `TESTIMONIALS` in `copy.en.ts` is empty, and the section renders only when it holds real, permitted quotes.
 - Fonts (Host Grotesk, IBM Plex Sans Arabic with an Arabic `unicode-range`, OFL texts beside them) live in `storefront/public/landing-assets/`; the storefront mock's product pictures are SVG drawings in `fragments.tsx` (no photographs).
 
+## Search engine listing, handles and tags (2026-12-19)
+
+- **Handles**: `common/slugify.ts` `slugifyText` folds Latin accents and transliterates Arabic to a consonant skeleton ("ورد أحمر" is `wrd-ahmr`), ASCII only, 200 chars; mirrored in `admin/lib/slugify.ts` (a test compares them). `GET /products/slug-check?slug=&excludeId=` answers `{slug, available, suggestion}` (-2, -3, ...).
+- **Redirect on handle change**: `url-redirects/product-handle-redirect.ts` runs on the product update's own `conn` when `slug` changes on an `Available` product and `createRedirect !== false` (admin checkbox, on by default): rows pointing at the old path are re-pointed (one hop), a row FROM the new path is deleted (no loop), then old to new 301 is upserted; skipped at the 10,000 cap. Drafts never get one. Audit `url_redirect.created` with `reason: product_handle_changed`.
+- **Listing fields**: products already had `metaTitle/metaDescription`; migration `20261223100000` adds them (NULL = built from name and text) to `collection` and `policypage`. Storefront `buildCollectionMetadata` / `buildPolicyMetadata` read them. Admin `components/SearchEngineListingCard.tsx` (Google-style preview on the shop's real host, counters /70 and /160 that warn, never block) on the product form, collection modal and policy pages.
+- **Tags**: `products/product-tags.ts` (max 50 per product, 191 chars = the `tag.name` column, case-insensitive dedupe keeping the first spelling; an existing tag is never renamed by a different spelling). `GET /products/tags` (with counts) feeds the form's autocomplete and the admin list's `?tag=` filter. Tags were already in storefront search, automated-collection rules and CSV. No meta keywords tag.
+
 ## Storefront frontend (`storefront/`)
 
 - **No em dashes in user-facing copy** — same rule as admin's.

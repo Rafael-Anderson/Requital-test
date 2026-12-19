@@ -412,7 +412,7 @@ export class ScanService {
           targetId = item.matchedId;
           updated += 1;
         } else if (item.targetType === 'product') {
-          const root = slugify(item.createNew!.name);
+          const root = slugify(item.createNew!.name, 'product');
           let slug = root;
           let suffix = 2;
           for (;;) {

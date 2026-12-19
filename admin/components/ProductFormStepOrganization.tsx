@@ -14,7 +14,6 @@ import VariantsSection from "@/components/VariantsSection";
 import AttributesSection from "@/components/AttributesSection";
 import FaqsSection from "@/components/FaqsSection";
 import AdditionalInfoSection from "@/components/AdditionalInfoSection";
-import Tooltip from "@/components/ui/Tooltip";
 import ImageDropzone from "@/components/ui/ImageDropzone";
 import { useToast } from "@/components/ui/Toast";
 import {
@@ -32,6 +31,15 @@ import { PRODUCT_STATUSES, type ProductFormState } from "@/lib/useProductForm";
 import { useShopCurrency } from "@/lib/useShopCurrency";
 import { MetafieldsSection } from "@/components/MetafieldsFields";
 import Money from "@/components/Money";
+import SearchEngineListingCard from "@/components/SearchEngineListingCard";
+import ProductTagsField from "@/components/ProductTagsField";
+import { slugifyText } from "@/lib/slugify";
+import { useStorefrontBaseUrl } from "@/lib/useStorefrontBaseUrl";
+
+// Rich-text description as one line of plain text, for the search preview.
+function plainText(html: string | null | undefined): string {
+  return (html ?? "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+}
 
 export default function ProductFormStepOrganization({
   form,
@@ -44,6 +52,7 @@ export default function ProductFormStepOrganization({
   hideFeatureSections?: boolean;
 }) {
   const currency = useShopCurrency();
+  const storefrontBase = useStorefrontBaseUrl();
   const toast = useToast();
   const sortedImages = [...form.images].sort((a, b) => a.order - b.order);
 
@@ -171,42 +180,7 @@ export default function ProductFormStepOrganization({
           <Input label="Type" value={form.productType} onChange={(e) => form.setProductType(e.target.value)} />
           <Input label="Vendor" value={form.vendor} onChange={(e) => form.setVendor(e.target.value)} />
         </div>
-        <div>
-          <label className="text-sm font-medium text-text-secondary dark:text-zinc-400 block mb-1.5">Tags</label>
-          <div className="flex flex-wrap gap-1.5 mb-2">
-            {form.tags.map((tag) => (
-              <span
-                key={tag}
-                className="inline-flex items-center gap-1 rounded-full bg-black/5 dark:bg-white/10 px-2.5 py-1 text-xs"
-              >
-                {tag}
-                <Tooltip label={`Remove ${tag}`}>
-                  <button
-                    type="button"
-                    onClick={() => form.removeTag(tag)}
-                    aria-label={`Remove ${tag}`}
-                    className="text-text-faint hover:text-red-600 cursor-pointer"
-                  >
-                    ×
-                  </button>
-                </Tooltip>
-              </span>
-            ))}
-          </div>
-          <input
-            type="text"
-            value={form.tagDraft}
-            onChange={(e) => form.setTagDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                form.addTag();
-              }
-            }}
-            placeholder="Add a tag and press Enter"
-            className="w-full border border-border dark:border-white/15 rounded px-2.5 py-1.5 text-sm dark:bg-zinc-900 outline-none focus:border-accent transition-colors"
-          />
-        </div>
+        <ProductTagsField form={form} />
 
         {/* "New" badge (stakeholder #6). Storefront cards show a NEW badge
             while this is on and the optional expiry has not passed (checked
@@ -277,37 +251,35 @@ export default function ProductFormStepOrganization({
         </>
       )}
 
-      <Card>
-        <details>
-          <summary className="text-sm font-medium cursor-pointer select-none">
-            Search engine listing{" "}
-            <span className="text-xs font-normal text-text-faint">(optional, sensible defaults apply)</span>
-          </summary>
-          <div className="mt-4 space-y-4">
-            <Input
-              label="URL slug"
-              value={form.slug}
-              onChange={(e) => form.setSlug(e.target.value)}
-              placeholder={form.isEdit ? undefined : "auto-generated from name if left blank"}
-            />
-            <Input
-              label="Meta title"
-              value={form.metaTitle}
-              onChange={(e) => form.setMetaTitle(e.target.value)}
-              placeholder={form.name || "Falls back to the product name"}
-              maxLength={255}
-            />
-            <textarea
-              value={form.metaDescription}
-              onChange={(e) => form.setMetaDescription(e.target.value)}
-              placeholder="Falls back to a truncated product description"
-              maxLength={500}
-              rows={3}
-              className="flex w-full rounded-lg border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 px-3 py-2 text-sm shadow-sm shadow-black/5 transition-shadow outline-none placeholder:text-text-faint resize-y focus:border-accent focus:ring-[3px] focus:ring-accent/20"
-            />
-          </div>
-        </details>
-      </Card>
+      <SearchEngineListingCard
+        title={form.metaTitle}
+        onTitleChange={form.setMetaTitle}
+        description={form.metaDescription}
+        onDescriptionChange={form.setMetaDescription}
+        fallbackTitle={form.name}
+        fallbackDescription={plainText(form.description)}
+        baseUrl={storefrontBase}
+        handle={{
+          value: form.slug,
+          onChange: form.setSlug,
+          placeholder: form.isEdit ? undefined : slugifyText(form.name),
+          prefix: "products/",
+          status: form.slugStatus,
+          onUseSuggestion: form.setSlug,
+          redirect:
+            form.isEdit &&
+            form.product?.status === "Available" &&
+            form.product.slug &&
+            form.slug &&
+            form.slug !== form.product.slug
+              ? {
+                  checked: form.createRedirect,
+                  onChange: form.setCreateRedirect,
+                  fromPath: `/products/${form.product.slug}`,
+                }
+              : undefined,
+        }}
+      />
 
       <Card>
         <Combobox
