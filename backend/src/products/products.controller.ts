@@ -237,6 +237,16 @@ export class ProductsController {
     return this.productsService.create(ctx, dto);
   }
 
+  // "Rename image files to match product names" (old URLs keep working).
+  @Roles('admin')
+  @Post(':id/rename-images')
+  renameImages(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.productsService.renameImages(ctx, id);
+  }
+
   @Roles('admin')
   @Post(':id/duplicate')
   duplicate(

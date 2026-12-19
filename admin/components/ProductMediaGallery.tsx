@@ -10,6 +10,8 @@ import Tooltip from "@/components/ui/Tooltip";
 export interface GalleryImage {
   url: string;
   order: number;
+  // Alt text; blank = the product name is used on the storefront.
+  alt?: string | null;
 }
 
 // Multi-image gallery with drag-to-reorder — no existing component in this
@@ -22,9 +24,12 @@ export interface GalleryImage {
 export default function ProductMediaGallery({
   images,
   onChange,
+  productName,
 }: {
   images: GalleryImage[];
   onChange: (images: GalleryImage[]) => void;
+  // Shown as each alt field's placeholder: what the storefront uses when blank.
+  productName?: string;
 }) {
   const toast = useToast();
   const [uploading, setUploading] = useState(false);
@@ -63,8 +68,8 @@ export default function ProductMediaGallery({
       {images.length > 0 && (
         <div className="grid grid-cols-3 sm:grid-cols-4 gap-3 mb-3">
           {images.map((img, i) => (
+            <div key={img.url + i} className="min-w-0">
             <div
-              key={img.url + i}
               draggable
               onDragStart={() => setDragIndex(i)}
               onDragOver={(e) => e.preventDefault()}
@@ -92,6 +97,16 @@ export default function ProductMediaGallery({
                   <X className="size-3" />
                 </button>
               </Tooltip>
+            </div>
+            <input
+              type="text"
+              value={img.alt ?? ""}
+              onChange={(e) => onChange(images.map((x, k) => (k === i ? { ...x, alt: e.target.value } : x)))}
+              placeholder={productName?.trim() || "Alt text"}
+              maxLength={255}
+              aria-label={`Alt text for image ${i + 1}`}
+              className="mt-1 w-full min-w-0 rounded-md border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 px-2 py-1 text-xs outline-none placeholder:text-text-faint focus:border-accent"
+            />
             </div>
           ))}
         </div>

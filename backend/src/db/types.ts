@@ -522,6 +522,7 @@ export interface ProductimageRow {
   productId: number;
   url: string;
   order: number;
+  alt: string | null;
 }
 
 export interface ProductattributeRow {

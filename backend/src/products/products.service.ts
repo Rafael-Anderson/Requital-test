@@ -36,6 +36,10 @@ export class ProductsService {
     return this.catalog.listTags(...args);
   }
 
+  renameImages(...args: Parameters<ProductCatalogService['renameImages']>) {
+    return this.catalog.renameImages(...args);
+  }
+
   checkSlug(...args: Parameters<ProductCatalogService['checkSlug']>) {
     return this.catalog.checkSlug(...args);
   }

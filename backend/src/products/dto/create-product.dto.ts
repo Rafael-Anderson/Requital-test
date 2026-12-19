@@ -38,6 +38,12 @@ export class ProductImageInput {
   @IsInt()
   @Min(0)
   order?: number;
+
+  // Alt text for this image; blank or null = the product name is used.
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  alt?: string | null;
 }
 
 export class ProductAttributeInput {

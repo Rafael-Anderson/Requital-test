@@ -826,6 +826,10 @@ export function deleteDeliveryZone(outletId: number, zoneId: number) {
   });
 }
 
+export function renameProductImages(productId: number) {
+  return apiFetch<{ renamed: number }>(`/products/${productId}/rename-images`, { method: "POST" });
+}
+
 export function listProductTags() {
   return apiFetch<{ name: string; productCount: number }[]>(`/products/tags`);
 }
