@@ -954,3 +954,11 @@ Repo skills live in `.claude/skills/` (sources, commits and what was left out: `
   - `impeccable` here has no engine: skip every `scripts/impeccable` step (Setup step 1, `shot`, `pin`, `hooks`, `doctor`, `live`) and use Playwright for screenshots. `design-taste-frontend` has no `scripts/` or `assets/`: its checker, photo and icon tools are unavailable.
 - **Debugging and handover**: `diagnosing-bugs` for a hard bug or regression (build the red loop first); `handoff` only when asked to hand a session over.
 - RTK and Graphify were trialled on 2026-12-15 and not adopted (low savings, hidden output, weaker answers than targeted grep).
+
+## Sub-agents
+
+Two Haiku helpers live in `.claude/agents/` (plus `Explore.md`, which puts the built-in Explore on Haiku); a PreToolUse hook (`.claude/hooks/agent-bash-guard.js`, tested in `tools/ci/test/agent-bash-guard.test.js`) keeps scout read-only and keeps runner away from git writes, gh, the VPS and deploys.
+- **Delegate**: test suites, lint baselines, typechecks, builds, guardrails, Playwright screenshots and Lighthouse to `runner`; codebase sweeps, searches and reading long docs or pages to `scout`.
+- **Never delegate**: code edits, design, reviews, root-cause analysis, merges, deploys, anything on production, anything involving a secret.
+- One helper at a time, never in parallel.
+- If a helper reports a failure, the main model re-runs that exact command itself and reads the raw output before acting.
