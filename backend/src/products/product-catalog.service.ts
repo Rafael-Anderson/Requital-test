@@ -11,7 +11,9 @@ import { trimDecimal } from '../database/decimal.util';
 import type { RowDataPacket } from 'mysql2/promise';
 import type { TenantContext } from '../common/tenant-context';
 import { resolveOutletFilter } from '../common/outlet-scope';
-import { slugify } from '../common/slugify';
+import { slugify, slugifyText } from '../common/slugify';
+import { normalizeTagNames } from './product-tags';
+import { redirectOldProductHandle } from '../url-redirects/product-handle-redirect';
 import { CreateProductDto, ProductImageInput } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { UpdateProductAvailabilityDto } from './dto/update-product-availability.dto';
@@ -65,6 +67,7 @@ export class ProductCatalogService {
       pageSize?: number;
       collectionId?: number;
       search?: string;
+      tag?: string;
     },
   ) {
     const outletId = resolveOutletFilter(ctx, requestedOutletId);
@@ -109,6 +112,7 @@ export class ProductCatalogService {
       pageSize?: number;
       collectionId?: number;
       search?: string;
+      tag?: string;
     },
   ) {
     const { page, pageSize, limit, offset } = resolvePage(q);
@@ -121,6 +125,16 @@ export class ProductCatalogService {
                  WHERE pc.productId = p.id AND pc.collectionId = ?)`,
       );
       params.push(q.collectionId);
+    }
+    const tag = q.tag?.trim();
+    if (tag) {
+      // Exact tag name, case-insensitive (the column's collation), this shop only.
+      where.push(
+        `EXISTS (SELECT 1 FROM producttag pt
+                  JOIN tag t ON t.id = pt.tagId AND t.shopId = p.shopId
+                 WHERE pt.productId = p.id AND t.name = ?)`,
+      );
+      params.push(tag);
     }
     const search = q.search?.trim();
     if (search) {
@@ -677,6 +691,7 @@ export class ProductCatalogService {
         ? this.resolveFeaturedThumbnail(dto.images, current.thumbnail as string)
         : undefined;
 
+    let redirectCreated = false;
     try {
       await this.db.transaction(async (conn) => {
         if (dto.collectionIds) {
@@ -829,6 +844,22 @@ export class ProductCatalogService {
           brandId: dto.brandId,
           taxClassId: dto.taxClassId,
         });
+        // A published product's handle changed: keep the old URL working
+        // (the admin checkbox, on by default). Drafts never get one: their
+        // old URL was never public.
+        if (
+          dto.slug !== undefined &&
+          dto.slug !== current.slug &&
+          current.status === 'Available' &&
+          dto.createRedirect !== false
+        ) {
+          redirectCreated = await redirectOldProductHandle(
+            conn,
+            ctx.shopId,
+            current.slug as string,
+            dto.slug,
+          );
+        }
         if (set) {
           await conn.query(`UPDATE product SET ${set.setClause} WHERE id = ?`, [
             ...set.params,
@@ -961,7 +992,19 @@ export class ProductCatalogService {
         },
       });
     }
-    return this.read.toResponse(product);
+    if (redirectCreated) {
+      await this.auditLogService.logCtx(ctx, {
+        action: 'url_redirect.created',
+        entityType: 'url_redirect',
+        entityId: id,
+        after: {
+          fromPath: `/products/${current.slug as string}`,
+          toTarget: `/products/${dto.slug as string}`,
+          reason: 'product_handle_changed',
+        },
+      });
+    }
+    return { ...this.read.toResponse(product), redirectCreated };
   }
 
   // Deliberately the only thing this touches — see UpdateProductAvailabilityDto
@@ -1607,6 +1650,47 @@ export class ProductCatalogService {
     }
   }
 
+  // The shop's tags for the product form's autocomplete and the list filter,
+  // with how many products carry each. Only this shop's tags.
+  async listTags(ctx: TenantContext) {
+    const rows = await this.db.query<RowDataPacket[]>(
+      `SELECT t.name, COUNT(pt.productId) AS productCount
+         FROM tag t
+         LEFT JOIN producttag pt ON pt.tagId = t.id
+        WHERE t.shopId = ?
+        GROUP BY t.id, t.name
+        ORDER BY t.name ASC`,
+      [ctx.shopId],
+    );
+    return rows.map((r) => ({
+      name: r.name as string,
+      productCount: Number(r.productCount),
+    }));
+  }
+
+  // Is this handle free in this shop (ignoring `excludeId`, the product being
+  // edited)? Answers with the normalised handle and, when taken, the first free
+  // -2, -3, ... variant.
+  async checkSlug(ctx: TenantContext, raw: string, excludeId?: number) {
+    const slug = slugifyText(raw);
+    if (!slug) return { slug: '', available: false, suggestion: null };
+    const taken = async (candidate: string) => {
+      const rows = await this.db.query<RowDataPacket[]>(
+        `SELECT id FROM product WHERE shopId = ? AND slug = ? AND id <> ? LIMIT 1`,
+        [ctx.shopId, candidate, excludeId ?? 0],
+      );
+      return rows.length > 0;
+    };
+    if (!(await taken(slug))) return { slug, available: true, suggestion: null };
+    for (let n = 2; n < 1000; n += 1) {
+      const candidate = `${slug}-${n}`;
+      if (!(await taken(candidate))) {
+        return { slug, available: false, suggestion: candidate };
+      }
+    }
+    return { slug, available: false, suggestion: null };
+  }
+
   // Auto-generates a per-shop-unique slug from `base` (the product name),
   // appending -2, -3, ... on collision rather than failing — unlike sku,
   // duplicate product names are common (two "Chocolate Cake" products) and
@@ -1617,7 +1701,7 @@ export class ProductCatalogService {
     shopId: number,
     base: string,
   ): Promise<string> {
-    const root = slugify(base);
+    const root = slugify(base, 'product');
     let candidate = root;
     let suffix = 2;
     for (;;) {
@@ -1636,14 +1720,14 @@ export class ProductCatalogService {
     ctx: TenantContext,
     names: string[],
   ): Promise<number[]> {
-    const uniqueNames = [
-      ...new Set(names.map((name) => name.trim()).filter(Boolean)),
-    ];
+    // Case-insensitive: "Roses" and "roses" are one tag (the tag table's
+    // collation already treats them as one row), first spelling kept.
+    const uniqueNames = normalizeTagNames(names);
     const tagIds: number[] = [];
     for (const name of uniqueNames) {
       await this.db.execute(
         `INSERT INTO tag (shopId, name) VALUES (?, ?)
-         ON DUPLICATE KEY UPDATE name = VALUES(name)`,
+         ON DUPLICATE KEY UPDATE id = id`,
         [ctx.shopId, name],
       );
       const rows = await this.db.query<RowDataPacket[]>(

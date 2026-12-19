@@ -14,7 +14,11 @@ import {
   listOutlets,
   updateProduct,
   updateProductAvailability,
+  listProductTags,
+  checkProductSlug,
 } from "@/lib/api";
+import { addTagTo } from "@/lib/product-tags";
+import type { HandleStatus } from "@/components/SearchEngineListingCard";
 import { commitStockChanges } from "@/lib/stock";
 import {
   PRODUCT_STATUS_LABELS,
@@ -113,9 +117,52 @@ export function useProductForm(initialProduct: Product | undefined) {
   const [vendor, setVendor] = useState(product?.vendor ?? "");
   const [productType, setProductType] = useState(product?.productType ?? "");
   const [tags, setTags] = useState<string[]>(product?.tags ?? []);
+  const [tagError, setTagError] = useState<string | null>(null);
+  // The shop's existing tags, for autocomplete. Empty until loaded or on failure.
+  const [tagSuggestions, setTagSuggestions] = useState<string[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    listProductTags()
+      .then((rows) => {
+        if (!cancelled) setTagSuggestions(rows.map((r) => r.name));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [tagDraft, setTagDraft] = useState("");
 
   const [slug, setSlug] = useState(product?.slug ?? "");
+  // "Create a URL redirect from the old handle": on by default.
+  const [createRedirect, setCreateRedirect] = useState(true);
+  // The answer is stored with the handle it is about, so a stale answer (or
+  // the product's own saved handle) simply reads as "idle".
+  const [slugCheck, setSlugCheck] = useState<{ slug: string; status: HandleStatus } | null>(null);
+  const trimmedSlug = slug.trim();
+  const slugStatus: HandleStatus =
+    trimmedSlug && trimmedSlug !== product?.slug && slugCheck?.slug === trimmedSlug
+      ? slugCheck.status
+      : { kind: "idle" };
+  useEffect(() => {
+    if (!trimmedSlug || trimmedSlug === product?.slug) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      checkProductSlug(trimmedSlug, product?.id)
+        .then((r) => {
+          if (cancelled) return;
+          setSlugCheck({
+            slug: trimmedSlug,
+            status: r.available ? { kind: "available" } : { kind: "taken", suggestion: r.suggestion },
+          });
+        })
+        .catch(() => {});
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [trimmedSlug, product?.slug, product?.id]);
   const [metaTitle, setMetaTitle] = useState(product?.metaTitle ?? "");
   const [metaDescription, setMetaDescription] = useState(product?.metaDescription ?? "");
   const [collectionIds, setCollectionIds] = useState<Set<number>>(
@@ -210,10 +257,11 @@ export function useProductForm(initialProduct: Product | undefined) {
     });
   }
 
-  function addTag() {
-    const raw = tagDraft.trim();
-    if (!raw || tags.includes(raw)) return;
-    setTags((t) => [...t, raw]);
+  function addTag(value?: string) {
+    const result = addTagTo(tags, value ?? tagDraft);
+    setTagError(result.error);
+    if (result.error) return;
+    setTags(result.tags);
     setTagDraft("");
   }
 
@@ -347,6 +395,7 @@ export function useProductForm(initialProduct: Product | undefined) {
         tags,
         collectionIds: [...collectionIds],
         slug: slug || undefined,
+        ...(isEdit && product && slug && slug !== product.slug ? { createRedirect } : {}),
         metaTitle: metaTitle || undefined,
         metaDescription: metaDescription || undefined,
         ingredients: recipeRows
@@ -439,8 +488,8 @@ export function useProductForm(initialProduct: Product | undefined) {
     dimensions, setDimensions,
     vendor, setVendor,
     productType, setProductType,
-    tags, tagDraft, setTagDraft, addTag, removeTag,
-    slug, setSlug,
+    tags, tagDraft, setTagDraft, addTag, removeTag, tagError, tagSuggestions,
+    slug, setSlug, slugStatus, createRedirect, setCreateRedirect,
     metaTitle, setMetaTitle,
     metaDescription, setMetaDescription,
     collectionIds, toggleCollection,

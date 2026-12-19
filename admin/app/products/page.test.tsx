@@ -7,6 +7,7 @@ import { listCollections, listProductsPage, updateProductAvailability } from "@/
 import type { Product } from "@/lib/types";
 
 vi.mock("@/lib/api", () => ({
+  listProductTags: vi.fn().mockResolvedValue([]),
   getShop: vi.fn().mockResolvedValue({ currency: "AED" }),
   listProductsPage: vi.fn(),
   listCollections: vi.fn(),

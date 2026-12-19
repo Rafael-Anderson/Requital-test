@@ -27,6 +27,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/lib/api", () => ({
+  listProductTags: vi.fn().mockResolvedValue([]),
+  checkProductSlug: vi.fn().mockResolvedValue({ slug: "", available: true, suggestion: null }),
   resolveImageUrl: (path: string | null | undefined) => path || null,
   uploadProductImage: vi.fn(),
   updateProductOptions: vi.fn(),
@@ -148,7 +150,8 @@ describe("ProductForm wizard", () => {
     await user.click(screen.getByText("Next"));
 
     await waitFor(() => expect(screen.getByText("Create product")).toBeInTheDocument());
-    expect(screen.getByText("New Product")).toBeInTheDocument();
+    // The summary card and the search engine listing preview both show the name.
+    expect(screen.getAllByText("New Product")).toHaveLength(2);
     expect(screen.getByText(withDirham((t) => t === "50.00"))).toBeInTheDocument();
   });
 
@@ -217,7 +220,8 @@ describe("ProductForm wizard", () => {
     renderForm(existingProduct);
     await user.click(screen.getByText("Organization"));
     await waitFor(() => expect(screen.getByText("Save changes")).toBeInTheDocument());
-    expect(screen.getByText("Rose Bouquet")).toBeInTheDocument();
+    // The summary card and the search engine listing preview both show the name.
+    expect(screen.getAllByText("Rose Bouquet")).toHaveLength(2);
   });
 
   it("mode 'simple': Variants/Attributes/FAQs are opt-in links, not expanded editors", async () => {

@@ -32,6 +32,14 @@ export class ProductsService {
     return this.catalog.findAll(...args);
   }
 
+  listTags(...args: Parameters<ProductCatalogService['listTags']>) {
+    return this.catalog.listTags(...args);
+  }
+
+  checkSlug(...args: Parameters<ProductCatalogService['checkSlug']>) {
+    return this.catalog.checkSlug(...args);
+  }
+
   findOne(...args: Parameters<ProductCatalogService['findOne']>) {
     return this.catalog.findOne(...args);
   }

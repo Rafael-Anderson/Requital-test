@@ -12,6 +12,7 @@ import {
   duplicateProduct,
   listCollections,
   listProductsPage,
+  listProductTags,
   previewImportProducts,
   updateProductAvailability,
   downloadExport,
@@ -92,6 +93,21 @@ function InventoryPageContent() {
   // page 1.
   const collectionFilter = pagination.params.get("collection") ?? "";
   const urlSearch = pagination.params.get("q") ?? "";
+  const tagFilter = pagination.params.get("tag") ?? "";
+  const [shopTags, setShopTags] = useState<string[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    listProductTags()
+      .then((rows) => {
+        if (!cancelled) setShopTags(rows.filter((r) => r.productCount > 0).map((r) => r.name));
+      })
+      .catch(() => {
+        /* the filter just stays at "All tags" */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [searchText, setSearchText] = useState(urlSearch);
   const [allProgress, setAllProgress] = useState<{ loaded: number; total: number } | null>(null);
   const [capped, setCapped] = useState(false);
@@ -121,6 +137,7 @@ function InventoryPageContent() {
       outletId: selectedOutletId ?? undefined,
       collectionId: collectionFilter ? Number(collectionFilter) : undefined,
       search: urlSearch,
+      tag: tagFilter || undefined,
     };
     if (all) {
       // Everything on one long page: fetched a hundred at a time, up to a ceiling,
@@ -173,7 +190,7 @@ function InventoryPageContent() {
       .catch(() => {
         /* the filter just stays at "All collections" */
       });
-  }, [selectedOutletId, page, pageSize, all, collectionFilter, urlSearch]);
+  }, [selectedOutletId, page, pageSize, all, collectionFilter, urlSearch, tagFilter]);
 
   useEffect(() => {
     refresh();
@@ -421,6 +438,23 @@ function InventoryPageContent() {
             ))}
           </Select>
         </div>
+        {(shopTags.length > 0 || tagFilter) && (
+          <div className="order-4 w-40 min-w-0 max-w-full sm:order-3">
+            <Select
+              value={tagFilter}
+              onChange={(e) => pagination.resetPage({ tag: e.target.value || null })}
+              aria-label="Filter by tag"
+            >
+              <option value="">All tags</option>
+              {tagFilter && !shopTags.includes(tagFilter) && <option value={tagFilter}>{tagFilter}</option>}
+              {shopTags.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
         <div className="order-2 sm:order-4">
           <DropdownMenu
             trigger={({ toggle, open }) => (

@@ -32,13 +32,9 @@ import { useToast } from "@/components/ui/Toast";
 import { useMetafieldEditor } from "@/lib/useMetafieldEditor";
 import { MetafieldsSection } from "@/components/MetafieldsFields";
 
-function slugify(input: string): string {
-  return input
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
+import { slugifyText as slugify } from "@/lib/slugify";
+import SearchEngineListingCard from "@/components/SearchEngineListingCard";
+import { useStorefrontBaseUrl } from "@/lib/useStorefrontBaseUrl";
 
 export default function CollectionFormModal({
   collection,
@@ -58,6 +54,9 @@ export default function CollectionFormModal({
     collection?.parentCollectionId != null ? String(collection.parentCollectionId) : "",
   );
   const [description, setDescription] = useState(collection?.description ?? "");
+  const [metaTitle, setMetaTitle] = useState(collection?.metaTitle ?? "");
+  const [metaDescription, setMetaDescription] = useState(collection?.metaDescription ?? "");
+  const storefrontBase = useStorefrontBaseUrl();
   const [defaultSort, setDefaultSort] = useState<string>(collection?.defaultSort ?? "");
   const [displayOrder, setDisplayOrder] = useState(String(collection?.displayOrder ?? 0));
   const [isFeatured, setIsFeatured] = useState(collection?.isFeatured ?? false);
@@ -164,6 +163,8 @@ export default function CollectionFormModal({
           displayOrder: order,
           isFeatured,
           description,
+          metaTitle,
+          metaDescription,
           defaultSort: defaultSort === "" ? null : defaultSort,
           parentCollectionId: parentCollectionId === "" ? null : Number(parentCollectionId),
           collectionType,
@@ -181,6 +182,8 @@ export default function CollectionFormModal({
           displayOrder: order,
           isFeatured,
           description,
+          metaTitle,
+          metaDescription,
           image,
           ...(icon !== undefined && { icon }),
           defaultSort: defaultSort === "" ? null : defaultSort,
@@ -251,6 +254,17 @@ export default function CollectionFormModal({
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Shown on this collection's own storefront page"
             rows={3}
+          />
+
+          <SearchEngineListingCard
+            title={metaTitle}
+            onTitleChange={setMetaTitle}
+            description={metaDescription}
+            onDescriptionChange={setMetaDescription}
+            fallbackTitle={name}
+            fallbackDescription={description}
+            baseUrl={storefrontBase}
+            path={`/collections/${slug}`}
           />
 
           <Select

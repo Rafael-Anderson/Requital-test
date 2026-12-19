@@ -138,15 +138,24 @@ export function buildProductMetadata(
 // buildBrandMetadata below.
 export function buildCollectionMetadata(
   shop: Shop,
-  collection: { name: string; slug: string; description?: string | null },
+  collection: {
+    name: string;
+    slug: string;
+    description?: string | null;
+    metaTitle?: string | null;
+    metaDescription?: string | null;
+  },
 ): Metadata {
   const name = businessName(shop);
   // Plain page name for <title> (the shop layout's template appends the business
   // name); the full form is what link previews show, which have no template.
-  const title = collection.name;
-  const fullTitle = `${collection.name} | ${name}`;
+  // The merchant's page title from the search engine listing wins over the name.
+  const title = collection.metaTitle?.trim() || collection.name;
+  const fullTitle = `${title} | ${name}`;
   const description =
-    plainDescription(collection.description) ?? `Shop ${collection.name} at ${name}.`;
+    plainDescription(collection.metaDescription) ??
+    plainDescription(collection.description) ??
+    `Shop ${collection.name} at ${name}.`;
   const image = resolveImageUrl(shop.ogImage);
   const canonical = canonicalUrlFor(shop, `/collections/${collection.slug}`);
   return {
@@ -264,5 +273,27 @@ export function buildBioPageMetadata(shop: Shop, config: BioPageConfig): Metadat
       description,
       images: image ? [{ url: image }] : undefined,
     },
+  };
+}
+
+// A policy page (terms, privacy, ...): the merchant's search engine listing
+// when set, else the page's own name and the start of its text.
+export function buildPolicyMetadata(
+  shop: Shop,
+  page: { metaTitle?: string | null; metaDescription?: string | null; content?: string | null },
+  label: string,
+  path: string,
+): Metadata {
+  const title = page.metaTitle?.trim() || label;
+  const description =
+    plainDescription(page.metaDescription) ??
+    plainDescription(page.content) ??
+    `${label} of ${businessName(shop)}.`;
+  const canonical = canonicalUrlFor(shop, path);
+  return {
+    title,
+    description,
+    ...(canonical ? { alternates: { canonical } } : {}),
+    openGraph: { title: `${title} | ${businessName(shop)}`, description, ...(canonical ? { url: canonical } : {}) },
   };
 }

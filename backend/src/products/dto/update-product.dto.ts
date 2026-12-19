@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   ArrayNotEmpty,
   IsArray,
   IsBoolean,
@@ -15,6 +16,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { MAX_TAG_LENGTH, MAX_TAGS_PER_PRODUCT } from '../product-tags';
 import {
   AdditionalInfoBlockInput,
   ProductAttributeInput,
@@ -258,7 +260,9 @@ export class UpdateProductDto {
   // If provided, replaces the full tag set.
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(MAX_TAGS_PER_PRODUCT)
   @IsString({ each: true })
+  @MaxLength(MAX_TAG_LENGTH, { each: true })
   tags?: string[];
 
   // Only regenerated when explicitly provided — editing other fields (e.g.
@@ -283,6 +287,13 @@ export class UpdateProductDto {
   @IsString()
   @MaxLength(500)
   metaDescription?: string;
+
+  // Only read when `slug` changes on a published (Available) product: true or
+  // omitted adds a 301 from /products/<old> to /products/<new> (the admin's
+  // "Create a URL redirect from the old handle" checkbox, on by default).
+  @IsOptional()
+  @IsBoolean()
+  createRedirect?: boolean;
 
   // If provided (even an empty array), replaces the full block list — same
   // convention as attributes/faqs above.
