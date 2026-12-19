@@ -424,6 +424,7 @@ if [ "$PROD" = "$PIN" ]; then
         host_routing_report "now" || echo "host routing report: skipped"
         slider_report "now" || echo "slider report: skipped"
         payments_report "now" || echo "payments report: skipped"
+        scan_ai_report "now" || echo "scan ai report: skipped"
       fi
       echo "ALREADY DEPLOYED"
       RESULT_LINE=no
@@ -563,6 +564,7 @@ udora_report "before" || echo "udora report: skipped"
 host_routing_report "before" || echo "host routing report: skipped"
 slider_report "before" || echo "slider report: skipped"
 payments_report "before" || echo "payments report: skipped"
+scan_ai_report "before" || echo "scan ai report: skipped"
 
 if [ "$DRY_RUN" = 1 ] && [ "$RESUME" = 1 ]; then
   echo
@@ -751,6 +753,7 @@ udora_report "after" || echo "udora report: skipped"
 host_routing_report "after" || echo "host routing report: skipped"
 slider_report "after" || echo "slider report: skipped"
 payments_report "after" || echo "payments report: skipped"
+scan_ai_report "after" || echo "scan ai report: skipped"
 for app in "${RESTARTED[@]}"; do scan_logs "$app" "${LOGBASE[$app]}"; done
 check_backup_log
 
