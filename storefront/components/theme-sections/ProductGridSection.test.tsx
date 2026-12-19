@@ -247,10 +247,9 @@ describe("ProductGridSection quick-add pricing (DSC-1)", () => {
     const button = await findByRole("button", { name: /add/i });
     const struck = container.querySelector(".line-through");
     const sale = container.querySelector(".text-sale-price");
-    // computeAutoDiscountedPrice returns numbers, so the struck original reads
-    // "10" rather than the catalog string "10.00" - same as ProductCard today.
-    expect(struck?.textContent?.trim()).toBe("10");
-    expect(sale?.textContent).toContain("7.5");
+    // Both prices go through formatPriceAmount: the currency's two decimals.
+    expect(struck?.textContent?.trim()).toBe("10.00");
+    expect(sale?.textContent).toContain("7.50");
 
     // The assertion that matters: the number in the cart is the number on the
     // card, not the catalog price.
@@ -258,7 +257,7 @@ describe("ProductGridSection quick-add pricing (DSC-1)", () => {
     expect(addItem).toHaveBeenCalledTimes(1);
     const [item] = addItem.mock.calls[0] as [{ price: number }];
     expect(item.price).toBe(7.5);
-    expect(String(item.price)).toBe(sale?.textContent?.trim());
+    expect(item.price.toFixed(2)).toBe(sale?.textContent?.trim());
   });
 
   it("adds the catalog price when no auto-discount applies", async () => {

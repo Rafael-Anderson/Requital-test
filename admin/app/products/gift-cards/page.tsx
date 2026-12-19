@@ -18,6 +18,8 @@ import { useToast } from "@/components/ui/Toast";
 import Tooltip from "@/components/ui/Tooltip";
 import ProductsTabs from "@/components/ProductsTabs";
 import PageShell from "@/components/ui/PageShell";
+import Money from "@/components/Money";
+import { useShopCurrency } from "@/lib/useShopCurrency";
 
 const STATUS_STYLE: Record<GiftCard["status"], string> = {
   active: "border-green-400 text-green-700 dark:text-green-400",
@@ -27,6 +29,7 @@ const STATUS_STYLE: Record<GiftCard["status"], string> = {
 };
 
 export default function GiftCardsPage() {
+  const shopCurrency = useShopCurrency();
   const toast = useToast();
   const [cards, setCards] = useState<GiftCard[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -135,8 +138,8 @@ export default function GiftCardsPage() {
             >
               <div className="truncate font-mono text-xs text-text-primary dark:text-zinc-100">{c.code}</div>
               <div className="mt-0.5 text-[13.5px]">
-                <span className="font-bold text-text-primary dark:text-zinc-100">{c.remainingBalance}</span>
-                <span className="text-text-muted"> left of {c.initialValue}</span>
+                <span className="font-bold text-text-primary dark:text-zinc-100"><Money amount={c.remainingBalance} currency={c.currency ?? shopCurrency} /></span>
+                <span className="text-text-muted"> left of <Money amount={c.initialValue} currency={c.currency ?? shopCurrency} /></span>
               </div>
               <div className="mt-0.5 truncate text-xs text-text-muted">
                 {c.purchasedByCustomer?.name ? `Bought by ${c.purchasedByCustomer.name}` : "Issued by the shop"}
@@ -182,8 +185,8 @@ export default function GiftCardsPage() {
             cards.map((c) => (
               <TR key={c.id}>
                 <TD className="font-mono text-xs">{c.code}</TD>
-                <TD className="text-text-muted">{c.remainingBalance}</TD>
-                <TD className="text-text-muted">{c.initialValue}</TD>
+                <TD className="text-text-muted"><Money amount={c.remainingBalance} currency={c.currency ?? shopCurrency} /></TD>
+                <TD className="text-text-muted"><Money amount={c.initialValue} currency={c.currency ?? shopCurrency} /></TD>
                 <TD>
                   <span className={`text-xs rounded px-2 py-1 border capitalize ${STATUS_STYLE[c.status]}`}>{c.status}</span>
                 </TD>

@@ -11,6 +11,7 @@ import { trimDecimal } from '../database/decimal.util';
 import type { GiftcardRow } from '../db/types';
 import { JobsService } from '../jobs/jobs.service';
 import { escapeHtml } from '../common/email';
+import { formatMoney } from '../common/money-format';
 import type { TenantContext } from '../common/tenant-context';
 import { CreateGiftCardDto } from './dto/create-gift-card.dto';
 import { UpdateGiftCardDto } from './dto/update-gift-card.dto';
@@ -295,12 +296,18 @@ export class GiftCardsService {
       }
     }
     if (recipientEmail && issued.length > 0 && !opts.deferEmail) {
+      // The same currency the INSERT above stamped on the cards.
+      const [shopRows] = await conn.query<RowDataPacket[]>(
+        `SELECT currency FROM shop WHERE id = ?`,
+        [shopId],
+      );
       await this.enqueueIssuedEmail(
         shopId,
         orderId,
         recipientEmail,
         shopName,
         issued,
+        (shopRows[0]?.currency as string | null | undefined) ?? null,
         conn,
       );
     }
@@ -317,17 +324,18 @@ export class GiftCardsService {
     recipientEmail: string,
     shopName: string,
     issued: { code: string; initialValue: number }[],
+    currency: string | null,
     tx?: PoolConnection,
   ) {
     const bodyLines = [
       `Thanks for your purchase from ${shopName}! Here ${issued.length === 1 ? 'is your gift card code' : 'are your gift card codes'}:`,
       '',
-      ...issued.map((g) => `${g.code}: ${g.initialValue}`),
+      ...issued.map((g) => `${g.code}: ${formatMoney(g.initialValue, currency)}`),
     ];
     const codeRows = issued
       .map(
         (g) =>
-          `<tr><td style="padding:10px 16px;background-color:#f4f4f4;border-radius:6px;font-family:monospace;font-size:15px;color:#111111;">${escapeHtml(g.code)}</td><td style="padding:10px 16px;font-size:14px;color:#111111;text-align:right;">${escapeHtml(String(g.initialValue))}</td></tr><tr><td colspan="2" style="height:8px;line-height:8px;font-size:0;">&nbsp;</td></tr>`,
+          `<tr><td style="padding:10px 16px;background-color:#f4f4f4;border-radius:6px;font-family:monospace;font-size:15px;color:#111111;">${escapeHtml(g.code)}</td><td style="padding:10px 16px;font-size:14px;color:#111111;text-align:right;">${escapeHtml(formatMoney(g.initialValue, currency))}</td></tr><tr><td colspan="2" style="height:8px;line-height:8px;font-size:0;">&nbsp;</td></tr>`,
       )
       .join('');
     const giftCardHtml = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f4;padding:32px 16px;"><tr><td align="center">
@@ -377,7 +385,7 @@ export class GiftCardsService {
     // job): the email can never go out for a card that is no longer active.
     await this.db.transaction(async (conn) => {
       const [cards] = await conn.query<RowDataPacket[]>(
-        `SELECT code, initialValue FROM giftcard
+        `SELECT code, initialValue, currency FROM giftcard
           WHERE purchaseOrderId = ? AND shopId = ? AND status = 'active'
           ORDER BY id FOR UPDATE`,
         [orderId, shopId],
@@ -400,6 +408,7 @@ export class GiftCardsService {
           code: c.code as string,
           initialValue: Number(trimDecimal(c.initialValue as string)),
         })),
+        (cards[0].currency as string | null) ?? null,
         conn,
       );
     });

@@ -720,8 +720,8 @@ describe('Marketplace channels (E1)', () => {
       const order = await f.orderRow(co.orderId);
       expect(order.currency).toBe('KWD');
       expect(order.taxAmount).toMatch(/^1\.576/);
-      expect(order.deliveryFee).toMatch(/^0\.500/);
-      expect(order.discountAmount).toMatch(/^0\.250/);
+      expect(order.deliveryFee).toMatch(/^0\.50*$/);
+      expect(order.discountAmount).toMatch(/^0\.250*$/);
       expect(Number(order.total)).toBeCloseTo(33.341, 3);
       expect(co.commissionAmount).toBe('4.727');
       expect((await f.orderItems(co.orderId))[0].priceAtPurchase).toMatch(

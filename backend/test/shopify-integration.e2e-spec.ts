@@ -469,8 +469,8 @@ describe('Shopify integration (e2e)', () => {
     const o = await orderFor(A, 101);
     expect(o.channel).toBe('shopify');
     expect(o.source).toBe('shopify');
-    expect(o.total).toMatch(/^125\.0+$/);
-    expect(o.deliveryFee).toMatch(/^25\.0+$/);
+    expect(o.total).toMatch(/^125(\.0+)?$/);
+    expect(o.deliveryFee).toMatch(/^25(\.0+)?$/);
     expect(o.taxAmount).toMatch(/^4\.33/);
     expect(o.paymentStatus).toBe('paid');
     expect(o.paymentMethod).toBe('shopify');

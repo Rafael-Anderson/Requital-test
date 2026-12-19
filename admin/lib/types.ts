@@ -3452,6 +3452,8 @@ export interface GiftCard {
   code: string;
   initialValue: string;
   remainingBalance: string;
+  // The currency the card was issued in (giftcard.currency); NULL on legacy rows.
+  currency?: string | null;
   status: GiftCardStatus;
   expiresAt: string | null;
   purchasedByCustomerId: number | null;

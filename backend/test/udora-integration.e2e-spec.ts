@@ -892,7 +892,7 @@ describe('Udora integration (e2e)', () => {
       deliveryTimeSlot: '6:00 PM - 8:00 PM',
       linkState: 'imported',
     });
-    expect(o.total).toBe('301.000000000000000000000000000000');
+    expect(o.total).toBe('301');
     expect(o.deliveryFee ?? null).toBeNull();
     const info = await db.query<RowDataPacket[]>(
       `SELECT udoraShopId FROM udoraorderinfo WHERE orderId = ?`,

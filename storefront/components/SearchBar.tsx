@@ -12,6 +12,7 @@ import type { IconCornerProps } from "@/lib/theme-element-style";
 import CurrencySymbol from "@/components/CurrencySymbol";
 import type { SearchResultItem } from "@/lib/types";
 import StoreImage from "@/components/StoreImage";
+import { formatPriceAmount } from "@/lib/currency";
 
 const DEBOUNCE_MS = 300;
 
@@ -184,7 +185,7 @@ export default function SearchBar({
                   <div className="min-w-0">
                     <p className="text-sm truncate" title={r.name}>{r.name}</p>
                     <p className="text-xs text-popover-fg/60">
-                      {r.price} <CurrencySymbol code={shop?.currency} />
+                      {formatPriceAmount(r.price, shop?.currency)} <CurrencySymbol code={shop?.currency} />
                     </p>
                   </div>
                 </Link>
