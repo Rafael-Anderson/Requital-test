@@ -11,7 +11,8 @@ export function noonPlatformEnabled(): boolean {
 // sandbox (docs/integrations/noon-marketplace.md section 10).
 export const NOON_API_ORIGIN = 'https://noon-api-gateway.noon.partners';
 // Static mock gateway for contract tests; opt-in per process.
-export const NOON_SANDBOX_ORIGIN = 'https://noon-sandbox-api-gateway.noon.partners';
+export const NOON_SANDBOX_ORIGIN =
+  'https://noon-sandbox-api-gateway.noon.partners';
 export const NOON_USER_AGENT = 'Requital/1.0 (+https://requital.io)';
 export const NOON_COUNTRIES = ['ae', 'sa'] as const;
 export type NoonCountry = (typeof NOON_COUNTRIES)[number];

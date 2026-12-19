@@ -46,8 +46,10 @@ export class NoonSweepService {
         if (!(await this.connections.session(shopId))) continue;
         await this.orders.importPending(shopId);
         await this.orders.alertStuck(shopId);
-        const due = (at: Date | null, every: number) => !at || now - new Date(at).getTime() >= every;
-        if (due(c.lastPriceSyncAt as Date | null, PRICE_EVERY_MS)) await this.catalog.syncPrices(shopId);
+        const due = (at: Date | null, every: number) =>
+          !at || now - new Date(at).getTime() >= every;
+        if (due(c.lastPriceSyncAt as Date | null, PRICE_EVERY_MS))
+          await this.catalog.syncPrices(shopId);
         if (due(c.lastStockReconcileAt as Date | null, RECONCILE_EVERY_MS)) {
           await this.catalog.syncStock(shopId, { reconcile: true });
         } else if (due(c.lastStockSyncAt as Date | null, PRICE_EVERY_MS)) {
@@ -55,9 +57,14 @@ export class NoonSweepService {
         }
       } catch (e) {
         // One shop's trouble never stops the others or any local operation.
-        logger.error('noon sweep failed for a shop', { shopId, error: e instanceof Error ? e.name : 'unknown' });
+        logger.error('noon sweep failed for a shop', {
+          shopId,
+          error: e instanceof Error ? e.name : 'unknown',
+        });
       }
     }
-    await this.db.execute(`DELETE FROM noonsynclog WHERE createdAt < ?`, [new Date(now - 30 * 24 * 60 * 60_000)]);
+    await this.db.execute(`DELETE FROM noonsynclog WHERE createdAt < ?`, [
+      new Date(now - 30 * 24 * 60 * 60_000),
+    ]);
   }
 }

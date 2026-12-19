@@ -19,9 +19,25 @@ import { NoonSweepService } from './noon-sweep.service';
 // NOON_MARKETPLACE_ENABLED and the per-shop feature noon_marketplace must both
 // be on. docs/integrations/noon-marketplace.md.
 @Module({
-  imports: [AuditLogModule, BranchRolesModule, ChannelsModule, FeaturesModule, JobsModule, OrderNotificationsModule, OrdersModule, ProductsModule],
+  imports: [
+    AuditLogModule,
+    BranchRolesModule,
+    ChannelsModule,
+    FeaturesModule,
+    JobsModule,
+    OrderNotificationsModule,
+    OrdersModule,
+    ProductsModule,
+  ],
   controllers: [NoonController],
-  providers: [NoonHttp, NoonApiClient, NoonConnectionsService, NoonCatalogService, NoonOrdersService, NoonSweepService],
+  providers: [
+    NoonHttp,
+    NoonApiClient,
+    NoonConnectionsService,
+    NoonCatalogService,
+    NoonOrdersService,
+    NoonSweepService,
+  ],
   exports: [NoonHttp, NoonApiClient],
 })
 export class NoonModule {}

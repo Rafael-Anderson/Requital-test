@@ -40,22 +40,33 @@ export class NoonHttp {
   async request(
     origin: string,
     path: string,
-    init: { method: 'GET' | 'POST'; headers: Record<string, string>; body?: string },
+    init: {
+      method: 'GET' | 'POST';
+      headers: Record<string, string>;
+      body?: string;
+    },
   ): Promise<NoonRawResponse> {
-    if (!ALLOWED_ORIGINS.has(origin)) throw new Error('refusing a non-noon host');
-    if (!SAFE_PATH.test(path)) throw new Error('refusing an unexpected noon path');
+    if (!ALLOWED_ORIGINS.has(origin))
+      throw new Error('refusing a non-noon host');
+    if (!SAFE_PATH.test(path))
+      throw new Error('refusing an unexpected noon path');
     const impl: NoonFetchLike | null =
-      this.fake ?? (process.env.NODE_ENV === 'test' ? null : (fetch as unknown as NoonFetchLike));
+      this.fake ?? (process.env.NODE_ENV === 'test' ? null : fetch);
     if (!impl) throw new Error('noon HTTP is disabled under test');
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), NOON_HTTP_TIMEOUT_MS);
     try {
-      const res = await impl(`${origin}${path}`, { ...init, signal: ac.signal });
+      const res = await impl(`${origin}${path}`, {
+        ...init,
+        signal: ac.signal,
+      });
       return {
         status: res.status,
         body: await res.text(),
         setCookie: res.headers.get('set-cookie'),
-        retryAfter: res.headers.get('x-ratelimit-retry-after') ?? res.headers.get('retry-after'),
+        retryAfter:
+          res.headers.get('x-ratelimit-retry-after') ??
+          res.headers.get('retry-after'),
         remaining: res.headers.get('x-ratelimit-remaining'),
       };
     } finally {

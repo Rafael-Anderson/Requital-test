@@ -61,7 +61,11 @@ export class NoonController {
   @Post('webhook/:token')
   @HttpCode(200)
   @Throttle({ default: { limit: 600, ttl: 60_000 } })
-  async webhook(@Param('token') token: string, @Req() req: Request, @Body() body: unknown) {
+  async webhook(
+    @Param('token') token: string,
+    @Req() req: Request,
+    @Body() body: unknown,
+  ) {
     await this.orders.receive(token, presentedNoonKey(req.headers), body);
     return { ok: true };
   }
@@ -94,7 +98,11 @@ export class NoonController {
 
   @Roles('admin')
   @Put('warehouses/:code')
-  mapWarehouse(@CurrentUser() ctx: TenantContext, @Param('code') code: string, @Body() dto: MapNoonWarehouseDto) {
+  mapWarehouse(
+    @CurrentUser() ctx: TenantContext,
+    @Param('code') code: string,
+    @Body() dto: MapNoonWarehouseDto,
+  ) {
     return this.connections.mapWarehouse(ctx, code, dto.outletId ?? null);
   }
 
@@ -125,7 +133,10 @@ export class NoonController {
 
   @Roles('admin')
   @Get('products/:productId')
-  listing(@CurrentUser() ctx: TenantContext, @Param('productId', ParseIntPipe) productId: number) {
+  listing(
+    @CurrentUser() ctx: TenantContext,
+    @Param('productId', ParseIntPipe) productId: number,
+  ) {
     return this.catalog.listing(ctx, productId);
   }
 
@@ -141,13 +152,19 @@ export class NoonController {
 
   @Roles('admin')
   @Post('products/:productId/push')
-  push(@CurrentUser() ctx: TenantContext, @Param('productId', ParseIntPipe) productId: number) {
+  push(
+    @CurrentUser() ctx: TenantContext,
+    @Param('productId', ParseIntPipe) productId: number,
+  ) {
     return this.catalog.pushProduct(ctx, productId);
   }
 
   @Roles('admin')
   @Post('products/:productId/refresh')
-  refresh(@CurrentUser() ctx: TenantContext, @Param('productId', ParseIntPipe) productId: number) {
+  refresh(
+    @CurrentUser() ctx: TenantContext,
+    @Param('productId', ParseIntPipe) productId: number,
+  ) {
     return this.catalog.refreshReview(ctx, productId);
   }
 
@@ -166,7 +183,10 @@ export class NoonController {
   @Roles('admin')
   @Post('sync/prices')
   @Throttle({ default: { limit: 6, ttl: 60_000 } })
-  async syncPrices(@CurrentUser() ctx: TenantContext, @Body() dto: NoonSyncDto) {
+  async syncPrices(
+    @CurrentUser() ctx: TenantContext,
+    @Body() dto: NoonSyncDto,
+  ) {
     await this.connections.assertAvailable(ctx.shopId);
     return this.catalog.syncPrices(ctx.shopId, dto.force === true);
   }
@@ -201,7 +221,10 @@ export class NoonController {
   // The order modal's noon panel and its shipment actions.
   @Roles('admin', 'branch', 'order_manager')
   @Get('order/:orderId')
-  orderPanel(@CurrentUser() ctx: TenantContext, @Param('orderId', ParseIntPipe) orderId: number) {
+  orderPanel(
+    @CurrentUser() ctx: TenantContext,
+    @Param('orderId', ParseIntPipe) orderId: number,
+  ) {
     return this.orders.orderPanel(ctx, orderId);
   }
 
@@ -217,7 +240,10 @@ export class NoonController {
 
   @Roles('admin', 'branch', 'order_manager')
   @Delete('order/:orderId/shipment')
-  cancelShipment(@CurrentUser() ctx: TenantContext, @Param('orderId', ParseIntPipe) orderId: number) {
+  cancelShipment(
+    @CurrentUser() ctx: TenantContext,
+    @Param('orderId', ParseIntPipe) orderId: number,
+  ) {
     return this.orders.cancelShipment(ctx, orderId);
   }
 

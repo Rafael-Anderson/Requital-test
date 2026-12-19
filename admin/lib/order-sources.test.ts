@@ -10,8 +10,8 @@ import {
 } from "./order-sources";
 
 describe("order sources", () => {
-  it("lists Website, Custom order, Talabat, Deliveroo, Shopify and Udora", () => {
-    expect(ORDER_SOURCES.map((s) => s.label)).toEqual(["Website", "Custom order", "Talabat", "Deliveroo", "Shopify", "Udora"]);
+  it("lists Website, Custom order, Talabat, Deliveroo, Shopify, Udora and noon", () => {
+    expect(ORDER_SOURCES.map((s) => s.label)).toEqual(["Website", "Custom order", "Talabat", "Deliveroo", "Shopify", "Udora", "noon"]);
   });
 
   it("tags every source except Website", () => {

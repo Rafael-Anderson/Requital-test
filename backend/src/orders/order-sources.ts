@@ -80,7 +80,9 @@ export const ORDER_SOURCE_KEYS: readonly OrderSource[] = ORDER_SOURCES.map(
 export function sourceForMarketplaceChannel(
   channel: string,
 ): OrderSource | null {
-  const hit = ORDER_SOURCES.find((s) => s.key !== 'website' && s.channel === channel);
+  const hit = ORDER_SOURCES.find(
+    (s) => s.key !== 'website' && s.channel === channel,
+  );
   return hit ? hit.key : null;
 }
 
@@ -88,7 +90,10 @@ export function sourceForMarketplaceChannel(
 // plain identifiers. Checked once at load: a bad entry fails every test.
 const SQL_SAFE = /^[a-z_]+$/;
 for (const s of ORDER_SOURCES) {
-  if (!SQL_SAFE.test(s.key) || (s.channel !== null && !SQL_SAFE.test(s.channel))) {
+  if (
+    !SQL_SAFE.test(s.key) ||
+    (s.channel !== null && !SQL_SAFE.test(s.channel))
+  ) {
     throw new Error(`order source registry entry is not SQL-safe: ${s.key}`);
   }
 }

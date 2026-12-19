@@ -42,7 +42,10 @@ export interface NoonProductRow {
   lastPushedAt: Date | null;
   lastCheckedAt: Date | null;
   lastError: string | null;
-  lastPushedPrice: Record<string, { price: string; msrp: string | null }> | null;
+  lastPushedPrice: Record<
+    string,
+    { price: string; msrp: string | null }
+  > | null;
   lastPushedStock: Record<string, number> | null;
 }
 
@@ -51,7 +54,11 @@ export interface SaveListingDto {
   categoryCode?: string | null;
   brand?: string | null;
   attributes?: Record<string, string>;
-  items: { variantId: number | null; partnerSku: string; barcode?: string | null }[];
+  items: {
+    variantId: number | null;
+    partnerSku: string;
+    barcode?: string | null;
+  }[];
 }
 
 // "Sell on noon": products, review status, prices and stock. Every outbound call
@@ -60,7 +67,10 @@ export interface SaveListingDto {
 // blocks a local save; it is recorded on the row and in the sync log.
 @Injectable()
 export class NoonCatalogService {
-  private readonly categoryCache = new Map<string, { at: number; value: unknown }>();
+  private readonly categoryCache = new Map<
+    string,
+    { at: number; value: unknown }
+  >();
 
   constructor(
     private readonly db: DatabaseService,
@@ -75,7 +85,8 @@ export class NoonCatalogService {
       `SELECT id, name, slug, sku, barcode, systemRole FROM product WHERE id = ? AND shopId = ?`,
       [productId, shopId],
     );
-    if (!rows[0] || rows[0].systemRole) throw new NotFoundException('Product not found');
+    if (!rows[0] || rows[0].systemRole)
+      throw new NotFoundException('Product not found');
     return rows[0];
   }
 
@@ -110,27 +121,45 @@ export class NoonCatalogService {
   // Saves the local listing. Variants are checked against THIS product (and the
   // product against THIS shop); partner SKUs are unique per shop. The same SKU
   // also becomes the order-import mapping (channelitemmapping, provider noon).
-  async saveListing(ctx: TenantContext, productId: number, dto: SaveListingDto) {
+  async saveListing(
+    ctx: TenantContext,
+    productId: number,
+    dto: SaveListingDto,
+  ) {
     await this.connections.assertAvailable(ctx.shopId);
     await this.loadProduct(ctx.shopId, productId);
-    if (!Array.isArray(dto.items) || dto.items.length === 0 || dto.items.length > 100) {
-      throw new BadRequestException('Add a partner SKU for the product or each variant (at most 100)');
+    if (
+      !Array.isArray(dto.items) ||
+      dto.items.length === 0 ||
+      dto.items.length > 100
+    ) {
+      throw new BadRequestException(
+        'Add a partner SKU for the product or each variant (at most 100)',
+      );
     }
-    const variantIds = dto.items.map((i) => i.variantId).filter((v): v is number => v !== null);
+    const variantIds = dto.items
+      .map((i) => i.variantId)
+      .filter((v): v is number => v !== null);
     if (variantIds.length > 0) {
       const ok = await this.db.query<RowDataPacket[]>(
         `SELECT id FROM productvariant WHERE productId = ? AND id IN (${variantIds.map(() => '?').join(', ')})`,
         [productId, ...variantIds],
       );
-      if (ok.length !== new Set(variantIds).size) throw new BadRequestException('A variant does not belong to this product');
+      if (ok.length !== new Set(variantIds).size)
+        throw new BadRequestException(
+          'A variant does not belong to this product',
+        );
     }
     const skus = new Set<string>();
     for (const i of dto.items) {
       const sku = String(i.partnerSku ?? '').trim();
       if (!SKU_RE.test(sku)) {
-        throw new BadRequestException('A partner SKU may use letters, digits, dot, dash and underscore (at most 64)');
+        throw new BadRequestException(
+          'A partner SKU may use letters, digits, dot, dash and underscore (at most 64)',
+        );
       }
-      if (skus.has(sku.toLowerCase())) throw new BadRequestException(`Partner SKU ${sku} is used twice`);
+      if (skus.has(sku.toLowerCase()))
+        throw new BadRequestException(`Partner SKU ${sku} is used twice`);
       skus.add(sku.toLowerCase());
       if (i.barcode && !/^[0-9]{8,14}$/.test(i.barcode)) {
         throw new BadRequestException('A barcode is 8 to 14 digits');
@@ -186,14 +215,21 @@ export class NoonCatalogService {
         }
       });
     } catch (e) {
-      if (isDuplicateKeyError(e)) throw new ConflictException('Another product already uses one of these partner SKUs');
+      if (isDuplicateKeyError(e))
+        throw new ConflictException(
+          'Another product already uses one of these partner SKUs',
+        );
       throw e;
     }
     await this.audit.logCtx(ctx, {
       action: 'noon.listing_saved',
       entityType: 'product',
       entityId: productId,
-      after: { enabled: dto.enabled, skus: dto.items.map((i) => i.partnerSku), categoryCode: dto.categoryCode ?? null },
+      after: {
+        enabled: dto.enabled,
+        skus: dto.items.map((i) => i.partnerSku),
+        categoryCode: dto.categoryCode ?? null,
+      },
     });
     return this.listing(ctx, productId);
   }
@@ -201,13 +237,18 @@ export class NoonCatalogService {
   async categories(ctx: TenantContext, query: string) {
     const s = await this.requireSession(ctx.shopId);
     const key = `${ctx.shopId}:cats:${query}`;
-    return this.cached(key, () => this.api.listCategories(s, query ? { search: query.slice(0, 100) } : {}));
+    return this.cached(key, () =>
+      this.api.listCategories(s, query ? { search: query.slice(0, 100) } : {}),
+    );
   }
 
   async categoryAttributes(ctx: TenantContext, categoryCode: string) {
-    if (!/^[A-Za-z0-9_.-]{1,128}$/.test(categoryCode)) throw new BadRequestException('Unknown category');
+    if (!/^[A-Za-z0-9_.-]{1,128}$/.test(categoryCode))
+      throw new BadRequestException('Unknown category');
     const s = await this.requireSession(ctx.shopId);
-    return this.cached(`${ctx.shopId}:attrs:${categoryCode}`, () => this.api.listCategoryAttributes(s, categoryCode));
+    return this.cached(`${ctx.shopId}:attrs:${categoryCode}`, () =>
+      this.api.listCategoryAttributes(s, categoryCode),
+    );
   }
 
   private async cached<T>(key: string, load: () => Promise<T>): Promise<T> {
@@ -221,7 +262,10 @@ export class NoonCatalogService {
   private async requireSession(shopId: number): Promise<NoonSession> {
     await this.connections.assertAvailable(shopId);
     const s = await this.connections.session(shopId);
-    if (!s) throw new ConflictException('noon is not connected, or is paused. Check Integrations > noon.');
+    if (!s)
+      throw new ConflictException(
+        'noon is not connected, or is paused. Check Integrations > noon.',
+      );
     return s;
   }
 
@@ -234,10 +278,15 @@ export class NoonCatalogService {
       `SELECT * FROM noonproduct WHERE shopId = ? AND productId = ? AND enabled = 1 ORDER BY variantKey`,
       [ctx.shopId, productId],
     );
-    if (rows.length === 0) throw new BadRequestException('Turn on "Sell on noon" and add a partner SKU first');
+    if (rows.length === 0)
+      throw new BadRequestException(
+        'Turn on "Sell on noon" and add a partner SKU first',
+      );
     const first = rows[0];
-    if (!first.categoryCode) throw new BadRequestException('Choose a noon category first');
-    if (!first.brand) throw new BadRequestException('Enter the brand noon should show');
+    if (!first.categoryCode)
+      throw new BadRequestException('Choose a noon category first');
+    if (!first.brand)
+      throw new BadRequestException('Enter the brand noon should show');
     const images = await this.db.query<RowDataPacket[]>(
       `SELECT url FROM productimage WHERE productId = ? ORDER BY \`order\` ASC LIMIT 10`,
       [productId],
@@ -252,17 +301,27 @@ export class NoonCatalogService {
       [productId],
     );
     const variantLabel = new Map(
-      variants.map((v) => [v.id as number, [v.v1, v.v2, v.v3].filter(Boolean).join(' / ')]),
+      variants.map((v) => [
+        v.id as number,
+        [v.v1, v.v2, v.v3].filter(Boolean).join(' / '),
+      ]),
     );
-    const attributes: Record<string, { values: { value: string; language: string }[] }> = {};
+    const attributes: Record<
+      string,
+      { values: { value: string; language: string }[] }
+    > = {};
     for (const [k, v] of Object.entries(first.attributes ?? {})) {
       attributes[k] = { values: [{ value: v, language: 'en' }] };
     }
-    attributes.product_title ??= { values: [{ value: String(product.name), language: 'en' }] };
+    attributes.product_title ??= {
+      values: [{ value: String(product.name), language: 'en' }],
+    };
     const body = {
       skus: rows.map((r) => ({
         partner_sku: r.partnerSku,
-        ...(r.variantId ? { size: variantLabel.get(r.variantId) || undefined } : {}),
+        ...(r.variantId
+          ? { size: variantLabel.get(r.variantId) || undefined }
+          : {}),
         ...(r.barcode ? { barcode: r.barcode } : {}),
       })),
       brand: first.brand,
@@ -275,16 +334,27 @@ export class NoonCatalogService {
     };
     try {
       const res = await this.api.upsertProduct(s, body);
-      const skuParent = typeof res.sku_parent === 'string' ? res.sku_parent.slice(0, 64) : null;
+      const skuParent =
+        typeof res.sku_parent === 'string' ? res.sku_parent.slice(0, 64) : null;
       await this.db.execute(
         `UPDATE noonproduct SET skuParent = COALESCE(?, skuParent), reviewStatus = 'pending', lastPushedAt = ?, lastError = NULL, updatedAt = ?
           WHERE shopId = ? AND productId = ? AND enabled = 1`,
         [skuParent, new Date(), new Date(), ctx.shopId, productId],
       );
-      await this.connections.log(ctx.shopId, 'product', true, `product ${productId}`, rows.length);
+      await this.connections.log(
+        ctx.shopId,
+        'product',
+        true,
+        `product ${productId}`,
+        rows.length,
+      );
     } catch (e) {
       await this.failProduct(ctx.shopId, productId, e);
-      throw new ConflictException(e instanceof NoonApiError ? `noon did not accept the product: ${e.message}` : 'noon did not accept the product');
+      throw new ConflictException(
+        e instanceof NoonApiError
+          ? `noon did not accept the product: ${e.message}`
+          : 'noon did not accept the product',
+      );
     }
     return this.listing(ctx, productId);
   }
@@ -295,7 +365,14 @@ export class NoonCatalogService {
       `UPDATE noonproduct SET lastError = ?, updatedAt = ? WHERE shopId = ? AND productId = ?`,
       [msg.slice(0, 500), new Date(), shopId, productId],
     );
-    await this.connections.log(shopId, 'product', false, `product ${productId}: ${msg}`, null, e instanceof NoonApiError ? e.httpStatus : null);
+    await this.connections.log(
+      shopId,
+      'product',
+      false,
+      `product ${productId}: ${msg}`,
+      null,
+      e instanceof NoonApiError ? e.httpStatus : null,
+    );
     await this.connections.recordFailure(shopId, e);
   }
 
@@ -306,7 +383,11 @@ export class NoonCatalogService {
         await this.pushProduct(ctx, id);
         results.push({ productId: id, ok: true });
       } catch (e) {
-        results.push({ productId: id, ok: false, error: e instanceof Error ? e.message : 'failed' });
+        results.push({
+          productId: id,
+          ok: false,
+          error: e instanceof Error ? e.message : 'failed',
+        });
       }
     }
     return { results };
@@ -326,7 +407,15 @@ export class NoonCatalogService {
         await this.db.execute(
           `UPDATE noonproduct SET reviewStatus = ?, rejectionReasons = ?, lastCheckedAt = ?, updatedAt = ?
             WHERE shopId = ? AND productId = ? AND skuParent = ?`,
-          [status, JSON.stringify(reasons), new Date(), new Date(), ctx.shopId, productId, r.skuParent],
+          [
+            status,
+            JSON.stringify(reasons),
+            new Date(),
+            new Date(),
+            ctx.shopId,
+            productId,
+            String(r.skuParent),
+          ],
         );
       } catch (e) {
         await this.failProduct(ctx.shopId, productId, e);
@@ -338,17 +427,28 @@ export class NoonCatalogService {
   // Prices: Requital price (compare-at as msrp) plus the country's markup, only
   // for countries whose currency equals the shop's (never converted; another
   // currency is skipped and logged). Only changes are sent, 100 per call.
-  async syncPrices(shopId: number, force = false): Promise<{ sent: number; skipped: string | null }> {
+  async syncPrices(
+    shopId: number,
+    force = false,
+  ): Promise<{ sent: number; skipped: string | null }> {
     const s = await this.connections.session(shopId);
     if (!s) return { sent: 0, skipped: 'not connected' };
     const conn = await this.connections.find(shopId);
-    const shop = await this.db.query<RowDataPacket[]>(`SELECT currency FROM shop WHERE id = ?`, [shopId]);
+    const shop = await this.db.query<RowDataPacket[]>(
+      `SELECT currency FROM shop WHERE id = ?`,
+      [shopId],
+    );
     const shopCurrency = String(shop[0]?.currency ?? 'AED');
     const countries = (conn?.countries ?? ['ae']).filter(
       (c) => NOON_COUNTRY_CURRENCY[c as NoonCountry] === shopCurrency,
     ) as NoonCountry[];
     if (countries.length === 0) {
-      await this.connections.log(shopId, 'price', false, `no noon country sells in ${shopCurrency}`);
+      await this.connections.log(
+        shopId,
+        'price',
+        false,
+        `no noon country sells in ${shopCurrency}`,
+      );
       return { sent: 0, skipped: 'currency' };
     }
     const rows = await this.db.query<RowDataPacket[]>(
@@ -361,20 +461,38 @@ export class NoonCatalogService {
       [shopId],
     );
     const items: NoonPriceItem[] = [];
-    const next = new Map<number, Record<string, { price: string; msrp: string | null }>>();
+    const next = new Map<
+      number,
+      Record<string, { price: string; msrp: string | null }>
+    >();
     for (const r of rows) {
-      const last = (r.lastPushedPrice as Record<string, { price: string; msrp: string | null }> | null) ?? {};
-      const out: Record<string, { price: string; msrp: string | null }> = { ...last };
+      const last =
+        (r.lastPushedPrice as Record<
+          string,
+          { price: string; msrp: string | null }
+        > | null) ?? {};
+      const out: Record<string, { price: string; msrp: string | null }> = {
+        ...last,
+      };
       for (const c of countries) {
         const p = noonPrice(
           String(r.vPrice ?? r.pPrice),
-          r.vPrice != null ? (r.vCompare as string | null) : (r.pCompare as string | null),
+          r.vPrice != null
+            ? (r.vCompare as string | null)
+            : (r.pCompare as string | null),
           conn?.priceMarkup?.[c] ?? 0,
           shopCurrency,
         );
         if (!p) continue;
-        if (!force && last[c]?.price === p.price && last[c]?.msrp === p.msrp) continue;
-        items.push({ partner_sku: r.partnerSku as string, country_code: c, price: Number(p.price), msrp: p.msrp === null ? null : Number(p.msrp), is_active: true });
+        if (!force && last[c]?.price === p.price && last[c]?.msrp === p.msrp)
+          continue;
+        items.push({
+          partner_sku: r.partnerSku as string,
+          country_code: c,
+          price: Number(p.price),
+          msrp: p.msrp === null ? null : Number(p.msrp),
+          is_active: true,
+        });
         out[c] = p;
       }
       next.set(r.id as number, out);
@@ -386,16 +504,30 @@ export class NoonCatalogService {
         await this.api.upsertPricing(s, chunk);
         sent += chunk.length;
       } catch (e) {
-        await this.connections.log(shopId, 'price', false, e instanceof NoonApiError ? e.message : 'failed', chunk.length, e instanceof NoonApiError ? e.httpStatus : null);
+        await this.connections.log(
+          shopId,
+          'price',
+          false,
+          e instanceof NoonApiError ? e.message : 'failed',
+          chunk.length,
+          e instanceof NoonApiError ? e.httpStatus : null,
+        );
         await this.connections.recordFailure(shopId, e);
         return { sent, skipped: 'error' };
       }
     }
     for (const [id, v] of next) {
-      await this.db.execute(`UPDATE noonproduct SET lastPushedPrice = ? WHERE id = ? AND shopId = ?`, [JSON.stringify(v), id, shopId]);
+      await this.db.execute(
+        `UPDATE noonproduct SET lastPushedPrice = ? WHERE id = ? AND shopId = ?`,
+        [JSON.stringify(v), id, shopId],
+      );
     }
-    await this.db.execute(`UPDATE noonconnection SET lastPriceSyncAt = ? WHERE shopId = ?`, [new Date(), shopId]);
-    if (items.length > 0) await this.connections.log(shopId, 'price', true, null, sent);
+    await this.db.execute(
+      `UPDATE noonconnection SET lastPriceSyncAt = ? WHERE shopId = ?`,
+      [new Date(), shopId],
+    );
+    if (items.length > 0)
+      await this.connections.log(shopId, 'price', true, null, sent);
     return { sent, skipped: null };
   }
 
@@ -404,7 +536,10 @@ export class NoonCatalogService {
   // ABSOLUTE number. Untracked products are not sent (noon would sell
   // unlimited); they are listed in the log. `reconcile` re-reads noon's own
   // numbers and resends any that differ.
-  async syncStock(shopId: number, opts: { force?: boolean; reconcile?: boolean } = {}) {
+  async syncStock(
+    shopId: number,
+    opts: { force?: boolean; reconcile?: boolean } = {},
+  ) {
     const s = await this.connections.session(shopId);
     if (!s) return { sent: 0, skipped: 'not connected' as string | null };
     const conn = await this.connections.find(shopId);
@@ -417,7 +552,8 @@ export class NoonCatalogService {
       `SELECT * FROM noonproduct WHERE shopId = ? AND enabled = 1`,
       [shopId],
     );
-    if (warehouses.length === 0 || listed.length === 0) return { sent: 0, skipped: null };
+    if (warehouses.length === 0 || listed.length === 0)
+      return { sent: 0, skipped: null };
     const productIds = [...new Set(listed.map((r) => r.productId))];
     const items: NoonStockItem[] = [];
     const nextStock = new Map<number, Record<string, number>>();
@@ -425,14 +561,30 @@ export class NoonCatalogService {
     for (const w of warehouses) {
       const outletId = w.outletId as number;
       const code = w.warehouseCode as string;
-      const loaded = await this.read.loadProductsWithRelations(productIds, outletId);
+      const loaded = await this.read.loadProductsWithRelations(
+        productIds,
+        outletId,
+      );
       let noonQtyBySku = new Map<string, number>();
       if (opts.reconcile) {
         try {
-          const res = await this.api.getStock(s, { warehouse_code: code, partner_skus: listed.map((r) => r.partnerSku) });
-          noonQtyBySku = new Map((res.items ?? []).map((i) => [String(i.partner_sku), Number(i.qty)]));
+          const res = await this.api.getStock(s, {
+            warehouse_code: code,
+            partner_skus: listed.map((r) => r.partnerSku),
+          });
+          noonQtyBySku = new Map(
+            (res.items ?? []).map((i) => [
+              String(i.partner_sku),
+              Number(i.qty),
+            ]),
+          );
         } catch (e) {
-          await this.connections.log(shopId, 'stock', false, `reconcile read: ${e instanceof NoonApiError ? e.message : 'failed'}`);
+          await this.connections.log(
+            shopId,
+            'stock',
+            false,
+            `reconcile read: ${e instanceof NoonApiError ? e.message : 'failed'}`,
+          );
           await this.connections.recordFailure(shopId, e);
           return { sent: 0, skipped: 'error' };
         }
@@ -440,9 +592,14 @@ export class NoonCatalogService {
       for (const r of listed) {
         const p = loaded.get(r.productId);
         if (!p) continue;
-        const resp = this.read.toResponse(p) as { trackInventory?: boolean; stockQuantity: number | null; variants?: { id: number; stockQuantity: number | null }[] };
+        const resp = this.read.toResponse(p) as {
+          trackInventory?: boolean;
+          stockQuantity: number | null;
+          variants?: { id: number; stockQuantity: number | null }[];
+        };
         const raw = r.variantId
-          ? (resp.variants ?? []).find((v) => v.id === r.variantId)?.stockQuantity ?? null
+          ? ((resp.variants ?? []).find((v) => v.id === r.variantId)
+              ?.stockQuantity ?? null)
           : resp.stockQuantity;
         const qty = noonQty(resp.trackInventory !== false ? raw : null, buffer);
         if (qty === null) {
@@ -450,7 +607,10 @@ export class NoonCatalogService {
           continue;
         }
         const last = r.lastPushedStock?.[code];
-        const differsOnNoon = opts.reconcile && noonQtyBySku.has(r.partnerSku) && noonQtyBySku.get(r.partnerSku) !== qty;
+        const differsOnNoon =
+          opts.reconcile &&
+          noonQtyBySku.has(r.partnerSku) &&
+          noonQtyBySku.get(r.partnerSku) !== qty;
         if (!opts.force && !differsOnNoon && last === qty) continue;
         items.push({ warehouse_code: code, partner_sku: r.partnerSku, qty });
         const rec = nextStock.get(r.id) ?? { ...(r.lastPushedStock ?? {}) };
@@ -464,28 +624,53 @@ export class NoonCatalogService {
       try {
         const res = await this.api.updateStock(s, chunk);
         // A per-item status can be non-OK inside an HTTP 200.
-        const bad = (res.items ?? []).filter((it) => it.status && !/ok|success/i.test(String(it.status)));
+        const bad = (res.items ?? []).filter(
+          (it) => it.status && !/ok|success/i.test(String(it.status)),
+        );
         for (const b of bad) {
           const row = listed.find((r) => r.partnerSku === b.partner_sku);
           if (row) nextStock.delete(row.id);
         }
         sent += chunk.length - bad.length;
-        if (bad.length) await this.connections.log(shopId, 'stock', false, `${bad.length} item(s) refused by noon`, bad.length);
+        if (bad.length)
+          await this.connections.log(
+            shopId,
+            'stock',
+            false,
+            `${bad.length} item(s) refused by noon`,
+            bad.length,
+          );
       } catch (e) {
-        await this.connections.log(shopId, 'stock', false, e instanceof NoonApiError ? e.message : 'failed', chunk.length, e instanceof NoonApiError ? e.httpStatus : null);
+        await this.connections.log(
+          shopId,
+          'stock',
+          false,
+          e instanceof NoonApiError ? e.message : 'failed',
+          chunk.length,
+          e instanceof NoonApiError ? e.httpStatus : null,
+        );
         await this.connections.recordFailure(shopId, e);
         return { sent, skipped: 'error' };
       }
     }
     for (const [id, v] of nextStock) {
-      await this.db.execute(`UPDATE noonproduct SET lastPushedStock = ? WHERE id = ? AND shopId = ?`, [JSON.stringify(v), id, shopId]);
+      await this.db.execute(
+        `UPDATE noonproduct SET lastPushedStock = ? WHERE id = ? AND shopId = ?`,
+        [JSON.stringify(v), id, shopId],
+      );
     }
     await this.db.execute(
       `UPDATE noonconnection SET lastStockSyncAt = ?${opts.reconcile ? ', lastStockReconcileAt = ?' : ''} WHERE shopId = ?`,
       opts.reconcile ? [new Date(), new Date(), shopId] : [new Date(), shopId],
     );
     if (items.length > 0 || untracked > 0) {
-      await this.connections.log(shopId, 'stock', true, untracked ? `${untracked} untracked item(s) not sent` : null, sent);
+      await this.connections.log(
+        shopId,
+        'stock',
+        true,
+        untracked ? `${untracked} untracked item(s) not sent` : null,
+        sent,
+      );
     }
     return { sent, skipped: null };
   }

@@ -32,10 +32,22 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 // code and message are kept.
 function describe(res: NoonRawResponse): string {
   try {
-    const b = JSON.parse(res.body) as { code?: unknown; message?: unknown; status_code?: unknown };
-    const code = typeof b.code === 'string' ? b.code : typeof b.status_code === 'string' ? b.status_code : '';
+    const b = JSON.parse(res.body) as {
+      code?: unknown;
+      message?: unknown;
+      status_code?: unknown;
+    };
+    const code =
+      typeof b.code === 'string'
+        ? b.code
+        : typeof b.status_code === 'string'
+          ? b.status_code
+          : '';
     const msg = typeof b.message === 'string' ? b.message : '';
-    return `HTTP ${res.status}${code ? ` ${code}` : ''}${msg ? `: ${msg}` : ''}`.slice(0, 300);
+    return `HTTP ${res.status}${code ? ` ${code}` : ''}${msg ? `: ${msg}` : ''}`.slice(
+      0,
+      300,
+    );
   } catch {
     return `HTTP ${res.status}`;
   }
@@ -59,23 +71,48 @@ export class NoonApiClient {
   }
 
   forget(shopId: number) {
-    for (const k of [...this.cookies.keys()]) if (k.startsWith(`${shopId}:`)) this.cookies.delete(k);
+    for (const k of [...this.cookies.keys()])
+      if (k.startsWith(`${shopId}:`)) this.cookies.delete(k);
   }
 
   async login(s: NoonSession): Promise<string> {
-    const res = await this.http.request(NOON_API_ORIGIN, '/identity/public/v1/api/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': NOON_USER_AGENT },
-      body: JSON.stringify({ token: buildLoginJwt(s.key), default_project_code: s.projectCode }),
-    });
+    const res = await this.http.request(
+      NOON_API_ORIGIN,
+      '/identity/public/v1/api/login',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'User-Agent': NOON_USER_AGENT,
+        },
+        body: JSON.stringify({
+          token: buildLoginJwt(s.key),
+          default_project_code: s.projectCode,
+        }),
+      },
+    );
     if (res.status === 401 || res.status === 403 || res.status === 400) {
-      throw new NoonApiError('credentials_rejected', res.status, `noon refused the key: ${describe(res)}`);
+      throw new NoonApiError(
+        'credentials_rejected',
+        res.status,
+        `noon refused the key: ${describe(res)}`,
+      );
     }
     if (res.status === 429) {
-      throw new NoonApiError('rate_limited', 429, 'noon rate limit on login', Number(res.retryAfter) || null);
+      throw new NoonApiError(
+        'rate_limited',
+        429,
+        'noon rate limit on login',
+        Number(res.retryAfter) || null,
+      );
     }
     if (res.status < 200 || res.status >= 300 || !res.setCookie) {
-      throw new NoonApiError('http', res.status, `noon login failed: ${describe(res)}`);
+      throw new NoonApiError(
+        'http',
+        res.status,
+        `noon login failed: ${describe(res)}`,
+      );
     }
     // Keep only name=value pairs (drop attributes).
     const cookie = res.setCookie
@@ -87,10 +124,16 @@ export class NoonApiClient {
     return cookie;
   }
 
-  async call<T>(s: NoonSession, method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  async call<T>(
+    s: NoonSession,
+    method: 'GET' | 'POST',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
     let relogged = false;
     for (let attempt = 1; ; attempt++) {
-      const cookie = this.cookies.get(this.cacheKey(s)) ?? (await this.login(s));
+      const cookie =
+        this.cookies.get(this.cacheKey(s)) ?? (await this.login(s));
       let res: NoonRawResponse;
       try {
         res = await this.http.request(NOON_API_ORIGIN, path, {
@@ -100,13 +143,19 @@ export class NoonApiClient {
             'User-Agent': NOON_USER_AGENT,
             'X-Project': s.projectCode,
             Cookie: cookie,
-            ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+            ...(body !== undefined
+              ? { 'Content-Type': 'application/json' }
+              : {}),
           },
           body: body !== undefined ? JSON.stringify(body) : undefined,
         });
       } catch (e) {
         if (attempt >= MAX_ATTEMPTS) {
-          throw new NoonApiError('network', null, `noon unreachable: ${e instanceof Error ? e.name : 'error'}`);
+          throw new NoonApiError(
+            'network',
+            null,
+            `noon unreachable: ${e instanceof Error ? e.name : 'error'}`,
+          );
         }
         await this.wait(this.backoff(attempt));
         continue;
@@ -117,7 +166,11 @@ export class NoonApiClient {
         continue;
       }
       if (res.status === 401 || res.status === 403) {
-        throw new NoonApiError('credentials_rejected', res.status, describe(res));
+        throw new NoonApiError(
+          'credentials_rejected',
+          res.status,
+          describe(res),
+        );
       }
       if (res.status === 429 || res.status >= 500) {
         const retryAfter = Number(res.retryAfter);
@@ -130,10 +183,18 @@ export class NoonApiClient {
           );
         }
         const waitMs =
-          res.status === 429 && Number.isFinite(retryAfter) && retryAfter > 0 && retryAfter <= 30
+          res.status === 429 &&
+          Number.isFinite(retryAfter) &&
+          retryAfter > 0 &&
+          retryAfter <= 30
             ? retryAfter * 1000
             : this.backoff(attempt);
-        logger.warn('noon call retried', { shopId: s.shopId, path, status: res.status, attempt });
+        logger.warn('noon call retried', {
+          shopId: s.shopId,
+          path,
+          status: res.status,
+          attempt,
+        });
         await this.wait(waitMs);
         continue;
       }
@@ -144,7 +205,11 @@ export class NoonApiClient {
       try {
         return JSON.parse(res.body) as T;
       } catch {
-        throw new NoonApiError('http', res.status, 'noon answered with something that is not JSON');
+        throw new NoonApiError(
+          'http',
+          res.status,
+          'noon answered with something that is not JSON',
+        );
       }
     }
   }
@@ -160,63 +225,155 @@ export class NoonApiClient {
     return this.call<Record<string, unknown>>(s, 'GET', '/identity/v1/whoami');
   }
   listWarehouses(s: NoonSession, nextToken?: string) {
-    return this.call<{ warehouses?: { warehouse_code: string; display_name?: string; is_active?: boolean }[]; next_token?: string }>(
-      s, 'POST', '/warehouse-platform/v1/warehouses/list', nextToken ? { next_token: nextToken } : {},
+    return this.call<{
+      warehouses?: {
+        warehouse_code: string;
+        display_name?: string;
+        is_active?: boolean;
+      }[];
+      next_token?: string;
+    }>(
+      s,
+      'POST',
+      '/warehouse-platform/v1/warehouses/list',
+      nextToken ? { next_token: nextToken } : {},
     );
   }
   listCategories(s: NoonSession, body: Record<string, unknown>) {
-    return this.call<Record<string, unknown>>(s, 'POST', '/content/v1/categories/list', body);
+    return this.call<Record<string, unknown>>(
+      s,
+      'POST',
+      '/content/v1/categories/list',
+      body,
+    );
   }
   listCategoryAttributes(s: NoonSession, categoryCode: string) {
-    return this.call<Record<string, unknown>>(s, 'POST', '/content/v1/categories/attributes/list', { category_code: categoryCode });
+    return this.call<Record<string, unknown>>(
+      s,
+      'POST',
+      '/content/v1/categories/attributes/list',
+      { category_code: categoryCode },
+    );
   }
   upsertProduct(s: NoonSession, body: Record<string, unknown>) {
-    return this.call<{ sku_parent?: string }>(s, 'POST', '/content/v1/product/upsert', body);
+    return this.call<{ sku_parent?: string }>(
+      s,
+      'POST',
+      '/content/v1/product/upsert',
+      body,
+    );
   }
   getContent(s: NoonSession, skuParent: string) {
-    return this.call<Record<string, unknown>>(s, 'POST', '/content/v1/product/content/get', { sku_parent: skuParent });
+    return this.call<Record<string, unknown>>(
+      s,
+      'POST',
+      '/content/v1/product/content/get',
+      { sku_parent: skuParent },
+    );
   }
   upsertPricing(s: NoonSession, items: NoonPriceItem[]) {
-    return this.call<Record<string, unknown>>(s, 'POST', '/pricing/v1/pricing/upsert', { items });
+    return this.call<Record<string, unknown>>(
+      s,
+      'POST',
+      '/pricing/v1/pricing/upsert',
+      { items },
+    );
   }
   updateStock(s: NoonSession, items: NoonStockItem[]) {
-    return this.call<{ items?: { partner_sku?: string; status?: string }[] }>(s, 'POST', '/stock/v1/stock-update', { items });
+    return this.call<{ items?: { partner_sku?: string; status?: string }[] }>(
+      s,
+      'POST',
+      '/stock/v1/stock-update',
+      { items },
+    );
   }
   getStock(s: NoonSession, body: Record<string, unknown>) {
-    return this.call<{ items?: { warehouse_code?: string; partner_sku?: string; qty?: number }[] }>(s, 'POST', '/stock/v1/stock-list', body);
+    return this.call<{
+      items?: { warehouse_code?: string; partner_sku?: string; qty?: number }[];
+    }>(s, 'POST', '/stock/v1/stock-list', body);
   }
   getOrder(s: NoonSession, orderNr: string) {
-    return this.call<NoonFbpiOrder>(s, 'GET', `/fbpi/v1/fbpi-order/${encodeOrderNr(orderNr)}/get`);
+    return this.call<NoonFbpiOrder>(
+      s,
+      'GET',
+      `/fbpi/v1/fbpi-order/${encodeOrderNr(orderNr)}/get`,
+    );
   }
   getCustomer(s: NoonSession, orderNr: string) {
-    return this.call<NoonFbpiCustomer>(s, 'GET', `/fbpi/v1/fbpi-order/${encodeOrderNr(orderNr)}/customer-details/get`);
+    return this.call<NoonFbpiCustomer>(
+      s,
+      'GET',
+      `/fbpi/v1/fbpi-order/${encodeOrderNr(orderNr)}/customer-details/get`,
+    );
   }
   markOutOfStock(s: NoonSession, orderNr: string, mpItemNrs: string[]) {
-    return this.call<Record<string, unknown>>(s, 'POST', '/fbpi/v1/fbpi-order/update', {
-      fbpi_order_nr: orderNr,
-      items: mpItemNrs.map((n) => ({ mp_item_nr: n, status: 'UPDATE_ORDER_REQUEST_ITEM_STATUS_OUT_OF_STOCK' })),
-    });
+    return this.call<Record<string, unknown>>(
+      s,
+      'POST',
+      '/fbpi/v1/fbpi-order/update',
+      {
+        fbpi_order_nr: orderNr,
+        items: mpItemNrs.map((n) => ({
+          mp_item_nr: n,
+          status: 'UPDATE_ORDER_REQUEST_ITEM_STATUS_OUT_OF_STOCK',
+        })),
+      },
+    );
   }
   getNoonAwbs(s: NoonSession, countryCode: string, qty: number) {
-    return this.call<{ awb_nrs?: string[] }>(s, 'POST', '/fbpi/v1/shipment/noon-logistics-awbs/get', { country_code: countryCode, qty });
+    return this.call<{ awb_nrs?: string[] }>(
+      s,
+      'POST',
+      '/fbpi/v1/shipment/noon-logistics-awbs/get',
+      { country_code: countryCode, qty },
+    );
   }
   createShipment(s: NoonSession, body: Record<string, unknown>) {
-    return this.call<Record<string, unknown>>(s, 'POST', '/fbpi/v1/shipment/create', body);
+    return this.call<Record<string, unknown>>(
+      s,
+      'POST',
+      '/fbpi/v1/shipment/create',
+      body,
+    );
   }
-  cancelShipment(s: NoonSession, warehouseCode: string, integrationShipmentNr: string) {
-    return this.call<Record<string, unknown>>(s, 'POST', '/fbpi/v1/shipment/cancel', {
-      warehouse_code: warehouseCode,
-      integration_shipment_nr: integrationShipmentNr,
-    });
+  cancelShipment(
+    s: NoonSession,
+    warehouseCode: string,
+    integrationShipmentNr: string,
+  ) {
+    return this.call<Record<string, unknown>>(
+      s,
+      'POST',
+      '/fbpi/v1/shipment/cancel',
+      {
+        warehouse_code: warehouseCode,
+        integration_shipment_nr: integrationShipmentNr,
+      },
+    );
   }
-  uploadOrderInvoice(s: NoonSession, body: { fbpi_order_nr: string; invoice: string; invoice_nr: string; issued_at: string; idempotency_key: string }) {
-    return this.call<Record<string, unknown>>(s, 'POST', '/fbpi/v1/fbpi-order/invoice/upload', body);
+  uploadOrderInvoice(
+    s: NoonSession,
+    body: {
+      fbpi_order_nr: string;
+      invoice: string;
+      invoice_nr: string;
+      issued_at: string;
+      idempotency_key: string;
+    },
+  ) {
+    return this.call<Record<string, unknown>>(
+      s,
+      'POST',
+      '/fbpi/v1/fbpi-order/invoice/upload',
+      body,
+    );
   }
 }
 
 // An order number goes into a URL path: only the characters noon uses.
 export function encodeOrderNr(orderNr: string): string {
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(orderNr)) throw new NoonApiError('http', null, 'unexpected noon order number');
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(orderNr))
+    throw new NoonApiError('http', null, 'unexpected noon order number');
   return orderNr;
 }
 

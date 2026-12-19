@@ -14,9 +14,11 @@ export function noonPrice(
 ): { price: string; msrp: string | null } | null {
   const p = Number(price);
   if (!Number.isFinite(p) || p <= 0) return null;
-  const m = Number.isFinite(markupPercent) && markupPercent > 0 ? markupPercent : 0;
+  const m =
+    Number.isFinite(markupPercent) && markupPercent > 0 ? markupPercent : 0;
   const dp = minorUnitDecimals(currency);
-  const apply = (v: number) => roundMoney(v * (1 + m / 100), currency).toFixed(dp);
+  const apply = (v: number) =>
+    roundMoney(v * (1 + m / 100), currency).toFixed(dp);
   const c = compareAt === null ? NaN : Number(compareAt);
   return {
     price: apply(p),
@@ -27,9 +29,16 @@ export function noonPrice(
 // The absolute quantity noon gets: sellable stock minus the safety buffer,
 // never below 0. null = not tracked (nothing is sent: noon would otherwise sell
 // without limit).
-export function noonQty(sellable: number | null | undefined, buffer: number): number | null {
-  if (sellable === null || sellable === undefined || !Number.isFinite(sellable)) return null;
-  return Math.max(0, Math.floor(sellable) - Math.max(0, Math.floor(buffer || 0)));
+export function noonQty(
+  sellable: number | null | undefined,
+  buffer: number,
+): number | null {
+  if (sellable === null || sellable === undefined || !Number.isFinite(sellable))
+    return null;
+  return Math.max(
+    0,
+    Math.floor(sellable) - Math.max(0, Math.floor(buffer || 0)),
+  );
 }
 
 // GetContent -> our review status. Order of the gates (noon docs, go-live):
@@ -39,22 +48,41 @@ export function reviewStatusFrom(content: Record<string, unknown>): {
   status: 'pending' | 'live' | 'rejected' | 'incomplete';
   reasons: string[];
 } {
-  const qc = (content.qc ?? {}) as { status?: unknown; rejection_reasons?: unknown; comment?: unknown };
+  const qc = (content.qc ?? {}) as {
+    status?: unknown;
+    rejection_reasons?: unknown;
+    comment?: unknown;
+  };
   const reasons: string[] = [];
   if (Array.isArray(qc.rejection_reasons)) {
     for (const r of qc.rejection_reasons) {
-      const text = typeof r === 'string' ? r : typeof r === 'object' && r ? String((r as { message?: unknown; reason?: unknown }).message ?? (r as { reason?: unknown }).reason ?? '') : '';
+      const text =
+        typeof r === 'string'
+          ? r
+          : typeof r === 'object' && r
+            ? scalarText(
+                (r as { message?: unknown; reason?: unknown }).message ??
+                  (r as { reason?: unknown }).reason,
+              )
+            : '';
       if (text) reasons.push(text.slice(0, 300));
     }
   }
-  if (typeof qc.comment === 'string' && qc.comment.trim()) reasons.push(qc.comment.trim().slice(0, 300));
-  const qcStatus = String(qc.status ?? '');
+  if (typeof qc.comment === 'string' && qc.comment.trim())
+    reasons.push(qc.comment.trim().slice(0, 300));
+  const qcStatus = scalarText(qc.status);
   if (qcStatus === 'QC_STATUS_REJECTED') return { status: 'rejected', reasons };
-  const overall = String((content as { overall_status?: unknown }).overall_status ?? '');
-  if (qcStatus === 'QC_STATUS_APPROVED' && overall === 'OVERALL_STATUS_ACTIVE') return { status: 'live', reasons };
+  const overall = scalarText(
+    (content as { overall_status?: unknown }).overall_status,
+  );
+  if (qcStatus === 'QC_STATUS_APPROVED' && overall === 'OVERALL_STATUS_ACTIVE')
+    return { status: 'live', reasons };
   if (qcStatus === 'QC_STATUS_NOT_ELIGIBLE' || qcStatus === '') {
-    const missing = (content as { missing_attributes?: unknown }).missing_attributes;
-    if (Array.isArray(missing)) for (const m of missing.slice(0, 20)) reasons.push(`Missing: ${String(m).slice(0, 100)}`);
+    const missing = (content as { missing_attributes?: unknown })
+      .missing_attributes;
+    if (Array.isArray(missing))
+      for (const m of missing.slice(0, 20))
+        reasons.push(`Missing: ${String(m).slice(0, 100)}`);
     return { status: 'incomplete', reasons };
   }
   return { status: 'pending', reasons };
@@ -76,7 +104,9 @@ export function canonicalFromNoon(
 ): CanonicalChannelOrder {
   const currency = String(order.currency_code || '').toUpperCase();
   const factor = 10 ** minorUnitDecimals(currency);
-  const confirmed = (order.items ?? []).filter((i) => i.mp_status === ITEM_CONFIRMED);
+  const confirmed = (order.items ?? []).filter(
+    (i) => i.mp_status === ITEM_CONFIRMED,
+  );
   const lines = confirmed.map((i) => {
     const unitMinor = Math.round(Number(i.delivered_invoice_price) * factor);
     return {
@@ -89,12 +119,22 @@ export function canonicalFromNoon(
       note: null,
     };
   });
-  const totalMinor = lines.reduce((sum, l) => sum + l.unitPriceMinor * l.quantity, 0);
-  const name = [customer?.first_name, customer?.last_name].filter(Boolean).join(' ').trim();
-  const place = [customer?.city, customer?.administrative_division].filter(Boolean).join(', ');
+  const totalMinor = lines.reduce(
+    (sum, l) => sum + l.unitPriceMinor * l.quantity,
+    0,
+  );
+  const name = [customer?.first_name, customer?.last_name]
+    .filter(Boolean)
+    .join(' ')
+    .trim();
+  const place = [customer?.city, customer?.administrative_division]
+    .filter(Boolean)
+    .join(', ');
   return {
     externalOrderId: String(order.fbpi_order_nr),
-    displayId: order.mp_order_nr ? String(order.mp_order_nr) : String(order.fbpi_order_nr),
+    displayId: order.mp_order_nr
+      ? String(order.mp_order_nr)
+      : String(order.fbpi_order_nr),
     externalStatus: 'acknowledged',
     placedAt: isoOrNull(order.order_created_at),
     acceptBy: null,
@@ -112,7 +152,12 @@ export function canonicalFromNoon(
       commissionMinor: null,
       cashDueMinor: 0,
     },
-    customer: { name: name || null, phone: null, address: place || null, notes: null },
+    customer: {
+      name: name || null,
+      phone: null,
+      address: place || null,
+      notes: null,
+    },
   };
 }
 
@@ -134,4 +179,9 @@ export function isoOrNull(v: string | null | undefined): string | null {
   if (!v) return null;
   const t = Date.parse(v);
   return Number.isNaN(t) ? null : new Date(t).toISOString();
+}
+
+// A string or number from noon's JSON as text; anything else (an object, null) is ''.
+function scalarText(v: unknown): string {
+  return typeof v === 'string' || typeof v === 'number' ? String(v) : '';
 }

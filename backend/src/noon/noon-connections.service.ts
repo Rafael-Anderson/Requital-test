@@ -16,8 +16,17 @@ import { FeaturesService } from '../features/features.service';
 import { JobsService } from '../jobs/jobs.service';
 import { OrderNotificationsService } from '../orders/order-notifications.service';
 import { NOON_COUNTRIES, noonPlatformEnabled } from './noon-config';
-import { NoonApiClient, NoonApiError, type NoonSession } from './noon-api.client';
-import { keyIdLast4, NoonKeyError, parseNoonKeyFile, type NoonKeyFile } from './noon-key';
+import {
+  NoonApiClient,
+  NoonApiError,
+  type NoonSession,
+} from './noon-api.client';
+import {
+  keyIdLast4,
+  NoonKeyError,
+  parseNoonKeyFile,
+  type NoonKeyFile,
+} from './noon-key';
 
 export const NOON_FLAG = 'noon_marketplace';
 const logger = createLogger('NoonConnections');
@@ -46,7 +55,8 @@ export interface NoonConnectionRow {
   lastOrderAt: Date | null;
 }
 
-export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+export const sha256 = (s: string) =>
+  createHash('sha256').update(s).digest('hex');
 
 // One noon connection per shop. The key file is encrypted at rest and never
 // returned, logged or put in an audit row: the admin sees the last 4 characters
@@ -65,7 +75,10 @@ export class NoonConnectionsService {
   ) {}
 
   async available(shopId: number): Promise<boolean> {
-    return noonPlatformEnabled() && (await this.features.isEnabled(shopId, NOON_FLAG));
+    return (
+      noonPlatformEnabled() &&
+      (await this.features.isEnabled(shopId, NOON_FLAG))
+    );
   }
 
   async assertAvailable(shopId: number): Promise<void> {
@@ -91,7 +104,8 @@ export class NoonConnectionsService {
     const c = await this.find(shopId);
     if (!c || !c.enabled || !c.credentialsEnc || !c.projectCode) return null;
     if (c.status === 'credentials_rejected') return null;
-    if (c.throttledUntil && c.throttledUntil.getTime() > Date.now()) return null;
+    if (c.throttledUntil && c.throttledUntil.getTime() > Date.now())
+      return null;
     let key: NoonKeyFile;
     try {
       key = parseNoonKeyFile(decrypt(c.credentialsEnc));
@@ -104,7 +118,8 @@ export class NoonConnectionsService {
   // What the admin page shows. Never the key, never the webhook secrets.
   async status(ctx: TenantContext) {
     const platformEnabled = noonPlatformEnabled();
-    const featureEnabled = platformEnabled && (await this.features.isEnabled(ctx.shopId, NOON_FLAG));
+    const featureEnabled =
+      platformEnabled && (await this.features.isEnabled(ctx.shopId, NOON_FLAG));
     const c = await this.find(ctx.shopId);
     const warehouses = await this.db.query<RowDataPacket[]>(
       `SELECT w.warehouseCode, w.name, w.countryCode, w.outletId, o.name AS outletName
@@ -152,11 +167,15 @@ export class NoonConnectionsService {
     try {
       key = parseNoonKeyFile(dto.keyFile);
     } catch (e) {
-      throw new BadRequestException(e instanceof NoonKeyError ? e.message : 'This is not a noon key file.');
+      throw new BadRequestException(
+        e instanceof NoonKeyError ? e.message : 'This is not a noon key file.',
+      );
     }
     const projectCode = (dto.projectCode ?? '').trim() || key.projectCode;
     if (!projectCode || !/^[A-Za-z0-9_-]{1,64}$/.test(projectCode)) {
-      throw new BadRequestException('Enter the noon project code (it starts with PRJ).');
+      throw new BadRequestException(
+        'Enter the noon project code (it starts with PRJ).',
+      );
     }
     const countries = this.normalizeCountries(dto.countries);
     const now = new Date();
@@ -166,7 +185,14 @@ export class NoonConnectionsService {
        ON DUPLICATE KEY UPDATE credentialsEnc = VALUES(credentialsEnc), keyIdLast4 = VALUES(keyIdLast4),
          projectCode = VALUES(projectCode), countries = VALUES(countries), enabled = 1, status = NULL,
          statusAt = NULL, lastError = NULL, throttledUntil = NULL, updatedAt = VALUES(updatedAt)`,
-      [ctx.shopId, encrypt(dto.keyFile), keyIdLast4(key.keyId), projectCode, JSON.stringify(countries), now],
+      [
+        ctx.shopId,
+        encrypt(dto.keyFile),
+        keyIdLast4(key.keyId),
+        projectCode,
+        JSON.stringify(countries),
+        now,
+      ],
     );
     this.api.forget(ctx.shopId);
     await this.audit.logCtx(ctx, {
@@ -179,14 +205,24 @@ export class NoonConnectionsService {
 
   normalizeCountries(input?: string[]): string[] {
     const list = (input ?? ['ae']).map((c) => String(c).trim().toLowerCase());
-    const valid = [...new Set(list.filter((c) => (NOON_COUNTRIES as readonly string[]).includes(c)))];
-    if (valid.length === 0) throw new BadRequestException('Choose at least one country (UAE first).');
+    const valid = [
+      ...new Set(
+        list.filter((c) => (NOON_COUNTRIES as readonly string[]).includes(c)),
+      ),
+    ];
+    if (valid.length === 0)
+      throw new BadRequestException('Choose at least one country (UAE first).');
     return valid;
   }
 
   async updateSettings(
     ctx: TenantContext,
-    dto: { countries?: string[]; priceMarkup?: Record<string, number>; stockBuffer?: number; enabled?: boolean },
+    dto: {
+      countries?: string[];
+      priceMarkup?: Record<string, number>;
+      stockBuffer?: number;
+      enabled?: boolean;
+    },
   ) {
     await this.assertAvailable(ctx.shopId);
     const c = await this.find(ctx.shopId);
@@ -203,7 +239,9 @@ export class NoonConnectionsService {
         if (!(NOON_COUNTRIES as readonly string[]).includes(k)) continue;
         const n = Number(v);
         if (!Number.isFinite(n) || n < 0 || n > 500) {
-          throw new BadRequestException('Markup must be between 0 and 500 percent');
+          throw new BadRequestException(
+            'Markup must be between 0 and 500 percent',
+          );
         }
         clean[k] = Math.round(n * 100) / 100;
       }
@@ -213,7 +251,9 @@ export class NoonConnectionsService {
     if (dto.stockBuffer !== undefined) {
       const n = Number(dto.stockBuffer);
       if (!Number.isInteger(n) || n < 0 || n > 10_000) {
-        throw new BadRequestException('Safety buffer must be a whole number from 0 to 10000');
+        throw new BadRequestException(
+          'Safety buffer must be a whole number from 0 to 10000',
+        );
       }
       sets.push('stockBuffer = ?');
       params.push(n);
@@ -230,7 +270,12 @@ export class NoonConnectionsService {
     await this.audit.logCtx(ctx, {
       action: 'noon.settings_changed',
       entityType: 'noon_connection',
-      after: { countries: dto.countries, priceMarkup: dto.priceMarkup, stockBuffer: dto.stockBuffer, enabled: dto.enabled },
+      after: {
+        countries: dto.countries,
+        priceMarkup: dto.priceMarkup,
+        stockBuffer: dto.stockBuffer,
+        enabled: dto.enabled,
+      },
     });
     return this.status(ctx);
   }
@@ -240,14 +285,21 @@ export class NoonConnectionsService {
   async testConnection(ctx: TenantContext) {
     await this.assertAvailable(ctx.shopId);
     const c = await this.find(ctx.shopId);
-    if (!c?.credentialsEnc || !c.projectCode) throw new NotFoundException('Upload the noon key file first');
+    if (!c?.credentialsEnc || !c.projectCode)
+      throw new NotFoundException('Upload the noon key file first');
     let key: NoonKeyFile;
     try {
       key = parseNoonKeyFile(decrypt(c.credentialsEnc));
     } catch {
-      throw new BadRequestException('The stored key file could not be read. Upload it again.');
+      throw new BadRequestException(
+        'The stored key file could not be read. Upload it again.',
+      );
     }
-    const s: NoonSession = { shopId: ctx.shopId, key, projectCode: c.projectCode };
+    const s: NoonSession = {
+      shopId: ctx.shopId,
+      key,
+      projectCode: c.projectCode,
+    };
     this.api.forget(ctx.shopId);
     try {
       await this.api.login(s);
@@ -257,8 +309,17 @@ export class NoonConnectionsService {
       for (let page = 0; page < 10; page++) {
         const res = await this.api.listWarehouses(s, next);
         for (const w of res.warehouses ?? []) {
-          if (typeof w.warehouse_code === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(w.warehouse_code)) {
-            found.push({ code: w.warehouse_code, name: typeof w.display_name === 'string' ? w.display_name.slice(0, 191) : null });
+          if (
+            typeof w.warehouse_code === 'string' &&
+            /^[A-Za-z0-9_-]{1,64}$/.test(w.warehouse_code)
+          ) {
+            found.push({
+              code: w.warehouse_code,
+              name:
+                typeof w.display_name === 'string'
+                  ? w.display_name.slice(0, 191)
+                  : null,
+            });
           }
         }
         next = res.next_token || undefined;
@@ -272,7 +333,11 @@ export class NoonConnectionsService {
         );
       }
       await this.setStatus(ctx.shopId, 'connected', null);
-      return { ok: true as const, warehouses: found.length, status: await this.status(ctx) };
+      return {
+        ok: true as const,
+        warehouses: found.length,
+        status: await this.status(ctx),
+      };
     } catch (e) {
       await this.recordFailure(ctx.shopId, e, { fromTest: true });
       const msg =
@@ -281,7 +346,11 @@ export class NoonConnectionsService {
           : e instanceof NoonApiError && e.kind === 'rate_limited'
             ? 'noon asked us to slow down. Try again in a minute.'
             : 'Could not reach noon. Try again in a minute.';
-      return { ok: false as const, message: msg, status: await this.status(ctx) };
+      return {
+        ok: false as const,
+        message: msg,
+        status: await this.status(ctx),
+      };
     }
   }
 
@@ -290,7 +359,14 @@ export class NoonConnectionsService {
       `UPDATE noonconnection SET status = ?, statusAt = ?, lastError = ?, throttledUntil = NULL,
          rejectedAlertedAt = IF(? = 'connected', NULL, rejectedAlertedAt), updatedAt = ?
        WHERE shopId = ?`,
-      [status, new Date(), error ? error.slice(0, 500) : null, status, new Date(), shopId],
+      [
+        status,
+        new Date(),
+        error ? error.slice(0, 500) : null,
+        status,
+        new Date(),
+        shopId,
+      ],
     );
   }
 
@@ -298,17 +374,27 @@ export class NoonConnectionsService {
   // answers null) until a successful Test connection or a new key, and the
   // merchant is alerted at most once a day. Rate limited: pause until noon's
   // Retry-After (at least a minute). Other failures: recorded, nothing pauses.
-  async recordFailure(shopId: number, e: unknown, opts: { fromTest?: boolean } = {}) {
+  async recordFailure(
+    shopId: number,
+    e: unknown,
+    opts: { fromTest?: boolean } = {},
+  ) {
     if (!(e instanceof NoonApiError)) {
-      logger.error('noon call failed', { shopId, error: e instanceof Error ? e.name : 'unknown' });
-      await this.db.execute(`UPDATE noonconnection SET lastError = ?, updatedAt = ? WHERE shopId = ?`, [
-        'Unexpected error while talking to noon',
-        new Date(),
+      logger.error('noon call failed', {
         shopId,
-      ]);
+        error: e instanceof Error ? e.name : 'unknown',
+      });
+      await this.db.execute(
+        `UPDATE noonconnection SET lastError = ?, updatedAt = ? WHERE shopId = ?`,
+        ['Unexpected error while talking to noon', new Date(), shopId],
+      );
       return;
     }
-    logger.warn('noon call failed', { shopId, kind: e.kind, httpStatus: e.httpStatus });
+    logger.warn('noon call failed', {
+      shopId,
+      kind: e.kind,
+      httpStatus: e.httpStatus,
+    });
     const now = new Date();
     if (e.kind === 'credentials_rejected') {
       await this.db.execute(
@@ -319,18 +405,19 @@ export class NoonConnectionsService {
       return;
     }
     if (e.kind === 'rate_limited') {
-      const until = new Date(Date.now() + Math.max(60, e.retryAfterSeconds ?? 60) * 1000);
+      const until = new Date(
+        Date.now() + Math.max(60, e.retryAfterSeconds ?? 60) * 1000,
+      );
       await this.db.execute(
         `UPDATE noonconnection SET status = 'rate_limited', statusAt = ?, throttledUntil = ?, lastError = ?, updatedAt = ? WHERE shopId = ?`,
         [now, until, 'noon asked us to slow down', now, shopId],
       );
       return;
     }
-    await this.db.execute(`UPDATE noonconnection SET lastError = ?, updatedAt = ? WHERE shopId = ?`, [
-      e.message.slice(0, 500),
-      now,
-      shopId,
-    ]);
+    await this.db.execute(
+      `UPDATE noonconnection SET lastError = ?, updatedAt = ? WHERE shopId = ?`,
+      [e.message.slice(0, 500), now, shopId],
+    );
   }
 
   private async alertRejected(shopId: number) {
@@ -346,7 +433,10 @@ export class NoonConnectionsService {
       [shopId],
     );
     if (!outlet[0]) return;
-    const to = await this.notifications.resolveMerchantAlertRecipient(shopId, outlet[0].id as number);
+    const to = await this.notifications.resolveMerchantAlertRecipient(
+      shopId,
+      outlet[0].id as number,
+    );
     await this.jobs.enqueue(
       shopId,
       'send_merchant_whatsapp_alert',
@@ -360,7 +450,11 @@ export class NoonConnectionsService {
 
   // Map a noon warehouse to one of THIS shop's outlets (or unmap with null).
   // Creates the anchor channelconnection the order import uses.
-  async mapWarehouse(ctx: TenantContext, warehouseCode: string, outletId: number | null) {
+  async mapWarehouse(
+    ctx: TenantContext,
+    warehouseCode: string,
+    outletId: number | null,
+  ) {
     await this.assertAvailable(ctx.shopId);
     const c = await this.find(ctx.shopId);
     if (!c?.projectCode) throw new NotFoundException('Connect noon first');
@@ -368,7 +462,10 @@ export class NoonConnectionsService {
       `SELECT id, outletId, channelConnectionId FROM noonwarehouse WHERE shopId = ? AND warehouseCode = ?`,
       [ctx.shopId, warehouseCode],
     );
-    if (!wh[0]) throw new NotFoundException('Warehouse not found. Run Test connection to load your warehouses.');
+    if (!wh[0])
+      throw new NotFoundException(
+        'Warehouse not found. Run Test connection to load your warehouses.',
+      );
     if (outletId !== null) {
       // Outlet ownership: the outlet must belong to the caller's shop.
       const outlet = await this.db.query<RowDataPacket[]>(
@@ -402,7 +499,13 @@ export class NoonConnectionsService {
             const [res] = await conn.query(
               `INSERT INTO channelconnection (shopId, outletId, provider, externalLocationId, credentials, webhookSecret, enabled, locationVerifiedAt, updatedAt)
                VALUES (?, ?, 'noon', ?, NULL, NULL, 1, ?, ?)`,
-              [ctx.shopId, outletId, externalLocationId, new Date(), new Date()],
+              [
+                ctx.shopId,
+                outletId,
+                externalLocationId,
+                new Date(),
+                new Date(),
+              ],
             );
             anchorId = (res as { insertId: number }).insertId;
           }
@@ -414,7 +517,9 @@ export class NoonConnectionsService {
       });
     } catch (e) {
       if (isDuplicateKeyError(e)) {
-        throw new ConflictException('That noon warehouse is already connected to another Requital shop.');
+        throw new ConflictException(
+          'That noon warehouse is already connected to another Requital shop.',
+        );
       }
       throw e;
     }
@@ -449,7 +554,10 @@ export class NoonConnectionsService {
   // Webhook routing: the connection comes ONLY from the URL token. The API key
   // header is compared in constant time. null = reject (same 2xx answer to noon,
   // nothing stored).
-  async authenticateWebhook(token: string, presentedKey: string | null): Promise<NoonConnectionRow | null> {
+  async authenticateWebhook(
+    token: string,
+    presentedKey: string | null,
+  ): Promise<NoonConnectionRow | null> {
     if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
     const rows = await this.db.query<(NoonConnectionRow & RowDataPacket)[]>(
       `SELECT * FROM noonconnection WHERE webhookTokenHash = ?`,
@@ -484,7 +592,11 @@ export class NoonConnectionsService {
       );
     });
     this.api.forget(ctx.shopId);
-    await this.audit.logCtx(ctx, { action: 'noon.disconnected', entityType: 'noon_connection', after: {} });
+    await this.audit.logCtx(ctx, {
+      action: 'noon.disconnected',
+      entityType: 'noon_connection',
+      after: {},
+    });
     return this.status(ctx);
   }
 
@@ -505,10 +617,24 @@ export class NoonConnectionsService {
     }));
   }
 
-  async log(shopId: number, kind: string, ok: boolean, detail: string | null, itemCount: number | null = null, httpStatus: number | null = null) {
+  async log(
+    shopId: number,
+    kind: string,
+    ok: boolean,
+    detail: string | null,
+    itemCount: number | null = null,
+    httpStatus: number | null = null,
+  ) {
     await this.db.execute(
       `INSERT INTO noonsynclog (shopId, kind, ok, itemCount, httpStatus, detail) VALUES (?, ?, ?, ?, ?, ?)`,
-      [shopId, kind.slice(0, 16), ok ? 1 : 0, itemCount, httpStatus, detail ? detail.slice(0, 500) : null],
+      [
+        shopId,
+        kind.slice(0, 16),
+        ok ? 1 : 0,
+        itemCount,
+        httpStatus,
+        detail ? detail.slice(0, 500) : null,
+      ],
     );
   }
 }
