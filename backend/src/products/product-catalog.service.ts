@@ -13,6 +13,7 @@ import type { TenantContext } from '../common/tenant-context';
 import { resolveOutletFilter } from '../common/outlet-scope';
 import { slugify, slugifyText } from '../common/slugify';
 import { normalizeTagNames } from './product-tags';
+import { isUploadName, ProductImageNamingService } from './product-image-naming';
 import { redirectOldProductHandle } from '../url-redirects/product-handle-redirect';
 import { CreateProductDto, ProductImageInput } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
@@ -55,6 +56,7 @@ export class ProductCatalogService {
     private readonly taxClassesService: TaxClassesService,
     private readonly read: ProductReadService,
     private readonly bom: ProductBomService,
+    private readonly imageNaming: ProductImageNamingService,
   ) {}
 
   // The whole catalogue (pickers, exports), or, when the query carries `page` or
@@ -237,6 +239,9 @@ export class ProductCatalogService {
     // the same shop don't collide — see resolveUniqueSlug.
     const slug =
       dto.slug ?? (await this.resolveUniqueSlug(ctx.shopId, dto.name));
+    // Fresh uploads get readable names from the handle (<handle>-<n>.<ext>),
+    // before the transaction (file I/O, and the nested-pool rule).
+    await this.nameNewImages(ctx.shopId, slug, dto, new Set());
     const thumbnail = this.resolveFeaturedThumbnail(dto.images, dto.thumbnail);
 
     let productId: number;
@@ -303,14 +308,15 @@ export class ProductCatalogService {
         const newId = (result as { insertId: number }).insertId;
 
         if (dto.images?.length) {
-          const placeholders = dto.images.map(() => '(?, ?, ?)').join(', ');
+          const placeholders = dto.images.map(() => '(?, ?, ?, ?)').join(', ');
           const params = dto.images.flatMap((img, i) => [
             newId,
             img.url,
             img.order ?? i,
+            cleanAlt(img.alt),
           ]);
           await conn.query(
-            `INSERT INTO productimage (productId, url, \`order\`) VALUES ${placeholders}`,
+            `INSERT INTO productimage (productId, url, \`order\`, alt) VALUES ${placeholders}`,
             params,
           );
         }
@@ -503,15 +509,16 @@ export class ProductCatalogService {
         const imageIdByOrder = new Map<number, number>();
         if (original.productimage.length > 0) {
           const placeholders = original.productimage
-            .map(() => '(?, ?, ?)')
+            .map(() => '(?, ?, ?, ?)')
             .join(', ');
           const params = original.productimage.flatMap((img) => [
             newProduct.id,
             img.url,
             img.order,
+            img.alt,
           ]);
           await conn.query(
-            `INSERT INTO productimage (productId, url, \`order\`) VALUES ${placeholders}`,
+            `INSERT INTO productimage (productId, url, \`order\`, alt) VALUES ${placeholders}`,
             params,
           );
           const [newImages] = await conn.query<RowDataPacket[]>(
@@ -686,6 +693,18 @@ export class ProductCatalogService {
       dto.tags !== undefined
         ? await this.resolveTagIds(ctx, dto.tags)
         : undefined;
+    if (dto.images !== undefined) {
+      const saved = await this.db.query<RowDataPacket[]>(
+        `SELECT url FROM productimage WHERE productId = ?`,
+        [id],
+      );
+      await this.nameNewImages(
+        ctx.shopId,
+        dto.slug ?? (current.slug as string),
+        dto,
+        new Set(saved.map((r) => r.url as string)),
+      );
+    }
     const thumbnail =
       dto.images !== undefined
         ? this.resolveFeaturedThumbnail(dto.images, current.thumbnail as string)
@@ -738,16 +757,17 @@ export class ProductCatalogService {
             const order = img.order ?? i;
             const existing = existingByUrl.get(img.url);
             if (existing) {
-              if (existing.order !== order) {
+              const alt = img.alt === undefined ? (existing.alt as string | null) : cleanAlt(img.alt);
+              if (existing.order !== order || existing.alt !== alt) {
                 await conn.query(
-                  `UPDATE productimage SET \`order\` = ? WHERE id = ?`,
-                  [order, existing.id],
+                  `UPDATE productimage SET \`order\` = ?, alt = ? WHERE id = ?`,
+                  [order, alt, existing.id],
                 );
               }
             } else {
               await conn.query(
-                `INSERT INTO productimage (productId, url, \`order\`) VALUES (?, ?, ?)`,
-                [id, img.url, order],
+                `INSERT INTO productimage (productId, url, \`order\`, alt) VALUES (?, ?, ?, ?)`,
+                [id, img.url, order, cleanAlt(img.alt)],
               );
             }
           }
@@ -1592,6 +1612,64 @@ export class ProductCatalogService {
     return rows[0];
   }
 
+  // Renames the images of this save that are fresh uploads (UUID names, not
+  // already saved on the product) after the handle, and rewrites their URLs in
+  // the DTO (images and the explicit thumbnail). Saved images keep their names:
+  // renaming those is the explicit "Rename image files" action.
+  private async nameNewImages(
+    shopId: number,
+    handle: string,
+    dto: { images?: ProductImageInput[]; thumbnail?: string },
+    savedUrls: Set<string>,
+  ): Promise<void> {
+    if (!dto.images?.length) return;
+    const map = await this.imageNaming.rename(
+      shopId,
+      handle,
+      dto.images.map((i) => i.url).filter((u) => !savedUrls.has(u)),
+      (key) => isUploadName(key),
+    );
+    if (map.size === 0) return;
+    for (const img of dto.images) img.url = map.get(img.url) ?? img.url;
+    if (dto.thumbnail) dto.thumbnail = map.get(dto.thumbnail) ?? dto.thumbnail;
+  }
+
+  // "Rename image files to match product names": every image of this product
+  // not yet named after its handle gets <handle>-<n>.<ext>. The old files stay,
+  // so old links (emails, feeds, search results) keep working.
+  async renameImages(ctx: TenantContext, id: number) {
+    const current = await this.findRaw(ctx, id);
+    const images = await this.db.query<RowDataPacket[]>(
+      `SELECT id, url FROM productimage WHERE productId = ? ORDER BY \`order\` ASC, id ASC`,
+      [id],
+    );
+    const map = await this.imageNaming.rename(
+      ctx.shopId,
+      current.slug as string,
+      images.map((r) => r.url as string),
+      () => true,
+    );
+    if (map.size > 0) {
+      await this.db.transaction(async (conn) => {
+        for (const r of images) {
+          const next = map.get(r.url as string);
+          if (next) await conn.query(`UPDATE productimage SET url = ? WHERE id = ?`, [next, r.id]);
+        }
+        const thumb = map.get(current.thumbnail as string);
+        if (thumb) {
+          await conn.query(`UPDATE product SET thumbnail = ? WHERE id = ? AND shopId = ?`, [thumb, id, ctx.shopId]);
+        }
+      });
+      await this.auditLogService.logCtx(ctx, {
+        action: 'product.images_renamed',
+        entityType: 'product',
+        entityId: id,
+        after: { renamed: map.size },
+      });
+    }
+    return { renamed: map.size };
+  }
+
   private resolveFeaturedThumbnail(
     images: ProductImageInput[] | undefined,
     fallback: string,
@@ -1772,4 +1850,10 @@ function dedupeCaseInsensitive(values: string[]): string[] {
     result.push(v);
   }
   return result;
+}
+
+// Blank alt text means "use the product name" and is stored as NULL.
+function cleanAlt(alt: string | null | undefined): string | null {
+  const t = (alt ?? '').trim();
+  return t ? t.slice(0, 255) : null;
 }

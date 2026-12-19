@@ -117,7 +117,37 @@ export class StorageService {
     return { url: saved.url };
   }
 
-  // Scoped by the shopId embedded in the key itself (see
+  // Copies an uploaded image and its _thumb/_medium variants to a new key in
+  // the SAME shop's namespace (both keys are checked against shopId). The old
+  // files are left in place, so any URL already handed out keeps working.
+  // Returns the new original's public URL.
+  async copyImageSet(shopId: number, fromKey: string, toKey: string): Promise<string> {
+    if (extractShopIdFromKey(fromKey) !== shopId || extractShopIdFromKey(toKey) !== shopId) {
+      throw new NotFoundException('File not found');
+    }
+    const from = deriveVariantKeys(fromKey);
+    const to = deriveVariantKeys(toKey);
+    const ext = (/\.([a-zA-Z0-9]+)$/.exec(toKey)?.[1] ?? '').toLowerCase();
+    const contentType = CONTENT_TYPE_BY_EXT[ext] ?? 'application/octet-stream';
+    let url: string | null = null;
+    for (let i = 0; i < from.length; i++) {
+      const buffer = await this.provider.read(from[i]);
+      if (!buffer) {
+        if (i === 0) throw new NotFoundException('File not found');
+        continue; // a variant that was never written (old uploads)
+      }
+      const saved = await this.provider.save({ key: to[i], buffer, contentType });
+      if (i === 0) url = saved.url;
+    }
+    return url!;
+  }
+
+  // Whether a key already holds a file (a name is taken).
+  async exists(key: string): Promise<boolean> {
+    return (await this.provider.read(key)) !== null;
+  }
+
+
   // extractShopIdFromKey) — a key with no shopId segment (every pre-Phase-6
   // file) or a shopId that doesn't match the caller's own ctx.shopId 404s,
   // never a 403, so this can't be used to confirm another shop's file
@@ -211,3 +241,11 @@ export class StorageService {
 }
 
 export const PROOF_MAX_BYTES = 5 * 1024 * 1024;
+
+const CONTENT_TYPE_BY_EXT: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+};

@@ -846,6 +846,12 @@ Requital's own marketing page for merchants, served on the bare `requital.io` ho
 - **Listing fields**: products already had `metaTitle/metaDescription`; migration `20261223100000` adds them (NULL = built from name and text) to `collection` and `policypage`. Storefront `buildCollectionMetadata` / `buildPolicyMetadata` read them. Admin `components/SearchEngineListingCard.tsx` (Google-style preview on the shop's real host, counters /70 and /160 that warn, never block) on the product form, collection modal and policy pages.
 - **Tags**: `products/product-tags.ts` (max 50 per product, 191 chars = the `tag.name` column, case-insensitive dedupe keeping the first spelling; an existing tag is never renamed by a different spelling). `GET /products/tags` (with counts) feeds the form's autocomplete and the admin list's `?tag=` filter. Tags were already in storefront search, automated-collection rules and CSV. No meta keywords tag.
 
+## Product image file names and alt text (2026-12-19)
+
+- **Names**: `products/product-image-naming.ts`. On product create/update, images NEW in this save that still have a fresh upload name (UUID) are copied to `products/<shopId>/<handle>-<n>.<ext>` (same for `_thumb`/`_medium`, `StorageService.copyImageSet`), first free `n` in the shop's folder, ASCII from `slugifyText` (Arabic transliterated), max 60 chars. Done before the transaction; a copy failure keeps the old URL (never fails a save). Only keys of the caller's own shop are touched (`productImageKey` + the storage check). Saved images are never renamed automatically.
+- **Rename action**: `POST /products/:id/rename-images` (admin, audit `product.images_renamed`) renames every image not yet named after the current handle, updating `productimage.url` in place (row ids, so variant image links, are kept) and `product.thumbnail`. **Old files are kept**, so old URLs keep working; it is idempotent.
+- **Alt text**: `productimage.alt` (migration `20261225100000`, NULL = the product name is used). Per-image field in the admin gallery; storefront `ProductGallery` uses it via `altByUrl`; the public product shape carries `alt`.
+
 ## Storefront frontend (`storefront/`)
 
 - **No em dashes in user-facing copy** — same rule as admin's.

@@ -316,6 +316,8 @@ export interface ProductImage {
   id: number;
   url: string;
   order: number;
+  // Merchant alt text; null/absent means the product name is used.
+  alt?: string | null;
 }
 
 export interface ProductAttribute {

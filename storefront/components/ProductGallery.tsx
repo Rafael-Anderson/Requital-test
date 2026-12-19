@@ -19,12 +19,15 @@ export default function ProductGallery({
   activeIndex,
   onActiveIndexChange,
   productName,
+  altByUrl,
   zoomEnabled,
 }: {
   images: string[];
   activeIndex: number;
   onActiveIndexChange: (index: number) => void;
   productName: string;
+  // Merchant alt text by image URL; an image without one uses the product name.
+  altByUrl?: Record<string, string>;
   zoomEnabled: boolean;
 }) {
   const { shop } = useShop();
@@ -46,7 +49,7 @@ export default function ProductGallery({
       >
         <StoreImage sizes="(min-width: 768px) 50vw, 100vw" maxWidth={900} priority
           src={active}
-          alt={productName}
+          alt={(active && altByUrl?.[active]) || productName}
           // data-pdp-fly-source: the fly-to-cart animation's source element
           // (lib/fly-to-cart.tsx). Inert marker.
           data-pdp-fly-source
@@ -94,7 +97,7 @@ export default function ProductGallery({
           </button>
           <StoreImage sizes="100vw" eager
             src={active}
-            alt={productName}
+            alt={(active && altByUrl?.[active]) || productName}
             className="max-w-full max-h-full object-contain"
             onClick={(e) => e.stopPropagation()}
           />
