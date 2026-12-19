@@ -68,7 +68,7 @@ export function useProductForm(initialProduct: Product | undefined) {
   const [status, setStatus] = useState(product?.status ?? "Available");
   const [images, setImages] = useState<GalleryImage[]>(
     product?.images.length
-      ? product.images.map((i) => ({ url: i.url, order: i.order }))
+      ? product.images.map((i) => ({ url: i.url, order: i.order, alt: i.alt ?? null }))
       : product?.thumbnail
         ? [{ url: product.thumbnail, order: 0 }]
         : [],

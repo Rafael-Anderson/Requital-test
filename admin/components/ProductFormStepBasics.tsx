@@ -5,6 +5,7 @@ import Input from "@/components/ui/Input";
 import RichTextEditor from "@/components/ui/RichTextEditor";
 import ProductMediaGallery from "@/components/ProductMediaGallery";
 import type { ProductFormState } from "@/lib/useProductForm";
+import RenameImagesButton from "@/components/RenameImagesButton";
 
 export default function ProductFormStepBasics({ form }: { form: ProductFormState }) {
   return (
@@ -17,7 +18,8 @@ export default function ProductFormStepBasics({ form }: { form: ProductFormState
       </Card>
 
       <Card>
-        <ProductMediaGallery images={form.images} onChange={form.setImages} />
+        <ProductMediaGallery images={form.images} onChange={form.setImages} productName={form.name} />
+        {form.isEdit && form.product && <RenameImagesButton productId={form.product.id} onRenamed={form.setImages} />}
         {form.fieldErrors.image && (
           <p className="mt-1.5 text-xs text-red-600 dark:text-red-400" role="alert">
             {form.fieldErrors.image}

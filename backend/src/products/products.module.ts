@@ -10,6 +10,7 @@ import { ProductImageCopyService } from './product-image-copy.service';
 import { ProductBomService } from './product-bom.service';
 import { ProductOrderItemsService } from './product-order-items.service';
 import { ProductReadService } from './product-read.service';
+import { ProductImageNamingService } from './product-image-naming';
 import { LowStockDigestService } from './low-stock-digest.service';
 import { AuditLogModule } from '../audit-log/audit-log.module';
 import { BranchRolesModule } from '../branch-roles/branch-roles.module';
@@ -41,6 +42,7 @@ import { TaxClassesModule } from '../tax-classes/tax-classes.module';
     ProductBomService,
     ProductOrderItemsService,
     ProductReadService,
+    ProductImageNamingService,
     LowStockDigestService,
   ],
   // Consumed by OrdersModule/PublicModule for order-time variant resolution

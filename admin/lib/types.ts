@@ -871,6 +871,8 @@ export interface ProductImage {
   id: number;
   url: string;
   order: number;
+  // Alt text; null = the product name is used.
+  alt?: string | null;
 }
 
 export interface ProductAttribute {

@@ -92,7 +92,7 @@ export interface AssembledProduct {
   taxClassId: number | null;
   productcollection: { collection: RowDataPacket }[];
   producttag: { tag: { name: string } }[];
-  productimage: { id: number; url: string; order: number }[];
+  productimage: { id: number; url: string; order: number; alt: string | null }[];
   productattribute: { id: number; name: string; value: string; order: number }[];
   productfaq: { id: number; question: string; answer: string; order: number }[];
   productoption: {
@@ -328,6 +328,7 @@ export class ProductReadService {
           id: i.id as number,
           url: i.url as string,
           order: i.order as number,
+          alt: (i.alt as string | null) ?? null,
         })),
         productattribute: (attributesByProduct.get(id) ?? []).map((a) => ({
           id: a.id as number,
@@ -507,6 +508,7 @@ export class ProductReadService {
         id: i.id,
         url: i.url,
         order: i.order,
+        alt: i.alt,
       })),
       attributes: productattribute.map((a) => ({
         id: a.id,

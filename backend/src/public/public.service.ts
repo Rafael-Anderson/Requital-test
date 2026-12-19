@@ -1337,6 +1337,8 @@ export class PublicService {
           id: i.id,
           url: i.url,
           order: i.order,
+          // Merchant alt text; NULL means the storefront uses the product name.
+          alt: (i.alt as string | null) ?? null,
         })),
         attributes: (attributesByProduct.get(id) ?? []).map((a) => ({
           id: a.id,

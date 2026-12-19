@@ -369,12 +369,17 @@ export default function ProductDetailClient({
     );
   }
 
+  const imageAltByUrl = Object.fromEntries(
+    (product.images ?? []).filter((i) => i.alt?.trim()).map((i) => [i.url, i.alt!.trim()]),
+  );
+
   const galleryEl = (
     <ProductGallery
       images={galleryImages}
       activeIndex={activeImageIndex}
       onActiveIndexChange={setActiveImageIndex}
       productName={product.name}
+      altByUrl={imageAltByUrl}
       zoomEnabled={zoomEnabled}
     />
   );
