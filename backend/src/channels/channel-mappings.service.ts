@@ -83,7 +83,10 @@ export class ChannelMappingsService {
   async create(ctx: TenantContext, dto: CreateChannelMappingDto) {
     // Shopify is not a registered marketplace provider (it never reaches the
     // desk), but its line items map to products through the same table.
-    if (!this.registry.has(dto.provider) && !(OWN_SCREEN_PROVIDERS as readonly string[]).includes(dto.provider)) {
+    if (
+      !this.registry.has(dto.provider) &&
+      !(OWN_SCREEN_PROVIDERS as readonly string[]).includes(dto.provider)
+    ) {
       throw new BadRequestException(
         `Unknown channel provider '${dto.provider}'`,
       );
@@ -192,12 +195,22 @@ export class ChannelMappingsService {
   // placeholder product (Shopify) relinks those lines when the item is mapped.
   private readonly afterMappedHooks = new Map<
     string,
-    (shopId: number, externalItemId: string, productId: number, variantId: number | null) => Promise<number>
+    (
+      shopId: number,
+      externalItemId: string,
+      productId: number,
+      variantId: number | null,
+    ) => Promise<number>
   >();
 
   registerAfterMapped(
     provider: string,
-    hook: (shopId: number, externalItemId: string, productId: number, variantId: number | null) => Promise<number>,
+    hook: (
+      shopId: number,
+      externalItemId: string,
+      productId: number,
+      variantId: number | null,
+    ) => Promise<number>,
   ): void {
     this.afterMappedHooks.set(provider, hook);
   }

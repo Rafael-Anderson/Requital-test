@@ -1,26 +1,41 @@
 import { createHash } from 'crypto';
-import { platformEnv } from '../../../platform-config/platform-config.store';
+import {
+  DELIVEROO_HOSTS,
+  platformCredentialsFor,
+  type DeliverooCredentials,
+  type DeliverooEnv,
+} from './deliveroo-environment';
 
-// Deliveroo SANDBOX HTTP client (E2). SANDBOX ONLY: no production host exists in
-// this file, and every request is checked against the allow-list below before it
-// leaves, so a bug elsewhere cannot send a sandbox credential to another host.
-// Hosts and the token flow are VERIFIED from the public docs (authentication.md,
-// patch-order reference, 2026-10-21). The two token URLs the docs list disagree
-// (plan Q4); the sandbox host from authentication.md is used.
-export const DELIVEROO_SANDBOX = {
-  tokenUrl: 'https://auth-sandbox.developers.deliveroo.com/oauth2/token',
-  orderBase: 'https://api-sandbox.developers.deliveroo.com/order',
-  menuBase: 'https://api-sandbox.developers.deliveroo.com/menu',
-} as const;
+export type { DeliverooCredentials } from './deliveroo-environment';
 
-const ALLOWED_HOSTS = new Set([
-  'auth-sandbox.developers.deliveroo.com',
-  'api-sandbox.developers.deliveroo.com',
-]);
+// Deliveroo HTTP client. Every request is checked against the hosts of ONE
+// environment before it leaves (sandbox or production, from
+// deliveroo-environment.ts), so a sandbox credential can never reach a
+// production host or the other way round, and nothing reaches any other host.
+// Hosts and the token flow are VERIFIED from the public docs (authentication.md
+// AUTH_HOST table; Picking / Catalogue reference `servers`).
+export interface DeliverooBases {
+  tokenUrl: string;
+  apiBase: string;
+  orderBase: string;
+  menuBase: string;
+}
 
-export interface DeliverooCredentials {
-  clientId: string;
-  clientSecret: string;
+export function deliverooBases(env: DeliverooEnv): DeliverooBases {
+  const h = DELIVEROO_HOSTS[env];
+  return {
+    tokenUrl: `https://${h.auth}/oauth2/token`,
+    apiBase: `https://${h.api}`,
+    orderBase: `https://${h.api}/order`,
+    menuBase: `https://${h.api}/menu`,
+  };
+}
+
+export const DELIVEROO_SANDBOX = deliverooBases('sandbox');
+export const DELIVEROO_PRODUCTION = deliverooBases('production');
+
+function hostsOf(env: DeliverooEnv): Set<string> {
+  return new Set([DELIVEROO_HOSTS[env].auth, DELIVEROO_HOSTS[env].api]);
 }
 
 export interface DeliverooResponse {
@@ -42,30 +57,34 @@ export function errorCodeOf(json: unknown): string | null {
     : null;
 }
 
-export function assertSandboxUrl(url: string): URL {
+export function assertDeliverooUrl(url: string, env: DeliverooEnv): URL {
   const u = new URL(url);
-  if (u.protocol !== 'https:' || !ALLOWED_HOSTS.has(u.hostname) || u.port) {
-    throw new DeliverooCallError('Refusing to call a non-sandbox host');
+  if (u.protocol !== 'https:' || !hostsOf(env).has(u.hostname) || u.port) {
+    throw new DeliverooCallError(`Refusing to call a non-${env} host`);
   }
   return u;
 }
 
-// Platform-level sandbox fallback (env), outside production only. Read per call
-// so a rotation needs no restart; presence is all that is ever inspected outside
-// this function.
-export function platformCredentials(): DeliverooCredentials | null {
-  if (process.env.NODE_ENV === 'production') return null;
-  const clientId = platformEnv('DELIVEROO_SANDBOX_CLIENT_ID');
-  const clientSecret = platformEnv('DELIVEROO_SANDBOX_CLIENT_SECRET');
-  return clientId && clientSecret ? { clientId, clientSecret } : null;
+export function assertSandboxUrl(url: string): URL {
+  return assertDeliverooUrl(url, 'sandbox');
+}
+
+// Requital's integrator credentials for an environment (Platform admin >
+// Settings). Which environment a shop may use is decided by shopEnvironment()
+// (the per-shop sandbox flag and DELIVEROO_ENVIRONMENT), never by NODE_ENV.
+export function platformCredentials(
+  env: DeliverooEnv = 'sandbox',
+): DeliverooCredentials | null {
+  return platformCredentialsFor(env);
 }
 
 // The connection's own credentials win. A half-filled pair (one declared key
 // missing) is NOT usable and never completed from the platform fallback; the
-// platform sandbox credentials apply only to a connection that sets neither key,
-// and never in production.
+// platform credentials of the connection's environment apply only to a
+// connection that sets neither key.
 export function resolveCredentials(
   own: Record<string, string> | null,
+  env: DeliverooEnv = 'sandbox',
 ): DeliverooCredentials | null {
   const hasId = !!own?.clientId;
   const hasSecret = !!own?.clientSecret;
@@ -73,7 +92,7 @@ export function resolveCredentials(
     return { clientId: own.clientId, clientSecret: own.clientSecret };
   }
   if (hasId || hasSecret) return null;
-  return platformCredentials();
+  return platformCredentials(env);
 }
 
 interface CachedToken {
@@ -83,6 +102,7 @@ interface CachedToken {
 
 const TOKEN_SAFETY_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 10_000;
+const UPLOAD_TIMEOUT_MS = 60_000;
 
 export class DeliverooApiClient {
   // Overridable seams for tests.
@@ -97,25 +117,28 @@ export class DeliverooApiClient {
 
   // The cache key is a hash of the client id AND secret, so a rotated secret
   // never reuses a token minted with the old one.
-  private keyOf(c: DeliverooCredentials): string {
+  private keyOf(c: DeliverooCredentials, env: DeliverooEnv): string {
     return createHash('sha256')
-      .update(`${c.clientId}\u0000${c.clientSecret}`)
+      .update(`${env}\u0000${c.clientId}\u0000${c.clientSecret}`)
       .digest('hex');
   }
 
-  invalidate(c: DeliverooCredentials): void {
-    this.tokens.delete(this.keyOf(c));
+  invalidate(c: DeliverooCredentials, env: DeliverooEnv = 'sandbox'): void {
+    this.tokens.delete(this.keyOf(c, env));
   }
 
   // OAuth2 client credentials, cached until shortly before expires_in (300 s,
   // VERIFIED) and refreshed on demand. Concurrent callers share one request.
-  async token(c: DeliverooCredentials): Promise<string> {
-    const key = this.keyOf(c);
+  async token(
+    c: DeliverooCredentials,
+    env: DeliverooEnv = 'sandbox',
+  ): Promise<string> {
+    const key = this.keyOf(c, env);
     const hit = this.tokens.get(key);
     if (hit && hit.expiresAtMs - TOKEN_SAFETY_MS > this.now()) return hit.token;
     const pending = this.inflight.get(key);
     if (pending) return pending;
-    const p = this.fetchToken(c)
+    const p = this.fetchToken(c, env)
       .then((t) => {
         this.tokens.set(key, t);
         return t.token;
@@ -125,8 +148,11 @@ export class DeliverooApiClient {
     return p;
   }
 
-  private async fetchToken(c: DeliverooCredentials): Promise<CachedToken> {
-    const url = assertSandboxUrl(DELIVEROO_SANDBOX.tokenUrl);
+  private async fetchToken(
+    c: DeliverooCredentials,
+    env: DeliverooEnv,
+  ): Promise<CachedToken> {
+    const url = assertDeliverooUrl(deliverooBases(env).tokenUrl, env);
     let res: Response;
     try {
       res = await this.fetchImpl(url.toString(), {
@@ -143,7 +169,7 @@ export class DeliverooApiClient {
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
     } catch {
-      throw new DeliverooCallError('Could not reach the Deliveroo sandbox');
+      throw new DeliverooCallError(`Could not reach the Deliveroo ${env}`);
     }
     if (res.status === 400 || res.status === 401) {
       throw new DeliverooCallError('Deliveroo did not accept the credentials');
@@ -170,17 +196,54 @@ export class DeliverooApiClient {
     };
   }
 
+  // Step 2 of a catalogue upload: PUT the catalogue JSON to the pre-signed
+  // `upload_url` Deliveroo returned (VERIFIED: uploadurl reference, "No Auth",
+  // single use, expires after 3600 s, max 200 MB). No Authorization header is
+  // ever sent there. The URL comes from Deliveroo's own response, but it is
+  // still checked: https, no port, and a host under amazonaws.com (the docs do
+  // not name the host: TODO-CONFIRM, see deliveroo-retail.md).
+  async uploadPresigned(url: string, body: string): Promise<number> {
+    let u: URL;
+    try {
+      u = new URL(url);
+    } catch {
+      throw new DeliverooCallError('Deliveroo sent an invalid upload URL');
+    }
+    if (
+      u.protocol !== 'https:' ||
+      u.port ||
+      u.username ||
+      u.password ||
+      !/(^|\.)amazonaws\.com$/i.test(u.hostname)
+    ) {
+      throw new DeliverooCallError('Refusing to upload to an unexpected host');
+    }
+    try {
+      const res = await this.fetchImpl(u.toString(), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        redirect: 'error',
+        signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+      });
+      return res.status;
+    } catch {
+      throw new DeliverooCallError('Could not upload the catalogue');
+    }
+  }
+
   // One authenticated call. A 401 drops the cached token and retries ONCE with a
   // fresh one (the token may have been revoked or expired early).
   async request(
     creds: DeliverooCredentials,
-    method: 'GET' | 'POST' | 'PUT' | 'PATCH',
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     url: string,
     body?: unknown,
+    env: DeliverooEnv = 'sandbox',
   ): Promise<DeliverooResponse> {
-    const target = assertSandboxUrl(url);
+    const target = assertDeliverooUrl(url, env);
     for (let attempt = 0; ; attempt++) {
-      const token = await this.token(creds);
+      const token = await this.token(creds, env);
       let res: Response;
       try {
         res = await this.fetchImpl(target.toString(), {
@@ -197,10 +260,10 @@ export class DeliverooApiClient {
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
       } catch {
-        throw new DeliverooCallError('Could not reach the Deliveroo sandbox');
+        throw new DeliverooCallError(`Could not reach the Deliveroo ${env}`);
       }
       if (res.status === 401 && attempt === 0) {
-        this.invalidate(creds);
+        this.invalidate(creds, env);
         continue;
       }
       const ra = Number(res.headers.get('retry-after'));

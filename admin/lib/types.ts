@@ -4276,6 +4276,7 @@ export interface ChannelConnection {
   verificationRequestedAt: string | null;
   // Opt-in, off by default: Requital confirms accepted scheduled orders itself.
   autoConfirmScheduled: boolean;
+  apiSuite?: string | null;
   createdAt: string;
 }
 
@@ -4296,6 +4297,8 @@ export interface ChannelConnectionInput {
   externalSiteId?: string;
   credentials?: Record<string, string>;
   webhookSecret?: string;
+  // "retail" = Deliveroo Retail Platform Suite (Picking + Catalogue APIs).
+  apiSuite?: "retail";
 }
 
 export interface ChannelConnectionUpdate {
@@ -4844,4 +4847,84 @@ export interface NoonOrderPanel {
   cancelSentAt: string | null;
   cancelError: string | null;
   shipments: NoonShipment[];
+}
+
+// ---- Deliveroo Retail Platform Suite (GET /deliveroo/overview etc.) ----
+export type DeliverooEnvironment = "sandbox" | "production";
+
+export interface DeliverooWebhookPaths {
+  picking: string;
+  orders: string;
+  riders: string;
+  menu: string;
+  catalogue: string;
+}
+
+export interface DeliverooSite {
+  id: number;
+  outletId: number;
+  outletName: string;
+  locationId: string | null;
+  brandId: string | null;
+  siteId: string | null;
+  apiSuite: string | null;
+  enabled: boolean;
+  verified: boolean;
+  lastSyncAt: string | null;
+  lastError: string | null;
+  catalogue: {
+    itemCount: number | null;
+    lastUploadStatus: string | null;
+    lastUploadAt: string | null;
+    lastListingsAt: string | null;
+    lastAvailabilityAt: string | null;
+    lastError: string | null;
+    lastErrorAt: string | null;
+  } | null;
+}
+
+export interface DeliverooDelivery {
+  source: string;
+  eventType: string | null;
+  status: string;
+  receivedAt: string;
+  processedAt: string | null;
+  orderRef: string | null;
+}
+
+export type DeliverooOverview =
+  | { available: false }
+  | {
+      available: true;
+      environment: DeliverooEnvironment | null;
+      liveEnvironment: DeliverooEnvironment;
+      platform: { hasCredentials: boolean; hasWebhookSecret: boolean } | null;
+      webhookPaths: DeliverooWebhookPaths | null;
+      connections: DeliverooSite[];
+      deliveries: DeliverooDelivery[];
+    };
+
+export interface DeliverooSyncResult {
+  uploaded: boolean;
+  availability: boolean;
+  message: string | null;
+}
+
+export interface DeliverooOrderInfo {
+  externalOrderId: string;
+  displayId: string | null;
+  status: string | null;
+  environment: string;
+  remakeParentId: string | null;
+  startPickingAt: string | null;
+  startPickingError: string | null;
+  rider: { status: string; firstName: string | null; updatedAt: string | null } | null;
+  items: { id: string; name: string; quantity: number }[];
+  canAmend: boolean;
+}
+
+export interface DeliverooSubstitution {
+  substitutionId: string;
+  name: string;
+  priceMinor: number | null;
 }

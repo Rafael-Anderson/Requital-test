@@ -46,6 +46,7 @@ export interface ChannelConnectionView {
   externalLocationId: string | null;
   externalBrandId: string | null;
   externalSiteId: string | null;
+  apiSuite: string | null;
   hasCredentials: boolean;
   hasWebhookSecret: boolean;
   enabled: boolean;
@@ -117,6 +118,7 @@ export class ChannelConnectionsService {
       externalLocationId: row.externalLocationId,
       externalBrandId: row.externalBrandId,
       externalSiteId: row.externalSiteId,
+      apiSuite: row.apiSuite ?? null,
       hasCredentials: !!row.credentials,
       hasWebhookSecret: !!row.webhookSecret,
       enabled: !!row.enabled,
@@ -209,8 +211,8 @@ export class ChannelConnectionsService {
     try {
       const res = await this.db.execute(
         `INSERT INTO channelconnection
-           (shopId, outletId, provider, externalLocationId, externalBrandId, externalSiteId, credentials, webhookSecret, updatedAt)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (shopId, outletId, provider, externalLocationId, externalBrandId, externalSiteId, credentials, webhookSecret, apiSuite, updatedAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           ctx.shopId,
           dto.outletId,
@@ -220,6 +222,7 @@ export class ChannelConnectionsService {
           dto.externalSiteId ?? null,
           credentials,
           secret,
+          dto.apiSuite ?? null,
           new Date(),
         ],
       );
@@ -286,6 +289,10 @@ export class ChannelConnectionsService {
     if (dto.externalSiteId !== undefined) {
       sets.push('externalSiteId = ?');
       params.push(dto.externalSiteId);
+    }
+    if (dto.apiSuite !== undefined) {
+      sets.push('apiSuite = ?');
+      params.push(dto.apiSuite);
     }
     if (dto.credentials !== undefined) {
       sets.push('credentials = ?');
@@ -393,12 +400,26 @@ export class ChannelConnectionsService {
     if (!row.externalLocationId) {
       throw new BadRequestException('Set the location id before enabling');
     }
+    if (provider.platformReadiness) {
+      // The provider decides (Deliveroo: the shop's environment, then that
+      // environment's platform credentials and webhook secret unless the
+      // connection carries its own).
+      const problem = await provider.platformReadiness({
+        shopId: row.shopId,
+        hasOwnCredentials: !!row.credentials,
+        hasOwnWebhookSecret: !!row.webhookSecret,
+      });
+      if (problem) throw new BadRequestException(problem);
+    }
     // Only a platform secret that is actually usable here counts (a provider can
     // switch it off, for example in production).
     const usesPlatformSecret =
       provider.capabilities.platformWebhookSecret &&
       (provider.platformWebhookSecrets?.() ?? []).some(Boolean);
-    if (!row.credentials || (!row.webhookSecret && !usesPlatformSecret)) {
+    if (
+      !provider.platformReadiness &&
+      (!row.credentials || (!row.webhookSecret && !usesPlatformSecret))
+    ) {
       throw new BadRequestException(
         'Credentials and a webhook secret are required before enabling',
       );
@@ -865,6 +886,7 @@ export class ChannelConnectionsService {
       externalLocationId: row.externalLocationId,
       externalBrandId: row.externalBrandId,
       externalSiteId: row.externalSiteId,
+      apiSuite: row.apiSuite ?? null,
       // Sanitised on use as well as on save (credential-sanitize.ts).
       credentials: row.credentials
         ? sanitizeCredentialMap(

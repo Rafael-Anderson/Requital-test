@@ -1972,6 +1972,7 @@ export interface ChannelconnectionRow {
   externalLocationId: string | null;
   externalBrandId: string | null;
   externalSiteId: string | null;
+  apiSuite: string | null;
   credentials: string | null;
   webhookSecret: string | null;
   enabled: boolean;

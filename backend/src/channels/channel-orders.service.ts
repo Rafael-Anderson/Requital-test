@@ -61,7 +61,10 @@ export class ChannelOrdersService {
     const page = q.page ?? 1;
     const pageSize = Math.min(q.pageSize ?? 20, 100);
     // Shopify orders are worked in the ordinary order screens, never on the desk.
-    const where = ['co.shopId = ?', `co.provider NOT IN ${OWN_SCREEN_PROVIDERS_SQL}`];
+    const where = [
+      'co.shopId = ?',
+      `co.provider NOT IN ${OWN_SCREEN_PROVIDERS_SQL}`,
+    ];
     const params: (string | number)[] = [ctx.shopId];
     if (outletId !== undefined) {
       where.push('co.outletId = ?');

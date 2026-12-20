@@ -19,6 +19,8 @@ import { TalabatChannelProvider } from './providers/talabat/talabat-channel.prov
 import { TalabatSimulator } from './providers/talabat/talabat-simulator';
 import { DeliverooChannelProvider } from './providers/deliveroo/deliveroo-channel.provider';
 import { DeliverooWebhookController } from './providers/deliveroo/deliveroo-webhook.controller';
+import { DeliverooRetailController } from './providers/deliveroo/deliveroo-retail.controller';
+import { DeliverooRetailService } from './providers/deliveroo/deliveroo-retail.service';
 
 // E2 (Deliveroo) and E3 (Talabat) register their providers on
 // ChannelProviderRegistry from their own modules and call
@@ -42,7 +44,11 @@ export function stubAllowed(): boolean {
     OrdersModule,
     ProductsModule,
   ],
-  controllers: [ChannelsController, DeliverooWebhookController],
+  controllers: [
+    ChannelsController,
+    DeliverooWebhookController,
+    DeliverooRetailController,
+  ],
   providers: [
     ChannelProviderRegistry,
     ChannelConnectionsService,
@@ -54,6 +60,7 @@ export function stubAllowed(): boolean {
     TalabatSimulator,
     TalabatChannelProvider,
     DeliverooChannelProvider,
+    DeliverooRetailService,
     PlatformAuditLogService,
   ],
   exports: [
@@ -72,9 +79,10 @@ export class ChannelsModule implements OnModuleInit {
   ) {}
 
   onModuleInit(): void {
-    // Deliveroo (SANDBOX hosts only, hard-coded in its client). Registered
-    // everywhere; nothing happens until a shop has the marketplace_channels flag,
-    // a connection, staff verification of its location, and enabled = 1.
+    // Deliveroo. Registered everywhere; nothing happens until a shop has the
+    // marketplace_channels flag, a connection, staff verification of its
+    // location, enabled = 1, and a Deliveroo environment (sandbox mode set by
+    // platform staff, or DELIVEROO_ENVIRONMENT=production for a live shop).
     this.registry.register(this.deliveroo);
     // The stub claims a merchant-bound location proof, so it must never exist
     // in production (or staging with an unset NODE_ENV): allow-list, not

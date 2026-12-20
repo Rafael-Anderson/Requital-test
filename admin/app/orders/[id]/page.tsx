@@ -32,6 +32,7 @@ import CancelOrderDialog from "@/components/orders/CancelOrderDialog";
 import ShopifyOrderPanel from "@/components/shopify/ShopifyOrderPanel";
 import UdoraOrderPanel from "@/components/udora/UdoraOrderPanel";
 import NoonOrderPanel from "@/components/noon/NoonOrderPanel";
+import DeliverooOrderPanel from "@/components/deliveroo/DeliverooOrderPanel";
 import DeliveryAssignmentTag from "@/components/orders/DeliveryAssignmentTag";
 import { orderItemName } from "@/lib/variant-label";
 
@@ -161,6 +162,11 @@ export default function OrderDetailPage() {
       {order.channel === "noon" && (
         <div className="mb-4">
           <NoonOrderPanel orderId={order.id} canManage={!!user && SLIDER_ROLES.includes(user.role)} />
+        </div>
+      )}
+      {order.channel === "deliveroo" && (
+        <div className="mb-4">
+          <DeliverooOrderPanel orderId={order.id} canManage={!!user && SLIDER_ROLES.includes(user.role)} />
         </div>
       )}
 

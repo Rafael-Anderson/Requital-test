@@ -47,6 +47,7 @@ import CancelOrderDialog from "@/components/orders/CancelOrderDialog";
 import ShopifyOrderPanel from "@/components/shopify/ShopifyOrderPanel";
 import UdoraOrderPanel from "@/components/udora/UdoraOrderPanel";
 import NoonOrderPanel from "@/components/noon/NoonOrderPanel";
+import DeliverooOrderPanel from "@/components/deliveroo/DeliverooOrderPanel";
 import { orderItemName } from "@/lib/variant-label";
 
 const EXTERNAL_DELIVERY_STATUSES: ExternalDelivery["status"][] = ["pending", "picked_up", "delivered", "failed"];
@@ -652,6 +653,9 @@ export default function OrderDetailModal({
                 )}
                 {order.channel === "noon" && (
                   <NoonOrderPanel orderId={order.id} canManage={!!user && SLIDER_ROLES.includes(user.role)} />
+                )}
+                {order.channel === "deliveroo" && (
+                  <DeliverooOrderPanel orderId={order.id} canManage={!!user && SLIDER_ROLES.includes(user.role)} />
                 )}
                 {order.attribution !== undefined && <OrderSourceCard attribution={order.attribution} />}
 

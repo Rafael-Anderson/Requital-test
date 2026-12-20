@@ -1,0 +1,86 @@
+# Deliveroo Retail Platform Suite
+
+Status: built behind the `marketplace_channels` flag, OFF for every shop. Sandbox only until the owner switches
+`DELIVEROO_ENVIRONMENT` to `production`. Read 2026-12-20 from https://api-docs.deliveroo.com/v2.0/docs (pages
+named below). **VERIFIED** = stated in the docs. **INFERRED** = our reading. **TODO-CONFIRM** = ask Deliveroo.
+
+Account: the "Arabian Petal" Developer Portal account has the Retail Platform Suite approved and a sandbox active
+(Catalogue, Menu, Orders and Picking APIs, plus Rider status, Sites and Promotions). The restaurant Partner Platform
+suite is NOT activated. Sandbox site: "POS-test", location id 101, fulfilled by Deliveroo, not tabletless.
+
+## 1. What Deliveroo documents
+
+| Topic | What the docs say | Page |
+|---|---|---|
+| Auth | OAuth2 client credentials: POST `https://AUTH_HOST/oauth2/token` with `client_id`, `client_secret`, `grant_type=client_credentials`. AUTH_HOST is `auth-sandbox.developers.deliveroo.com` (sandbox) or `auth.developers.deliveroo.com` (production). `expires_in` 300 s. VERIFIED | authentication |
+| API hosts | `api-sandbox.developers.deliveroo.com` and `api.developers.deliveroo.com`. VERIFIED | Picking and Catalogue reference `servers` |
+| Webhook signing | Headers `X-Deliveroo-Sequence-Guid` and `X-Deliveroo-Hmac-Sha256`: HMAC-SHA256, hex, over `<guid> + " " + <raw body>` (legacy POS order webhooks use `" \n "`). The **webhook secret** is shown in the portal's Webhooks section and is not the client secret. VERIFIED | securing-webhooks |
+| Retries | Exponential backoff, given up after 30 minutes; duplicates are possible, so receivers must be idempotent. VERIFIED | webhooks, api-and-webhooks |
+| Test webhooks | Use a different webhook URL for tests than for production, or test orders reach production. VERIFIED | test-webhooks |
+| Picking flow | A placed order must get `start_picking` within 10 minutes or it is auto-rejected; `start_picking` resets the time to accept to 10 minutes. Then `accept` or `reject`. VERIFIED | picking, picking-api-overview |
+| Picking endpoints | `PUT /picking/v1/orders/{id}/start_picking`, `PUT .../accept`, `PUT .../reject {reject_reason}` (INGREDIENT_UNAVAILABLE, CLOSING_EARLY, BUSY, OTHER, VALIDATION_FAILED, TECHNICAL_FAILURE), `PUT /picking/v2/orders/{id}` (item_amendments, final quantity lower than ordered, all amendments of an order in ONE call), `GET .../items/{item}/substitute`, `POST /picking/v1/orders/{id}/amendments` (substitution_id). Rate limit 2 requests per order per second. VERIFIED | ref/picking-v1-*, picking-v2-update-order |
+| Picking webhook | `order.status_update` with the whole order: `id, location_id, brand_id, display_id, status (pending, placed, canceled, rejected, accepted, delivered), status_log, items[{id, pos_item_id, quantity, name, ...}], remake_details`. VERIFIED | picking-api-webhook |
+| Performance | Retail partners are measured on order success rate (target 98%). VERIFIED | performance-standards |
+| Cancel / remake | A cancellation arrives as status `canceled`; a remake is a NEW order whose `remake_details.parent_order_id` names the original. VERIFIED | cancelled-orders, remake-orders |
+| Prep stages | `POST /v1/orders/{id}/prep_stage` (`in_kitchen`, `ready_for_collection_soon`, `ready_for_collection`, `collected`). VERIFIED | prep-stages-endpoint |
+| Rider status | Three payload shapes are documented: `riders.update_status` (`riders[{rider_name, status{status, effective_at}}]`), the rider-status API (`order_id, riders[{full_name, status_log}]`) and `rider.status_update`. VERIFIED | rider-webhook, rider-status-api, listen-to-rider-status-webhook |
+| Catalogue upload | `POST /brands/{brand}/catalogue/uploads` returns `{upload_url, upload_id}`; PUT the `catalogue-upload-v1` JSON to `upload_url` (no auth, single use, 3600 s, 200 MB max). Result arrives as a `catalogue_upload` webhook (`success` or `external_error` with `error_messages`). Do not upload again before the webhook. Keep the catalogue id stable. Item id at most 50 characters; category ids 3-50 letters, digits or underscores. VERIFIED | catalogue-api-integration, catalogue-api-guidelines, ref/uploadurl, ref/catalogueupload |
+| Listings | `PUT /brands/{brand}/catalogue/{catalogue}/listings {version: catalogue-listing-v1, site_ids, listed_items}`; 3 calls per site per 24 h. VERIFIED | ref/updatelistings |
+| Availability | `PATCH /brands/{brand}/catalogue/{catalogue}/item_unavailabilities/{site} {version: unavailabilities-v1, reset_all_item_availabilities, item_unavailabilities[{item_id, status}]}`; 1 call per site per 100 ms. VERIFIED | ref/updateunavailabilities |
+| Menu API | `PUT /menu/v1/brands/{brand}/menus/{id}` and item unavailabilities; result via `menu.upload_result`. VERIFIED | menu-api-overview |
+
+## 2. What was built
+
+- **Environment** (`backend/src/channels/providers/deliveroo/deliveroo-environment.ts`). Platform setting
+  `DELIVEROO_ENVIRONMENT` (`sandbox` default, `production`), editable in Platform admin > Settings with a 2FA code.
+  A shop uses the sandbox ONLY when platform staff set its `deliveroo_sandbox` feature override; otherwise it uses
+  production only when the switch says `production`, and has no Deliveroo at all before that. Each environment has
+  its own client id/secret and webhook secret (`DELIVEROO_SANDBOX_*`, `DELIVEROO_PRODUCTION_*`). The HTTP client
+  refuses any host of the other environment, so a sandbox credential never reaches production and the reverse.
+  The old rule "`DELIVEROO_SANDBOX_*` ignored when NODE_ENV=production" is gone: it made the sandbox unusable on
+  the production server; the per-shop flag replaces it.
+- **Webhooks** (public, 240/min per IP, 100 KB, every refusal the same 401, success a fast 200):
+
+  | Event (portal field) | URL |
+  |---|---|
+  | Orders API order events | `https://api.requital.io/channels/deliveroo/sandbox/orders` |
+  | Picking API order events | `https://api.requital.io/channels/deliveroo/sandbox/picking` |
+  | Rider status events | `https://api.requital.io/channels/deliveroo/sandbox/riders` |
+  | Menu events | `https://api.requital.io/channels/deliveroo/sandbox/menu` |
+  | Catalogue API events | `https://api.requital.io/channels/deliveroo/sandbox/catalogue` |
+
+  Production uses the same paths with `production`. `/channels/deliveroo/webhook` still works (same as
+  `sandbox/orders`). Order events go through the channel framework: route by `location_id`, refuse unless the
+  shop's environment equals the URL's, verify the signature with that environment's webhook secret, store in the
+  durable inbox (dedupe on guid + body hash), process after the response. Rider, menu and catalogue events: signature
+  first, stored once in `deliverooevent` (minimal summary: rider FIRST name and status only, never a phone), applied
+  after the response, retried by the sweep up to 5 times.
+- **Sites**: a `channelconnection` per outlet with `apiSuite = 'retail'`, `externalLocationId` (Deliveroo location
+  id, 101 for the sandbox site), `externalBrandId`, optional `externalSiteId`. Platform staff verify the location
+  before it can be enabled.
+- **Orders via Picking**: source "Deliveroo", stock reserved through the existing consumption path. A placed order
+  gets `start_picking` at once (claimed once per order, failure shown on the order). Accept and reject from the
+  Marketplace desk go to the Picking endpoints (reject reasons mapped to the Picking enum). Item removal (one batched
+  `PUT /picking/v2`) and substitution from the order's Deliveroo panel, only while the order is `placed`; they
+  change the order at Deliveroo only (the Requital lines and stock reservation are not changed: known limitation).
+  Rider status is stored and written to the order timeline. Cancellations come through the existing status path;
+  a remake is a new order showing its parent.
+- **Catalogue**: every Available product (each variant its own item, id and PLU `rq-<product>[-<variant>]`, price in
+  minor units of the shop currency) in one category and one group. Uploaded only when the item set or prices
+  changed and no upload is pending; listings and availability are sent after the success webhook; availability alone
+  when only stock changed (batches of 500, 150 ms apart). Sweep every 5 minutes plus "Sync to Deliveroo now".
+  Pushed items are mapped back to their products so incoming orders match.
+- **Admin**: Integrations > Deliveroo (environment, Requital access and webhook signing status, webhook addresses,
+  locations with catalogue state and errors, Sync now, recent deliveries without customer data) and a Deliveroo panel
+  on the order (order id, status, rider first name, remove/replace items).
+
+## 3. TODO-CONFIRM with Deliveroo
+
+1. Whether a Catalogue `site_id` equals the Picking `location_id` (we use the site id when set, else the location id).
+2. The presigned upload host (we allow only `*.amazonaws.com` over https).
+3. Whether `tax_rate` or richer categories are required in the catalogue document.
+4. Whether a retail partner should publish through the Catalogue API, the Menu API, or both (we use Catalogue).
+5. Whether `GET /order/v2/...` (used for polling and to read back a status after a 409) serves retail orders.
+6. Substitution by our own id (`substitution_external_id`) needs enablement; we use Deliveroo's `substitution_id`.
+7. Which rider payload shape the Retail suite sends (all three are read).
+8. Whether `start_picking` needs a `batch_context` body (we send `{}`).

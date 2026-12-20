@@ -8,10 +8,18 @@
 // through platformEnv() in platform-config.store.ts; tools/check-platform-config.js
 // fails a direct process.env read of any of these names.
 
-import { appOrigin, appStoreListingUrl, SHOPIFY_APP_HANDLE_RE } from '../shopify/shopify-config';
-import { MAX_PAGES_CEILING, MODEL_ID_RE } from '../scan/extractors/scan-ai-config';
+import {
+  appOrigin,
+  appStoreListingUrl,
+  SHOPIFY_APP_HANDLE_RE,
+} from '../shopify/shopify-config';
+import {
+  MAX_PAGES_CEILING,
+  MODEL_ID_RE,
+} from '../scan/extractors/scan-ai-config';
 
-export type PlatformKeyTest = 'whatsapp' | 'resend' | 'resend_domains' | 'anthropic';
+export type PlatformKeyTest =
+  'whatsapp' | 'resend' | 'resend_domains' | 'anthropic';
 
 export interface EditablePlatformKey {
   name: string;
@@ -58,7 +66,9 @@ const ANTHROPIC_KEY = /^sk-ant-[A-Za-z0-9_-]+$/;
 const decimalIn = (min: number, max: number, what: string) => (v: string) => {
   if (!/^\d+(\.\d+)?$/.test(v)) return `Enter ${what} as a number, like 0.10.`;
   const n = Number(v);
-  return n >= min && n <= max ? null : `Enter ${what} between ${min} and ${max}.`;
+  return n >= min && n <= max
+    ? null
+    : `Enter ${what} between ${min} and ${max}.`;
 };
 const intIn = (min: number, max: number) => (v: string) =>
   /^\d+$/.test(v) && Number(v) >= min && Number(v) <= max
@@ -120,37 +130,45 @@ export const EDITABLE_PLATFORM_KEYS: readonly EditablePlatformKey[] = [
       'Anthropic API key used by Scan to Stock to read invoices and receipts. Without it every scan uses the basic scanner.',
     secret: true,
     validate: secret((v) =>
-      ANTHROPIC_KEY.test(v) ? null : 'An Anthropic API key starts with sk-ant-.',
+      ANTHROPIC_KEY.test(v)
+        ? null
+        : 'An Anthropic API key starts with sk-ant-.',
     ),
     test: 'anthropic',
   },
   {
     name: 'SCAN_AI_MODEL',
     group: 'AI document reading',
-    description: 'Claude model id for reading documents. Default claude-haiku-5-5.',
+    description:
+      'Claude model id for reading documents. Default claude-haiku-5-5.',
     secret: false,
     validate: (v) =>
-      MODEL_ID_RE.test(v) ? null : 'Enter a Claude model id, like claude-haiku-5-5.',
+      MODEL_ID_RE.test(v)
+        ? null
+        : 'Enter a Claude model id, like claude-haiku-5-5.',
     test: 'anthropic',
   },
   {
     name: 'SCAN_AI_INPUT_USD_PER_MTOK',
     group: 'AI document reading',
-    description: 'Input price in USD per million tokens, for the cost estimate. Default 0.10.',
+    description:
+      'Input price in USD per million tokens, for the cost estimate. Default 0.10.',
     secret: false,
     validate: decimalIn(0, 1000, 'the price'),
   },
   {
     name: 'SCAN_AI_OUTPUT_USD_PER_MTOK',
     group: 'AI document reading',
-    description: 'Output price in USD per million tokens, for the cost estimate. Default 0.50.',
+    description:
+      'Output price in USD per million tokens, for the cost estimate. Default 0.50.',
     secret: false,
     validate: decimalIn(0, 1000, 'the price'),
   },
   {
     name: 'SCAN_AI_MONTHLY_LIMIT_DEFAULT',
     group: 'AI document reading',
-    description: 'AI scans each shop may use per month unless its own limit is set. Default 100.',
+    description:
+      'AI scans each shop may use per month unless its own limit is set. Default 100.',
     secret: false,
     validate: intIn(0, 100000),
   },
@@ -204,12 +222,15 @@ export const EDITABLE_PLATFORM_KEYS: readonly EditablePlatformKey[] = [
       'Public origin of this API (for example https://api.requital.io).',
     secret: false,
     validate: (v) =>
-      appOrigin(v) ? null : 'Enter an https origin, like https://api.requital.io.',
+      appOrigin(v)
+        ? null
+        : 'Enter an https origin, like https://api.requital.io.',
   },
   {
     name: 'SHOPIFY_SCOPES',
     group: 'Shopify',
-    description: 'Extra Shopify scopes, comma separated (the required ones are always added).',
+    description:
+      'Extra Shopify scopes, comma separated (the required ones are always added).',
     secret: false,
     validate: (v) =>
       /^[a-z_]{1,80}(,[a-z_]{1,80})*$/.test(v.replace(/\s+/g, ''))
@@ -219,16 +240,24 @@ export const EDITABLE_PLATFORM_KEYS: readonly EditablePlatformKey[] = [
   {
     name: 'SHOPIFY_APP_HANDLE',
     group: 'Shopify',
-    description: 'The app handle from shopify.app.toml (lowercase, used in the Shopify admin app link).',
+    description:
+      'The app handle from shopify.app.toml (lowercase, used in the Shopify admin app link).',
     secret: false,
-    validate: (v) => (SHOPIFY_APP_HANDLE_RE.test(v) ? null : 'Enter the handle in lowercase letters, digits and dashes, like requital.'),
+    validate: (v) =>
+      SHOPIFY_APP_HANDLE_RE.test(v)
+        ? null
+        : 'Enter the handle in lowercase letters, digits and dashes, like requital.',
   },
   {
     name: 'SHOPIFY_APP_STORE_URL',
     group: 'Shopify',
-    description: 'The Shopify App Store listing URL merchants install from (https://apps.shopify.com/...).',
+    description:
+      'The Shopify App Store listing URL merchants install from (https://apps.shopify.com/...).',
     secret: false,
-    validate: (v) => (appStoreListingUrl(v) ? null : 'Enter the listing URL, like https://apps.shopify.com/requital.'),
+    validate: (v) =>
+      appStoreListingUrl(v)
+        ? null
+        : 'Enter the listing URL, like https://apps.shopify.com/requital.',
   },
   // Payment fallbacks (used only by shops that have not set their own keys)
   {
@@ -248,21 +277,35 @@ export const EDITABLE_PLATFORM_KEYS: readonly EditablePlatformKey[] = [
     description: 'Signing secret of the platform Stripe webhook.',
     secret: true,
     validate: secret((v) =>
-      STRIPE_WEBHOOK.test(v) ? null : 'A Stripe webhook secret starts with whsec_.',
+      STRIPE_WEBHOOK.test(v)
+        ? null
+        : 'A Stripe webhook secret starts with whsec_.',
     ),
   },
   ...(
     [
       ['TELR_STORE_ID', 'Telr store ID (provider not live yet).', false],
       ['TELR_AUTH_KEY', 'Telr auth key (provider not live yet).', true],
-      ['PAYTABS_PROFILE_ID', 'PayTabs profile ID (provider not live yet).', false],
-      ['PAYTABS_SERVER_KEY', 'PayTabs server key (provider not live yet).', true],
+      [
+        'PAYTABS_PROFILE_ID',
+        'PayTabs profile ID (provider not live yet).',
+        false,
+      ],
+      [
+        'PAYTABS_SERVER_KEY',
+        'PayTabs server key (provider not live yet).',
+        true,
+      ],
       ['TABBY_PUBLIC_KEY', 'Platform Tabby public key.', false],
       ['TABBY_SECRET_KEY', 'Platform Tabby secret key.', true],
       ['TABBY_WEBHOOK_SECRET', 'Platform Tabby webhook secret.', true],
       ['TAMARA_PUBLIC_KEY', 'Platform Tamara public key.', false],
       ['TAMARA_TOKEN', 'Platform Tamara API token.', true],
-      ['TAMARA_NOTIFICATION_TOKEN', 'Platform Tamara notification token.', true],
+      [
+        'TAMARA_NOTIFICATION_TOKEN',
+        'Platform Tamara notification token.',
+        true,
+      ],
       ['PAYPAL_CLIENT_ID', 'Platform PayPal client ID.', false],
       ['PAYPAL_CLIENT_SECRET', 'Platform PayPal client secret.', true],
       ['PAYPAL_WEBHOOK_ID', 'Platform PayPal webhook ID.', false],
@@ -274,32 +317,75 @@ export const EDITABLE_PLATFORM_KEYS: readonly EditablePlatformKey[] = [
     secret: isSecret,
     validate: secret(),
   })),
-  // Deliveroo (sandbox, never used in production)
+  // Deliveroo. The sandbox pair is used only by shops a platform admin marked
+  // with the per-shop "Deliveroo sandbox mode" flag; every other shop uses the
+  // production pair, and only once DELIVEROO_ENVIRONMENT is production.
+  {
+    name: 'DELIVEROO_ENVIRONMENT',
+    group: 'Deliveroo',
+    description:
+      'Which Deliveroo API live shops use: sandbox (not live yet, no shop calls production) or production. Shops in Deliveroo sandbox mode always use the sandbox.',
+    secret: false,
+    validate: (v) =>
+      v === 'sandbox' || v === 'production'
+        ? null
+        : 'Enter sandbox or production.',
+  },
   {
     name: 'DELIVEROO_SANDBOX_CLIENT_ID',
-    group: 'Deliveroo sandbox',
-    description: 'Deliveroo sandbox client ID (ignored in production).',
+    group: 'Deliveroo',
+    description:
+      'Deliveroo sandbox client ID (Retail Platform Suite). Used only by shops in Deliveroo sandbox mode.',
     secret: false,
     validate: secret(),
   },
   {
     name: 'DELIVEROO_SANDBOX_CLIENT_SECRET',
-    group: 'Deliveroo sandbox',
-    description: 'Deliveroo sandbox client secret (ignored in production).',
+    group: 'Deliveroo',
+    description:
+      'Deliveroo sandbox client secret. Used only by shops in Deliveroo sandbox mode.',
     secret: true,
     validate: secret(),
   },
   {
     name: 'DELIVEROO_SANDBOX_WEBHOOK_SECRET',
-    group: 'Deliveroo sandbox',
-    description: 'Deliveroo sandbox webhook secret.',
+    group: 'Deliveroo',
+    description:
+      'Webhook secret shown in the Deliveroo Developer Portal for the sandbox webhooks. Verifies every sandbox webhook.',
+    secret: true,
+    validate: secret(),
+  },
+  {
+    name: 'DELIVEROO_PRODUCTION_CLIENT_ID',
+    group: 'Deliveroo',
+    description:
+      'Deliveroo production client ID. Used only when DELIVEROO_ENVIRONMENT is production.',
+    secret: false,
+    validate: secret(),
+  },
+  {
+    name: 'DELIVEROO_PRODUCTION_CLIENT_SECRET',
+    group: 'Deliveroo',
+    description:
+      'Deliveroo production client secret. Used only when DELIVEROO_ENVIRONMENT is production.',
+    secret: true,
+    validate: secret(),
+  },
+  {
+    name: 'DELIVEROO_PRODUCTION_WEBHOOK_SECRET',
+    group: 'Deliveroo',
+    description:
+      'Webhook secret shown in the Deliveroo Developer Portal for the production webhooks.',
     secret: true,
     validate: secret(),
   },
 ];
 
 export const SERVER_ONLY_KEYS: readonly ServerOnlyKey[] = [
-  ['CREDENTIAL_ENCRYPTION_KEY', 'Encrypts stored credentials, including these settings.'],
+  [
+    'CREDENTIAL_ENCRYPTION_KEY',
+    'Encrypts stored credentials, including these settings.',
+  ],
   ['DATABASE_URL', 'Database connection, with its password.'],
   ['JWT_SECRET', 'Signs staff sessions.'],
   ['CUSTOMER_JWT_SECRET', 'Signs shopper sessions.'],
@@ -308,25 +394,39 @@ export const SERVER_ONLY_KEYS: readonly ServerOnlyKey[] = [
   ['INTERNAL_API_SECRET', 'Signs storefront server requests.'],
   ['S3_ACCESS_KEY_ID', 'File storage access key.'],
   ['S3_SECRET_ACCESS_KEY', 'File storage secret.'],
-  ['TAMARA_API_URL', 'Tamara API host (a host change would redirect shop tokens).'],
-  ['PAYPAL_API_URL', 'PayPal API host (a host change would redirect shop credentials).'],
-  ['ERROR_TRACKING_WEBHOOK_URL', 'Where server errors are posted.'],
-].map(([name, description]) => ({
-  name,
-  group: 'Server only' as const,
-  description,
-  backendVisible: true,
-})).concat(
   [
-    ['NEXT_PUBLIC_API_URL', 'Public API origin, built into the admin and storefront.'],
-    ['NEXT_PUBLIC_GOOGLE_MAPS_API_KEY', 'Maps key, built into the admin and storefront.'],
-  ].map(([name, description]) => ({
+    'TAMARA_API_URL',
+    'Tamara API host (a host change would redirect shop tokens).',
+  ],
+  [
+    'PAYPAL_API_URL',
+    'PayPal API host (a host change would redirect shop credentials).',
+  ],
+  ['ERROR_TRACKING_WEBHOOK_URL', 'Where server errors are posted.'],
+]
+  .map(([name, description]) => ({
     name,
     group: 'Server only' as const,
     description,
-    backendVisible: false,
-  })),
-);
+    backendVisible: true,
+  }))
+  .concat(
+    [
+      [
+        'NEXT_PUBLIC_API_URL',
+        'Public API origin, built into the admin and storefront.',
+      ],
+      [
+        'NEXT_PUBLIC_GOOGLE_MAPS_API_KEY',
+        'Maps key, built into the admin and storefront.',
+      ],
+    ].map(([name, description]) => ({
+      name,
+      group: 'Server only' as const,
+      description,
+      backendVisible: false,
+    })),
+  );
 
 const EDITABLE = new Map(EDITABLE_PLATFORM_KEYS.map((k) => [k.name, k]));
 

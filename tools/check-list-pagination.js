@@ -33,6 +33,7 @@ const ALLOWLIST = {
   listMenuItems: 'the storefront menu',
   listIngredientCategories: 'a small taxonomy',
   listTaxClasses: 'a few VAT classes',
+  listDeliverooSubstitutions: 'replacements Deliveroo offers for one item, capped at 50 server-side',
   listProductTags: 'one row per distinct tag name (autocomplete and the list filter need them all)',
   listNoonProducts: 'capped at 500 rows server-side (noon-catalog.service productTable)',
   listNoonOrders: 'the 50 most recent noon orders, capped server-side',

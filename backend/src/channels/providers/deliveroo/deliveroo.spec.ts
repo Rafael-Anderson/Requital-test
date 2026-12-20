@@ -22,6 +22,14 @@ import {
 } from './deliveroo-channel.provider';
 import { locationIdOf, mapDeliverooOrder } from './deliveroo-order.mapper';
 
+// A provider whose shop is in Deliveroo sandbox mode (the Nest wiring reads the
+// per-shop flag; a hand-built provider sets the seam itself).
+function sandboxProvider(): DeliverooChannelProvider {
+  const p = new DeliverooChannelProvider();
+  p.sandboxModeOf = () => Promise.resolve(true);
+  return p;
+}
+
 type Call = { url: string; method: string; body: unknown; auth: string | null };
 
 function fakeHttp(
@@ -78,7 +86,7 @@ const conn = (
 });
 
 describe('Deliveroo webhook verification', () => {
-  const p = new DeliverooChannelProvider();
+  const p = sandboxProvider();
   const raw = Buffer.from(webhookBody('order.new', fakeOrder()));
   const good = () => deliverooHeaders(FAKE_WEBHOOK_SECRET, 'g-0001', raw);
   const verify = (
@@ -153,7 +161,7 @@ describe('Deliveroo webhook verification', () => {
 });
 
 describe('Deliveroo review fixes', () => {
-  const p = new DeliverooChannelProvider();
+  const p = sandboxProvider();
   const raw = (order: Record<string, unknown>) =>
     Buffer.from(webhookBody('order.new', order));
   const verify = (b: Buffer) =>
@@ -183,7 +191,7 @@ describe('Deliveroo review fixes', () => {
     ]);
   });
   it('M2 removing a declared credential key makes testConnection fail without any call', async () => {
-    const q = new DeliverooChannelProvider();
+    const q = sandboxProvider();
     const http = fakeHttp(() => ({ status: 200, json: { orders: [] } }));
     q.api.fetchImpl = http.fn;
     const full = conn({ externalBrandId: null });
@@ -198,61 +206,120 @@ describe('Deliveroo review fixes', () => {
       expect(http.calls).toHaveLength(0);
     }
   });
-  it('M1 the platform webhook secret is off in production unless explicitly allowed', () => {
-    const keys = [
-      'NODE_ENV',
-      'DELIVEROO_ALLOW_PLATFORM_WEBHOOK_SECRET',
-      'DELIVEROO_SANDBOX_WEBHOOK_SECRET',
-    ] as const;
-    const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  // The sandbox guard (replaces the old NODE_ENV gating): the webhook secret and
+  // the credentials follow the SHOP's Deliveroo environment, never the server's.
+  const envKeys = [
+    'NODE_ENV',
+    'DELIVEROO_ENVIRONMENT',
+    'DELIVEROO_SANDBOX_WEBHOOK_SECRET',
+    'DELIVEROO_PRODUCTION_WEBHOOK_SECRET',
+    'DELIVEROO_SANDBOX_CLIENT_ID',
+    'DELIVEROO_SANDBOX_CLIENT_SECRET',
+    'DELIVEROO_PRODUCTION_CLIENT_ID',
+    'DELIVEROO_PRODUCTION_CLIENT_SECRET',
+  ] as const;
+  const withEnv = async (fn: () => Promise<void> | void) => {
+    const saved = Object.fromEntries(envKeys.map((k) => [k, process.env[k]]));
     try {
-      process.env.DELIVEROO_SANDBOX_WEBHOOK_SECRET =
-        'fake-platform-secret-unit';
-      process.env.NODE_ENV = 'test';
-      expect(p.platformWebhookSecrets()).toEqual(['fake-platform-secret-unit']);
-      process.env.NODE_ENV = 'production';
-      delete process.env.DELIVEROO_ALLOW_PLATFORM_WEBHOOK_SECRET;
-      expect(p.platformWebhookSecrets()).toEqual([]);
-      process.env.DELIVEROO_ALLOW_PLATFORM_WEBHOOK_SECRET = '1';
-      expect(p.platformWebhookSecrets()).toEqual(['fake-platform-secret-unit']);
+      process.env.DELIVEROO_SANDBOX_WEBHOOK_SECRET = 'fake-sandbox-secret';
+      process.env.DELIVEROO_PRODUCTION_WEBHOOK_SECRET =
+        'fake-production-secret';
+      process.env.DELIVEROO_SANDBOX_CLIENT_ID = 'sandbox-fake-id';
+      process.env.DELIVEROO_SANDBOX_CLIENT_SECRET = 'sandbox-fake-secret';
+      process.env.DELIVEROO_PRODUCTION_CLIENT_ID = 'production-fake-id';
+      process.env.DELIVEROO_PRODUCTION_CLIENT_SECRET = 'production-fake-secret';
+      await fn();
     } finally {
-      for (const k of keys) {
+      for (const k of envKeys) {
         if (saved[k] === undefined) delete process.env[k];
         else process.env[k] = saved[k];
       }
     }
-  });
-  it('M1 the platform sandbox credentials never apply in production and never complete a half-filled pair', () => {
-    const keys = [
-      'NODE_ENV',
-      'DELIVEROO_SANDBOX_CLIENT_ID',
-      'DELIVEROO_SANDBOX_CLIENT_SECRET',
-    ] as const;
-    const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
-    try {
-      process.env.DELIVEROO_SANDBOX_CLIENT_ID = 'platform-fake-id';
-      process.env.DELIVEROO_SANDBOX_CLIENT_SECRET = 'platform-fake-secret';
-      process.env.NODE_ENV = 'test';
-      expect(resolveCredentials(null)).toEqual({
-        clientId: 'platform-fake-id',
-        clientSecret: 'platform-fake-secret',
+  };
+  const shopIn = (sandbox: boolean) => {
+    const q = new DeliverooChannelProvider();
+    q.sandboxModeOf = () => Promise.resolve(sandbox);
+    return q;
+  };
+
+  it('M1 a sandbox webhook is admitted only for a shop in sandbox mode, with the sandbox secret', () =>
+    withEnv(async () => {
+      process.env.NODE_ENV = 'production';
+      delete process.env.DELIVEROO_ENVIRONMENT;
+      expect(p.platformWebhookSecrets()).toEqual([]);
+      const test = shopIn(true);
+      expect(
+        await test.admitWebhook({ shopId: 1 }, { environment: 'sandbox' }),
+      ).toEqual(['fake-sandbox-secret']);
+      expect(
+        await test.admitWebhook({ shopId: 1 }, { environment: 'production' }),
+      ).toBeNull();
+      expect(await test.admitWebhook({ shopId: 1 }, undefined)).toBeNull();
+      // A live shop is never admitted on the sandbox URL, and has no environment
+      // at all until the platform switch says production.
+      const live = shopIn(false);
+      expect(
+        await live.admitWebhook({ shopId: 2 }, { environment: 'sandbox' }),
+      ).toBeNull();
+      expect(
+        await live.admitWebhook({ shopId: 2 }, { environment: 'production' }),
+      ).toBeNull();
+      process.env.DELIVEROO_ENVIRONMENT = 'production';
+      expect(
+        await live.admitWebhook({ shopId: 2 }, { environment: 'production' }),
+      ).toEqual(['fake-production-secret']);
+      expect(
+        await live.admitWebhook({ shopId: 2 }, { environment: 'sandbox' }),
+      ).toBeNull();
+      // The sandbox shop stays on the sandbox even when live shops go to production.
+      expect(
+        await test.admitWebhook({ shopId: 1 }, { environment: 'production' }),
+      ).toBeNull();
+      // Unwired (no flag lookup) = refuse.
+      expect(
+        await new DeliverooChannelProvider().admitWebhook(
+          { shopId: 1 },
+          { environment: 'sandbox' },
+        ),
+      ).toBeNull();
+    }));
+
+  it('M1 credentials follow the environment and never complete a half-filled pair', () =>
+    withEnv(async () => {
+      expect(resolveCredentials(null, 'sandbox')).toEqual({
+        clientId: 'sandbox-fake-id',
+        clientSecret: 'sandbox-fake-secret',
+      });
+      expect(resolveCredentials(null, 'production')).toEqual({
+        clientId: 'production-fake-id',
+        clientSecret: 'production-fake-secret',
       });
       expect(resolveCredentials({ clientId: 'own-id' })).toBeNull();
       expect(resolveCredentials({ clientSecret: 'own-secret' })).toBeNull();
       expect(
         resolveCredentials({ clientId: 'own-id', clientSecret: 'own-secret' }),
       ).toEqual({ clientId: 'own-id', clientSecret: 'own-secret' });
+      // A live shop calls nothing while the platform switch is sandbox, and the
+      // sandbox shop's calls go to sandbox hosts only, whatever NODE_ENV says.
       process.env.NODE_ENV = 'production';
-      expect(resolveCredentials(null)).toBeNull();
-    } finally {
-      for (const k of keys) {
-        if (saved[k] === undefined) delete process.env[k];
-        else process.env[k] = saved[k];
-      }
-    }
-  });
+      delete process.env.DELIVEROO_ENVIRONMENT;
+      await expect(shopIn(false).session(conn())).rejects.toThrow(
+        'not live yet',
+      );
+      const s = await shopIn(true).session(conn({ credentials: null }));
+      expect(s.env).toBe('sandbox');
+      expect(s.creds.clientId).toBe('sandbox-fake-id');
+      expect(s.bases.apiBase).toBe(
+        'https://api-sandbox.developers.deliveroo.com',
+      );
+      process.env.DELIVEROO_ENVIRONMENT = 'production';
+      const live = await shopIn(false).session(conn({ credentials: null }));
+      expect(live.env).toBe('production');
+      expect(live.creds.clientId).toBe('production-fake-id');
+      expect(live.bases.apiBase).toBe('https://api.developers.deliveroo.com');
+    }));
   it('L1 ids that could change a URL path are refused, and never reach the network', async () => {
-    const q = new DeliverooChannelProvider();
+    const q = sandboxProvider();
     const http = fakeHttp(() => ({ status: 200 }));
     q.api.fetchImpl = http.fn;
     for (const bad of ['..', '.', '.x', '../x', 'a/b']) {
@@ -279,7 +346,7 @@ describe('Deliveroo review fixes', () => {
 });
 
 describe('Deliveroo routing key', () => {
-  const p = new DeliverooChannelProvider();
+  const p = sandboxProvider();
   const h = (raw: Buffer) => deliverooHeaders(FAKE_WEBHOOK_SECRET, 'g-1', raw);
   it('is body.order.location_id and nothing else', () => {
     const raw = Buffer.from(
@@ -541,7 +608,7 @@ describe('Deliveroo order mapping', () => {
 });
 
 describe('Deliveroo parseEvent', () => {
-  const p = new DeliverooChannelProvider();
+  const p = sandboxProvider();
   it('order.new -> order_new; status_update carries the order when it maps', () => {
     const o = fakeOrder();
     expect(p.parseEvent(JSON.parse(webhookBody('order.new', o))).kind).toBe(
@@ -682,7 +749,7 @@ describe('Deliveroo API client', () => {
 describe('Deliveroo outbound calls', () => {
   let p: DeliverooChannelProvider;
   const setup = (h: Parameters<typeof fakeHttp>[0]) => {
-    p = new DeliverooChannelProvider();
+    p = sandboxProvider();
     const http = fakeHttp(h);
     p.api.fetchImpl = http.fn;
     p.sleep = jest.fn(() => Promise.resolve());
@@ -806,7 +873,7 @@ describe('Deliveroo outbound calls', () => {
       );
       expect(r).toEqual({
         ok: false,
-        message: 'Deliveroo needs both a Client ID and a Client secret',
+        message: 'Deliveroo sandbox credentials are not set up',
       });
       process.env.DELIVEROO_SANDBOX_CLIENT_ID = 'platform-fake-id';
       process.env.DELIVEROO_SANDBOX_CLIENT_SECRET = 'platform-fake-secret';
@@ -982,7 +1049,7 @@ describe('Deliveroo outbound calls', () => {
     ).rejects.toBeInstanceOf(DeliverooCallError);
   });
   it('does not implement what it cannot do (no guessed endpoints)', () => {
-    const q = new DeliverooChannelProvider();
+    const q = sandboxProvider();
     expect(q.capabilities).toMatchObject({
       removeItem: false,
       substituteItems: false,

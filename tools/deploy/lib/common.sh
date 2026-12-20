@@ -712,6 +712,21 @@ scan_ai_report() {
   return 0
 }
 
+# deliveroo_auth_report <env>: ONE token request to Deliveroo's token host with
+# Requital's platform credentials for that environment. Only the script's single
+# result line is printed (OK / FAIL with the HTTP status / NOT CONFIGURED); the
+# script never prints a credential, the token or a body, and anything else it
+# writes is dropped by the filter.
+deliveroo_auth_report() {
+  local env="$1" out
+  echo "deliveroo auth check ($env) (one token request; result line only):"
+  out="$(cd "$APP_DIR/backend" && timeout 60 npx --no-install ts-node -r tsconfig-paths/register scripts/deliveroo-auth-check.ts "$env" 2>/dev/null \
+    | grep -E '^deliveroo (sandbox|production) auth: (OK \(HTTP 200, token received\)|NOT CONFIGURED|FAIL \((HTTP [0-9]{3}(, [a-z_]{1,40})?|network: [A-Za-z]{1,40})\))$')" || true
+  out="${out%%$'\n'*}"
+  echo "  ${out:-deliveroo $env auth: FAIL (no result)}"
+  return 0
+}
+
 payments_report() {
   local phase="$1"
   echo "payments report ($phase) (read-only; shop ids, gateways, error classes and counts only):"
