@@ -66,3 +66,10 @@ https:// {
 	}
 	reverse_proxy localhost:3002
 }
+
+# Non-Requital sites (quickformat.net, quickextract.net)
+# Live on the VPS since 2026-12-20: those vhosts live in /etc/caddy/sites/*.caddy
+# so they survive this file being copied over /etc/caddy/Caddyfile. Keep this
+# import, or a Requital Caddy deploy silently takes both sites offline. It adds
+# only explicit hostnames, so it never shadows the requital.io blocks above.
+import /etc/caddy/sites/*.caddy
