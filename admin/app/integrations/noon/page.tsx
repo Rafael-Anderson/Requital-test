@@ -13,6 +13,7 @@ import LoadFailed from "@/components/ui/LoadFailed";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { confirmDialog } from "@/lib/dialogs";
+import { useIntegrationReadiness } from "@/lib/useIntegrationReadiness";
 import {
   createNoonWebhookCredentials,
   disconnectNoon,
@@ -76,6 +77,7 @@ function StatusLine({ status }: { status: NoonStatus }) {
 // are both on, the page says so and offers nothing to configure.
 export default function NoonIntegrationPage() {
   const toast = useToast();
+  const readiness = useIntegrationReadiness("noon");
   const [status, setStatus] = useState<NoonStatus | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [outlets, setOutlets] = useState<Outlet[]>([]);
@@ -148,7 +150,11 @@ export default function NoonIntegrationPage() {
         <Card>
           <h2 className="text-[15px] font-bold">noon marketplace</h2>
           <p className="mt-2 text-sm text-text-secondary">
-            Sell your products on noon.com and receive noon orders here. This is not turned on for your shop yet. Contact Requital support to try it.
+            Sell your products on noon.com and receive noon orders here.{" "}
+            {readiness?.message ??
+              (!status.platformEnabled
+                ? "noon isn't available yet. Contact Requital support."
+                : "noon isn't turned on for your shop. Contact Requital support.")}
           </p>
         </Card>
       </PageShell>

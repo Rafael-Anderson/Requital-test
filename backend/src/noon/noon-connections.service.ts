@@ -118,8 +118,9 @@ export class NoonConnectionsService {
   // What the admin page shows. Never the key, never the webhook secrets.
   async status(ctx: TenantContext) {
     const platformEnabled = noonPlatformEnabled();
-    const featureEnabled =
-      platformEnabled && (await this.features.isEnabled(ctx.shopId, NOON_FLAG));
+    // The shop's own flag, reported on its own so the page (and Platform
+    // admin) can tell "turned off platform-wide" from "not turned on for you".
+    const featureEnabled = await this.features.isEnabled(ctx.shopId, NOON_FLAG);
     const c = await this.find(ctx.shopId);
     const warehouses = await this.db.query<RowDataPacket[]>(
       `SELECT w.warehouseCode, w.name, w.countryCode, w.outletId, o.name AS outletName

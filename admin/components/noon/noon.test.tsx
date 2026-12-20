@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import type { NoonListingItem, NoonStatus, Product } from "@/lib/types";
 
 const api = vi.hoisted(() => ({
+  getIntegrationReadiness: vi.fn(),
   getNoonStatus: vi.fn(),
   saveNoonKey: vi.fn(),
   updateNoonSettings: vi.fn(),
@@ -71,6 +72,7 @@ const product = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  api.getIntegrationReadiness.mockRejectedValue(new Error("none"));
   api.listOutlets.mockResolvedValue([{ id: 1, name: "Main" }]);
   api.listNoonProducts.mockResolvedValue([]);
   api.listNoonOrders.mockResolvedValue([]);
@@ -82,9 +84,23 @@ describe("Integrations > noon page", () => {
   it("shows only a not-available message while the platform switch or the shop feature is off", async () => {
     api.getNoonStatus.mockResolvedValue(status({ platformEnabled: false, featureEnabled: false, connected: false }));
     render(<NoonIntegrationPage />);
-    expect(await screen.findByText(/not turned on for your shop/)).toBeTruthy();
+    expect(await screen.findByText(/noon isn't available yet\. Contact Requital support\./)).toBeTruthy();
     expect(screen.queryByText("Upload key file")).toBeNull();
     expect(api.listOutlets).not.toHaveBeenCalled();
+  });
+
+  it("names the missing piece: platform switch off vs the shop's own flag off", async () => {
+    api.getNoonStatus.mockResolvedValue(status({ platformEnabled: true, featureEnabled: false, connected: false }));
+    render(<NoonIntegrationPage />);
+    expect(await screen.findByText(/noon isn't turned on for your shop\. Contact Requital support\./)).toBeTruthy();
+    cleanup();
+    api.getIntegrationReadiness.mockResolvedValue([
+      { key: "noon", name: "noon", ready: false, missing: ["platform_switch"], message: "noon isn't available yet. Contact Requital support." },
+    ]);
+    api.getNoonStatus.mockResolvedValue(status({ platformEnabled: false, featureEnabled: true, connected: false }));
+    render(<NoonIntegrationPage />);
+    expect(await screen.findByText(/noon isn't available yet\. Contact Requital support\./)).toBeTruthy();
+    expect(screen.queryByText(/not turned on/)).toBeNull();
   });
 
   it("shows the key only by its last four characters, the project and the warehouse mapping", async () => {

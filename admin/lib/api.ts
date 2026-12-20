@@ -15,6 +15,7 @@ import type {
   NoonLogRow,
   NoonOrderPanel,
   DeliverooOverview,
+  IntegrationReadiness,
   DeliverooSyncResult,
   DeliverooOrderInfo,
   DeliverooSubstitution,
@@ -3470,4 +3471,10 @@ export function substituteDeliverooItem(orderId: number, itemId: string, substit
     method: "POST",
     body: JSON.stringify({ substitutionId }),
   });
+}
+
+// Which pieces each integration still needs for this shop, with the sentence to
+// show. Admin only.
+export function getIntegrationReadiness() {
+  return apiFetch<IntegrationReadiness[]>("/integrations/readiness");
 }

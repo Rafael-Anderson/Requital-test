@@ -11,6 +11,7 @@ import LoadFailed from "@/components/ui/LoadFailed";
 import ScrollFade from "@/components/ui/ScrollFade";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
+import { useIntegrationReadiness } from "@/lib/useIntegrationReadiness";
 import {
   createChannelConnection,
   deliverooWebhookUrl,
@@ -161,6 +162,7 @@ function SiteRow({ site, onChanged }: { site: DeliverooSite; onChanged: () => vo
 // its Deliveroo location, then sends its catalogue.
 export default function DeliverooIntegrationPage() {
   const toast = useToast();
+  const readiness = useIntegrationReadiness("deliveroo");
   const [data, setData] = useState<DeliverooOverview | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [outlets, setOutlets] = useState<Outlet[]>([]);
@@ -196,7 +198,8 @@ export default function DeliverooIntegrationPage() {
         <Card>
           <h2 className="text-[15px] font-bold">Deliveroo</h2>
           <p className="mt-2 text-sm text-text-secondary">
-            Sell on Deliveroo and receive Deliveroo orders here. This is not turned on for your shop yet. Contact Requital support to try it.
+            Sell on Deliveroo and receive Deliveroo orders here.{" "}
+            {readiness?.message ?? "Deliveroo isn't turned on for your shop. Contact Requital support."}
           </p>
         </Card>
       </PageShell>
@@ -254,9 +257,14 @@ export default function DeliverooIntegrationPage() {
               </>
             )}
           </dl>
-          {!ready.environment && (
+          {readiness && !readiness.ready && readiness.message && (
+            <p className="text-sm text-text-secondary" data-testid="deliveroo-missing">
+              {readiness.message} You can still add your locations below.
+            </p>
+          )}
+          {readiness === null && !ready.environment && (
             <p className="text-sm text-text-secondary">
-              Requital has not turned on Deliveroo for this shop yet. You can still add your locations below.
+              Deliveroo isn&apos;t live for your shop yet. Contact Requital support. You can still add your locations below.
             </p>
           )}
           {ready.environment === "sandbox" && (

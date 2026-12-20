@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
   updateDeliverooItems: vi.fn(),
   listDeliverooSubstitutions: vi.fn(),
   substituteDeliverooItem: vi.fn(),
+  getIntegrationReadiness: vi.fn(),
 }));
 vi.mock("@/lib/api", () => api);
 const toast = vi.fn();
@@ -68,6 +69,7 @@ afterEach(cleanup);
 beforeEach(() => {
   vi.clearAllMocks();
   api.listOutlets.mockResolvedValue([{ id: 1, name: "Main Branch" }]);
+  api.getIntegrationReadiness.mockRejectedValue(new Error("none"));
 });
 
 describe("Integrations > Deliveroo", () => {
@@ -115,7 +117,16 @@ describe("Integrations > Deliveroo", () => {
   it("says so calmly when Deliveroo is not available for the shop", async () => {
     api.getDeliverooOverview.mockResolvedValue({ available: false });
     render(<DeliverooIntegrationPage />);
-    expect(await screen.findByText(/not turned on for your shop yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/Deliveroo isn't turned on for your shop\. Contact Requital support\./)).toBeInTheDocument();
+  });
+
+  it("says which Deliveroo piece is missing when Requital has not finished setting it up", async () => {
+    api.getDeliverooOverview.mockResolvedValue({ ...overview, environment: null, platform: null, webhookPaths: null });
+    api.getIntegrationReadiness.mockResolvedValue([
+      { key: "deliveroo", name: "Deliveroo", ready: false, missing: ["environment"], message: "Deliveroo isn't live for your shop yet. Contact Requital support." },
+    ]);
+    render(<DeliverooIntegrationPage />);
+    expect(await screen.findByTestId("deliveroo-missing")).toHaveTextContent("Deliveroo isn't live for your shop yet. Contact Requital support.");
   });
 
   it("offers Try again when the overview fails", async () => {

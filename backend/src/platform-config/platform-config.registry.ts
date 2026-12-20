@@ -21,6 +21,10 @@ import {
 export type PlatformKeyTest =
   'whatsapp' | 'resend' | 'resend_domains' | 'anthropic';
 
+// Values the noon switch accepts (on/off, plus the 1/true/0/false an older
+// backend/.env may hold).
+const NOON_SWITCH_VALUES = new Set(['on', 'off', '1', '0', 'true', 'false']);
+
 export interface EditablePlatformKey {
   name: string;
   group: string;
@@ -317,6 +321,19 @@ export const EDITABLE_PLATFORM_KEYS: readonly EditablePlatformKey[] = [
     secret: isSecret,
     validate: secret(),
   })),
+  // noon marketplace: the platform-wide switch. A shop also needs its own
+  // noon_marketplace feature flag. Falls back to backend/.env, as before.
+  {
+    name: 'NOON_MARKETPLACE_ENABLED',
+    group: 'noon',
+    description:
+      'Turns the noon marketplace integration on platform-wide: on or off. A shop also needs its own noon_marketplace flag. Off means no noon call, webhook or sweep runs for any shop.',
+    secret: false,
+    validate: (v) =>
+      NOON_SWITCH_VALUES.has(v.trim().toLowerCase())
+        ? null
+        : 'Enter on or off.',
+  },
   // Deliveroo. The sandbox pair is used only by shops a platform admin marked
   // with the per-shop "Deliveroo sandbox mode" flag; every other shop uses the
   // production pair, and only once DELIVEROO_ENVIRONMENT is production.

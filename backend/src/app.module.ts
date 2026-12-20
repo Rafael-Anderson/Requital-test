@@ -97,6 +97,7 @@ import { ChannelsModule } from './channels/channels.module';
 import { ShopifyModule } from './shopify/shopify.module';
 import { UdoraModule } from './udora/udora.module';
 import { NoonModule } from './noon/noon.module';
+import { IntegrationsModule } from './integrations/integrations.module';
 import { PasswordPolicyModule } from './common/password-policy/password-policy.service';
 import { skipThrottling } from './common/throttle-env';
 
@@ -170,6 +171,7 @@ function isSignupRequest(context: ExecutionContext): boolean {
     ShopifyModule,
     UdoraModule,
     NoonModule,
+    IntegrationsModule,
     DriversModule,
     MetafieldsModule,
     ShopAnalyticsModule,

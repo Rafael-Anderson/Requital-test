@@ -9,6 +9,7 @@ import Toggle from "@/components/ui/Toggle";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import LoadFailed from "@/components/ui/LoadFailed";
 import { useToast } from "@/components/ui/Toast";
+import { useIntegrationReadiness } from "@/lib/useIntegrationReadiness";
 import PageShell from "@/components/ui/PageShell";
 import CardGrid, { CARD_SPAN_FULL } from "@/components/ui/CardGrid";
 
@@ -25,6 +26,8 @@ const STATUS_LABELS: Record<SliderSettings["status"], string> = {
 
 export default function DeliveryIntegrationsPage() {
   const toast = useToast();
+  const [settingsVersion, setSettingsVersion] = useState(0);
+  const slider = useIntegrationReadiness("slider", settingsVersion);
   const [settings, setSettings] = useState<SliderSettings | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -51,6 +54,7 @@ export default function DeliveryIntegrationsPage() {
     setSaving(true);
     try {
       setSettings(await setSliderEnabled(next));
+      setSettingsVersion((v) => v + 1);
       toast(next ? "Slider delivery enabled" : "Slider delivery disabled");
     } catch (err) {
       toast(err instanceof Error ? err.message : "Failed to update Slider delivery", "error");
@@ -105,7 +109,14 @@ export default function DeliveryIntegrationsPage() {
             </span>
           </div>
 
-          {settings.status === "awaiting_setup" && (
+          {settings.enabled && slider && !slider.ready && slider.message ? (
+            <p
+              className="text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950 rounded-lg px-3 py-2"
+              data-testid="slider-missing"
+            >
+              {slider.message}
+            </p>
+          ) : settings.status === "awaiting_setup" && (
             <p className="text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950 rounded-lg px-3 py-2">
               Your Slider account is being set up. Delivery dispatch will be available once complete.
             </p>

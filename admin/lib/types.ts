@@ -4928,3 +4928,13 @@ export interface DeliverooSubstitution {
   name: string;
   priceMinor: number | null;
 }
+
+// ---- Integration readiness (GET /integrations/readiness) ----
+export interface IntegrationReadiness {
+  key: "noon" | "deliveroo" | "talabat" | "udora" | "shopify" | "slider";
+  name: string;
+  ready: boolean;
+  missing: string[];
+  /** The one sentence telling the merchant which piece is missing (null when ready). */
+  message: string | null;
+}

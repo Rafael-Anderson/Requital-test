@@ -687,6 +687,45 @@ backend_log_counts() {
 # Scan to Stock's AI reader: whether the platform key and the price settings
 # are set (yes/no and where, never a value) and AI scans by outcome. Counts,
 # token sums and the estimated cost only; no document content exists to print.
+# integration_switch_report <phase>: READ-ONLY. Where each platform-wide
+# integration switch comes from (platform setting, backend/.env, the backend
+# process's own environment, or unset) and, for noon, whether backend/.env turns
+# it on. Set/unset and on/off only: never a value.
+integration_switch_report() {
+  local phase="$1" envfile="$APP_DIR/backend/.env" key src pm2keys
+  echo "integration switch report ($phase) (read-only; set/unset only, no values):"
+  pm2keys="$(pm2 jlist 2>/dev/null | node -e '
+    let s = "";
+    process.stdin.on("data", (d) => (s += d)).on("end", () => {
+      const i = s.indexOf("[");
+      let list = [];
+      try { list = JSON.parse(i >= 0 ? s.slice(i) : "[]"); } catch {}
+      for (const p of list) {
+        if (p.name !== process.argv[1]) continue;
+        const e = p.pm2_env || {};
+        for (const k of ["NOON_MARKETPLACE_ENABLED", "DELIVEROO_ENVIRONMENT"]) {
+          const v = (e.env && e.env[k]) ?? e[k];
+          if (typeof v === "string" && v.trim() !== "") console.log(k);
+        }
+      }
+    });' "$PM2_BACKEND" 2>/dev/null || true)"
+  for key in NOON_MARKETPLACE_ENABLED DELIVEROO_ENVIRONMENT; do
+    src="unset"
+    case $'\n'"$pm2keys"$'\n' in *$'\n'"$key"$'\n'*) src="backend process environment" ;; esac
+    if [ -f "$envfile" ] && grep -qE "^${key}=.+" "$envfile"; then src="backend/.env"; fi
+    if [ "$(db_query "SELECT COUNT(*) FROM platformsetting WHERE name = '$key' AND valueEnc IS NOT NULL" 2>/dev/null)" = "1" ]; then
+      src="platform admin setting (overrides .env)"
+    fi
+    echo "  $key: $src"
+  done
+  if [ -f "$envfile" ] && grep -qiE "^NOON_MARKETPLACE_ENABLED=[[:space:]]*(1|true|on)[[:space:]]*$" "$envfile"; then
+    echo "  noon switch on in backend/.env: yes"
+  else
+    echo "  noon switch on in backend/.env: no"
+  fi
+  return 0
+}
+
 scan_ai_report() {
   local phase="$1" envfile="$APP_DIR/backend/.env" key src out
   echo "scan ai report ($phase) (read-only; set/unset, outcomes, counts and token sums only):"

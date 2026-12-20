@@ -15,9 +15,10 @@ import {
   setChannelConnectionEnabled,
   testChannelConnection,
   updateChannelConnection,
+  getIntegrationReadiness,
 } from "@/lib/api";
 import { providerLabel } from "@/lib/channels";
-import type { ChannelAvailability, ChannelConnection, ChannelProviderInfo, Outlet, ShopifyStatus, UdoraView } from "@/lib/types";
+import type { ChannelAvailability, ChannelConnection, ChannelProviderInfo, IntegrationReadiness, Outlet, ShopifyStatus, UdoraView } from "@/lib/types";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import CardGrid, { CARD_SPAN_FULL } from "@/components/ui/CardGrid";
@@ -139,6 +140,7 @@ export default function SalesChannelsPage() {
             Taking Deliveroo and Talabat orders in Requital is being rolled out shop by shop. Nothing changes for your store until it
             is switched on for you.
           </p>
+          <SalesChannelReadiness />
         </Card>
       </PageShell>
     );
@@ -436,3 +438,30 @@ function Channels({
     </PageShell>
   );
 }
+
+// What each sales channel still needs for this shop, one sentence each, so the
+// merchant knows which piece is missing (Deliveroo, Talabat, Shopify, Udora).
+function SalesChannelReadiness() {
+  const [rows, setRows] = useState<IntegrationReadiness[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    // Inside .then so a missing endpoint or mock is a caught rejection.
+    Promise.resolve()
+      .then(() => getIntegrationReadiness())
+      .then((all) => live && setRows(all.filter((r) => SALES_CHANNEL_KEYS.includes(r.key) && !r.ready)))
+      .catch(() => live && setRows(null));
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!rows || rows.length === 0) return null;
+  return (
+    <ul className="mt-3 space-y-1 text-[13px] text-text-secondary dark:text-zinc-300" data-testid="sales-channel-readiness">
+      {rows.map((r) => (
+        <li key={r.key}>{r.message}</li>
+      ))}
+    </ul>
+  );
+}
+
+const SALES_CHANNEL_KEYS: IntegrationReadiness["key"][] = ["deliveroo", "talabat", "shopify", "udora"];

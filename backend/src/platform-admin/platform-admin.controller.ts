@@ -1,3 +1,4 @@
+import { IntegrationReadinessService } from '../integrations/integration-readiness.service';
 import { CustomerDataAccessService } from '../customer-data-access/customer-data-access.service';
 import { PaginationQueryDto, resolvePage } from '../common/pagination';
 import {
@@ -70,6 +71,7 @@ export class PlatformAdminController {
     private readonly billing: BillingService,
     private readonly dataAccess: CustomerDataAccessService,
     private readonly scanAiUsage: ScanAiUsageService,
+    private readonly integrationReadiness: IntegrationReadinessService,
   ) {}
 
   // Scan to Stock AI reader: scans and estimated cost per shop for a month
@@ -131,6 +133,14 @@ export class PlatformAdminController {
   @Get('shops/:shopId/features')
   listFeatures(@Param('shopId', ParseIntPipe) shopId: number) {
     return this.platformAdminService.listFeatures(shopId);
+  }
+
+  // For each integration: is it usable for this shop, what is missing, and a
+  // warning when the shop's flag is on but a platform piece is not (for
+  // example "noon is turned off platform-wide").
+  @Get('shops/:shopId/integration-readiness')
+  shopIntegrationReadiness(@Param('shopId', ParseIntPipe) shopId: number) {
+    return this.integrationReadiness.forShop(shopId);
   }
 
   @Put('shops/:shopId/features/:key')
