@@ -1,10 +1,13 @@
-// The platform switch for the noon marketplace integration. Server-only env
-// (not a merchant setting): '1' or 'true' turns it on; anything else is OFF, and
-// then no noon code path makes a call, accepts a webhook or runs a sweep. A shop
-// also needs its own `noon_marketplace` feature (registry default false).
+import { platformEnv } from '../platform-config/platform-config.store';
+
+// The platform switch for the noon marketplace integration: Platform admin >
+// Settings > NOON_MARKETPLACE_ENABLED, else backend/.env (the platform setting
+// wins). 'on', '1' or 'true' turns it on; anything else (unset included) is OFF,
+// and then no noon code path makes a call, accepts a webhook or runs a sweep. A
+// shop also needs its own `noon_marketplace` feature (registry default false).
 export function noonPlatformEnabled(): boolean {
-  const v = (process.env.NOON_MARKETPLACE_ENABLED ?? '').trim().toLowerCase();
-  return v === '1' || v === 'true';
+  const v = (platformEnv('NOON_MARKETPLACE_ENABLED') ?? '').trim().toLowerCase();
+  return v === 'on' || v === '1' || v === 'true';
 }
 
 // noon's production gateway. Identity (login) always lives here, also for the

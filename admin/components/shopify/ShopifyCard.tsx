@@ -1,5 +1,6 @@
 "use client";
 
+import { useIntegrationReadiness } from "@/lib/useIntegrationReadiness";
 import { useEffect, useState } from "react";
 import { CircleHelp, ExternalLink, KeyRound, RefreshCw, Unplug } from "lucide-react";
 import {
@@ -38,6 +39,7 @@ function backfillLine(b: ShopifyStore["backfill"]): string | null {
 // Integrations > Sales channels: the merchant's own Shopify store.
 // Rendered only when the platform turned Shopify on for the shop.
 export default function ShopifyCard({ initial }: { initial: ShopifyStatus }) {
+  const readiness = useIntegrationReadiness("shopify");
   const toast = useToast();
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   useEffect(() => {
@@ -86,7 +88,7 @@ export default function ShopifyCard({ initial }: { initial: ShopifyStatus }) {
           <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${CHIP.neutral}`}>Coming soon</span>
         </div>
         <p className="mt-1 text-[13px] text-text-secondary dark:text-zinc-300">
-          Connecting a Shopify store is being set up on Requital. Nothing to do yet.
+          {readiness?.message ?? "Shopify isn't available yet. Contact Requital support."}
         </p>
       </Card>
     );

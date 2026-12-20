@@ -1,3 +1,4 @@
+import { IntegrationsModule } from '../integrations/integrations.module';
 import { Module } from '@nestjs/common';
 import { PlatformAdminController } from './platform-admin.controller';
 import { PlatformAdminService } from './platform-admin.service';
@@ -22,6 +23,7 @@ import { ScanAiUsageService } from '../scan/scan-ai-usage.service';
     JobsModule,
     ChannelsModule,
     BillingModule,
+    IntegrationsModule,
   ],
   controllers: [PlatformAdminController],
   providers: [PlatformAdminService, PlatformAuditLogService, ScanAiUsageService],

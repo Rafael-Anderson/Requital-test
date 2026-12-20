@@ -581,3 +581,29 @@ export function listPlatformAuditLog(shopId?: number) {
   const qs = shopId ? `?shopId=${shopId}` : "";
   return platformFetch<PlatformAuditLogEntry[]>(`/platform-admin/audit-log${qs}`);
 }
+
+// ---- Integration readiness (what each integration needs for this shop) ----
+export type IntegrationMissingPiece =
+  | "shop_flag"
+  | "platform_switch"
+  | "live_integration"
+  | "environment"
+  | "platform_credentials"
+  | "webhook_secret"
+  | "account_id";
+
+export interface ShopIntegrationReadiness {
+  key: string;
+  name: string;
+  shopFlag: string;
+  flagOn: boolean;
+  ready: boolean;
+  missing: IntegrationMissingPiece[];
+  shopMessage: string | null;
+  /** Set when the shop's flag is on but a piece only Requital can set is missing. */
+  platformWarning: string | null;
+}
+
+export function getShopIntegrationReadiness(shopId: number) {
+  return platformFetch<ShopIntegrationReadiness[]>(`/platform-admin/shops/${shopId}/integration-readiness`);
+}

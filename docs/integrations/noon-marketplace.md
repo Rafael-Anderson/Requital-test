@@ -1,7 +1,8 @@
 # noon marketplace (FBPI) integration
 
-Status: research complete, integration built and shipped OFF (platform flag
-`NOON_MARKETPLACE_ENABLED` and a per-shop `noon_marketplace` feature, both off).
+Status: research complete, integration built and shipped OFF (platform setting
+`NOON_MARKETPLACE_ENABLED` in Platform admin > Settings, backend/.env as the
+fallback, and a per-shop `noon_marketplace` feature, both off).
 Source: noon's partner documentation at https://noon-docs.noonpartners.dev
 (`llms.txt` index, 108 pages read on 2026-12-19). This is the **noon.com
 marketplace**, not Noon Food: nothing in those docs mentions food, restaurants
@@ -193,8 +194,8 @@ the warehouse, with untrackable AWBs and no fulfilment.
    example "Requital"), country UAE. Leave it Inactive.
 3. API access (https://access.noon.partners/en/api-access): API Users > Add
    Service Account; download the `.json` key.
-4. Platform admin turns on `NOON_MARKETPLACE_ENABLED` and the shop's
-   `noon_marketplace` feature (one shop).
+4. Platform admin sets Settings > `NOON_MARKETPLACE_ENABLED` to `on` (2FA) and
+   turns on the shop's `noon_marketplace` feature (one shop).
 5. In Requital: Integrations > noon: upload the `.json`, enter the project code,
    pick AE, Test connection (login, whoami, list warehouses), map the warehouse to
    an outlet, copy the webhook URL and API key.
