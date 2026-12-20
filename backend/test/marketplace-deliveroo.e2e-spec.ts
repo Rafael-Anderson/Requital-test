@@ -138,6 +138,12 @@ describe('Deliveroo marketplace channel (E2)', () => {
        ON DUPLICATE KEY UPDATE enabled = 1`,
       [shop.shopId],
     );
+    // These are sandbox test shops: Deliveroo sandbox mode is per shop.
+    await db.execute(
+      `INSERT INTO shopfeatureoverride (shopId, featureKey, enabled) VALUES (?, 'deliveroo_sandbox', 1)
+       ON DUPLICATE KEY UPDATE enabled = 1`,
+      [shop.shopId],
+    );
   }
 
   async function connect(
@@ -688,74 +694,58 @@ describe('Deliveroo marketplace channel (E2)', () => {
       expect(await link(ca, o.id)).toBeUndefined();
     });
 
-    it('M1 the platform secret is accepted for a connection without its own secret only outside production, and in production only with the explicit flag', async () => {
+    it('M1 the platform sandbox secret is accepted only for a shop in Deliveroo sandbox mode and only on the sandbox URL', async () => {
       const c = await connect(a, {
         outletId: await newOutlet(a),
         ownSecret: false,
       });
-      const send = async () => {
+      const send = async (path = '/channels/deliveroo/webhook') => {
         const o = ord(c);
         const raw = webhookBody('order.new', o);
-        const res = await post(
-          raw,
+        let req = r().post(path);
+        for (const [k, v] of Object.entries(
           deliverooHeaders(PLATFORM_SECRET, `g-m1p-${++gseq}`, raw),
-        );
-        return { res, o };
+        ))
+          req = req.set(k, v);
+        return { res: await req.send(raw), o };
       };
       expect((await send()).res.status).toBe(200);
-      // Prepared before NODE_ENV changes (the staff test bearer is test-only).
-      const created = await r()
-        .post('/channels/connections')
-        .set(h(a))
-        .send({
-          outletId: await newOutlet(a),
-          provider: DELIVEROO_PROVIDER,
-          externalLocationId: `FAKE-LOC-${f.uniq()}`,
-          credentials: {
-            clientId: FAKE_CLIENT_ID,
-            clientSecret: FAKE_CLIENT_SECRET,
-          },
-        })
-        .expect(201);
-      const noSecret = {
-        id: created.body.id as number,
-      };
-      await staffVerify(a, noSecret.id, {
-        externalLocationId: (
-          await db.query<RowDataPacket[]>(
-            `SELECT externalLocationId FROM channelconnection WHERE id = ?`,
-            [noSecret.id],
-          )
-        )[0].externalLocationId as string,
-      }).expect(201);
-      const prevEnv = process.env.NODE_ENV;
-      const prevFlag = process.env.DELIVEROO_ALLOW_PLATFORM_WEBHOOK_SECRET;
+      expect(
+        (await send('/channels/deliveroo/sandbox/orders')).res.status,
+      ).toBe(200);
+      await settle(c.id, 'g-m1p-');
+      // The production URL never admits a sandbox shop.
+      const before = await countInbox(c.id);
+      expect(
+        (await send('/channels/deliveroo/production/orders')).res.status,
+      ).toBe(401);
+      expect(await countInbox(c.id)).toBe(before);
+      // Take the shop out of sandbox mode: the sandbox URL refuses it too, and
+      // with DELIVEROO_ENVIRONMENT unset there is no live environment either.
+      await db.execute(
+        `UPDATE shopfeatureoverride SET enabled = 0 WHERE shopId = ? AND featureKey = 'deliveroo_sandbox'`,
+        [a.shopId],
+      );
       try {
-        process.env.NODE_ENV = 'production';
-        delete process.env.DELIVEROO_ALLOW_PLATFORM_WEBHOOK_SECRET;
-        const before = await countInbox(c.id);
-        const refused = await send();
-        expect(refused.res.status).toBe(401);
+        expect((await send()).res.status).toBe(401);
+        expect(
+          (await send('/channels/deliveroo/sandbox/picking')).res.status,
+        ).toBe(401);
         expect(await countInbox(c.id)).toBe(before);
-        // Enabling is refused too: there would be no usable secret.
         await expect(
           app
             .get(ChannelConnectionsService)
             .setEnabled(
               { userId: 1, shopId: a.shopId, role: 'admin', outletId: null },
-              noSecret.id,
+              c.id,
               true,
             ),
         ).rejects.toMatchObject({ status: 400 });
-        process.env.DELIVEROO_ALLOW_PLATFORM_WEBHOOK_SECRET = '1';
-        const allowed = await send();
-        expect(allowed.res.status).toBe(200);
-        await settle(c.id, 'g-m1p-');
       } finally {
-        process.env.NODE_ENV = prevEnv;
-        if (prevFlag === undefined)
-          delete process.env.DELIVEROO_ALLOW_PLATFORM_WEBHOOK_SECRET;
-        else process.env.DELIVEROO_ALLOW_PLATFORM_WEBHOOK_SECRET = prevFlag;
+        await db.execute(
+          `UPDATE shopfeatureoverride SET enabled = 1 WHERE shopId = ? AND featureKey = 'deliveroo_sandbox'`,
+          [a.shopId],
+        );
       }
     });
 

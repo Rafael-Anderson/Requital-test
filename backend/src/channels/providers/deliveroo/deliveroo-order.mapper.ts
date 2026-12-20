@@ -40,10 +40,20 @@ function iso(v: unknown): string | null {
 
 // The id the marketplace holds for the location; the ONLY place the location id
 // is read (routing key and nothing else). Webhook shape: body.order.location_id.
+// The order object of an Order API event ({event, body: {order}}) or a Picking
+// API event ({event, order}, VERIFIED: webhook-receiver-example reference).
+export function orderOf(payload: unknown): Obj | null {
+  if (!isObj(payload)) return null;
+  if (isObj(payload.body) && isObj(payload.body.order))
+    return payload.body.order;
+  if (isObj(payload.order)) return payload.order;
+  return null;
+}
+
 export function locationIdOf(payload: unknown): string | null {
-  if (!isObj(payload) || !isObj(payload.body) || !isObj(payload.body.order))
-    return null;
-  const v = payload.body.order.location_id;
+  const order = orderOf(payload);
+  if (!order) return null;
+  const v = order.location_id;
   const s =
     typeof v === 'number' && Number.isSafeInteger(v)
       ? String(v)
@@ -54,7 +64,9 @@ export function locationIdOf(payload: unknown): string | null {
 }
 
 export function mapStatus(status: unknown): CanonicalOrderStatus {
-  switch (status) {
+  // Picking API statuses are documented in upper case (PLACED, ACCEPTED, ...)
+  // in one page and lower case in the payload reference: accept both.
+  switch (typeof status === 'string' ? status.toLowerCase() : status) {
     case 'placed':
       return 'placed';
     // `confirmed` is the scheduled-order step AFTER acceptance: still accepted.
@@ -64,7 +76,10 @@ export function mapStatus(status: unknown): CanonicalOrderStatus {
     case 'rejected':
       return 'rejected';
     case 'canceled':
+    case 'cancelled':
       return 'cancelled';
+    case 'delivered':
+      return 'delivered';
     default:
       // `pending` and anything new: keep the vendor word in externalStatus.
       return 'other';

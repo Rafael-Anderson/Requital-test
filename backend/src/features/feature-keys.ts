@@ -193,6 +193,16 @@ export const FEATURE_KEYS = {
     description:
       'noon.com marketplace: list products, sync prices and stock, import orders',
   },
+  // Deliveroo sandbox mode: this shop's Deliveroo connection uses the SANDBOX
+  // hosts, credentials and webhook URLs. Set only by platform staff, only for a
+  // test shop (testadmin). A shop without it never touches the sandbox, and a
+  // shop with it never touches production. Consumer: channels/providers/deliveroo.
+  deliveroo_sandbox: {
+    source: 'table',
+    default: false,
+    description:
+      'Deliveroo sandbox mode: use the Deliveroo sandbox (test shops only)',
+  },
 } as const satisfies Record<string, FeatureDef>;
 
 export type FeatureKey = keyof typeof FEATURE_KEYS;

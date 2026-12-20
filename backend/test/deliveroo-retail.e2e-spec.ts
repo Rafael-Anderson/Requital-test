@@ -1,0 +1,874 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call -- bodies are untyped supertest JSON and fixtures are untyped JSON */
+import 'dotenv/config';
+import type { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import * as bcrypt from 'bcryptjs';
+import type { App } from 'supertest/types';
+import type { RowDataPacket } from 'mysql2/promise';
+import { bootApp, makeFixtures, body, type W5Shop } from './helpers/w5-fixture';
+import {
+  FAKE_CLIENT_ID,
+  FAKE_CLIENT_SECRET,
+  aed,
+  deliverooHeaders,
+  fakeOrder,
+} from './helpers/deliveroo-fixtures';
+import { DatabaseService } from '../src/database/database.service';
+import { ChannelConnectionsService } from '../src/channels/channel-connections.service';
+import {
+  DELIVEROO_PROVIDER,
+  DeliverooChannelProvider,
+} from '../src/channels/providers/deliveroo/deliveroo-channel.provider';
+import { DeliverooRetailService } from '../src/channels/providers/deliveroo/deliveroo-retail.service';
+import { stableHash } from '../src/channels/providers/deliveroo/deliveroo-retail';
+
+jest.setTimeout(300000);
+
+// Throw-away test values. NOTHING here is a real credential or a real id.
+const SANDBOX_SECRET = 'fake-retail-sandbox-webhook-secret-0101';
+const PRODUCTION_SECRET = 'fake-retail-production-webhook-secret-0202';
+const SANDBOX_CLIENT_ID = 'fake-retail-sandbox-client-id';
+const SANDBOX_CLIENT_SECRET = 'fake-retail-sandbox-client-secret-0303';
+const PRODUCTION_CLIENT_ID = 'fake-retail-production-client-id';
+const PRODUCTION_CLIENT_SECRET = 'fake-retail-production-client-secret-0404';
+const ACCESS_TOKEN = 'tok-retail-fake-0505';
+const SECRETS = [
+  SANDBOX_SECRET,
+  PRODUCTION_SECRET,
+  SANDBOX_CLIENT_SECRET,
+  PRODUCTION_CLIENT_SECRET,
+  FAKE_CLIENT_SECRET,
+  ACCESS_TOKEN,
+];
+const ENV_KEYS = [
+  'DELIVEROO_ENVIRONMENT',
+  'DELIVEROO_SANDBOX_CLIENT_ID',
+  'DELIVEROO_SANDBOX_CLIENT_SECRET',
+  'DELIVEROO_SANDBOX_WEBHOOK_SECRET',
+  'DELIVEROO_PRODUCTION_CLIENT_ID',
+  'DELIVEROO_PRODUCTION_CLIENT_SECRET',
+  'DELIVEROO_PRODUCTION_WEBHOOK_SECRET',
+] as const;
+const UPLOAD_URL =
+  'https://fake-deliveroo-uploads.s3.eu-west-1.amazonaws.com/catalogue?sig=fake';
+
+interface FakeCall {
+  method: string;
+  url: string;
+  body: unknown;
+  auth: string | null;
+}
+
+// Deliveroo Retail Platform Suite: Picking orders, rider / catalogue / menu
+// webhooks, the catalogue and availability push, and the sandbox/production
+// guard. Every Deliveroo call goes to a fake (the client's fetchImpl).
+describe('Deliveroo Retail Platform Suite', () => {
+  let app: INestApplication<App>;
+  let db: DatabaseService;
+  let f: ReturnType<typeof makeFixtures>;
+  let provider: DeliverooChannelProvider;
+  let retail: DeliverooRetailService;
+  const savedEnv: Record<string, string | undefined> = {};
+  const r = () => request(app.getHttpServer());
+  const h = (s: W5Shop) => ({ Authorization: `Bearer ${s.adminToken}` });
+  const seen: string[] = []; // every response body, for the secrets scan
+
+  // ---- fake Deliveroo ------------------------------------------------------
+  const calls: FakeCall[] = [];
+  let uploadSeq = 0;
+  let acceptStatus = 204;
+  const fakeFetch = (input: string | URL | Request, init?: RequestInit) => {
+    const url =
+      typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url;
+    const hdrs = new Headers(init?.headers);
+    const parsed =
+      typeof init?.body === 'string' && /^[[{]/.test(init.body)
+        ? JSON.parse(init.body)
+        : init?.body;
+    const method = init?.method ?? 'GET';
+    let status = 200;
+    let json: unknown = {};
+    if (url.includes('/oauth2/token')) {
+      json = { access_token: ACCESS_TOKEN, expires_in: 300 };
+    } else {
+      calls.push({
+        method,
+        url,
+        body: parsed,
+        auth: hdrs.get('authorization'),
+      });
+      if (url.includes('/start_picking')) status = 204;
+      else if (url.endsWith('/accept')) status = acceptStatus;
+      else if (url.endsWith('/reject')) status = 204;
+      else if (url.includes('/substitute'))
+        json = [{ substitution_id: 'sub-1', name: 'Tulips', price: 1500 }];
+      else if (url.includes('/amendments')) status = 201;
+      else if (url.includes('/catalogue/uploads'))
+        json = {
+          upload_url: UPLOAD_URL,
+          upload_id: `up-${Date.now()}-${++uploadSeq}`,
+        };
+    }
+    return Promise.resolve(
+      new Response(status === 204 ? null : JSON.stringify(json), { status }),
+    );
+  };
+  const callsTo = (part: string) => calls.filter((c) => c.url.includes(part));
+
+  // ---- fixtures --------------------------------------------------------------
+  let platform: { cookie: string; csrf: string };
+  let a: W5Shop;
+  let b: W5Shop;
+  let ca: { id: number; locationId: string };
+  let cb: { id: number; locationId: string };
+  let gseq = 0;
+
+  async function flags(shop: W5Shop, sandbox: boolean) {
+    await db.execute(
+      `INSERT INTO shopfeatureoverride (shopId, featureKey, enabled) VALUES (?, 'marketplace_channels', 1)
+       ON DUPLICATE KEY UPDATE enabled = 1`,
+      [shop.shopId],
+    );
+    await db.execute(
+      `INSERT INTO shopfeatureoverride (shopId, featureKey, enabled) VALUES (?, 'deliveroo_sandbox', ?)
+       ON DUPLICATE KEY UPDATE enabled = VALUES(enabled)`,
+      [shop.shopId, sandbox ? 1 : 0],
+    );
+  }
+
+  async function connectRetail(shop: W5Shop) {
+    const locationId = `FAKE-LOC-${f.uniq()}`;
+    const created = await r()
+      .post('/channels/connections')
+      .set(h(shop))
+      .send({
+        outletId: shop.outletId,
+        provider: DELIVEROO_PROVIDER,
+        apiSuite: 'retail',
+        externalLocationId: locationId,
+        externalBrandId: 'FAKE-BRAND-R',
+        externalSiteId: locationId,
+        credentials: {
+          clientId: FAKE_CLIENT_ID,
+          clientSecret: FAKE_CLIENT_SECRET,
+        },
+      })
+      .expect(201);
+    const id = body<{ id: number }>(created).id;
+    await r()
+      .post(
+        `/platform-admin/shops/${shop.shopId}/channel-connections/${id}/verify-location`,
+      )
+      .set('Cookie', platform.cookie)
+      .set('X-CSRF-Token', platform.csrf)
+      .send({
+        externalLocationId: locationId,
+        externalBrandId: 'FAKE-BRAND-R',
+        externalSiteId: locationId,
+      })
+      .expect(201);
+    await r()
+      .post(`/channels/connections/${id}/enabled`)
+      .set(h(shop))
+      .send({ enabled: true })
+      .expect(201);
+    return { id, locationId };
+  }
+
+  function post(path: string, raw: string, headers: Record<string, string>) {
+    let req = r().post(path);
+    for (const [k, v] of Object.entries(headers)) req = req.set(k, v);
+    return req.send(raw);
+  }
+
+  async function waitFor<T>(fn: () => Promise<T | null | undefined>) {
+    for (let i = 0; i < 100; i++) {
+      const v = await fn();
+      if (v) return v;
+      await new Promise((res) => setTimeout(res, 50));
+    }
+    throw new Error('timed out');
+  }
+
+  const deliverooOrder = async (connId: number, extId: string) =>
+    (
+      await db.query<RowDataPacket[]>(
+        `SELECT * FROM deliverooorder WHERE connectionId = ? AND externalOrderId = ?`,
+        [connId, extId],
+      )
+    )[0];
+  const channelOrder = async (connId: number, extId: string) =>
+    (
+      await db.query<RowDataPacket[]>(
+        `SELECT * FROM channelorder WHERE connectionId = ? AND externalOrderId = ?`,
+        [connId, extId],
+      )
+    )[0];
+
+  type PickOrder = Record<string, unknown> & {
+    id: string;
+    items: { id: string }[];
+  };
+  // A Picking API order for a connection, with one mapped line that carries
+  // Deliveroo's own item id.
+  async function pickingOrder(shop: W5Shop, conn: { locationId: string }) {
+    const p = await f.stockedProduct(shop, 10, { price: 25 });
+    const plu = `rq-${p.id}`;
+    await db.execute(
+      `INSERT IGNORE INTO channelitemmapping (shopId, provider, externalItemId, productId, externalName)
+       VALUES (?, 'deliveroo', ?, ?, 'x')`,
+      [shop.shopId, plu, p.id],
+    );
+    return fakeOrder({
+      location_id: conn.locationId,
+      brand_id: 'FAKE-BRAND-R',
+      items: [
+        {
+          id: `it-${f.uniq()}`,
+          pos_item_id: plu,
+          name: 'Roses',
+          quantity: 3,
+          unit_price: aed(2500),
+          total_price: aed(7500),
+          menu_unit_price: aed(2500),
+          discount_amount: aed(0),
+          modifiers: [],
+        },
+      ],
+      subtotal: aed(7500),
+      total_price: aed(7500),
+    }) as unknown as PickOrder;
+  }
+
+  // Deliver an order event to a Picking URL and wait for the order to exist.
+  async function deliverPicking(
+    conn: { id: number },
+    order: Record<string, unknown>,
+    opts: { secret?: string; path?: string; guid?: string } = {},
+  ) {
+    const raw = JSON.stringify({ event: 'order.status_update', order });
+    const guid = opts.guid ?? `g-r-${f.runId}-${++gseq}`;
+    const res = await post(
+      opts.path ?? '/channels/deliveroo/sandbox/picking',
+      raw,
+      deliverooHeaders(opts.secret ?? SANDBOX_SECRET, guid, raw),
+    );
+    if (res.status === 200) {
+      await waitFor(() => channelOrder(conn.id, order.id as string));
+      await waitFor(() => deliverooOrder(conn.id, order.id as string));
+    }
+    return { res, raw, guid };
+  }
+
+  async function platformEvent(
+    kind: 'riders' | 'menu' | 'catalogue',
+    payload: unknown,
+    opts: { secret?: string; env?: string; guid?: string } = {},
+  ) {
+    const raw = JSON.stringify(payload);
+    const res = await post(
+      `/channels/deliveroo/${opts.env ?? 'sandbox'}/${kind}`,
+      raw,
+      deliverooHeaders(
+        opts.secret ?? SANDBOX_SECRET,
+        opts.guid ?? `g-e-${f.runId}-${++gseq}`,
+        raw,
+      ),
+    );
+    return res;
+  }
+
+  // Applies every received rider / menu / catalogue event now.
+  async function drainEvents() {
+    const rows = await db.query<RowDataPacket[]>(
+      `SELECT id FROM deliverooevent WHERE status = 'received'`,
+    );
+    for (const row of rows) await retail.processEvent(Number(row.id));
+  }
+
+  beforeAll(async () => {
+    for (const k of ENV_KEYS) savedEnv[k] = process.env[k];
+    delete process.env.DELIVEROO_ENVIRONMENT;
+    process.env.DELIVEROO_SANDBOX_CLIENT_ID = SANDBOX_CLIENT_ID;
+    process.env.DELIVEROO_SANDBOX_CLIENT_SECRET = SANDBOX_CLIENT_SECRET;
+    process.env.DELIVEROO_SANDBOX_WEBHOOK_SECRET = SANDBOX_SECRET;
+    process.env.DELIVEROO_PRODUCTION_CLIENT_ID = PRODUCTION_CLIENT_ID;
+    process.env.DELIVEROO_PRODUCTION_CLIENT_SECRET = PRODUCTION_CLIENT_SECRET;
+    process.env.DELIVEROO_PRODUCTION_WEBHOOK_SECRET = PRODUCTION_SECRET;
+    const booted = await bootApp({ rawBody: true });
+    app = booted.app;
+    await app.listen(0);
+    db = booted.db;
+    f = makeFixtures(app, db);
+    provider = app.get(DeliverooChannelProvider);
+    retail = app.get(DeliverooRetailService);
+    provider.api.fetchImpl = fakeFetch;
+    provider.sleep = () => Promise.resolve();
+    const email = `dlv-retail-staff-${f.runId}@test.com`;
+    await db.execute(
+      `INSERT INTO platformadmin (email, passwordHash, name) VALUES (?, ?, ?)`,
+      [email, await bcrypt.hash('platform-password-123', 10), 'Retail Staff'],
+    );
+    const login = await r()
+      .post('/platform-auth/login')
+      .send({ email, password: 'platform-password-123' })
+      .expect(201);
+    const jar: Record<string, string> = {};
+    for (const l of login.get('Set-Cookie') ?? []) {
+      const pair = l.split(';')[0];
+      const i = pair.indexOf('=');
+      jar[pair.slice(0, i)] = pair.slice(i + 1);
+    }
+    platform = {
+      cookie: Object.entries(jar)
+        .map(([k, v]) => `${k}=${v}`)
+        .join('; '),
+      csrf: login.get('X-CSRF-Token') as string,
+    };
+    a = await f.setupShop('dlr-a');
+    b = await f.setupShop('dlr-b');
+    await flags(a, true);
+    await flags(b, true);
+    ca = await connectRetail(a);
+    cb = await connectRetail(b);
+  });
+  beforeEach(() => {
+    calls.length = 0;
+    acceptStatus = 204;
+  });
+  afterAll(async () => {
+    await db.execute(
+      `UPDATE channelorder SET staleAlertedAt = ? WHERE shopId IN (?, ?) AND staleAlertedAt IS NULL`,
+      [new Date(), a.shopId, b.shopId],
+    );
+    for (const k of ENV_KEYS) {
+      if (savedEnv[k] === undefined) delete process.env[k];
+      else process.env[k] = savedEnv[k];
+    }
+    await app.close();
+  });
+
+  // ===========================================================================
+  describe('Picking order webhook', () => {
+    it('refuses a missing or wrong signature with 401 and stores nothing', async () => {
+      const o = await pickingOrder(a, ca);
+      const raw = JSON.stringify({ event: 'order.status_update', order: o });
+      const missing = await r()
+        .post('/channels/deliveroo/sandbox/picking')
+        .set('content-type', 'application/json')
+        .send(raw);
+      expect(missing.status).toBe(401);
+      const wrong = await post(
+        '/channels/deliveroo/sandbox/picking',
+        raw,
+        deliverooHeaders('not-the-secret', `g-bad-${++gseq}`, raw),
+      );
+      expect(wrong.status).toBe(401);
+      expect(await channelOrder(ca.id, o.id)).toBeUndefined();
+      expect(await deliverooOrder(ca.id, o.id)).toBeUndefined();
+      expect(calls).toHaveLength(0);
+    });
+
+    it('a valid placed order creates the order, keeps Deliveroo item ids and starts picking once, also when delivered twice', async () => {
+      const o = await pickingOrder(a, ca);
+      const first = await deliverPicking(ca, o);
+      expect(first.res.status).toBe(200);
+      const rec = await waitFor(async () => {
+        const d = await deliverooOrder(ca.id, o.id);
+        return d?.startPickingAt ? d : null;
+      });
+      expect(rec.status).toBe('placed');
+      expect(rec.environment).toBe('sandbox');
+      expect((rec.itemsJson as { id: string }[])[0].id).toBe(o.items[0].id);
+      expect(callsTo('/start_picking')).toHaveLength(1);
+      expect(callsTo('/start_picking')[0].url).toContain(
+        'api-sandbox.developers.deliveroo.com/picking/v1/orders/',
+      );
+      // Same delivery again (Deliveroo retries): same 200, one order, no second
+      // start-picking call.
+      const again = await post(
+        '/channels/deliveroo/sandbox/picking',
+        first.raw,
+        deliverooHeaders(SANDBOX_SECRET, first.guid, first.raw),
+      );
+      expect(again.status).toBe(200);
+      await new Promise((res) => setTimeout(res, 200));
+      const links = await db.query<RowDataPacket[]>(
+        `SELECT COUNT(*) AS n FROM channelorder WHERE connectionId = ? AND externalOrderId = ?`,
+        [ca.id, o.id],
+      );
+      expect(Number(links[0].n)).toBe(1);
+      expect(callsTo('/start_picking')).toHaveLength(1);
+    });
+
+    it('accept goes start_picking then PUT /picking/v1/orders/{id}/accept (never the Order API)', async () => {
+      const o = await pickingOrder(a, ca);
+      await deliverPicking(ca, o);
+      const co = await channelOrder(ca.id, o.id);
+      calls.length = 0;
+      await r().post(`/channels/orders/${co.id}/accept`).set(h(a)).expect(201);
+      const urls = calls.map((c) => `${c.method} ${c.url}`);
+      expect(
+        urls.some((u) => /PUT .*\/picking\/v1\/orders\/.*\/accept$/.test(u)),
+      ).toBe(true);
+      expect(urls.some((u) => u.includes('/order/v1/'))).toBe(false);
+      expect(calls.every((c) => c.auth === `Bearer ${ACCESS_TOKEN}`)).toBe(
+        true,
+      );
+    });
+
+    it('reject sends the Picking reject reason', async () => {
+      const o = await pickingOrder(a, ca);
+      await deliverPicking(ca, o);
+      const co = await channelOrder(ca.id, o.id);
+      calls.length = 0;
+      await r()
+        .post(`/channels/orders/${co.id}/reject`)
+        .set(h(a))
+        .send({ reason: 'busy' })
+        .expect(201);
+      const rej = callsTo('/reject');
+      expect(rej).toHaveLength(1);
+      expect(rej[0].body).toEqual({ reject_reason: 'BUSY' });
+    });
+
+    it('item removal sends one batched PUT /picking/v2 and refuses a quantity that is not lower', async () => {
+      const o = await pickingOrder(a, ca);
+      await deliverPicking(ca, o);
+      const co = await channelOrder(ca.id, o.id);
+      const itemId = o.items[0].id;
+      await r()
+        .post(`/deliveroo/orders/${co.orderId}/items`)
+        .set(h(a))
+        .send({ amendments: [{ itemId, finalQuantity: 3 }] })
+        .expect(400);
+      calls.length = 0;
+      await r()
+        .post(`/deliveroo/orders/${co.orderId}/items`)
+        .set(h(a))
+        .send({ amendments: [{ itemId, finalQuantity: 1 }] })
+        .expect(201);
+      const put = calls.filter((c) => /\/picking\/v2\/orders\//.test(c.url));
+      expect(put).toHaveLength(1);
+      expect(put[0].body).toEqual({
+        item_amendments: [
+          { amends: { id: itemId, quantity: 3 }, final_quantity: 1 },
+        ],
+      });
+      const subs = await r()
+        .get(`/deliveroo/orders/${co.orderId}/items/${itemId}/substitutions`)
+        .set(h(a))
+        .expect(200);
+      expect(subs.body).toEqual([
+        { substitutionId: 'sub-1', name: 'Tulips', priceMinor: 1500 },
+      ]);
+      calls.length = 0;
+      await r()
+        .post(`/deliveroo/orders/${co.orderId}/items/${itemId}/substitute`)
+        .set(h(a))
+        .send({ substitutionId: 'sub-1' })
+        .expect(201);
+      expect(callsTo('/amendments')[0].body).toEqual({
+        item_amendments: [
+          {
+            amends: { id: itemId, quantity: 3 },
+            final_quantity: 3,
+            substitution_id: 'sub-1',
+          },
+        ],
+      });
+      seen.push(JSON.stringify(subs.body));
+    });
+  });
+
+  // ===========================================================================
+  describe('rider, menu and catalogue webhooks', () => {
+    it('a rider event is verified, stored once and shown on the order with the first name only', async () => {
+      const o = await pickingOrder(a, ca);
+      await deliverPicking(ca, o);
+      const payload = {
+        event: 'rider.status_update',
+        body: {
+          order_id: o.id,
+          riders: [
+            {
+              full_name: 'Omar Haddad',
+              phone_number: '+971500001111',
+              status_log: [
+                { status: 'rider_assigned', at: new Date().toISOString() },
+              ],
+            },
+          ],
+        },
+      };
+      const guid = `g-rider-${f.runId}-${++gseq}`;
+      expect((await platformEvent('riders', payload, { guid })).status).toBe(
+        200,
+      );
+      expect((await platformEvent('riders', payload, { guid })).status).toBe(
+        200,
+      );
+      const stored = await db.query<RowDataPacket[]>(
+        `SELECT * FROM deliverooevent WHERE eventId LIKE ?`,
+        [`${guid}:%`],
+      );
+      expect(stored).toHaveLength(1);
+      expect(JSON.stringify(stored[0].summaryJson)).not.toContain(
+        '971500001111',
+      );
+      expect(JSON.stringify(stored[0].summaryJson)).not.toContain('Haddad');
+      await drainEvents();
+      await waitFor(async () => {
+        const d = await deliverooOrder(ca.id, o.id);
+        return d?.riderStatus ? d : null;
+      });
+      const co = await channelOrder(ca.id, o.id);
+      const panel = await r()
+        .get(`/deliveroo/orders/${co.orderId}`)
+        .set(h(a))
+        .expect(200);
+      seen.push(JSON.stringify(panel.body));
+      expect(panel.body.rider).toMatchObject({
+        status: 'rider_assigned',
+        firstName: 'Omar',
+      });
+      expect(JSON.stringify(panel.body)).not.toContain('971500001111');
+    });
+
+    it('a rider event with a bad signature is refused and not stored', async () => {
+      const before = await db.query<RowDataPacket[]>(
+        `SELECT COUNT(*) AS n FROM deliverooevent`,
+      );
+      const res = await platformEvent(
+        'riders',
+        { event: 'rider.status_update', body: { order_id: 'x', riders: [] } },
+        { secret: 'wrong' },
+      );
+      expect(res.status).toBe(401);
+      const after = await db.query<RowDataPacket[]>(
+        `SELECT COUNT(*) AS n FROM deliverooevent`,
+      );
+      expect(Number(after[0].n)).toBe(Number(before[0].n));
+    });
+
+    it('a production rider event for a sandbox order is ignored', async () => {
+      const o = await pickingOrder(a, ca);
+      await deliverPicking(ca, o);
+      const guid = `g-prod-${f.runId}-${++gseq}`;
+      const res = await platformEvent(
+        'riders',
+        {
+          event: 'rider.status_update',
+          body: {
+            order_id: o.id,
+            riders: [
+              {
+                full_name: 'Zed',
+                status_log: [
+                  { status: 'at_restaurant', at: new Date().toISOString() },
+                ],
+              },
+            ],
+          },
+        },
+        { env: 'production', secret: PRODUCTION_SECRET, guid },
+      );
+      expect(res.status).toBe(200);
+      await drainEvents();
+      const ev = await waitFor(async () => {
+        const row = (
+          await db.query<RowDataPacket[]>(
+            `SELECT * FROM deliverooevent WHERE eventId LIKE ?`,
+            [`${guid}:%`],
+          )
+        )[0];
+        return row && !['received', 'processing'].includes(row.status as string)
+          ? row
+          : null;
+      });
+      expect(ev.status).toBe('ignored');
+      const d = await deliverooOrder(ca.id, o.id);
+      expect(d.riderStatus).toBeNull();
+    });
+
+    it('an unknown environment in the URL is a 401', async () => {
+      const res = await platformEvent(
+        'menu',
+        { event: 'menu.upload_result' },
+        {
+          env: 'staging',
+        },
+      );
+      expect(res.status).toBe(401);
+    });
+  });
+
+  // ===========================================================================
+  describe('catalogue and availability', () => {
+    it('Sync now uploads the catalogue to the presigned URL; the success webhook lists the items and pushes availability', async () => {
+      await f.stockedProduct(a, 5, { price: 12.5, name: 'Sync roses' });
+      calls.length = 0;
+      const sync = await r()
+        .post(`/deliveroo/connections/${ca.id}/sync`)
+        .set(h(a))
+        .expect(201);
+      seen.push(JSON.stringify(sync.body));
+      expect(sync.body).toMatchObject({ uploaded: true, message: null });
+      const start = callsTo('/catalogue/uploads');
+      expect(start).toHaveLength(1);
+      expect(start[0].url).toContain(
+        'api-sandbox.developers.deliveroo.com/brands/FAKE-BRAND-R/catalogue/uploads',
+      );
+      const put = calls.find((c) => c.url === UPLOAD_URL);
+      expect(put?.method).toBe('PUT');
+      expect(put?.auth).toBeNull();
+      const doc = put?.body as {
+        version: string;
+        catalogue: {
+          id: string;
+          items: { id: string; plu: string; price_info: { price: number } }[];
+        };
+      };
+      expect(doc.version).toBe('catalogue-upload-v1');
+      expect(doc.catalogue.id).toBe(`requital-${a.shopId}`);
+      const item = doc.catalogue.items.find((i) => i.price_info.price === 1250);
+      expect(item?.id).toMatch(/^rq-\d+$/);
+      expect(item?.plu).toBe(item?.id);
+      const st = (
+        await db.query<RowDataPacket[]>(
+          `SELECT * FROM deliveroocatalogue WHERE connectionId = ?`,
+          [ca.id],
+        )
+      )[0];
+      expect(st.lastUploadStatus).toBe('uploaded');
+      // The pushed item maps back to its product for incoming orders.
+      const map = await db.query<RowDataPacket[]>(
+        `SELECT productId FROM channelitemmapping WHERE shopId = ? AND provider = 'deliveroo' AND externalItemId = ?`,
+        [a.shopId, item?.id ?? ''],
+      );
+      expect(map).toHaveLength(1);
+      calls.length = 0;
+      expect(
+        (
+          await platformEvent('catalogue', {
+            event: 'catalogue_upload',
+            body: {
+              brand_id: 'FAKE-BRAND-R',
+              upload_id: st.lastUploadId,
+              status: 'success',
+            },
+          })
+        ).status,
+      ).toBe(200);
+      await drainEvents();
+      await waitFor(() =>
+        Promise.resolve(
+          calls.some((c) => c.url.includes('/item_unavailabilities/')),
+        ),
+      );
+      const listings = calls.filter((c) => c.url.endsWith('/listings'));
+      expect(listings).toHaveLength(1);
+      expect(listings[0].body).toMatchObject({
+        version: 'catalogue-listing-v1',
+        site_ids: [ca.locationId],
+      });
+      const unav = calls.filter((c) =>
+        c.url.includes('/item_unavailabilities/'),
+      );
+      expect(unav.length).toBeGreaterThanOrEqual(1);
+      expect(unav[0].method).toBe('PATCH');
+      expect((unav[0].body as { version: string }).version).toBe(
+        'unavailabilities-v1',
+      );
+    });
+
+    it('availability is sent in batches of 500', async () => {
+      const spy = jest.spyOn(retail, 'buildItems').mockResolvedValue({
+        items: [
+          {
+            productId: 1,
+            variantId: null,
+            name: 'x',
+            description: null,
+            priceMinor: 100,
+            barcode: null,
+          },
+        ],
+        availability: new Map(
+          Array.from({ length: 1100 }, (_, i) => [`rq-${i + 1}`, i % 2 === 0]),
+        ),
+      });
+      try {
+        await db.execute(
+          `UPDATE deliveroocatalogue SET lastUploadStatus = 'success', lastCatalogueHash = ?, lastAvailabilityHash = NULL WHERE connectionId = ?`,
+          [
+            // the hash of the mocked item set, so only availability is pushed
+            stableHash([['rq-1', 'x', 100, null]]),
+            ca.id,
+          ],
+        );
+        calls.length = 0;
+        const conn = (await app
+          .get(ChannelConnectionsService)
+          .findById(ca.id))!;
+        const res = await retail.syncConnection(conn, false);
+        expect(res).toMatchObject({ uploaded: false, availability: true });
+        const unav = calls.filter((c) =>
+          c.url.includes('/item_unavailabilities/'),
+        );
+        expect(
+          unav.map(
+            (c) =>
+              (c.body as { item_unavailabilities: unknown[] })
+                .item_unavailabilities.length,
+          ),
+        ).toEqual([500, 500, 100]);
+        // Nothing changed: no second push.
+        calls.length = 0;
+        await retail.syncConnection(conn, false);
+        expect(
+          calls.filter((c) => c.url.includes('/item_unavailabilities/')),
+        ).toHaveLength(0);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+  });
+
+  // ===========================================================================
+  describe('sandbox and production are never mixed', () => {
+    it('a shop not in sandbox mode is refused on the sandbox URLs and nothing is called', async () => {
+      const c = await f.setupShop('dlr-c');
+      await flags(c, true);
+      const cc = await connectRetail(c);
+      await flags(c, false);
+      const o = await pickingOrder(c, cc);
+      calls.length = 0;
+      const res = await deliverPicking(cc, o);
+      expect(res.res.status).toBe(401);
+      expect(await channelOrder(cc.id, o.id)).toBeUndefined();
+      expect(calls).toHaveLength(0);
+      // Its own staff cannot sync it either (no live environment).
+      const sync = await r()
+        .post(`/deliveroo/connections/${cc.id}/sync`)
+        .set(h(c))
+        .expect(201);
+      expect(sync.body.message).toBe('Deliveroo is not live yet for this shop');
+      expect(calls).toHaveLength(0);
+    });
+
+    it('the platform switch picks the production hosts and credentials only for a shop not in sandbox mode', async () => {
+      const bound = (shopId: number) =>
+        ({ shopId, credentials: null }) as unknown as Parameters<
+          DeliverooChannelProvider['session']
+        >[0];
+      const c = await f.setupShop('dlr-p');
+      await flags(c, false);
+      await expect(provider.session(bound(c.shopId))).rejects.toThrow(
+        'Deliveroo is not live yet for this shop',
+      );
+      process.env.DELIVEROO_ENVIRONMENT = 'production';
+      try {
+        const live = await provider.session(bound(c.shopId));
+        expect(live.env).toBe('production');
+        expect(live.bases.apiBase).toBe('https://api.developers.deliveroo.com');
+        expect(live.creds.clientId).toBe(PRODUCTION_CLIENT_ID);
+        // A sandbox shop stays in the sandbox whatever the switch says.
+        const sb = await provider.session(bound(a.shopId));
+        expect(sb.env).toBe('sandbox');
+        expect(sb.bases.apiBase).toBe(
+          'https://api-sandbox.developers.deliveroo.com',
+        );
+        expect(sb.creds.clientId).toBe(SANDBOX_CLIENT_ID);
+        // And its orders are refused on the production URL.
+        const o = await pickingOrder(a, ca);
+        const res = await deliverPicking(ca, o, {
+          path: '/channels/deliveroo/production/picking',
+          secret: PRODUCTION_SECRET,
+        });
+        expect(res.res.status).toBe(401);
+        expect(await channelOrder(ca.id, o.id)).toBeUndefined();
+      } finally {
+        delete process.env.DELIVEROO_ENVIRONMENT;
+      }
+    });
+  });
+
+  // ===========================================================================
+  describe('tenant isolation', () => {
+    it("another shop cannot read, amend or sync a shop's Deliveroo order or connection", async () => {
+      const o = await pickingOrder(a, ca);
+      await deliverPicking(ca, o);
+      const co = await channelOrder(ca.id, o.id);
+      await r().get(`/deliveroo/orders/${co.orderId}`).set(h(b)).expect(404);
+      await r()
+        .post(`/deliveroo/orders/${co.orderId}/items`)
+        .set(h(b))
+        .send({ amendments: [{ itemId: o.items[0].id, finalQuantity: 0 }] })
+        .expect(404);
+      await r()
+        .get(
+          `/deliveroo/orders/${co.orderId}/items/${o.items[0].id}/substitutions`,
+        )
+        .set(h(b))
+        .expect(404);
+      await r()
+        .post(`/deliveroo/connections/${ca.id}/sync`)
+        .set(h(b))
+        .expect(404);
+      const ov = await r().get('/deliveroo/overview').set(h(b)).expect(200);
+      seen.push(JSON.stringify(ov.body));
+      expect(ov.body.connections.map((c: { id: number }) => c.id)).toEqual([
+        cb.id,
+      ]);
+    });
+
+    it("an order event with shop a's location signed for the sandbox never reaches shop b", async () => {
+      const o = await pickingOrder(a, ca);
+      await deliverPicking(ca, o);
+      expect(await channelOrder(cb.id, o.id)).toBeUndefined();
+    });
+  });
+
+  // ===========================================================================
+  describe('no secret leaves the server', () => {
+    it('responses, stored events and audit rows never contain a secret or token', async () => {
+      const ov = await r().get('/deliveroo/overview').set(h(a)).expect(200);
+      seen.push(JSON.stringify(ov.body));
+      expect(ov.body.webhookPaths).toMatchObject({
+        picking: '/channels/deliveroo/sandbox/picking',
+      });
+      const conns = await r()
+        .get('/channels/connections')
+        .set(h(a))
+        .expect(200);
+      seen.push(JSON.stringify(conns.body));
+      const failed = await r()
+        .post(`/deliveroo/orders/999999999/items`)
+        .set(h(a))
+        .send({ amendments: [{ itemId: 'x', finalQuantity: 0 }] });
+      seen.push(JSON.stringify(failed.body));
+      const rows = [
+        ...(await db.query<RowDataPacket[]>(`SELECT * FROM deliverooevent`)),
+        ...(await db.query<RowDataPacket[]>(
+          `SELECT * FROM deliverooorder WHERE shopId IN (?, ?)`,
+          [a.shopId, b.shopId],
+        )),
+        ...(await db.query<RowDataPacket[]>(
+          `SELECT * FROM deliveroocatalogue WHERE shopId IN (?, ?)`,
+          [a.shopId, b.shopId],
+        )),
+        ...(await db.query<RowDataPacket[]>(
+          `SELECT * FROM auditlog WHERE shopId IN (?, ?)`,
+          [a.shopId, b.shopId],
+        )),
+      ];
+      const all = seen.join('\n') + JSON.stringify(rows);
+      for (const s of SECRETS) expect(all).not.toContain(s);
+    });
+  });
+});

@@ -171,6 +171,8 @@ export interface BoundChannelConnection {
   externalLocationId: string | null;
   externalBrandId: string | null;
   externalSiteId: string | null;
+  // Deliveroo: 'retail' = Picking API + Catalogue API; null = Order API.
+  apiSuite?: string | null;
   credentials: Record<string, string> | null;
   webhookSecret: string | null;
 }
@@ -227,6 +229,21 @@ export interface ChannelProvider {
   // platform-level secret(s) read from the environment (never stored, never
   // logged). Tried after the connection's own secret.
   platformWebhookSecrets?(): string[];
+  // Optional: whether a connection of this shop can be enabled with the
+  // platform-level credentials / webhook secret (its own win when present).
+  // A safe merchant-facing problem, or null when ready.
+  platformReadiness?(conn: {
+    shopId: number;
+    hasOwnCredentials: boolean;
+    hasOwnWebhookSecret: boolean;
+  }): Promise<string | null>;
+  // Optional, async: given the connection a webhook routed to and the facts its
+  // URL carries, the platform secrets to verify it with, or null to refuse the
+  // delivery outright. When present it replaces platformWebhookSecrets().
+  admitWebhook?(
+    conn: { shopId: number },
+    context: Record<string, string> | undefined,
+  ): Promise<string[] | null>;
 
   // --- outbound (each optional; guarded by capabilities) -------------------
   testConnection?(

@@ -1,5 +1,12 @@
 import { createHash } from 'crypto';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { FeaturesService } from '../../../features/features.service';
+import {
+  platformCredentialsFor,
+  shopEnvironment,
+  webhookSecretFor,
+  type DeliverooEnv,
+} from './deliveroo-environment';
 import {
   ChannelParseError,
   NO_CAPABILITIES,
@@ -16,8 +23,9 @@ import {
 import { hmacSha256Hex, safeEqualHex } from '../../hmac';
 import { createLogger } from '../../../common/logging/logger';
 import {
-  DELIVEROO_SANDBOX,
   DeliverooApiClient,
+  deliverooBases,
+  type DeliverooBases,
   DeliverooCallError,
   errorCodeOf,
   resolveCredentials,
@@ -27,9 +35,9 @@ import {
 import {
   locationIdOf,
   mapDeliverooOrder,
+  orderOf,
   mapStatus,
 } from './deliveroo-order.mapper';
-import { platformEnv } from '../../../platform-config/platform-config.store';
 
 const logger = createLogger('DeliverooChannel');
 
@@ -67,6 +75,26 @@ const REJECT_REASONS = [
   'ingredient_unavailable',
   'other',
 ] as const;
+
+// Picking API reject reasons (VERIFIED enum, picking-v1-reject-order).
+const PICKING_REJECT_REASONS = [
+  'INGREDIENT_UNAVAILABLE',
+  'CLOSING_EARLY',
+  'BUSY',
+  'OTHER',
+] as const;
+
+export function pickingRejectReason(reason: string): string {
+  const wanted = reason
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-]+/g, '_');
+  return (PICKING_REJECT_REASONS as readonly string[]).includes(wanted)
+    ? wanted
+    : 'OTHER';
+}
+
+const PICKING_SPACING_MS = 550;
 
 type Headers = Record<string, string | string[] | undefined>;
 
@@ -108,6 +136,17 @@ export class DeliverooChannelProvider implements ChannelProvider {
   };
 
   readonly api = new DeliverooApiClient();
+
+  // Is this shop in Deliveroo sandbox mode? Wired to the per-shop flag
+  // `deliveroo_sandbox` by Nest. A provider built by hand (unit tests) sets it
+  // itself; left null, every outbound call and webhook is refused.
+  sandboxModeOf: ((shopId: number) => Promise<boolean>) | null = null;
+
+  constructor(@Optional() features?: FeaturesService) {
+    if (features)
+      this.sandboxModeOf = (shopId) =>
+        features.isEnabled(shopId, 'deliveroo_sandbox');
+  }
   // Seams for tests.
   now: () => number = () => Date.now();
   sleep: (ms: number) => Promise<void> = (ms) =>
@@ -117,18 +156,54 @@ export class DeliverooChannelProvider implements ChannelProvider {
 
   // --- inbound -------------------------------------------------------------
 
-  // The platform secret is one value shared by every merchant of the
-  // integration, so in production it is OFF unless explicitly allowed
-  // (DELIVEROO_ALLOW_PLATFORM_WEBHOOK_SECRET=1). The core also uses it only for a
-  // connection that has no secret of its own.
+  // Requital's integrator webhook secret (one per environment, shown in the
+  // Developer Portal). Used by the core only for a connection that has no secret
+  // of its own, and only through admitWebhook below, which picks the secret of
+  // the environment the webhook URL names after checking the connection's shop
+  // really is in that environment.
   platformWebhookSecrets(): string[] {
-    if (
-      process.env.NODE_ENV === 'production' &&
-      process.env.DELIVEROO_ALLOW_PLATFORM_WEBHOOK_SECRET !== '1'
-    )
-      return [];
-    const s = platformEnv('DELIVEROO_SANDBOX_WEBHOOK_SECRET');
-    return s ? [s] : [];
+    return [];
+  }
+
+  async platformReadiness(conn: {
+    shopId: number;
+    hasOwnCredentials: boolean;
+    hasOwnWebhookSecret: boolean;
+  }): Promise<string | null> {
+    let env: DeliverooEnv;
+    try {
+      env = await this.environmentOf(conn);
+    } catch (e) {
+      return e instanceof DeliverooCallError
+        ? e.message
+        : 'Deliveroo is not available';
+    }
+    if (!conn.hasOwnCredentials && !platformCredentialsFor(env))
+      return `The Deliveroo ${env} client ID and secret are not set up in Platform admin`;
+    if (!conn.hasOwnWebhookSecret && !webhookSecretFor(env))
+      return `The Deliveroo ${env} webhook secret is not set up in Platform admin`;
+    return null;
+  }
+
+  // Called by the core after it found the connection a webhook routes to and
+  // BEFORE the signature is checked. The URL names the environment
+  // (/channels/deliveroo/<env>/...); a sandbox webhook can only land on a shop in
+  // sandbox mode and a production webhook only on a live shop. null = refuse.
+  async admitWebhook(
+    conn: { shopId: number },
+    context: Record<string, string> | undefined,
+  ): Promise<string[] | null> {
+    const routeEnv = context?.environment;
+    if (routeEnv !== 'sandbox' && routeEnv !== 'production') return null;
+    let env: DeliverooEnv;
+    try {
+      env = await this.environmentOf(conn);
+    } catch {
+      return null;
+    }
+    if (env !== routeEnv) return null;
+    const secret = webhookSecretFor(env);
+    return secret ? [secret] : [];
   }
 
   // Cheap, unauthenticated, and refuses before the core touches the database:
@@ -183,10 +258,10 @@ export class DeliverooChannelProvider implements ChannelProvider {
   // the replay window.
   private isStale(rawBody: Buffer): boolean {
     try {
-      const p = JSON.parse(rawBody.toString('utf8')) as {
-        body?: { order?: { status_log?: { at?: unknown }[] } };
-      };
-      const log = p.body?.order?.status_log;
+      const order = orderOf(JSON.parse(rawBody.toString('utf8'))) as {
+        status_log?: { at?: unknown }[];
+      } | null;
+      const log = order?.status_log;
       if (!Array.isArray(log)) return true;
       const times = log
         .map((e) => (typeof e?.at === 'string' ? Date.parse(e.at) : NaN))
@@ -212,9 +287,8 @@ export class DeliverooChannelProvider implements ChannelProvider {
     if (p.event !== 'order.new' && p.event !== 'order.status_update') {
       return { kind: 'ignored', reason: 'unsupported event' };
     }
-    const raw = p.body?.order;
-    if (!raw || typeof raw !== 'object')
-      throw new ChannelParseError('event has no order');
+    const raw = orderOf(p);
+    if (!raw) throw new ChannelParseError('event has no order');
     const rawOrder = raw as { id?: unknown; status?: unknown };
 
     if (p.event === 'order.new') {
@@ -262,13 +336,33 @@ export class DeliverooChannelProvider implements ChannelProvider {
 
   // --- outbound ------------------------------------------------------------
 
-  private creds(conn: BoundChannelConnection): DeliverooCredentials {
-    const c = resolveCredentials(conn.credentials);
-    if (!c)
+  // THE environment of a connection: the shop's sandbox-mode flag and the
+  // platform switch (deliveroo-environment.ts shopEnvironment). Every outbound
+  // call goes through session(), so a shop not in sandbox mode can never use the
+  // sandbox hosts or credentials, and a sandbox shop never reaches production.
+  async environmentOf(conn: { shopId: number }): Promise<DeliverooEnv> {
+    if (!this.sandboxModeOf)
+      throw new DeliverooCallError('Deliveroo is not available');
+    const env = shopEnvironment(await this.sandboxModeOf(conn.shopId));
+    if (!env)
+      throw new DeliverooCallError('Deliveroo is not live yet for this shop');
+    return env;
+  }
+
+  async session(conn: BoundChannelConnection): Promise<{
+    env: DeliverooEnv;
+    creds: DeliverooCredentials;
+    bases: DeliverooBases;
+  }> {
+    const env = await this.environmentOf(conn);
+    const creds = resolveCredentials(conn.credentials, env);
+    if (!creds)
       throw new DeliverooCallError(
-        'Deliveroo needs both a Client ID and a Client secret',
+        conn.credentials?.clientId || conn.credentials?.clientSecret
+          ? 'Deliveroo needs both a Client ID and a Client secret'
+          : `Deliveroo ${env} credentials are not set up`,
       );
-    return c;
+    return { env, creds, bases: deliverooBases(env) };
   }
 
   private checkId(id: string): string {
@@ -290,10 +384,10 @@ export class DeliverooChannelProvider implements ChannelProvider {
       provesLocation: false,
       message,
     });
-    let creds: DeliverooCredentials;
+    let x: Awaited<ReturnType<DeliverooChannelProvider['session']>>;
     try {
-      creds = this.creds(conn);
-      await this.api.token(creds);
+      x = await this.session(conn);
+      await this.api.token(x.creds, x.env);
     } catch (e) {
       return no(e instanceof DeliverooCallError ? e.message : 'Test failed');
     }
@@ -304,9 +398,11 @@ export class DeliverooChannelProvider implements ChannelProvider {
     if (conn.externalBrandId && conn.externalLocationId) {
       try {
         const res = await this.api.request(
-          creds,
+          x.creds,
           'GET',
-          this.ordersListUrl(conn, true),
+          this.ordersListUrl(conn, x.bases, true),
+          undefined,
+          x.env,
         );
         if (res.status >= 400) return no(this.fail(res).message!);
       } catch (e) {
@@ -347,9 +443,9 @@ export class DeliverooChannelProvider implements ChannelProvider {
     satisfied: string[],
   ): Promise<ProviderCallResult> {
     try {
-      const creds = this.creds(conn);
+      const x = await this.session(conn);
       const id = this.checkId(externalOrderId);
-      const url = `${DELIVEROO_SANDBOX.orderBase}/v1/orders/${id}`;
+      const url = `${x.bases.orderBase}/v1/orders/${id}`;
       for (let attempt = 1; ; attempt++) {
         if (!this.allowPatch(id)) {
           return {
@@ -358,7 +454,7 @@ export class DeliverooChannelProvider implements ChannelProvider {
               'Deliveroo allows 5 updates a minute per order; try again shortly',
           };
         }
-        const res = await this.api.request(creds, 'PATCH', url, body);
+        const res = await this.api.request(x.creds, 'PATCH', url, body, x.env);
         if (res.status === 204 || res.status === 200) return { ok: true };
         if (res.status === 409) {
           const now = await this.fetchOrderStatus(conn, id);
@@ -392,7 +488,251 @@ export class DeliverooChannelProvider implements ChannelProvider {
     }
   }
 
+  // --- Retail Platform Suite: Picking API (VERIFIED paths, docs/picking.md and
+  // the picking-v1/v2 references; 2 requests per order per second). ----------
+
+  private pickingWindow = new Map<string, number>();
+
+  // 2 requests per order per second (VERIFIED): space calls for one order by
+  // at least 550 ms in this process.
+  private async pickingPace(orderId: string): Promise<void> {
+    const last = this.pickingWindow.get(orderId) ?? 0;
+    const wait = last + PICKING_SPACING_MS - this.now();
+    if (wait > 0) await this.sleep(wait);
+    this.pickingWindow.set(orderId, this.now());
+    if (this.pickingWindow.size > 2000) {
+      const cutoff = this.now() - 60_000;
+      for (const [k, t] of this.pickingWindow)
+        if (t < cutoff) this.pickingWindow.delete(k);
+    }
+  }
+
+  async picking(
+    conn: BoundChannelConnection,
+    method: 'GET' | 'PUT' | 'POST',
+    path: string,
+    externalOrderId: string,
+    body?: unknown,
+  ): Promise<DeliverooResponse> {
+    const x = await this.session(conn);
+    const id = this.checkId(externalOrderId);
+    for (let attempt = 1; ; attempt++) {
+      await this.pickingPace(id);
+      const res = await this.api.request(
+        x.creds,
+        method,
+        `${x.bases.apiBase}/picking/${path.replace('{id}', encodeURIComponent(id))}`,
+        body,
+        x.env,
+      );
+      if (res.status === 429 && attempt < MAX_ATTEMPTS) {
+        await this.sleep(
+          Math.min(res.retryAfterSeconds ?? 1, MAX_RETRY_WAIT_SECONDS) * 1000,
+        );
+        continue;
+      }
+      return res;
+    }
+  }
+
+  // PUT /picking/v1/orders/{id}/start_picking. Called as soon as a placed order
+  // arrives: Deliveroo auto-rejects an order with no start-picking call within
+  // 10 minutes, and resets time_to_accept to 10 minutes when it gets one
+  // (VERIFIED, docs/picking.md). 409 = already started.
+  async startPicking(
+    conn: BoundChannelConnection,
+    externalOrderId: string,
+  ): Promise<ProviderCallResult> {
+    try {
+      const res = await this.picking(
+        conn,
+        'PUT',
+        'v1/orders/{id}/start_picking',
+        externalOrderId,
+        {},
+      );
+      if (res.status === 200 || res.status === 204 || res.status === 409)
+        return { ok: true };
+      return this.fail(res);
+    } catch (e) {
+      return this.callError(e);
+    }
+  }
+
+  private async pickingAccept(
+    conn: BoundChannelConnection,
+    externalOrderId: string,
+  ): Promise<ProviderCallResult> {
+    const started = await this.startPicking(conn, externalOrderId);
+    if (!started.ok) return started;
+    try {
+      const res = await this.picking(
+        conn,
+        'PUT',
+        'v1/orders/{id}/accept',
+        externalOrderId,
+      );
+      if (res.status === 200 || res.status === 204) return { ok: true };
+      if (res.status === 409)
+        return this.satisfiedAfterConflict(conn, externalOrderId, [
+          'accepted',
+          'ACCEPTED',
+        ]);
+      return this.fail(res);
+    } catch (e) {
+      return this.callError(e);
+    }
+  }
+
+  private async pickingReject(
+    conn: BoundChannelConnection,
+    externalOrderId: string,
+    reason: string,
+  ): Promise<ProviderCallResult> {
+    try {
+      const res = await this.picking(
+        conn,
+        'PUT',
+        'v1/orders/{id}/reject',
+        externalOrderId,
+        { reject_reason: pickingRejectReason(reason) },
+      );
+      if (res.status === 200 || res.status === 204) return { ok: true };
+      if (res.status === 409)
+        return this.satisfiedAfterConflict(conn, externalOrderId, [
+          'rejected',
+          'canceled',
+          'REJECTED',
+          'CANCELED',
+        ]);
+      return this.fail(res);
+    } catch (e) {
+      return this.callError(e);
+    }
+  }
+
+  // A 409 means the order is no longer PLACED. It is success only if Deliveroo
+  // now shows the state we asked for (read back through GET /order/v2/orders).
+  private async satisfiedAfterConflict(
+    conn: BoundChannelConnection,
+    externalOrderId: string,
+    satisfied: string[],
+  ): Promise<ProviderCallResult> {
+    try {
+      const now = await this.fetchOrderStatus(conn, externalOrderId);
+      if (now && satisfied.includes(now.externalStatus)) return { ok: true };
+      return {
+        ok: false,
+        message: `The order is already ${now?.externalStatus ?? 'in another state'} at Deliveroo`,
+      };
+    } catch (e) {
+      return this.callError(e);
+    }
+  }
+
+  // PUT /picking/v2/orders/{id}: lower item quantities (0 removes the item).
+  // One call per order with every amendment (VERIFIED: "batches all ... in a
+  // single call"); the item must allow ITEM_REMOVAL.
+  async updateItemQuantities(
+    conn: BoundChannelConnection,
+    externalOrderId: string,
+    amendments: { itemId: string; quantity: number; finalQuantity: number }[],
+  ): Promise<ProviderCallResult> {
+    if (amendments.length === 0)
+      return { ok: false, message: 'Nothing to change' };
+    try {
+      const res = await this.picking(
+        conn,
+        'PUT',
+        'v2/orders/{id}',
+        externalOrderId,
+        {
+          item_amendments: amendments.map((a) => ({
+            amends: { id: this.checkId(a.itemId), quantity: a.quantity },
+            final_quantity: a.finalQuantity,
+          })),
+        },
+      );
+      return res.status === 200 || res.status === 204
+        ? { ok: true }
+        : this.fail(res);
+    } catch (e) {
+      return this.callError(e);
+    }
+  }
+
+  // GET /picking/v1/orders/{id}/items/{item}/substitute: allowed replacements.
+  async listSubstitutions(
+    conn: BoundChannelConnection,
+    externalOrderId: string,
+    itemId: string,
+  ): Promise<
+    { substitutionId: string; name: string; priceMinor: number | null }[]
+  > {
+    const res = await this.picking(
+      conn,
+      'GET',
+      `v1/orders/{id}/items/${encodeURIComponent(this.checkId(itemId))}/substitute`,
+      externalOrderId,
+    );
+    if (res.status !== 200)
+      throw new DeliverooCallError(this.fail(res).message);
+    const list = Array.isArray(res.json) ? (res.json as unknown[]) : [];
+    return list
+      .map((r) => r as Record<string, unknown>)
+      .filter((r) => typeof r?.substitution_id === 'string')
+      .slice(0, 50)
+      .map((r) => ({
+        substitutionId: String(r.substitution_id).slice(0, 191),
+        name: typeof r.name === 'string' ? r.name.slice(0, 200) : 'Item',
+        priceMinor: Number.isSafeInteger(r.price) ? (r.price as number) : null,
+      }));
+  }
+
+  // POST /picking/v1/orders/{id}/amendments with a substitution_id. The whole
+  // line is replaced with the same quantity (VERIFIED).
+  async substituteWith(
+    conn: BoundChannelConnection,
+    externalOrderId: string,
+    itemId: string,
+    quantity: number,
+    substitutionId: string,
+  ): Promise<ProviderCallResult> {
+    try {
+      const res = await this.picking(
+        conn,
+        'POST',
+        'v1/orders/{id}/amendments',
+        externalOrderId,
+        {
+          item_amendments: [
+            {
+              amends: { id: this.checkId(itemId), quantity },
+              final_quantity: quantity,
+              substitution_id: this.checkId(substitutionId),
+            },
+          ],
+        },
+      );
+      return res.status === 200 || res.status === 201 || res.status === 204
+        ? { ok: true }
+        : this.fail(res);
+    } catch (e) {
+      return this.callError(e);
+    }
+  }
+
+  private callError(e: unknown): ProviderCallResult {
+    return {
+      ok: false,
+      message:
+        e instanceof DeliverooCallError ? e.message : 'Deliveroo call failed',
+    };
+  }
+
   acceptOrder(conn: BoundChannelConnection, externalOrderId: string) {
+    if (conn.apiSuite === 'retail')
+      return this.pickingAccept(conn, externalOrderId);
     return this.patchStatus(conn, externalOrderId, { status: 'accepted' }, [
       'accepted',
       'confirmed',
@@ -415,6 +755,8 @@ export class DeliverooChannelProvider implements ChannelProvider {
     externalOrderId: string,
     reason: string,
   ) {
+    if (conn.apiSuite === 'retail')
+      return this.pickingReject(conn, externalOrderId, reason);
     const wanted = reason.trim().toLowerCase();
     const known = (REJECT_REASONS as readonly string[]).includes(wanted);
     return this.patchStatus(
@@ -435,12 +777,14 @@ export class DeliverooChannelProvider implements ChannelProvider {
     conn: BoundChannelConnection,
     externalOrderId: string,
   ): Promise<{ status: CanonicalOrderStatus; externalStatus: string } | null> {
-    const creds = this.creds(conn);
+    const x = await this.session(conn);
     const id = this.checkId(externalOrderId);
     const res = await this.api.request(
-      creds,
+      x.creds,
       'GET',
-      `${DELIVEROO_SANDBOX.orderBase}/v2/orders/${id}`,
+      `${x.bases.orderBase}/v2/orders/${id}`,
+      undefined,
+      x.env,
     );
     if (res.status === 404) return null;
     if (res.status !== 200)
@@ -456,14 +800,16 @@ export class DeliverooChannelProvider implements ChannelProvider {
   // this codebase calls it.
   async markReady(conn: BoundChannelConnection, externalOrderId: string) {
     try {
+      const x = await this.session(conn);
       const res = await this.api.request(
-        this.creds(conn),
+        x.creds,
         'POST',
-        `${DELIVEROO_SANDBOX.orderBase}/v1/orders/${this.checkId(externalOrderId)}/prep_stage`,
+        `${x.bases.orderBase}/v1/orders/${this.checkId(externalOrderId)}/prep_stage`,
         {
           stage: 'ready_for_collection',
           occurred_at: new Date(this.now()).toISOString(),
         },
+        x.env,
       );
       return res.status >= 200 && res.status < 300
         ? { ok: true }
@@ -501,16 +847,18 @@ export class DeliverooChannelProvider implements ChannelProvider {
   ) {
     try {
       const { brand, site } = this.brandSite(conn);
+      const x = await this.session(conn);
       const res = await this.api.request(
-        this.creds(conn),
+        x.creds,
         'POST',
-        `${DELIVEROO_SANDBOX.menuBase}/v1/brands/${brand}/menus/${this.menuId(conn)}/item_unavailabilities/${site}`,
+        `${x.bases.menuBase}/v1/brands/${brand}/menus/${this.menuId(conn)}/item_unavailabilities/${site}`,
         {
           item_unavailabilities: items.map((i) => ({
             item_id: i.externalItemId,
             status: i.available ? 'available' : 'unavailable',
           })),
         },
+        x.env,
       );
       return res.status === 200 ? { ok: true } : this.fail(res);
     } catch (e) {
@@ -544,10 +892,11 @@ export class DeliverooChannelProvider implements ChannelProvider {
       const { brand, site } = this.brandSite(conn);
       if (items.length < 1 || items.length > 5000)
         return { ok: false, message: 'A menu needs 1 to 5000 items' };
+      const x = await this.session(conn);
       const res = await this.api.request(
-        this.creds(conn),
+        x.creds,
         'PUT',
-        `${DELIVEROO_SANDBOX.menuBase}/v1/brands/${brand}/menus/${this.menuId(conn)}`,
+        `${x.bases.menuBase}/v1/brands/${brand}/menus/${this.menuId(conn)}`,
         {
           menu: {
             mealtimes: [],
@@ -587,6 +936,7 @@ export class DeliverooChannelProvider implements ChannelProvider {
   // order's `location_id`. Needs the brand id (a per-connection field).
   private ordersListUrl(
     conn: BoundChannelConnection,
+    bases: DeliverooBases,
     live: boolean,
     cursor?: string,
   ): string {
@@ -596,7 +946,7 @@ export class DeliverooChannelProvider implements ChannelProvider {
     if (live) q.set('live_orders', 'true');
     if (cursor) q.set('cursor', cursor);
     const qs = q.toString();
-    return `${DELIVEROO_SANDBOX.orderBase}/v2/brand/${brand}/restaurant/${loc}/orders${qs ? `?${qs}` : ''}`;
+    return `${bases.orderBase}/v2/brand/${brand}/restaurant/${loc}/orders${qs ? `?${qs}` : ''}`;
   }
 
   // Each open order becomes one event whose id is DETERMINISTIC (order id plus
@@ -608,14 +958,16 @@ export class DeliverooChannelProvider implements ChannelProvider {
   async listOpenOrders(conn: BoundChannelConnection) {
     if (!conn.externalBrandId)
       throw new DeliverooCallError('Polling needs the brand id');
-    const creds = this.creds(conn);
+    const x = await this.session(conn);
     const out: { eventId: string; payload: unknown }[] = [];
     let cursor: string | undefined;
     for (let page = 0; page < MAX_POLL_PAGES; page++) {
       const res = await this.api.request(
-        creds,
+        x.creds,
         'GET',
-        this.ordersListUrl(conn, true, cursor),
+        this.ordersListUrl(conn, x.bases, true, cursor),
+        undefined,
+        x.env,
       );
       if (res.status !== 200)
         throw new DeliverooCallError(this.fail(res).message);

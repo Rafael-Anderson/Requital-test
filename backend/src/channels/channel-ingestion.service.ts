@@ -68,11 +68,15 @@ export interface ReceiveInput {
   // Tests drive processing themselves; the webhook controller leaves this off
   // and the row is processed right after the response is on its way.
   processInline?: boolean;
+  // Facts the webhook URL itself carries (Deliveroo: the environment). Passed
+  // to the provider's admitWebhook; never read from the body.
+  context?: Record<string, string>;
 }
 
 export interface ReceiveResult {
   inboxId: number;
   duplicate: boolean;
+  connectionId: number;
 }
 
 // A provider whose inbox rows are applied by its own module instead of the
@@ -193,6 +197,14 @@ export class ChannelIngestionService {
     // only for a connection that has none, so one merchant holding the shared
     // secret can never sign for another merchant's connection. An undecryptable
     // own secret fails closed (no fallback).
+    // A provider that decides per connection which platform secret applies
+    // (Deliveroo: by the environment in the URL against the shop's own
+    // environment) refuses here, before any signature work is trusted.
+    let admitted: string[] | null = null;
+    if (provider.admitWebhook) {
+      admitted = await provider.admitWebhook(conn, input.context);
+      if (admitted === null) return burn();
+    }
     const secrets: string[] = [];
     if (conn.webhookSecret) {
       try {
@@ -200,6 +212,8 @@ export class ChannelIngestionService {
       } catch {
         /* an undecryptable secret is simply not a usable secret */
       }
+    } else if (admitted) {
+      secrets.push(...admitted.filter(Boolean));
     } else if (provider.capabilities.platformWebhookSecret) {
       secrets.push(
         ...(provider.platformWebhookSecrets?.() ?? []).filter(Boolean),
@@ -243,7 +257,7 @@ export class ChannelIngestionService {
         );
       });
     }
-    return result;
+    return { ...result, connectionId: conn.id };
   }
 
   // Shared by the webhook path and the polling fallback. UNIQUE (connectionId,
@@ -260,7 +274,7 @@ export class ChannelIngestionService {
       // (Shopify sends it in a header).
       eventType?: string | null;
     },
-  ): Promise<ReceiveResult> {
+  ): Promise<{ inboxId: number; duplicate: boolean }> {
     try {
       const res = await this.db.execute(
         `INSERT INTO channelinboundevent

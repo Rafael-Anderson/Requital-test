@@ -1,6 +1,7 @@
 import {
   Controller,
   HttpCode,
+  Param,
   Post,
   Req,
   type RawBodyRequest,
@@ -8,51 +9,158 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { Public } from '../../../auth/decorators/public.decorator';
+import { createLogger } from '../../../common/logging/logger';
 import {
   ChannelIngestionService,
   ChannelWebhookRejectedException,
 } from '../../channel-ingestion.service';
 import { DELIVEROO_PROVIDER } from './deliveroo-channel.provider';
+import { isDeliverooEnv, type DeliverooEnv } from './deliveroo-environment';
+import { DeliverooRetailService } from './deliveroo-retail.service';
 
-// Body cap for this route: the Express JSON parser already answers 413 above
-// 100 KB before this handler runs; the explicit check keeps the cap even if that
+const logger = createLogger('DeliverooWebhook');
+
+// Body cap for these routes: the Express JSON parser already answers 413 above
+// 100 KB before a handler runs; the explicit check keeps the cap even if that
 // default is ever raised. An order bigger than this is still picked up by the
 // polling fallback (Get Orders has no such limit).
 export const DELIVEROO_MAX_BODY_BYTES = 100 * 1024;
 // Per source IP, never per connection or location (those come from the
-// unauthenticated body). 240/min is well above the sandbox's real traffic and
-// still bounds a forged-delivery flood. INFERRED sizing; Deliveroo's egress IPs
-// are not published here.
+// unauthenticated body). 240/min is well above real traffic and still bounds a
+// forged-delivery flood. INFERRED sizing; Deliveroo's egress IPs are not
+// published.
 export const DELIVEROO_WEBHOOK_LIMIT = 240;
 
-// The one unauthenticated Deliveroo entry point (Order Events webhook).
-// Everything security-relevant happens in ChannelIngestionService.receive():
-// route by the enabled unique routing key, verify the HMAC over the RAW bytes
-// against that connection's secret, and only then write the durable inbox row.
-// Every refusal is the core's identical 401; success is a bare 200 whether the
-// delivery was new or a duplicate, so the sender learns nothing extra.
+function rawOf(req: RawBodyRequest<Request>): Buffer {
+  const raw = req.rawBody;
+  if (
+    !Buffer.isBuffer(raw) ||
+    raw.length === 0 ||
+    raw.length > DELIVEROO_MAX_BODY_BYTES
+  ) {
+    throw new ChannelWebhookRejectedException();
+  }
+  return raw;
+}
+
+function envOf(v: string): DeliverooEnv {
+  if (!isDeliverooEnv(v)) throw new ChannelWebhookRejectedException();
+  return v;
+}
+
+// The unauthenticated Deliveroo entry points. One URL per environment and event
+// type, which is what the Developer Portal asks for:
+//   /channels/deliveroo/<sandbox|production>/picking    Picking API order events
+//   /channels/deliveroo/<sandbox|production>/orders     Orders API order events
+//   /channels/deliveroo/<sandbox|production>/riders     rider status events
+//   /channels/deliveroo/<sandbox|production>/menu       menu events
+//   /channels/deliveroo/<sandbox|production>/catalogue  Catalogue API events
+// Order events go through ChannelIngestionService.receive(): route by the
+// location id, refuse unless the shop's own Deliveroo environment is the one in
+// the URL (admitWebhook), verify the HMAC over the RAW bytes with that
+// environment's webhook secret, and only then write the durable inbox row.
+// Rider / menu / catalogue events carry no location id: the HMAC is verified
+// first, then they are stored once and applied after the response. Every
+// refusal is the same 401; success is a bare 200, new or duplicate.
 @Public()
 @Controller('channels/deliveroo')
 export class DeliverooWebhookController {
-  constructor(private readonly ingestion: ChannelIngestionService) {}
+  constructor(
+    private readonly ingestion: ChannelIngestionService,
+    private readonly retail: DeliverooRetailService,
+  ) {}
 
+  // Before the environment split: kept so a URL already saved in the sandbox
+  // portal keeps working. Same as /sandbox/orders.
   @Post('webhook')
   @HttpCode(200)
   @Throttle({ default: { limit: DELIVEROO_WEBHOOK_LIMIT, ttl: 60_000 } })
   async receive(@Req() req: RawBodyRequest<Request>) {
-    const raw = req.rawBody;
-    if (
-      !Buffer.isBuffer(raw) ||
-      raw.length === 0 ||
-      raw.length > DELIVEROO_MAX_BODY_BYTES
-    ) {
-      throw new ChannelWebhookRejectedException();
-    }
-    await this.ingestion.receive({
+    return this.orderEvent('sandbox', req);
+  }
+
+  @Post(':env/picking')
+  @HttpCode(200)
+  @Throttle({ default: { limit: DELIVEROO_WEBHOOK_LIMIT, ttl: 60_000 } })
+  async picking(
+    @Param('env') env: string,
+    @Req() req: RawBodyRequest<Request>,
+  ) {
+    return this.orderEvent(envOf(env), req);
+  }
+
+  @Post(':env/orders')
+  @HttpCode(200)
+  @Throttle({ default: { limit: DELIVEROO_WEBHOOK_LIMIT, ttl: 60_000 } })
+  async orders(@Param('env') env: string, @Req() req: RawBodyRequest<Request>) {
+    return this.orderEvent(envOf(env), req);
+  }
+
+  @Post(':env/riders')
+  @HttpCode(200)
+  @Throttle({ default: { limit: DELIVEROO_WEBHOOK_LIMIT, ttl: 60_000 } })
+  async riders(@Param('env') env: string, @Req() req: RawBodyRequest<Request>) {
+    return this.platformEvent(envOf(env), 'riders', req);
+  }
+
+  @Post(':env/menu')
+  @HttpCode(200)
+  @Throttle({ default: { limit: DELIVEROO_WEBHOOK_LIMIT, ttl: 60_000 } })
+  async menu(@Param('env') env: string, @Req() req: RawBodyRequest<Request>) {
+    return this.platformEvent(envOf(env), 'menu', req);
+  }
+
+  @Post(':env/catalogue')
+  @HttpCode(200)
+  @Throttle({ default: { limit: DELIVEROO_WEBHOOK_LIMIT, ttl: 60_000 } })
+  async catalogue(
+    @Param('env') env: string,
+    @Req() req: RawBodyRequest<Request>,
+  ) {
+    return this.platformEvent(envOf(env), 'catalogue', req);
+  }
+
+  private async orderEvent(env: DeliverooEnv, req: RawBodyRequest<Request>) {
+    const raw = rawOf(req);
+    const res = await this.ingestion.receive({
       provider: DELIVEROO_PROVIDER,
       rawBody: raw,
       headers: req.headers,
+      context: { environment: env },
     });
+    // After the response: the Deliveroo item ids for this order, and the
+    // start-picking call for a newly placed retail order.
+    setImmediate(() => {
+      this.retail
+        .recordPickingEvent(res.connectionId, env, raw)
+        .catch((err: unknown) =>
+          logger.error('deliveroo order record failed', {
+            connectionId: res.connectionId,
+            error: err instanceof Error ? err.name : 'unknown',
+          }),
+        );
+    });
+    return { received: true };
+  }
+
+  private async platformEvent(
+    env: DeliverooEnv,
+    kind: 'riders' | 'menu' | 'catalogue',
+    req: RawBodyRequest<Request>,
+  ) {
+    const raw = rawOf(req);
+    const res = await this.retail.receiveEvent(env, kind, raw, req.headers);
+    if (res.id !== null) {
+      const id = res.id;
+      setImmediate(() => {
+        this.retail.processEvent(id).catch((err: unknown) =>
+          logger.error('deliveroo event processing failed', {
+            id,
+            error: err instanceof Error ? err.name : 'unknown',
+          }),
+        );
+      });
+    }
     return { received: true };
   }
 }

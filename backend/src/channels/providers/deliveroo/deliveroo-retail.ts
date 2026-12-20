@@ -1,0 +1,289 @@
+import { createHash } from 'crypto';
+import { hmacSha256Hex, safeEqualHex } from '../../hmac';
+import { orderOf } from './deliveroo-order.mapper';
+
+// Pure helpers for the Deliveroo Retail Platform Suite (no I/O). Sources are in
+// docs/integrations/deliveroo-retail.md.
+
+export const DELIVEROO_EVENT_KINDS = ['riders', 'menu', 'catalogue'] as const;
+export type DeliverooEventKind = (typeof DELIVEROO_EVENT_KINDS)[number];
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+const str = (v: unknown, max = 191): string | null =>
+  typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null;
+const idStr = (v: unknown): string | null =>
+  typeof v === 'number' && Number.isSafeInteger(v)
+    ? String(v)
+    : typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,190}$/.test(v)
+      ? v
+      : null;
+
+const GUID_RE = /^[A-Za-z0-9-]{1,128}$/;
+const SIG_RE = /^[0-9a-f]{64}$/i;
+
+function header(
+  h: Record<string, string | string[] | undefined>,
+  name: string,
+): string | null {
+  const v = h[name];
+  return typeof v === 'string' && v.length > 0 ? v : null;
+}
+
+// Securing Webhooks (VERIFIED): HMAC-SHA256, hex, keyed by the webhook secret,
+// over `<X-Deliveroo-Sequence-Guid> + " " + <raw body bytes>` (a single space for
+// every webhook but the legacy POS new_order / cancel_order). Constant time.
+// Returns the delivery id (guid plus a body hash) or null.
+export function verifyDeliverooSignature(
+  rawBody: Buffer,
+  headers: Record<string, string | string[] | undefined>,
+  secret: string | null,
+): string | null {
+  if (!secret) return null;
+  const guid = header(headers, 'x-deliveroo-sequence-guid');
+  const sig = header(headers, 'x-deliveroo-hmac-sha256');
+  if (!guid || !GUID_RE.test(guid) || !sig || !SIG_RE.test(sig)) return null;
+  const expected = hmacSha256Hex(
+    secret,
+    Buffer.concat([Buffer.from(`${guid} `, 'utf8'), rawBody]),
+  );
+  if (!safeEqualHex(expected, sig.toLowerCase())) return null;
+  const bodyHash = createHash('sha256')
+    .update(rawBody)
+    .digest('hex')
+    .slice(0, 32);
+  return `${guid}:${bodyHash}`;
+}
+
+// What Requital keeps of a Picking order: Deliveroo's item ids (needed to
+// remove or substitute an item), our PLU, quantity and name. No customer data.
+export interface PickingOrderInfo {
+  externalOrderId: string;
+  displayId: string | null;
+  status: string | null;
+  remakeParentId: string | null;
+  items: { id: string; plu: string | null; quantity: number; name: string }[];
+}
+
+export function pickingOrderInfo(payload: unknown): PickingOrderInfo | null {
+  const o = orderOf(payload);
+  if (!o) return null;
+  const id = idStr(o.id);
+  if (!id) return null;
+  const items = (Array.isArray(o.items) ? o.items : [])
+    .filter(isObj)
+    .slice(0, 200)
+    .map((i) => ({
+      id: idStr(i.id) ?? '',
+      plu: idStr(i.pos_item_id),
+      quantity: Number.isSafeInteger(i.quantity) ? (i.quantity as number) : 0,
+      name: str(i.name, 200) ?? 'Item',
+    }))
+    .filter((i) => i.id && i.quantity > 0);
+  const remake = isObj(o.remake_details)
+    ? idStr(o.remake_details.parent_order_id)
+    : null;
+  return {
+    externalOrderId: id,
+    displayId: str(o.display_id, 64),
+    status: str(o.status, 32)?.toLowerCase() ?? null,
+    remakeParentId: remake,
+    items,
+  };
+}
+
+// The minimal, customer-data-free summary kept of a rider / menu / catalogue
+// webhook. Rider: Deliveroo documents three payload shapes (rider-webhook.md
+// `riders.update_status`, rider-status-api.md and
+// listen-to-rider-status-webhook.md `rider.status_update`); all are read. Only
+// the rider's FIRST name is kept, never a phone number or location.
+export interface EventSummary {
+  eventType: string | null;
+  orderId?: string | null;
+  riderStatus?: string | null;
+  riderFirstName?: string | null;
+  at?: string | null;
+  brandId?: string | null;
+  uploadId?: string | null;
+  status?: string | null;
+  errors?: string[];
+}
+
+function lastStatus(
+  log: unknown,
+): { status: string; at: string | null } | null {
+  if (!Array.isArray(log)) return null;
+  const entries = log
+    .filter(isObj)
+    .map((e) => ({ status: str(e.status, 48), at: str(e.at, 40) }))
+    .filter((e): e is { status: string; at: string | null } => !!e.status);
+  return entries.length ? entries[entries.length - 1] : null;
+}
+
+export function summarizeEvent(
+  kind: DeliverooEventKind,
+  payload: unknown,
+): EventSummary {
+  const p = isObj(payload) ? payload : {};
+  const eventType = str(p.event, 64);
+  const body = isObj(p.body) ? p.body : p;
+  if (kind === 'riders') {
+    const riders = Array.isArray(body.riders) ? body.riders.filter(isObj) : [];
+    const r = riders[0];
+    let riderStatus: string | null = null;
+    let at: string | null = null;
+    if (r) {
+      if (typeof r.status === 'string') riderStatus = str(r.status, 48);
+      else if (isObj(r.status)) {
+        riderStatus = str(r.status.status, 48);
+        at = str(r.status.effective_at, 40);
+      }
+      const last = lastStatus(r.status_log);
+      if (!riderStatus && last) {
+        riderStatus = last.status;
+        at = last.at;
+      }
+    } else if (Array.isArray(body.riders)) {
+      riderStatus = 'unassigned';
+    }
+    const fullName = r
+      ? (str(r.rider_name, 120) ?? str(r.full_name, 120))
+      : null;
+    return {
+      eventType,
+      orderId:
+        idStr(body.order_id) ??
+        idStr(body.external_ref_id) ??
+        (isObj(body.order) ? idStr(body.order.id) : null),
+      riderStatus,
+      riderFirstName: fullName ? fullName.split(/\s+/)[0].slice(0, 64) : null,
+      at,
+    };
+  }
+  if (kind === 'menu') {
+    const r = isObj(body.menu_upload_result) ? body.menu_upload_result : body;
+    return {
+      eventType,
+      brandId: idStr(r.brand_id),
+      status:
+        typeof r.http_status === 'number'
+          ? String(r.http_status)
+          : str(r.status, 32),
+      errors: isObj(r.errors)
+        ? [str(JSON.stringify(r.errors), 300)].filter((x): x is string => !!x)
+        : [],
+    };
+  }
+  // catalogue: catalogue_upload / update_catalogue_listing / update_catalogue_prices
+  const errors = Array.isArray(body.error_messages)
+    ? body.error_messages
+        .map((m) => str(typeof m === 'string' ? m : JSON.stringify(m), 200))
+        .filter((x): x is string => !!x)
+        .slice(0, 5)
+    : [];
+  return {
+    eventType,
+    brandId: idStr(body.brand_id),
+    uploadId:
+      idStr(body.upload_id) ??
+      idStr(body.update_catalogue_listing_id) ??
+      idStr(body.update_catalogue_prices_id),
+    status: str(body.status, 32),
+    errors,
+  };
+}
+
+// Catalogue item ids: stable, <= 50 characters (VERIFIED guideline), and the
+// same string as the PLU so a Picking order's pos_item_id maps straight back.
+export function catalogueItemId(productId: number, variantId: number | null) {
+  return variantId ? `rq-${productId}-${variantId}` : `rq-${productId}`;
+}
+
+export interface CatalogueItemInput {
+  productId: number;
+  variantId: number | null;
+  name: string;
+  description: string | null;
+  priceMinor: number;
+  barcode: string | null;
+}
+
+// The catalogue-upload-v1 document (VERIFIED shape: catalogue-api-integration
+// Get Catalogue example). One item category and one group hold every item
+// (the "aisles" experience needs both); richer categories are a follow-up.
+export function buildCatalogueDocument(
+  catalogueId: string,
+  items: CatalogueItemInput[],
+) {
+  const ids = items.map((i) => catalogueItemId(i.productId, i.variantId));
+  return {
+    version: 'catalogue-upload-v1',
+    catalogue: {
+      id: catalogueId,
+      items: items.map((i, n) => ({
+        id: ids[n],
+        plu: ids[n],
+        name: {
+          en: i.name.trim().length >= 2 ? i.name.trim().slice(0, 120) : 'Item',
+        },
+        ...(i.description
+          ? { description: { en: i.description.slice(0, 1000) } }
+          : {}),
+        ...(i.barcode && /^[0-9]{8,14}$/.test(i.barcode)
+          ? { barcodes: [i.barcode] }
+          : {}),
+        price_info: { price: i.priceMinor },
+        is_eligible_as_replacement: true,
+        is_eligible_for_substitution: true,
+      })),
+      experience: 'aisles',
+      categories: {
+        item_categories: [
+          {
+            id: 'all_items',
+            name: { en: 'All products' },
+            description: { en: 'All products' },
+            item_ids: ids,
+          },
+        ],
+        groups: [
+          {
+            id: 'shop',
+            name: { en: 'Shop' },
+            description: { en: 'Shop' },
+            item_category_ids: ['all_items'],
+          },
+        ],
+      },
+    },
+  };
+}
+
+// The unavailabilities-v1 body (VERIFIED: updateunavailabilities reference).
+export function unavailabilitiesBody(availability: Map<string, boolean>): Obj {
+  return {
+    version: 'unavailabilities-v1',
+    reset_all_item_availabilities: false,
+    item_unavailabilities: [...availability.entries()].map(([id, ok]) => ({
+      item_id: id,
+      status: ok ? 'available' : 'unavailable',
+    })),
+  };
+}
+
+export function stableHash(v: unknown): string {
+  return createHash('sha256').update(JSON.stringify(v)).digest('hex');
+}
+
+// The public webhook paths Requital exposes for one environment.
+export function webhookPaths(env: 'sandbox' | 'production') {
+  const base = `/channels/deliveroo/${env}`;
+  return {
+    picking: `${base}/picking`,
+    orders: `${base}/orders`,
+    riders: `${base}/riders`,
+    menu: `${base}/menu`,
+    catalogue: `${base}/catalogue`,
+  };
+}

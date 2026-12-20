@@ -14,6 +14,10 @@ import type {
   NoonRecentOrder,
   NoonLogRow,
   NoonOrderPanel,
+  DeliverooOverview,
+  DeliverooSyncResult,
+  DeliverooOrderInfo,
+  DeliverooSubstitution,
   UdoraWritebackKind,
   Campaign,
   CampaignStatusInfo,
@@ -3434,4 +3438,36 @@ export function cancelNoonShipment(orderId: number) {
 }
 export function uploadNoonInvoice(orderId: number, input: { pdfBase64: string; invoiceNr: string; issuedAt: string }) {
   return apiFetch<NoonOrderPanel>(`/noon/order/${orderId}/invoice`, { method: "POST", body: JSON.stringify(input) });
+}
+
+// ---- Deliveroo Retail Platform Suite. Behind the shop's marketplace_channels
+// feature; the environment (sandbox or production) is decided by Requital. ----
+export function deliverooWebhookUrl(path: string): string {
+  return `${API_URL}${path}`;
+}
+export function getDeliverooOverview() {
+  return apiFetch<DeliverooOverview>("/deliveroo/overview");
+}
+export function syncDeliverooConnection(id: number) {
+  return apiFetch<DeliverooSyncResult>(`/deliveroo/connections/${id}/sync`, { method: "POST" });
+}
+export function getDeliverooOrderInfo(orderId: number) {
+  return apiFetch<DeliverooOrderInfo>(`/deliveroo/orders/${orderId}`);
+}
+export function updateDeliverooItems(orderId: number, amendments: { itemId: string; finalQuantity: number }[]) {
+  return apiFetch<{ ok: boolean }>(`/deliveroo/orders/${orderId}/items`, {
+    method: "POST",
+    body: JSON.stringify({ amendments }),
+  });
+}
+export function listDeliverooSubstitutions(orderId: number, itemId: string) {
+  return apiFetch<DeliverooSubstitution[]>(
+    `/deliveroo/orders/${orderId}/items/${encodeURIComponent(itemId)}/substitutions`,
+  );
+}
+export function substituteDeliverooItem(orderId: number, itemId: string, substitutionId: string) {
+  return apiFetch<{ ok: boolean }>(`/deliveroo/orders/${orderId}/items/${encodeURIComponent(itemId)}/substitute`, {
+    method: "POST",
+    body: JSON.stringify({ substitutionId }),
+  });
 }

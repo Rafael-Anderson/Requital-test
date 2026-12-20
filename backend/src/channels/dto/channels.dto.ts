@@ -60,6 +60,12 @@ export class CreateChannelConnectionDto {
   @Matches(ID_PATTERN, { message: ID_MESSAGE })
   externalSiteId?: string;
 
+  // Deliveroo: 'retail' = Retail Platform Suite (Picking + Catalogue). Omitted =
+  // the original Partner Platform Order API flow.
+  @IsOptional()
+  @IsIn(['retail'])
+  apiSuite?: 'retail';
+
   // WRITE-ONLY. Flat string map; encrypted at rest, never returned.
   @IsOptional()
   @SanitizeCredential()
@@ -101,6 +107,11 @@ export class UpdateChannelConnectionDto {
   @MaxLength(ID.max)
   @Matches(ID_PATTERN, { message: ID_MESSAGE })
   externalSiteId?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsIn(['retail'])
+  apiSuite?: 'retail' | null;
 
   @IsOptional()
   @SanitizeCredential()

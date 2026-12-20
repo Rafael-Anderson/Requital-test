@@ -754,6 +754,9 @@ host_routing_report "after" || echo "host routing report: skipped"
 slider_report "after" || echo "slider report: skipped"
 payments_report "after" || echo "payments report: skipped"
 scan_ai_report "after" || echo "scan ai report: skipped"
+# Once: on the deploy that adds the Deliveroo Retail migration, check that the
+# saved sandbox credentials are accepted (one token request).
+case "$PENDING" in *20261226100000_deliveroo_retail*) deliveroo_auth_report sandbox || echo "deliveroo auth check: skipped";; esac
 for app in "${RESTARTED[@]}"; do scan_logs "$app" "${LOGBASE[$app]}"; done
 check_backup_log
 
