@@ -75,8 +75,15 @@ describe('Deliveroo Retail Platform Suite', () => {
 
   // ---- fake Deliveroo ------------------------------------------------------
   const calls: FakeCall[] = [];
+  // Every API call of the whole file (never reset): the Retail-suite guard
+  // below asserts none of them went to a Partner Platform endpoint.
+  const allCalls: { method: string; url: string }[] = [];
+  let siteStatus = 200;
+  let siteBrand = 'FAKE-BRAND-R';
   let uploadSeq = 0;
   let acceptStatus = 204;
+  let activeOrders: unknown = { orders: [], meta: { page_count: 1 } };
+  let pickingStatus = 'accepted';
   const fakeFetch = (input: string | URL | Request, init?: RequestInit) => {
     const url =
       typeof input === 'string'
@@ -101,7 +108,29 @@ describe('Deliveroo Retail Platform Suite', () => {
         body: parsed,
         auth: hdrs.get('authorization'),
       });
-      if (url.includes('/start_picking')) status = 204;
+      allCalls.push({ method, url });
+      // Like the real sandbox with Retail Platform Suite credentials: the
+      // Partner Platform Order API answers 403 invalid_credentials.
+      if (/\/order\/v\d\//.test(url)) {
+        status = 403;
+        json = { error: { code: 'invalid_credentials' } };
+      } else if (url.includes('/site/v1/restaurant_locations/')) {
+        status = siteStatus;
+        const site = decodeURIComponent(url.split('/').pop() ?? '');
+        json =
+          siteStatus === 200
+            ? { id: site, brand_id: [siteBrand] }
+            : siteStatus === 403
+              ? { error: { code: 'invalid_credentials' } }
+              : { error: { code: 'not_found' } };
+      } else if (url.includes('/orders/active')) {
+        json = activeOrders;
+      } else if (
+        /\/picking\/v2\/orders\/[^/]+$/.test(url) &&
+        method === 'GET'
+      ) {
+        json = { id: url.split('/').pop(), status: pickingStatus };
+      } else if (url.includes('/start_picking')) status = 204;
       else if (url.endsWith('/accept')) status = acceptStatus;
       else if (url.endsWith('/reject')) status = 204;
       else if (url.includes('/substitute'))
@@ -339,6 +368,10 @@ describe('Deliveroo Retail Platform Suite', () => {
   beforeEach(() => {
     calls.length = 0;
     acceptStatus = 204;
+    siteStatus = 200;
+    siteBrand = 'FAKE-BRAND-R';
+    activeOrders = { orders: [], meta: { page_count: 1 } };
+    pickingStatus = 'accepted';
   });
   afterAll(async () => {
     await db.execute(
@@ -831,6 +864,137 @@ describe('Deliveroo Retail Platform Suite', () => {
       const o = await pickingOrder(a, ca);
       await deliverPicking(ca, o);
       expect(await channelOrder(cb.id, o.id)).toBeUndefined();
+    });
+  });
+
+  // ===========================================================================
+  describe('Retail Platform Suite endpoints only', () => {
+    // One Deliveroo connection per outlet, so each case gets its own shop.
+    async function addRetail(brand: string) {
+      const shop = await f.setupShop(`dlr-x${++gseq}`);
+      await flags(shop, true);
+      const locationId = `FAKE-LOC-${f.uniq()}`;
+      const created = await r()
+        .post('/channels/connections')
+        .set(h(shop))
+        .send({
+          outletId: shop.outletId,
+          provider: DELIVEROO_PROVIDER,
+          apiSuite: 'retail',
+          externalLocationId: locationId,
+          externalBrandId: brand,
+        })
+        .expect(201);
+      const id = body<{ id: number }>(created).id;
+      await r()
+        .post(
+          `/platform-admin/shops/${shop.shopId}/channel-connections/${id}/verify-location`,
+        )
+        .set('Cookie', platform.cookie)
+        .set('X-CSRF-Token', platform.csrf)
+        .send({
+          externalLocationId: locationId,
+          externalBrandId: brand,
+          externalSiteId: null,
+        })
+        .expect(201);
+      return { id, locationId, shop };
+    }
+    const turnOn = (shop: W5Shop, id: number) =>
+      r()
+        .post(`/channels/connections/${id}/enabled`)
+        .set(h(shop))
+        .send({ enabled: true });
+    const bound = async (id: number) =>
+      app
+        .get(ChannelConnectionsService)
+        .bind((await app.get(ChannelConnectionsService).findById(id))!);
+
+    it('Turn on tests the connection with Get Site Brand ID for the location, never the Order API', async () => {
+      const c = await addRetail('FAKE-BRAND-R');
+      calls.length = 0;
+      await turnOn(c.shop, c.id).expect(201);
+      expect(calls.map((x) => `${x.method} ${x.url}`)).toEqual([
+        `GET https://api-sandbox.developers.deliveroo.com/site/v1/restaurant_locations/${c.locationId}`,
+      ]);
+    });
+
+    it('a brand id that is not the site brand, an unknown site and a 403 are clear refusals', async () => {
+      const wrong = await addRetail('OTHER-BRAND');
+      const res = await turnOn(wrong.shop, wrong.id).expect(400);
+      expect(res.body.message).toContain(
+        'belongs to brand FAKE-BRAND-R, not the brand id saved for this location',
+      );
+      siteStatus = 404;
+      const gone = await addRetail('FAKE-BRAND-R');
+      expect(
+        (await turnOn(gone.shop, gone.id).expect(400)).body.message,
+      ).toContain('Deliveroo could not find site');
+      siteStatus = 403;
+      const denied = await addRetail('FAKE-BRAND-R');
+      const msg = (await turnOn(denied.shop, denied.id).expect(400)).body
+        .message as string;
+      expect(msg).toContain(
+        "this endpoint is not included in the Deliveroo API suite Requital's credentials are enabled for",
+      );
+      expect(msg).not.toMatch(/Deliveroo answered 403/);
+    });
+
+    it('order status read-back and polling use the Picking API; Order API steps are refused without a call', async () => {
+      const conn = await bound(ca.id);
+      expect(await provider.fetchOrderStatus(conn, 'ae:read-1')).toEqual({
+        status: 'accepted',
+        externalStatus: 'accepted',
+      });
+      activeOrders = {
+        orders: [
+          fakeOrder({
+            id: 'ae:active-1',
+            location_id: ca.locationId,
+            status: 'placed',
+          }),
+        ],
+        meta: { page: 0, page_count: 1 },
+      };
+      const polled = await provider.listOpenOrders(conn);
+      expect(polled.map((e) => e.eventId)).toEqual(['poll:ae:active-1:placed']);
+      const before = calls.length;
+      expect((await provider.markReady(conn, 'ae:read-1')).ok).toBe(false);
+      expect(
+        (await provider.confirmScheduledOrder(conn, 'ae:read-1')).message,
+      ).toContain('Partner Platform Order API');
+      expect(
+        (
+          await provider.setItemAvailability(conn, [
+            { externalItemId: 'x', available: false },
+          ])
+        ).ok,
+      ).toBe(false);
+      expect(calls.length).toBe(before);
+      expect(calls.map((x) => `${x.method} ${x.url}`)).toEqual([
+        'GET https://api-sandbox.developers.deliveroo.com/picking/v2/orders/ae%3Aread-1',
+        `GET https://api-sandbox.developers.deliveroo.com/picking/v1/sites/${ca.locationId}/orders/active?page=0&per_page=50`,
+      ]);
+    });
+
+    it('a 403 from a Picking call reads as "not in the suite", not as bad credentials', async () => {
+      acceptStatus = 403;
+      const conn = await bound(ca.id);
+      const res = await provider.acceptOrder(conn, 'ae:forbidden-1');
+      expect(res.ok).toBe(false);
+      expect(res.message).toContain('not included in the Deliveroo API suite');
+    });
+
+    // Runs after every other test in this file: across the whole Retail flow
+    // (Turn on, Picking orders, accept, reject, item changes, substitutions,
+    // catalogue upload, listings, availability, status read-back, polling)
+    // nothing was sent to the Partner Platform Order or Menu API.
+    it('no request of the whole Retail flow went to a Partner Platform endpoint', () => {
+      expect(allCalls.length).toBeGreaterThan(10);
+      const partner = allCalls.filter((c) =>
+        /\/(order|menu)\/v\d\//.test(new URL(c.url).pathname),
+      );
+      expect(partner).toEqual([]);
     });
   });
 

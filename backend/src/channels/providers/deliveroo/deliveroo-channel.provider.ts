@@ -31,7 +31,9 @@ import {
   resolveCredentials,
   type DeliverooCredentials,
   type DeliverooResponse,
+  suiteRefusalMessage,
 } from './deliveroo-api.client';
+import { retailConnectionCheck } from './deliveroo-site-brand';
 import {
   locationIdOf,
   mapDeliverooOrder,
@@ -68,6 +70,14 @@ const ORDER_PATCH_WINDOW_MS = 60_000;
 const MAX_ATTEMPTS = 3;
 const MAX_RETRY_WAIT_SECONDS = 10;
 const MAX_POLL_PAGES = 3;
+// Picking "Fetch active orders" page size (page/per_page are required; no
+// default or maximum is documented).
+const ACTIVE_ORDERS_PER_PAGE = 50;
+// What a Retail Platform Suite location cannot do: these are Partner Platform
+// Order API calls (/order/v1, /order/v2), which the Retail credentials are not
+// issued for (403). Answered without calling Deliveroo.
+const NOT_IN_RETAIL_SUITE =
+  'Not available for a Deliveroo Retail location: this step uses the Partner Platform Order API, which is not part of the Retail Platform Suite';
 
 const REJECT_REASONS = [
   'closing_early',
@@ -365,6 +375,10 @@ export class DeliverooChannelProvider implements ChannelProvider {
     return { env, creds, bases: deliverooBases(env) };
   }
 
+  private isRetail(conn: { apiSuite?: string | null }): boolean {
+    return conn.apiSuite === 'retail';
+  }
+
   private checkId(id: string): string {
     if (!ID_RE.test(id)) throw new DeliverooCallError('Invalid id');
     return id;
@@ -372,6 +386,8 @@ export class DeliverooChannelProvider implements ChannelProvider {
 
   private fail(res: DeliverooResponse): ProviderCallResult {
     const code = errorCodeOf(res.json);
+    if (res.status === 403)
+      return { ok: false, message: suiteRefusalMessage(code) };
     return {
       ok: false,
       message: `Deliveroo answered ${res.status}${code ? ` (${code})` : ''}`,
@@ -390,6 +406,22 @@ export class DeliverooChannelProvider implements ChannelProvider {
       await this.api.token(x.creds, x.env);
     } catch (e) {
       return no(e instanceof DeliverooCallError ? e.message : 'Test failed');
+    }
+    // Retail Platform Suite: Get Site Brand ID for the location's site (Site
+    // API, read-only). Never the Partner Platform Order API (403 for Retail).
+    if (this.isRetail(conn)) {
+      const site = conn.externalSiteId || conn.externalLocationId;
+      if (!site) return no('Set the Deliveroo location id first');
+      const r = await retailConnectionCheck(
+        this.api,
+        x.env,
+        x.creds,
+        site,
+        conn.externalBrandId,
+      );
+      return r.ok
+        ? { ok: true, provesLocation: false, message: 'ok' }
+        : no(r.message);
     }
     // With a brand id, also check the credentials can list this location's live
     // orders. That shows the credentials work for the location; it does NOT show
@@ -745,6 +777,8 @@ export class DeliverooChannelProvider implements ChannelProvider {
   // confirmed status exists. UNVERIFIED: how early it is accepted and what
   // Deliveroo does with an accepted scheduled order that is never confirmed.
   confirmScheduledOrder(conn: BoundChannelConnection, externalOrderId: string) {
+    if (this.isRetail(conn))
+      return Promise.resolve({ ok: false, message: NOT_IN_RETAIL_SUITE });
     return this.patchStatus(conn, externalOrderId, { status: 'confirmed' }, [
       'confirmed',
     ]);
@@ -777,15 +811,22 @@ export class DeliverooChannelProvider implements ChannelProvider {
     conn: BoundChannelConnection,
     externalOrderId: string,
   ): Promise<{ status: CanonicalOrderStatus; externalStatus: string } | null> {
-    const x = await this.session(conn);
     const id = this.checkId(externalOrderId);
-    const res = await this.api.request(
-      x.creds,
-      'GET',
-      `${x.bases.orderBase}/v2/orders/${id}`,
-      undefined,
-      x.env,
-    );
+    // Retail: Picking API "Get a single order" (GET /picking/v2/orders/{id},
+    // the order at the top level with `status`; VERIFIED picking-v2-get-order).
+    let res: DeliverooResponse;
+    if (this.isRetail(conn)) {
+      res = await this.picking(conn, 'GET', 'v2/orders/{id}', id);
+    } else {
+      const x = await this.session(conn);
+      res = await this.api.request(
+        x.creds,
+        'GET',
+        `${x.bases.orderBase}/v2/orders/${id}`,
+        undefined,
+        x.env,
+      );
+    }
     if (res.status === 404) return null;
     if (res.status !== 200)
       throw new DeliverooCallError(this.fail(res).message);
@@ -799,6 +840,7 @@ export class DeliverooChannelProvider implements ChannelProvider {
   // docs say the ready signal must not be triggered automatically, and nothing in
   // this codebase calls it.
   async markReady(conn: BoundChannelConnection, externalOrderId: string) {
+    if (this.isRetail(conn)) return { ok: false, message: NOT_IN_RETAIL_SUITE };
     try {
       const x = await this.session(conn);
       const res = await this.api.request(
@@ -845,6 +887,14 @@ export class DeliverooChannelProvider implements ChannelProvider {
     conn: BoundChannelConnection,
     items: { externalItemId: string; available: boolean }[],
   ) {
+    // Retail locations send availability through the Catalogue API (the
+    // Deliveroo sync), never through this Menu API call.
+    if (this.isRetail(conn))
+      return {
+        ok: false,
+        message:
+          'For a Deliveroo Retail location, availability is sent with Sync to Deliveroo',
+      };
     try {
       const { brand, site } = this.brandSite(conn);
       const x = await this.session(conn);
@@ -888,6 +938,12 @@ export class DeliverooChannelProvider implements ChannelProvider {
       available: boolean;
     }[],
   ) {
+    if (this.isRetail(conn))
+      return {
+        ok: false,
+        message:
+          'For a Deliveroo Retail location, the catalogue is sent with Sync to Deliveroo',
+      };
     try {
       const { brand, site } = this.brandSite(conn);
       if (items.length < 1 || items.length > 5000)
@@ -930,6 +986,60 @@ export class DeliverooChannelProvider implements ChannelProvider {
 
   // --- polling fallback ------------------------------------------------------
 
+  // Retail: Picking API "Fetch active orders", GET
+  // /picking/v1/sites/{restaurant_id}/orders/active?page=&per_page= (VERIFIED,
+  // picking-v1-get-active-orders): {orders: OrderDetails[], meta: {page,
+  // page_count, ...}}, only PLACED orders. INFERRED: {restaurant_id} is the
+  // site / location id. Same event shape and location check as the Order API
+  // poll below.
+  private async listActivePickingOrders(conn: BoundChannelConnection) {
+    const site = this.checkId(
+      conn.externalSiteId || conn.externalLocationId || '',
+    );
+    const x = await this.session(conn);
+    const out: { eventId: string; payload: unknown }[] = [];
+    for (let page = 0; page < MAX_POLL_PAGES; page++) {
+      const res = await this.api.request(
+        x.creds,
+        'GET',
+        `${x.bases.apiBase}/picking/v1/sites/${encodeURIComponent(site)}/orders/active?page=${page}&per_page=${ACTIVE_ORDERS_PER_PAGE}`,
+        undefined,
+        x.env,
+      );
+      if (res.status !== 200)
+        throw new DeliverooCallError(this.fail(res).message);
+      const j = res.json as {
+        orders?: unknown;
+        meta?: { page_count?: unknown };
+      } | null;
+      for (const o of Array.isArray(j?.orders) ? (j.orders as unknown[]) : []) {
+        const order = o as { id?: unknown; status?: unknown };
+        if (typeof order?.id !== 'string' || !ID_RE.test(order.id)) continue;
+        const status = (
+          typeof order.status === 'string' ? order.status : 'placed'
+        ).toLowerCase();
+        const payload = {
+          event: status === 'placed' ? 'order.new' : 'order.status_update',
+          body: { order: o },
+        };
+        if (locationIdOf(payload) !== conn.externalLocationId) {
+          logger.warn('polled order has a different location id; dropped', {
+            connectionId: conn.id,
+            shopId: conn.shopId,
+          });
+          continue;
+        }
+        out.push({
+          eventId: `poll:${order.id}:${status.slice(0, 32)}`.slice(0, 191),
+          payload,
+        });
+      }
+      const pages = Number(j?.meta?.page_count);
+      if (!Number.isFinite(pages) || page + 1 >= pages) break;
+    }
+    return out;
+  }
+
   // GET /v2/brand/{brand}/restaurant/{restaurant}/orders?live_orders=true
   // (VERIFIED path and params, 5 requests per minute per restaurant, up to 100
   // orders a page with a `next` cursor). INFERRED: `restaurant_id` is the
@@ -956,6 +1066,7 @@ export class DeliverooChannelProvider implements ChannelProvider {
   // location id differs from the connection's is dropped and logged: it would be a
   // routing bug (or a wrong restaurant_id assumption), never to be ingested.
   async listOpenOrders(conn: BoundChannelConnection) {
+    if (this.isRetail(conn)) return this.listActivePickingOrders(conn);
     if (!conn.externalBrandId)
       throw new DeliverooCallError('Polling needs the brand id');
     const x = await this.session(conn);

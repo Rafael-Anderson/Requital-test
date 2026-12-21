@@ -515,6 +515,7 @@ git -C "$APP_DIR" -c core.quotepath=off diff --name-only --no-renames -z "$PROD"
   || fail "git diff failed."
 BACKEND_CHANGED=0; ADMIN_CHANGED=0; STOREFRONT_CHANGED=0
 BRAND_LOOKUP_NEW=0
+CONNECTION_TEST_NEW=0
 CHANGED_COUNT=0
 while IFS= read -r -d '' changed_path; do
   CHANGED_COUNT=$((CHANGED_COUNT + 1))
@@ -524,6 +525,7 @@ while IFS= read -r -d '' changed_path; do
     storefront/*) STOREFRONT_CHANGED=1 ;;
   esac
   case "$changed_path" in backend/scripts/deliveroo-brand-lookup.ts) BRAND_LOOKUP_NEW=1 ;; esac
+  case "$changed_path" in backend/scripts/deliveroo-connection-test.ts) CONNECTION_TEST_NEW=1 ;; esac
 done < "$WORK_DIR/changed.z"
 echo "files changed PROD..PIN: $CHANGED_COUNT"
 
@@ -765,6 +767,9 @@ case "$PENDING" in *20261226100000_deliveroo_retail*) deliveroo_auth_report sand
 # Once: on the deploy that adds the brand lookup script, look up the sandbox
 # test site 101 ("POS-test") with Get Site Brand ID (one read-only call).
 if [ "$BRAND_LOOKUP_NEW" = 1 ]; then deliveroo_brand_report sandbox 101 || echo "deliveroo brand lookup: skipped"; fi
+# Once: on the deploy that adds the Retail connection test script, run it for
+# the sandbox test site 101 (one read-only call).
+if [ "$CONNECTION_TEST_NEW" = 1 ]; then deliveroo_connection_report sandbox 101 || echo "deliveroo connection test: skipped"; fi
 for app in "${RESTARTED[@]}"; do scan_logs "$app" "${LOGBASE[$app]}"; done
 check_backup_log
 

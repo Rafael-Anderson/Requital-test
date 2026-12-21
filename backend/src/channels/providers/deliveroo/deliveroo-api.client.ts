@@ -57,6 +57,16 @@ export function errorCodeOf(json: unknown): string | null {
     : null;
 }
 
+// A 403 from Deliveroo with working credentials means the endpoint is not part
+// of the API suite those credentials were issued for (seen live: the Retail
+// Platform Suite sandbox credentials get 403 invalid_credentials from the
+// Partner Platform Order API while the token and the Site API work). The code
+// Deliveroo sends ("invalid_credentials") is misleading, so the message says
+// what it really means. Fixed wording, no URL, no body.
+export function suiteRefusalMessage(code: string | null): string {
+  return `Deliveroo refused this request (403${code ? `, ${code}` : ''}): this endpoint is not included in the Deliveroo API suite Requital's credentials are enabled for`;
+}
+
 export function assertDeliverooUrl(url: string, env: DeliverooEnv): URL {
   const u = new URL(url);
   if (u.protocol !== 'https:' || !hostsOf(env).has(u.hostname) || u.port) {

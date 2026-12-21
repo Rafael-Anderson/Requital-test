@@ -30,6 +30,33 @@ suite is NOT activated. Sandbox site: "POS-test", location id 101, fulfilled by 
 | Availability | `PATCH /brands/{brand}/catalogue/{catalogue}/item_unavailabilities/{site} {version: unavailabilities-v1, reset_all_item_availabilities, item_unavailabilities[{item_id, status}]}`; 1 call per site per 100 ms. VERIFIED | ref/updateunavailabilities |
 | Menu API | `PUT /menu/v1/brands/{brand}/menus/{id}` and item unavailabilities; result via `menu.upload_result`. VERIFIED | menu-api-overview |
 
+## 1b. Endpoints per step for a Retail location (2026-12-21)
+
+The Retail Platform Suite credentials are issued for the Catalogue, Menu, Orders (webhooks) and Picking APIs plus
+the Site API; the Partner Platform (restaurant) Order API is NOT included. Live evidence on the sandbox: the token
+and `GET /site/v1/restaurant_locations/101` work, while the old Turn on test,
+`GET /order/v2/brand/{brand}/restaurant/{location}/orders?live_orders=true`, answered **403 invalid_credentials**.
+Deliveroo's reference does not document a 403 on any of these endpoints and the guide index has no "suite" page
+(https://api-docs.deliveroo.com/reference, https://api-docs.deliveroo.com/v2.0/docs); the 403 is read as "this
+endpoint is not part of the suite the credentials were issued for" and shown to the merchant in those words.
+
+| Step | Request (sandbox host `api-sandbox.developers.deliveroo.com`) | Reference |
+|---|---|---|
+| Turn on (connection test) | token, then `GET /site/v1/restaurant_locations/{site or location}`; the returned brand must equal the saved brand | https://api-docs.deliveroo.com/reference/get_v2-site-brand-id |
+| Brand id lookup | `GET /site/v1/restaurant_locations/{site}` | same |
+| New order | Picking webhook (inbound), then `PUT /picking/v1/orders/{id}/start_picking` | https://api-docs.deliveroo.com/reference/picking-v1-start-picking |
+| Accept / reject | `PUT /picking/v1/orders/{id}/accept`, `PUT .../reject` | picking-v1-accept-order, picking-v1-reject-order |
+| Status read-back (after a 409, overdue reconcile) | `GET /picking/v2/orders/{id}` (order at top level, `status`) | https://api-docs.deliveroo.com/reference/picking-v2-get-order |
+| Polling fallback | `GET /picking/v1/sites/{site}/orders/active?page=&per_page=50` (`{orders, meta.page_count}`, PLACED only; INFERRED: the path id is the site / location id) | https://api-docs.deliveroo.com/reference/picking-v1-get-active-orders |
+| Item removal / substitution | `PUT /picking/v2/orders/{id}`, `GET .../items/{item}/substitute`, `POST /picking/v1/orders/{id}/amendments` | picking references |
+| Catalogue | `POST /brands/{brand}/catalogue/uploads`, PUT to the presigned URL, `PUT .../listings`, `PATCH .../item_unavailabilities/{site}` | Catalogue API references |
+
+Partner Platform calls a Retail location no longer makes (answered locally, no request): Order API status PATCH
+(`/order/v1/orders/{id}`: scheduled confirm), prep stage (`/order/v1/orders/{id}/prep_stage`: mark ready), the
+Order API order list and single read (`/order/v2/...`), and the generic Menu API pushes (`/menu/v1/...`: the Retail
+catalogue goes through the Catalogue API with Sync to Deliveroo). Not built for Retail: a polled placed order does
+not trigger `start_picking` (only the Picking webhook does).
+
 ## 2. What was built
 
 - **Environment** (`backend/src/channels/providers/deliveroo/deliveroo-environment.ts`). Platform setting

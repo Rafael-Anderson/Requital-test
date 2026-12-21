@@ -780,6 +780,20 @@ deliveroo_brand_report() {
   return 0
 }
 
+# deliveroo_connection_report <env> <siteId>: the Retail "Turn on" connection
+# test ONCE (one token request plus Get Site Brand ID) with Requital's platform
+# credentials. Only the script's single result line is printed: OK / FAIL with
+# the HTTP status / NOT CONFIGURED. Never a credential, the token or a body.
+deliveroo_connection_report() {
+  local env="$1" site="$2" out
+  echo "deliveroo connection test ($env, site $site) (one read-only call; result line only):"
+  out="$(cd "$APP_DIR/backend" && timeout 60 npx --no-install ts-node -r tsconfig-paths/register scripts/deliveroo-connection-test.ts "$env" "$site" 2>/dev/null \
+    | grep -E '^deliveroo (sandbox|production) connection test site [A-Za-z0-9._:-]{1,64}: (OK \(HTTP 200\)|NOT CONFIGURED|FAIL \((HTTP [0-9]{3}|no response)(, [a-z_]{1,40})?\))$')" || true
+  out="${out%%$'\n'*}"
+  echo "  ${out:-deliveroo $env connection test site $site: FAIL (no result)}"
+  return 0
+}
+
 payments_report() {
   local phase="$1"
   echo "payments report ($phase) (read-only; shop ids, gateways, error classes and counts only):"
