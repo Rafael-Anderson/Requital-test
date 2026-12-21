@@ -813,6 +813,12 @@ export class DeliverooRetailService {
           "Deliveroo did not accept Requital's credentials. Contact Requital support.",
           'auth_failed',
         );
+      case 'forbidden':
+        throw fail(
+          HttpStatus.BAD_GATEWAY,
+          "Deliveroo refused the brand lookup: the Site API is not included in the Deliveroo API suite Requital's credentials are enabled for. Contact Requital support.",
+          'not_in_suite',
+        );
       case 'rate_limited':
         throw fail(
           HttpStatus.TOO_MANY_REQUESTS,

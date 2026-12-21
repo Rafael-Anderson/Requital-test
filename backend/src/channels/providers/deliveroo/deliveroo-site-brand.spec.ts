@@ -1,6 +1,8 @@
 import { DeliverooApiClient } from './deliveroo-api.client';
 import {
   brandIdOf,
+  connectionTestReportLine,
+  retailConnectionCheck,
   lookupSiteBrand,
   siteBrandReportLine,
   siteBrandUrl,
@@ -98,6 +100,52 @@ describe('Deliveroo Get Site Brand ID', () => {
     expect(
       s.urls.filter((u) => u.includes('restaurant_locations')),
     ).toHaveLength(2);
+  });
+
+  it('a 403 is "not in the suite", never "bad credentials"', async () => {
+    const { api } = client({
+      status: 403,
+      body: { error: { code: 'invalid_credentials' } },
+    });
+    expect(await lookupSiteBrand(api, 'sandbox', CREDS, '101')).toMatchObject({
+      ok: false,
+      reason: 'forbidden',
+      status: 403,
+    });
+    const r = await retailConnectionCheck(api, 'sandbox', CREDS, '101', null);
+    expect(r).toMatchObject({ ok: false, status: 403 });
+    expect(!r.ok && r.message).toBe(
+      "Deliveroo refused this request (403, invalid_credentials): this endpoint is not included in the Deliveroo API suite Requital's credentials are enabled for",
+    );
+    expect(connectionTestReportLine('sandbox', '101', r)).toBe(
+      'deliveroo sandbox connection test site 101: FAIL (HTTP 403, invalid_credentials)',
+    );
+  });
+
+  it('connection test: the Site API brand must match the saved brand', async () => {
+    const { api, urls } = client({
+      status: 200,
+      body: { id: '101', brand_id: ['b-1'] },
+    });
+    const ok = await retailConnectionCheck(api, 'sandbox', CREDS, '101', 'b-1');
+    expect(ok).toMatchObject({ ok: true, status: 200 });
+    expect(connectionTestReportLine('sandbox', '101', ok)).toBe(
+      'deliveroo sandbox connection test site 101: OK (HTTP 200)',
+    );
+    expect(urls.filter((u) => !u.includes('oauth2'))).toEqual([
+      siteBrandUrl('sandbox', '101'),
+    ]);
+    const wrong = await retailConnectionCheck(
+      api,
+      'sandbox',
+      CREDS,
+      '101',
+      'b-2',
+    );
+    expect(wrong.ok).toBe(false);
+    expect(connectionTestReportLine('sandbox', '101', null)).toBe(
+      'deliveroo sandbox connection test site 101: NOT CONFIGURED',
+    );
   });
 
   it('an invalid site id calls nothing', async () => {
