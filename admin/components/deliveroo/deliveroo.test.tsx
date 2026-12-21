@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
   listDeliverooSubstitutions: vi.fn(),
   substituteDeliverooItem: vi.fn(),
   getIntegrationReadiness: vi.fn(),
+  getDeliverooSiteBrand: vi.fn(),
 }));
 vi.mock("@/lib/api", () => api);
 const toast = vi.fn();
@@ -101,7 +102,7 @@ describe("Integrations > Deliveroo", () => {
     await screen.findByRole("option", { name: "Main Branch" });
     fireEvent.change(screen.getByLabelText("Outlet"), { target: { value: "1" } });
     fireEvent.change(screen.getByLabelText("Deliveroo location id"), { target: { value: "101" } });
-    fireEvent.change(screen.getByLabelText("Deliveroo brand id"), { target: { value: "brand-1" } });
+    fireEvent.change(screen.getByLabelText("Deliveroo brand id (optional)"), { target: { value: "brand-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Add location" }));
     await waitFor(() =>
       expect(api.createChannelConnection).toHaveBeenCalledWith({
@@ -111,6 +112,69 @@ describe("Integrations > Deliveroo", () => {
         externalLocationId: "101",
         externalBrandId: "brand-1",
       }),
+    );
+  });
+
+  it("fetches the brand id from Deliveroo when it is left empty, then adds the location", async () => {
+    api.getDeliverooOverview.mockResolvedValue({ ...overview, connections: [] });
+    api.getDeliverooSiteBrand.mockResolvedValue({ siteId: "101", brandId: "brand-auto", environment: "sandbox" });
+    api.createChannelConnection.mockResolvedValue({ id: 9 });
+    render(<DeliverooIntegrationPage />);
+    await screen.findByRole("option", { name: "Main Branch" });
+    // One outlet: preselected, no click needed.
+    await waitFor(() => expect(screen.getByLabelText("Outlet")).toHaveValue("1"));
+    fireEvent.change(screen.getByLabelText("Deliveroo location id"), { target: { value: "101" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add location" }));
+    await waitFor(() =>
+      expect(api.createChannelConnection).toHaveBeenCalledWith({
+        outletId: 1,
+        provider: "deliveroo",
+        apiSuite: "retail",
+        externalLocationId: "101",
+        externalBrandId: "brand-auto",
+      }),
+    );
+    expect(api.getDeliverooSiteBrand).toHaveBeenCalledWith("101");
+  });
+
+  it("Get brand ID fills the field; a site Deliveroo does not know shows a clear error and adds nothing", async () => {
+    api.getDeliverooOverview.mockResolvedValue({ ...overview, connections: [] });
+    api.getDeliverooSiteBrand.mockResolvedValueOnce({ siteId: "101", brandId: "brand-x", environment: "sandbox" });
+    render(<DeliverooIntegrationPage />);
+    await screen.findByRole("option", { name: "Main Branch" });
+    fireEvent.change(screen.getByLabelText("Deliveroo location id"), { target: { value: "101" } });
+    fireEvent.click(screen.getByRole("button", { name: "Get brand ID" }));
+    await waitFor(() => expect(screen.getByLabelText("Deliveroo brand id (optional)")).toHaveValue("brand-x"));
+
+    fireEvent.change(screen.getByLabelText("Deliveroo brand id (optional)"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Deliveroo location id"), { target: { value: "999" } });
+    api.getDeliverooSiteBrand.mockRejectedValueOnce(
+      new Error("Deliveroo could not find a site with id 999. Check the location id in the Deliveroo Developer Portal."),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add location" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Deliveroo could not find a site with id 999.");
+    expect(api.createChannelConnection).not.toHaveBeenCalled();
+  });
+
+  it("an outlet chosen without a React change event (keyboard, autofill or a script) still counts", async () => {
+    api.getDeliverooOverview.mockResolvedValue({ ...overview, connections: [] });
+    api.listOutlets.mockResolvedValue([
+      { id: 1, name: "Main Branch" },
+      { id: 2, name: "Marina" },
+    ]);
+    api.createChannelConnection.mockResolvedValue({ id: 9 });
+    render(<DeliverooIntegrationPage />);
+    await screen.findByRole("option", { name: "Marina" });
+    const select = screen.getByLabelText("Outlet") as HTMLSelectElement;
+    expect(select).toHaveValue("");
+    select.value = "2"; // no change event
+    // Other fields re-render the form afterwards; the choice must survive.
+    fireEvent.change(screen.getByLabelText("Deliveroo location id"), { target: { value: "101" } });
+    fireEvent.change(screen.getByLabelText("Deliveroo brand id (optional)"), { target: { value: "brand-1" } });
+    expect(select).toHaveValue("2");
+    fireEvent.submit(select.form!);
+    await waitFor(() =>
+      expect(api.createChannelConnection).toHaveBeenCalledWith(expect.objectContaining({ outletId: 2 })),
     );
   });
 

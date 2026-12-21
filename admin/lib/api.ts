@@ -3449,6 +3449,13 @@ export function deliverooWebhookUrl(path: string): string {
 export function getDeliverooOverview() {
   return apiFetch<DeliverooOverview>("/deliveroo/overview");
 }
+// Deliveroo's "Get Site Brand ID" for a location id, in the shop's own
+// environment, with Requital's platform credentials (rate-limited server-side).
+export function getDeliverooSiteBrand(siteId: string) {
+  return apiFetch<{ siteId: string; brandId: string; environment: "sandbox" | "production" }>(
+    `/deliveroo/site-brand?siteId=${encodeURIComponent(siteId)}`,
+  );
+}
 export function syncDeliverooConnection(id: number) {
   return apiFetch<DeliverooSyncResult>(`/deliveroo/connections/${id}/sync`, { method: "POST" });
 }

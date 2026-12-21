@@ -5,7 +5,9 @@ import {
   Param,
   ParseIntPipe,
   Post,
+  Query,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -52,6 +54,13 @@ class SubstituteDto {
   substitutionId!: string;
 }
 
+class SiteBrandQueryDto {
+  @IsString()
+  @MaxLength(191)
+  @Matches(ID)
+  siteId!: string;
+}
+
 // Integrations > Deliveroo and the Deliveroo panel on a Deliveroo order.
 @Controller('deliveroo')
 export class DeliverooRetailController {
@@ -61,6 +70,15 @@ export class DeliverooRetailController {
   @Get('overview')
   overview(@CurrentUser() ctx: TenantContext) {
     return this.retail.overview(ctx);
+  }
+
+  // Deliveroo's Get Site Brand ID for the brand id field of Add location.
+  // Admin only, 10 per minute per client (each one is a Deliveroo API call).
+  @Roles('admin')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Get('site-brand')
+  siteBrand(@CurrentUser() ctx: TenantContext, @Query() q: SiteBrandQueryDto) {
+    return this.retail.siteBrand(ctx, q.siteId);
   }
 
   @Roles('admin')

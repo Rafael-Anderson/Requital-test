@@ -16,6 +16,7 @@ import {
   createChannelConnection,
   deliverooWebhookUrl,
   getDeliverooOverview,
+  getDeliverooSiteBrand,
   listOutlets,
   requestChannelVerification,
   setChannelConnectionEnabled,
@@ -167,11 +168,12 @@ export default function DeliverooIntegrationPage() {
   const [loadError, setLoadError] = useState(false);
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
-  const [outletId, setOutletId] = useState("");
   const [locationId, setLocationId] = useState("");
   const [brandId, setBrandId] = useState("");
   const [siteId, setSiteId] = useState("");
   const [saving, setSaving] = useState(false);
+  const [fetchingBrand, setFetchingBrand] = useState(false);
+  const [brandError, setBrandError] = useState<string | null>(null);
   const latest = useRef(0);
   const reload = () => setReloadKey((k) => k + 1);
 
@@ -182,7 +184,13 @@ export default function DeliverooIntegrationPage() {
         if (mine !== latest.current) return;
         setLoadError(false);
         setData(d);
-        if (d.available) listOutlets().then((o) => mine === latest.current && setOutlets(o)).catch(() => {});
+        if (d.available)
+          listOutlets()
+            .then((o) => {
+              if (mine !== latest.current) return;
+              setOutlets(o);
+            })
+            .catch(() => {});
       })
       .catch(() => {
         if (mine === latest.current) setLoadError(true);
@@ -208,26 +216,62 @@ export default function DeliverooIntegrationPage() {
 
   const ready: Ready = data;
 
-  async function addSite(e: React.FormEvent) {
+  // Deliveroo's Get Site Brand ID for the location (or the site id, when it
+  // differs). Returns null and shows why when Deliveroo has no answer.
+  async function fetchBrandId(location: string, site: string): Promise<string | null> {
+    const id = (site || location).trim();
+    if (!id) {
+      setBrandError("Enter the Deliveroo location id first.");
+      return null;
+    }
+    setFetchingBrand(true);
+    setBrandError(null);
+    try {
+      const r = await getDeliverooSiteBrand(id);
+      setBrandId(r.brandId);
+      return r.brandId;
+    } catch (err) {
+      setBrandError(err instanceof Error ? err.message : "Could not get the brand id from Deliveroo.");
+      return null;
+    } finally {
+      setFetchingBrand(false);
+    }
+  }
+
+  async function addSite(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!outletId || !locationId.trim() || !brandId.trim()) {
-      toast("Choose an outlet and enter the location id and brand id", "error");
+    // Read the fields from the form itself, so a value set by keyboard, autofill
+    // or a script counts even if React never saw a change event for it.
+    const form = new FormData(e.currentTarget);
+    const field = (name: string, state: string) => String(form.get(name) ?? state).trim();
+    const outlet = field("outletId", "");
+    const location = field("locationId", locationId);
+    const site = field("siteId", siteId);
+    let brand = field("brandId", brandId);
+    if (!outlet || !location) {
+      toast("Choose an outlet and enter the Deliveroo location id", "error");
       return;
     }
     setSaving(true);
     try {
+      if (!brand) {
+        const found = await fetchBrandId(location, site);
+        if (!found) return;
+        brand = found;
+      }
       await createChannelConnection({
-        outletId: Number(outletId),
+        outletId: Number(outlet),
         provider: "deliveroo",
         apiSuite: "retail",
-        externalLocationId: locationId.trim(),
-        externalBrandId: brandId.trim(),
-        ...(siteId.trim() ? { externalSiteId: siteId.trim() } : {}),
+        externalLocationId: location,
+        externalBrandId: brand,
+        ...(site ? { externalSiteId: site } : {}),
       });
       toast("Location added. Requital will verify it before it can be turned on.");
       setLocationId("");
       setBrandId("");
       setSiteId("");
+      setBrandError(null);
       reload();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Could not add the location", "error");
@@ -323,15 +367,58 @@ export default function DeliverooIntegrationPage() {
             </ul>
           )}
           <form onSubmit={addSite} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
-            <Select label="Outlet" value={outletId} onChange={(e) => setOutletId(e.target.value)}>
+            {/* Uncontrolled on purpose: the form reads the chosen outlet from the
+                element at submit, so a choice made by keyboard, autofill or a
+                script is never reverted by a re-render. One outlet = preselected
+                (the key remounts the select once the outlets arrive). */}
+            <Select
+              key={outlets.map((o) => o.id).join(",")}
+              label="Outlet"
+              name="outletId"
+              defaultValue={outlets.length === 1 ? String(outlets[0].id) : ""}
+            >
               <option value="">Choose an outlet</option>
               {outlets.map((o) => (
                 <option key={o.id} value={o.id}>{o.name}</option>
               ))}
             </Select>
-            <Input label="Deliveroo location id" value={locationId} onChange={(e) => setLocationId(e.target.value)} dir="ltr" />
-            <Input label="Deliveroo brand id" value={brandId} onChange={(e) => setBrandId(e.target.value)} dir="ltr" />
-            <Input label="Site id (if different)" value={siteId} onChange={(e) => setSiteId(e.target.value)} dir="ltr" />
+            <Input label="Deliveroo location id" name="locationId" value={locationId} onChange={(e) => setLocationId(e.target.value)} dir="ltr" />
+            <div>
+              <div className="flex items-end gap-2">
+                <div className="min-w-0 flex-1">
+                  <Input
+                    label="Deliveroo brand id (optional)"
+                    name="brandId"
+                    value={brandId}
+                    onChange={(e) => {
+                      setBrandId(e.target.value);
+                      setBrandError(null);
+                    }}
+                    dir="ltr"
+                    placeholder="Found automatically"
+                    aria-describedby="deliveroo-brand-help"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  loading={fetchingBrand}
+                  onClick={() => void fetchBrandId(locationId, siteId)}
+                >
+                  Get brand ID
+                </Button>
+              </div>
+              {brandError ? (
+                <p id="deliveroo-brand-help" role="alert" className="mt-1 text-xs text-red-600 dark:text-red-400">
+                  {brandError}
+                </p>
+              ) : (
+                <p id="deliveroo-brand-help" className="mt-1 text-xs text-text-faint">
+                  Leave it empty and Requital asks Deliveroo for it.
+                </p>
+              )}
+            </div>
+            <Input label="Site id (if different)" name="siteId" value={siteId} onChange={(e) => setSiteId(e.target.value)} dir="ltr" />
             <div className="sm:col-span-2 lg:col-span-4">
               <Button type="submit" loading={saving}>Add location</Button>
             </div>
