@@ -514,6 +514,7 @@ step 5 "plan"
 git -C "$APP_DIR" -c core.quotepath=off diff --name-only --no-renames -z "$PROD" "$PIN" > "$WORK_DIR/changed.z" \
   || fail "git diff failed."
 BACKEND_CHANGED=0; ADMIN_CHANGED=0; STOREFRONT_CHANGED=0
+BRAND_LOOKUP_NEW=0
 CHANGED_COUNT=0
 while IFS= read -r -d '' changed_path; do
   CHANGED_COUNT=$((CHANGED_COUNT + 1))
@@ -522,6 +523,7 @@ while IFS= read -r -d '' changed_path; do
     admin/*) ADMIN_CHANGED=1 ;;
     storefront/*) STOREFRONT_CHANGED=1 ;;
   esac
+  case "$changed_path" in backend/scripts/deliveroo-brand-lookup.ts) BRAND_LOOKUP_NEW=1 ;; esac
 done < "$WORK_DIR/changed.z"
 echo "files changed PROD..PIN: $CHANGED_COUNT"
 
@@ -760,6 +762,9 @@ integration_switch_report "after" || echo "integration switch report: skipped"
 # Once: on the deploy that adds the Deliveroo Retail migration, check that the
 # saved sandbox credentials are accepted (one token request).
 case "$PENDING" in *20261226100000_deliveroo_retail*) deliveroo_auth_report sandbox || echo "deliveroo auth check: skipped";; esac
+# Once: on the deploy that adds the brand lookup script, look up the sandbox
+# test site 101 ("POS-test") with Get Site Brand ID (one read-only call).
+if [ "$BRAND_LOOKUP_NEW" = 1 ]; then deliveroo_brand_report sandbox 101 || echo "deliveroo brand lookup: skipped"; fi
 for app in "${RESTARTED[@]}"; do scan_logs "$app" "${LOGBASE[$app]}"; done
 check_backup_log
 

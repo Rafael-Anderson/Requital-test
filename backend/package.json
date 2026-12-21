@@ -25,7 +25,8 @@
     "db:seed": "ts-node -r tsconfig-paths/register scripts/seed.ts",
     "db:seed-platform-admin": "ts-node -r tsconfig-paths/register scripts/seed-platform-admin.ts",
     "db:reset-platform-2fa": "ts-node -r tsconfig-paths/register scripts/reset-platform-admin-2fa.ts",
-    "deliveroo:auth-check": "ts-node -r tsconfig-paths/register scripts/deliveroo-auth-check.ts"
+    "deliveroo:auth-check": "ts-node -r tsconfig-paths/register scripts/deliveroo-auth-check.ts",
+    "deliveroo:brand-lookup": "ts-node -r tsconfig-paths/register scripts/deliveroo-brand-lookup.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.17.0",

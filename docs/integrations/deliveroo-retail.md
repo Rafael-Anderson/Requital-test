@@ -12,6 +12,7 @@ suite is NOT activated. Sandbox site: "POS-test", location id 101, fulfilled by 
 
 | Topic | What the docs say | Page |
 |---|---|---|
+| Site brand id | Get Site Brand ID: GET `https://API_HOST/site/v1/restaurant_locations/{site_id}`, 200 `{"id": "<site id>", "brand_id": ["<brand id>"]}` ("It always contains one element"), 400/401/404/500 as `{"error":{"code"}}`, OAuth2 client credentials, no documented scope. Read 2026-12-21. Used by Integrations > Deliveroo (`GET /deliveroo/site-brand?siteId=`) to fill the brand id. VERIFIED | https://api-docs.deliveroo.com/reference/get_v2-site-brand-id |
 | Auth | OAuth2 client credentials: POST `https://AUTH_HOST/oauth2/token` with `client_id`, `client_secret`, `grant_type=client_credentials`. AUTH_HOST is `auth-sandbox.developers.deliveroo.com` (sandbox) or `auth.developers.deliveroo.com` (production). `expires_in` 300 s. VERIFIED | authentication |
 | API hosts | `api-sandbox.developers.deliveroo.com` and `api.developers.deliveroo.com`. VERIFIED | Picking and Catalogue reference `servers` |
 | Webhook signing | Headers `X-Deliveroo-Sequence-Guid` and `X-Deliveroo-Hmac-Sha256`: HMAC-SHA256, hex, over `<guid> + " " + <raw body>` (legacy POS order webhooks use `" \n "`). The **webhook secret** is shown in the portal's Webhooks section and is not the client secret. VERIFIED | securing-webhooks |

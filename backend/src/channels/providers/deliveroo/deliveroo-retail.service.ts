@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
+  HttpStatus,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -40,6 +42,7 @@ import {
   type DeliverooEventKind,
   type EventSummary,
 } from './deliveroo-retail';
+import { lookupSiteBrand } from './deliveroo-site-brand';
 
 const logger = createLogger('DeliverooRetail');
 
@@ -757,6 +760,72 @@ export class DeliverooRetailService {
   private async assertFlag(shopId: number) {
     if (!(await this.features.isEnabled(shopId, 'marketplace_channels')))
       throw new NotFoundException();
+  }
+
+  // Integrations > Deliveroo "Get brand ID": Deliveroo's Get Site Brand ID for
+  // a site / location id, in THIS shop's environment (sandbox only for a shop in
+  // sandbox mode, production only once the platform is live), with Requital's
+  // platform credentials for that environment. Reads nothing from Deliveroo but
+  // that one site, stores nothing, and only ever answers fixed messages.
+  async siteBrand(ctx: TenantContext, siteId: string) {
+    await this.assertFlag(ctx.shopId);
+    const fail = (status: number, message: string, code: string) =>
+      new HttpException({ statusCode: status, message, code }, status);
+    const env = await this.envOfShop(ctx.shopId);
+    if (!env)
+      throw fail(
+        HttpStatus.CONFLICT,
+        "Deliveroo isn't live for your shop yet. Contact Requital support.",
+        'not_live',
+      );
+    const creds = platformCredentialsFor(env);
+    if (!creds)
+      throw fail(
+        HttpStatus.CONFLICT,
+        'Requital has not finished setting up its Deliveroo connection. Contact Requital support.',
+        'not_configured',
+      );
+    const r = await lookupSiteBrand(this.provider.api, env, creds, siteId);
+    if (r.ok) return { siteId, brandId: r.brandId, environment: env };
+    logger.warn('Deliveroo site brand lookup failed', {
+      shopId: ctx.shopId,
+      env,
+      reason: r.reason,
+      status: r.status,
+      code: r.code,
+    });
+    switch (r.reason) {
+      case 'invalid_site':
+        throw fail(
+          HttpStatus.BAD_REQUEST,
+          'Enter a valid Deliveroo location id.',
+          'invalid_site',
+        );
+      case 'not_found':
+        throw fail(
+          HttpStatus.NOT_FOUND,
+          `Deliveroo could not find a site with id ${siteId}. Check the location id in the Deliveroo Developer Portal.`,
+          'site_not_found',
+        );
+      case 'auth':
+        throw fail(
+          HttpStatus.BAD_GATEWAY,
+          "Deliveroo did not accept Requital's credentials. Contact Requital support.",
+          'auth_failed',
+        );
+      case 'rate_limited':
+        throw fail(
+          HttpStatus.TOO_MANY_REQUESTS,
+          'Deliveroo is busy. Try again in a minute.',
+          'rate_limited',
+        );
+      default:
+        throw fail(
+          HttpStatus.BAD_GATEWAY,
+          'Could not get the brand id from Deliveroo. Try again, or enter it by hand.',
+          'lookup_failed',
+        );
+    }
   }
 
   async overview(ctx: TenantContext) {

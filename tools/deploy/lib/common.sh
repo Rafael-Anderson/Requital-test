@@ -766,6 +766,20 @@ deliveroo_auth_report() {
   return 0
 }
 
+# deliveroo_brand_report <env> <siteId>: ONE Get Site Brand ID call (one token
+# request plus one GET) with Requital's platform credentials. Only the script's
+# single result line is printed: FOUND brand <id> / NOT FOUND / FAIL with the
+# HTTP status / NOT CONFIGURED. Never a credential, the token or a body.
+deliveroo_brand_report() {
+  local env="$1" site="$2" out
+  echo "deliveroo brand lookup ($env, site $site) (one read-only call; result line only):"
+  out="$(cd "$APP_DIR/backend" && timeout 60 npx --no-install ts-node -r tsconfig-paths/register scripts/deliveroo-brand-lookup.ts "$env" "$site" 2>/dev/null \
+    | grep -E '^deliveroo (sandbox|production) brand lookup site [A-Za-z0-9._:-]{1,64}: (FOUND brand [A-Za-z0-9][A-Za-z0-9._:-]{0,190} \(HTTP 200\)|NOT CONFIGURED|NOT FOUND \(HTTP [0-9]{3}(, [a-z_]{1,40})?\)|FAIL \(([a-z_]{1,40}|HTTP [0-9]{3})(, [a-z_]{1,40})?\))$')" || true
+  out="${out%%$'\n'*}"
+  echo "  ${out:-deliveroo $env brand lookup site $site: FAIL (no result)}"
+  return 0
+}
+
 payments_report() {
   local phase="$1"
   echo "payments report ($phase) (read-only; shop ids, gateways, error classes and counts only):"
