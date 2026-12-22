@@ -656,7 +656,11 @@ export default function OrderDetailModal({
                   <NoonOrderPanel orderId={order.id} canManage={!!user && SLIDER_ROLES.includes(user.role)} />
                 )}
                 {order.channel === "deliveroo" && (
-                  <DeliverooOrderPanel orderId={order.id} canManage={!!user && SLIDER_ROLES.includes(user.role)} />
+                  <DeliverooOrderPanel
+                    orderId={order.id}
+                    canManage={!!user && SLIDER_ROLES.includes(user.role)}
+                    onItemsChanged={refetch}
+                  />
                 )}
                 {order.attribution !== undefined && <OrderSourceCard attribution={order.attribution} />}
 

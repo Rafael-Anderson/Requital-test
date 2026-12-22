@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { outboundFetch } from '../common/outbound-guard';
 
 export type UdoraFetchLike = (
   url: string,
@@ -43,7 +44,7 @@ export class UdoraHttp {
       throw new Error('refusing a non-apiseller path');
     }
     const impl: UdoraFetchLike | null =
-      this.fake ?? (process.env.NODE_ENV === 'test' ? null : fetch);
+      this.fake ?? (process.env.NODE_ENV === 'test' ? null : outboundFetch('udora'));
     if (!impl) throw new Error('Udora HTTP is disabled under test');
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), UDORA_HTTP_TIMEOUT_MS);

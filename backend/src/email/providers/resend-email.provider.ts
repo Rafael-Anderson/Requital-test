@@ -8,6 +8,7 @@ import {
   platformViaDisplayName,
   sanitizeDisplayName,
 } from '../../sending-domains/sending-domain-validation';
+import { outboundFetch } from '../../common/outbound-guard';
 
 const RESEND_API_URL = 'https://api.resend.com/emails';
 const PLATFORM_FROM_ADDRESS = 'noreply@requital.io';
@@ -49,7 +50,7 @@ export class ResendEmailProvider implements EmailProvider {
       throw new InternalServerErrorException('Resend API key is missing');
     }
 
-    const res = await fetch(RESEND_API_URL, {
+    const res = await outboundFetch('email')(RESEND_API_URL, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${apiKey}`,

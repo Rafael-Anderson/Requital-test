@@ -17,6 +17,10 @@ import {
   isGatewayCurrencyBlocked,
 } from '../blocked-gateway-currencies';
 import { platformEnv } from '../../platform-config/platform-config.store';
+import {
+  assertOutboundAllowed,
+  outboundFetch,
+} from '../../common/outbound-guard';
 
 // The Playwright suite's fake Stripe API (e2e/fake-stripe.ts). Honoured only
 // when E2E_FAKE_STRIPE_URL names a LOCAL http(s) origin AND NODE_ENV is not
@@ -81,10 +85,20 @@ export class StripePaymentProvider implements PaymentProvider {
         "No Stripe secret key configured: set it on the shop's Payment Gateways settings, or STRIPE_SECRET_KEY as a platform fallback",
       );
     }
+    const fake = fakeStripeApi();
+    // Every use of this client is a network call (webhooks verify statically).
+    if (!fake && process.env.NODE_ENV !== 'test')
+      assertOutboundAllowed('stripe');
     let client = this.clients.get(key);
     if (!client) {
-      const fake = fakeStripeApi();
-      client = fake ? new Stripe(key, fake) : new Stripe(key);
+      client = fake
+        ? new Stripe(key, fake)
+        : process.env.NODE_ENV === 'test'
+          ? // Tests reach the guard through the SDK, so a mocked fetch still works.
+            new Stripe(key, {
+              httpClient: Stripe.createFetchHttpClient(outboundFetch('stripe')),
+            })
+          : new Stripe(key);
       this.clients.set(key, client);
     }
     return client;

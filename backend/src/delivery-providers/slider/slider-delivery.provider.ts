@@ -9,6 +9,7 @@ import type {
   DeliveryStatus,
 } from './slider-delivery.interface';
 import { createLogger } from '../../common/logging/logger';
+import { outboundFetch } from '../../common/outbound-guard';
 
 const logger = createLogger('SliderDeliveryProvider');
 
@@ -82,7 +83,7 @@ async function sliderFetch<T>(
   let attempt = 0;
   for (;;) {
     attempt += 1;
-    res = await fetch(url, {
+    res = await outboundFetch('slider')(url, {
       ...init,
       headers,
       ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),

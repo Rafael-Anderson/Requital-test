@@ -200,6 +200,8 @@ export interface ProviderCallResult {
   // The marketplace's answer, when the caller needs the changed order. Never
   // shown or logged.
   order?: unknown;
+  // Not a refusal: no answer, or a server error. The change may have been made.
+  uncertain?: boolean;
 }
 
 // One write-only field of a provider's credential form, so the merchant UI draws

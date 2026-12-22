@@ -95,7 +95,7 @@ catalogue goes through the Catalogue API with Sync to Deliveroo).
   409 counts as done. While it fails the order shows the error. Accept and reject from the
   Marketplace desk go to the Picking endpoints (reject reasons mapped to the Picking enum). Item removal (one batched
   `PUT /picking/v2`) and substitution from the order's Deliveroo panel, only while the order is `placed`; they
-  change the order at Deliveroo only (the Requital lines and stock reservation are not changed: known limitation).
+  change our order too, once Deliveroo confirms (section 2c).
   Rider status is stored and written to the order timeline. Cancellations come through the existing status path;
   a remake is a new order showing its parent.
 - **Picking an order item by item** (`deliveroo-picking.service.ts`). The order's Deliveroo panel has a tick per item
@@ -157,6 +157,34 @@ is INFERRED from the documented call each scenario is named after.
 | 12 | Request more time | `PUT .../request-more-time` | Panel, "Need more time?", Ask Deliveroo, before accepting and before a rider is assigned |
 
 All of 4, 6 and 9 to 12 must happen before the order is accepted.
+
+## 2c. Item changes update the Requital order
+
+`deliveroo-order-sync.service.ts`. Every order Deliveroo sends (the answer to a change, a webhook, the poll) is stored as the
+newest snapshot on `deliverooorder` (lines and total, no customer data), then applied to our order in one transaction:
+lines, total, VAT, stock (what was removed is released, what was added is reserved), a superseded invoice and one timeline row,
+"Items changed on Deliveroo". Reports, refunds and invoices read the updated order.
+
+- **Once only**: `snapshotVersion` goes up when the content changes and `appliedVersion` follows it inside the same transaction,
+  so the same order by answer, webhook and poll is applied once. A changed item gets a new id at Deliveroo; a payload that still
+  names a retired id, or with an older `updated_at`, is stale and ignored.
+- **Refused**: nothing changes. **Answer lost** (timeout, 5xx, or a success without the order): nothing is guessed, the order is
+  read back from Deliveroo first (`readBack`), for up to 24 hours.
+- **Not applied yet**: tried again every minute, every 15 minutes after an hour, for 7 days (`syncRetryAt`, a 15-second job). The
+  order's Deliveroo panel shows why (`syncError`).
+- **VAT**: Deliveroo sends none. New Retail orders capture it at arrival from each product's own rate, contained in the price
+  (`inclusive-vat.ts`, `channelorder.taxInclusive`). An unknown rate, or an order from before this, stays unknown (NULL).
+
+**Our order can still differ from Deliveroo's when**
+
+- the replacement is not linked to a Requital product: the order is left as it was with a warning, and is updated once linked;
+- the order already has a return, or is in another currency: it is left for a person to check;
+- the order was cancelled: it keeps the figures it had;
+- a change was made on Deliveroo's own tablet: we learn it from the webhook, or from the poll (open orders only, every 2 minutes);
+- Deliveroo stayed unreachable past the limits above.
+
+Also: a Deliveroo offer discount stays as it was when the order was placed, fees such as a bag fee are only inside the total, and
+the nightly analytics rollup of a past day is not recomputed.
 
 ## 2b. Guidelines not met yet
 

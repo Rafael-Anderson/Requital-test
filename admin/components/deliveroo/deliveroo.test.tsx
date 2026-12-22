@@ -271,6 +271,8 @@ describe("DeliverooOrderPanel", () => {
     moreTimeMinutes: null as number | null,
     canAskMoreTime: false,
     items: [{ id: "it-1", name: "Roses", quantity: 3, picked: false }],
+    itemsPending: false,
+    itemsError: null as string | null,
     canAmend: true,
   };
 
@@ -327,6 +329,26 @@ describe("DeliverooOrderPanel", () => {
     api.getDeliverooOrderInfo.mockResolvedValue({ ...info, startPickingError: "Deliveroo answered 503", startPickingRetrying: true });
     render(<DeliverooOrderPanel orderId={5} canManage />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Deliveroo answered 503. Requital is trying again. Accept or reject the order within 10 minutes.");
+  });
+
+  it("reloads the order once its items changed, not while the change is still to be applied", async () => {
+    const changed = { ...info, items: [{ ...info.items[0], id: "it-2", quantity: 1 }] };
+    api.getDeliverooOrderInfo
+      .mockResolvedValueOnce(info)
+      .mockResolvedValueOnce({ ...changed, itemsPending: true, itemsError: "Lilies was added at Deliveroo and is not linked to a product yet." })
+      .mockResolvedValue(changed);
+    api.updateDeliverooItems.mockResolvedValue({ ok: true });
+    api.setDeliverooItemPicked.mockResolvedValue({ ok: true });
+    const onItemsChanged = vi.fn();
+    render(<DeliverooOrderPanel orderId={5} canManage onItemsChanged={onItemsChanged} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Change quantity" }));
+    fireEvent.change(screen.getByLabelText("How many Roses can you send?"), { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The items on this order are not the ones Deliveroo has. Lilies was added at Deliveroo and is not linked to a product yet.");
+    expect(onItemsChanged).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText("1 x Roses"));
+    await waitFor(() => expect(onItemsChanged).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("hides item changes from staff who cannot manage orders and renders nothing for a non-Deliveroo order", async () => {

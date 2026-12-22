@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { isMyshopifyDomain } from './shopify-domain';
+import { outboundFetch } from '../common/outbound-guard';
 
 export type FetchLike = (
   url: string,
@@ -31,7 +32,7 @@ export class ShopifyHttp {
     if (!path.startsWith('/admin/')) throw new Error('refusing a non-admin path');
     const impl: FetchLike | null =
       this.fake ??
-      (process.env.NODE_ENV === 'test' ? null : (fetch as unknown as FetchLike));
+      (process.env.NODE_ENV === 'test' ? null : (outboundFetch('shopify') as unknown as FetchLike));
     if (!impl) throw new Error('Shopify HTTP is disabled under test');
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), SHOPIFY_HTTP_TIMEOUT_MS);

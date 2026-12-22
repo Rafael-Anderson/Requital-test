@@ -5,6 +5,7 @@ import {
   hashEmailForAdPlatform,
   hashPhoneForAdPlatform,
 } from './conversion-platform-assumptions';
+import { outboundFetch } from '../common/outbound-guard';
 
 const TIMEOUT_MS = 10_000;
 
@@ -47,7 +48,7 @@ export class SnapCapiClient {
   }): Promise<void> {
     let res: Response;
     try {
-      res = await fetch(A.endpoint.replace('{pixelId}', encodeURIComponent(params.pixelId)), {
+      res = await outboundFetch('snapchat_ads')(A.endpoint.replace('{pixelId}', encodeURIComponent(params.pixelId)), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

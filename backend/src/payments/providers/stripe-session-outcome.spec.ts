@@ -6,9 +6,12 @@ import { StripePaymentProvider } from './stripe-payment.provider';
 // independent.
 const retrieveSession = jest.fn();
 jest.mock('stripe', () =>
-  jest.fn().mockImplementation(() => ({
-    checkout: { sessions: { retrieve: retrieveSession } },
-  })),
+  Object.assign(
+    jest.fn().mockImplementation(() => ({
+      checkout: { sessions: { retrieve: retrieveSession } },
+    })),
+    { createFetchHttpClient: jest.fn() },
+  ),
 );
 
 describe('StripePaymentProvider.retrieveSessionOutcome', () => {

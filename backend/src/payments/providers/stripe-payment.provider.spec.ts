@@ -9,10 +9,13 @@ import { toMinorUnits } from '../../common/currency-minor-units';
 const createSession = jest.fn();
 const createRefund = jest.fn();
 jest.mock('stripe', () =>
-  jest.fn().mockImplementation(() => ({
-    checkout: { sessions: { create: createSession } },
-    refunds: { create: createRefund },
-  })),
+  Object.assign(
+    jest.fn().mockImplementation(() => ({
+      checkout: { sessions: { create: createSession } },
+      refunds: { create: createRefund },
+    })),
+    { createFetchHttpClient: jest.fn() },
+  ),
 );
 
 interface SessionBody {

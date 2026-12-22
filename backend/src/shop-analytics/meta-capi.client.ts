@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { outboundFetch } from '../common/outbound-guard';
 
 const GRAPH_VERSION = 'v21.0';
 const TIMEOUT_MS = 10_000;
@@ -27,7 +28,7 @@ export class MetaCapiClient {
 
     let res: Response;
     try {
-      res = await fetch(
+      res = await outboundFetch('meta_ads')(
         `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(params.pixelId)}/events`,
         {
           method: 'POST',

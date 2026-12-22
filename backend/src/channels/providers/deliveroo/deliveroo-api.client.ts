@@ -5,6 +5,10 @@ import {
   type DeliverooCredentials,
   type DeliverooEnv,
 } from './deliveroo-environment';
+import {
+  OutboundBlockedError,
+  outboundFetch,
+} from '../../../common/outbound-guard';
 
 export type { DeliverooCredentials } from './deliveroo-environment';
 
@@ -46,7 +50,15 @@ export interface DeliverooResponse {
 }
 
 // A failure that is safe to show: fixed wording, no URL, no body, no token.
-export class DeliverooCallError extends Error {}
+export class DeliverooCallError extends Error {
+  // uncertain: the request may have reached Deliveroo, so it is not a refusal.
+  constructor(
+    message?: string,
+    readonly uncertain = false,
+  ) {
+    super(message);
+  }
+}
 
 // Deliveroo's own short error code (`{"error":{"code":"..."}}`), only if it looks
 // like a code. Everything else in a response body is ignored.
@@ -114,12 +126,15 @@ const TOKEN_SAFETY_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 const UPLOAD_TIMEOUT_MS = 60_000;
 
+// Keep the guard's own explanation instead of "could not reach".
+function throwIfBlocked(err: unknown): void {
+  if (err instanceof OutboundBlockedError)
+    throw new DeliverooCallError(err.message);
+}
+
 export class DeliverooApiClient {
   // Overridable seams for tests.
-  fetchImpl: typeof fetch = (
-    input: string | URL | Request,
-    init?: RequestInit,
-  ) => globalThis.fetch(input, init);
+  fetchImpl: typeof fetch = outboundFetch('deliveroo');
   now: () => number = () => Date.now();
 
   private readonly tokens = new Map<string, CachedToken>();
@@ -178,7 +193,8 @@ export class DeliverooApiClient {
         redirect: 'error',
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
-    } catch {
+    } catch (err) {
+      throwIfBlocked(err);
       throw new DeliverooCallError(`Could not reach the Deliveroo ${env}`);
     }
     if (res.status === 400 || res.status === 401) {
@@ -237,7 +253,8 @@ export class DeliverooApiClient {
         signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
       });
       return res.status;
-    } catch {
+    } catch (err) {
+      throwIfBlocked(err);
       throw new DeliverooCallError('Could not upload the catalogue');
     }
   }
@@ -269,8 +286,12 @@ export class DeliverooApiClient {
           redirect: 'error',
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
-      } catch {
-        throw new DeliverooCallError(`Could not reach the Deliveroo ${env}`);
+      } catch (err) {
+        throwIfBlocked(err);
+        throw new DeliverooCallError(
+          `Could not reach the Deliveroo ${env}`,
+          true,
+        );
       }
       if (res.status === 401 && attempt === 0) {
         this.invalidate(creds, env);

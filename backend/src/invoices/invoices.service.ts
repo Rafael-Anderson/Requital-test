@@ -138,7 +138,8 @@ export class InvoicesService {
           `INSERT INTO invoice (orderId, shopId, type, invoiceNumber, subtotal, taxAmount, total, currency, taxInclusive,
                                 snapshotJson, snapshotVersion)
            VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT currency FROM \`order\` WHERE id = ?),
-                   (SELECT taxInclusive FROM shop WHERE id = ?), ?, ?)`,
+                   COALESCE((SELECT taxInclusive FROM channelorder WHERE orderId = ?),
+                            (SELECT taxInclusive FROM shop WHERE id = ?)), ?, ?)`,
           [
             order.id,
             ctx.shopId,
@@ -154,6 +155,8 @@ export class InvoicesService {
             // Whether `subtotal` above already contains the tax. Frozen for the
             // same reason as currency: flipping the shop toggle must not rewrite
             // the arithmetic of a document already issued. See invoice-html.ts.
+            // A marketplace order whose prices contain its VAT says so itself.
+            order.id,
             ctx.shopId,
             snapshot ? JSON.stringify(snapshot) : null,
             snapshot ? INVOICE_SNAPSHOT_VERSION : null,

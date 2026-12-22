@@ -11,6 +11,7 @@ import { PaymentProviderNotConfiguredException } from '../payment-provider-not-c
 import { createLogger } from '../../common/logging/logger';
 import { toMajorUnitString } from '../../common/currency-minor-units';
 import { platformEnv } from '../../platform-config/platform-config.store';
+import { outboundFetch } from '../../common/outbound-guard';
 
 const logger = createLogger('PayPalPaymentProvider');
 const PAYPAL_API_URL =
@@ -56,7 +57,7 @@ async function getAccessToken(
   if (cached && cached.expiresAt > Date.now()) {
     return cached.accessToken;
   }
-  const res = await fetch(`${PAYPAL_API_URL}/v1/oauth2/token`, {
+  const res = await outboundFetch('paypal')(`${PAYPAL_API_URL}/v1/oauth2/token`, {
     method: 'POST',
     headers: {
       Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`,
@@ -117,7 +118,7 @@ export class PayPalPaymentProvider implements PaymentProvider {
     }
 
     const accessToken = await getAccessToken(clientId, clientSecret);
-    const res = await fetch(`${PAYPAL_API_URL}/v2/checkout/orders`, {
+    const res = await outboundFetch('paypal')(`${PAYPAL_API_URL}/v2/checkout/orders`, {
       signal: params.signal,
       method: 'POST',
       headers: {
@@ -185,7 +186,7 @@ export class PayPalPaymentProvider implements PaymentProvider {
     const headers = JSON.parse(signatureHeader) as PayPalHeaders;
     const webhookEvent: unknown = JSON.parse(payload.toString('utf8'));
     const accessToken = await getAccessToken(clientId, clientSecret);
-    const verifyRes = await fetch(
+    const verifyRes = await outboundFetch('paypal')(
       `${PAYPAL_API_URL}/v1/notifications/verify-webhook-signature`,
       {
         method: 'POST',
@@ -248,7 +249,7 @@ export class PayPalPaymentProvider implements PaymentProvider {
       throw new PaymentProviderNotConfiguredException('PayPal');
     }
     const accessToken = await getAccessToken(clientId, clientSecret);
-    const res = await fetch(
+    const res = await outboundFetch('paypal')(
       `${PAYPAL_API_URL}/v2/payments/captures/${params.chargeReference}/refund`,
       {
         method: 'POST',

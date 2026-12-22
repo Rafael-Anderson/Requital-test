@@ -21,6 +21,7 @@ import {
   DeliverooChannelProvider,
 } from '../src/channels/providers/deliveroo/deliveroo-channel.provider';
 import { ChannelSweepService } from '../src/channels/channel-sweep.service';
+import { DeliverooOrderSyncService } from '../src/channels/providers/deliveroo/deliveroo-order-sync.service';
 import { DeliverooRetailService } from '../src/channels/providers/deliveroo/deliveroo-retail.service';
 
 jest.setTimeout(300000);
@@ -88,6 +89,10 @@ describe('Deliveroo Retail Platform Suite', () => {
   let prep: [number, unknown] = [200, {}];
   let moreTime: [number, unknown] = [200, {}];
   let amended: [number, unknown] = [200, {}];
+  // POST amendments; GET one order (null = only its status); no answer at all.
+  let replaced: [number, unknown] = [201, {}];
+  let orderNow: unknown = null;
+  let lostAnswer = false;
   let activeOrders: unknown = { orders: [], meta: { page_count: 1 } };
   let pickingStatus = 'accepted';
   let startStatus = 204;
@@ -137,7 +142,7 @@ describe('Deliveroo Retail Platform Suite', () => {
         /\/picking\/v2\/orders\/[^/]+$/.test(url) &&
         method === 'GET'
       ) {
-        json = { id: url.split('/').pop(), status: pickingStatus };
+        json = orderNow ?? { id: url.split('/').pop(), status: pickingStatus };
       } else if (url.includes('/start_picking')) status = startStatus;
       else if (url.endsWith('/listings')) {
         status = listingStatus;
@@ -154,13 +159,15 @@ describe('Deliveroo Retail Platform Suite', () => {
       else if (url.endsWith('/reject')) status = 204;
       else if (url.includes('/substitute'))
         json = [{ substitution_id: 'sub-1', name: 'Tulips', price: 1500 }];
-      else if (url.includes('/amendments')) status = 201;
+      else if (url.includes('/amendments')) [status, json] = replaced;
       else if (url.includes('/catalogue/uploads'))
         json = {
           upload_url: UPLOAD_URL,
           upload_id: `up-${Date.now()}-${++uploadSeq}`,
         };
     }
+    if (lostAnswer && method !== 'GET' && url.includes('/picking/'))
+      return Promise.reject(new Error('socket hang up'));
     return Promise.resolve(
       new Response(status === 204 ? null : JSON.stringify(json), { status }),
     );
@@ -391,6 +398,9 @@ describe('Deliveroo Retail Platform Suite', () => {
     prep = [200, {}];
     moreTime = [200, {}];
     amended = [200, {}];
+    replaced = [201, {}];
+    orderNow = null;
+    lostAnswer = false;
     siteStatus = 200;
     siteBrand = 'FAKE-BRAND-R';
     activeOrders = { orders: [], meta: { page_count: 1 } };
@@ -655,8 +665,10 @@ describe('Deliveroo Retail Platform Suite', () => {
         .set(h(a))
         .send({ amendments: [{ itemId, finalQuantity: 1 }] })
         .expect(201);
-      const put = calls.filter((c) => /\/picking\/v2\/orders\//.test(c.url));
+      const put = calls.filter((c) => c.method === 'PUT');
       expect(put).toHaveLength(1);
+      // The answer did not carry the order, so it was read back.
+      expect(calls.filter((c) => c.method === 'GET')).toHaveLength(1);
       expect(put[0].body).toEqual({
         item_amendments: [
           { amends: { id: itemId, quantity: 3 }, final_quantity: 1 },
@@ -1081,6 +1093,525 @@ describe('Deliveroo Retail Platform Suite', () => {
   });
 
   // ===========================================================================
+  describe('item changes reach the Requital order', () => {
+    interface Item {
+      id: string;
+      pos_item_id: string;
+      name: string;
+      quantity: number;
+      total_unit_price: { fractional: number };
+    }
+    let vat5 = 0;
+    // A placed order: 3 roses at AED 25 and 2 tulips at AED 10.50, both with 5%
+    // VAT in the price. Each product starts with 10 in stock.
+    async function twoLines(shop = a, conn = ca) {
+      if (!vat5) {
+        vat5 = (
+          await db.execute(
+            `INSERT INTO taxclass (shopId, name, rate, type) VALUES (?, 'VAT 5', '5.00', 'standard')`,
+            [a.shopId],
+          )
+        ).insertId;
+      }
+      const product = async (name: string, price: number, plu = true) => {
+        const p = await f.stockedProduct(shop, 10, { price, name });
+        await db.execute(`UPDATE product SET taxClassId = ? WHERE id = ?`, [
+          shop === a ? vat5 : null,
+          p.id,
+        ]);
+        if (plu)
+          await db.execute(
+            `INSERT INTO channelitemmapping (shopId, provider, externalItemId, productId, externalName) VALUES (?, 'deliveroo', ?, ?, 'x')`,
+            [shop.shopId, `rq-${p.id}`, p.id],
+          );
+        return p;
+      };
+      const roses = await product('Roses', 25);
+      const tulips = await product('Tulips', 10.5);
+      const item = (
+        p: { id: number },
+        name: string,
+        quantity: number,
+        minor: number,
+      ): Item =>
+        ({
+          id: `it-${f.uniq()}`,
+          pos_item_id: `rq-${p.id}`,
+          name,
+          quantity,
+          unit_price: aed(minor),
+          total_unit_price: aed(minor),
+          discount_amount: aed(0),
+          modifiers: [],
+        }) as unknown as Item;
+      const items = [
+        item(roses, 'Roses', 3, 2500),
+        item(tulips, 'Tulips', 2, 1050),
+      ];
+      const o = fakeOrder({
+        location_id: conn.locationId,
+        brand_id: 'FAKE-BRAND-R',
+        items,
+        archived_items: [],
+        updated_at_epoch_ms: 1_000,
+        subtotal: aed(9600),
+        total_price: aed(9600),
+      }) as unknown as Record<string, unknown> & { id: string; items: Item[] };
+      await deliverPicking(conn, o);
+      const co = await waitFor(async () => {
+        const row = await channelOrder(conn.id, o.id);
+        return row?.orderId ? row : null;
+      });
+      await waitFor(async () => {
+        const row = await deliverooOrder(conn.id, o.id);
+        return row?.startPickingAt && row.snapshotVersion ? row : null;
+      });
+      calls.length = 0;
+      return {
+        o,
+        orderId: Number(co.orderId),
+        roses,
+        tulips,
+        item,
+        product,
+        url: `/deliveroo/orders/${co.orderId}`,
+      };
+    }
+    // The order as Deliveroo sends it after a change: changed items get new ids,
+    // the old ones move to archived_items, total_price stays the original.
+    let clock = 2_000;
+    function after(
+      o: Record<string, unknown> & { items: Item[] },
+      change: (i: Item) => Item | null,
+      answer = false,
+    ) {
+      const items: Item[] = [];
+      const archived: Item[] = [
+        ...((o.archived_items as Item[] | undefined) ?? []),
+      ];
+      for (const i of o.items) {
+        const n = change(i);
+        if (n === i) items.push(i);
+        else {
+          archived.push(i);
+          if (n) items.push({ ...n, id: `it-${f.uniq()}` });
+        }
+      }
+      const total = items.reduce(
+        (sum, i) => sum + i.total_unit_price.fractional * i.quantity,
+        0,
+      );
+      const rest = { ...o };
+      delete rest.updated_at_epoch_ms;
+      return {
+        ...rest,
+        items,
+        archived_items: archived,
+        subtotal_after_substitutions: aed(total),
+        total_after_substitutions: aed(total),
+        // The PUT and POST answers carry no update time.
+        ...(answer ? {} : { updated_at_epoch_ms: (clock += 1000) }),
+      } as typeof o;
+    }
+    const state = async (orderId: number) => {
+      const order = await f.orderRow(orderId);
+      const items = await db.query<RowDataPacket[]>(
+        `SELECT productId, quantity, priceAtPurchase, taxAmount, taxRate FROM orderitem WHERE orderId = ? ORDER BY id`,
+        [orderId],
+      );
+      return {
+        total: Number(order.total),
+        tax: order.taxAmount === null ? null : Number(order.taxAmount),
+        items: items.map((i) => [
+          i.productId,
+          i.quantity,
+          Number(i.priceAtPurchase),
+        ]),
+        lineTax: items.map((i) =>
+          i.taxAmount === null ? null : Number(i.taxAmount),
+        ),
+      };
+    };
+    // Stock now, checked against the ledger (every movement sums to it).
+    const stock = async (p: { id: number }, shop = a) => {
+      const ing = (await f.shadowIngredientId(p.id)) as number;
+      const now = await f.stockOf(shop.outletId, ing);
+      expect(await f.ledgerSum(shop.outletId, ing)).toBe(now);
+      return now;
+    };
+    const timeline = async (orderId: number) => {
+      const res = await r()
+        .get(`/orders/${orderId}/history`)
+        .set(h(a))
+        .expect(200);
+      return (
+        res.body as { status: string; detail?: string; actorName: string }[]
+      ).filter((e) => e.status === 'items_changed');
+    };
+    const reduce = (url: string, itemId: string, finalQuantity: number) =>
+      r()
+        .post(`${url}/items`)
+        .set(h(a))
+        .send({ amendments: [{ itemId, finalQuantity }] });
+    const sync = () => app.get(DeliverooOrderSyncService);
+    const settled = async (id: string) =>
+      waitFor(async () => {
+        const row = await deliverooOrder(ca.id, id);
+        return row.appliedVersion === row.snapshotVersion ? row : null;
+      });
+
+    it('a new order has its VAT captured from prices that contain it', async () => {
+      const t = await twoLines();
+      // 75 * 5/105 = 3.571..., 21 * 5/105 = 1.00
+      expect(await state(t.orderId)).toEqual({
+        total: 96,
+        tax: 4.57,
+        items: [
+          [t.roses.id, 3, 25],
+          [t.tulips.id, 2, 10.5],
+        ],
+        lineTax: [3.57, 1],
+      });
+      expect(await stock(t.roses)).toBe(7);
+      expect(await timeline(t.orderId)).toEqual([]);
+    });
+
+    it('a reduced and a removed item change the lines, total, VAT and stock, once, however often Deliveroo repeats it', async () => {
+      const t = await twoLines();
+      const invoice = await r()
+        .post('/invoices')
+        .set(h(a))
+        .send({ orderId: t.orderId, type: 'INVOICE' })
+        .expect(201);
+      const next = after(
+        t.o,
+        (i) => (i.name === 'Roses' ? { ...i, quantity: 1 } : null),
+        true,
+      );
+      amended = [200, next];
+      await r()
+        .post(`${t.url}/items`)
+        .set(h(a))
+        .send({
+          amendments: [
+            { itemId: t.o.items[0].id, finalQuantity: 1 },
+            { itemId: t.o.items[1].id, finalQuantity: 0 },
+          ],
+        })
+        .expect(201);
+      const want = {
+        total: 25,
+        tax: 1.19,
+        items: [[t.roses.id, 1, 25]],
+        lineTax: [1.19],
+      };
+      expect(await state(t.orderId)).toEqual(want);
+      expect(await stock(t.roses)).toBe(9);
+      expect(await stock(t.tulips)).toBe(10);
+
+      // The same change by webhook (twice) and by polling.
+      const hook = { ...next, updated_at_epoch_ms: 5_000 };
+      await deliverPicking(ca, hook);
+      await deliverPicking(ca, hook);
+      await retail.recordPolledOrder(
+        (await app.get(ChannelConnectionsService).findById(ca.id))!,
+        { event: 'order.new', body: { order: hook } },
+      );
+      // An older webhook that still has the old items is ignored.
+      await deliverPicking(ca, { ...t.o, display_id: 'OLD' });
+      await new Promise((res) => setTimeout(res, 300));
+      expect(await state(t.orderId)).toEqual(want);
+      expect(await stock(t.roses)).toBe(9);
+      expect(await stock(t.tulips)).toBe(10);
+      expect((await deliverooOrder(ca.id, t.o.id)).itemsJson).toMatchObject([
+        { id: next.items[0].id, quantity: 1 },
+      ]);
+
+      const log = await timeline(t.orderId);
+      expect(log).toHaveLength(1);
+      expect(log[0].detail).toBe(
+        'Roses: 3 changed to 1. Tulips: removed. Total: AED 96.00 changed to 25.00',
+      );
+      expect(log[0].actorName).not.toBe('Deliveroo');
+      const inv = await db.query<RowDataPacket[]>(
+        `SELECT taxInclusive, taxAmount, supersededAt FROM invoice WHERE id = ?`,
+        [body<{ id: number }>(invoice).id],
+      );
+      expect(inv[0].taxInclusive).toBe(true);
+      expect(Number(inv[0].taxAmount)).toBe(4.57);
+      expect(inv[0].supersededAt).not.toBeNull();
+    });
+
+    it('a replacement takes the old product off and reserves the new one, at the price Deliveroo charges', async () => {
+      const t = await twoLines();
+      const lilies = await t.product('Lilies', 30);
+      const next = after(
+        t.o,
+        (i) => (i.name === 'Tulips' ? t.item(lilies, 'Lilies', 2, 900) : i),
+        true,
+      );
+      replaced = [201, next];
+      await r()
+        .post(`${t.url}/items/${t.o.items[1].id}/substitute`)
+        .set(h(a))
+        .send({ substitutionId: 'sub-1' })
+        .expect(201);
+      expect(await state(t.orderId)).toEqual({
+        total: 93,
+        tax: 4.43,
+        items: [
+          [t.roses.id, 3, 25],
+          [lilies.id, 2, 9],
+        ],
+        lineTax: [3.57, 0.86],
+      });
+      expect(await stock(t.tulips)).toBe(10);
+      expect(await stock(lilies)).toBe(8);
+      expect(await stock(t.roses)).toBe(7);
+      expect((await timeline(t.orderId))[0].detail).toBe(
+        'Tulips: removed. Lilies: added, quantity 2. Total: AED 96.00 changed to 93.00',
+      );
+      // Cancelling gives back exactly what the changed order holds.
+      await deliverPicking(ca, { ...next, status: 'canceled' });
+      await waitFor(async () =>
+        (await f.orderRow(t.orderId)).status === 'cancelled' ? true : null,
+      );
+      expect(await stock(lilies)).toBe(10);
+      expect(await stock(t.tulips)).toBe(10);
+      expect(await stock(t.roses)).toBe(10);
+    });
+
+    it('a refusal changes nothing', async () => {
+      const t = await twoLines();
+      const was = await state(t.orderId);
+      amended = [409, { error: { code: 'ORDER_NOT_PICKABLE' } }];
+      await reduce(t.url, t.o.items[0].id, 1).expect(409);
+      expect(await state(t.orderId)).toEqual(was);
+      expect(await stock(t.roses)).toBe(7);
+      expect(await timeline(t.orderId)).toEqual([]);
+      const row = await deliverooOrder(ca.id, t.o.id);
+      expect(row.syncRetryAt).toBeNull();
+      expect(row.readBack).toBe(false);
+    });
+
+    it('a change made on the Deliveroo tablet arrives by webhook or by polling, at the same moment, and is applied once', async () => {
+      const t = await twoLines();
+      const next = after(t.o, (i) =>
+        i.name === 'Roses' ? { ...i, quantity: 2 } : i,
+      );
+      const conn = (await app.get(ChannelConnectionsService).findById(ca.id))!;
+      const polled = { event: 'order.new', body: { order: next } };
+      await Promise.all([
+        deliverPicking(ca, next),
+        retail.recordPolledOrder(conn, polled),
+        deliverPicking(ca, next),
+        retail.recordPolledOrder(conn, polled),
+      ]);
+      await settled(t.o.id);
+      await new Promise((res) => setTimeout(res, 300));
+      expect((await state(t.orderId)).total).toBe(71);
+      expect(await stock(t.roses)).toBe(8);
+      const log = await timeline(t.orderId);
+      expect(log).toHaveLength(1);
+      expect(log[0].actorName).toBe('Deliveroo');
+    });
+
+    it('a lost answer is read back: applied if Deliveroo made the change, refused if not, and tried again if it cannot be read', async () => {
+      const t = await twoLines();
+      const next = after(t.o, (i) =>
+        i.name === 'Roses' ? { ...i, quantity: 2 } : i,
+      );
+      lostAnswer = true;
+      orderNow = t.o;
+      await reduce(t.url, t.o.items[0].id, 2).expect(409);
+      expect((await state(t.orderId)).total).toBe(96);
+
+      orderNow = next;
+      await reduce(t.url, t.o.items[0].id, 2).expect(201);
+      expect((await state(t.orderId)).total).toBe(71);
+      expect(await timeline(t.orderId)).toHaveLength(1);
+
+      const last = after(next, (i) => (i.name === 'Roses' ? null : i));
+      orderNow = null;
+      const res = await reduce(t.url, next.items[0].id, 0).expect(409);
+      expect((res.body as { message: string }).message).toContain(
+        'Requital reads the order again',
+      );
+      expect((await deliverooOrder(ca.id, t.o.id)).readBack).toBe(true);
+      orderNow = last;
+      await sync().retry(new Date(Date.now() + 61_000));
+      expect((await state(t.orderId)).total).toBe(21);
+      expect(await stock(t.roses)).toBe(10);
+      const row = await deliverooOrder(ca.id, t.o.id);
+      expect(row.readBack).toBe(false);
+      expect(row.syncRetryAt).toBeNull();
+    });
+
+    it('a replacement that is not linked to a product leaves the order as it was, says why, and is applied once it is linked', async () => {
+      const t = await twoLines();
+      const was = await state(t.orderId);
+      const lilies = await t.product('Lilies', 9, false);
+      await deliverPicking(
+        ca,
+        after(t.o, (i) =>
+          i.name === 'Tulips' ? t.item(lilies, 'Lilies', 2, 900) : i,
+        ),
+      );
+      await waitFor(async () =>
+        (await deliverooOrder(ca.id, t.o.id)).syncError ? true : null,
+      );
+      expect(await state(t.orderId)).toEqual(was);
+      expect(await stock(t.tulips)).toBe(8);
+      const panel = await r().get(t.url).set(h(a)).expect(200);
+      expect(panel.body).toMatchObject({
+        itemsPending: true,
+        itemsError:
+          'Lilies was added at Deliveroo and is not linked to a product yet. Link it under Marketplaces and this order updates by itself.',
+      });
+      const listed = await db.query<RowDataPacket[]>(
+        `SELECT occurrences FROM channelunmappeditem WHERE shopId = ? AND externalItemId = ?`,
+        [a.shopId, `rq-${lilies.id}`],
+      );
+      expect(listed).toHaveLength(1);
+      await db.execute(
+        `INSERT INTO channelitemmapping (shopId, provider, externalItemId, productId, externalName) VALUES (?, 'deliveroo', ?, ?, 'x')`,
+        [a.shopId, `rq-${lilies.id}`, lilies.id],
+      );
+      await sync().retry(new Date(Date.now() + 61_000));
+      expect((await state(t.orderId)).total).toBe(93);
+      expect(await stock(lilies)).toBe(8);
+      const done = await r().get(t.url).set(h(a)).expect(200);
+      expect(done.body).toMatchObject({
+        itemsPending: false,
+        itemsError: null,
+      });
+    });
+
+    it('an order still waiting for a mapping takes the change, and becomes an order when the unknown item is gone', async () => {
+      const known = await f.stockedProduct(a, 10, { price: 25 });
+      await db.execute(
+        `INSERT INTO channelitemmapping (shopId, provider, externalItemId, productId, externalName) VALUES (?, 'deliveroo', ?, ?, 'x')`,
+        [a.shopId, `rq-${known.id}`, known.id],
+      );
+      const line = (plu: string, name: string, quantity: number) =>
+        ({
+          id: `it-${f.uniq()}`,
+          pos_item_id: plu,
+          name,
+          quantity,
+          unit_price: aed(2500),
+          total_unit_price: aed(2500),
+          discount_amount: aed(0),
+          modifiers: [],
+        }) as unknown as Item;
+      const o = fakeOrder({
+        location_id: ca.locationId,
+        items: [
+          line(`rq-${known.id}`, 'Roses', 2),
+          line(`unknown-${f.uniq()}`, 'Mystery', 1),
+        ],
+        total_price: aed(7500),
+        subtotal: aed(7500),
+      }) as unknown as Record<string, unknown> & { id: string; items: Item[] };
+      await deliverPicking(ca, o);
+      expect((await channelOrder(ca.id, o.id)).orderId).toBeNull();
+      await deliverPicking(
+        ca,
+        after(o, (i) => (i.name === 'Mystery' ? null : i)),
+      );
+      const co = await waitFor(async () => {
+        const row = await channelOrder(ca.id, o.id);
+        return row.orderId ? row : null;
+      });
+      expect(await state(Number(co.orderId))).toMatchObject({
+        total: 50,
+        items: [[known.id, 2, 25]],
+      });
+      expect(await stock(known)).toBe(8);
+      await settled(o.id);
+    });
+
+    it('a cancelled order and one from before VAT was captured: history is not rewritten, unknown VAT stays unknown', async () => {
+      const t = await twoLines();
+      await db.execute(`UPDATE \`order\` SET taxAmount = NULL WHERE id = ?`, [
+        t.orderId,
+      ]);
+      await db.execute(
+        `UPDATE orderitem SET taxAmount = NULL, taxRate = NULL, taxClassId = NULL WHERE orderId = ?`,
+        [t.orderId],
+      );
+      const next = after(t.o, (i) =>
+        i.name === 'Roses' ? { ...i, quantity: 2 } : i,
+      );
+      await deliverPicking(ca, next);
+      await waitFor(async () =>
+        (await state(t.orderId)).total === 71 ? true : null,
+      );
+      expect(await state(t.orderId)).toMatchObject({
+        tax: null,
+        lineTax: [null, null],
+      });
+      await deliverPicking(ca, { ...next, status: 'canceled' });
+      await waitFor(async () =>
+        (await f.orderRow(t.orderId)).status === 'cancelled' ? true : null,
+      );
+      await deliverPicking(ca, {
+        ...after(next, () => null),
+        status: 'canceled',
+      });
+      await settled(t.o.id);
+      expect((await state(t.orderId)).total).toBe(71);
+      expect(await stock(t.roses)).toBe(10);
+    });
+
+    it('a refund and the sales report use the changed figures', async () => {
+      const t = await twoLines();
+      amended = [
+        200,
+        after(
+          t.o,
+          (i) => (i.name === 'Roses' ? { ...i, quantity: 1 } : null),
+          true,
+        ),
+      ];
+      await reduce(t.url, t.o.items[0].id, 1).expect(201);
+      const report = await r()
+        .get('/reports/product-sales?pageSize=100')
+        .set(h(a))
+        .expect(200);
+      const sold = (report.body as { data: Record<string, unknown>[] }).data;
+      expect(sold.find((x) => x.productId === t.roses.id)).toMatchObject({
+        totalQuantity: 1,
+        totalSalePrice: 25,
+      });
+      expect(sold.some((x) => x.productId === t.tulips.id)).toBe(false);
+      for (const status of ['confirmed', 'preparing', 'delivered'])
+        await db.execute(`UPDATE \`order\` SET status = ? WHERE id = ?`, [
+          status,
+          t.orderId,
+        ]);
+      const items = await db.query<RowDataPacket[]>(
+        `SELECT id FROM orderitem WHERE orderId = ?`,
+        [t.orderId],
+      );
+      // More than the order now holds is refused; the default refund is AED 25.
+      const send = (quantity: number) =>
+        r()
+          .post(`/orders/${t.orderId}/returns`)
+          .set(h(a))
+          .send({
+            reason: 'damaged',
+            items: [{ orderItemId: items[0].id, quantity }],
+          });
+      expect((await send(2)).status).toBe(400);
+      const ret = await send(1);
+      expect(ret.status).toBe(201);
+      expect(Number((ret.body as { refundAmount: string }).refundAmount)).toBe(
+        25,
+      );
+    });
+  });
+
   describe('rider, menu and catalogue webhooks', () => {
     it('a rider event is verified, stored once and shown on the order with the first name only', async () => {
       const o = await pickingOrder(a, ca);
