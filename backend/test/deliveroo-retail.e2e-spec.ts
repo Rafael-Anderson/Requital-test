@@ -3,6 +3,7 @@ import 'dotenv/config';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import * as bcrypt from 'bcryptjs';
+import sharp from 'sharp';
 import type { App } from 'supertest/types';
 import type { RowDataPacket } from 'mysql2/promise';
 import { bootApp, makeFixtures, body, type W5Shop } from './helpers/w5-fixture';
@@ -21,7 +22,6 @@ import {
 } from '../src/channels/providers/deliveroo/deliveroo-channel.provider';
 import { ChannelSweepService } from '../src/channels/channel-sweep.service';
 import { DeliverooRetailService } from '../src/channels/providers/deliveroo/deliveroo-retail.service';
-import { stableHash } from '../src/channels/providers/deliveroo/deliveroo-retail';
 
 jest.setTimeout(300000);
 
@@ -85,6 +85,8 @@ describe('Deliveroo Retail Platform Suite', () => {
   let acceptStatus = 204;
   let activeOrders: unknown = { orders: [], meta: { page_count: 1 } };
   let pickingStatus = 'accepted';
+  let startStatus = 204;
+  let listingStatus = 200;
   const fakeFetch = (input: string | URL | Request, init?: RequestInit) => {
     const url =
       typeof input === 'string'
@@ -131,8 +133,13 @@ describe('Deliveroo Retail Platform Suite', () => {
         method === 'GET'
       ) {
         json = { id: url.split('/').pop(), status: pickingStatus };
-      } else if (url.includes('/start_picking')) status = 204;
-      else if (url.endsWith('/accept')) status = acceptStatus;
+      } else if (url.includes('/start_picking')) status = startStatus;
+      else if (url.endsWith('/listings')) {
+        status = listingStatus;
+        json = {
+          update_catalogue_listing_id: `li-${Date.now()}-${++uploadSeq}`,
+        };
+      } else if (url.endsWith('/accept')) status = acceptStatus;
       else if (url.endsWith('/reject')) status = 204;
       else if (url.includes('/substitute'))
         json = [{ substitution_id: 'sub-1', name: 'Tulips', price: 1500 }];
@@ -373,6 +380,8 @@ describe('Deliveroo Retail Platform Suite', () => {
     siteBrand = 'FAKE-BRAND-R';
     activeOrders = { orders: [], meta: { page_count: 1 } };
     pickingStatus = 'accepted';
+    startStatus = 204;
+    listingStatus = 200;
   });
   afterAll(async () => {
     await db.execute(
@@ -514,6 +523,74 @@ describe('Deliveroo Retail Platform Suite', () => {
       );
       expect(links.map((l) => Number(l.n))).toEqual([1, 1, 1]);
       activeOrders = { orders: [], meta: { page_count: 1 } };
+    });
+
+    it('a failed start_picking is tried again within the 10 minutes, and stops when it works, the order moves on or time is up', async () => {
+      const starts = (id: string) =>
+        callsTo(`/orders/${encodeURIComponent(id)}/start_picking`).length;
+      const failed = async () => {
+        startStatus = 503;
+        const o = await pickingOrder(a, ca);
+        o.status = 'placed';
+        await deliverPicking(ca, o);
+        const rec = await waitFor(async () => {
+          const d = await deliverooOrder(ca.id, o.id);
+          return d?.startPickingError ? d : null;
+        });
+        return { id: o.id, rec };
+      };
+      const after = (d: RowDataPacket, seconds: number) =>
+        new Date(
+          new Date(d.startPickingAt as string).getTime() + seconds * 1000,
+        );
+
+      // Fails twice, then works: two more calls, the error is gone, no more.
+      const one = await failed();
+      expect(one.rec.startPickingError).toContain('503');
+      expect(one.rec.startPickingRetryAt).toBeTruthy();
+      await retail.retryStartPicking(after(one.rec, 1)); // not due yet
+      expect(starts(one.id)).toBe(1);
+      await retail.retryStartPicking(after(one.rec, 40));
+      expect(starts(one.id)).toBe(2);
+      const co = await channelOrder(ca.id, one.id);
+      const panel = await r()
+        .get(`/deliveroo/orders/${co.orderId}`)
+        .set(h(a))
+        .expect(200);
+      expect(panel.body.startPickingRetrying).toBe(true);
+      startStatus = 204;
+      // Two sweeps at once still make one call.
+      await Promise.all([
+        retail.retryStartPicking(after(one.rec, 200)),
+        retail.retryStartPicking(after(one.rec, 200)),
+      ]);
+      expect(starts(one.id)).toBe(3);
+      const done = await deliverooOrder(ca.id, one.id);
+      expect(done.startPickingError).toBeNull();
+      expect(done.startPickingRetryAt).toBeNull();
+      expect(Number(done.startPickingAttempts)).toBe(3);
+      await retail.retryStartPicking(after(one.rec, 500));
+      expect(starts(one.id)).toBe(3);
+
+      // Accepted meanwhile: nothing more is sent and the warning goes away.
+      const two = await failed();
+      await db.execute(
+        `UPDATE deliverooorder SET status = 'accepted' WHERE id = ?`,
+        [two.rec.id],
+      );
+      await retail.retryStartPicking(after(two.rec, 60));
+      expect(starts(two.id)).toBe(1);
+      expect(
+        (await deliverooOrder(ca.id, two.id)).startPickingError,
+      ).toBeNull();
+
+      // Ten minutes later it is too late: no call, the error stays visible.
+      const three = await failed();
+      await retail.retryStartPicking(after(three.rec, 601));
+      expect(starts(three.id)).toBe(1);
+      const late = await deliverooOrder(ca.id, three.id);
+      expect(late.startPickingError).toContain('503');
+      expect(late.startPickingRetryAt).toBeNull();
     });
 
     it('accept goes start_picking then PUT /picking/v1/orders/{id}/accept (never the Order API)', async () => {
@@ -720,6 +797,48 @@ describe('Deliveroo Retail Platform Suite', () => {
 
   // ===========================================================================
   describe('catalogue and availability', () => {
+    const catalogueState = async () =>
+      (
+        await db.query<RowDataPacket[]>(
+          `SELECT * FROM deliveroocatalogue WHERE connectionId = ?`,
+          [ca.id],
+        )
+      )[0];
+    type Doc = {
+      catalogue: {
+        id: string;
+        hero_image: { url: string };
+        items: {
+          id: string;
+          name: { en: string };
+          tax_rate: string;
+          media?: { media_type: string; media_url: string }[];
+        }[];
+      };
+    };
+    // Sync now, whatever the last upload was waiting for.
+    async function syncNow() {
+      await db.execute(
+        `UPDATE deliveroocatalogue SET lastUploadStatus = NULL WHERE connectionId = ?`,
+        [ca.id],
+      );
+      calls.length = 0;
+      const res = await r()
+        .post(`/deliveroo/connections/${ca.id}/sync`)
+        .set(h(a))
+        .expect(201);
+      return {
+        body: res.body,
+        doc: calls.find((c) => c.url === UPLOAD_URL)?.body as Doc,
+      };
+    }
+    const site = async () => {
+      const ov = await r().get('/deliveroo/overview').set(h(a)).expect(200);
+      seen.push(JSON.stringify(ov.body));
+      return { ov: ov.body, cat: ov.body.connections[0].catalogue };
+    };
+    const pathOf = (url: string) => new URL(url).pathname;
+
     it('Sync now uploads the catalogue to the presigned URL; the success webhook lists the items and pushes availability', async () => {
       await f.stockedProduct(a, 5, { price: 12.5, name: 'Sync roses' });
       calls.length = 0;
@@ -745,7 +864,7 @@ describe('Deliveroo Retail Platform Suite', () => {
         };
       };
       expect(doc.version).toBe('catalogue-upload-v1');
-      expect(doc.catalogue.id).toBe(`requital-${a.shopId}`);
+      expect(doc.catalogue.id).toBe(`requital_${a.shopId}`);
       const item = doc.catalogue.items.find((i) => i.price_info.price === 1250);
       expect(item?.id).toMatch(/^rq-\d+$/);
       expect(item?.plu).toBe(item?.id);
@@ -775,6 +894,21 @@ describe('Deliveroo Retail Platform Suite', () => {
           })
         ).status,
       ).toBe(200);
+      await drainEvents();
+      await waitFor(() =>
+        Promise.resolve(calls.some((c) => c.url.endsWith('/listings'))),
+      );
+      // Availability waits until Deliveroo has processed the listing.
+      const listed = await waitFor(async () => {
+        const s = await catalogueState();
+        return s.lastListingId ? s : null;
+      });
+      expect(callsTo('/item_unavailabilities/')).toHaveLength(0);
+      await platformEvent('catalogue', {
+        event: 'update_catalogue_listing',
+        update_catalogue_listing_id: listed.lastListingId,
+        status: 'success',
+      });
       await drainEvents();
       await waitFor(() =>
         Promise.resolve(
@@ -807,25 +941,38 @@ describe('Deliveroo Retail Platform Suite', () => {
             description: null,
             priceMinor: 100,
             barcode: null,
+            taxRate: '5.0',
+            image: null,
           },
         ],
+        skipped: [],
         availability: new Map(
           Array.from({ length: 1100 }, (_, i) => [`rq-${i + 1}`, i % 2 === 0]),
         ),
       });
       try {
-        await db.execute(
-          `UPDATE deliveroocatalogue SET lastUploadStatus = 'success', lastCatalogueHash = ?, lastAvailabilityHash = NULL WHERE connectionId = ?`,
-          [
-            // the hash of the mocked item set, so only availability is pushed
-            stableHash([['rq-1', 'x', 100, null]]),
-            ca.id,
-          ],
-        );
-        calls.length = 0;
         const conn = (await app
           .get(ChannelConnectionsService)
           .findById(ca.id))!;
+        await db.execute(
+          `UPDATE deliveroocatalogue SET lastUploadStatus = NULL WHERE connectionId = ?`,
+          [ca.id],
+        );
+        await retail.syncConnection(conn, true);
+        // Accepted, and every item of the mock listed: only availability is left.
+        const ids = Array.from({ length: 1100 }, (_, i) => ({
+          id: `rq-${i + 1}`,
+        }));
+        await db.execute(
+          `UPDATE deliveroocatalogue SET lastUploadStatus = 'success', sentItemsJson = ?, lastListingHash = NULL, lastListingStatus = NULL WHERE connectionId = ?`,
+          [JSON.stringify(ids), ca.id],
+        );
+        await retail.syncConnection(conn, false);
+        await db.execute(
+          `UPDATE deliveroocatalogue SET lastListingStatus = 'success' WHERE connectionId = ?`,
+          [ca.id],
+        );
+        calls.length = 0;
         const res = await retail.syncConnection(conn, false);
         expect(res).toMatchObject({ uploaded: false, availability: true });
         const unav = calls.filter((c) =>
@@ -847,6 +994,309 @@ describe('Deliveroo Retail Platform Suite', () => {
       } finally {
         spy.mockRestore();
       }
+    });
+
+    it('every product goes with its own tax rate; one Deliveroo would refuse is left out and the merchant is told why', async () => {
+      const cls = async (rate: string, type: string) =>
+        (
+          await db.execute(
+            `INSERT INTO taxclass (shopId, name, rate, type, isDefault, updatedAt) VALUES (?, ?, ?, ?, 0, ?)`,
+            [a.shopId, `T${rate}-${f.uniq()}`, rate, type, new Date()],
+          )
+        ).insertId;
+      const zero = await f.stockedProduct(a, 5, {
+        price: 10,
+        name: 'Zero rated card',
+      });
+      const odd = await f.stockedProduct(a, 5, {
+        price: 10,
+        name: 'Fifteen percent vase',
+      });
+      const plain = await f.stockedProduct(a, 5, {
+        price: 10,
+        name: 'Default rate roses',
+      });
+      await db.execute(
+        `UPDATE taxclass SET rate = 5, type = 'standard' WHERE shopId = ? AND isDefault = 1`,
+        [a.shopId],
+      );
+      await db.execute(`UPDATE product SET taxClassId = ? WHERE id = ?`, [
+        await cls('0.00', 'zero'),
+        zero.id,
+      ]);
+      await db.execute(`UPDATE product SET taxClassId = ? WHERE id = ?`, [
+        await cls('15.00', 'standard'),
+        odd.id,
+      ]);
+      const { body: res, doc } = await syncNow();
+      expect(res).toMatchObject({ uploaded: true, message: null, skipped: 1 });
+      const rate = (id: number) =>
+        doc.catalogue.items.find((i) => i.id === `rq-${id}`)?.tax_rate;
+      expect(rate(zero.id)).toBe('0.0');
+      expect(rate(plain.id)).toBe('5.0');
+      expect(rate(odd.id)).toBeUndefined();
+      expect((await site()).cat.skipped).toEqual({
+        total: 1,
+        items: [
+          {
+            productId: odd.id,
+            name: 'Fifteen percent vase',
+            reason:
+              "Its tax rate is 15%, but Deliveroo only accepts 0% or 5% in the UAE. Change the product's tax class.",
+          },
+        ],
+      });
+      await db.execute(`UPDATE product SET status = 'Draft' WHERE id = ?`, [
+        odd.id,
+      ]);
+    });
+
+    it('sends each main photo as a signed, public 1920x1080 JPEG made from the WebP', async () => {
+      const webp = await sharp({
+        create: { width: 700, height: 900, channels: 3, background: '#aa0000' },
+      })
+        .webp()
+        .toBuffer();
+      const up = await r()
+        .post('/products/upload')
+        .set(h(a))
+        .attach('file', webp, 'roses.webp')
+        .expect(201);
+      const src = up.body.url as string;
+      expect(src).toMatch(/\.webp$/);
+      const p = await f.stockedProduct(a, 5, { price: 10, name: 'WebP roses' });
+      await db.execute(`UPDATE product SET thumbnail = ? WHERE id = ?`, [
+        src,
+        p.id,
+      ]);
+      const { doc } = await syncNow();
+      const media = doc.catalogue.items.find(
+        (i) => i.id === `rq-${p.id}`,
+      )?.media;
+      expect(media).toHaveLength(1);
+      expect(media![0].media_type).toBe('main_image');
+      expect(media![0].media_url).toMatch(/^https:\/\/api\..+\.jpg$/);
+      const path = pathOf(media![0].media_url);
+      const img = await r()
+        .get(path)
+        .buffer(true)
+        .parse((res, cb) => {
+          const parts: Buffer[] = [];
+          res.on('data', (d: Buffer) => parts.push(d));
+          res.on('end', () => cb(null, Buffer.concat(parts)));
+        });
+      expect(img.status).toBe(200);
+      expect(img.headers['content-type']).toBe('image/jpeg');
+      expect(await sharp(img.body as Buffer).metadata()).toMatchObject({
+        format: 'jpeg',
+        width: 1920,
+        height: 1080,
+      });
+      const head = await r().head(path).expect(200);
+      expect(head.headers.etag).toBe(img.headers.etag);
+      // A made-up signature, another product's id and a changed photo: 404.
+      await r()
+        .get(path.replace(/-[0-9a-f]{32}/, `-${'0'.repeat(32)}`))
+        .expect(404);
+      await r()
+        .get(path.replace(`/${p.id}-`, `/${p.id + 1}-`))
+        .expect(404);
+      await db.execute(`UPDATE product SET thumbnail = '' WHERE id = ?`, [
+        p.id,
+      ]);
+      await r().get(path).expect(404);
+      // No photo: the product still goes, without media.
+      const again = await syncNow();
+      expect(
+        again.doc.catalogue.items.find((i) => i.id === `rq-${p.id}`),
+      ).not.toHaveProperty('media');
+      // A photo that belongs to another shop is never served.
+      await db.execute(`UPDATE product SET thumbnail = ? WHERE id = ?`, [
+        src.replace(`/${a.shopId}/`, `/${b.shopId}/`),
+        p.id,
+      ]);
+      const foreign = (await syncNow()).doc.catalogue.items.find(
+        (i) => i.id === `rq-${p.id}`,
+      )!.media![0].media_url;
+      await r().get(pathOf(foreign)).expect(404);
+      await db.execute(`UPDATE product SET thumbnail = '' WHERE id = ?`, [
+        p.id,
+      ]);
+    });
+
+    it('has a cover image from the start; the merchant can upload one and go back', async () => {
+      const first = await syncNow();
+      const def = first.doc.catalogue.hero_image.url;
+      const got = await r().get(pathOf(def)).expect(200);
+      expect(await sharp(got.body as Buffer).metadata()).toMatchObject({
+        format: 'jpeg',
+        width: 1920,
+        height: 1080,
+      });
+      expect((await site()).ov.cover).toEqual({
+        path: pathOf(def),
+        isDefault: true,
+      });
+      const png = (w: number, hgt: number) =>
+        sharp({
+          create: { width: w, height: hgt, channels: 3, background: '#113355' },
+        })
+          .png()
+          .toBuffer();
+      const small = await r()
+        .post('/deliveroo/cover-image')
+        .set(h(a))
+        .attach('file', await png(1200, 675), 'c.png')
+        .expect(400);
+      expect(small.body.message).toContain(
+        'at least 1920 x 1080 pixels. This one is 1200 x 675',
+      );
+      await r()
+        .post('/deliveroo/cover-image')
+        .set(h(a))
+        .attach('file', Buffer.from('<svg/>'), 'c.png')
+        .expect(400);
+      const up = await r()
+        .post('/deliveroo/cover-image')
+        .set(h(a))
+        .attach('file', await png(2400, 1600), 'c.png')
+        .expect(201);
+      expect(up.body).toEqual({
+        path: expect.stringMatching(
+          new RegExp(`^/uploads/channels/${a.shopId}/[0-9a-f-]+\\.jpg$`),
+        ) as string,
+        isDefault: false,
+      });
+      const mine = await syncNow();
+      expect(pathOf(mine.doc.catalogue.hero_image.url)).toBe(up.body.path);
+      // Shop b still has its own.
+      const other = await r().get('/deliveroo/overview').set(h(b)).expect(200);
+      expect(other.body.cover.isDefault).toBe(true);
+      const back = await r()
+        .delete('/deliveroo/cover-image')
+        .set(h(a))
+        .expect(200);
+      expect(back.body).toEqual({ path: pathOf(def), isDefault: true });
+    });
+
+    it('a catalogue row with the old hyphen id is sent with the new one', async () => {
+      await db.execute(
+        `UPDATE deliveroocatalogue SET catalogueId = ? WHERE connectionId = ?`,
+        [`requital-${a.shopId}`, ca.id],
+      );
+      expect((await syncNow()).doc.catalogue.id).toBe(`requital_${a.shopId}`);
+      expect((await catalogueState()).catalogueId).toBe(`requital_${a.shopId}`);
+    });
+
+    it("shows Deliveroo's rejection, warnings and listing errors in plain language with the product name", async () => {
+      const { doc } = await syncNow();
+      const item = doc.catalogue.items[1];
+      const answer = async (payload: Record<string, unknown>) => {
+        const guid = `g-cat-${f.runId}-${++gseq}`;
+        expect(
+          (await platformEvent('catalogue', payload, { guid })).status,
+        ).toBe(200);
+        await drainEvents();
+        await waitFor(
+          async () =>
+            (
+              await db.query<RowDataPacket[]>(
+                `SELECT id FROM deliverooevent WHERE eventId LIKE ? AND status = 'processed'`,
+                [`${guid}:%`],
+              )
+            )[0],
+        );
+        return (await site()).cat as {
+          lastUploadStatus: string;
+          lastError: string | null;
+          problems: { name: string | null; message: string }[];
+        };
+      };
+      const st = await catalogueState();
+      const rejected = await answer({
+        event: 'catalogue_upload',
+        brand_id: 'FAKE-BRAND-R',
+        upload_id: st.lastUploadId,
+        catalogue_id: '',
+        status: 'external_error',
+        error_messages: [
+          'catalogue: (hero_image: (url: cannot be blank.); items: (1: (tax_rate: cannot be blank.)))',
+        ],
+      });
+      expect(rejected.lastUploadStatus).toBe('external_error');
+      expect(rejected.lastError).toBe(
+        'Deliveroo did not accept the catalogue. See what to fix below.',
+      );
+      expect(rejected.problems).toEqual([
+        {
+          productId: null,
+          name: null,
+          message:
+            'The cover image is missing. Upload another cover image, then sync again.',
+        },
+        {
+          productId: Number(item.id.split('-')[1]),
+          name: item.name.en,
+          message:
+            "The tax rate is missing. Check the product's tax class, then sync again.",
+        },
+      ]);
+
+      // Accepted with a warning, then the listing is refused.
+      const next = await syncNow();
+      expect((await site()).cat.problems).toEqual([]);
+      const st2 = await catalogueState();
+      await db.execute(
+        `UPDATE deliveroocatalogue SET lastListingHash = NULL, lastListingStatus = NULL WHERE connectionId = ?`,
+        [ca.id],
+      );
+      const accepted = await answer({
+        event: 'catalogue_upload',
+        upload_id: st2.lastUploadId,
+        status: 'success',
+        warnings: [
+          {
+            warning_type: 'image_download_warning',
+            value: next.doc.catalogue.hero_image.url,
+            message: 'failed to download image',
+          },
+        ],
+      });
+      expect(accepted.lastError).toBeNull();
+      expect(accepted.problems[0].message).toContain(
+        'Deliveroo could not load the cover image',
+      );
+      const li = await waitFor(
+        async () => (await catalogueState()).lastListingId as string | null,
+      );
+      const listing = await answer({
+        event: 'update_catalogue_listing',
+        update_catalogue_listing_id: li,
+        status: 'external_error',
+        error_messages: [`could not find item_ids: ${item.id}`],
+      });
+      expect(listing.lastError).toContain('the list of products to show');
+      expect(listing.problems[0]).toMatchObject({
+        name: item.name.en,
+        message: `Deliveroo said: could not find item_ids: ${item.name.en}.`,
+      });
+    });
+
+    it('a refused listing (3 a day) is not repeated every sync', async () => {
+      await syncNow();
+      await db.execute(
+        `UPDATE deliveroocatalogue SET lastUploadStatus = 'success', lastListingHash = NULL, lastListingStatus = NULL WHERE connectionId = ?`,
+        [ca.id],
+      );
+      listingStatus = 429;
+      const conn = (await app.get(ChannelConnectionsService).findById(ca.id))!;
+      calls.length = 0;
+      expect((await retail.syncConnection(conn)).message).toContain(
+        'only 3 product list changes a day',
+      );
+      await retail.syncConnection(conn);
+      expect(callsTo('/listings')).toHaveLength(1);
+      expect(callsTo('/item_unavailabilities/')).toHaveLength(0);
     });
   });
 

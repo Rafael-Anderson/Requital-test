@@ -6,6 +6,7 @@ import { JobsModule } from '../jobs/jobs.module';
 import { OrderNotificationsModule } from '../orders/order-notifications.module';
 import { OrdersModule } from '../orders/orders.module';
 import { ProductsModule } from '../products/products.module';
+import { StorageModule } from '../storage/storage.module';
 import { ChannelConnectionsService } from './channel-connections.service';
 import { ChannelIngestionService } from './channel-ingestion.service';
 import { ChannelMappingsService } from './channel-mappings.service';
@@ -19,6 +20,8 @@ import { TalabatChannelProvider } from './providers/talabat/talabat-channel.prov
 import { TalabatSimulator } from './providers/talabat/talabat-simulator';
 import { DeliverooChannelProvider } from './providers/deliveroo/deliveroo-channel.provider';
 import { DeliverooWebhookController } from './providers/deliveroo/deliveroo-webhook.controller';
+import { DeliverooImagesController } from './providers/deliveroo/deliveroo-images.controller';
+import { DeliverooImagesService } from './providers/deliveroo/deliveroo-images.service';
 import { DeliverooRetailController } from './providers/deliveroo/deliveroo-retail.controller';
 import { DeliverooRetailService } from './providers/deliveroo/deliveroo-retail.service';
 
@@ -43,9 +46,11 @@ export function stubAllowed(): boolean {
     OrderNotificationsModule,
     OrdersModule,
     ProductsModule,
+    StorageModule,
   ],
   controllers: [
     ChannelsController,
+    DeliverooImagesController,
     DeliverooWebhookController,
     DeliverooRetailController,
   ],
@@ -60,6 +65,7 @@ export function stubAllowed(): boolean {
     TalabatSimulator,
     TalabatChannelProvider,
     DeliverooChannelProvider,
+    DeliverooImagesService,
     DeliverooRetailService,
     PlatformAuditLogService,
   ],

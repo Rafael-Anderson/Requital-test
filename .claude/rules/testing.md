@@ -12,6 +12,7 @@ paths:
 - Backend e2e specs boot the real `AppModule` on a shared MySQL database that is full of old rows locally and empty in CI, with two spec files running at once. Never assume ids are large, small or differ from a per-shop number. Never assert exact global counts, or `not.toContain('<small number>')`.
 - Do not change rows other specs own (other connections' sync times, for example).
 - Third parties stay silent under `NODE_ENV=test` unless the spec installs a fake: `UdoraHttp.useFetch`, `NoonHttp.useFetch`, `ShopifyHttp.useFetch`, `useAnthropicFetchForTests`, `provider.api.fetchImpl` (Deliveroo). Opt-in switches: `PAYMENT_AUTOTEST_IN_TESTS`, `WHATSAPP_AUTOTEST_IN_TESTS`, `PASSWORD_POLICY_IN_TESTS`, `THROTTLE_IN_TESTS`.
+- `npm run start:dev` is not silent: its background jobs poll and sync with whatever credentials the environment holds, for every enabled connection in the local database, leftovers of old specs included. For a visual check start it with `DELIVEROO_SANDBOX_CLIENT_ID=` and `DELIVEROO_SANDBOX_CLIENT_SECRET=` empty (same for any other third party), or mock the API in Playwright.
 - `RESEND_API_KEY=test` keeps email local.
 - A spec that runs as `NODE_ENV=production` needs a strong password and `PASSWORD_BREACH_CHECK=off`.
 - The staff bearer-token fallback in `AuthGuard` exists for Jest only.

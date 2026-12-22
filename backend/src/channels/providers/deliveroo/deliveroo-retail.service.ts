@@ -33,6 +33,7 @@ import {
 } from './deliveroo-environment';
 import {
   buildCatalogueDocument,
+  catalogueIdFor,
   catalogueItemId,
   pickingOrderInfo,
   type PickingOrderInfo,
@@ -45,19 +46,55 @@ import {
   type DeliverooEventKind,
   type EventSummary,
 } from './deliveroo-retail';
+import {
+  catalogueCountry,
+  deliverooSellsIn,
+  itemDescription,
+  itemName,
+  taxRateFor,
+  validBarcode,
+} from './deliveroo-catalogue-format';
+import {
+  explainErrors,
+  explainWarnings,
+  type CatalogueProblem,
+  type SentItem,
+} from './deliveroo-catalogue-problems';
+import {
+  absoluteApiUrl,
+  DeliverooImagesService,
+  productImagePath,
+} from './deliveroo-images.service';
 import { lookupSiteBrand } from './deliveroo-site-brand';
 
 const logger = createLogger('DeliverooRetail');
 
 // Catalogue sync pacing. Listings: Deliveroo allows 3 calls per site per 24 h
-// (VERIFIED, catalogue-api-integration rate limits), so they are sent only after
-// a successful catalogue upload. A master upload must not be repeated before
+// (VERIFIED, catalogue-api-integration rate limits), so they are sent only when
+// the set of items changed, after a successful catalogue upload. A master upload must not be repeated before
 // its webhook (VERIFIED); an upload with no answer after an hour is retried.
 const UPLOAD_PENDING_MS = 60 * 60_000;
 const AUTO_SYNC_EVERY_MS = 5 * 60_000;
 const MAX_ITEMS = 5000;
+// A listing is asynchronous: availability waits for its webhook, but not longer
+// than this. A failed listing is not repeated within the hour (3 a day allowed).
+const LISTING_PENDING_MS = 10 * 60_000;
+const LISTING_RETRY_MS = 60 * 60_000;
+const MAX_SKIPPED_SHOWN = 200;
+// start_picking must reach Deliveroo within 10 minutes or it rejects the order.
+const START_PICKING_WINDOW_MS = 10 * 60_000;
+// Seconds until the next try after the 1st, 2nd, ... failure (the last repeats).
+const START_PICKING_BACKOFF_S = [15, 30, 60];
+// Longer than one call can take, so a try lost in a restart is picked up again.
+const START_PICKING_LEASE_MS = 60_000;
 const EVENT_RETRY_AFTER_MS = 60_000;
 const MAX_EVENT_ATTEMPTS = 5;
+
+export interface SkippedItem {
+  productId: number | null;
+  name: string;
+  reason: string;
+}
 
 type ConnRow = ChannelconnectionRow & RowDataPacket;
 
@@ -78,6 +115,7 @@ export class DeliverooRetailService implements OnModuleInit {
     private readonly branchRoles: BranchRolesService,
     private readonly scheduler: SchedulerService,
     private readonly sweep: ChannelSweepService,
+    private readonly images: DeliverooImagesService,
   ) {}
 
   onModuleInit(): void {
@@ -168,29 +206,109 @@ export class DeliverooRetailService implements OnModuleInit {
     externalOrderId: string,
   ) {
     // Claim first, so the webhook, a repeated delivery and the poll between
-    // them start picking once.
+    // them start picking once. startPickingRetryAt is the lease of this try.
+    const now = new Date();
     const claim = await this.db.execute(
-      `UPDATE deliverooorder SET startPickingAt = ?, updatedAt = ?
+      `UPDATE deliverooorder
+          SET startPickingAt = ?, startPickingAttempts = 1, startPickingRetryAt = ?, updatedAt = ?
         WHERE connectionId = ? AND externalOrderId = ? AND startPickingAt IS NULL`,
-      [new Date(), new Date(), conn.id, externalOrderId],
+      [
+        now,
+        new Date(now.getTime() + START_PICKING_LEASE_MS),
+        now,
+        conn.id,
+        externalOrderId,
+      ],
     );
     if (claim.affectedRows !== 1) return;
+    await this.tryStartPicking(conn, externalOrderId, 1, now);
+  }
+
+  // One call, already claimed. A failure is stored and planned again until ten
+  // minutes after the first try. Repeating is safe: Deliveroo answers 409 for an
+  // order that was already started, which counts as done.
+  private async tryStartPicking(
+    conn: ChannelconnectionRow,
+    externalOrderId: string,
+    attempt: number,
+    firstAt: Date,
+  ): Promise<void> {
     const res = await this.provider.startPicking(
       this.connections.bind(conn),
       externalOrderId,
     );
-    if (!res.ok) {
-      await this.db.execute(
-        `UPDATE deliverooorder SET startPickingError = ?, updatedAt = ?
-          WHERE connectionId = ? AND externalOrderId = ?`,
-        [
-          (res.message ?? 'failed').slice(0, 255),
-          new Date(),
-          conn.id,
-          externalOrderId,
-        ],
-      );
-    }
+    const now = Date.now();
+    const wait =
+      START_PICKING_BACKOFF_S[
+        Math.min(attempt, START_PICKING_BACKOFF_S.length) - 1
+      ] * 1000;
+    const again =
+      !res.ok && now + wait < firstAt.getTime() + START_PICKING_WINDOW_MS
+        ? new Date(now + wait)
+        : null;
+    await this.db.execute(
+      `UPDATE deliverooorder SET startPickingError = ?, startPickingRetryAt = ?, updatedAt = ?
+        WHERE connectionId = ? AND externalOrderId = ?`,
+      [
+        res.ok ? null : (res.message ?? 'failed').slice(0, 255),
+        again,
+        new Date(now),
+        conn.id,
+        externalOrderId,
+      ],
+    );
+  }
+
+  @Cron('*/15 * * * * *')
+  async startPickingTick() {
+    if (process.env.NODE_ENV === 'test') return;
+    await this.scheduler.runLocked('deliveroo-start-picking', 55, () =>
+      this.retryStartPicking(),
+    );
+  }
+
+  // Tries that failed, or that a restart cut off, for orders still waiting.
+  async retryStartPicking(now = new Date()): Promise<void> {
+    const due = await this.db.query<RowDataPacket[]>(
+      `SELECT id, connectionId, externalOrderId, status, startPickingAt, startPickingAttempts
+         FROM deliverooorder WHERE startPickingRetryAt <= ?
+        ORDER BY startPickingRetryAt LIMIT 20`,
+      [now],
+    );
+    await Promise.all(
+      due.map(async (r) => {
+        const firstAt = dateOf(r.startPickingAt);
+        const expired =
+          !firstAt ||
+          now.getTime() >= firstAt.getTime() + START_PICKING_WINDOW_MS;
+        if (r.status !== 'placed' || expired) {
+          // Accepted, rejected or cancelled meanwhile, or too late to matter.
+          await this.db.execute(
+            `UPDATE deliverooorder
+                SET startPickingRetryAt = NULL,
+                    startPickingError = IF(status = 'placed', COALESCE(startPickingError, 'no answer'), NULL)
+              WHERE id = ? AND startPickingRetryAt <= ?`,
+            [r.id, now],
+          );
+          return;
+        }
+        const claim = await this.db.execute(
+          `UPDATE deliverooorder
+              SET startPickingRetryAt = ?, startPickingAttempts = startPickingAttempts + 1
+            WHERE id = ? AND status = 'placed' AND startPickingRetryAt <= ?`,
+          [new Date(now.getTime() + START_PICKING_LEASE_MS), r.id, now],
+        );
+        if (claim.affectedRows !== 1) return;
+        const conn = await this.connections.findById(Number(r.connectionId));
+        if (!conn) return;
+        await this.tryStartPicking(
+          conn,
+          String(r.externalOrderId),
+          Number(r.startPickingAttempts) + 1,
+          firstAt,
+        );
+      }),
+    );
   }
 
   // --- rider / menu / catalogue webhooks ------------------------------------
@@ -259,7 +377,7 @@ export class DeliverooRetailService implements OnModuleInit {
         ev.kind === 'riders'
           ? await this.applyRider(env, summary)
           : ev.kind === 'catalogue'
-            ? await this.applyCatalogueEvent(env, summary)
+            ? await this.applyCatalogueEvent(env, summary, Number(ev.attempts))
             : await this.applyMenuEvent(env, summary);
     } catch (e) {
       const attempts = Number(ev.attempts) || 1;
@@ -328,16 +446,25 @@ export class DeliverooRetailService implements OnModuleInit {
     return { status: 'processed', reason: null, shopId };
   }
 
-  private async applyCatalogueEvent(env: DeliverooEnv, s: EventSummary) {
+  private async applyCatalogueEvent(
+    env: DeliverooEnv,
+    s: EventSummary,
+    attempts: number,
+  ) {
     if (!s.uploadId)
       return { status: 'ignored', reason: 'no upload id', shopId: null };
+    const listing = s.eventType === 'update_catalogue_listing';
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT * FROM deliveroocatalogue WHERE environment = ? AND lastUploadId = ?`,
+      `SELECT * FROM deliveroocatalogue
+        WHERE environment = ? AND ${listing ? 'lastListingId' : 'lastUploadId'} = ?`,
       [env, s.uploadId],
     );
     const st = rows[0];
-    if (!st)
+    if (!st) {
+      // The answer can overtake the row that stores its id: look once more.
+      if (attempts <= 1) throw new Error('unknown upload');
       return { status: 'ignored', reason: 'unknown upload', shopId: null };
+    }
     const shopId = Number(st.shopId);
     if ((await this.envOfShop(shopId)) !== env)
       return {
@@ -345,28 +472,42 @@ export class DeliverooRetailService implements OnModuleInit {
         reason: 'environment mismatch',
         shopId: null,
       };
-    if (s.eventType && s.eventType !== 'catalogue_upload')
+    if (!listing && s.eventType && s.eventType !== 'catalogue_upload')
       return { status: 'processed', reason: null, shopId };
     const ok = s.status === 'success';
+    const sent = (st.sentItemsJson ?? []) as SentItem[];
+    const problems: CatalogueProblem[] = ok
+      ? explainWarnings(
+          s.warnings ?? [],
+          sent,
+          (await this.images.cover(shopId)).url,
+        )
+      : explainErrors(s.errors ?? [], sent);
+    const what = listing ? 'the list of products to show' : 'the catalogue';
+    const error = ok
+      ? null
+      : s.status === 'internal_error'
+        ? `Deliveroo had a problem of its own with ${what}. Requital will try again within the hour.`
+        : `Deliveroo did not accept ${what}.${problems.length ? ' See what to fix below.' : ''}`;
+    // A listing success keeps the photo and barcode warnings of the upload.
+    const keep = listing && ok && problems.length === 0;
     await this.db.execute(
-      `UPDATE deliveroocatalogue SET lastUploadStatus = ?, lastError = ?, lastErrorAt = ?, updatedAt = ?
+      `UPDATE deliveroocatalogue
+          SET ${listing ? 'lastListingStatus' : 'lastUploadStatus'} = ?, lastError = ?, lastErrorAt = ?,
+              problemsJson = ${keep ? 'problemsJson' : '?'}, updatedAt = ?
         WHERE connectionId = ?`,
       [
         ok ? 'success' : (s.status ?? 'failed').slice(0, 32),
-        ok
-          ? null
-          : (s.errors?.join('; ') || 'Deliveroo rejected the catalogue').slice(
-              0,
-              500,
-            ),
+        error,
         ok ? null : new Date(),
+        ...(keep ? [] : [JSON.stringify(problems)]),
         new Date(),
         Number(st.connectionId),
       ],
     );
     if (ok) {
       const conn = await this.connections.findById(Number(st.connectionId));
-      if (conn) await this.afterUpload(conn);
+      if (conn) await this.afterCatalogueAnswer(conn);
     }
     return { status: 'processed', reason: null, shopId };
   }
@@ -408,7 +549,7 @@ export class DeliverooRetailService implements OnModuleInit {
     await this.db.execute(
       `INSERT IGNORE INTO deliveroocatalogue (connectionId, shopId, environment, catalogueId, updatedAt)
        VALUES (?, ?, ?, ?, ?)`,
-      [conn.id, conn.shopId, env, `requital-${conn.shopId}`, new Date()],
+      [conn.id, conn.shopId, env, catalogueIdFor(conn.shopId), new Date()],
     );
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT * FROM deliveroocatalogue WHERE connectionId = ?`,
@@ -426,19 +567,43 @@ export class DeliverooRetailService implements OnModuleInit {
     return site;
   }
 
-  // The shop's sellable products, one catalogue item per variant, with the
-  // outlet's availability. Prices in minor units of the shop's currency.
+  // The shop's sellable products in Deliveroo's format, one catalogue item per
+  // variant, with the outlet's availability. A product Deliveroo would refuse is
+  // left out with the reason: one bad item rejects the whole catalogue.
   async buildItems(conn: ChannelconnectionRow): Promise<{
     items: CatalogueItemInput[];
     availability: Map<string, boolean>;
+    skipped: SkippedItem[];
   }> {
     const shop = await this.db.query<RowDataPacket[]>(
-      `SELECT currency FROM shop WHERE id = ?`,
+      `SELECT currency, countryCode FROM shop WHERE id = ?`,
       [conn.shopId],
     );
     const currency = (shop[0]?.currency as string) || 'AED';
+    const country = catalogueCountry(
+      shop[0]?.countryCode as string | null,
+      currency,
+    );
+    if (!country)
+      throw new DeliverooCallError(
+        "Set your shop's country in Settings first: Deliveroo's tax rates depend on it",
+      );
+    if (!deliverooSellsIn(country))
+      throw new DeliverooCallError(
+        "Deliveroo does not take catalogues for shops in your shop's country",
+      );
+    const taxClasses = await this.db.query<RowDataPacket[]>(
+      `SELECT id, rate, isDefault FROM taxclass WHERE shopId = ?`,
+      [conn.shopId],
+    );
+    const rateOf = (taxClassId: number | null) =>
+      (
+        (taxClassId !== null &&
+          taxClasses.find((t) => Number(t.id) === taxClassId)) ||
+        taxClasses.find((t) => !!t.isDefault)
+      )?.rate as string | undefined;
     const products = await this.db.query<RowDataPacket[]>(
-      `SELECT id, name, description, price, barcode
+      `SELECT id, name, description, price, barcode, thumbnail, taxClassId
          FROM product
         WHERE shopId = ? AND status = 'Available' AND systemRole IS NULL
         ORDER BY id LIMIT ?`,
@@ -446,25 +611,55 @@ export class DeliverooRetailService implements OnModuleInit {
     );
     const items: CatalogueItemInput[] = [];
     const availability = new Map<string, boolean>();
+    const skipped: SkippedItem[] = [];
+    let overflow = products.length >= MAX_ITEMS;
     for (let i = 0; i < products.length; i += 200) {
       const chunk = products.slice(i, i + 200);
       const ids = chunk.map((p) => Number(p.id));
-      const variants = await this.db.query<RowDataPacket[]>(
-        `SELECT v.id, v.productId, v.price, v.barcode,
-                ov1.value AS ov1, ov2.value AS ov2, ov3.value AS ov3
-           FROM productvariant v
-           LEFT JOIN productoptionvalue ov1 ON ov1.id = v.optionValue1Id
-           LEFT JOIN productoptionvalue ov2 ON ov2.id = v.optionValue2Id
-           LEFT JOIN productoptionvalue ov3 ON ov3.id = v.optionValue3Id
-          WHERE v.productId IN (${ids.map(() => '?').join(', ')}) ORDER BY v.productId, v.\`order\`, v.id`,
-        ids,
-      );
-      const loaded = await this.read.loadProductsWithRelations(
-        ids,
-        conn.outletId,
-      );
+      const marks = ids.map(() => '?').join(', ');
+      const [variants, photos, loaded] = await Promise.all([
+        this.db.query<RowDataPacket[]>(
+          `SELECT v.id, v.productId, v.price, v.barcode, vi.url AS image,
+                  ov1.value AS ov1, ov2.value AS ov2, ov3.value AS ov3
+             FROM productvariant v
+             LEFT JOIN productimage vi ON vi.id = v.imageId AND vi.productId = v.productId
+             LEFT JOIN productoptionvalue ov1 ON ov1.id = v.optionValue1Id
+             LEFT JOIN productoptionvalue ov2 ON ov2.id = v.optionValue2Id
+             LEFT JOIN productoptionvalue ov3 ON ov3.id = v.optionValue3Id
+            WHERE v.productId IN (${marks}) ORDER BY v.productId, v.\`order\`, v.id`,
+          ids,
+        ),
+        this.db.query<RowDataPacket[]>(
+          `SELECT productId, url FROM productimage WHERE productId IN (${marks}) ORDER BY \`order\`, id`,
+          ids,
+        ),
+        this.read.loadProductsWithRelations(ids, conn.outletId),
+      ]);
       for (const p of chunk) {
+        if (items.length >= MAX_ITEMS) {
+          overflow = true;
+          break;
+        }
         const pid = Number(p.id);
+        const rawName = String(p.name);
+        const skip = (reason: string) =>
+          skipped.push({
+            productId: pid,
+            name: rawName.trim().slice(0, 120) || `Product ${pid}`,
+            reason,
+          });
+        const tax = taxRateFor(
+          country,
+          rateOf(p.taxClassId === null ? null : Number(p.taxClassId)),
+        );
+        if (!tax.ok) {
+          skip(tax.reason);
+          continue;
+        }
+        if (!itemName(rawName, null)) {
+          skip('Its name is too short. Deliveroo needs at least 2 characters.');
+          continue;
+        }
         const full = loaded.get(pid);
         const resp = (full ? this.read.toResponse(full) : null) as {
           trackInventory?: boolean;
@@ -479,65 +674,82 @@ export class DeliverooRetailService implements OnModuleInit {
           qty === null ||
           qty === undefined ||
           qty > 0;
-        const desc = plainText(p.description as string | null);
+        const description = itemDescription(p.description as string | null);
+        const main =
+          usableImage(p.thumbnail) ??
+          usableImage(photos.find((x) => Number(x.productId) === pid)?.url);
         const own = variants.filter((v) => Number(v.productId) === pid);
-        if (own.length === 0) {
+        const rows: (RowDataPacket | null)[] = own.length ? own : [null];
+        for (const v of rows) {
+          const vid = v ? Number(v.id) : null;
+          const label = v
+            ? buildVariantLabel([
+                v.ov1 as string | null,
+                v.ov2 as string | null,
+                v.ov3 as string | null,
+              ])
+            : null;
+          const image = usableImage(v?.image) ?? main;
+          const priceMinor = toMinorUnits(
+            Number(v?.price ?? p.price),
+            currency,
+          );
+          if (!Number.isSafeInteger(priceMinor) || priceMinor < 0) {
+            skip(
+              `${label ? `${label}: its` : 'Its'} price is not valid. Set a price and sync again.`,
+            );
+            continue;
+          }
           items.push({
             productId: pid,
-            variantId: null,
-            name: String(p.name),
-            description: desc,
-            priceMinor: toMinorUnits(Number(p.price), currency),
-            barcode: (p.barcode as string | null) ?? null,
+            variantId: vid,
+            name: itemName(rawName, label)!,
+            description,
+            priceMinor,
+            taxRate: tax.value,
+            // A barcode names one exact pack, so options never share the
+            // product's own.
+            barcode: validBarcode(
+              (v?.barcode as string | null | undefined) ??
+                (own.length <= 1 ? (p.barcode as string | null) : null),
+            ),
+            image: image ? absoluteApiUrl(productImagePath(pid, image)) : null,
           });
-          availability.set(
-            catalogueItemId(pid, null),
-            sells(resp?.stockQuantity),
-          );
-        } else {
-          for (const v of own) {
-            const vid = Number(v.id);
-            const label = buildVariantLabel([
-              v.ov1 as string | null,
-              v.ov2 as string | null,
-              v.ov3 as string | null,
-            ]);
-            items.push({
-              productId: pid,
-              variantId: vid,
-              name: label ? `${String(p.name)} - ${label}` : String(p.name),
-              description: desc,
-              priceMinor: toMinorUnits(Number(v.price ?? p.price), currency),
-              barcode:
-                (v.barcode as string | null) ??
-                (p.barcode as string | null) ??
-                null,
-            });
-            const vq = resp?.variants?.find((x) => x.id === vid)?.stockQuantity;
-            availability.set(catalogueItemId(pid, vid), sells(vq));
-          }
+          const qty = v
+            ? resp?.variants?.find((x) => x.id === vid)?.stockQuantity
+            : resp?.stockQuantity;
+          availability.set(catalogueItemId(pid, vid), sells(qty));
         }
-        if (items.length >= MAX_ITEMS) break;
       }
-      if (items.length >= MAX_ITEMS) break;
     }
-    return { items: items.slice(0, MAX_ITEMS), availability };
+    if (overflow)
+      skipped.unshift({
+        productId: null,
+        name: `Products after the first ${MAX_ITEMS} items`,
+        reason: `Requital sends at most ${MAX_ITEMS} items to Deliveroo.`,
+      });
+    return { items: items.slice(0, MAX_ITEMS), availability, skipped };
   }
 
-  // Push what changed: a new master catalogue when the item set or prices
-  // changed (async; its webhook then triggers listings and availability), or
-  // only the availability when stock changed. `force` re-sends both.
+  // Push what changed: a new master catalogue when anything in the document
+  // changed (async; its webhook then triggers the listing, and that webhook the
+  // availability), or only the availability when stock changed. `force` re-sends.
   async syncConnection(
     conn: ChannelconnectionRow,
     force = false,
   ): Promise<{
     uploaded: boolean;
     availability: boolean;
+    // The last upload is still being checked, so nothing was sent.
+    pending: boolean;
+    skipped: number;
     message: string | null;
   }> {
     const result = {
       uploaded: false,
       availability: false,
+      pending: false,
+      skipped: 0,
       message: null as string | null,
     };
     try {
@@ -547,27 +759,44 @@ export class DeliverooRetailService implements OnModuleInit {
         );
       if (!conn.externalBrandId)
         throw new DeliverooCallError('Set the Deliveroo brand id first');
-      const site = this.siteOf(conn);
-      const bound = this.connections.bind(conn);
-      const x = await this.provider.session(bound);
+      this.siteOf(conn);
+      const x = await this.provider.session(this.connections.bind(conn));
       const state = await this.loadState(conn, x.env);
-      const { items, availability } = await this.buildItems(conn);
-      if (items.length === 0)
-        throw new DeliverooCallError('There are no available products to send');
-      const catalogueHash = stableHash(
-        items.map((i) => [
-          catalogueItemId(i.productId, i.variantId),
-          i.name,
-          i.priceMinor,
-          i.barcode,
-        ]),
+      const { items, availability, skipped } = await this.buildItems(conn);
+      result.skipped = skipped.length;
+      await this.db.execute(
+        `UPDATE deliveroocatalogue SET skippedItemsJson = ? WHERE connectionId = ?`,
+        [
+          JSON.stringify({
+            total: skipped.length,
+            items: skipped.slice(0, MAX_SKIPPED_SHOWN),
+          }),
+          conn.id,
+        ],
       );
-      const uploadedAt = dateOf(state.lastUploadAt);
+      if (items.length === 0)
+        throw new DeliverooCallError(
+          skipped.length
+            ? 'None of your products can be sent to Deliveroo yet. See why below.'
+            : 'There are no available products to send',
+        );
+      const doc = buildCatalogueDocument(
+        catalogueIdFor(conn.shopId),
+        (await this.images.cover(conn.shopId)).url,
+        items,
+      );
+      const catalogueHash = stableHash(doc);
+      const age = ageOf(state.lastUploadAt);
       const pending =
-        state.lastUploadStatus === 'uploaded' &&
-        uploadedAt !== null &&
-        Date.now() - uploadedAt.getTime() < UPLOAD_PENDING_MS;
-      if ((force || catalogueHash !== state.lastCatalogueHash) && !pending) {
+        state.lastUploadStatus === 'uploaded' && age < UPLOAD_PENDING_MS;
+      result.pending = pending;
+      // Deliveroo's own failure: the same document again, an hour later.
+      const retry =
+        state.lastUploadStatus === 'internal_error' && age >= UPLOAD_PENDING_MS;
+      if (
+        (force || retry || catalogueHash !== state.lastCatalogueHash) &&
+        !pending
+      ) {
         const brand = encodeURIComponent(conn.externalBrandId);
         const res = await this.provider.api.request(
           x.creds,
@@ -589,7 +818,6 @@ export class DeliverooRetailService implements OnModuleInit {
             `Deliveroo did not start the catalogue upload (${res.status}${errorCodeOf(res.json) ? `, ${errorCodeOf(res.json)}` : ''})`,
           );
         }
-        const doc = buildCatalogueDocument(String(state.catalogueId), items);
         const put = await this.provider.api.uploadPresigned(
           j.upload_url,
           JSON.stringify(doc),
@@ -597,15 +825,27 @@ export class DeliverooRetailService implements OnModuleInit {
         if (put < 200 || put >= 300)
           throw new DeliverooCallError(`The catalogue upload failed (${put})`);
         await this.ensureMappings(conn, items);
+        const sent: SentItem[] = items.map((i) => ({
+          id: catalogueItemId(i.productId, i.variantId),
+          productId: i.productId,
+          name: i.name,
+          image: i.image,
+          barcode: i.barcode,
+        }));
         await this.db.execute(
           `UPDATE deliveroocatalogue
               SET lastUploadId = ?, lastUploadStatus = 'uploaded', lastUploadAt = ?, lastCatalogueHash = ?,
+                  sentItemsJson = ?, problemsJson = NULL, catalogueId = ?,
+                  lastListingHash = IF(lastListingStatus IN ('sent', 'success'), lastListingHash, NULL),
+                  lastAvailabilityHash = ${force ? 'NULL' : 'lastAvailabilityHash'},
                   itemCount = ?, environment = ?, lastError = NULL, lastErrorAt = NULL, updatedAt = ?
             WHERE connectionId = ?`,
           [
             j.upload_id.slice(0, 191),
             new Date(),
             catalogueHash,
+            JSON.stringify(sent),
+            doc.catalogue.id,
             items.length,
             x.env,
             new Date(),
@@ -614,92 +854,137 @@ export class DeliverooRetailService implements OnModuleInit {
         );
         result.uploaded = true;
       } else if (state.lastUploadStatus === 'success') {
-        const availabilityHash = stableHash([...availability.entries()]);
-        if (force || availabilityHash !== state.lastAvailabilityHash) {
-          await this.pushAvailability(
-            conn,
-            site,
-            String(state.catalogueId),
-            availability,
-          );
-          await this.db.execute(
-            `UPDATE deliveroocatalogue SET lastAvailabilityHash = ?, lastAvailabilityAt = ?, lastError = NULL, updatedAt = ? WHERE connectionId = ?`,
-            [availabilityHash, new Date(), new Date(), conn.id],
-          );
-          result.availability = true;
-        }
+        result.availability = await this.publishToSite(
+          conn,
+          state,
+          availability,
+        );
       }
     } catch (e) {
-      result.message =
-        e instanceof DeliverooCallError ? e.message : 'Deliveroo sync failed';
-      if (!(e instanceof DeliverooCallError))
-        logger.warn('deliveroo catalogue sync failed', {
-          connectionId: conn.id,
-          error: e instanceof Error ? e.name : 'unknown',
-        });
-      await this.db.execute(
-        `UPDATE deliveroocatalogue SET lastError = ?, lastErrorAt = ?, updatedAt = ? WHERE connectionId = ?`,
-        [result.message.slice(0, 500), new Date(), new Date(), conn.id],
-      );
+      result.message = await this.saveSyncError(conn, e);
     }
     return result;
   }
 
-  // After Deliveroo accepted an upload: list every item on the site (3 calls
-  // per site per 24 h, so only here), then push availability.
-  private async afterUpload(conn: ChannelconnectionRow): Promise<void> {
+  private async saveSyncError(
+    conn: ChannelconnectionRow,
+    e: unknown,
+  ): Promise<string> {
+    const message =
+      e instanceof DeliverooCallError ? e.message : 'Deliveroo sync failed';
+    if (!(e instanceof DeliverooCallError))
+      logger.warn('deliveroo catalogue sync failed', {
+        connectionId: conn.id,
+        error: e instanceof Error ? e.name : 'unknown',
+      });
+    await this.db.execute(
+      `UPDATE deliveroocatalogue SET lastError = ?, lastErrorAt = ?, updatedAt = ? WHERE connectionId = ?`,
+      [message.slice(0, 500), new Date(), new Date(), conn.id],
+    );
+    return message;
+  }
+
+  // Deliveroo accepted an upload or a listing: take the next step now.
+  private async afterCatalogueAnswer(
+    conn: ChannelconnectionRow,
+  ): Promise<void> {
     try {
-      const bound = this.connections.bind(conn);
-      const x = await this.provider.session(bound);
+      const x = await this.provider.session(this.connections.bind(conn));
       const state = await this.loadState(conn, x.env);
-      const site = this.siteOf(conn);
+      if (state.lastUploadStatus !== 'success') return;
       const { availability } = await this.buildItems(conn);
-      const brand = encodeURIComponent(conn.externalBrandId ?? '');
-      const res = await this.provider.api.request(
-        x.creds,
-        'PUT',
-        `${x.bases.apiBase}/brands/${brand}/catalogue/${encodeURIComponent(String(state.catalogueId))}/listings`,
-        {
-          version: 'catalogue-listing-v1',
-          site_ids: [site],
-          listed_items: [...availability.keys()].map((id) => ({ id })),
-        },
-        x.env,
-      );
-      if (res.status >= 300)
-        throw new DeliverooCallError(
-          `Deliveroo did not accept the listings (${res.status})`,
-        );
-      await this.pushAvailability(
-        conn,
-        site,
-        String(state.catalogueId),
-        availability,
-      );
-      await this.db.execute(
-        `UPDATE deliveroocatalogue SET lastListingsAt = ?, lastAvailabilityHash = ?, lastAvailabilityAt = ?, updatedAt = ? WHERE connectionId = ?`,
-        [
-          new Date(),
-          stableHash([...availability.entries()]),
-          new Date(),
-          new Date(),
-          conn.id,
-        ],
-      );
+      await this.publishToSite(conn, state, availability);
     } catch (e) {
-      await this.db.execute(
-        `UPDATE deliveroocatalogue SET lastError = ?, lastErrorAt = ?, updatedAt = ? WHERE connectionId = ?`,
-        [
-          (e instanceof DeliverooCallError
-            ? e.message
-            : 'Deliveroo sync failed'
-          ).slice(0, 500),
-          new Date(),
-          new Date(),
-          conn.id,
-        ],
-      );
+      await this.saveSyncError(conn, e);
     }
+  }
+
+  // The accepted catalogue at the site: list its items when the set changed,
+  // then, once Deliveroo has processed the listing, send the availability (an
+  // item that is not listed yet answers 400). Returns whether it was sent.
+  private async publishToSite(
+    conn: ChannelconnectionRow,
+    state: RowDataPacket,
+    all: Map<string, boolean>,
+  ): Promise<boolean> {
+    const site = this.siteOf(conn);
+    const catalogueId = String(state.catalogueId);
+    // Only what the accepted catalogue holds: a product added since then is
+    // unknown to Deliveroo and would fail the whole call.
+    const sent = state.sentItemsJson
+      ? new Set((state.sentItemsJson as SentItem[]).map((s) => s.id))
+      : null;
+    const availability = new Map(
+      [...all].filter(([id]) => !sent || sent.has(id)),
+    );
+    if (availability.size === 0) return false;
+    const ids = [...availability.keys()];
+    const listingHash = stableHash([catalogueId, site, [...ids].sort()]);
+    const same = listingHash === state.lastListingHash;
+    const status = state.lastListingStatus as string | null;
+    const age = ageOf(state.lastListingsAt);
+    const listed = same && (status === 'success' || status === 'sent');
+    if (status === 'sent' && age < LISTING_PENDING_MS) return false;
+    if (!listed) {
+      if (same && age < LISTING_RETRY_MS) return false;
+      await this.sendListing(conn, site, catalogueId, ids, listingHash);
+      return false;
+    }
+    const hash = stableHash([...availability.entries()]);
+    if (hash === state.lastAvailabilityHash) return false;
+    await this.pushAvailability(conn, site, catalogueId, availability);
+    await this.db.execute(
+      `UPDATE deliveroocatalogue SET lastAvailabilityHash = ?, lastAvailabilityAt = ?, lastError = NULL, updatedAt = ? WHERE connectionId = ?`,
+      [hash, new Date(), new Date(), conn.id],
+    );
+    return true;
+  }
+
+  private async sendListing(
+    conn: ChannelconnectionRow,
+    site: string,
+    catalogueId: string,
+    ids: string[],
+    hash: string,
+  ): Promise<void> {
+    const x = await this.provider.session(this.connections.bind(conn));
+    const brand = encodeURIComponent(conn.externalBrandId ?? '');
+    const res = await this.provider.api.request(
+      x.creds,
+      'PUT',
+      `${x.bases.apiBase}/brands/${brand}/catalogue/${encodeURIComponent(catalogueId)}/listings`,
+      {
+        version: 'catalogue-listing-v1',
+        site_ids: [site],
+        listed_items: ids.map((id) => ({ id })),
+      },
+      x.env,
+    );
+    const ok = res.status < 300;
+    const id = (res.json as { update_catalogue_listing_id?: unknown } | null)
+      ?.update_catalogue_listing_id;
+    await this.db.execute(
+      `UPDATE deliveroocatalogue
+          SET lastListingHash = ?, lastListingId = ?, lastListingStatus = ?, lastListingsAt = ?,
+              lastAvailabilityHash = NULL, updatedAt = ?
+        WHERE connectionId = ?`,
+      [
+        hash,
+        ok && typeof id === 'string' ? id.slice(0, 191) : null,
+        ok ? 'sent' : 'failed',
+        new Date(),
+        new Date(),
+        conn.id,
+      ],
+    );
+    if (res.status === 429)
+      throw new DeliverooCallError(
+        'Deliveroo allows only 3 product list changes a day. Requital will try again later.',
+      );
+    if (!ok)
+      throw new DeliverooCallError(
+        `Deliveroo did not accept the list of products to show (${res.status}${errorCodeOf(res.json) ? `, ${errorCodeOf(res.json)}` : ''})`,
+      );
   }
 
   // PATCH .../catalogue/{catalogue}/item_unavailabilities/{site}: 1 call per
@@ -882,7 +1167,7 @@ export class DeliverooRetailService implements OnModuleInit {
     const conns = await this.db.query<RowDataPacket[]>(
       `SELECT c.id, c.outletId, o.name AS outletName, c.externalLocationId, c.externalBrandId, c.externalSiteId,
               c.apiSuite, c.enabled, c.locationVerifiedAt, c.lastSyncAt, c.lastSyncStatus, c.lastError,
-              d.catalogueId, d.itemCount, d.lastUploadStatus, d.lastUploadAt, d.lastListingsAt,
+              d.catalogueId, d.itemCount, d.skippedItemsJson, d.problemsJson, d.lastListingStatus, d.lastUploadStatus, d.lastUploadAt, d.lastListingsAt,
               d.lastAvailabilityAt, d.lastError AS syncError, d.lastErrorAt AS syncErrorAt
          FROM channelconnection c
          JOIN outlet o ON o.id = c.outletId AND o.shopId = c.shopId
@@ -916,6 +1201,7 @@ export class DeliverooRetailService implements OnModuleInit {
           }
         : null,
       webhookPaths: environment ? webhookPaths(environment) : null,
+      cover: await this.coverInfo(ctx.shopId),
       connections: conns.map((c) => ({
         id: Number(c.id),
         outletId: Number(c.outletId),
@@ -937,6 +1223,11 @@ export class DeliverooRetailService implements OnModuleInit {
               lastAvailabilityAt: dateOf(c.lastAvailabilityAt),
               lastError: (c.syncError as string | null) ?? null,
               lastErrorAt: dateOf(c.syncErrorAt),
+              problems: (c.problemsJson ?? []) as CatalogueProblem[],
+              skipped: (c.skippedItemsJson ?? { total: 0, items: [] }) as {
+                total: number;
+                items: SkippedItem[];
+              },
             }
           : null,
       })),
@@ -966,6 +1257,35 @@ export class DeliverooRetailService implements OnModuleInit {
     };
   }
 
+  // The cover image: `path` is relative to the API (or absolute, on S3).
+  private async coverInfo(shopId: number) {
+    const { path, isDefault } = await this.images.cover(shopId);
+    return { path, isDefault };
+  }
+
+  async uploadCover(ctx: TenantContext, file: Express.Multer.File) {
+    await this.assertFlag(ctx.shopId);
+    await this.images.uploadCover(ctx.shopId, file);
+    return this.coverChanged(ctx, 'uploaded');
+  }
+
+  async resetCover(ctx: TenantContext) {
+    await this.assertFlag(ctx.shopId);
+    await this.images.setCover(ctx.shopId, null);
+    return this.coverChanged(ctx, 'default');
+  }
+
+  // The next sync (within 5 minutes) sends it: the document changed.
+  private async coverChanged(ctx: TenantContext, to: string) {
+    await this.audit.logCtx(ctx, {
+      action: 'channel.deliveroo_cover_changed',
+      entityType: 'shop',
+      entityId: ctx.shopId,
+      metadata: { to },
+    });
+    return this.coverInfo(ctx.shopId);
+  }
+
   async requestSync(ctx: TenantContext, connectionId: number) {
     await this.assertFlag(ctx.shopId);
     const rows = await this.db.query<ConnRow[]>(
@@ -984,6 +1304,7 @@ export class DeliverooRetailService implements OnModuleInit {
       metadata: {
         uploaded: result.uploaded,
         availability: result.availability,
+        skipped: result.skipped,
         ok: !result.message,
       },
     });
@@ -1035,6 +1356,7 @@ export class DeliverooRetailService implements OnModuleInit {
       remakeParentId: (r.remakeParentId as string | null) ?? null,
       startPickingAt: dateOf(r.startPickingAt),
       startPickingError: (r.startPickingError as string | null) ?? null,
+      startPickingRetrying: !!r.startPickingRetryAt,
       rider: r.riderStatus
         ? {
             status: r.riderStatus as string,
@@ -1173,13 +1495,14 @@ function dateOf(v: unknown): Date | null {
   return null;
 }
 
-function plainText(html: string | null): string | null {
-  if (!html) return null;
-  const t = html
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return t ? t.slice(0, 1000) : null;
+// Milliseconds since then; Infinity when it never happened.
+function ageOf(v: unknown): number {
+  const d = dateOf(v);
+  return d ? Date.now() - d.getTime() : Infinity;
+}
+
+function usableImage(url: unknown): string | null {
+  return typeof url === 'string' && /^(https?:\/\/|\/uploads\/)/.test(url)
+    ? url
+    : null;
 }

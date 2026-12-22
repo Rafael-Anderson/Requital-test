@@ -16,6 +16,9 @@ const api = vi.hoisted(() => ({
   substituteDeliverooItem: vi.fn(),
   getIntegrationReadiness: vi.fn(),
   getDeliverooSiteBrand: vi.fn(),
+  resolveImageUrl: (p: string) => `http://api.test${p}`,
+  uploadDeliverooCover: vi.fn(),
+  resetDeliverooCover: vi.fn(),
 }));
 vi.mock("@/lib/api", () => api);
 const toast = vi.fn();
@@ -37,6 +40,7 @@ const overview = {
     menu: "/channels/deliveroo/sandbox/menu",
     catalogue: "/channels/deliveroo/sandbox/catalogue",
   },
+  cover: { path: "/channels/deliveroo/images/covers/1-abc.jpg", isDefault: true },
   connections: [
     {
       id: 7,
@@ -58,6 +62,8 @@ const overview = {
         lastAvailabilityAt: null,
         lastError: null,
         lastErrorAt: null,
+        problems: [] as { productId: number | null; name: string | null; message: string }[],
+        skipped: { total: 0, items: [] as { productId: number | null; name: string; reason: string }[] },
       },
     },
   ],
@@ -92,6 +98,50 @@ describe("Integrations > Deliveroo", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Sync to Deliveroo now/ }));
     await waitFor(() => expect(api.syncDeliverooConnection).toHaveBeenCalledWith(7));
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Set the Deliveroo brand id first", "error"));
+  });
+
+  it("shows what Deliveroo refused and what was left out, by product name", async () => {
+    const [site] = overview.connections;
+    api.getDeliverooOverview.mockResolvedValue({
+      ...overview,
+      connections: [
+        {
+          ...site,
+          catalogue: {
+            ...site.catalogue,
+            lastUploadStatus: "external_error",
+            lastError: "Deliveroo did not accept the catalogue. See what to fix below.",
+            problems: [{ productId: 4, name: "Red roses", message: "The tax rate is missing." }],
+            skipped: { total: 3, items: [{ productId: 5, name: "Tall vase", reason: "Its tax rate is 15%." }] },
+          },
+        },
+      ],
+    });
+    render(<DeliverooIntegrationPage />);
+    expect(await screen.findByRole("link", { name: "Red roses" })).toHaveAttribute("href", "/products/4/edit");
+    expect(screen.getByText("The tax rate is missing.")).toBeInTheDocument();
+    expect(screen.getByText("Left out of Deliveroo (3)")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Tall vase" })).toBeInTheDocument();
+    expect(screen.getByText("And 2 more.")).toBeInTheDocument();
+  });
+
+  it("uploads a cover image, shows the server's reason when it is too small, and goes back to the default", async () => {
+    api.getDeliverooOverview.mockResolvedValue(overview);
+    api.uploadDeliverooCover.mockRejectedValueOnce(new Error("The cover image must be at least 1920 x 1080 pixels."));
+    render(<DeliverooIntegrationPage />);
+    const input = await screen.findByLabelText("Deliveroo cover image file");
+    expect(screen.queryByRole("button", { name: "Use the default" })).toBeNull();
+    const file = new File(["x"], "c.png", { type: "image/png" });
+    fireEvent.change(input, { target: { files: [file] } });
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("The cover image must be at least 1920 x 1080 pixels.", "error"));
+    api.uploadDeliverooCover.mockResolvedValue({ path: "/uploads/channels/1/a.jpg", isDefault: false });
+    api.getDeliverooOverview.mockResolvedValue({ ...overview, cover: { path: "/uploads/channels/1/a.jpg", isDefault: false } });
+    fireEvent.change(input, { target: { files: [file] } });
+    const reset = await screen.findByRole("button", { name: "Use the default" });
+    expect(screen.getByAltText("Your Deliveroo cover image")).toHaveAttribute("src", "http://api.test/uploads/channels/1/a.jpg");
+    api.resetDeliverooCover.mockResolvedValue({ path: "/x.jpg", isDefault: true });
+    fireEvent.click(reset);
+    await waitFor(() => expect(api.resetDeliverooCover).toHaveBeenCalled());
   });
 
   it("adds a Retail location for an outlet", async () => {
@@ -209,6 +259,7 @@ describe("DeliverooOrderPanel", () => {
     remakeParentId: null,
     startPickingAt: "2026-12-20T10:00:00Z",
     startPickingError: null,
+    startPickingRetrying: false,
     rider: { status: "rider_in_transit", firstName: "Omar", updatedAt: null },
     items: [{ id: "it-1", name: "Roses", quantity: 3 }],
     canAmend: true,
@@ -222,6 +273,12 @@ describe("DeliverooOrderPanel", () => {
     expect(screen.getByText("Placed, waiting for you")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Remove one" }));
     await waitFor(() => expect(api.updateDeliverooItems).toHaveBeenCalledWith(5, [{ itemId: "it-1", finalQuantity: 2 }]));
+  });
+
+  it("says when Requital is still retrying start picking", async () => {
+    api.getDeliverooOrderInfo.mockResolvedValue({ ...info, startPickingError: "Deliveroo answered 503", startPickingRetrying: true });
+    render(<DeliverooOrderPanel orderId={5} canManage />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Deliveroo answered 503. Requital is trying again. Accept or reject the order within 10 minutes.");
   });
 
   it("hides item changes from staff who cannot manage orders and renders nothing for a non-Deliveroo order", async () => {

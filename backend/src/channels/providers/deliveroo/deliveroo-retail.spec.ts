@@ -15,6 +15,7 @@ import {
 } from './deliveroo-environment';
 import {
   buildCatalogueDocument,
+  catalogueIdFor,
   catalogueItemId,
   pickingOrderInfo,
   summarizeEvent,
@@ -250,26 +251,38 @@ describe('summarizeEvent', () => {
 
 describe('catalogue payloads', () => {
   it('builds catalogue-upload-v1 with stable ids equal to the PLU, minor-unit prices and valid barcodes only', () => {
-    const doc = buildCatalogueDocument('requital-1', [
-      {
-        productId: 5,
-        variantId: null,
-        name: 'Roses',
-        description: 'Red',
-        priceMinor: 12500,
-        barcode: '6291041500213',
-      },
-      {
-        productId: 6,
-        variantId: 9,
-        name: 'X',
-        description: null,
-        priceMinor: 3305,
-        barcode: 'abc',
-      },
-    ]);
+    const doc = buildCatalogueDocument(
+      catalogueIdFor(1),
+      'https://api.example.com/cover.jpg',
+      [
+        {
+          productId: 5,
+          variantId: null,
+          name: 'Roses',
+          description: 'Red',
+          priceMinor: 12500,
+          taxRate: '5.0',
+          barcode: '6291041500213',
+          image: 'https://api.example.com/5.jpg',
+        },
+        {
+          productId: 6,
+          variantId: 9,
+          name: 'Vase - Large',
+          description: null,
+          priceMinor: 3305,
+          taxRate: '0.0',
+          barcode: null,
+          image: null,
+        },
+      ],
+    );
     expect(doc.version).toBe('catalogue-upload-v1');
-    expect(doc.catalogue.id).toBe('requital-1');
+    expect(doc.catalogue.id).toBe('requital_1');
+    expect(doc.catalogue.id).toMatch(/^[A-Za-z0-9_]{3,50}$/);
+    expect(doc.catalogue.hero_image).toEqual({
+      url: 'https://api.example.com/cover.jpg',
+    });
     expect(doc.catalogue.experience).toBe('aisles');
     expect(doc.catalogue.items).toEqual([
       expect.objectContaining({
@@ -279,14 +292,23 @@ describe('catalogue payloads', () => {
         description: { en: 'Red' },
         barcodes: ['6291041500213'],
         price_info: { price: 12500 },
+        tax_rate: '5.0',
+        media: [
+          {
+            media_type: 'main_image',
+            media_url: 'https://api.example.com/5.jpg',
+          },
+        ],
       }),
       expect.objectContaining({
         id: 'rq-6-9',
         plu: 'rq-6-9',
-        name: { en: 'Item' },
+        name: { en: 'Vase - Large' },
         price_info: { price: 3305 },
+        tax_rate: '0.0',
       }),
     ]);
+    expect(doc.catalogue.items[1]).not.toHaveProperty('media');
     expect(doc.catalogue.items[1]).not.toHaveProperty('barcodes');
     expect(doc.catalogue.categories.item_categories[0].item_ids).toEqual([
       'rq-5',

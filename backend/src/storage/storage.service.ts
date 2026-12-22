@@ -4,6 +4,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { StorageProvider } from './storage-provider.interface';
 import { sniffImageType } from './image-sniff';
 import { isFilenameSafe } from './filename';
+import { isPrivateUploadPath } from './private-uploads';
 import { resizeImage } from './resize-image';
 import {
   buildImageKey,
@@ -115,6 +116,37 @@ export class StorageService {
       contentType: 'application/pdf',
     });
     return { url: saved.url };
+  }
+
+  // One ready-made JPEG (already decoded and re-encoded by the caller), stored
+  // once under the shop's namespace, no variants.
+  async saveJpeg(
+    shopId: number,
+    subdir: string,
+    buffer: Buffer,
+  ): Promise<{ url: string }> {
+    const saved = await this.provider.save({
+      key: buildImageKey(subdir, shopId, randomUUID(), '', 'jpg'),
+      buffer,
+      contentType: 'image/jpeg',
+    });
+    return { url: saved.url };
+  }
+
+  // The bytes behind a public "/uploads/..." image URL. Another shop's file and
+  // anything that is not an image or not public answer the same 404. A key with
+  // no shop in it (files from before shop folders) is allowed.
+  async readPublicImage(shopId: number, url: string): Promise<Buffer> {
+    const key = url.startsWith('/uploads/') ? url.slice(9) : '';
+    const owner = extractShopIdFromKey(key);
+    const allowed =
+      /\.(jpe?g|png|webp|gif)$/i.test(key) &&
+      !key.includes('..') &&
+      !isPrivateUploadPath(key) &&
+      (owner === null || owner === shopId);
+    const bytes = allowed ? await this.provider.read(key) : null;
+    if (!bytes) throw new NotFoundException('File not found');
+    return bytes;
   }
 
   // Copies an uploaded image and its _thumb/_medium variants to a new key in

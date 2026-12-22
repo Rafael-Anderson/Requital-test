@@ -4860,6 +4860,24 @@ export interface DeliverooWebhookPaths {
   catalogue: string;
 }
 
+// Something Deliveroo refused or could not use, with the product when known.
+export interface DeliverooProblem {
+  productId: number | null;
+  name: string | null;
+  message: string;
+}
+
+export interface DeliverooSkippedItem {
+  productId: number | null;
+  name: string;
+  reason: string;
+}
+
+export interface DeliverooCover {
+  path: string;
+  isDefault: boolean;
+}
+
 export interface DeliverooSite {
   id: number;
   outletId: number;
@@ -4880,6 +4898,8 @@ export interface DeliverooSite {
     lastAvailabilityAt: string | null;
     lastError: string | null;
     lastErrorAt: string | null;
+    problems: DeliverooProblem[];
+    skipped: { total: number; items: DeliverooSkippedItem[] };
   } | null;
 }
 
@@ -4900,6 +4920,7 @@ export type DeliverooOverview =
       liveEnvironment: DeliverooEnvironment;
       platform: { hasCredentials: boolean; hasWebhookSecret: boolean } | null;
       webhookPaths: DeliverooWebhookPaths | null;
+      cover: DeliverooCover;
       connections: DeliverooSite[];
       deliveries: DeliverooDelivery[];
     };
@@ -4907,6 +4928,8 @@ export type DeliverooOverview =
 export interface DeliverooSyncResult {
   uploaded: boolean;
   availability: boolean;
+  pending: boolean;
+  skipped: number;
   message: string | null;
 }
 
@@ -4918,6 +4941,7 @@ export interface DeliverooOrderInfo {
   remakeParentId: string | null;
   startPickingAt: string | null;
   startPickingError: string | null;
+  startPickingRetrying: boolean;
   rider: { status: string; firstName: string | null; updatedAt: string | null } | null;
   items: { id: string; name: string; quantity: number }[];
   canAmend: boolean;
