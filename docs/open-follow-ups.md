@@ -24,6 +24,11 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 - TikTok and Snap get no browser purchase event for online payments, because pixels never load on token pages.
 - Incident response policy, privacy and support pages are drafts until the owner confirms them.
 
+## Server settings to confirm in production
+
+- `INTERNAL_API_URL` and `INTERNAL_API_SECRET` for the storefront (rebuild it afterwards) and `RESEND_DOMAINS_API_KEY` for merchant sending domains were never confirmed as set.
+- Ports 3000 and 3002 must stay closed from outside; `TRUST_PROXY=loopback` depends on it (`docs/runbook.md`).
+
 ## Money and orders
 
 - Phones are stored as typed, so a guest can beat a per-customer discount limit by spelling the number differently. Normalise when the customer is created.
