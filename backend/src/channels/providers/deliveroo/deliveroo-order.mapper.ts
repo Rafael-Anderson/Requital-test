@@ -91,7 +91,10 @@ export function mapStatus(status: unknown): CanonicalOrderStatus {
 // INFERRED: autonomous, table_service, catering have no documented meaning for a
 // florist; they map to the two handovers that NEVER reach the driver dispatch
 // lists, which is the safe direction.
-function handoverOf(t: unknown): ChannelHandover {
+// A Picking order has no fulfillment_type but an order_type (VERIFIED enum:
+// delivery / pickup), where pickup means the customer collects it.
+function handoverOf(t: unknown, orderType: unknown): ChannelHandover {
+  if (t === undefined && orderType === 'pickup') return 'customer_pickup';
   switch (t) {
     case 'restaurant':
       return 'merchant_delivery';
@@ -112,6 +115,17 @@ export function acceptWindowMinutes(orderId: string): number {
   const market = orderId.split(':')[0]?.toUpperCase() ?? '';
   if (market === 'AE' || market === 'KW') return 7;
   return /^[A-Z]{2}$/.test(market) ? 10 : 7;
+}
+
+// Picking orders carry their own deadline: `eta` holds start_picking_by and
+// end_picking_by (VERIFIED, orca-jit-orders). Extended for just-in-time orders,
+// so it wins over the derived window. The latest one is when it is rejected.
+function pickingDeadline(eta: unknown): string | null {
+  const times = (Array.isArray(eta) ? eta : [])
+    .filter(isObj)
+    .map((e) => Date.parse(typeof e.timestamp === 'string' ? e.timestamp : ''))
+    .filter((t) => !Number.isNaN(t));
+  return times.length ? new Date(Math.max(...times)).toISOString() : null;
 }
 
 function modifierText(mods: unknown, depth = 0): string[] {
@@ -220,11 +234,12 @@ export function mapDeliverooOrder(o: unknown): CanonicalChannelOrder {
       .sort()[0] ?? null;
   const asap = o.asap !== false;
   const acceptBy =
-    asap && placedAt
+    pickingDeadline(o.eta) ??
+    (asap && placedAt
       ? new Date(
           Date.parse(placedAt) + acceptWindowMinutes(id) * 60_000,
         ).toISOString()
-      : null;
+      : null);
   const scheduledFor = asap
     ? null
     : (iso(o.prepare_for) ?? iso(o.start_preparing_at));
@@ -262,7 +277,7 @@ export function mapDeliverooOrder(o: unknown): CanonicalChannelOrder {
     scheduledFor,
     confirmBy,
     currency: cur,
-    handover: handoverOf(o.fulfillment_type),
+    handover: handoverOf(o.fulfillment_type, o.order_type),
     lines: items.map((i) => mapLine(i, cur)),
     totals: {
       subtotalMinor: m(o.subtotal),

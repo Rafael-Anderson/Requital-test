@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import { orderTypeLabel } from "@/lib/delivery-assignment";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
@@ -158,7 +159,7 @@ function OrderHistoryContent() {
         o.id,
         o.status,
         o.customerName,
-        o.orderType ?? "",
+        orderTypeLabel(o) ?? "",
         o.paymentStatus,
         o.total,
         o.channel ?? "",
@@ -276,8 +277,8 @@ function OrderHistoryContent() {
                 </span>
                 <span className="capitalize text-text-muted">{order.paymentStatus.replace(/_/g, " ")}</span>
               </div>
-              <div className="mt-0.5 truncate text-xs capitalize text-text-muted">
-                {order.orderType ?? "-"} · {new Date(order.createdAt).toLocaleDateString()}
+              <div className="mt-0.5 truncate text-xs text-text-muted">
+                {orderTypeLabel(order) ?? "-"} · {new Date(order.createdAt).toLocaleDateString()}
               </div>
             </CardListItem>
           ))}
@@ -338,7 +339,7 @@ function OrderHistoryContent() {
                     <StatusBadge status={order.status} />
                   </TD>
                   <TD>{order.customerName}</TD>
-                  <TD className="capitalize text-text-muted">{order.orderType ?? "-"}</TD>
+                  <TD className="text-text-muted">{orderTypeLabel(order) ?? "-"}</TD>
                   <TD>
                     <StatusBadge status={order.paymentStatus} />
                     {latestTxn && (

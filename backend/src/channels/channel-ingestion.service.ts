@@ -123,6 +123,12 @@ function sha256(buf: Buffer | string): string {
   return createHash('sha256').update(buf).digest('hex');
 }
 
+// The event name a marketplace puts in the body, for the delivery log only.
+function eventNameOf(payload: unknown): string | null {
+  const e = (payload as { event?: unknown } | null)?.event;
+  return typeof e === 'string' && /^[A-Za-z0-9._ -]{1,64}$/.test(e) ? e : null;
+}
+
 function decimalOrNull(minor: number | null, currency: string): string | null {
   return minor === null ? null : minorToDecimal(minor, currency);
 }
@@ -239,6 +245,7 @@ export class ChannelIngestionService {
     const result = await this.writeInbox(conn, {
       eventId: verified.eventId ?? payloadHash,
       source: 'webhook',
+      eventType: eventNameOf(payload),
       signatureVerified: true,
       payload,
       payloadHash,
@@ -489,8 +496,8 @@ export class ChannelIngestionService {
           `INSERT INTO channelorder
              (shopId, connectionId, outletId, provider, externalOrderId, displayId, state, externalStatus,
               acceptBy, scheduledFor, confirmBy, currency, commissionAmount, cashDueAmount, priceMismatch, canonical,
-              payloadHash, receivedAt, updatedAt)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              handover, payloadHash, receivedAt, updatedAt)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             conn.shopId,
             conn.id,
@@ -508,6 +515,7 @@ export class ChannelIngestionService {
             decimalOrNull(order.totals.cashDueMinor, order.currency),
             plan.priceMismatch ? JSON.stringify(plan.priceMismatch) : null,
             JSON.stringify(order),
+            order.handover,
             payloadHash,
             new Date(),
             new Date(),
@@ -648,12 +656,7 @@ export class ChannelIngestionService {
       mapped,
       unmapped: dedup,
       resolved,
-      priceMismatch: await this.priceMismatch(
-        conn.shopId,
-        order,
-        mapped,
-        resolved,
-      ),
+      priceMismatch: await this.priceMismatch(conn, order, mapped, resolved),
     };
   }
 
@@ -661,19 +664,22 @@ export class ChannelIngestionService {
   // the order keeps the payload's price. A line price includes modifiers, so a
   // difference is information for the merchant, not an error.
   private async priceMismatch(
-    shopId: number,
+    conn: ChannelconnectionRow,
     order: CanonicalChannelOrder,
     mapped: (MappedLine | null)[],
     resolved: LinePlan['resolved'],
   ): Promise<unknown[] | null> {
     if (!resolved) return null;
     const shop = await this.db.query<RowDataPacket[]>(
-      `SELECT currency FROM shop WHERE id = ?`,
-      [shopId],
+      `SELECT currency, taxInclusive FROM shop WHERE id = ?`,
+      [conn.shopId],
     );
     if ((shop[0]?.currency as string | undefined) !== order.currency)
       return null;
     const factor = minorUnitFactor(order.currency);
+    const addTax =
+      !shop[0].taxInclusive &&
+      !!this.registry.find(conn.provider)?.sendsTaxInclusivePrices;
     const out: unknown[] = [];
     let k = 0;
     mapped.forEach((m, i) => {
@@ -681,7 +687,11 @@ export class ChannelIngestionService {
       const r = resolved[k++];
       const catalog =
         (r.variant?.price as string | undefined) ?? (r.product.price as string);
-      const catalogMinor = Math.round(Number(catalog) * factor);
+      const catalogMinor = Math.round(
+        Number(catalog) *
+          (addTax ? 1 + Number(r.taxRate ?? 0) / 100 : 1) *
+          factor,
+      );
       if (catalogMinor !== order.lines[i].unitPriceMinor) {
         out.push({
           externalItemId: order.lines[i].externalItemId,

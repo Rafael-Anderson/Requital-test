@@ -20,6 +20,7 @@ import {
 import { confirmSuspend, startImpersonation } from "@/lib/impersonation";
 import StaffTwoFactorCard from "@/components/platform/StaffTwoFactorCard";
 import ChannelConnectionsCard from "@/components/platform/ChannelConnectionsCard";
+import DeliverooSandboxCard from "@/components/platform/DeliverooSandboxCard";
 import BillingCard from "@/components/platform/BillingCard";
 import ScanAiLimitCard from "@/components/platform/ScanAiLimitCard";
 import IntegrationWarnings from "@/components/platform/IntegrationWarnings";
@@ -356,6 +357,8 @@ export default function PlatformShopDetailPage() {
         </Section>
 
         <ChannelConnectionsCard shopId={shopId} />
+
+        <DeliverooSandboxCard shopId={shopId} />
 
         <StaffTwoFactorCard shopId={shopId} />
 

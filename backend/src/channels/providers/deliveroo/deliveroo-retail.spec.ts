@@ -157,7 +157,18 @@ describe('pickingOrderInfo', () => {
         displayId: 'D1',
         status: 'placed',
         remakeParentId: 'ord-0',
-        items: [{ id: 'it-1', plu: 'rq-5', quantity: 2, name: 'Roses' }],
+        riderFlow: null,
+        prepareFor: null,
+        moreTimeMinutes: null,
+        items: [
+          {
+            id: 'it-1',
+            plu: 'rq-5',
+            quantity: 2,
+            name: 'Roses',
+            barcode: null,
+          },
+        ],
       });
       expect(JSON.stringify(info)).not.toContain('971500000000');
     }
@@ -189,6 +200,8 @@ describe('summarizeEvent', () => {
       orderId: 'ord-1',
       riderStatus: 'arrived_at_customer',
       riderFirstName: 'Omar',
+      riderEta: null,
+      allCollected: false,
       at: 't1',
     });
     const b = summarizeEvent('riders', {

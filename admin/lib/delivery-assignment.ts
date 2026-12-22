@@ -1,3 +1,5 @@
+import { providerLabel } from "./channels";
+import { riderLabel } from "./deliveroo";
 import type { DeliveryAssignment } from "./types";
 
 export type AssignmentTone = "accent" | "warning" | "danger" | "neutral";
@@ -19,6 +21,21 @@ const SLIDER_STAGE: Record<string, string> = {
   at_dropoff: "Arrived",
 };
 
+// The order type of a marketplace order its own rider collects: stored as
+// "pickup" (the shop does not deliver it), but no customer comes for it.
+export function marketplaceCourierLabel(provider: string): string {
+  return `${providerLabel(provider)} rider collects`;
+}
+
+export function orderTypeLabel(order: {
+  orderType?: string | null;
+  deliveryAssignment?: DeliveryAssignment | null;
+}): string | null {
+  const a = order.deliveryAssignment;
+  if (a?.kind === "marketplace") return marketplaceCourierLabel(a.provider);
+  return order.orderType ? order.orderType.charAt(0).toUpperCase() + order.orderType.slice(1) : null;
+}
+
 // The compact delivery tag on an order card and in the order detail. Null when
 // nobody is assigned. Pure, so every state is tested without rendering.
 export function assignmentTag(a: DeliveryAssignment | null | undefined): AssignmentTag | null {
@@ -30,6 +47,15 @@ export function assignmentTag(a: DeliveryAssignment | null | undefined): Assignm
       title: `In-house driver ${a.driverFirstName}, ${stage.toLowerCase()}`,
       tone: a.runStatus === "draft" ? "neutral" : "accent",
       icon: "driver",
+    };
+  }
+  if (a.kind === "marketplace") {
+    const name = providerLabel(a.provider);
+    return {
+      text: a.riderStatus ? `${name}: ${riderLabel(a.riderStatus)}` : `${name} rider`,
+      title: `A ${name} rider collects this order at the shop`,
+      tone: "accent",
+      icon: "rider",
     };
   }
   if (a.unknownStatus) {

@@ -364,6 +364,7 @@ export class ChannelSweepService {
                JOIN shop s ON s.id = co.shopId AND s.suspendedAt IS NULL
               WHERE co.state = 'accepted' AND co.confirmedAt IS NULL AND co.confirmBy IS NOT NULL
                 AND co.confirmBy <= ? AND co.confirmBy > ?
+                AND NOT (co.provider = 'deliveroo' AND c.apiSuite <=> 'retail')
                 AND co.provider IN (${capable.map(() => '?').join(', ')})
                 AND co.confirmAttempts < ?
                 AND c.autoConfirmScheduled = 1 AND c.enabled = 1
@@ -535,7 +536,7 @@ export class ChannelSweepService {
 
   // Asks the marketplace what became of an overdue order, if it can say. True =
   // the answer settled it (no alert needed).
-  private async reconcileOne(co: ChannelorderRow): Promise<boolean> {
+  async reconcileOne(co: ChannelorderRow): Promise<boolean> {
     const provider = this.registry.find(co.provider);
     if (!provider?.capabilities.fetchOrderStatus || !provider.fetchOrderStatus)
       return false;

@@ -75,7 +75,7 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 
 - **Remove the legacy zone matcher** once `GET /platform-admin/zone-mapping-status` is empty. The notice period ended on 2026-10-15.
 - A distance-band delivery fee is not built.
-- Deliveroo: catalogue guidelines not met yet (own categories, allergens, age and alcohol fields) and whether prices must include VAT are in `docs/integrations/deliveroo-retail.md`. Whether `{restaurant_id}` in the active-orders path is the location id is unconfirmed. Opt-in automatic confirm of scheduled orders does nothing for Retail locations.
+- Deliveroo: catalogue guidelines not met yet (own categories, allergens, age and alcohol fields) and just-in-time screen guidelines (sort by rider arrival, arrival and overdue alerts) are in `docs/integrations/deliveroo-retail.md`. Whether `{restaurant_id}` in the active-orders path is the location id is unconfirmed. Opt-in automatic confirm of scheduled orders does nothing for Retail locations. Changing or replacing an item at Deliveroo does not change the Requital order's lines, total or reserved stock.
 - noon: the acknowledgement deadline and category field names are unconfirmed (`docs/integrations/noon-marketplace.md`).
 - Salla and Zid import columns were inferred from public docs, never from a real export.
 - Provider wire formats never checked live: TikTok, Snap, Resend domains, Tabby/Tamara/PayPal failure paths.

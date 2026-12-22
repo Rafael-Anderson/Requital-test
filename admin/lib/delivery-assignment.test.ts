@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assignmentTag, sliderCashLine } from "./delivery-assignment";
+import { assignmentTag, orderTypeLabel, sliderCashLine } from "./delivery-assignment";
 import type { DeliveryAssignment } from "./types";
 
 const slider = (status: string, extra: Partial<Extract<DeliveryAssignment, { kind: "slider" }>> = {}): DeliveryAssignment => ({
@@ -77,5 +77,20 @@ describe("sliderCashLine", () => {
     });
     expect(sliderCashLine(slider("delivered"))).toBeNull();
     expect(sliderCashLine({ kind: "driver", driverFirstName: "R", runStatus: "dispatched" })).toBeNull();
+  });
+});
+
+describe("an order the marketplace's own rider collects", () => {
+  const order = { orderType: "pickup", deliveryAssignment: { kind: "marketplace" as const, provider: "deliveroo", riderStatus: null } };
+
+  it("says so instead of Pickup", () => {
+    expect(orderTypeLabel(order)).toBe("Deliveroo rider collects");
+    expect(orderTypeLabel({ orderType: "pickup", deliveryAssignment: null })).toBe("Pickup");
+    expect(orderTypeLabel({ orderType: null })).toBeNull();
+  });
+
+  it("shows where the rider is", () => {
+    expect(assignmentTag(order.deliveryAssignment)?.text).toBe("Deliveroo rider");
+    expect(assignmentTag({ ...order.deliveryAssignment, riderStatus: "rider_arrived" })?.text).toBe("Deliveroo: Rider nearby");
   });
 });

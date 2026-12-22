@@ -17,6 +17,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  IsBoolean,
   IsInt,
   IsString,
   Matches,
@@ -29,6 +30,7 @@ import { CurrentUser } from '../../../auth/decorators/current-user.decorator';
 import { Roles } from '../../../auth/decorators/roles.decorator';
 import { createImageUploadOptions } from '../../../common/image-upload.config';
 import type { TenantContext } from '../../../common/tenant-context';
+import { DeliverooPickingService } from './deliveroo-picking.service';
 import { DeliverooRetailService } from './deliveroo-retail.service';
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,190}$/;
@@ -60,6 +62,18 @@ class SubstituteDto {
   substitutionId!: string;
 }
 
+class PickedDto {
+  @IsBoolean()
+  picked!: boolean;
+}
+
+class MoreTimeDto {
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  minutes!: number;
+}
+
 class SiteBrandQueryDto {
   @IsString()
   @MaxLength(191)
@@ -70,7 +84,10 @@ class SiteBrandQueryDto {
 // Integrations > Deliveroo and the Deliveroo panel on a Deliveroo order.
 @Controller('deliveroo')
 export class DeliverooRetailController {
-  constructor(private readonly retail: DeliverooRetailService) {}
+  constructor(
+    private readonly retail: DeliverooRetailService,
+    private readonly pick: DeliverooPickingService,
+  ) {}
 
   @Roles('admin')
   @Get('overview')
@@ -133,6 +150,28 @@ export class DeliverooRetailController {
     @Body() dto: UpdateDeliverooItemsDto,
   ) {
     return this.retail.updateItems(ctx, orderId, dto.amendments);
+  }
+
+  @Roles('admin', 'branch', 'order_manager')
+  @Post('orders/:orderId/items/:itemId/picked')
+  picked(
+    @CurrentUser() ctx: TenantContext,
+    @Param('orderId', ParseIntPipe) orderId: number,
+    @Param('itemId') itemId: string,
+    @Body() dto: PickedDto,
+  ) {
+    if (!ID.test(itemId)) throw new BadRequestException('Unknown item');
+    return this.pick.setPicked(ctx, orderId, itemId, dto.picked);
+  }
+
+  @Roles('admin', 'branch', 'order_manager')
+  @Post('orders/:orderId/more-time')
+  moreTime(
+    @CurrentUser() ctx: TenantContext,
+    @Param('orderId', ParseIntPipe) orderId: number,
+    @Body() dto: MoreTimeDto,
+  ) {
+    return this.pick.moreTime(ctx, orderId, dto.minutes);
   }
 
   @Roles('admin', 'branch', 'order_manager')

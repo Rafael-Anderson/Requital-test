@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call -- bodies are untyped supertest JSON and fixtures are untyped JSON */
+/* eslint-disable @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call -- bodies are untyped supertest JSON and fixtures are untyped JSON */
 import 'dotenv/config';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -83,6 +83,11 @@ describe('Deliveroo Retail Platform Suite', () => {
   let siteBrand = 'FAKE-BRAND-R';
   let uploadSeq = 0;
   let acceptStatus = 204;
+  let acceptBody: unknown = {};
+  // [status, body] for prep-state, more time and v2 amendments.
+  let prep: [number, unknown] = [200, {}];
+  let moreTime: [number, unknown] = [200, {}];
+  let amended: [number, unknown] = [200, {}];
   let activeOrders: unknown = { orders: [], meta: { page_count: 1 } };
   let pickingStatus = 'accepted';
   let startStatus = 204;
@@ -139,7 +144,13 @@ describe('Deliveroo Retail Platform Suite', () => {
         json = {
           update_catalogue_listing_id: `li-${Date.now()}-${++uploadSeq}`,
         };
-      } else if (url.endsWith('/accept')) status = acceptStatus;
+      } else if (url.endsWith('/accept')) {
+        status = acceptStatus;
+        json = acceptBody;
+      } else if (url.includes('/prep-state')) [status, json] = prep;
+      else if (url.endsWith('/request-more-time')) [status, json] = moreTime;
+      else if (/\/picking\/v2\/orders\/[^/]+$/.test(url))
+        [status, json] = amended;
       else if (url.endsWith('/reject')) status = 204;
       else if (url.includes('/substitute'))
         json = [{ substitution_id: 'sub-1', name: 'Tulips', price: 1500 }];
@@ -376,6 +387,10 @@ describe('Deliveroo Retail Platform Suite', () => {
   beforeEach(() => {
     calls.length = 0;
     acceptStatus = 204;
+    acceptBody = {};
+    prep = [200, {}];
+    moreTime = [200, {}];
+    amended = [200, {}];
     siteStatus = 200;
     siteBrand = 'FAKE-BRAND-R';
     activeOrders = { orders: [], meta: { page_count: 1 } };
@@ -670,6 +685,398 @@ describe('Deliveroo Retail Platform Suite', () => {
         ],
       });
       seen.push(JSON.stringify(subs.body));
+    });
+  });
+
+  // ===========================================================================
+  describe('picking an order: preparation state, just-in-time riders and sandbox tests', () => {
+    const ORDER_NOT_PICKABLE = { error: { code: 'ORDER_NOT_PICKABLE' } };
+    // A placed order at the shop, with its panel URL.
+    async function placed(extra: Record<string, unknown> = {}) {
+      const o = { ...(await pickingOrder(a, ca)), status: 'placed', ...extra };
+      await deliverPicking(ca, o);
+      const co = await waitFor(async () => {
+        const row = await channelOrder(ca.id, o.id);
+        return row?.orderId ? row : null;
+      });
+      calls.length = 0;
+      return {
+        o,
+        co,
+        itemId: o.items[0].id,
+        url: `/deliveroo/orders/${co.orderId}`,
+      };
+    }
+    const panelOf = async (url: string) => {
+      const res = await r().get(url).set(h(a)).expect(200);
+      seen.push(JSON.stringify(res.body));
+      return res.body;
+    };
+    const jit = {
+      rider_assignment_flow: 'JUST_IN_TIME',
+      prepare_for: '2027-01-05T10:32:22',
+    };
+    const sandbox = (shopId: number, payload: object) =>
+      r()
+        .post(`/platform-admin/shops/${shopId}/deliveroo-sandbox`)
+        .set('Cookie', platform.cookie)
+        .set('X-CSRF-Token', platform.csrf)
+        .send(payload);
+
+    it('marks one item picked and not picked at Deliveroo, and stays unmarked when Deliveroo refuses', async () => {
+      const { itemId, url } = await placed();
+      await r()
+        .post(`${url}/items/${itemId}/picked`)
+        .set(h(a))
+        .send({ picked: true })
+        .expect(201);
+      expect(callsTo('/prep-state/items/')).toMatchObject([
+        {
+          method: 'PUT',
+          body: {
+            prep_state: 'PREP_STATE_FULFILLED',
+            prep_method: 'PREP_METHOD_MANUAL',
+          },
+        },
+      ]);
+      expect((await panelOf(url)).items[0].picked).toBe(true);
+      await r()
+        .post(`${url}/items/${itemId}/picked`)
+        .set(h(a))
+        .send({ picked: false })
+        .expect(201);
+      expect((await panelOf(url)).items[0].picked).toBe(false);
+      prep = [422, ORDER_NOT_PICKABLE];
+      const refused = await r()
+        .post(`${url}/items/${itemId}/picked`)
+        .set(h(a))
+        .send({ picked: true })
+        .expect(409);
+      expect(refused.body.message).toBe(
+        'The order is already accepted, rejected or cancelled at Deliveroo (422, ORDER_NOT_PICKABLE)',
+      );
+      expect((await panelOf(url)).items[0].picked).toBe(false);
+      // Not another shop's order, and not an item the order does not have.
+      await r()
+        .post(`${url}/items/${itemId}/picked`)
+        .set(h(b))
+        .send({ picked: true })
+        .expect(404);
+      await r()
+        .post(`${url}/items/not-there/picked`)
+        .set(h(a))
+        .send({ picked: true })
+        .expect(400);
+    });
+
+    it('more time: only for a just-in-time order without a rider, and kept once given', async () => {
+      const standard = await placed();
+      expect((await panelOf(standard.url)).canAskMoreTime).toBe(false);
+      await r()
+        .post(`${standard.url}/more-time`)
+        .set(h(a))
+        .send({ minutes: 4 })
+        .expect(409);
+      expect(callsTo('/request-more-time')).toHaveLength(0);
+
+      const { url } = await placed(jit);
+      expect(await panelOf(url)).toMatchObject({
+        justInTime: true,
+        canAskMoreTime: true,
+        prepareFor: '2027-01-05T10:32:22.000Z',
+      });
+      moreTime = [422, { error: { code: 'RIDER_ALREADY_ASSIGNED' } }];
+      const refused = await r()
+        .post(`${url}/more-time`)
+        .set(h(a))
+        .send({ minutes: 4 })
+        .expect(409);
+      expect(refused.body.message).toContain('A rider is already on the way');
+      moreTime = [200, {}];
+      await r()
+        .post(`${url}/more-time`)
+        .set(h(b))
+        .send({ minutes: 4 })
+        .expect(404);
+      await r()
+        .post(`${url}/more-time`)
+        .set(h(a))
+        .send({ minutes: 21 })
+        .expect(400);
+      await r()
+        .post(`${url}/more-time`)
+        .set(h(a))
+        .send({ minutes: 4 })
+        .expect(201);
+      expect(callsTo('/request-more-time').at(-1)).toMatchObject({
+        method: 'PUT',
+        body: { additional_minutes: 4 },
+      });
+      expect(await panelOf(url)).toMatchObject({
+        moreTimeMinutes: 4,
+        canAskMoreTime: false,
+      });
+    });
+
+    it('a just-in-time order is shown as accepted when its rider leaves with it, without anyone accepting', async () => {
+      const { o, co, url } = await placed(jit);
+      const riders = async (list: [string, string][]) => {
+        expect(
+          (
+            await platformEvent('riders', {
+              event: 'rider.status_update',
+              body: {
+                order_id: o.id,
+                riders: list.map(([status, eta]) => ({
+                  full_name: 'Deliveroo Rider',
+                  estimated_arrival_time: eta,
+                  status_log: [{ status, at: new Date().toISOString() }],
+                })),
+              },
+            })
+          ).status,
+        ).toBe(200);
+        await drainEvents();
+      };
+      // Two riders: the earliest arrival counts, and one leaving is not enough.
+      await riders([
+        ['rider_assigned', '2027-01-05T10:50:00Z'],
+        ['rider_assigned', '2027-01-05T10:40:00Z'],
+      ]);
+      let panel = await waitFor(async () => {
+        const p = await panelOf(url);
+        return p.riderEta ? p : null;
+      });
+      expect(panel.riderEta).toBe('2027-01-05T10:40:00.000Z');
+      expect(panel.rider.firstName).toBeNull();
+      expect(panel.canAskMoreTime).toBe(false);
+      await riders([
+        ['rider_assigned', '2027-01-05T10:50:00Z'],
+        ['rider_in_transit', '2027-01-05T10:40:00Z'],
+      ]);
+      panel = await panelOf(url);
+      expect(panel.riderCollectedAt).toBeNull();
+      expect((await channelOrder(ca.id, o.id)).state).toBe(
+        'pending_acceptance',
+      );
+      pickingStatus = 'accepted';
+      calls.length = 0;
+      await riders([
+        ['rider_in_transit', '2027-01-05T10:50:00Z'],
+        ['rider_in_transit', '2027-01-05T10:40:00Z'],
+      ]);
+      await waitFor(async () => {
+        const row = await channelOrder(ca.id, o.id);
+        return row.state === 'accepted' ? row : null;
+      });
+      expect((await panelOf(url)).riderCollectedAt).toBeTruthy();
+      expect(callsTo('/accept')).toHaveLength(0);
+      const list = await r().get(`/orders/${co.orderId}`).set(h(a)).expect(200);
+      expect(list.body.deliveryAssignment).toMatchObject({
+        kind: 'marketplace',
+        provider: 'deliveroo',
+        riderStatus: 'rider_in_transit',
+      });
+    });
+
+    it('a changed item gets its new id from the answer, so the next change works', async () => {
+      const { o, itemId, url } = await placed();
+      amended = [
+        200,
+        {
+          ...o,
+          items: [{ ...(o.items[0] as object), id: 'it-new', quantity: 2 }],
+        },
+      ];
+      await r()
+        .post(`${url}/items`)
+        .set(h(a))
+        .send({ amendments: [{ itemId, finalQuantity: 2 }] })
+        .expect(201);
+      expect((await panelOf(url)).items).toMatchObject([
+        { id: 'it-new', quantity: 2 },
+      ]);
+    });
+
+    it('a failed accept says why in plain words and leaves the order open', async () => {
+      const { o, co } = await placed();
+      acceptStatus = 422;
+      acceptBody = ORDER_NOT_PICKABLE;
+      const res = await r()
+        .post(`/channels/orders/${co.id}/accept`)
+        .set(h(a))
+        .expect(502);
+      expect(res.body.message).toBe(
+        'Could not accept this order on Deliveroo. The order is already accepted, rejected or cancelled at Deliveroo (422, ORDER_NOT_PICKABLE). Nothing was changed in Requital.',
+      );
+      expect((await channelOrder(ca.id, o.id)).state).toBe(
+        'pending_acceptance',
+      );
+    });
+
+    it('an accepted Retail order offers no ready step, and Deliveroo is not called for one', async () => {
+      const { co } = await placed();
+      await r().post(`/channels/orders/${co.id}/accept`).set(h(a)).expect(201);
+      const list = await r().get('/channels/orders').set(h(a)).expect(200);
+      const row = (list.body.data as { id: number }[]).find(
+        (x) => x.id === Number(co.id),
+      );
+      expect(row).toMatchObject({
+        canMarkReady: false,
+        canConfirmScheduled: false,
+        handover: 'marketplace_courier',
+      });
+      calls.length = 0;
+      const res = await r()
+        .post(`/channels/orders/${co.id}/ready`)
+        .set(h(a))
+        .expect(409);
+      expect(res.body.message).toBe(
+        'Deliveroo has no such step for this location',
+      );
+      expect(calls).toHaveLength(0);
+    });
+
+    it('order webhooks show their event name, also those stored before it was kept', async () => {
+      const { o } = await placed();
+      const events = async () =>
+        (
+          await r().get('/deliveroo/overview').set(h(a)).expect(200)
+        ).body.deliveries.filter(
+          (d: { orderRef: string | null }) => d.orderRef === o.id,
+        );
+      expect((await events())[0].eventType).toBe('order.status_update');
+      await db.execute(
+        `UPDATE channelinboundevent SET eventType = NULL WHERE connectionId = ? AND externalOrderId = ?`,
+        [ca.id, o.id],
+      );
+      expect((await events())[0].eventType).toBe('order.status_update');
+    });
+
+    it('platform sandbox tests: each call, its answer in plain lines, and an audit row', async () => {
+      const { o, itemId } = await placed(jit);
+      const rec = await deliverooOrder(ca.id, o.id);
+      const state = await r()
+        .get(`/platform-admin/shops/${a.shopId}/deliveroo-sandbox`)
+        .set('Cookie', platform.cookie)
+        .expect(200);
+      expect(state.body).toMatchObject({
+        available: true,
+        connections: [{ id: ca.id, locationId: ca.locationId }],
+      });
+      expect(state.body.orders[0]).toMatchObject({
+        id: Number(rec.id),
+        justInTime: true,
+        items: [{ id: itemId, quantity: 3 }],
+      });
+      expect(JSON.stringify(state.body)).not.toMatch(/customer|phone|address/i);
+
+      activeOrders = { orders: [o], meta: { page_count: 1 } };
+      const active = await sandbox(a.shopId, {
+        action: 'active_orders',
+        connectionId: ca.id,
+      }).expect(201);
+      expect(active.body.ok).toBe(true);
+      expect(active.body.lines.join()).toContain(o.id);
+
+      prep = [404, { error: { code: 'ITEM_PREP_STATE_NOT_FOUND' } }];
+      const none = await sandbox(a.shopId, {
+        action: 'item_prep_state',
+        orderId: Number(rec.id),
+        itemId,
+      }).expect(201);
+      expect(none.body).toMatchObject({ ok: false });
+      expect(none.body.message).toContain('Nobody has marked this item');
+
+      prep = [
+        200,
+        {
+          items: [
+            {
+              item_id: itemId,
+              prep_state: 'PREP_STATE_FULFILLED',
+              fulfilled_quantity: 3,
+              original_quantity: 3,
+            },
+          ],
+        },
+      ];
+      const got = await sandbox(a.shopId, {
+        action: 'order_prep_state',
+        orderId: Number(rec.id),
+      }).expect(201);
+      expect(got.body.lines).toEqual([
+        'Roses, 3 of 3 picked, PREP_STATE_FULFILLED',
+      ]);
+
+      calls.length = 0;
+      await sandbox(a.shopId, {
+        action: 'item_scan',
+        orderId: Number(rec.id),
+        itemId,
+        barcode: '6290000000017',
+      }).expect(201);
+      expect(callsTo('/prep-state/items/')[0].body).toEqual({
+        prep_state: 'PREP_STATE_FULFILLED',
+        prep_method: 'PREP_METHOD_SCAN',
+        barcode: '6290000000017',
+      });
+      await sandbox(a.shopId, {
+        action: 'item_amend',
+        orderId: Number(rec.id),
+        itemId,
+      }).expect(201);
+      expect(callsTo('/amendments')[0].body).toEqual({
+        item_amendments: [
+          { amends: { id: itemId, quantity: 3 }, final_quantity: 2 },
+        ],
+      });
+      await sandbox(a.shopId, {
+        action: 'more_time',
+        orderId: Number(rec.id),
+        minutes: 4,
+      }).expect(201);
+      expect(callsTo('/request-more-time')).toHaveLength(1);
+      const audit = await db.query<RowDataPacket[]>(
+        `SELECT COUNT(*) AS n FROM platformauditlogentry WHERE action = 'shop.deliveroo_sandbox_test' AND shopId = ?`,
+        [a.shopId],
+      );
+      expect(Number(audit[0].n)).toBe(6);
+    });
+
+    it("sandbox tests are refused for another shop's order or connection, outside sandbox mode, and for a merchant", async () => {
+      const { o } = await placed();
+      const rec = await deliverooOrder(ca.id, o.id);
+      calls.length = 0;
+      await sandbox(b.shopId, {
+        action: 'order_prep_state',
+        orderId: Number(rec.id),
+      }).expect(404);
+      await sandbox(b.shopId, {
+        action: 'active_orders',
+        connectionId: ca.id,
+      }).expect(404);
+      await r()
+        .get(`/platform-admin/shops/${a.shopId}/deliveroo-sandbox`)
+        .set(h(a))
+        .expect(404);
+      await flags(a, false);
+      process.env.DELIVEROO_ENVIRONMENT = 'production';
+      try {
+        const state = await r()
+          .get(`/platform-admin/shops/${a.shopId}/deliveroo-sandbox`)
+          .set('Cookie', platform.cookie)
+          .expect(200);
+        expect(state.body).toEqual({ available: false });
+        await sandbox(a.shopId, {
+          action: 'more_time',
+          orderId: Number(rec.id),
+        }).expect(409);
+      } finally {
+        delete process.env.DELIVEROO_ENVIRONMENT;
+        await flags(a, true);
+      }
+      expect(calls).toHaveLength(0);
     });
   });
 
@@ -1049,6 +1456,50 @@ describe('Deliveroo Retail Platform Suite', () => {
       await db.execute(`UPDATE product SET status = 'Draft' WHERE id = ?`, [
         odd.id,
       ]);
+    });
+
+    it('sends prices with VAT for a shop whose prices exclude it, and such an order is not a price mismatch', async () => {
+      await db.execute(
+        `UPDATE taxclass SET rate = 5, type = 'standard' WHERE shopId = ? AND isDefault = 1`,
+        [a.shopId],
+      );
+      const p = await f.stockedProduct(a, 5, { price: 99.99 });
+      const price = async () => {
+        const { doc } = await syncNow();
+        return JSON.stringify(
+          doc.catalogue.items.find((i) => i.id === `rq-${p.id}`),
+        );
+      };
+      const mismatch = async (minor: number) => {
+        const o = await pickingOrder(a, ca);
+        Object.assign(o.items[0], {
+          unit_price: aed(minor),
+          menu_unit_price: aed(minor),
+          total_price: aed(minor * 3),
+        });
+        await deliverPicking(ca, o);
+        return (await channelOrder(ca.id, o.id)).priceMismatch as unknown;
+      };
+      await db.execute(`UPDATE shop SET taxInclusive = 1 WHERE id = ?`, [
+        a.shopId,
+      ]);
+      expect(await price()).toContain('9999');
+      expect(await mismatch(2500)).toBeNull();
+      await db.execute(`UPDATE shop SET taxInclusive = 0 WHERE id = ?`, [
+        a.shopId,
+      ]);
+      try {
+        // 99.99 + 5% = 104.9895, so 104.99.
+        const sent = await price();
+        expect(sent).toContain('10499');
+        expect(sent).not.toContain('9999');
+        expect(await mismatch(2625)).toBeNull();
+        expect(await mismatch(2500)).toHaveLength(1);
+      } finally {
+        await db.execute(`UPDATE shop SET taxInclusive = 1 WHERE id = ?`, [
+          a.shopId,
+        ]);
+      }
     });
 
     it('sends each main photo as a signed, public 1920x1080 JPEG made from the WebP', async () => {

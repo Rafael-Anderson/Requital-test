@@ -1,5 +1,6 @@
 "use client";
 
+import { orderTypeLabel } from "@/lib/delivery-assignment";
 import AdminOrderSource from "@/components/AdminOrderSource";
 import { useEffect, useState } from "react";
 import { Pencil } from "lucide-react";
@@ -531,7 +532,7 @@ export default function OrderDetailModal({
                     {order.orderType && (
                       <div className="flex justify-between text-sm">
                         <span className="text-text-muted">Type</span>
-                        <span className="font-medium capitalize">{order.orderType}</span>
+                        <span className="font-medium">{orderTypeLabel(order)}</span>
                       </div>
                     )}
                     <div className="flex justify-between items-start text-sm">

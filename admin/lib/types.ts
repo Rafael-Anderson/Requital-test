@@ -362,6 +362,7 @@ export interface GeneralReportOrderRow {
   customerName: string;
   customerPhone: string;
   orderType: string | null;
+  marketplaceCourier?: boolean;
   paymentMethod: string | null;
   total: string;
   channel: string | null;
@@ -481,6 +482,12 @@ export type DeliveryAssignment =
       kind: "driver";
       driverFirstName: string;
       runStatus: string;
+    }
+  | {
+      // The marketplace's own rider collects the order at the shop.
+      kind: "marketplace";
+      provider: string;
+      riderStatus: string | null;
     };
 
 // GET /orders/:id/slider-delivery/tracking: the Slider tracking popup.
@@ -4333,6 +4340,11 @@ export interface ChannelOrder {
   confirmBy: string | null;
   confirmedAt: string | null;
   readyAt: string | null;
+  // What this order's own location can do. Absent on an older API.
+  canMarkReady?: boolean;
+  canConfirmScheduled?: boolean;
+  // marketplace_courier = the marketplace's own rider collects it.
+  handover?: string | null;
   orderId: number | null;
   shopOrderNumber: number | null;
   orderStatus: string | null;
@@ -4943,8 +4955,17 @@ export interface DeliverooOrderInfo {
   startPickingError: string | null;
   startPickingRetrying: boolean;
   rider: { status: string; firstName: string | null; updatedAt: string | null } | null;
-  items: { id: string; name: string; quantity: number }[];
+  // The earliest rider still on the way.
+  riderEta: string | null;
+  // Every rider left with the order; Deliveroo then accepts it by itself.
+  riderCollectedAt: string | null;
+  // The rider comes while the shop is still picking.
+  justInTime: boolean;
+  prepareFor: string | null;
+  moreTimeMinutes: number | null;
+  items: { id: string; name: string; quantity: number; picked: boolean }[];
   canAmend: boolean;
+  canAskMoreTime: boolean;
 }
 
 export interface DeliverooSubstitution {

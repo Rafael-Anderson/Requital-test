@@ -2046,6 +2046,8 @@ export interface ChannelorderRow {
   commissionAmount: string | null;
   cashDueAmount: string | null;
   priceMismatch: unknown;
+  // ChannelHandover; NULL for an order that arrived before it was recorded.
+  handover: string | null;
   canonical: unknown;
   payloadHash: string;
   alertedAt: Date | null;

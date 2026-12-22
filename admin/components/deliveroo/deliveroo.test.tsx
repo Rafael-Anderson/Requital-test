@@ -12,6 +12,8 @@ const api = vi.hoisted(() => ({
   syncDeliverooConnection: vi.fn(),
   getDeliverooOrderInfo: vi.fn(),
   updateDeliverooItems: vi.fn(),
+  setDeliverooItemPicked: vi.fn(),
+  askDeliverooMoreTime: vi.fn(),
   listDeliverooSubstitutions: vi.fn(),
   substituteDeliverooItem: vi.fn(),
   getIntegrationReadiness: vi.fn(),
@@ -26,7 +28,8 @@ vi.mock("@/components/ui/Toast", () => ({ useToast: () => toast }));
 vi.mock("@/lib/dialogs", () => ({ confirmDialog: vi.fn().mockResolvedValue(true) }));
 
 import DeliverooIntegrationPage from "@/app/integrations/deliveroo/page";
-import DeliverooOrderPanel, { riderLabel } from "./DeliverooOrderPanel";
+import { riderLabel } from "@/lib/deliveroo";
+import DeliverooOrderPanel from "./DeliverooOrderPanel";
 
 const overview = {
   available: true,
@@ -261,18 +264,63 @@ describe("DeliverooOrderPanel", () => {
     startPickingError: null,
     startPickingRetrying: false,
     rider: { status: "rider_in_transit", firstName: "Omar", updatedAt: null },
-    items: [{ id: "it-1", name: "Roses", quantity: 3 }],
+    riderEta: null as string | null,
+    riderCollectedAt: null as string | null,
+    justInTime: false,
+    prepareFor: null as string | null,
+    moreTimeMinutes: null as number | null,
+    canAskMoreTime: false,
+    items: [{ id: "it-1", name: "Roses", quantity: 3, picked: false }],
     canAmend: true,
   };
 
-  it("shows the Deliveroo order, status and rider, and removes one item", async () => {
+  it("shows the Deliveroo order, status and rider, and changes a quantity in one go", async () => {
     api.getDeliverooOrderInfo.mockResolvedValue(info);
     api.updateDeliverooItems.mockResolvedValue({ ok: true });
     render(<DeliverooOrderPanel orderId={5} canManage />);
     expect(await screen.findByText("On the way (Omar)")).toBeInTheDocument();
     expect(screen.getByText("Placed, waiting for you")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Remove one" }));
-    await waitFor(() => expect(api.updateDeliverooItems).toHaveBeenCalledWith(5, [{ itemId: "it-1", finalQuantity: 2 }]));
+    fireEvent.click(screen.getByRole("button", { name: "Change quantity" }));
+    fireEvent.change(screen.getByLabelText("How many Roses can you send?"), { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.updateDeliverooItems).toHaveBeenCalledWith(5, [{ itemId: "it-1", finalQuantity: 1 }]));
+  });
+
+  it("removes an item with a quantity of one", async () => {
+    api.getDeliverooOrderInfo.mockResolvedValue({ ...info, items: [{ ...info.items[0], quantity: 1 }] });
+    api.updateDeliverooItems.mockResolvedValue({ ok: true });
+    render(<DeliverooOrderPanel orderId={5} canManage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(api.updateDeliverooItems).toHaveBeenCalledWith(5, [{ itemId: "it-1", finalQuantity: 0 }]));
+  });
+
+  it("marks an item as picked and not picked, and shows Deliveroo's reason when it refuses", async () => {
+    api.getDeliverooOrderInfo.mockResolvedValueOnce(info).mockResolvedValue({ ...info, items: [{ ...info.items[0], picked: true }] });
+    api.setDeliverooItemPicked.mockResolvedValueOnce({ ok: true }).mockRejectedValueOnce(new Error("The order is already accepted"));
+    render(<DeliverooOrderPanel orderId={5} canManage />);
+    fireEvent.click(await screen.findByLabelText("3 x Roses"));
+    await waitFor(() => expect(api.setDeliverooItemPicked).toHaveBeenCalledWith(5, "it-1", true));
+    await waitFor(() => expect(screen.getByLabelText("3 x Roses")).toBeChecked());
+    fireEvent.click(screen.getByLabelText("3 x Roses"));
+    await waitFor(() => expect(api.setDeliverooItemPicked).toHaveBeenLastCalledWith(5, "it-1", false));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("The order is already accepted", "error"));
+  });
+
+  it("asks for more time only when Deliveroo allows it", async () => {
+    api.getDeliverooOrderInfo.mockResolvedValueOnce({ ...info, justInTime: true, canAskMoreTime: true }).mockResolvedValue({ ...info, justInTime: true, moreTimeMinutes: 8 });
+    api.askDeliverooMoreTime.mockResolvedValue({ ok: true });
+    render(<DeliverooOrderPanel orderId={5} canManage />);
+    fireEvent.change(await screen.findByLabelText("Need more time?"), { target: { value: "8" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask Deliveroo" }));
+    await waitFor(() => expect(api.askDeliverooMoreTime).toHaveBeenCalledWith(5, 8));
+    expect(await screen.findByText("8 minutes given by Deliveroo")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ask Deliveroo" })).toBeNull();
+  });
+
+  it("says that Deliveroo accepts an order the rider already collected", async () => {
+    api.getDeliverooOrderInfo.mockResolvedValue({ ...info, canAmend: false, justInTime: true, riderCollectedAt: "2026-12-20T10:20:00Z" });
+    render(<DeliverooOrderPanel orderId={5} canManage />);
+    expect(await screen.findByText(/It can no longer be changed\. Deliveroo accepts it by itself\./)).toBeInTheDocument();
   });
 
   it("says when Requital is still retrying start picking", async () => {
@@ -285,7 +333,7 @@ describe("DeliverooOrderPanel", () => {
     api.getDeliverooOrderInfo.mockResolvedValue(info);
     render(<DeliverooOrderPanel orderId={5} canManage={false} />);
     await screen.findByText("On the way (Omar)");
-    expect(screen.queryByRole("button", { name: "Remove one" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Change quantity" })).toBeNull();
     cleanup();
     api.getDeliverooOrderInfo.mockRejectedValue(new Error("Not Found"));
     const { container } = render(<DeliverooOrderPanel orderId={6} canManage />);
