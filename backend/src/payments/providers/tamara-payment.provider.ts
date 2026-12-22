@@ -10,6 +10,7 @@ import { verifyHmacSha256 } from '../webhook-signature';
 import { createLogger } from '../../common/logging/logger';
 import { toMajorUnitString } from '../../common/currency-minor-units';
 import { platformEnv } from '../../platform-config/platform-config.store';
+import { outboundFetch } from '../../common/outbound-guard';
 
 const logger = createLogger('TamaraPaymentProvider');
 const DEFAULT_TAMARA_API_URL = 'https://api-sandbox.tamara.co';
@@ -64,7 +65,7 @@ export class TamaraPaymentProvider implements PaymentProvider {
       process.env.TAMARA_API_URL ??
       DEFAULT_TAMARA_API_URL;
 
-    const res = await fetch(`${apiUrl}/checkout`, {
+    const res = await outboundFetch('tamara')(`${apiUrl}/checkout`, {
       signal: params.signal,
       method: 'POST',
       headers: {

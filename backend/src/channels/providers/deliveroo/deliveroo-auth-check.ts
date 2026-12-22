@@ -1,5 +1,6 @@
 import { deliverooBases, errorCodeOf } from './deliveroo-api.client';
 import type { DeliverooEnv } from './deliveroo-environment';
+import { outboundFetch } from '../../../common/outbound-guard';
 
 // One OAuth2 client-credentials call to Deliveroo's token host for an
 // environment, reported as ONE line that never contains a credential, a token
@@ -9,8 +10,7 @@ import type { DeliverooEnv } from './deliveroo-environment';
 export async function checkDeliverooAuth(
   env: DeliverooEnv,
   creds: { clientId: string; clientSecret: string } | null,
-  fetchImpl: typeof fetch = (i: string | URL | Request, init?: RequestInit) =>
-    globalThis.fetch(i, init),
+  fetchImpl: typeof fetch = outboundFetch('deliveroo'),
 ): Promise<string> {
   const prefix = `deliveroo ${env} auth:`;
   if (!creds?.clientId || !creds.clientSecret)

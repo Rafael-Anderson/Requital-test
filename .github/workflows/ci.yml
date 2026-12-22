@@ -374,6 +374,12 @@ jobs:
           node tools/check-billing-isolation.js --self-test
           node tools/check-billing-isolation.js
 
+      - name: Outbound guardrail (third-party calls only through common/outbound-guard.ts)
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          node tools/check-outbound-guard.js --self-test
+          node tools/check-outbound-guard.js
+
       - name: Logical-properties guardrail (no physical ml/mr/pl/pr/left/right utilities)
         if: steps.scope.outputs.run == 'true'
         run: node tools/logical-properties-codemod.js --check

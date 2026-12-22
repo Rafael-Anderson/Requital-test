@@ -1,5 +1,6 @@
 import { createLogger } from '../../common/logging/logger';
 import type { NomodAmounts } from './nomod-money';
+import { OutboundBlockedError, outboundFetch } from '../../common/outbound-guard';
 
 const logger = createLogger('NomodClient');
 
@@ -103,10 +104,7 @@ type FetchLike = typeof fetch;
 
 export class NomodClient {
   constructor(
-    private readonly fetchImpl: FetchLike = (
-      input: string | URL | Request,
-      init?: RequestInit,
-    ) => fetch(input, init),
+    private readonly fetchImpl: FetchLike = outboundFetch('nomod'),
     private readonly sleep: (ms: number) => Promise<void> = (ms) =>
       new Promise((r) => setTimeout(r, ms)),
   ) {}
@@ -324,6 +322,9 @@ export class NomodClient {
         retry = method === 'GET' && (res.status === 429 || res.status >= 500);
       } catch (err) {
         if (err instanceof NomodApiError) throw err;
+        // Never sent: a definite failure, not an ambiguous one.
+        if (err instanceof OutboundBlockedError)
+          throw new NomodApiError(err.message, null, false);
         // A network error, a timeout or a caller abort: the request may or may not
         // have reached Nomod. Only a GET is tried again.
         lastError = new NomodApiError(

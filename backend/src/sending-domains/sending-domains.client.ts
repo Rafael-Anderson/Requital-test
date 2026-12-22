@@ -9,6 +9,7 @@ import {
   mapProviderStatus,
   type ProviderDomainStatus,
 } from './sending-domain-platform-assumptions';
+import { OutboundBlockedError, outboundFetch } from '../common/outbound-guard';
 
 // One DNS record the merchant must publish. Public values only.
 export interface SendingDomainRecord {
@@ -71,7 +72,7 @@ export class ResendDomainsClient implements SendingDomainsClient {
   ): Promise<RawDomain> {
     let res: Response;
     try {
-      res = await fetch(`${A.baseUrl}${path}`, {
+      res = await outboundFetch('email')(`${A.baseUrl}${path}`, {
         method,
         headers: {
           Authorization: `Bearer ${this.apiKey}`,
@@ -81,7 +82,8 @@ export class ResendDomainsClient implements SendingDomainsClient {
         // A hung provider must not hold a request (or a sweep tick) open.
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
-    } catch {
+    } catch (err) {
+      if (err instanceof OutboundBlockedError) throw err;
       // Timeout or network failure; the error text could carry request detail.
       throw new ServiceUnavailableException(
         'Sending domain provider unreachable',

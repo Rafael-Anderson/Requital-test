@@ -10,6 +10,7 @@ import { verifyHmacSha256 } from '../webhook-signature';
 import { createLogger } from '../../common/logging/logger';
 import { toMajorUnitString } from '../../common/currency-minor-units';
 import { platformEnv } from '../../platform-config/platform-config.store';
+import { outboundFetch } from '../../common/outbound-guard';
 
 const logger = createLogger('TabbyPaymentProvider');
 const TABBY_API_URL = 'https://api.tabby.ai/api/v2';
@@ -81,7 +82,7 @@ export class TabbyPaymentProvider implements PaymentProvider {
       throw new PaymentProviderNotConfiguredException('Tabby');
     }
 
-    const res = await fetch(`${TABBY_API_URL}/checkout`, {
+    const res = await outboundFetch('tabby')(`${TABBY_API_URL}/checkout`, {
       signal: params.signal,
       method: 'POST',
       headers: {

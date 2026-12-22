@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { NOON_API_ORIGIN, NOON_SANDBOX_ORIGIN } from './noon-config';
+import { outboundFetch } from '../common/outbound-guard';
 
 export type NoonFetchLike = (
   url: string,
@@ -51,7 +52,7 @@ export class NoonHttp {
     if (!SAFE_PATH.test(path))
       throw new Error('refusing an unexpected noon path');
     const impl: NoonFetchLike | null =
-      this.fake ?? (process.env.NODE_ENV === 'test' ? null : fetch);
+      this.fake ?? (process.env.NODE_ENV === 'test' ? null : outboundFetch('noon'));
     if (!impl) throw new Error('noon HTTP is disabled under test');
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), NOON_HTTP_TIMEOUT_MS);

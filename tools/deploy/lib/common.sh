@@ -751,6 +751,8 @@ scan_ai_report() {
   return 0
 }
 
+# These three reports set NODE_ENV=production: outside production the backend's
+# outbound guard (common/outbound-guard.ts) refuses to call Deliveroo.
 # deliveroo_auth_report <env>: ONE token request to Deliveroo's token host with
 # Requital's platform credentials for that environment. Only the script's single
 # result line is printed (OK / FAIL with the HTTP status / NOT CONFIGURED); the
@@ -759,7 +761,7 @@ scan_ai_report() {
 deliveroo_auth_report() {
   local env="$1" out
   echo "deliveroo auth check ($env) (one token request; result line only):"
-  out="$(cd "$APP_DIR/backend" && timeout 60 npx --no-install ts-node -r tsconfig-paths/register scripts/deliveroo-auth-check.ts "$env" 2>/dev/null \
+  out="$(cd "$APP_DIR/backend" && timeout 60 env NODE_ENV=production npx --no-install ts-node -r tsconfig-paths/register scripts/deliveroo-auth-check.ts "$env" 2>/dev/null \
     | grep -E '^deliveroo (sandbox|production) auth: (OK \(HTTP 200, token received\)|NOT CONFIGURED|FAIL \((HTTP [0-9]{3}(, [a-z_]{1,40})?|network: [A-Za-z]{1,40})\))$')" || true
   out="${out%%$'\n'*}"
   echo "  ${out:-deliveroo $env auth: FAIL (no result)}"
@@ -773,7 +775,7 @@ deliveroo_auth_report() {
 deliveroo_brand_report() {
   local env="$1" site="$2" out
   echo "deliveroo brand lookup ($env, site $site) (one read-only call; result line only):"
-  out="$(cd "$APP_DIR/backend" && timeout 60 npx --no-install ts-node -r tsconfig-paths/register scripts/deliveroo-brand-lookup.ts "$env" "$site" 2>/dev/null \
+  out="$(cd "$APP_DIR/backend" && timeout 60 env NODE_ENV=production npx --no-install ts-node -r tsconfig-paths/register scripts/deliveroo-brand-lookup.ts "$env" "$site" 2>/dev/null \
     | grep -E '^deliveroo (sandbox|production) brand lookup site [A-Za-z0-9._:-]{1,64}: (FOUND brand [A-Za-z0-9][A-Za-z0-9._:-]{0,190} \(HTTP 200\)|NOT CONFIGURED|NOT FOUND \(HTTP [0-9]{3}(, [a-z_]{1,40})?\)|FAIL \(([a-z_]{1,40}|HTTP [0-9]{3})(, [a-z_]{1,40})?\))$')" || true
   out="${out%%$'\n'*}"
   echo "  ${out:-deliveroo $env brand lookup site $site: FAIL (no result)}"
@@ -787,7 +789,7 @@ deliveroo_brand_report() {
 deliveroo_connection_report() {
   local env="$1" site="$2" out
   echo "deliveroo connection test ($env, site $site) (one read-only call; result line only):"
-  out="$(cd "$APP_DIR/backend" && timeout 60 npx --no-install ts-node -r tsconfig-paths/register scripts/deliveroo-connection-test.ts "$env" "$site" 2>/dev/null \
+  out="$(cd "$APP_DIR/backend" && timeout 60 env NODE_ENV=production npx --no-install ts-node -r tsconfig-paths/register scripts/deliveroo-connection-test.ts "$env" "$site" 2>/dev/null \
     | grep -E '^deliveroo (sandbox|production) connection test site [A-Za-z0-9._:-]{1,64}: (OK \(HTTP 200\)|NOT CONFIGURED|FAIL \((HTTP [0-9]{3}|no response)(, [a-z_]{1,40})?\))$')" || true
   out="${out%%$'\n'*}"
   echo "  ${out:-deliveroo $env connection test site $site: FAIL (no result)}"

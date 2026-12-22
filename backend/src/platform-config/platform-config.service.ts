@@ -33,6 +33,7 @@ import {
   platformWhatsAppConfigured,
   replacePlatformValues,
 } from './platform-config.store';
+import { outboundFetch } from '../common/outbound-guard';
 
 const logger = createLogger('PlatformConfigService');
 
@@ -395,7 +396,7 @@ export class PlatformConfigService implements OnModuleInit {
       };
     }
     try {
-      const res = await fetch('https://api.resend.com/domains', {
+      const res = await outboundFetch('email')('https://api.resend.com/domains', {
         method: 'GET',
         headers: { Authorization: `Bearer ${apiKey}` },
         signal: AbortSignal.timeout(10_000),

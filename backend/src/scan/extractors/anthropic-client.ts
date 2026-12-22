@@ -8,6 +8,7 @@
 // error. No test ever reaches the real API, and no real key exists in tests.
 
 import Anthropic from '@anthropic-ai/sdk';
+import { assertOutboundAllowed } from '../../common/outbound-guard';
 
 export const ANTHROPIC_TIMEOUT_MS = 30_000;
 export const ANTHROPIC_MAX_RETRIES = 1;
@@ -30,6 +31,7 @@ export class AnthropicUnavailableInTestsError extends Error {
 export function anthropicClient(apiKey: string): Anthropic {
   const isTest = process.env.NODE_ENV === 'test';
   if (isTest && !testFetch) throw new AnthropicUnavailableInTestsError();
+  if (!isTest) assertOutboundAllowed('anthropic');
   return new Anthropic({
     apiKey,
     // Never pick up ANTHROPIC_BASE_URL or an auth token from the environment:

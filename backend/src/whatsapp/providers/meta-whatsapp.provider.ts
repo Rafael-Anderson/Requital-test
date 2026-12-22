@@ -11,6 +11,7 @@ import {
   friendlyMetaError,
   parseMetaError,
 } from '../meta-graph-error';
+import { outboundFetch } from '../../common/outbound-guard';
 
 const GRAPH_API_VERSION = 'v21.0';
 
@@ -57,7 +58,7 @@ export class MetaWhatsAppProvider implements WhatsAppProvider {
       );
     }
 
-    const res = await fetch(
+    const res = await outboundFetch('whatsapp')(
       `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(phoneNumberId)}/messages`,
       {
         method: 'POST',
@@ -93,7 +94,7 @@ export class MetaWhatsAppProvider implements WhatsAppProvider {
         'Meta WhatsApp Cloud API credentials are incomplete for this shop',
       );
     }
-    const res = await fetch(
+    const res = await outboundFetch('whatsapp')(
       `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(phoneNumberId)}/messages`,
       {
         method: 'POST',
@@ -120,7 +121,7 @@ export class MetaWhatsAppProvider implements WhatsAppProvider {
         'Meta WhatsApp Cloud API credentials are incomplete for this shop',
       );
     }
-    const res = await fetch(
+    const res = await outboundFetch('whatsapp')(
       `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(phoneNumberId)}?fields=display_phone_number,verified_name`,
       { method: 'GET', headers: { Authorization: `Bearer ${accessToken}` } },
     );
