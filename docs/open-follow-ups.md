@@ -70,7 +70,6 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 - Rate limits are in memory per process. More than one backend process multiplies them.
 - Remove `legacyCustomerCookies` once old cookies have expired.
 - `irmain.com` was marked verified by migration and has never passed the DNS check (`docs/plans/custom-domain-resolver.md`).
-- Encrypted backups need the owner's one-time setup (`docs/runbook.md`).
 
 ## Delivery and channels
 
