@@ -104,7 +104,7 @@ export function outboundFetch(provider: OutboundProvider): typeof fetch {
         ? input
         : input instanceof URL
           ? input.href
-          : input.url;
+          : (input as Request).url;
     assertOutboundAllowed(provider, url);
     return globalThis.fetch(input, init);
   };

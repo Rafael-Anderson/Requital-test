@@ -450,13 +450,13 @@ export class DeliverooOrderSyncService {
       e[field] += n;
       qty.set(k, e);
     };
-    const nameOf = (name: unknown, label: unknown) =>
-      label ? `${String(name)} (${String(label)})` : String(name);
+    const nameOf = (name: string, label: string | null | undefined) =>
+      label ? `${name} (${label})` : name;
     for (const i of items)
       add(
         i.productId as number,
         (i.variantId as number | null) ?? null,
-        nameOf(i.productName, i.variantLabel),
+        nameOf(i.productName as string, i.variantLabel as string | null),
         'old',
         i.quantity as number,
       );
@@ -464,7 +464,7 @@ export class DeliverooOrderSyncService {
       add(
         t.productId,
         t.variantId,
-        nameOf(t.r.product.name, t.r.variantLabel),
+        nameOf(t.r.product.name as string, t.r.variantLabel),
         'now',
         t.line.quantity,
       );
@@ -597,7 +597,10 @@ export class DeliverooOrderSyncService {
         action: 'order.marketplace_items_changed',
         entityType: 'order',
         entityId: orderId,
-        before: { total: String(order.total), taxAmount: order.taxAmount },
+        before: {
+          total: String(order.total),
+          taxAmount: order.taxAmount as string | null,
+        },
         after: { total, taxAmount: vat?.taxAmount ?? null, text },
       },
     );

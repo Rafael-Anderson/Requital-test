@@ -17,7 +17,10 @@ import {
   isGatewayCurrencyBlocked,
 } from '../blocked-gateway-currencies';
 import { platformEnv } from '../../platform-config/platform-config.store';
-import { assertOutboundAllowed, outboundFetch } from '../../common/outbound-guard';
+import {
+  assertOutboundAllowed,
+  outboundFetch,
+} from '../../common/outbound-guard';
 
 // The Playwright suite's fake Stripe API (e2e/fake-stripe.ts). Honoured only
 // when E2E_FAKE_STRIPE_URL names a LOCAL http(s) origin AND NODE_ENV is not

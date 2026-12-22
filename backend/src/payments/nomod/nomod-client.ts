@@ -1,6 +1,9 @@
 import { createLogger } from '../../common/logging/logger';
 import type { NomodAmounts } from './nomod-money';
-import { OutboundBlockedError, outboundFetch } from '../../common/outbound-guard';
+import {
+  OutboundBlockedError,
+  outboundFetch,
+} from '../../common/outbound-guard';
 
 const logger = createLogger('NomodClient');
 

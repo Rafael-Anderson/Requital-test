@@ -790,8 +790,7 @@ export class ChannelIngestionService {
       this.registry.find(conn.provider)?.sendsTaxInclusivePrices
         ? inclusiveVat(
             resolved.map((r, k) => ({
-              amountMinor:
-                order.lines[lineIdx[k]].unitPriceMinor * r.quantity,
+              amountMinor: order.lines[lineIdx[k]].unitPriceMinor * r.quantity,
               taxRate: r.taxRate,
             })),
             t.discountMinor,

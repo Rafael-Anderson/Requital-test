@@ -1201,7 +1201,8 @@ describe('Deliveroo Retail Platform Suite', () => {
         (sum, i) => sum + i.total_unit_price.fractional * i.quantity,
         0,
       );
-      const { updated_at_epoch_ms: _old, ...rest } = o;
+      const rest = { ...o };
+      delete rest.updated_at_epoch_ms;
       return {
         ...rest,
         items,

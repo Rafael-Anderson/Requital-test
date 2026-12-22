@@ -5,7 +5,10 @@ import {
   type DeliverooCredentials,
   type DeliverooEnv,
 } from './deliveroo-environment';
-import { OutboundBlockedError, outboundFetch } from '../../../common/outbound-guard';
+import {
+  OutboundBlockedError,
+  outboundFetch,
+} from '../../../common/outbound-guard';
 
 export type { DeliverooCredentials } from './deliveroo-environment';
 

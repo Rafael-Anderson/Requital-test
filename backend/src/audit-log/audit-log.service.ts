@@ -52,10 +52,7 @@ export class AuditLogService {
     entry: LogEntry,
   ) {
     try {
-      await this.db.execute(
-        INSERT_SQL,
-        rowOf(actor, entry),
-      );
+      await this.db.execute(INSERT_SQL, rowOf(actor, entry));
     } catch {
       // See comment above — never propagate.
     }
