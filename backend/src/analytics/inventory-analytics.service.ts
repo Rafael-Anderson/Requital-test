@@ -29,8 +29,8 @@ export class InventoryAnalyticsService {
   // Stock resolves through the SHADOW ingredient, not a column on product:
   // outletstock/outletvariantstock do not exist, they were dropped by
   // 20260808120000_ingredient_backed_stock, and every product reaches stock via
-  // ingredient.shadowProductId / shadowVariantId (see CLAUDE.md's
-  // catalog-vs-stock split).
+  // ingredient.shadowProductId / shadowVariantId (see "Stock" in
+  // CLAUDE.md).
   async getMovement(
     ctx: TenantContext,
     options: {

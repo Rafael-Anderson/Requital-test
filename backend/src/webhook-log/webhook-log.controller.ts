@@ -6,7 +6,7 @@ import type { TenantContext } from '../common/tenant-context';
 
 // Read-only diagnostics for Integrations > Webhooks — admin-only, same tier
 // as every other integration-settings route. Never exposes a webhook URL or
-// token (those are platform-level, not per-shop — see CLAUDE.md).
+// token (those are platform-level, not per-shop — see docs/reference/delivery.md).
 @Roles('admin')
 @Controller('webhook-log')
 export class WebhookLogController {

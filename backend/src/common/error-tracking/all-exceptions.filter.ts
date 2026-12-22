@@ -39,7 +39,7 @@ function asClientHttpError(
 // Registered as an APP_FILTER provider (see app.module.ts) rather than via
 // app.useGlobalFilters() in main.ts — same reason AuthGuard/RolesGuard are
 // wired as APP_GUARD there instead of in main.ts: main.ts's bootstrap()
-// never runs under Jest (see CLAUDE.md), so a filter only registered there
+// never runs under Jest (see .claude/rules/backend.md), so a filter only registered there
 // would be untested and inactive for every e2e spec.
 //
 // Additive instrumentation only: for a known HttpException (validation

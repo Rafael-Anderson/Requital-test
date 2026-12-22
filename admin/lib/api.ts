@@ -2296,7 +2296,7 @@ export function getSliderSettings() {
 
 // The only thing a merchant can change — Slider's account id is set by a
 // platform admin (they have no access to Slider's own dashboard), see
-// CLAUDE.md.
+// .claude/rules/delivery.md.
 export function setSliderEnabled(enabled: boolean) {
   return apiFetch<SliderSettings>("/slider-settings", {
     method: "PATCH",

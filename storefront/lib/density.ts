@@ -19,7 +19,7 @@
 // Token names are NOT in a Tailwind v4 theme namespace (--section-* / --grid-*
 // / --stack-* are not --spacing-* / --radius-* / etc.), so these never redefine
 // a utility scale — but they still live on plain :root + the class fallbacks,
-// never in @theme. See the B1 radius incident (CLAUDE.md Tailwind v4 note).
+// never in @theme. See the B1 radius incident (storefront/CLAUDE.md, item 1).
 
 import type { DensityPreset, DensitySettings } from "./theme-config-types";
 

@@ -131,7 +131,7 @@ describe('Slider delivery integration (e2e)', () => {
 
   beforeAll(async () => {
     // Platform-level Slider credentials (env vars, not per-shop DB rows —
-    // see the corrected credential model in CLAUDE.md / SliderSettingsService).
+    // see the corrected credential model in docs/reference/delivery.md / SliderSettingsService).
     process.env.SLIDER_API_KEY = 'sk_test_platform';
     process.env.SLIDER_ENVIRONMENT = 'sandbox';
     process.env.SLIDER_WEBHOOK_TOKEN = 'whsec_test_token';

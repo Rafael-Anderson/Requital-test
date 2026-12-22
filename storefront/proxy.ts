@@ -15,7 +15,7 @@ import { platformHomeDecision } from "./lib/platform-home";
 // path segment (/<shopSlug>/..., see app/page.tsx's own comment) — this
 // file is what makes a request that arrives by *hostname* instead
 // (Caddy's *.requital.io wildcard, or a merchant's connected custom domain,
-// both routed to this app on :3002 — see CLAUDE.md's "Domains" section)
+// both routed to this app on :3002 — see .claude/rules/domains-urls.md)
 // land on that same route tree, by rewriting the path to prepend the
 // resolved shop slug. Every existing /<shopSlug>/... page, layout, and data
 // fetch is completely unaware this happened.

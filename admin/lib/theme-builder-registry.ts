@@ -3,8 +3,8 @@
 // panel's fallback and the search index all read from here, so an entry that does nothing
 // for the shop's current mode can never be listed, opened or found.
 //
-// Two storefront modes exist (see CLAUDE.md "Homepage layout is theme-driven, two independent
-// systems"):
+// Two storefront modes exist (see "Two systems" in
+// .claude/rules/theming.md):
 //   * Sections mode: the shop has a PUBLISHED Sections theme (theme.config). The storefront
 //     renders ThemeDrivenHeader / ThemeDrivenFooter / SectionRenderer and ignores the legacy
 //     themesettings layout fields that belong to the old chrome.

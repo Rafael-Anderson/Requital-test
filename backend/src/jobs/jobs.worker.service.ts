@@ -69,7 +69,7 @@ export class JobsWorkerService {
     this.handlers[type] = handler;
   }
 
-  // Every e2e spec bootstraps the real AppModule (see CLAUDE.md), so a live
+  // Every e2e spec bootstraps the real AppModule (see .claude/rules/testing.md), so a live
   // 5s-interval poller would otherwise run inside every one of those specs'
   // app instances — racing jobs.e2e-spec.ts's own manual claim/fail/complete
   // assertions, and (with ~50 spec files, some run in parallel) doing

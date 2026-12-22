@@ -27,8 +27,8 @@ export default function TamaraWidget({
 }: {
   publicKey: string;
   price: string;
-  // AED-only shop today (see root CLAUDE.md) — hardcode "AE" until
-  // multi-currency/multi-country lands, at which point this should come
+  // The widget is AE-only for now: hardcode "AE" until it supports more
+  // countries, at which point this should come
   // from the shop's real country instead.
   country?: string;
   onLoadError: () => void;

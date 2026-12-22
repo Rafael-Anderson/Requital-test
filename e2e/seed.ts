@@ -40,8 +40,8 @@ export interface SeedState {
 // is an httpOnly cookie now, not a bearer token this script can just hold
 // as a string. This is a plain Node script driving the real backend
 // directly (not a browser, and not Jest — the NODE_ENV=test bearer-header
-// fallback AuthGuard keeps for existing Jest specs, see backend
-// CLAUDE.md's own note, only applies when the *server* runs under Jest;
+// fallback AuthGuard keeps for existing Jest specs, see
+// .claude/rules/testing.md, only applies when the *server* runs under Jest;
 // the CI-started backend this script talks to runs in normal dev mode), so
 // it needs its own minimal cookie jar: capture Set-Cookie off the signup
 // response and replay it as a Cookie header on every later call, plus the
@@ -252,8 +252,8 @@ export async function seedShop(): Promise<SeedState> {
 
   // A customer + one pending order (for the kanban spec) via a real guest
   // checkout through the public API — this is also how a customer row
-  // actually gets created in this app (see CLAUDE.md's customers module
-  // note: upserted at order-creation time, no direct admin "create customer").
+  // actually gets created in this app (see docs/reference/backend-modules.md,
+  // customers: upserted at order-creation time, no direct admin "create customer").
   const customerName = 'Playwright Customer';
   const customerPhone = '0501234567';
   const orderResult = await api<{ order: { id: number } }>(

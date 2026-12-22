@@ -4,7 +4,7 @@ import { StructuredLoggerService } from './structured-logger.service';
 // Nest's Logger class delegates every instance's log/warn/error/debug calls
 // to a single process-global logger reference — the same one
 // app.useLogger() sets in main.ts's real bootstrap. That bootstrap never
-// runs under Jest (see CLAUDE.md), so without this line every unit and e2e
+// runs under Jest (see .claude/rules/backend.md), so without this line every unit and e2e
 // test would silently fall back to Nest's own default ConsoleLogger instead
 // of the structured JSON one, making the whole redaction/request-context
 // mechanism untested. Overriding it here — a module-level side effect that

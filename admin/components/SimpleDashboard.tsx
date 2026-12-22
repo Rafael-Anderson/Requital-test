@@ -13,7 +13,7 @@ import { useShopCurrency } from "@/lib/useShopCurrency";
 import Money from "@/components/Money";
 
 // Simple-mode counterpart to the full DashboardPage (see admin/app/dashboard/
-// page.tsx) — CLAUDE.md documents this as already shipped, but the file
+// page.tsx) — the project docs described this as already shipped, but the file
 // never existed (confirmed by grep during the QA audit that found this).
 // Three stat cards only, pinned to today (no date-range picker, no charts),
 // matching the same pared-down philosophy already applied to Orders/

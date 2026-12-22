@@ -36,7 +36,7 @@ import { confirmDialog } from "@/lib/dialogs";
 
 // UAE-focused dial codes — this is a UAE-market product, not a general
 // international directory. Moved here verbatim from Business Information's
-// old WhatsApp Number field (see CLAUDE.md's Messaging tab migration note).
+// old WhatsApp Number field.
 const WHATSAPP_COUNTRY_CODES = [
   "+971", "+966", "+965", "+974", "+973", "+968", "+91", "+92", "+1", "+44",
 ];

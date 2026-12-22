@@ -1,7 +1,7 @@
 "use client";
 // Shared shell for every modal in the admin, replacing 21 independent
-// hand-rolled `fixed inset-0 ... bg-black/40` panels (see CLAUDE.md's Admin
-// frontend notes) with one component that gets sizing, scroll, and
+// hand-rolled `fixed inset-0 ... bg-black/40` panels (see
+// .claude/rules/admin-ui.md) with one component that gets sizing, scroll, and
 // animation right in a single place instead of per-file. Deliberately keeps
 // the existing convention it consolidates: the backdrop carries no onClick
 // — a modal only ever closes via its own X/Cancel button or Escape, never a

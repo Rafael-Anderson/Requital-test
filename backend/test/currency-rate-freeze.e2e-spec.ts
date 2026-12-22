@@ -183,7 +183,7 @@ describe('Exchange rate capture and freeze (e2e)', () => {
   it('captures a rate on the storefront path too', async () => {
     // Places a real storefront order rather than counting rows some other suite
     // happened to leave behind — an assertion that depends on another spec
-    // having run is the brittle-count bug class recorded in CLAUDE.md.
+    // having run is the brittle-count bug class recorded in .claude/rules/testing.md.
     const shop = await setupShop('rate-storefront');
     await request(app.getHttpServer())
       .patch(`/outlets/${shop.outletId}`)

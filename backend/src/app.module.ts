@@ -265,7 +265,7 @@ export class AppModule implements NestModule, OnModuleInit {
     consumer.apply(RequestContextMiddleware).forRoutes('*');
     // Registered here, not via app.use(cookieParser()) in main.ts, for the
     // same reason RequestContextMiddleware/AllExceptionsFilter are wired
-    // this way: main.ts's bootstrap() never runs under Jest (see CLAUDE.md),
+    // this way: main.ts's bootstrap() never runs under Jest (see .claude/rules/backend.md),
     // so a middleware only mounted there would leave req.cookies undefined
     // in every e2e spec — which is exactly what happened here the first
     // time (every cookie-authenticated request 404'd/500'd under Jest until

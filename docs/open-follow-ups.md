@@ -1,0 +1,88 @@
+# Open follow-ups
+
+Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE.md on 2026-12-22 and pruned of finished items. Remove an entry in the PR that closes it.
+
+## Blockers
+
+- **No merchant in SA, KW, QA, BH or OM goes live before a native speaker reviews the region seed.** `nameAr` and `code` for every non-UAE region (migration `20261001100000`) were written without review. A wrong code means fixing every row that uses it.
+- **Loyalty redeem stays off.** Earn, redeem, then return keeps the store credit: a clawback below zero is only recorded as `shortfall`. Owner chooses: reclaim the credit, allow a negative balance, or hold points until the return window closes. Expiry is not built.
+- **Phone OTP (`phone_otp_register`) stays off** until an SMS or WhatsApp provider exists. The send route also relies on REPEATABLE READ; confirm production's isolation level.
+- **Stripe for KWD, BHD and OMR is blocked in code.** Stripe reportedly needs the last digit to be zero. Check in Stripe test mode, then choose: round the charge to 10 minor units, round those currencies' totals to 0.010, or keep refusing.
+
+## Owner decisions
+
+- Registering with a phone claims an existing guest row with no proof of owning the phone, and shows its history. A phone taken by someone else cannot be recovered; it needs a merchant "release this account" action.
+- Automatic discounts and typed codes stack. A per-discount "combines with" setting is audit item DSC-5.
+- Cancelling does not restore a gift card's balance (store credit is restored).
+- Notes and tags are not in the customer's data export.
+- Merging customers keeps the more recent consent answer, not "any withdrawal wins".
+- A shopper's map pin that disagrees with the typed address is still used for dispatch. How long to keep dropoff coordinates is undecided.
+- The PDP line "Delivered in 30-60 minutes" shows for shops that never set it (the columns have defaults).
+- The `rating_badge` theme block shows a rating the merchant typed. Wire it to real reviews or remove it.
+- Billing prices, tier names and legal text (`docs/plans/phase3-billing.md`, section 23).
+- Wallet buttons (`docs/investigations/pay-1-wallet-buttons.md`).
+- TikTok and Snap get no browser purchase event for online payments, because pixels never load on token pages.
+- Incident response policy, privacy and support pages are drafts until the owner confirms them.
+
+## Server settings to confirm in production
+
+- `INTERNAL_API_URL` and `INTERNAL_API_SECRET` for the storefront (rebuild it afterwards) and `RESEND_DOMAINS_API_KEY` for merchant sending domains were never confirmed as set.
+- Ports 3000 and 3002 must stay closed from outside; `TRUST_PROXY=loopback` depends on it (`docs/runbook.md`).
+
+## Money and orders
+
+- Phones are stored as typed, so a guest can beat a per-customer discount limit by spelling the number differently. Normalise when the customer is created.
+- `ReturnsService` infers tax-inclusive or exclusive from the order's figures, because the mode is not captured on the order.
+- Which currency a refund sends to the gateway is checked by types and review only; there is no behavioural test.
+- Dashboard, rollup and customer lifetime sums ignore `order.currency`.
+- The dashboard hardcodes UTC+4, and signup does not set timezone or currency from the country.
+- Editing a part-paid order down releases credit but starts no gateway refund.
+- `updateDeliveryFee` re-checks only the status under its lock, so a total from stale items can win.
+- Orders older than migration `20261010100000` have no consumption record and keep the old stock behaviour, on purpose.
+- `product-order-items.service.ts` selects variants without `shopId`; the product check makes it safe today.
+- The packing slip does not print the gift message.
+- `ProductCatalogService` is about 1,850 lines. Splitting out variants and options is next (D-11).
+
+## Purchasing and stock
+
+- `ingredient.costPerUnit` and `product.costPrice` have no currency. Add one before any "update cost on receipt".
+- A receipt cannot be reversed, a part-received order cannot be closed, and over-receiving is refused rather than flagged.
+
+## Customers and merchants
+
+- The seller's TRN is captured at signup, never printed and not editable (I18N-9).
+- `customermetrics` is written nightly and read by nothing.
+- The outlet WhatsApp number that gets merchant alerts is not verified.
+- No bounce or complaint handling, suppression screen or bulk re-confirmation for campaigns.
+- Registration does not follow a merged phone, and editing a customer's phone can collide with one.
+- Segments run up to 50 subqueries per customer. Add a statement timeout if a shop grows large.
+- Customers who registered before email verification existed cannot reset a password until they log in once and verify.
+- An anonymised customer's old survey link still accepts an answer.
+
+## Security and platform
+
+- Several jobs that carry links are not marked `sensitive` (reset, verification, invites, survey, gift cards, cart recovery, unsubscribe), so `GET /jobs/failed` can show a live link. Some of their idempotency keys contain the raw token.
+- Platform-admin sessions are one 12-hour token: no list, no revoke.
+- 2FA has no "remember this device".
+- Proof photos are readable cross-origin by a signed-in staff browser from any `*.requital.io` page. Jobs stuck in `processing` after a crash are never scrubbed.
+- The driver run sheet is written into a same-origin window.
+- `GET /public/:shopSlug/redirects/map` and the tracking lookup by token deserve their own throttle.
+- Rate limits are in memory per process. More than one backend process multiplies them.
+- Remove `legacyCustomerCookies` once old cookies have expired.
+- `irmain.com` was marked verified by migration and has never passed the DNS check (`docs/plans/custom-domain-resolver.md`).
+
+## Delivery and channels
+
+- **Remove the legacy zone matcher** once `GET /platform-admin/zone-mapping-status` is empty. The notice period ended on 2026-10-15.
+- A distance-band delivery fee is not built.
+- Deliveroo: a failed `start_picking` is shown on the order but not sent again until someone accepts. Whether `{restaurant_id}` in the active-orders path is the location id is unconfirmed. Opt-in automatic confirm of scheduled orders does nothing for Retail locations.
+- noon: the acknowledgement deadline and category field names are unconfirmed (`docs/integrations/noon-marketplace.md`).
+- Salla and Zid import columns were inferred from public docs, never from a real export.
+- Provider wire formats never checked live: TikTok, Snap, Resend domains, Tabby/Tamara/PayPal failure paths.
+
+## Front ends
+
+- Bio-links reorder is drag only and does not work by touch.
+- Several older theme settings have no storefront consumer (`docs/reference/theming.md`).
+- `storefront-api-ip-chain.e2e-spec.ts` can fail to start under a full local run and passes alone.
+- Not built from the spec: Arabic and RTL.

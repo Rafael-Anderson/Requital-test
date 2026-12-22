@@ -457,8 +457,8 @@ export class PlatformAdminService {
     return { ...quote, currency: SLIDER_CURRENCY };
   }
 
-  // Configured/not-configured only, never a value — see CLAUDE.md's
-  // platform-admin security requirements. Google Maps' key lives in each
+  // Configured/not-configured only, never a value — see
+  // .claude/rules/platform.md. Google Maps' key lives in each
   // frontend's own NEXT_PUBLIC_GOOGLE_MAPS_API_KEY build-time env, not
   // this backend's process, so it's deliberately not reported here rather
   // than faked from an env var this process can't actually see.

@@ -14,8 +14,8 @@ import { SettingsLoadFailed } from "@/components/SettingsContentSkeleton";
 import PageShell from "@/components/ui/PageShell";
 import { useToast } from "@/components/ui/Toast";
 
-// Two data models, deliberately not merged (see CLAUDE.md's "two systems"
-// note), but ONE editor now: "Edit theme" on the Current theme card used to
+// Two data models, deliberately not merged (see "Two systems" in
+// .claude/rules/theming.md), but ONE editor now: "Edit theme" on the Current theme card used to
 // open the old /theme/edit/* tabs directly — it now opens the same builder
 // every custom theme uses instead, which folds every one of those tabs'
 // fields in as "classic ..." sub-sections (Layout mode, and collapsible

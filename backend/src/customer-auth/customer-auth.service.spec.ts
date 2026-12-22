@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/unbound-method, @typescript-eslint/no-unsafe-assignment --
- * Standard jest-mock-typing false positive (see CLAUDE.md's backend lint-gap
- * note and auth.service.spec.ts's identical disable) — disabled here rather
+ * Standard jest-mock-typing false positive (see tools/check-lint-baseline.js
+ * and auth.service.spec.ts's identical disable) — disabled here rather
  * than adding more instances of the same accepted, documented pattern to
  * the count. */
 import * as bcrypt from 'bcryptjs';

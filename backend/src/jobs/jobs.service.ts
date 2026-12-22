@@ -70,8 +70,8 @@ export class JobsService {
     try {
       if (tx) {
         // updatedAt has no DB-level default (an @updatedAt field, same as
-        // every other one in this schema — see CLAUDE.md's invoicecounter
-        // note) so it's always set explicitly, on every insert.
+        // every other one in this schema — see docs/reference/
+        // backend-modules.md) so it's always set explicitly, on every insert.
         const [result] = await tx.query<ResultSetHeader>(
           `INSERT INTO job (shopId, type, payload, idempotencyKey, maxAttempts, nextAttemptAt, updatedAt)
            VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -292,7 +292,7 @@ export class JobsService {
 
   // job.payload is a LONGTEXT column with only a `CHECK (json_valid(payload))`
   // constraint, not a real MySQL JSON column — so DatabaseService's
-  // pool-level JSON auto-parsing (see CLAUDE.md's "Database access" note,
+  // pool-level JSON auto-parsing (see .claude/rules/backend.md,
   // TINYINT(1)/JSON columns "come back already parsed") never applies to
   // it, and every read site got back the raw stored string. Every caller
   // downstream (JobsWorkerService, the per-type handlers) expects an

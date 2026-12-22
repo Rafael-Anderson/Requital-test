@@ -8,7 +8,7 @@
 //                                                  no remotes, no VPS, no deploy
 //
 // It is a guard against a helper drifting, not a sandbox: the main model
-// re-runs any reported failure itself before acting on it (CLAUDE.md).
+// re-runs any reported failure itself before acting on it (CLAUDE.md, "House rules").
 'use strict';
 
 // Commands a read-only sweep needs. Anything else is refused for scout.

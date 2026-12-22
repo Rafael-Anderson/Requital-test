@@ -54,7 +54,7 @@ export class TamaraPaymentProvider implements PaymentProvider {
     // live inside the provider itself, not only in the caller that
     // resolved credentials — an outer-only check has been bypassed 3 times
     // in this codebase's history by some other call path forgetting to
-    // repeat it. See CLAUDE.md's "Payment provider toggle-bypass guard" note.
+    // repeat it. See the first rule in .claude/rules/payments.md.
     const apiToken = params.credentials?.apiToken ?? platformEnv('TAMARA_TOKEN');
     if (!apiToken) {
       throw new PaymentProviderNotConfiguredException('Tamara');

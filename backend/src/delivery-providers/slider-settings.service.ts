@@ -33,7 +33,7 @@ export interface SliderSettingsResponse {
 // partner, identified by sliderAccountId. Nothing here encrypts or decrypts
 // anything — sliderAccountId isn't a secret (it's an identifier, not a
 // credential), so it's a plain column, not an encrypted blob like
-// shop.whatsappCredentials. See CLAUDE.md for the full model and the
+// shop.whatsappCredentials. See docs/reference/delivery.md for the full model and the
 // PR #72 correction this replaces.
 @Injectable()
 export class SliderSettingsService {

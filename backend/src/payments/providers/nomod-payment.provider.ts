@@ -75,7 +75,7 @@ export class NomodPaymentProvider implements PaymentProvider {
     params: CreateCheckoutSessionParams,
   ): Promise<CheckoutSession> {
     // MANDATORY GUARD, inside the provider and not only in the callers that resolved
-    // credentials (see CLAUDE.md, "Payment provider toggle-bypass guard"): no
+    // credentials (see .claude/rules/payments.md): no
     // credentials means Nomod is not configured, whatever a toggle says.
     if (!this.isUsable(params.credentials ?? null) || !this.payments) {
       throw new PaymentProviderNotConfiguredException('Nomod');

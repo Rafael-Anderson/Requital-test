@@ -71,7 +71,7 @@ async function platformFetch<T>(path: string, init?: RequestInit): Promise<T> {
   if (freshCsrfToken) platformCsrfToken = freshCsrfToken;
   if (!res.ok) {
     // 404 here can mean either "route genuinely not found" or "not
-    // authenticated" (PlatformAdminGuard collapses both — see CLAUDE.md).
+    // authenticated" (PlatformAdminGuard collapses both — see .claude/rules/auth.md).
     // Either way the session is unusable; treat it the same as a real 401.
     // Nothing local to clear anymore — the httpOnly cookie can only be
     // cleared server-side (see platformLogout) — just notify listeners so

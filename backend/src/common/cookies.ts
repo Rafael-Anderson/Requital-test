@@ -1,6 +1,6 @@
 import type { CookieOptions } from 'express';
 
-// Session-cookie migration (security audit finding #1 — see CLAUDE.md).
+// Session-cookie migration (security audit finding #1 — see .claude/rules/auth.md).
 // Shared attribute/name builders reused by every tier's auth module as each
 // one migrates off localStorage — platform admin first (this file's first
 // consumer), then staff, then customer.
@@ -18,7 +18,7 @@ export function isProd(): boolean {
 // + Path=/, and refuses to accept one over a set-cookie response that
 // doesn't meet that bar. Real, extra protection in production (a subdomain
 // can't shadow/override it the way it could a plain-named cookie), but
-// local dev runs on plain http (see CLAUDE.md's Port note) — Secure cookies
+// local dev runs on plain http — Secure cookies
 // don't get set at all there, so the prefix would silently break every
 // local login. Dropped outside production for exactly that reason, not
 // because the guarantee doesn't matter.

@@ -265,8 +265,8 @@ function applyThemeConfigOverrides(config: ThemeConfig | null) {
   }
 
   // Popovers/modals surface — mega-menu flyout, nav dropdown panel, header
-  // search results. globalSettings.popovers.schemeId was a dead setting
-  // (see storefront/CLAUDE.md's "no consumer" list); wired here now.
+  // search results. globalSettings.popovers.schemeId was a dead setting; it is
+  // wired here now.
   // Falls back to the default active scheme so a themed shop that never
   // picked a popover scheme still gets themed popovers, not hardcoded white.
   // --color-popover-border is only overridden when the scheme defines one;

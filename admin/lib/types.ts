@@ -2599,7 +2599,7 @@ export const CARD_PROCESSOR_PROVIDERS: PaymentGatewayProvider[] = ["nomod", "str
 // a disabled row.
 // telr/paytabs added 2026-08-22 — two of the most common UAE payment
 // gateways, with real backend stub providers and platform-level env
-// fallback credentials already documented in CLAUDE.md, but previously
+// fallback credentials already in place, but previously
 // completely invisible in this admin UI (not even a "coming soon" row) —
 // a real competitive gap for a UAE-market product. Deliberately NOT added
 // to PAYMENT_GATEWAY_PROVIDERS/CARD_PROCESSOR_PROVIDERS/
@@ -2772,7 +2772,7 @@ export interface SliderSettings {
 }
 
 // --- Webhook diagnostics — mirrors backend/src/webhook-log/. Read-only,
-// no URL/token exposed here (those are platform-level, see CLAUDE.md). ---
+// no URL/token exposed here (those are platform-level, see docs/reference/delivery.md). ---
 export interface WebhookEvent {
   id: number;
   shopId: number;

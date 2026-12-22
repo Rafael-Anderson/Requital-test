@@ -50,7 +50,7 @@ export interface ProductDayMetrics {
   linesWithoutCost: number;
 }
 
-// mysql2 hands DECIMAL back as a string (see CLAUDE.md on trimDecimal), and a
+// mysql2 hands DECIMAL back as a string (see .claude/rules/backend.md on trimDecimal), and a
 // malformed one must not silently become 0 and understate a total - it is
 // treated as absent, exactly like NULL.
 function num(value: string | null | undefined): number | null {

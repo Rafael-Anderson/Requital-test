@@ -35,7 +35,7 @@ const PROD_ADMIN_ORIGIN = "https://admin.requital.io";
 // script-src needs 'unsafe-inline' for Next's own inline hydration
 // payloads — a nonce-based CSP would remove this but requires middleware
 // this app deliberately doesn't have (tenant resolution is a path segment,
-// not middleware-based domain routing — see CLAUDE.md). style-src needs it
+// not middleware-based domain routing — see .claude/rules/domains-urls.md). style-src needs it
 // for shop-context.tsx's per-shop theme CSS custom properties, set directly
 // on the root element. Tracked as a known, reviewed tradeoff, not an
 // oversight — the other directives are still real restrictions.

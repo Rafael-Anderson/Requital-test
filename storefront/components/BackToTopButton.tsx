@@ -10,8 +10,8 @@ const SHOW_AFTER_Y = 400;
 // C1/C2 batch — globalSettings.floatingElements.backToTop, not
 // footer.settings (matches its original Phase F home and the motion/
 // radius/density object-wrapper convention). Reads the already-shipped
-// useScrollValue() ("ships unused, for the later phases" per CLAUDE.md;
-// this is that later phase). Mounted from ThemeDrivenFooter — the setting's
+// useScrollValue() (it shipped unused,
+// for a later phase; this is that phase). Mounted from ThemeDrivenFooter — the setting's
 // read source moved off the footer, the render location didn't need to.
 // Fixed bottom-5 left-5, opposite WhatsAppFloatingButton's default
 // bottom-5 end-5 corner, so the two never collide without any new

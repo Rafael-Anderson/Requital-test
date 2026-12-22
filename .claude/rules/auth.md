@@ -1,0 +1,31 @@
+---
+paths:
+  - "backend/src/{auth,customer-auth,customer-account,platform-auth,platform-admin,two-factor,branch-roles}/**"
+  - "backend/src/common/{cookies,csrf,trust-proxy,permissions,outlet-scope,tenant-context}*.ts"
+  - "backend/src/app.module.ts"
+  - "admin/lib/{api,auth-context,platform-api,platform-auth-context,impersonation}.{ts,tsx}"
+---
+# Auth, sessions and roles
+
+Background: `docs/reference/auth-and-platform-admin.md`.
+
+**Tiers.** Staff, customer and platform admin each have their own JWT secret and cookie names. Never add a fallback that lets one tier's token through another's guard, and never support two auth shapes in production.
+
+**Cookies.** httpOnly, `SameSite=Strict`. `__Host-` names need `Path=/`, or the browser drops them silently. Customer cookies are `__Host-req-customer-{at,rt,csrf}-<slug>` at `Path=/`, because the browser calls `/api/public/...` through the storefront proxy. Access cookies carry `maxAge`.
+
+**CSRF is required on top of SameSite**: any merchant can host HTML on a same-site `{shop}.requital.io`. The token travels in the `X-CSRF-Token` response header and lives in memory, never in storage. Matching uses `req.originalUrl` (`req.path` is `/` under `forRoutes('*')`). `customerSlugFromUrl` is the only slug extractor, shared by the middleware and `CustomerAuthGuard`. Only pre-session routes are exempt.
+
+**Roles.** `admin`, `branch` (one outlet), `order_manager` (orders, shop-wide), `viewer` (read-only). A branch role only narrows, by intersection. Call `BranchRolesService.assertPermission` against the fetched row's own outlet. A list with a resolved outlet checks it too; only an unresolved outlet skips.
+
+**Staff sessions.** A session is a refresh-token family; `AuthGuard` checks it is alive on every request, so a revoke is immediate. While 2FA enrolment is required, only `@AllowPendingMfa` routes work. An impersonation token cannot refresh, revoke sessions or change 2FA. Never `SELECT` token or hash columns into a response.
+
+**Platform admin.** Not `user` rows; created only by CLI. `PlatformAdminGuard` answers 404 to every failure, so use `@Public()` with `@UseGuards(PlatformAdminGuard)`. The audit row commits with the action.
+
+**Customers**
+- Checkout never edits a matched customer row: matching is by phone alone, and overwriting the email was an account takeover.
+- Password reset mails `verifiedEmail` only; `CustomerEmailVerificationService.confirm` is its only writer. Verified, unverified and unknown addresses answer alike.
+- Deleting an account anonymises the row. Clearing `passwordHash` is what ends its sessions.
+
+**Passwords and email.** `common/password-policy` runs wherever a password is chosen, never at login, and fails open if the breach API is down. `@RequiresVerifiedEmail` gates a few actions (publish, password change, gateways, invites, custom domain) and never login.
+
+**Client IP.** Read `req.ip` only. It is right because `TRUST_PROXY=loopback` is set in production and ports 3000 and 3002 are closed to the outside.

@@ -43,7 +43,7 @@ export interface ShopUrlFields {
 
 // Mirrors storefront/lib/is-local-host.ts EXACTLY. Restated rather than imported
 // because the backend and storefront share no code (see the root CLAUDE.md:
-// "Three independent apps in one repo, sharing nothing but the HTTP boundary").
+// "Three independent apps share nothing but the HTTP boundary").
 // If that file's rule changes, change this one with it — the two must agree, or
 // a dev redirect gets prefixed for the wrong mode.
 function isLocalHostname(hostname: string): boolean {

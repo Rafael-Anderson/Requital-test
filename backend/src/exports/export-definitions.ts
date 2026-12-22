@@ -354,7 +354,7 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
             ids,
           ),
           // Stock lives on the SHADOW ingredient, never on product (see
-          // CLAUDE.md's catalog-vs-stock split). A simple product resolves
+          // "Stock" in CLAUDE.md). A simple product resolves
           // through ingredient.shadowProductId; a variant through
           // shadowVariantId. Summed across outlets when none is requested, so
           // the number means the same thing the "all branches" view shows.
