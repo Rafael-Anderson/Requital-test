@@ -1,10 +1,20 @@
 import { firstName, loadDeliveryAssignments } from './delivery-assignment';
 import type { DatabaseService } from '../database/database.service';
 
-function fakeDb(slider: unknown[], runs: unknown[]): DatabaseService {
+function fakeDb(
+  slider: unknown[],
+  runs: unknown[],
+  couriers: unknown[] = [],
+): DatabaseService {
   return {
     query: jest.fn((sql: string) =>
-      Promise.resolve(sql.includes('externaldelivery') ? slider : runs),
+      Promise.resolve(
+        sql.includes('externaldelivery')
+          ? slider
+          : sql.includes('channelorder')
+            ? couriers
+            : runs,
+      ),
     ),
   } as unknown as DatabaseService;
 }
@@ -63,6 +73,19 @@ describe('loadDeliveryAssignments', () => {
       codCollectedBySlider: { amount: '120', currency: 'AED' },
     });
     expect(m.has(4)).toBe(false);
+  });
+
+  it("says when the marketplace's own rider collects the order", async () => {
+    const db = fakeDb(
+      [],
+      [],
+      [{ orderId: 9, provider: 'deliveroo', riderStatus: 'rider_arrived' }],
+    );
+    expect((await loadDeliveryAssignments(db, [9])).get(9)).toEqual({
+      kind: 'marketplace',
+      provider: 'deliveroo',
+      riderStatus: 'rider_arrived',
+    });
   });
 
   it('does not query for an empty page', async () => {

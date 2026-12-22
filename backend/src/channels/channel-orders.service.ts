@@ -18,7 +18,11 @@ import type { ChannelorderRow } from '../db/types';
 import { ChannelConnectionsService } from './channel-connections.service';
 import { ChannelIngestionService } from './channel-ingestion.service';
 import { ChannelProviderRegistry } from './channel-provider.registry';
-import type { CanonicalChannelOrder } from './channel.types';
+import {
+  NO_CAPABILITIES,
+  type CanonicalChannelOrder,
+  type ChannelCapabilities,
+} from './channel.types';
 import type {
   ListChannelOrdersQueryDto,
   RejectChannelOrderDto,
@@ -28,6 +32,14 @@ const logger = createLogger('ChannelOrders');
 
 // A press's claim on an order is reclaimable after this (a crashed request).
 export const CLAIM_STALE_SECONDS = 120;
+
+// The merchant's words for each press, for the message when it fails.
+const ACTION_TEXT = {
+  accept: 'accept this order',
+  reject: 'reject this order',
+  ready: 'mark this order ready',
+  confirm: 'confirm this order',
+} as const;
 
 // Which capability flag guards which provider method.
 const PROVIDER_METHOD_CAPABILITY = {
@@ -75,8 +87,9 @@ export class ChannelOrdersService {
       params.push(q.state);
     }
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT co.*, o.shopOrderNumber, o.total AS orderTotal, o.status AS orderStatus
+      `SELECT co.*, cc.apiSuite, o.shopOrderNumber, o.total AS orderTotal, o.status AS orderStatus
          FROM channelorder co LEFT JOIN \`order\` o ON o.id = co.orderId AND o.shopId = co.shopId
+         LEFT JOIN channelconnection cc ON cc.id = co.connectionId AND cc.shopId = co.shopId
         WHERE ${where.join(' AND ')}
         ORDER BY co.receivedAt DESC, co.id DESC
         LIMIT ? OFFSET ?`,
@@ -98,6 +111,10 @@ export class ChannelOrdersService {
   // quantities the merchant needs to decide, and no customer details.
   private view(r: RowDataPacket, ctx: TenantContext) {
     const canonical = r.canonical as CanonicalChannelOrder | null;
+    const can = this.capabilitiesOf(
+      r.provider as string,
+      (r.apiSuite as string | null) ?? null,
+    );
     return {
       id: r.id as number,
       outletId: r.outletId as number,
@@ -113,6 +130,13 @@ export class ChannelOrdersService {
       confirmBy: (r.confirmBy as Date | null) ?? null,
       confirmedAt: (r.confirmedAt as Date | null) ?? null,
       readyAt: (r.readyAt as Date | null) ?? null,
+      // What this order's own location can do, which can be less than its
+      // marketplace can.
+      canMarkReady: can.markReady,
+      canConfirmScheduled: can.scheduledConfirm,
+      // marketplace_courier = the marketplace's own rider collects it. NULL =
+      // not recorded (an order from before this was kept).
+      handover: (r.handover as string | null) ?? null,
       orderId: r.orderId as number | null,
       shopOrderNumber: r.shopOrderNumber as number | null,
       orderStatus: r.orderStatus as string | null,
@@ -143,6 +167,15 @@ export class ChannelOrdersService {
     };
   }
 
+  private capabilitiesOf(
+    provider: string,
+    apiSuite: string | null,
+  ): ChannelCapabilities {
+    const p = this.registry.find(provider);
+    if (!p) return NO_CAPABILITIES;
+    return p.capabilitiesFor?.(apiSuite) ?? p.capabilities;
+  }
+
   // Branch users are pinned to their outlet: another outlet's row is a 404, and
   // the explicit comparison (not a spread into the WHERE) is the guard.
   private async load(ctx: TenantContext, id: number): Promise<ChannelorderRow> {
@@ -160,8 +193,9 @@ export class ChannelOrdersService {
 
   private async one(ctx: TenantContext, id: number) {
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT co.*, o.shopOrderNumber, o.total AS orderTotal, o.status AS orderStatus
+      `SELECT co.*, cc.apiSuite, o.shopOrderNumber, o.total AS orderTotal, o.status AS orderStatus
          FROM channelorder co LEFT JOIN \`order\` o ON o.id = co.orderId AND o.shopId = co.shopId
+         LEFT JOIN channelconnection cc ON cc.id = co.connectionId AND cc.shopId = co.shopId
         WHERE co.id = ? AND co.shopId = ?`,
       [id, ctx.shopId],
     );
@@ -266,11 +300,8 @@ export class ChannelOrdersService {
     const at = await this.claim(co, 'readyClaimedAt', 'readyAt');
     if (!at) return this.settledOrBusy(ctx, id, 'readyAt');
     try {
-      await this.callProvider(
-        co,
-        'mark it ready',
-        'markReady',
-        (provider, conn) => provider.markReady!(conn, co.externalOrderId),
+      await this.callProvider(co, 'ready', 'markReady', (provider, conn) =>
+        provider.markReady!(conn, co.externalOrderId),
       );
     } catch (e) {
       await this.release(co, 'readyClaimedAt', at);
@@ -359,7 +390,7 @@ export class ChannelOrdersService {
   // (`required`). A provider that can, and fails, changes NOTHING here (502).
   private async callProvider(
     co: ChannelorderRow,
-    label: string,
+    label: keyof typeof ACTION_TEXT,
     method: keyof typeof PROVIDER_METHOD_CAPABILITY,
     call: (
       provider: NonNullable<ReturnType<ChannelProviderRegistry['find']>>,
@@ -386,9 +417,18 @@ export class ChannelOrdersService {
         'The marketplace connection is no longer available',
       );
     }
+    if (!this.capabilitiesOf(co.provider, connRow.apiSuite)[capability]) {
+      throw new ConflictException(
+        `${provider.displayName} has no such step for this location`,
+      );
+    }
+    // The provider's own reason is fixed, safe wording. An unexpected exception
+    // is not, so it is only logged.
+    let reason: string | null = null;
     try {
       const result = await call(provider, this.connections.bind(connRow));
       if (!result.ok) {
+        reason = result.message?.trim().replace(/\.$/, '') || null;
         throw new Error(result.message ?? `${label} was refused`);
       }
     } catch (e) {
@@ -399,7 +439,9 @@ export class ChannelOrdersService {
         error: e instanceof Error ? e.message.slice(0, 200) : String(e),
       });
       throw new BadGatewayException(
-        `The marketplace did not accept the ${label}. Nothing was changed; try again.`,
+        `Could not ${ACTION_TEXT[label]} on ${provider.displayName}. ${
+          reason ? `${reason}. ` : ''
+        }Nothing was changed in Requital.`,
       );
     }
   }

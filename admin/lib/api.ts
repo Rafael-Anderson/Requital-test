@@ -3478,6 +3478,18 @@ export function updateDeliverooItems(orderId: number, amendments: { itemId: stri
     body: JSON.stringify({ amendments }),
   });
 }
+export function setDeliverooItemPicked(orderId: number, itemId: string, picked: boolean) {
+  return apiFetch<{ ok: boolean }>(`/deliveroo/orders/${orderId}/items/${encodeURIComponent(itemId)}/picked`, {
+    method: "POST",
+    body: JSON.stringify({ picked }),
+  });
+}
+export function askDeliverooMoreTime(orderId: number, minutes: number) {
+  return apiFetch<{ ok: boolean }>(`/deliveroo/orders/${orderId}/more-time`, {
+    method: "POST",
+    body: JSON.stringify({ minutes }),
+  });
+}
 export function listDeliverooSubstitutions(orderId: number, itemId: string) {
   return apiFetch<DeliverooSubstitution[]>(
     `/deliveroo/orders/${orderId}/items/${encodeURIComponent(itemId)}/substitutions`,

@@ -64,8 +64,26 @@ export interface PickingOrderInfo {
   displayId: string | null;
   status: string | null;
   remakeParentId: string | null;
-  items: { id: string; plu: string | null; quantity: number; name: string }[];
+  // STANDARD or JUST_IN_TIME (rider_assignment_flow).
+  riderFlow: string | null;
+  prepareFor: string | null;
+  // Minutes granted by a "need more time" request (nmt_minutes_added).
+  moreTimeMinutes: number | null;
+  items: {
+    id: string;
+    plu: string | null;
+    quantity: number;
+    name: string;
+    barcode: string | null;
+  }[];
 }
+
+const isoOrNull = (v: unknown): string | null => {
+  // JIT samples have no zone ("2025-11-19T10:32:22"); every other time is UTC.
+  if (typeof v !== 'string') return null;
+  const t = Date.parse(/(Z|[+-]\d\d:?\d\d)$/.test(v) ? v : `${v}Z`);
+  return Number.isNaN(t) ? null : new Date(t).toISOString();
+};
 
 export function pickingOrderInfo(payload: unknown): PickingOrderInfo | null {
   const o = orderOf(payload);
@@ -80,6 +98,7 @@ export function pickingOrderInfo(payload: unknown): PickingOrderInfo | null {
       plu: idStr(i.pos_item_id),
       quantity: Number.isSafeInteger(i.quantity) ? (i.quantity as number) : 0,
       name: str(i.name, 200) ?? 'Item',
+      barcode: Array.isArray(i.barcodes) ? str(i.barcodes[0], 64) : null,
     }))
     .filter((i) => i.id && i.quantity > 0);
   const remake = isObj(o.remake_details)
@@ -90,6 +109,11 @@ export function pickingOrderInfo(payload: unknown): PickingOrderInfo | null {
     displayId: str(o.display_id, 64),
     status: str(o.status, 32)?.toLowerCase() ?? null,
     remakeParentId: remake,
+    riderFlow: str(o.rider_assignment_flow, 16),
+    prepareFor: isoOrNull(o.prepare_for),
+    moreTimeMinutes: Number.isSafeInteger(o.nmt_minutes_added)
+      ? (o.nmt_minutes_added as number)
+      : null,
     items,
   };
 }
@@ -104,6 +128,10 @@ export interface EventSummary {
   orderId?: string | null;
   riderStatus?: string | null;
   riderFirstName?: string | null;
+  // The earliest rider still on the way, and whether every rider has left with
+  // the order.
+  riderEta?: string | null;
+  allCollected?: boolean;
   at?: string | null;
   brandId?: string | null;
   uploadId?: string | null;
@@ -123,6 +151,15 @@ function lastStatus(
   return entries.length ? entries[entries.length - 1] : null;
 }
 
+const RIDER_LEFT = 'rider_in_transit';
+
+function riderStatusOf(r: Obj): string | null {
+  if (typeof r.status === 'string') return str(r.status, 48);
+  if (isObj(r.status) && str(r.status.status, 48))
+    return str(r.status.status, 48);
+  return lastStatus(r.status_log)?.status ?? null;
+}
+
 export function summarizeEvent(
   kind: DeliverooEventKind,
   payload: unknown,
@@ -131,8 +168,17 @@ export function summarizeEvent(
   const eventType = str(p.event, 64);
   const body = isObj(p.body) ? p.body : p;
   if (kind === 'riders') {
-    const riders = Array.isArray(body.riders) ? body.riders.filter(isObj) : [];
-    const r = riders[0];
+    const all = Array.isArray(body.riders) ? body.riders.filter(isObj) : [];
+    // A rider who was taken off the order no longer counts.
+    const active = all.filter((x) => riderStatusOf(x) !== 'rider_unassigned');
+    const waiting = active.filter((x) => riderStatusOf(x) !== RIDER_LEFT);
+    const eta = (x: Obj) => isoOrNull(x.estimated_arrival_time);
+    // Several riders: the first one still to come (VERIFIED: "always use the
+    // earliest estimated arrival time").
+    const byEta = [...waiting].sort((a, b) =>
+      (eta(a) ?? '9').localeCompare(eta(b) ?? '9'),
+    );
+    const r = byEta[0] ?? active[0] ?? all[0];
     let riderStatus: string | null = null;
     let at: string | null = null;
     if (r) {
@@ -159,7 +205,13 @@ export function summarizeEvent(
         idStr(body.external_ref_id) ??
         (isObj(body.order) ? idStr(body.order.id) : null),
       riderStatus,
-      riderFirstName: fullName ? fullName.split(/\s+/)[0].slice(0, 64) : null,
+      // Deliveroo hides its riders' names behind this one (VERIFIED).
+      riderFirstName:
+        fullName && fullName !== 'Deliveroo Rider'
+          ? fullName.split(/\s+/)[0].slice(0, 64)
+          : null,
+      riderEta: byEta[0] ? eta(byEta[0]) : null,
+      allCollected: active.length > 0 && waiting.length === 0,
       at,
     };
   }

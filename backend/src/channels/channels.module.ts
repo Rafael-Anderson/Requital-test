@@ -22,6 +22,7 @@ import { DeliverooChannelProvider } from './providers/deliveroo/deliveroo-channe
 import { DeliverooWebhookController } from './providers/deliveroo/deliveroo-webhook.controller';
 import { DeliverooImagesController } from './providers/deliveroo/deliveroo-images.controller';
 import { DeliverooImagesService } from './providers/deliveroo/deliveroo-images.service';
+import { DeliverooPickingService } from './providers/deliveroo/deliveroo-picking.service';
 import { DeliverooRetailController } from './providers/deliveroo/deliveroo-retail.controller';
 import { DeliverooRetailService } from './providers/deliveroo/deliveroo-retail.service';
 
@@ -67,6 +68,7 @@ export function stubAllowed(): boolean {
     DeliverooChannelProvider,
     DeliverooImagesService,
     DeliverooRetailService,
+    DeliverooPickingService,
     PlatformAuditLogService,
   ],
   exports: [
@@ -74,6 +76,7 @@ export function stubAllowed(): boolean {
     ChannelIngestionService,
     ChannelConnectionsService,
     ChannelMappingsService,
+    DeliverooPickingService,
   ],
 })
 export class ChannelsModule implements OnModuleInit {

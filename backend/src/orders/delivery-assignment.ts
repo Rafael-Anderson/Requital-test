@@ -22,6 +22,13 @@ export type DeliveryAssignment =
       // The delivery run's state: draft (assigned, not sent), dispatched,
       // in_progress.
       runStatus: string;
+    }
+  | {
+      // The marketplace's own rider collects the order at the shop.
+      kind: 'marketplace';
+      provider: string;
+      // The marketplace's word for where the rider is; NULL = no rider yet.
+      riderStatus: string | null;
     };
 
 export function firstName(name: string | null | undefined): string | null {
@@ -40,7 +47,7 @@ export async function loadDeliveryAssignments(
   const out = new Map<number, DeliveryAssignment>();
   if (ids.length === 0) return out;
   const marks = ids.map(() => '?').join(', ');
-  const [slider, runs] = await Promise.all([
+  const [slider, runs, couriers] = await Promise.all([
     db.query<RowDataPacket[]>(
       `SELECT orderId, status, driverName, unknownStatus, failureReason, codCollectedAt, codAmount
          FROM externaldelivery WHERE provider = 'slider' AND orderId IN (${marks})`,
@@ -55,7 +62,22 @@ export async function loadDeliveryAssignments(
           AND r.status IN ('draft', 'dispatched', 'in_progress')`,
       ids,
     ),
+    db.query<RowDataPacket[]>(
+      `SELECT co.orderId, co.provider, d.riderStatus
+         FROM channelorder co
+         LEFT JOIN deliverooorder d
+           ON d.connectionId = co.connectionId AND d.externalOrderId = co.externalOrderId
+        WHERE co.orderId IN (${marks}) AND co.handover = 'marketplace_courier'`,
+      ids,
+    ),
   ]);
+  for (const r of couriers) {
+    out.set(r.orderId as number, {
+      kind: 'marketplace',
+      provider: r.provider as string,
+      riderStatus: (r.riderStatus as string | null) ?? null,
+    });
+  }
   for (const r of runs) {
     const name = firstName(r.name as string);
     if (!name) continue;

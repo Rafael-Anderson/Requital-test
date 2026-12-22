@@ -5,6 +5,7 @@ import { AlertTriangle } from "lucide-react";
 import Button from "@/components/ui/Button";
 import { ChannelSourceBadge, ChannelStateBadge, AcceptDeadline } from "@/components/channels/ChannelBadges";
 import { CHANNEL_STATE_HINTS, externalStatusLabel } from "@/lib/channels";
+import { marketplaceCourierLabel } from "@/lib/delivery-assignment";
 import { relativeTime } from "@/lib/format";
 import type { ChannelOrder } from "@/lib/types";
 import Money from "@/components/Money";
@@ -45,8 +46,8 @@ export default function ChannelOrderCard({
   const mismatch = order.priceMismatch?.length ?? 0;
   const accepted = order.state === "accepted";
   const scheduled = order.confirmBy !== null || order.scheduledFor !== null;
-  const canConfirm = accepted && scheduled && order.confirmedAt === null && !!capabilities?.scheduledConfirm && !!onConfirmScheduled;
-  const canReady = accepted && order.orderId !== null && order.readyAt === null && !!capabilities?.markReady && !!onReady;
+  const canConfirm = accepted && scheduled && order.confirmedAt === null && (order.canConfirmScheduled ?? !!capabilities?.scheduledConfirm) && !!onConfirmScheduled;
+  const canReady = accepted && order.orderId !== null && order.readyAt === null && (order.canMarkReady ?? !!capabilities?.markReady) && !!onReady;
   return (
     <article
       aria-label={`${order.provider} order ${label}`}
@@ -72,6 +73,9 @@ export default function ChannelOrderCard({
           <span className="text-text-muted">Marketplace commission <Money amount={order.commissionAmount} currency={order.currency} /></span>
         )}
         {outletName && <span className="text-text-muted">{outletName}</span>}
+        {order.handover === "marketplace_courier" && (
+          <span className="text-text-muted">{marketplaceCourierLabel(order.provider)}</span>
+        )}
         <span className="text-text-faint">Received {relativeTime(order.receivedAt)}</span>
       </div>
 

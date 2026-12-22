@@ -197,6 +197,9 @@ export interface ProviderCallResult {
   ok: boolean;
   // Safe, short, no secrets. Shown to the merchant.
   message?: string;
+  // The marketplace's answer, when the caller needs the changed order. Never
+  // shown or logged.
+  order?: unknown;
 }
 
 // One write-only field of a provider's credential form, so the merchant UI draws
@@ -223,6 +226,12 @@ export interface ChannelProvider {
     headers: Record<string, string | string[] | undefined>,
   ): string | null;
   verifyWebhook(input: VerifyWebhookInput): VerifyWebhookResult;
+  // What a connection of this API suite can do, when that is less than
+  // `capabilities` (a Deliveroo Retail location has no ready step).
+  capabilitiesFor?(apiSuite: string | null): ChannelCapabilities;
+  // The catalogue is sent with tax added for a shop whose prices exclude it, so
+  // an order's price is compared with the tax-inclusive one.
+  readonly sendsTaxInclusivePrices?: boolean;
   // Pure. Throws ChannelParseError for a payload it cannot understand.
   parseEvent(payload: unknown): ParsedChannelEvent;
   // Only for providers whose capabilities.platformWebhookSecret is true: the

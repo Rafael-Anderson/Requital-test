@@ -532,6 +532,42 @@ export function getScanAiUsageReport(month?: string) {
   return platformFetch<ScanAiUsageReport>(`/platform-admin/scan-ai/usage${q}`);
 }
 
+// Deliveroo sandbox test calls (the Developer Portal's Picking scenarios).
+export interface DeliverooSandboxState {
+  available: boolean;
+  connections?: { id: number; locationId: string | null }[];
+  orders?: {
+    id: number;
+    displayId: string | null;
+    externalOrderId: string;
+    status: string | null;
+    justInTime: boolean;
+    receivedAt: string;
+    items: { id: string; name: string; quantity: number; barcode: string | null }[];
+  }[];
+}
+export type DeliverooSandboxAction =
+  | "active_orders"
+  | "order_prep_state"
+  | "item_prep_state"
+  | "item_scan"
+  | "item_amend"
+  | "more_time";
+
+export function getDeliverooSandbox(shopId: number) {
+  return platformFetch<DeliverooSandboxState>(`/platform-admin/shops/${shopId}/deliveroo-sandbox`);
+}
+
+export function runDeliverooSandbox(
+  shopId: number,
+  body: { action: DeliverooSandboxAction; connectionId?: number; orderId?: number; itemId?: string; barcode?: string; minutes?: number },
+) {
+  return platformFetch<{ ok: boolean; message: string; lines: string[] }>(`/platform-admin/shops/${shopId}/deliveroo-sandbox`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
 export function getShopScanAiLimit(shopId: number) {
   return platformFetch<ShopScanAiLimit>(`/platform-admin/shops/${shopId}/scan-ai-limit`);
 }

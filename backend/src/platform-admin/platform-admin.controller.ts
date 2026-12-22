@@ -28,6 +28,8 @@ import { ListShopsQueryDto } from './dto/list-shops-query.dto';
 import { SetFeatureOverrideDto } from './dto/set-feature-override.dto';
 import { ListWebhookLogQueryDto } from './dto/list-webhook-log-query.dto';
 import { ChannelConnectionsService } from '../channels/channel-connections.service';
+import { DeliverooPickingService } from '../channels/providers/deliveroo/deliveroo-picking.service';
+import { RunDeliverooSandboxDto } from './dto/deliveroo-sandbox.dto';
 import { VerifyChannelLocationDto } from '../channels/dto/channels.dto';
 import { CurrencyRatesService } from '../currency-rates/currency-rates.service';
 import { SetCurrencyRateDto } from '../currency-rates/dto/set-currency-rate.dto';
@@ -72,6 +74,7 @@ export class PlatformAdminController {
     private readonly dataAccess: CustomerDataAccessService,
     private readonly scanAiUsage: ScanAiUsageService,
     private readonly integrationReadiness: IntegrationReadinessService,
+    private readonly deliverooPicking: DeliverooPickingService,
   ) {}
 
   // Scan to Stock AI reader: scans and estimated cost per shop for a month
@@ -320,6 +323,29 @@ export class PlatformAdminController {
       shopId,
       id,
     );
+  }
+
+  // Deliveroo sandbox test calls (the Developer Portal's scenarios). Refused for
+  // a shop that is not in sandbox mode, so they never reach a live order.
+  @Get('shops/:shopId/deliveroo-sandbox')
+  deliverooSandbox(@Param('shopId', ParseIntPipe) shopId: number) {
+    return this.deliverooPicking.sandboxState(shopId);
+  }
+
+  @Post('shops/:shopId/deliveroo-sandbox')
+  async runDeliverooSandbox(
+    @CurrentPlatformAdmin() admin: PlatformAdminContext,
+    @Param('shopId', ParseIntPipe) shopId: number,
+    @Body() dto: RunDeliverooSandboxDto,
+  ) {
+    const result = await this.deliverooPicking.runSandbox(shopId, dto);
+    await this.platformAuditLogService.log(
+      admin.id,
+      'shop.deliveroo_sandbox_test',
+      shopId,
+      { action: dto.action, ok: result.ok },
+    );
+    return result;
   }
 
   @Post('shops/:shopId/slider-test-dispatch')

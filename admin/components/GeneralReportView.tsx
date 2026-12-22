@@ -1,5 +1,6 @@
 "use client";
 
+import { marketplaceCourierLabel } from "@/lib/delivery-assignment";
 import Link from "next/link";
 import { Search, ClipboardList, Wallet, CreditCard, Truck } from "lucide-react";
 import type { GeneralReportOrderRow, GeneralReportSummary } from "@/lib/types";
@@ -168,7 +169,7 @@ export default function GeneralReportView({
                   )}
                   <div className="text-xs text-text-faint">{order.customerPhone}</div>
                 </TD>
-                <TD className="capitalize text-text-muted text-[13.5px]">{order.orderType ?? "-"}</TD>
+                <TD className="capitalize text-text-muted text-[13.5px]">{order.marketplaceCourier && order.channel ? marketplaceCourierLabel(order.channel) : (order.orderType ?? "-")}</TD>
                 <TD className="text-text-muted text-[13.5px]">{formatPaymentMode(order.paymentMethod)}</TD>
                 <TD className="text-[13.5px] font-semibold text-text-primary dark:text-zinc-100"><Money amount={order.total} currency={currency} /></TD>
                 <TD className="text-text-muted text-[13.5px]">{order.channel ?? "-"}</TD>

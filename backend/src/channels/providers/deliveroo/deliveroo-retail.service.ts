@@ -13,9 +13,9 @@ import { AuditLogService } from '../../../audit-log/audit-log.service';
 import { BranchRolesService } from '../../../branch-roles/branch-roles.service';
 import { createLogger } from '../../../common/logging/logger';
 import type { TenantContext } from '../../../common/tenant-context';
-import { toMinorUnits } from '../../../common/currency-minor-units';
+import { roundMoney, toMinorUnits } from '../../../common/currency-minor-units';
 import { DatabaseService } from '../../../database/database.service';
-import type { ChannelconnectionRow } from '../../../db/types';
+import type { ChannelconnectionRow, ChannelorderRow } from '../../../db/types';
 import { FeaturesService } from '../../../features/features.service';
 import { SchedulerService } from '../../../jobs/scheduler.service';
 import { ProductReadService } from '../../../products/product-read.service';
@@ -167,6 +167,15 @@ export class DeliverooRetailService implements OnModuleInit {
     await this.recordOrder(conn, await this.provider.environmentOf(conn), info);
   }
 
+  // Deliveroo answers a change with the whole order. Keeping it at once matters:
+  // a changed item gets a new id, and the webhook can be a while.
+  async recordAnswer(r: RowDataPacket, order: unknown): Promise<void> {
+    const info = pickingOrderInfo({ order });
+    if (!info || info.externalOrderId !== String(r.externalOrderId)) return;
+    const conn = await this.connections.findById(Number(r.connectionId));
+    if (conn) await this.recordOrder(conn, r.environment as DeliverooEnv, info);
+  }
+
   private async recordOrder(
     conn: ChannelconnectionRow,
     env: DeliverooEnv,
@@ -175,13 +184,17 @@ export class DeliverooRetailService implements OnModuleInit {
     const now = new Date();
     await this.db.execute(
       `INSERT INTO deliverooorder
-         (shopId, connectionId, environment, externalOrderId, displayId, status, itemsJson, remakeParentId, lastEventAt, updatedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         (shopId, connectionId, environment, externalOrderId, displayId, status, itemsJson, remakeParentId,
+          riderFlow, prepareFor, moreTimeMinutes, lastEventAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE
          displayId = COALESCE(VALUES(displayId), displayId),
          status = COALESCE(VALUES(status), status),
          itemsJson = IF(JSON_LENGTH(VALUES(itemsJson)) > 0, VALUES(itemsJson), itemsJson),
          remakeParentId = COALESCE(VALUES(remakeParentId), remakeParentId),
+         riderFlow = COALESCE(VALUES(riderFlow), riderFlow),
+         prepareFor = COALESCE(VALUES(prepareFor), prepareFor),
+         moreTimeMinutes = COALESCE(VALUES(moreTimeMinutes), moreTimeMinutes),
          lastEventAt = VALUES(lastEventAt),
          updatedAt = VALUES(updatedAt)`,
       [
@@ -193,6 +206,9 @@ export class DeliverooRetailService implements OnModuleInit {
         info.status,
         JSON.stringify(info.items),
         info.remakeParentId,
+        info.riderFlow,
+        info.prepareFor ? new Date(info.prepareFor) : null,
+        info.moreTimeMinutes,
         now,
         now,
       ],
@@ -422,11 +438,15 @@ export class DeliverooRetailService implements OnModuleInit {
         shopId: null,
       };
     await this.db.execute(
-      `UPDATE deliverooorder SET riderStatus = ?, riderFirstName = COALESCE(?, riderFirstName), riderUpdatedAt = ?, updatedAt = ?
+      `UPDATE deliverooorder SET riderStatus = ?, riderFirstName = COALESCE(?, riderFirstName), riderEta = ?,
+              riderCollectedAt = IF(?, COALESCE(riderCollectedAt, ?), riderCollectedAt), riderUpdatedAt = ?, updatedAt = ?
         WHERE id = ?`,
       [
         s.riderStatus ?? 'unknown',
         s.riderFirstName ?? null,
+        s.riderEta ? new Date(s.riderEta) : null,
+        s.allCollected ? 1 : 0,
+        new Date(),
         new Date(),
         new Date(),
         Number(row.id),
@@ -442,6 +462,17 @@ export class DeliverooRetailService implements OnModuleInit {
           metadata: { riderStatus: s.riderStatus ?? 'unknown' },
         },
       );
+    }
+    // A rider who leaves with an order nobody accepted: Deliveroo accepts it by
+    // itself (VERIFIED, orca-jit-orders). Read the status now, so staff do not
+    // work on an order that is gone; the order webhook does the same later.
+    if (s.allCollected) {
+      const open = await this.db.query<(ChannelorderRow & RowDataPacket)[]>(
+        `SELECT * FROM channelorder
+          WHERE connectionId = ? AND externalOrderId = ? AND state = 'pending_acceptance'`,
+        [Number(row.connectionId), s.orderId],
+      );
+      if (open[0]) await this.sweep.reconcileOne(open[0]);
     }
     return { status: 'processed', reason: null, shopId };
   }
@@ -535,7 +566,7 @@ export class DeliverooRetailService implements OnModuleInit {
     return { status: 'processed', reason: null, shopId: shops[0] };
   }
 
-  private async envOfShop(shopId: number): Promise<DeliverooEnv | null> {
+  async envOfShop(shopId: number): Promise<DeliverooEnv | null> {
     try {
       return await this.provider.environmentOf({ shopId });
     } catch {
@@ -576,10 +607,11 @@ export class DeliverooRetailService implements OnModuleInit {
     skipped: SkippedItem[];
   }> {
     const shop = await this.db.query<RowDataPacket[]>(
-      `SELECT currency, countryCode FROM shop WHERE id = ?`,
+      `SELECT currency, countryCode, taxInclusive FROM shop WHERE id = ?`,
       [conn.shopId],
     );
     const currency = (shop[0]?.currency as string) || 'AED';
+    const taxInclusive = !!shop[0]?.taxInclusive;
     const country = catalogueCountry(
       shop[0]?.countryCode as string | null,
       currency,
@@ -690,8 +722,12 @@ export class DeliverooRetailService implements OnModuleInit {
               ])
             : null;
           const image = usableImage(v?.image) ?? main;
+          // Deliveroo shows this price to the customer, so it includes VAT.
+          const listed = Number(v?.price ?? p.price);
           const priceMinor = toMinorUnits(
-            Number(v?.price ?? p.price),
+            taxInclusive
+              ? listed
+              : roundMoney(listed * (1 + Number(tax.value) / 100), currency),
             currency,
           );
           if (!Number.isSafeInteger(priceMinor) || priceMinor < 0) {
@@ -1179,7 +1215,8 @@ export class DeliverooRetailService implements OnModuleInit {
     const ids = conns.map((c) => Number(c.id));
     const inbox = ids.length
       ? await this.db.query<RowDataPacket[]>(
-          `SELECT eventType, status, receivedAt, processedAt, externalOrderId
+          `SELECT COALESCE(eventType, LEFT(JSON_UNQUOTE(JSON_EXTRACT(payload, '$.event')), 64)) AS eventType,
+                  status, receivedAt, processedAt, externalOrderId
              FROM channelinboundevent WHERE connectionId IN (${ids.map(() => '?').join(', ')})
             ORDER BY id DESC LIMIT 20`,
           ids,
@@ -1313,11 +1350,7 @@ export class DeliverooRetailService implements OnModuleInit {
 
   // The order's Deliveroo record, for the order panel. The order must be this
   // shop's and readable at its outlet; nothing about the customer is returned.
-  private async orderRecord(
-    ctx: TenantContext,
-    orderId: number,
-    manage: boolean,
-  ) {
+  async orderRecord(ctx: TenantContext, orderId: number, manage: boolean) {
     await this.assertFlag(ctx.shopId);
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT o.id AS orderId, o.outletId, d.*, c.apiSuite
@@ -1348,6 +1381,7 @@ export class DeliverooRetailService implements OnModuleInit {
       quantity: number;
       name: string;
     }[];
+    const picked = (r.pickedJson ?? {}) as Record<string, boolean>;
     return {
       externalOrderId: r.externalOrderId as string,
       displayId: (r.displayId as string | null) ?? null,
@@ -1364,16 +1398,29 @@ export class DeliverooRetailService implements OnModuleInit {
             updatedAt: dateOf(r.riderUpdatedAt),
           }
         : null,
+      riderEta: dateOf(r.riderEta),
+      riderCollectedAt: dateOf(r.riderCollectedAt),
+      justInTime: r.riderFlow === 'JUST_IN_TIME',
+      prepareFor: dateOf(r.prepareFor),
+      moreTimeMinutes:
+        r.moreTimeMinutes === null ? null : Number(r.moreTimeMinutes),
       items: items.map((i) => ({
         id: i.id,
         name: i.name,
         quantity: i.quantity,
+        picked: picked[i.id] === true,
       })),
       canAmend: r.apiSuite === 'retail' && r.status === 'placed',
+      canAskMoreTime:
+        r.apiSuite === 'retail' &&
+        r.status === 'placed' &&
+        r.riderFlow === 'JUST_IN_TIME' &&
+        r.moreTimeMinutes === null &&
+        (!r.riderStatus || /unassigned$/.test(String(r.riderStatus))),
     };
   }
 
-  private async boundFor(r: RowDataPacket) {
+  async boundFor(r: RowDataPacket) {
     const conn = await this.connections.findById(Number(r.connectionId));
     if (!conn) throw new NotFoundException();
     return this.connections.bind(conn);
@@ -1417,6 +1464,7 @@ export class DeliverooRetailService implements OnModuleInit {
       throw new ConflictException(
         res.message ?? 'Deliveroo did not accept the change',
       );
+    await this.recordAnswer(r, res.order);
     await this.audit.logCtx(ctx, {
       action: 'order.deliveroo_items_changed',
       entityType: 'order',
@@ -1476,6 +1524,7 @@ export class DeliverooRetailService implements OnModuleInit {
       throw new ConflictException(
         res.message ?? 'Deliveroo did not accept the substitution',
       );
+    await this.recordAnswer(r, res.order);
     await this.audit.logCtx(ctx, {
       action: 'order.deliveroo_item_substituted',
       entityType: 'order',

@@ -437,6 +437,7 @@ export class ReportsService {
       this.db.query<RowDataPacket[]>(
         `SELECT o.id, o.shopOrderNumber, o.status, o.customerName, o.customerPhone,
                 o.orderType, o.paymentMethod,
+                (SELECT co.handover FROM channelorder co WHERE co.orderId = o.id AND co.shopId = o.shopId LIMIT 1) AS channelHandover,
                 o.total, o.channel, o.createdAt, ot.name AS outletName, c.id AS customerId
          FROM \`order\` o
          JOIN outlet ot ON ot.id = o.outletId
@@ -462,6 +463,7 @@ export class ReportsService {
         customerName: o.customerName as string,
         customerPhone: o.customerPhone as string,
         orderType: o.orderType as string | null,
+        marketplaceCourier: o.channelHandover === 'marketplace_courier',
         paymentMethod: o.paymentMethod as string | null,
         total: o.total as string,
         channel: o.channel as string | null,

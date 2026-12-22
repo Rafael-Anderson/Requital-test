@@ -52,7 +52,7 @@ export class DeliverooCallError extends Error {}
 // like a code. Everything else in a response body is ignored.
 export function errorCodeOf(json: unknown): string | null {
   const e = (json as { error?: { code?: unknown } } | null)?.error;
-  return typeof e?.code === 'string' && /^[a-z_]{1,40}$/.test(e.code)
+  return typeof e?.code === 'string' && /^[A-Za-z0-9_]{1,60}$/.test(e.code)
     ? e.code
     : null;
 }

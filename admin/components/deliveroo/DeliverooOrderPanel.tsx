@@ -3,12 +3,16 @@
 import { useEffect, useState } from "react";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
+import Checkbox from "@/components/ui/Checkbox";
 import Select from "@/components/ui/Select";
 import { useToast } from "@/components/ui/Toast";
 import { confirmDialog } from "@/lib/dialogs";
+import { riderLabel } from "@/lib/deliveroo";
 import {
+  askDeliverooMoreTime,
   getDeliverooOrderInfo,
   listDeliverooSubstitutions,
+  setDeliverooItemPicked,
   substituteDeliverooItem,
   updateDeliverooItems,
 } from "@/lib/api";
@@ -24,30 +28,25 @@ const STATUS_LABEL: Record<string, string> = {
   delivered: "Delivered",
 };
 
-// Rider statuses as Deliveroo sends them, in plain words. Exported for tests.
-export function riderLabel(status: string): string {
-  const s = status.toLowerCase();
-  const map: Record<string, string> = {
-    unassigned: "No rider yet",
-    rider_assigned: "Rider assigned",
-    at_restaurant: "Rider at the shop",
-    rider_at_restaurant: "Rider at the shop",
-    in_transit: "On the way",
-    rider_in_transit: "On the way",
-    arrived_at_customer: "Arrived at the customer",
-    delivered: "Delivered",
-  };
-  return map[s] ?? s.replace(/_/g, " ");
+const REFRESH_MS = 15_000;
+// Deliveroo suggests steps of two and allows 20 at most, once per order.
+const MORE_TIME = [2, 4, 6, 8, 10, 12, 14, 16, 18, 20];
+
+function clock(iso: string): string {
+  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
 // The Deliveroo panel on a Deliveroo order: Deliveroo's order id and status,
-// the rider, and (before the order is accepted) removing or substituting items.
+// the rider, and (before the order is accepted) picking, changing or replacing
+// items and asking for more time.
 export default function DeliverooOrderPanel({ orderId, canManage }: { orderId: number; canManage: boolean }) {
   const toast = useToast();
   const [info, setInfo] = useState<DeliverooOrderInfo | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [subs, setSubs] = useState<{ itemId: string; list: DeliverooSubstitution[] } | null>(null);
   const [pick, setPick] = useState("");
+  const [qty, setQty] = useState<{ itemId: string; to: string } | null>(null);
+  const [minutes, setMinutes] = useState("4");
 
   const load = () =>
     getDeliverooOrderInfo(orderId)
@@ -64,7 +63,26 @@ export default function DeliverooOrderPanel({ orderId, canManage }: { orderId: n
     };
   }, [orderId]);
 
+  // The rider moves while the order is open. A failed refresh keeps what is shown.
+  const open = info?.status === "placed" || (!!info?.riderEta && !info.riderCollectedAt);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    const t = setInterval(() => {
+      getDeliverooOrderInfo(orderId).then(
+        (i) => live && setInfo(i),
+        () => undefined,
+      );
+    }, REFRESH_MS);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [orderId, open]);
+
   if (!info) return null;
+
+  const qtyItem = qty ? info.items.find((i) => i.id === qty.itemId) : undefined;
 
   async function run(name: string, fn: () => Promise<unknown>, ok: string) {
     setBusy(name);
@@ -79,14 +97,20 @@ export default function DeliverooOrderPanel({ orderId, canManage }: { orderId: n
     }
   }
 
-  async function remove(itemId: string, name: string, quantity: number) {
+  // Deliveroo lets each item be changed once, so the final quantity is chosen in
+  // one go.
+  async function changeQuantity(itemId: string, name: string, from: number, to: number) {
     const ok = await confirmDialog({
-      message: `Remove one ${name} from this Deliveroo order? Deliveroo tells the customer.`,
-      confirmLabel: "Remove one",
+      message:
+        to === 0
+          ? `Remove ${name} from this Deliveroo order? Deliveroo tells the customer, and it cannot be undone.`
+          : `Send ${to} instead of ${from} x ${name}? Deliveroo tells the customer, and it can be changed only once.`,
+      confirmLabel: to === 0 ? "Remove" : "Change quantity",
       destructive: true,
     });
     if (!ok) return;
-    await run("rm-" + itemId, () => updateDeliverooItems(orderId, [{ itemId, finalQuantity: quantity - 1 }]), "Item changed on Deliveroo");
+    await run("qty-" + itemId, () => updateDeliverooItems(orderId, [{ itemId, finalQuantity: to }]), "Item changed on Deliveroo");
+    setQty(null);
   }
 
   async function openSubs(itemId: string) {
@@ -117,6 +141,24 @@ export default function DeliverooOrderPanel({ orderId, canManage }: { orderId: n
         <dd>
           {info.rider ? `${riderLabel(info.rider.status)}${info.rider.firstName ? ` (${info.rider.firstName})` : ""}` : "No rider yet"}
         </dd>
+        {info.riderEta && !info.riderCollectedAt && (
+          <>
+            <dt className="text-text-faint">Rider expected</dt>
+            <dd>{clock(info.riderEta)}</dd>
+          </>
+        )}
+        {info.justInTime && info.status === "placed" && info.prepareFor && !info.riderEta && (
+          <>
+            <dt className="text-text-faint">Have it ready by</dt>
+            <dd>{clock(info.prepareFor)}</dd>
+          </>
+        )}
+        {info.moreTimeMinutes !== null && (
+          <>
+            <dt className="text-text-faint">Extra time</dt>
+            <dd>{info.moreTimeMinutes} minutes given by Deliveroo</dd>
+          </>
+        )}
         {info.environment === "sandbox" && (
           <>
             <dt className="text-text-faint">Environment</dt>
@@ -130,6 +172,35 @@ export default function DeliverooOrderPanel({ orderId, canManage }: { orderId: n
           </>
         )}
       </dl>
+      {info.riderCollectedAt && (
+        <p className="text-sm text-text-secondary" role="status">
+          The rider collected this order at {clock(info.riderCollectedAt)}. It can no longer be changed.
+          {info.status === "placed" ? " Deliveroo accepts it by itself." : ""}
+        </p>
+      )}
+      {info.justInTime && info.status === "placed" && !info.riderCollectedAt && (
+        <p className="text-xs text-text-faint">
+          The rider comes while you pick. Accept the order when it is packed and ready.
+        </p>
+      )}
+      {info.canAskMoreTime && canManage && (
+        <div className="flex flex-wrap items-end gap-2">
+          <Select label="Need more time?" value={minutes} onChange={(e) => setMinutes(e.target.value)}>
+            {MORE_TIME.map((m) => (
+              <option key={m} value={m}>{m} minutes</option>
+            ))}
+          </Select>
+          <Button
+            size="sm"
+            variant="secondary"
+            loading={busy === "time"}
+            onClick={() => run("time", () => askDeliverooMoreTime(orderId, Number(minutes)), "Deliveroo gave you more time")}
+          >
+            Ask Deliveroo
+          </Button>
+          <p className="basis-full text-xs text-text-faint">You can ask once per order, before a rider is assigned.</p>
+        </div>
+      )}
       {info.startPickingError && (
         <p className="text-xs text-red-700 dark:text-red-400" role="alert">
           Deliveroo was not told you started picking: {info.startPickingError}.{" "}
@@ -138,16 +209,22 @@ export default function DeliverooOrderPanel({ orderId, canManage }: { orderId: n
       )}
       {info.canAmend && canManage && info.items.length > 0 && (
         <div className="space-y-2">
-          <p className="text-xs text-text-faint">Something out of stock? Remove or replace it before you accept the order.</p>
+          <p className="text-xs text-text-faint">Tick what you have picked. Out of stock? Change or replace it before you accept the order.</p>
           <ul className="space-y-2">
             {info.items.map((it) => (
               <li key={it.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                <span>
-                  {it.quantity} x {it.name}
-                </span>
+                <Checkbox
+                  label={`${it.quantity} x ${it.name}`}
+                  checked={it.picked}
+                  disabled={busy !== null}
+                  onChange={(e) => {
+                    const picked = e.target.checked;
+                    void run("pick-" + it.id, () => setDeliverooItemPicked(orderId, it.id, picked), picked ? "Marked as picked" : "Marked as not picked");
+                  }}
+                />
                 <span className="flex gap-2">
-                  <Button size="sm" variant="secondary" loading={busy === "rm-" + it.id} onClick={() => remove(it.id, it.name, it.quantity)}>
-                    Remove one
+                  <Button size="sm" variant="secondary" loading={busy === "qty-" + it.id} onClick={() => (it.quantity === 1 ? changeQuantity(it.id, it.name, 1, 0) : setQty({ itemId: it.id, to: String(it.quantity - 1) }))}>
+                    {it.quantity === 1 ? "Remove" : "Change quantity"}
                   </Button>
                   <Button size="sm" variant="secondary" loading={busy === "subs-" + it.id} onClick={() => openSubs(it.id)}>
                     Replace
@@ -156,6 +233,19 @@ export default function DeliverooOrderPanel({ orderId, canManage }: { orderId: n
               </li>
             ))}
           </ul>
+          {qty && qtyItem && (
+            <div className="flex flex-wrap items-end gap-2">
+              <Select label={`How many ${qtyItem.name} can you send?`} value={qty.to} onChange={(e) => setQty({ ...qty, to: e.target.value })}>
+                {Array.from({ length: qtyItem.quantity }, (_, n) => (
+                  <option key={n} value={n}>{n === 0 ? "None" : n}</option>
+                ))}
+              </Select>
+              <Button size="sm" loading={busy === "qty-" + qtyItem.id} onClick={() => changeQuantity(qtyItem.id, qtyItem.name, qtyItem.quantity, Number(qty.to))}>
+                Save
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => setQty(null)}>Cancel</Button>
+            </div>
+          )}
           {subs && (
             <div className="flex flex-wrap items-end gap-2">
               {subs.list.length === 0 ? (

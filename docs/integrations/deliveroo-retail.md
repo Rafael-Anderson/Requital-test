@@ -50,6 +50,8 @@ endpoint is not part of the suite the credentials were issued for" and shown to 
 | Status read-back (after a 409, overdue reconcile) | `GET /picking/v2/orders/{id}` (order at top level, `status`) | https://api-docs.deliveroo.com/reference/picking-v2-get-order |
 | Polling fallback | `GET /picking/v1/sites/{site}/orders/active?page=&per_page=50` (`{orders, meta.page_count}`, PLACED only; INFERRED: the path id is the site / location id) | https://api-docs.deliveroo.com/reference/picking-v1-get-active-orders |
 | Item removal / substitution | `PUT /picking/v2/orders/{id}`, `GET .../items/{item}/substitute`, `POST /picking/v1/orders/{id}/amendments` | picking references |
+| Preparation state | `GET /picking/v1/orders/{id}/prep-state`, `GET` and `PUT .../prep-state/items/{item}` | https://api-docs.deliveroo.com/docs/order-prep-state |
+| Need more time | `PUT /picking/v1/orders/{id}/request-more-time {additional_minutes}` | https://api-docs.deliveroo.com/docs/needs-more-time |
 | Catalogue | `POST /brands/{brand}/catalogue/uploads`, PUT to the presigned URL, `PUT .../listings`, `PATCH .../item_unavailabilities/{site}` | Catalogue API references |
 
 Partner Platform calls a Retail location no longer makes (answered locally, no request): Order API status PATCH
@@ -96,8 +98,22 @@ catalogue goes through the Catalogue API with Sync to Deliveroo).
   change the order at Deliveroo only (the Requital lines and stock reservation are not changed: known limitation).
   Rider status is stored and written to the order timeline. Cancellations come through the existing status path;
   a remake is a new order showing its parent.
+- **Picking an order item by item** (`deliveroo-picking.service.ts`). The order's Deliveroo panel has a tick per item
+  (`PUT .../prep-state/items/{item}`, method MANUAL), "Change quantity" or "Remove", "Replace", and for a just-in-time order
+  "Need more time?" (2 to 20 minutes, once per order, before a rider is assigned; Deliveroo decides and its reason is shown).
+  An item can be changed only once and gets a new id, so the answer of every change is stored at once.
+- **No ready step**: accepting IS "packed and ready" in the Picking flow, and after it the preparation state is closed (422
+  `ORDER_NOT_PICKABLE`). So `capabilitiesFor('retail')` turns `markReady` and `scheduledConfirm` off and the desk hides both.
+- **Just-in-time orders**: `rider_assignment_flow`, `prepare_for`, `eta` (the accept deadline) and the earliest rider arrival
+  are stored and shown. When every rider still on the order has left, Requital reads the status back, because Deliveroo then
+  accepts the order by itself.
+- **Who collects**: `channelorder.handover`. A Deliveroo rider's order is stored as `pickup` but shown as "Deliveroo rider
+  collects" everywhere the order type is shown. Orders from before 2026-12-28's migration have no handover and still say Pickup.
+- **Refusals** (`deliveroo-refusals.ts`): each documented code in plain words, with the status and code at the end.
+- **Sandbox tests** (Platform admin > Shops > the shop > Deliveroo sandbox tests): calls merchants never make. Refused unless
+  the shop is in sandbox mode; each one is written to the platform audit log.
 - **Catalogue** (`buildItems`, `deliveroo-catalogue-format.ts`): every Available product (each variant its own item, id
-  and PLU `rq-<product>[-<variant>]`, price in minor units of the shop currency) in one category and one group, catalogue id
+  and PLU `rq-<product>[-<variant>]`, price in minor units of the shop currency, VAT included: added with the product's own rate when the shop's prices exclude it) in one category and one group, catalogue id
   `requital_<shopId>`. At most 5,000 items.
   - **Tax rate**: the product's own tax class, else the shop's default one. A rate Deliveroo does not list for the shop's
     country is never rounded: the product is left out and the merchant sees why. So is a product with no rate, a name under
@@ -118,9 +134,35 @@ catalogue goes through the Catalogue API with Sync to Deliveroo).
   - Pushed items are mapped back to their products so incoming orders match.
 - **Admin**: Integrations > Deliveroo (environment, Requital access and webhook signing status, webhook addresses,
   locations with catalogue state and errors, Sync now, recent deliveries without customer data) and a Deliveroo panel
-  on the order (order id, status, rider first name, remove/replace items).
+  on the order (see Picking above).
+
+## 2a. The 12 Picking scenarios of the Developer Portal
+
+Read from the picking guides and references on 2026-12-22. The portal's own pass criteria are not public, so "what to click"
+is INFERRED from the documented call each scenario is named after.
+
+| # | Scenario | Call | What to click while it runs |
+|---|---|---|---|
+| 1 | Start picking | `PUT .../start_picking` | Nothing: sent when the order arrives |
+| 2 | Accept | `PUT .../accept` | Orders > Marketplace, Accept |
+| 3 | Reject | `PUT .../reject` | Orders > Marketplace, Reject, choose a reason |
+| 4 | Amend order | `POST .../amendments` | Open the order, Deliveroo panel, Replace and choose a product. If Deliveroo has none: Platform admin, "Amend: one fewer of this item" |
+| 5 | Fetch active orders | `GET .../sites/{site}/orders/active` | Nothing (every 2 minutes), or Platform admin, "Fetch active orders" |
+| 6 | Update order items | `PUT /picking/v2/orders/{id}` | Deliveroo panel, "Change quantity" and Save, or "Remove" |
+| 7 | Accept JIT order | `PUT .../accept` | Orders > Marketplace, Accept |
+| 8 | Auto-complete JIT order | none; order webhook | Do NOT accept. Wait: the rider leaves and the order turns to accepted |
+| 9 | Get order preparation state | `GET .../prep-state` | Tick one item in the panel, then Platform admin, "Get order preparation state" |
+| 10 | Get item preparation state | `GET .../prep-state/items/{item}` | Tick the item, then Platform admin, choose it, "Get item preparation state" |
+| 11 | Add or update item preparation state | `PUT .../prep-state/items/{item}` | Tick the item. If a scan is asked: Platform admin, "Send item as scanned" |
+| 12 | Request more time | `PUT .../request-more-time` | Panel, "Need more time?", Ask Deliveroo, before accepting and before a rider is assigned |
+
+All of 4, 6 and 9 to 12 must happen before the order is accepted.
 
 ## 2b. Guidelines not met yet
+
+- Just-in-time screens: Deliveroo asks for sorting by rider arrival, an alert when a rider arrives and a repeated notice every 3
+  minutes for an overdue order. Requital shows the rider and the times on the order but does none of these. A polled order can take
+  2 minutes to appear (30 seconds are asked); a webhook order is immediate.
 
 - Categories: one category ("All products") in one group. The schema accepts it, but Deliveroo asks for two levels of the
   partner's own categories, and at most 50 categories per group.
@@ -135,10 +177,14 @@ catalogue goes through the Catalogue API with Sync to Deliveroo).
 
 1. Whether a Catalogue `site_id` equals the Picking `location_id` (we use the site id when set, else the location id).
 2. The presigned upload host (we allow only `*.amazonaws.com` over https).
-3. Whether prices must include VAT. Requital sends the product's price as it is; a shop whose prices exclude VAT would sell
-   on Deliveroo without it.
+3. Decided by the owner on 2026-12-22: prices sent to Deliveroo include VAT.
 4. Whether a retail partner should publish through the Catalogue API, the Menu API, or both (we use Catalogue).
 5. Whether `GET /order/v2/...` (used for polling and to read back a status after a 409) serves retail orders.
 6. Substitution by our own id (`substitution_external_id`) needs enablement; we use Deliveroo's `substitution_id`.
 7. Which rider payload shape the Retail suite sends (all three are read).
 8. Whether `start_picking` needs a `batch_context` body (we send `{}`).
+9. Whether "need more time" is enabled for the site (`NMT_NOT_ENABLED` otherwise), and its limit: the guide says both 10 and 20
+   minutes (we allow 20 and show Deliveroo's refusal).
+10. Whether just-in-time orders will be used in production. Deliveroo's Technical Integration Manager adds test sites and extends
+    the auto-rejection time.
+11. Whether substitutions are enabled for the site, so that Get substitutes returns products.

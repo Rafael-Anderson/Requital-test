@@ -31,8 +31,8 @@ import {
   resolveCredentials,
   type DeliverooCredentials,
   type DeliverooResponse,
-  suiteRefusalMessage,
 } from './deliveroo-api.client';
+import { refusalMessage } from './deliveroo-refusals';
 import { retailConnectionCheck } from './deliveroo-site-brand';
 import {
   locationIdOf,
@@ -106,6 +106,39 @@ export function pickingRejectReason(reason: string): string {
 
 const PICKING_SPACING_MS = 550;
 
+export interface PrepStateItem {
+  itemId: string;
+  state: string | null;
+  method: string | null;
+  fulfilled: number | null;
+  original: number | null;
+  amendment: string | null;
+}
+
+// The items of a prep-state answer ({items: []} for an order, {item: {}} for one).
+export function prepStateItems(json: unknown): PrepStateItem[] {
+  const j = json as { items?: unknown; item?: unknown } | null;
+  const list: unknown[] = Array.isArray(j?.items)
+    ? j.items
+    : j?.item
+      ? [j.item]
+      : [];
+  const text = (v: unknown) => (typeof v === 'string' ? v.slice(0, 191) : null);
+  const count = (v: unknown) =>
+    Number.isSafeInteger(v) ? (v as number) : null;
+  return list.slice(0, 200).map((raw) => {
+    const i = (raw ?? {}) as Record<string, unknown>;
+    return {
+      itemId: text(i.item_id) ?? '',
+      state: text(i.prep_state),
+      method: text(i.prep_method),
+      fulfilled: count(i.fulfilled_quantity),
+      original: count(i.original_quantity),
+      amendment: text(i.amendment_type),
+    };
+  });
+}
+
 type Headers = Record<string, string | string[] | undefined>;
 
 function singleHeader(h: Headers, name: string): string | null {
@@ -144,6 +177,18 @@ export class DeliverooChannelProvider implements ChannelProvider {
     // ids the Order API webhook does not carry), branchStatus and prepTimeAdjust
     // (Site API, not enabled for the owner).
   };
+
+  // The catalogue is sent with VAT included (deliveroo-retail.service.ts).
+  readonly sendsTaxInclusivePrices = true;
+
+  // A Retail location has no ready step and no scheduled confirm: both are
+  // Partner Platform calls. In the Picking flow, accepting IS "packed and
+  // ready" (VERIFIED, needs-more-time: accept "when the order is ready").
+  capabilitiesFor(apiSuite: string | null): ChannelCapabilities {
+    return apiSuite === 'retail'
+      ? { ...this.capabilities, markReady: false, scheduledConfirm: false }
+      : this.capabilities;
+  }
 
   readonly api = new DeliverooApiClient();
 
@@ -385,13 +430,7 @@ export class DeliverooChannelProvider implements ChannelProvider {
   }
 
   private fail(res: DeliverooResponse): ProviderCallResult {
-    const code = errorCodeOf(res.json);
-    if (res.status === 403)
-      return { ok: false, message: suiteRefusalMessage(code) };
-    return {
-      ok: false,
-      message: `Deliveroo answered ${res.status}${code ? ` (${code})` : ''}`,
-    };
+    return { ok: false, message: refusalMessage(res.status, res.json) };
   }
 
   async testConnection(conn: BoundChannelConnection) {
@@ -686,7 +725,106 @@ export class DeliverooChannelProvider implements ChannelProvider {
         },
       );
       return res.status === 200 || res.status === 204
-        ? { ok: true }
+        ? { ok: true, order: res.json }
+        : this.fail(res);
+    } catch (e) {
+      return this.callError(e);
+    }
+  }
+
+  // --- Order preparation state and "need more time" (VERIFIED, 2026-12-22:
+  // order-prep-state, needs-more-time and their picking-v1 references). -------
+
+  // PUT .../prep-state/items/{item}. A scan needs the barcode. Deliveroo also
+  // starts picking the order if that was not done.
+  async setItemPrepState(
+    conn: BoundChannelConnection,
+    externalOrderId: string,
+    itemId: string,
+    picked: boolean,
+    barcode?: string,
+  ): Promise<ProviderCallResult> {
+    return this.pickingStep(
+      conn,
+      'PUT',
+      `v1/orders/{id}/prep-state/items/${encodeURIComponent(this.checkId(itemId))}`,
+      externalOrderId,
+      picked
+        ? {
+            prep_state: 'PREP_STATE_FULFILLED',
+            prep_method: barcode ? 'PREP_METHOD_SCAN' : 'PREP_METHOD_MANUAL',
+            ...(barcode ? { barcode } : {}),
+          }
+        : { prep_state: 'PREP_STATE_UNFULFILLED' },
+    );
+  }
+
+  // GET .../prep-state, or .../prep-state/items/{item}.
+  async getPrepState(
+    conn: BoundChannelConnection,
+    externalOrderId: string,
+    itemId?: string,
+  ): Promise<ProviderCallResult & { items?: PrepStateItem[] }> {
+    const res = await this.pickingStep(
+      conn,
+      'GET',
+      `v1/orders/{id}/prep-state${itemId ? `/items/${encodeURIComponent(this.checkId(itemId))}` : ''}`,
+      externalOrderId,
+    );
+    return res.ok
+      ? { ok: true, items: prepStateItems(res.order) }
+      : { ok: false, message: res.message };
+  }
+
+  // PUT .../request-more-time, once per order, 1 to 20 minutes.
+  requestMoreTime(
+    conn: BoundChannelConnection,
+    externalOrderId: string,
+    minutes: number,
+  ): Promise<ProviderCallResult> {
+    return this.pickingStep(
+      conn,
+      'PUT',
+      'v1/orders/{id}/request-more-time',
+      externalOrderId,
+      { additional_minutes: minutes },
+    );
+  }
+
+  // POST .../amendments without a replacement: a lower quantity.
+  reduceByAmendment(
+    conn: BoundChannelConnection,
+    externalOrderId: string,
+    itemId: string,
+    quantity: number,
+  ): Promise<ProviderCallResult> {
+    return this.pickingStep(
+      conn,
+      'POST',
+      'v1/orders/{id}/amendments',
+      externalOrderId,
+      {
+        item_amendments: [
+          {
+            amends: { id: this.checkId(itemId), quantity },
+            final_quantity: quantity - 1,
+          },
+        ],
+      },
+    );
+  }
+
+  private async pickingStep(
+    conn: BoundChannelConnection,
+    method: 'GET' | 'PUT' | 'POST',
+    path: string,
+    externalOrderId: string,
+    body?: unknown,
+  ): Promise<ProviderCallResult> {
+    try {
+      const res = await this.picking(conn, method, path, externalOrderId, body);
+      return res.status >= 200 && res.status < 300
+        ? { ok: true, order: res.json }
         : this.fail(res);
     } catch (e) {
       return this.callError(e);
@@ -747,7 +885,7 @@ export class DeliverooChannelProvider implements ChannelProvider {
         },
       );
       return res.status === 200 || res.status === 201 || res.status === 204
-        ? { ok: true }
+        ? { ok: true, order: res.json }
         : this.fail(res);
     } catch (e) {
       return this.callError(e);
