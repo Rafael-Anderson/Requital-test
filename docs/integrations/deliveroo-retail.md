@@ -54,8 +54,7 @@ endpoint is not part of the suite the credentials were issued for" and shown to 
 Partner Platform calls a Retail location no longer makes (answered locally, no request): Order API status PATCH
 (`/order/v1/orders/{id}`: scheduled confirm), prep stage (`/order/v1/orders/{id}/prep_stage`: mark ready), the
 Order API order list and single read (`/order/v2/...`), and the generic Menu API pushes (`/menu/v1/...`: the Retail
-catalogue goes through the Catalogue API with Sync to Deliveroo). Not built for Retail: a polled placed order does
-not trigger `start_picking` (only the Picking webhook does).
+catalogue goes through the Catalogue API with Sync to Deliveroo).
 
 ## 2. What was built
 
@@ -87,7 +86,8 @@ not trigger `start_picking` (only the Picking webhook does).
   id, 101 for the sandbox site), `externalBrandId`, optional `externalSiteId`. Platform staff verify the location
   before it can be enabled.
 - **Orders via Picking**: source "Deliveroo", stock reserved through the existing consumption path. A placed order
-  gets `start_picking` at once (claimed once per order, failure shown on the order). Accept and reject from the
+  gets `start_picking` at once, whether it arrived by webhook or was found by the poll (every 2 minutes); one claim
+  on `deliverooorder.startPickingAt` covers both, so it is sent once per order. A failure is shown on the order. Accept and reject from the
   Marketplace desk go to the Picking endpoints (reject reasons mapped to the Picking enum). Item removal (one batched
   `PUT /picking/v2`) and substitution from the order's Deliveroo panel, only while the order is `placed`; they
   change the order at Deliveroo only (the Requital lines and stock reservation are not changed: known limitation).
