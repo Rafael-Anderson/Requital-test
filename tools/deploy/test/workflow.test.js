@@ -83,13 +83,16 @@ test('deploy.yml: concurrency group deploy-production, never cancelling a runnin
   assert.match(c, /cancel-in-progress: false/);
 });
 
-test('deploy.yml: the deploy job uses environment production and a 45 minute timeout', () => {
+test('deploy.yml: the deploy job reads repository secrets (no environment on GitHub Free) and has a 45 minute timeout', () => {
   const job = block(CODE, 2, 'deploy');
   assert.ok(job);
-  assert.match(job, /environment: production/);
+  assert.doesNotMatch(job, /^\s*environment:/m, 'a private repository on GitHub Free has no environments: the job would get no secrets');
+  for (const name of ['DEPLOY_SSH_KEY', 'DEPLOY_HOST', 'DEPLOY_USER', 'DEPLOY_KNOWN_HOSTS']) {
+    assert.match(job, new RegExp(`secrets\\.${name}\\b`));
+  }
   assert.match(job, /timeout-minutes: 45/);
   assert.match(job, /needs: gate/);
-  assert.doesNotMatch(block(CODE, 2, 'gate'), /environment:/, 'the gate must not hold the secrets environment');
+  assert.doesNotMatch(block(CODE, 2, 'gate'), /secrets\./, 'the gate must never read a secret');
 });
 
 test('deploy.yml: gate runs on refs/heads/main only, and so does the deploy job', () => {
@@ -314,7 +317,7 @@ test('runbook: the bootstrap section has every copy-pasteable step', () => {
     'chmod 755 /usr/local/sbin/requital-ssh-entry.sh', 'sha256sum /usr/local/sbin/requital-ssh-entry.sh',
     'ssh-keyscan -t ed25519', 'ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub',
     'DEPLOY_SSH_KEY', 'DEPLOY_HOST', 'DEPLOY_USER', 'DEPLOY_KNOWN_HOSTS',
-    'Settings > Environments > New environment', 'Required reviewers', 'Selected branches and tags',
+    'Settings > Secrets and variables > Actions', 'Repository secrets', 'GitHub Free',
     'Remove-Item', 'Revoking access', 'authorized_keys', 'fail closed', 'tools/deploy/lib/check-runs.js',
     'CODE-ONLY', 'dry-run', 'Not verified', 'DRYRUN OK',
     // MED-1: honest scope of the root-owned install
@@ -322,16 +325,16 @@ test('runbook: the bootstrap section has every copy-pasteable step', () => {
     'must be re-copied', 'the hash re-checked',
     // MED-3: key-holder powers and the rollback record
     'ANY sha that is an ancestor of `origin/main`', 'bypasses the workflow', 'advisory on the VPS side', 'deployed-shas',
-    'Environment secret of `production`', 'rotate the key', 'deleting the `authorized_keys` line',
+    'repository secret', 'rotate the key', 'deleting the `authorized_keys` line',
     // MED-5: the controls and how to verify them
-    'THE control', 'Prevent self-review', 'Environment secrets only', 'Delete any repository-level or organisation-level secret',
+    'What is no longer enforced', 'any branch', 'Delete the old `production` environment',
     // round 2: PATH check that works under dash, row gate wording, rollback record timing
     'for c in git node npm pm2 mysql mysqldump gzip flock curl md5sum; do command -v "$c" || echo "MISSING: $c"; done',
     'more than max(10, about 1% of the orders)', 'LIMIT 1', 'just BEFORE the merge of step 8', 'The preflight refuses a raw `@`',
     // round 3: the residuals are stated plainly, rollback tolerates a broken system
     'What the row check does not catch', 'a table of 10 rows or fewer can be rewritten completely', 'accepts check runs only from the GitHub Actions app',
     'can weaken its own gates', 'a pm2 process that is errored or stopped is a warning, not a refusal', 'at most 2 shops',
-    'Pro, Team, Enterprise', 'is not allowed to deploy to production due to environment protection rules', 'any branch other than `main`',
+    'Pro, Team, Enterprise', 'any branch other than `main`',
   ]) assert.ok(s.includes(needle), `runbook is missing: ${needle}`);
   assert.doesNotMatch(s, /GITHUB_TOKEN_FILE|personal access token|create a token/i, 'must not recommend a token on the VPS');
 });
