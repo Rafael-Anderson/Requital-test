@@ -4,6 +4,7 @@ import {
   HttpException,
   HttpStatus,
   Injectable,
+  type OnModuleInit,
   NotFoundException,
 } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
@@ -19,6 +20,7 @@ import { FeaturesService } from '../../../features/features.service';
 import { SchedulerService } from '../../../jobs/scheduler.service';
 import { ProductReadService } from '../../../products/product-read.service';
 import { buildVariantLabel } from '../../../products/variant-generator';
+import { ChannelSweepService } from '../../channel-sweep.service';
 import { ChannelConnectionsService } from '../../channel-connections.service';
 import { ChannelWebhookRejectedException } from '../../channel-ingestion.service';
 import { DeliverooCallError, errorCodeOf } from './deliveroo-api.client';
@@ -33,6 +35,7 @@ import {
   buildCatalogueDocument,
   catalogueItemId,
   pickingOrderInfo,
+  type PickingOrderInfo,
   stableHash,
   summarizeEvent,
   unavailabilitiesBody,
@@ -64,7 +67,7 @@ type ConnRow = ChannelconnectionRow & RowDataPacket;
 // behind the shop's `marketplace_channels` flag, a retail connection, and the
 // environment guard (DeliverooChannelProvider.environmentOf).
 @Injectable()
-export class DeliverooRetailService {
+export class DeliverooRetailService implements OnModuleInit {
   constructor(
     private readonly db: DatabaseService,
     private readonly features: FeaturesService,
@@ -74,7 +77,14 @@ export class DeliverooRetailService {
     private readonly audit: AuditLogService,
     private readonly branchRoles: BranchRolesService,
     private readonly scheduler: SchedulerService,
+    private readonly sweep: ChannelSweepService,
   ) {}
+
+  onModuleInit(): void {
+    this.sweep.registerPolledHandler(this.provider.name, (conn, payload) =>
+      this.recordPolledOrder(conn, payload),
+    );
+  }
 
   // --- Picking webhook follow-up ------------------------------------------
 
@@ -97,6 +107,33 @@ export class DeliverooRetailService {
     if (!info) return;
     const conn = await this.connections.findById(connectionId);
     if (!conn || conn.provider !== 'deliveroo') return;
+    await this.recordOrder(conn, env, info);
+  }
+
+  // The same follow-up for an order found by polling (webhook outage), run for
+  // every open order of every poll. An order that is already recorded and
+  // started is left alone, so an older poll answer never overwrites what a
+  // newer webhook stored; one whose start-picking step was lost is picked up.
+  async recordPolledOrder(
+    conn: ChannelconnectionRow,
+    payload: unknown,
+  ): Promise<void> {
+    const info = pickingOrderInfo(payload);
+    if (!info) return;
+    const known = await this.db.query<RowDataPacket[]>(
+      `SELECT startPickingAt FROM deliverooorder WHERE connectionId = ? AND externalOrderId = ?`,
+      [conn.id, info.externalOrderId],
+    );
+    if (known[0] && (known[0].startPickingAt || conn.apiSuite !== 'retail'))
+      return;
+    await this.recordOrder(conn, await this.provider.environmentOf(conn), info);
+  }
+
+  private async recordOrder(
+    conn: ChannelconnectionRow,
+    env: DeliverooEnv,
+    info: PickingOrderInfo,
+  ): Promise<void> {
     const now = new Date();
     await this.db.execute(
       `INSERT INTO deliverooorder
@@ -130,7 +167,8 @@ export class DeliverooRetailService {
     conn: ChannelconnectionRow,
     externalOrderId: string,
   ) {
-    // Claim first, so two deliveries of the same event start picking once.
+    // Claim first, so the webhook, a repeated delivery and the poll between
+    // them start picking once.
     const claim = await this.db.execute(
       `UPDATE deliverooorder SET startPickingAt = ?, updatedAt = ?
         WHERE connectionId = ? AND externalOrderId = ? AND startPickingAt IS NULL`,

@@ -88,6 +88,21 @@ export class ChannelSweepService {
     private readonly audit: AuditLogService,
   ) {}
 
+  private readonly polledHandlers = new Map<
+    string,
+    (conn: ChannelconnectionRow, payload: unknown) => Promise<void>
+  >();
+
+  // A provider's own follow-up for a polled order: what its webhook controller
+  // does besides receive(). Called for every open order of every poll, also one
+  // already ingested, so it must be idempotent.
+  registerPolledHandler(
+    provider: string,
+    handler: (conn: ChannelconnectionRow, payload: unknown) => Promise<void>,
+  ): void {
+    this.polledHandlers.set(provider, handler);
+  }
+
   @Cron(CronExpression.EVERY_MINUTE)
   async tick(): Promise<void> {
     if (process.env.NODE_ENV === 'test') return;
@@ -197,6 +212,7 @@ export class ChannelSweepService {
           });
           if (!written.duplicate)
             await this.ingestion.processInboxEvent(written.inboxId);
+          await this.afterPolled(conn, e.payload);
         }
         await this.db.execute(
           `UPDATE channelconnection SET lastSyncAt = ?, lastSyncStatus = 'ok', lastError = NULL, pollFailures = 0 WHERE id = ?`,
@@ -227,6 +243,22 @@ export class ChannelSweepService {
       }
     }
     return polled;
+  }
+
+  // One order's follow-up failing never stops the other orders or marks the
+  // poll itself as failed (same as the webhook path); the next poll tries again.
+  private async afterPolled(
+    conn: ChannelconnectionRow,
+    payload: unknown,
+  ): Promise<void> {
+    try {
+      await this.polledHandlers.get(conn.provider)?.(conn, payload);
+    } catch (err) {
+      logger.error('polled order follow-up failed', {
+        connectionId: conn.id,
+        error: err instanceof Error ? err.name : 'unknown',
+      });
+    }
   }
 
   // Alerts exactly once per streak: the failing poll that reaches the threshold

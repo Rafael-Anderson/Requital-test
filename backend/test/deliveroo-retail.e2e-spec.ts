@@ -19,6 +19,7 @@ import {
   DELIVEROO_PROVIDER,
   DeliverooChannelProvider,
 } from '../src/channels/providers/deliveroo/deliveroo-channel.provider';
+import { ChannelSweepService } from '../src/channels/channel-sweep.service';
 import { DeliverooRetailService } from '../src/channels/providers/deliveroo/deliveroo-retail.service';
 import { stableHash } from '../src/channels/providers/deliveroo/deliveroo-retail';
 
@@ -436,6 +437,83 @@ describe('Deliveroo Retail Platform Suite', () => {
       );
       expect(Number(links[0].n)).toBe(1);
       expect(callsTo('/start_picking')).toHaveLength(1);
+    });
+
+    it('an order found by polling starts picking exactly once, like one that came by webhook', async () => {
+      const sweep = app.get(ChannelSweepService);
+      const poll = async () => {
+        // Only this connection is due: the database is shared with other specs
+        // running at the same time, whose connections must not be polled here.
+        const real = db.query.bind(db) as (
+          sql: string,
+          params?: unknown[],
+        ) => Promise<RowDataPacket[]>;
+        const spy = jest
+          .spyOn(db, 'query')
+          .mockImplementation((sql: string, params?: unknown[]) =>
+            sql.includes('FROM channelconnection') &&
+            sql.includes('ORDER BY lastSyncAt')
+              ? real(`SELECT * FROM channelconnection WHERE id = ?`, [ca.id])
+              : real(sql, params),
+          );
+        try {
+          expect(await sweep.pollConnections()).toBe(1);
+        } finally {
+          spy.mockRestore();
+        }
+      };
+      const startsFor = (id: string) =>
+        callsTo(`/orders/${encodeURIComponent(id)}/start_picking`).length;
+
+      // Poll only: the webhook never came.
+      const missed = await pickingOrder(a, ca);
+      missed.status = 'placed';
+      activeOrders = { orders: [missed], meta: { page_count: 1 } };
+      await poll();
+      const rec = await deliverooOrder(ca.id, missed.id);
+      expect(rec.startPickingAt).toBeTruthy();
+      expect(rec.startPickingError).toBeNull();
+      expect(rec.environment).toBe('sandbox');
+      expect((rec.itemsJson as { id: string }[])[0].id).toBe(
+        missed.items[0].id,
+      );
+      expect(await channelOrder(ca.id, missed.id)).toBeDefined();
+      expect(startsFor(missed.id)).toBe(1);
+      // Polled again, then the late webhook: still one call and one order.
+      await poll();
+      await deliverPicking(ca, missed);
+      await new Promise((res) => setTimeout(res, 200));
+      expect(startsFor(missed.id)).toBe(1);
+
+      // Webhook and poll at the same moment.
+      const both = await pickingOrder(a, ca);
+      both.status = 'placed';
+      activeOrders = { orders: [both], meta: { page_count: 1 } };
+      await Promise.all([deliverPicking(ca, both), poll()]);
+      await new Promise((res) => setTimeout(res, 200));
+      expect(startsFor(both.id)).toBe(1);
+
+      // The webhook was ingested but its follow-up was lost (a restart): the
+      // next poll sends the call.
+      const lost = await pickingOrder(a, ca);
+      lost.status = 'placed';
+      activeOrders = { orders: [lost], meta: { page_count: 1 } };
+      await poll();
+      await db.execute(
+        `DELETE FROM deliverooorder WHERE connectionId = ? AND externalOrderId = ?`,
+        [ca.id, lost.id],
+      );
+      calls.length = 0;
+      await poll();
+      expect(startsFor(lost.id)).toBe(1);
+
+      const links = await db.query<RowDataPacket[]>(
+        `SELECT externalOrderId, COUNT(*) AS n FROM channelorder
+          WHERE connectionId = ? AND externalOrderId IN (?, ?, ?) GROUP BY externalOrderId`,
+        [ca.id, missed.id, both.id, lost.id],
+      );
+      expect(links.map((l) => Number(l.n))).toEqual([1, 1, 1]);
+      activeOrders = { orders: [], meta: { page_count: 1 } };
     });
 
     it('accept goes start_picking then PUT /picking/v1/orders/{id}/accept (never the Order API)', async () => {
