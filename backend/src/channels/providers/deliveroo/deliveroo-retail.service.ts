@@ -9,7 +9,10 @@ import {
 } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import type { RowDataPacket } from 'mysql2';
-import { AuditLogService } from '../../../audit-log/audit-log.service';
+import {
+  AuditLogService,
+  staffActorLabel,
+} from '../../../audit-log/audit-log.service';
 import { BranchRolesService } from '../../../branch-roles/branch-roles.service';
 import { createLogger } from '../../../common/logging/logger';
 import type { TenantContext } from '../../../common/tenant-context';
@@ -22,7 +25,10 @@ import { ProductReadService } from '../../../products/product-read.service';
 import { buildVariantLabel } from '../../../products/variant-generator';
 import { ChannelSweepService } from '../../channel-sweep.service';
 import { ChannelConnectionsService } from '../../channel-connections.service';
-import { ChannelWebhookRejectedException } from '../../channel-ingestion.service';
+import {
+  ChannelIngestionService,
+  ChannelWebhookRejectedException,
+} from '../../channel-ingestion.service';
 import { DeliverooCallError, errorCodeOf } from './deliveroo-api.client';
 import { DeliverooChannelProvider } from './deliveroo-channel.provider';
 import {
@@ -66,6 +72,12 @@ import {
   productImagePath,
 } from './deliveroo-images.service';
 import { lookupSiteBrand } from './deliveroo-site-brand';
+import {
+  DeliverooOrderSyncService,
+  type SyncActor,
+} from './deliveroo-order-sync.service';
+import { orderOf, orderSnapshot } from './deliveroo-order.mapper';
+import type { ProviderCallResult } from '../../channel.types';
 
 const logger = createLogger('DeliverooRetail');
 
@@ -116,11 +128,20 @@ export class DeliverooRetailService implements OnModuleInit {
     private readonly scheduler: SchedulerService,
     private readonly sweep: ChannelSweepService,
     private readonly images: DeliverooImagesService,
+    private readonly ingestion: ChannelIngestionService,
+    private readonly orderSync: DeliverooOrderSyncService,
   ) {}
 
   onModuleInit(): void {
     this.sweep.registerPolledHandler(this.provider.name, (conn, payload) =>
       this.recordPolledOrder(conn, payload),
+    );
+    // Part of processing the stored webhook, so an item change that could not be
+    // kept is retried with it, and the Requital order exists by then.
+    this.ingestion.registerFollowUp(this.provider.name, (conn, payload) =>
+      conn.apiSuite === 'retail'
+        ? this.recordPolledOrder(conn, payload)
+        : Promise.resolve(),
     );
   }
 
@@ -145,13 +166,14 @@ export class DeliverooRetailService implements OnModuleInit {
     if (!info) return;
     const conn = await this.connections.findById(connectionId);
     if (!conn || conn.provider !== 'deliveroo') return;
-    await this.recordOrder(conn, env, info);
+    await this.recordOrder(conn, env, info, orderOf(payload));
   }
 
   // The same follow-up for an order found by polling (webhook outage), run for
-  // every open order of every poll. An order that is already recorded and
-  // started is left alone, so an older poll answer never overwrites what a
-  // newer webhook stored; one whose start-picking step was lost is picked up.
+  // every open order of every poll, and after each stored webhook. For an order
+  // that is already recorded and started only its items are compared (changed ones
+  // are applied to the Requital order), so an older poll answer never overwrites
+  // what a newer webhook stored; one whose start-picking step was lost is picked up.
   async recordPolledOrder(
     conn: ChannelconnectionRow,
     payload: unknown,
@@ -159,28 +181,77 @@ export class DeliverooRetailService implements OnModuleInit {
     const info = pickingOrderInfo(payload);
     if (!info) return;
     const known = await this.db.query<RowDataPacket[]>(
-      `SELECT startPickingAt FROM deliverooorder WHERE connectionId = ? AND externalOrderId = ?`,
+      `SELECT id, startPickingAt FROM deliverooorder WHERE connectionId = ? AND externalOrderId = ?`,
       [conn.id, info.externalOrderId],
     );
-    if (known[0] && (known[0].startPickingAt || conn.apiSuite !== 'retail'))
+    if (known[0] && conn.apiSuite !== 'retail') return;
+    const order = orderOf(payload);
+    if (known[0]?.startPickingAt) {
+      await this.orderSync.record(conn, info, order);
+      await this.orderSync.apply(Number(known[0].id));
       return;
-    await this.recordOrder(conn, await this.provider.environmentOf(conn), info);
+    }
+    await this.recordOrder(
+      conn,
+      await this.provider.environmentOf(conn),
+      info,
+      order,
+    );
   }
 
-  // Deliveroo answers a change with the whole order. Keeping it at once matters:
-  // a changed item gets a new id, and the webhook can be a while.
-  async recordAnswer(r: RowDataPacket, order: unknown): Promise<void> {
-    const info = pickingOrderInfo({ order });
-    if (!info || info.externalOrderId !== String(r.externalOrderId)) return;
-    const conn = await this.connections.findById(Number(r.connectionId));
-    if (conn) await this.recordOrder(conn, r.environment as DeliverooEnv, info);
+  // After an item change was sent. Deliveroo answers with the whole changed order
+  // (a changed item gets a new id): it is kept and applied to the Requital order
+  // at once. A refusal changes nothing. No clear answer (a timeout, a server
+  // error, an answer without the order) means reading the order back, now or in a
+  // minute. Returns null when the change was made, else what to tell the user.
+  async settleChange(
+    r: RowDataPacket,
+    itemIds: string[],
+    res: ProviderCallResult,
+    actor: SyncActor,
+  ): Promise<string | null> {
+    const id = Number(r.id);
+    if (res.ok) {
+      const info = pickingOrderInfo({ order: res.order });
+      const conn = await this.connections.findById(Number(r.connectionId));
+      const own = info?.externalOrderId === String(r.externalOrderId);
+      if (conn && info && own)
+        await this.recordOrder(
+          conn,
+          r.environment as DeliverooEnv,
+          info,
+          res.order,
+          actor,
+        );
+      if (!own || !orderSnapshot(res.order))
+        await this.orderSync.readBack(id, actor);
+      return null;
+    }
+    const refused = res.message ?? 'Deliveroo did not accept the change';
+    if (!res.uncertain) return refused;
+    if (!(await this.orderSync.readBack(id, actor)))
+      return `${refused}. Requital reads the order again in a minute. Check it before you try again.`;
+    const now = await this.db.query<RowDataPacket[]>(
+      `SELECT itemsJson FROM deliverooorder WHERE id = ?`,
+      [id],
+    );
+    const left = (now[0]?.itemsJson ?? []) as { id: string }[];
+    return left.some((i) => itemIds.includes(i.id)) ? refused : null;
   }
 
   private async recordOrder(
     conn: ChannelconnectionRow,
     env: DeliverooEnv,
     info: PickingOrderInfo,
+    order: unknown,
+    actor?: SyncActor,
   ): Promise<void> {
+    const isRetail = conn.apiSuite === 'retail';
+    const seen = isRetail
+      ? await this.orderSync.record(conn, info, order)
+      : null;
+    // Older than what is stored: nothing in it is news.
+    if (seen && !seen.fresh) return;
     const now = new Date();
     await this.db.execute(
       `INSERT INTO deliverooorder
@@ -190,7 +261,7 @@ export class DeliverooRetailService implements OnModuleInit {
        ON DUPLICATE KEY UPDATE
          displayId = COALESCE(VALUES(displayId), displayId),
          status = COALESCE(VALUES(status), status),
-         itemsJson = IF(JSON_LENGTH(VALUES(itemsJson)) > 0, VALUES(itemsJson), itemsJson),
+         itemsJson = IF(? OR JSON_LENGTH(VALUES(itemsJson)) = 0, itemsJson, VALUES(itemsJson)),
          remakeParentId = COALESCE(VALUES(remakeParentId), remakeParentId),
          riderFlow = COALESCE(VALUES(riderFlow), riderFlow),
          prepareFor = COALESCE(VALUES(prepareFor), prepareFor),
@@ -211,10 +282,15 @@ export class DeliverooRetailService implements OnModuleInit {
         info.moreTimeMinutes,
         now,
         now,
+        // A Retail order's items are kept by record(), which knows their age.
+        isRetail ? 1 : 0,
       ],
     );
-    if (info.status === 'placed' && conn.apiSuite === 'retail')
+    if (!isRetail) return;
+    if (info.status === 'placed')
       await this.startPickingOnce(conn, info.externalOrderId);
+    const row = seen ?? (await this.orderSync.record(conn, info, order));
+    if (row) await this.orderSync.apply(row.id, actor);
   }
 
   private async startPickingOnce(
@@ -280,6 +356,9 @@ export class DeliverooRetailService implements OnModuleInit {
     if (process.env.NODE_ENV === 'test') return;
     await this.scheduler.runLocked('deliveroo-start-picking', 55, () =>
       this.retryStartPicking(),
+    );
+    await this.scheduler.runLocked('deliveroo-order-sync', 55, () =>
+      this.orderSync.retry(),
     );
   }
 
@@ -1410,6 +1489,10 @@ export class DeliverooRetailService implements OnModuleInit {
         quantity: i.quantity,
         picked: picked[i.id] === true,
       })),
+      // Why a change Deliveroo confirmed is not on the Requital order yet.
+      itemsError: (r.syncError as string | null) ?? null,
+      itemsPending:
+        Number(r.appliedVersion) !== Number(r.snapshotVersion) || !!r.readBack,
       canAmend: r.apiSuite === 'retail' && r.status === 'placed',
       canAskMoreTime:
         r.apiSuite === 'retail' &&
@@ -1460,11 +1543,13 @@ export class DeliverooRetailService implements OnModuleInit {
       String(r.externalOrderId),
       list,
     );
-    if (!res.ok)
-      throw new ConflictException(
-        res.message ?? 'Deliveroo did not accept the change',
-      );
-    await this.recordAnswer(r, res.order);
+    const failed = await this.settleChange(
+      r,
+      list.map((l) => l.itemId),
+      res,
+      actorOf(ctx),
+    );
+    if (failed) throw new ConflictException(failed);
     await this.audit.logCtx(ctx, {
       action: 'order.deliveroo_items_changed',
       entityType: 'order',
@@ -1520,11 +1605,8 @@ export class DeliverooRetailService implements OnModuleInit {
       item.quantity,
       substitutionId,
     );
-    if (!res.ok)
-      throw new ConflictException(
-        res.message ?? 'Deliveroo did not accept the substitution',
-      );
-    await this.recordAnswer(r, res.order);
+    const failed = await this.settleChange(r, [item.id], res, actorOf(ctx));
+    if (failed) throw new ConflictException(failed);
     await this.audit.logCtx(ctx, {
       action: 'order.deliveroo_item_substituted',
       entityType: 'order',
@@ -1533,6 +1615,10 @@ export class DeliverooRetailService implements OnModuleInit {
     });
     return { ok: true };
   }
+}
+
+function actorOf(ctx: TenantContext): SyncActor {
+  return { userId: ctx.userId, label: staffActorLabel(ctx) ?? null };
 }
 
 function dateOf(v: unknown): Date | null {

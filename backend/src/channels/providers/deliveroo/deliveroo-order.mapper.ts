@@ -162,7 +162,12 @@ function computedUnit(item: Obj, cur: string, depth = 0): number {
 // TEST orders (get-order-v2). A quantity above 1 whose total_price equals
 // computed-unit x quantity is the test-order shape, so the computed unit price is
 // used there. INFERRED: modifier.quantity is per one parent unit.
+// A Picking item says it outright: total_unit_price is "what is charged per unit
+// including modifiers" (VERIFIED, picking-v2 references), so it wins. It is also
+// the only correct one for a replacement whose price Deliveroo lowered.
 function lineUnitPrice(item: Obj, qty: number, cur: string): number {
+  const charged = money(item.total_unit_price);
+  if (charged && charged.currency === cur) return charged.minor;
   const computed = computedUnit(item, cur);
   const total = money(item.total_price);
   if (!total || total.currency !== cur) return computed;
@@ -210,6 +215,82 @@ function mapLine(item: unknown, cur: string): CanonicalChannelLine {
   };
 }
 
+// What the customer pays once items were changed. total_price stays what it was
+// when the order was placed (VERIFIED: "unaffected by substitutions"), so for an
+// order with archived (changed) items the "after substitutions" total is used.
+function wasChanged(o: Obj): boolean {
+  return Array.isArray(o.archived_items) && o.archived_items.length > 0;
+}
+
+function chargedTotal(o: Obj): Money | null {
+  return (
+    (wasChanged(o) ? money(o.total_after_substitutions) : null) ??
+    money(o.total_price)
+  );
+}
+
+// An item changed to nothing can stay in the list with quantity 0 (VERIFIED:
+// "quantity ... 0 if removed").
+const isLive = (i: unknown) => !(isObj(i) && i.quantity === 0);
+
+// The lines and money of a Picking order, to compare with what the Requital
+// order holds. No customer data. Null when the payload does not carry them.
+export interface OrderSnapshot {
+  lines: CanonicalChannelLine[];
+  currency: string;
+  // NULL: items were changed but Deliveroo did not send the new total.
+  totalMinor: number | null;
+  discountMinor: number | null;
+  // Deliveroo says at least one item was changed.
+  changed: boolean;
+}
+
+export interface SnapshotInfo {
+  snapshot: OrderSnapshot;
+  itemIds: string[];
+  // Ids replaced by a change: a payload that still lists one is older.
+  retiredIds: string[];
+  updatedAtMs: number | null;
+}
+
+export function orderSnapshot(order: unknown): SnapshotInfo | null {
+  if (!isObj(order) || !Array.isArray(order.items)) return null;
+  const changed = wasChanged(order);
+  if (order.items.length === 0 && !changed) return null;
+  const total = chargedTotal(order);
+  if (!total) return null;
+  const cur = total.currency;
+  const ids = (v: unknown) =>
+    (Array.isArray(v) ? v : [])
+      .filter(isObj)
+      .map((i) => str(i.id))
+      .filter((x): x is string => !!x);
+  let lines: CanonicalChannelLine[];
+  try {
+    lines = order.items.filter(isLive).map((i) => mapLine(i, cur));
+  } catch {
+    return null;
+  }
+  const discount = money(order.offer_discount);
+  const itemIds = ids(order.items);
+  return {
+    snapshot: {
+      lines,
+      currency: cur,
+      totalMinor:
+        changed && !money(order.total_after_substitutions) ? null : total.minor,
+      discountMinor:
+        discount && discount.currency === cur ? discount.minor : null,
+      changed,
+    },
+    itemIds,
+    retiredIds: ids(order.archived_items).filter((i) => !itemIds.includes(i)),
+    updatedAtMs: Number.isSafeInteger(order.updated_at_epoch_ms)
+      ? (order.updated_at_epoch_ms as number)
+      : null,
+  };
+}
+
 export function mapDeliverooOrder(o: unknown): CanonicalChannelOrder {
   if (!isObj(o)) throw new ChannelParseError('order is not an object');
   const id = str(o.id);
@@ -218,7 +299,7 @@ export function mapDeliverooOrder(o: unknown): CanonicalChannelOrder {
   // Which total is "what the customer paid" is an open question (plan Q5):
   // total_price is "including fees and discounts deducted"; partner_order_total
   // is the total after substitutions. INFERRED: total_price.
-  const total = money(o.total_price);
+  const total = chargedTotal(o);
   if (!total) throw new ChannelParseError('order.total_price missing');
   const cur = total.currency;
   const m = (v: unknown): number | null => {
@@ -267,7 +348,7 @@ export function mapDeliverooOrder(o: unknown): CanonicalChannelOrder {
       : null,
   ].filter((x): x is string => !!x);
 
-  const items = Array.isArray(o.items) ? o.items : [];
+  const items = (Array.isArray(o.items) ? o.items : []).filter(isLive);
   const order: CanonicalChannelOrder = {
     externalOrderId: id,
     displayId: str(o.display_id) ?? str(o.order_number),

@@ -24,6 +24,7 @@ import { DeliverooImagesController } from './providers/deliveroo/deliveroo-image
 import { DeliverooImagesService } from './providers/deliveroo/deliveroo-images.service';
 import { DeliverooPickingService } from './providers/deliveroo/deliveroo-picking.service';
 import { DeliverooRetailController } from './providers/deliveroo/deliveroo-retail.controller';
+import { DeliverooOrderSyncService } from './providers/deliveroo/deliveroo-order-sync.service';
 import { DeliverooRetailService } from './providers/deliveroo/deliveroo-retail.service';
 
 // E2 (Deliveroo) and E3 (Talabat) register their providers on
@@ -67,6 +68,7 @@ export function stubAllowed(): boolean {
     TalabatChannelProvider,
     DeliverooChannelProvider,
     DeliverooImagesService,
+    DeliverooOrderSyncService,
     DeliverooRetailService,
     DeliverooPickingService,
     PlatformAuditLogService,

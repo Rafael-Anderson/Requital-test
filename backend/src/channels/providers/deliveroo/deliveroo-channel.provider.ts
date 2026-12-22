@@ -430,7 +430,11 @@ export class DeliverooChannelProvider implements ChannelProvider {
   }
 
   private fail(res: DeliverooResponse): ProviderCallResult {
-    return { ok: false, message: refusalMessage(res.status, res.json) };
+    return {
+      ok: false,
+      message: refusalMessage(res.status, res.json),
+      ...(res.status >= 500 ? { uncertain: true } : {}),
+    };
   }
 
   async testConnection(conn: BoundChannelConnection) {
@@ -892,9 +896,27 @@ export class DeliverooChannelProvider implements ChannelProvider {
     }
   }
 
+  // GET /picking/v2/orders/{id}: the whole order, documented for "reconciling
+  // after a lost POST /amendments response". Null when it cannot be read.
+  async readPickingOrder(
+    conn: BoundChannelConnection,
+    externalOrderId: string,
+  ): Promise<unknown> {
+    const res = await this.pickingStep(
+      conn,
+      'GET',
+      'v2/orders/{id}',
+      externalOrderId,
+    );
+    return res.ok ? res.order : null;
+  }
+
   private callError(e: unknown): ProviderCallResult {
     return {
       ok: false,
+      ...(e instanceof DeliverooCallError && e.uncertain
+        ? { uncertain: true }
+        : {}),
       message:
         e instanceof DeliverooCallError ? e.message : 'Deliveroo call failed',
     };

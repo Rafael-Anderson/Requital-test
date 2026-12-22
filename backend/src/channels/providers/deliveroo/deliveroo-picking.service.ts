@@ -267,8 +267,11 @@ export class DeliverooPickingService {
       item.id,
       item.quantity,
     );
-    if (!res.ok) return failed(res.message);
-    await this.retail.recordAnswer(r, res.order);
+    const no = await this.retail.settleChange(r, [item.id], res, {
+      userId: null,
+      label: 'Requital (sandbox test)',
+    });
+    if (no) return failed(no);
     return {
       ok: true,
       message: `${item.name}: ${item.quantity} changed to ${item.quantity - 1}.`,

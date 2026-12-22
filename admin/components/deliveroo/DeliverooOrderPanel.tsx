@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import Checkbox from "@/components/ui/Checkbox";
@@ -39,7 +39,17 @@ function clock(iso: string): string {
 // The Deliveroo panel on a Deliveroo order: Deliveroo's order id and status,
 // the rider, and (before the order is accepted) picking, changing or replacing
 // items and asking for more time.
-export default function DeliverooOrderPanel({ orderId, canManage }: { orderId: number; canManage: boolean }) {
+// onItemsChanged: the order's own lines and total changed with Deliveroo's, so
+// the caller reloads the order.
+export default function DeliverooOrderPanel({
+  orderId,
+  canManage,
+  onItemsChanged,
+}: {
+  orderId: number;
+  canManage: boolean;
+  onItemsChanged?: () => void;
+}) {
   const toast = useToast();
   const [info, setInfo] = useState<DeliverooOrderInfo | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -79,6 +89,20 @@ export default function DeliverooOrderPanel({ orderId, canManage }: { orderId: n
       clearInterval(t);
     };
   }, [orderId, open]);
+
+  // Changed here, on the Deliveroo tablet, or applied late: all show up as a new
+  // item list that the order has caught up with.
+  const itemsKey = info && !info.itemsPending ? info.items.map((i) => `${i.id}:${i.quantity}`).join() : null;
+  const shownKey = useRef<string | null>(null);
+  const changedRef = useRef(onItemsChanged);
+  useEffect(() => {
+    changedRef.current = onItemsChanged;
+  });
+  useEffect(() => {
+    if (itemsKey === null) return;
+    if (shownKey.current !== null && shownKey.current !== itemsKey) changedRef.current?.();
+    shownKey.current = itemsKey;
+  }, [itemsKey]);
 
   if (!info) return null;
 
@@ -205,6 +229,11 @@ export default function DeliverooOrderPanel({ orderId, canManage }: { orderId: n
         <p className="text-xs text-red-700 dark:text-red-400" role="alert">
           Deliveroo was not told you started picking: {info.startPickingError}.{" "}
           {info.startPickingRetrying ? "Requital is trying again. " : ""}Accept or reject the order within 10 minutes.
+        </p>
+      )}
+      {info.itemsPending && (
+        <p className="text-xs text-red-700 dark:text-red-400" role="alert">
+          The items on this order are not the ones Deliveroo has. {info.itemsError ?? "Requital is updating them."}
         </p>
       )}
       {info.canAmend && canManage && info.items.length > 0 && (

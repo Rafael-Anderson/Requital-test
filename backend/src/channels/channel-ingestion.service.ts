@@ -32,6 +32,7 @@ import { ChannelConnectionsService } from './channel-connections.service';
 import { ChannelProviderRegistry } from './channel-provider.registry';
 import { sourceForMarketplaceChannel } from '../orders/order-sources';
 import { assertCanonicalOrder } from './canonical-order';
+import { inclusiveVat } from './inclusive-vat';
 import {
   ChannelParseError,
   type CanonicalChannelOrder,
@@ -95,7 +96,7 @@ type MappedLine = {
   variantId: number | null;
 };
 
-interface LinePlan {
+export interface LinePlan {
   // Per canonical line, in order. null = no usable mapping.
   mapped: (MappedLine | null)[];
   unmapped: { externalItemId: string; externalName: string | null }[];
@@ -148,6 +149,20 @@ export class ChannelIngestionService {
   ) {}
 
   private readonly appliers = new Map<string, ChannelInboxApplier>();
+  private readonly followUps = new Map<
+    string,
+    (conn: ChannelconnectionRow, payload: unknown) => Promise<void>
+  >();
+
+  // A provider's own work on a delivery AFTER it was applied (the order exists
+  // by then). It is part of processing the inbox row: if it throws, the row is
+  // retried like any other failure, so it must be idempotent.
+  registerFollowUp(
+    provider: string,
+    fn: (conn: ChannelconnectionRow, payload: unknown) => Promise<void>,
+  ): void {
+    this.followUps.set(provider, fn);
+  }
 
   registerApplier(provider: string, applier: ChannelInboxApplier): void {
     this.appliers.set(provider, applier);
@@ -396,6 +411,7 @@ export class ChannelIngestionService {
     }
     try {
       const externalOrderId = await this.applyEvent(conn, row, parsed);
+      await this.followUps.get(row.provider)?.(conn, row.payload);
       await this.db.execute(
         `UPDATE channelinboundevent
             SET status = 'processed', processedAt = ?, lastError = NULL, externalOrderId = ?
@@ -579,10 +595,13 @@ export class ChannelIngestionService {
   // existence per shop). The payload's price always wins: resolveOrderItems is
   // handed it as the override, so a catalogue price or auto-discount can never
   // silently re-price what the marketplace charged.
-  private async planLines(
+  async planLines(
     conn: ChannelconnectionRow,
-    order: CanonicalChannelOrder,
+    order: Pick<CanonicalChannelOrder, 'lines' | 'currency'>,
   ): Promise<LinePlan> {
+    // Every item was removed: nothing to look up.
+    if (order.lines.length === 0)
+      return { mapped: [], unmapped: [], resolved: [], priceMismatch: null };
     const ids = [...new Set(order.lines.map((l) => l.externalItemId))];
     const maps = await this.db.query<(ChannelitemmappingRow & RowDataPacket)[]>(
       `SELECT * FROM channelitemmapping
@@ -665,7 +684,7 @@ export class ChannelIngestionService {
   // difference is information for the merchant, not an error.
   private async priceMismatch(
     conn: ChannelconnectionRow,
-    order: CanonicalChannelOrder,
+    order: Pick<CanonicalChannelOrder, 'lines' | 'currency'>,
     mapped: (MappedLine | null)[],
     resolved: LinePlan['resolved'],
   ): Promise<unknown[] | null> {
@@ -704,7 +723,7 @@ export class ChannelIngestionService {
     return out.length > 0 ? out : null;
   }
 
-  private async recordUnmapped(
+  async recordUnmapped(
     c: PoolConnection,
     conn: ChannelconnectionRow,
     channelOrderId: number,
@@ -763,6 +782,22 @@ export class ChannelIngestionService {
 
     const t = order.totals;
     const cash = t.cashDueMinor ?? 0;
+    // Retail prices contain the VAT Requital added to them, so it is captured
+    // now at each product's own rate. Deliveroo itself sends no VAT figure.
+    const vat =
+      t.taxMinor === null &&
+      conn.apiSuite === 'retail' &&
+      this.registry.find(conn.provider)?.sendsTaxInclusivePrices
+        ? inclusiveVat(
+            resolved.map((r, k) => ({
+              amountMinor:
+                order.lines[lineIdx[k]].unitPriceMinor * r.quantity,
+              taxRate: r.taxRate,
+            })),
+            t.discountMinor,
+            currency,
+          )
+        : null;
     const customer = order.customer;
     const [res] = await withShopOrderNumber(c, conn.shopId, (shopOrderNumber) =>
       c.query(
@@ -793,7 +828,7 @@ export class ChannelIngestionService {
           conn.provider,
           cash > 0 ? 'unpaid' : 'paid',
           decimalOrNull(t.deliveryFeeMinor, currency),
-          decimalOrNull(t.taxMinor, currency),
+          vat ? vat.taxAmount : decimalOrNull(t.taxMinor, currency),
           decimalOrNull(t.discountMinor, currency),
           minorToDecimal(t.totalMinor, currency),
           shopOrderNumber,
@@ -806,7 +841,7 @@ export class ChannelIngestionService {
     const newOrderId = (res as { insertId: number }).insertId;
 
     const placeholders = resolved
-      .map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)')
+      .map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .join(', ');
     await c.query(
       `INSERT INTO orderitem (orderId, productId, productName, variantId, variantLabel, quantity, priceAtPurchase, autoDiscountAmount, unitCost, taxClassId, taxRate, taxAmount, note, marketplaceDiscountAmount)
@@ -824,7 +859,9 @@ export class ChannelIngestionService {
           minorToDecimal(line.unitPriceMinor, currency),
           null,
           r.unitCost,
-          decimalOrNull(line.taxMinor, currency),
+          vat ? r.taxClassId : null,
+          vat ? r.taxRate : null,
+          vat ? vat.lines[k] : decimalOrNull(line.taxMinor, currency),
           line.note ? clip(line.note, 255) : null,
           // What the marketplace says it discounted on this line (all units);
           // NULL when the payload did not say.
@@ -841,9 +878,9 @@ export class ChannelIngestionService {
 
     // Link, and drop the canonical snapshot now that the order holds the data.
     await c.query(
-      `UPDATE channelorder SET orderId = ?, canonical = NULL, state = 'pending_acceptance', updatedAt = ?
+      `UPDATE channelorder SET orderId = ?, canonical = NULL, state = 'pending_acceptance', taxInclusive = ?, updatedAt = ?
         WHERE id = ?`,
-      [newOrderId, new Date(), channelOrderId],
+      [newOrderId, vat ? 1 : null, new Date(), channelOrderId],
     );
   }
 
@@ -905,6 +942,59 @@ export class ChannelIngestionService {
       await this.createOrderRows(c, conn, order, plan, channelOrderId);
       return true;
     });
+  }
+
+  // The marketplace changed the items of an order that is still waiting for a
+  // mapping: the stored order takes the new lines and total, a new unknown item
+  // is listed for mapping, and the order is made if nothing is unknown any more.
+  // Safe against a mapping made at the same moment: the caller compares the order
+  // with the marketplace once it exists.
+  async changeWaitingOrder(
+    conn: ChannelconnectionRow,
+    channelOrderId: number,
+    change: {
+      lines: CanonicalChannelOrder['lines'];
+      totalMinor: number | null;
+      discountMinor: number | null;
+    },
+  ): Promise<void> {
+    const rows = await this.db.query<(ChannelorderRow & RowDataPacket)[]>(
+      `SELECT * FROM channelorder WHERE id = ? AND shopId = ? AND state = 'needs_mapping'`,
+      [channelOrderId, conn.shopId],
+    );
+    const before = rows[0]?.canonical as CanonicalChannelOrder | null;
+    if (!before || change.lines.length === 0) return;
+    const goods = (lines: CanonicalChannelOrder['lines']) =>
+      lines.reduce((s, l) => s + l.unitPriceMinor * l.quantity, 0);
+    const order: CanonicalChannelOrder = {
+      ...before,
+      lines: change.lines,
+      totals: {
+        ...before.totals,
+        subtotalMinor: goods(change.lines),
+        discountMinor: change.discountMinor ?? before.totals.discountMinor,
+        totalMinor:
+          change.totalMinor ??
+          Math.max(
+            0,
+            before.totals.totalMinor -
+              goods(before.lines) +
+              goods(change.lines),
+          ),
+      },
+    };
+    const plan = await this.planLines(conn, order);
+    await this.db.transaction(async (c) => {
+      const [res] = await c.query(
+        `UPDATE channelorder SET canonical = ?, updatedAt = ?
+          WHERE id = ? AND shopId = ? AND state = 'needs_mapping' AND orderId IS NULL`,
+        [JSON.stringify(order), new Date(), channelOrderId, conn.shopId],
+      );
+      if ((res as { affectedRows: number }).affectedRows === 0) return;
+      await this.recordUnmapped(c, conn, channelOrderId, plan.unmapped);
+    });
+    if (plan.unmapped.length === 0)
+      await this.retryNeedsMapping(conn.shopId, channelOrderId);
   }
 
   // ---------------------------------------------------------------------------

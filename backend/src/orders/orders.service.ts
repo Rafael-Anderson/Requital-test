@@ -2313,6 +2313,7 @@ export class OrdersService {
     const entries = await this.auditLogService.listForEntity(ctx, 'order', id, [
       'order.status_changed',
       'order.delivery_failed',
+      'order.marketplace_items_changed',
     ]);
     return [
       // The very first "became pending" moment is the order's own creation,
@@ -2323,12 +2324,18 @@ export class OrdersService {
         // A failed delivery attempt is not a status change (the order stays
         // out_for_delivery so staff can re-run it) but it belongs on the
         // timeline; it is shown as its own pseudo-status.
+        // Items changed at the marketplace: also its own entry, with what changed.
         status:
           e.action === 'order.delivery_failed'
             ? 'delivery_failed'
-            : ((e.after as { status?: string } | null)?.status ?? null),
+            : e.action === 'order.marketplace_items_changed'
+              ? 'items_changed'
+              : ((e.after as { status?: string } | null)?.status ?? null),
         timestamp: e.createdAt,
-        actorName: e.actorName as string,
+        actorName: e.actorName,
+        ...(e.action === 'order.marketplace_items_changed' && {
+          detail: (e.after as { text?: string } | null)?.text ?? null,
+        }),
       })),
       // The customer's WhatsApp order confirmation (template), its last send:
       // Sent, Failed with the reason, or Skipped. Pseudo-statuses like

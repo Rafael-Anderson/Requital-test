@@ -15,6 +15,7 @@ const TIMELINE_LABELS: Record<OrderStatus | string, string> = {
   delivered: "Delivered",
   cancelled: "Cancelled",
   delivery_failed: "Delivery failed",
+  items_changed: "Items changed on Deliveroo",
   // The customer's WhatsApp order confirmation (last send).
   whatsapp_confirmation_sent: "WhatsApp confirmation: Sent",
   whatsapp_confirmation_failed: "WhatsApp confirmation: Failed",

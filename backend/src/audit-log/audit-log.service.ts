@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
-import type { RowDataPacket } from 'mysql2/promise';
+import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { TenantContext } from '../common/tenant-context';
 import { ListAuditLogQueryDto } from './dto/list-audit-log-query.dto';
 
@@ -11,6 +11,26 @@ interface LogEntry {
   before?: unknown;
   after?: unknown;
   metadata?: unknown;
+}
+
+const INSERT_SQL = `INSERT INTO auditlog (shopId, actorUserId, actorLabel, action, entityType, entityId, \`before\`, \`after\`, metadata)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+
+function rowOf(
+  actor: { shopId: number; actorUserId: number | null; actorLabel?: string },
+  entry: LogEntry,
+) {
+  return [
+    actor.shopId,
+    actor.actorUserId,
+    actor.actorLabel ?? null,
+    entry.action,
+    entry.entityType,
+    entry.entityId ?? null,
+    toJson(entry.before),
+    toJson(entry.after),
+    toJson(entry.metadata),
+  ];
 }
 
 @Injectable()
@@ -33,23 +53,23 @@ export class AuditLogService {
   ) {
     try {
       await this.db.execute(
-        `INSERT INTO auditlog (shopId, actorUserId, actorLabel, action, entityType, entityId, \`before\`, \`after\`, metadata)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          actor.shopId,
-          actor.actorUserId,
-          actor.actorLabel ?? null,
-          entry.action,
-          entry.entityType,
-          entry.entityId ?? null,
-          toJson(entry.before),
-          toJson(entry.after),
-          toJson(entry.metadata),
-        ],
+        INSERT_SQL,
+        rowOf(actor, entry),
       );
     } catch {
       // See comment above — never propagate.
     }
+  }
+
+  // The same row on the caller's own transaction, for an entry that must exist
+  // exactly when the change does (an order timeline line). Unlike log() it does
+  // NOT swallow an error: the change rolls back with it.
+  async logTx(
+    conn: PoolConnection,
+    actor: { shopId: number; actorUserId: number | null; actorLabel?: string },
+    entry: LogEntry,
+  ): Promise<void> {
+    await conn.query(INSERT_SQL, rowOf(actor, entry));
   }
 
   async logCtx(ctx: TenantContext, entry: LogEntry) {
@@ -210,7 +230,7 @@ export class AuditLogService {
 
 // The label snapshotted with a staff action (auditlog.actorLabel is VARCHAR(191)).
 // An impersonated session is Requital staff acting as that user.
-function staffActorLabel(ctx: TenantContext): string | undefined {
+export function staffActorLabel(ctx: TenantContext): string | undefined {
   if (!ctx.userName) return undefined;
   const label =
     ctx.impersonatedByPlatformAdminId !== undefined

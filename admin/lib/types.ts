@@ -242,12 +242,13 @@ export interface SurveyResponse {
 // for order creation, which is never itself a logged transition) — backs
 // the order detail modal's timeline. See backend OrdersService.getHistory.
 export interface OrderHistoryEntry {
-  // A real status, or a pseudo-status: delivery_failed,
+  // A real status, or a pseudo-status: delivery_failed, items_changed,
   // whatsapp_confirmation_{sent,failed,skipped,queued}.
   status: OrderStatus | string | null;
   timestamp: string;
   actorName: string | null;
   // WhatsApp confirmation entries: the reason a send failed or was skipped.
+  // items_changed: what changed.
   detail?: string | null;
 }
 
@@ -4964,6 +4965,9 @@ export interface DeliverooOrderInfo {
   prepareFor: string | null;
   moreTimeMinutes: number | null;
   items: { id: string; name: string; quantity: number; picked: boolean }[];
+  // Deliveroo confirmed a change this order does not show yet, and why.
+  itemsPending: boolean;
+  itemsError: string | null;
   canAmend: boolean;
   canAskMoreTime: boolean;
 }

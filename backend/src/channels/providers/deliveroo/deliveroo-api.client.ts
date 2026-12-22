@@ -47,7 +47,15 @@ export interface DeliverooResponse {
 }
 
 // A failure that is safe to show: fixed wording, no URL, no body, no token.
-export class DeliverooCallError extends Error {}
+export class DeliverooCallError extends Error {
+  // uncertain: the request may have reached Deliveroo, so it is not a refusal.
+  constructor(
+    message?: string,
+    readonly uncertain = false,
+  ) {
+    super(message);
+  }
+}
 
 // Deliveroo's own short error code (`{"error":{"code":"..."}}`), only if it looks
 // like a code. Everything else in a response body is ignored.
@@ -277,7 +285,10 @@ export class DeliverooApiClient {
         });
       } catch (err) {
         throwIfBlocked(err);
-        throw new DeliverooCallError(`Could not reach the Deliveroo ${env}`);
+        throw new DeliverooCallError(
+          `Could not reach the Deliveroo ${env}`,
+          true,
+        );
       }
       if (res.status === 401 && attempt === 0) {
         this.invalidate(creds, env);
