@@ -26,6 +26,7 @@ suite is NOT activated. Sandbox site: "POS-test", location id 101, fulfilled by 
 | Prep stages | `POST /v1/orders/{id}/prep_stage` (`in_kitchen`, `ready_for_collection_soon`, `ready_for_collection`, `collected`). VERIFIED | prep-stages-endpoint |
 | Rider status | Three payload shapes are documented: `riders.update_status` (`riders[{rider_name, status{status, effective_at}}]`), the rider-status API (`order_id, riders[{full_name, status_log}]`) and `rider.status_update`. VERIFIED | rider-webhook, rider-status-api, listen-to-rider-status-webhook |
 | Catalogue upload | `POST /brands/{brand}/catalogue/uploads` returns `{upload_url, upload_id}`; PUT the `catalogue-upload-v1` JSON to `upload_url` (no auth, single use, 3600 s, 200 MB max). Result arrives as a `catalogue_upload` webhook (`success` or `external_error` with `error_messages`). Do not upload again before the webhook. Keep the catalogue id stable. Item id at most 50 characters; category ids 3-50 letters, digits or underscores. VERIFIED | catalogue-api-integration, catalogue-api-guidelines, ref/uploadurl, ref/catalogueupload |
+| Catalogue format | Schema `PartnerCatalogueUpload` and the guidelines. Required: `id` (3-50 letters, digits, `_`; a hyphen is refused, seen live 2026-12-22), `hero_image.url` (JPEG or PNG, 16:9, at least 1920x1080), `items`, `categories`; per item `id`, `name` (2-120), `price_info`, `tax_rate` (a string from a per-country list, AE `0.0` or `5.0`). Optional: `description` (1500, no HTML), `media` (one `main_image`, JPEG or PNG, 1920x1080), `barcodes` (GS1, 10 at most). At most 30,000 items, 350 item categories, 100 groups. Images are cached by URL and re-checked with HEAD and `ETag`. Read 2026-12-22. VERIFIED | catalogue-api-guidelines, ref/uploadurl |
 | Listings | `PUT /brands/{brand}/catalogue/{catalogue}/listings {version: catalogue-listing-v1, site_ids, listed_items}`; 3 calls per site per 24 h. VERIFIED | ref/updatelistings |
 | Availability | `PATCH /brands/{brand}/catalogue/{catalogue}/item_unavailabilities/{site} {version: unavailabilities-v1, reset_all_item_availabilities, item_unavailabilities[{item_id, status}]}`; 1 call per site per 100 ms. VERIFIED | ref/updateunavailabilities |
 | Menu API | `PUT /menu/v1/brands/{brand}/menus/{id}` and item unavailabilities; result via `menu.upload_result`. VERIFIED | menu-api-overview |
@@ -87,26 +88,55 @@ catalogue goes through the Catalogue API with Sync to Deliveroo).
   before it can be enabled.
 - **Orders via Picking**: source "Deliveroo", stock reserved through the existing consumption path. A placed order
   gets `start_picking` at once, whether it arrived by webhook or was found by the poll (every 2 minutes); one claim
-  on `deliverooorder.startPickingAt` covers both, so it is sent once per order. A failure is shown on the order. Accept and reject from the
+  on `deliverooorder.startPickingAt` covers both, so it is sent once per order. A failed call is tried again after 15, 30,
+  then every 60 seconds until 10 minutes after the first try (`startPickingRetryAt`, a 15-second job); a repeat is safe because
+  409 counts as done. While it fails the order shows the error. Accept and reject from the
   Marketplace desk go to the Picking endpoints (reject reasons mapped to the Picking enum). Item removal (one batched
   `PUT /picking/v2`) and substitution from the order's Deliveroo panel, only while the order is `placed`; they
   change the order at Deliveroo only (the Requital lines and stock reservation are not changed: known limitation).
   Rider status is stored and written to the order timeline. Cancellations come through the existing status path;
   a remake is a new order showing its parent.
-- **Catalogue**: every Available product (each variant its own item, id and PLU `rq-<product>[-<variant>]`, price in
-  minor units of the shop currency) in one category and one group. Uploaded only when the item set or prices
-  changed and no upload is pending; listings and availability are sent after the success webhook; availability alone
-  when only stock changed (batches of 500, 150 ms apart). Sweep every 5 minutes plus "Sync to Deliveroo now".
-  Pushed items are mapped back to their products so incoming orders match.
+- **Catalogue** (`buildItems`, `deliveroo-catalogue-format.ts`): every Available product (each variant its own item, id
+  and PLU `rq-<product>[-<variant>]`, price in minor units of the shop currency) in one category and one group, catalogue id
+  `requital_<shopId>`. At most 5,000 items.
+  - **Tax rate**: the product's own tax class, else the shop's default one. A rate Deliveroo does not list for the shop's
+    country is never rounded: the product is left out and the merchant sees why. So is a product with no rate, a name under
+    2 characters or an invalid price, because one bad item rejects the whole catalogue. A shop with no country uses the one
+    country of its currency (AED, KWD, QAR, SGD, GBP).
+  - **Images** (`deliveroo-images.service.ts`): `GET /channels/deliveroo/images/products/<product>-<signature>.jpg` makes a
+    1920x1080 JPEG from the main photo (the variant's own photo when it has one), whole on a white background. The URL is
+    signed with a key derived from `JWT_SECRET` and names the source photo, so a new photo is a new URL. Nothing is stored.
+    HEAD answers with an `ETag` without rendering.
+  - **Cover** (`hero_image`): the merchant's upload (`deliveroosetting.coverImageUrl`, at least 1920x1080, cropped to 16:9),
+    else one made from the shop's banner (when wide enough and close to 16:9), logo, first product photo or colour.
+  - **Order of calls**: upload when anything in the document changed and no upload is pending; on its success webhook the
+    listing, only when the set of items changed (3 a day); on the listing's webhook, or 10 minutes later, the availability
+    (batches of 500, 150 ms apart). Availability alone when only stock changed. Sweep every 5 minutes plus "Sync to Deliveroo
+    now". Deliveroo's own failure (`internal_error`) is retried after an hour.
+  - **Answers in plain language** (`deliveroo-catalogue-problems.ts`): errors name an item by its position, so each upload's
+    items are kept in order (`sentItemsJson`) to give the product's name. Photo and barcode warnings are shown too.
+  - Pushed items are mapped back to their products so incoming orders match.
 - **Admin**: Integrations > Deliveroo (environment, Requital access and webhook signing status, webhook addresses,
   locations with catalogue state and errors, Sync now, recent deliveries without customer data) and a Deliveroo panel
   on the order (order id, status, rider first name, remove/replace items).
+
+## 2b. Guidelines not met yet
+
+- Categories: one category ("All products") in one group. The schema accepts it, but Deliveroo asks for two levels of the
+  partner's own categories, and at most 50 categories per group.
+- Allergens, dietary information, ingredients, alcohol percentage, age restriction and classifications (`non_muslim`,
+  `alcohol_product`) are not sent: Requital has no such fields. A product that needs one must not be sold there yet.
+- English text only. Brand, weight, dimensions, manufacturer and country of origin are not sent.
+- Before an availability update Deliveroo advises reading the current state first, because staff can change it in Partner
+  Hub. Requital sends its own stock and overwrites such a change.
+- Listing every item, not only what was in stock in the last two weeks.
 
 ## 3. TODO-CONFIRM with Deliveroo
 
 1. Whether a Catalogue `site_id` equals the Picking `location_id` (we use the site id when set, else the location id).
 2. The presigned upload host (we allow only `*.amazonaws.com` over https).
-3. Whether `tax_rate` or richer categories are required in the catalogue document.
+3. Whether prices must include VAT. Requital sends the product's price as it is; a shop whose prices exclude VAT would sell
+   on Deliveroo without it.
 4. Whether a retail partner should publish through the Catalogue API, the Menu API, or both (we use Catalogue).
 5. Whether `GET /order/v2/...` (used for polling and to read back a status after a 409) serves retail orders.
 6. Substitution by our own id (`substitution_external_id`) needs enablement; we use Deliveroo's `substitution_id`.

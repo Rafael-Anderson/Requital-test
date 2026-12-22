@@ -14,6 +14,7 @@ import type {
   NoonRecentOrder,
   NoonLogRow,
   NoonOrderPanel,
+  DeliverooCover,
   DeliverooOverview,
   IntegrationReadiness,
   DeliverooSyncResult,
@@ -3458,6 +3459,15 @@ export function getDeliverooSiteBrand(siteId: string) {
 }
 export function syncDeliverooConnection(id: number) {
   return apiFetch<DeliverooSyncResult>(`/deliveroo/connections/${id}/sync`, { method: "POST" });
+}
+// JPEG, PNG or WebP of at least 1920x1080; the server crops it to 16:9.
+export function uploadDeliverooCover(file: File) {
+  const formData = new FormData();
+  formData.append("file", file);
+  return apiFetch<DeliverooCover>("/deliveroo/cover-image", { method: "POST", body: formData });
+}
+export function resetDeliverooCover() {
+  return apiFetch<DeliverooCover>("/deliveroo/cover-image", { method: "DELETE" });
 }
 export function getDeliverooOrderInfo(orderId: number) {
   return apiFetch<DeliverooOrderInfo>(`/deliveroo/orders/${orderId}`);

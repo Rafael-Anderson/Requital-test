@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import { hmacSha256Hex, safeEqualHex } from '../../hmac';
+import type { CatalogueWarning } from './deliveroo-catalogue-problems';
 import { orderOf } from './deliveroo-order.mapper';
 
 // Pure helpers for the Deliveroo Retail Platform Suite (no I/O). Sources are in
@@ -108,6 +109,7 @@ export interface EventSummary {
   uploadId?: string | null;
   status?: string | null;
   errors?: string[];
+  warnings?: CatalogueWarning[];
 }
 
 function lastStatus(
@@ -175,13 +177,26 @@ export function summarizeEvent(
         : [],
     };
   }
-  // catalogue: catalogue_upload / update_catalogue_listing / update_catalogue_prices
+  // catalogue: catalogue_upload / update_catalogue_listing / update_catalogue_prices.
+  // One message holds the whole nested validation result, so it is kept long
+  // (the webhook body itself is capped at 100 KB).
   const errors = Array.isArray(body.error_messages)
     ? body.error_messages
-        .map((m) => str(typeof m === 'string' ? m : JSON.stringify(m), 200))
+        .map((m) => str(typeof m === 'string' ? m : JSON.stringify(m), 20_000))
         .filter((x): x is string => !!x)
-        .slice(0, 5)
+        .slice(0, 20)
     : [];
+  const warnings = (Array.isArray(body.warnings) ? body.warnings : [])
+    .slice(0, 100)
+    .map((w) =>
+      isObj(w)
+        ? {
+            type: str(w.warning_type, 48),
+            value: str(w.value, 500),
+            message: str(w.message, 200),
+          }
+        : { type: null, value: null, message: str(w, 200) },
+    );
   return {
     eventType,
     brandId: idStr(body.brand_id),
@@ -191,6 +206,7 @@ export function summarizeEvent(
       idStr(body.update_catalogue_prices_id),
     status: str(body.status, 32),
     errors,
+    ...(warnings.length ? { warnings } : {}),
   };
 }
 
@@ -200,20 +216,30 @@ export function catalogueItemId(productId: number, variantId: number | null) {
   return variantId ? `rq-${productId}-${variantId}` : `rq-${productId}`;
 }
 
+// Values already in Deliveroo's format (deliveroo-catalogue-format.ts).
 export interface CatalogueItemInput {
   productId: number;
   variantId: number | null;
   name: string;
   description: string | null;
   priceMinor: number;
+  taxRate: string;
   barcode: string | null;
+  // Absolute https URL of a 1920x1080 JPEG.
+  image: string | null;
 }
 
-// The catalogue-upload-v1 document (VERIFIED shape: catalogue-api-integration
-// Get Catalogue example). One item category and one group hold every item
-// (the "aisles" experience needs both); richer categories are a follow-up.
+// Letters, digits and underscores only (VERIFIED live: a hyphen is refused).
+export function catalogueIdFor(shopId: number): string {
+  return `requital_${shopId}`;
+}
+
+// The catalogue-upload-v1 document (VERIFIED against the PartnerCatalogue
+// schema of the uploadurl reference). One item category and one group hold every
+// item (the "aisles" experience needs both); richer categories are a follow-up.
 export function buildCatalogueDocument(
   catalogueId: string,
+  heroImageUrl: string,
   items: CatalogueItemInput[],
 ) {
   const ids = items.map((i) => catalogueItemId(i.productId, i.variantId));
@@ -221,19 +247,18 @@ export function buildCatalogueDocument(
     version: 'catalogue-upload-v1',
     catalogue: {
       id: catalogueId,
+      hero_image: { url: heroImageUrl },
       items: items.map((i, n) => ({
         id: ids[n],
         plu: ids[n],
-        name: {
-          en: i.name.trim().length >= 2 ? i.name.trim().slice(0, 120) : 'Item',
-        },
-        ...(i.description
-          ? { description: { en: i.description.slice(0, 1000) } }
-          : {}),
-        ...(i.barcode && /^[0-9]{8,14}$/.test(i.barcode)
-          ? { barcodes: [i.barcode] }
+        name: { en: i.name },
+        ...(i.description ? { description: { en: i.description } } : {}),
+        ...(i.barcode ? { barcodes: [i.barcode] } : {}),
+        ...(i.image
+          ? { media: [{ media_type: 'main_image', media_url: i.image }] }
           : {}),
         price_info: { price: i.priceMinor },
+        tax_rate: i.taxRate,
         is_eligible_as_replacement: true,
         is_eligible_for_substitution: true,
       })),

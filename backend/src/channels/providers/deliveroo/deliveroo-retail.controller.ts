@@ -1,12 +1,17 @@
 import {
+  BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
   Post,
   Query,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import { Type } from 'class-transformer';
 import {
@@ -22,6 +27,7 @@ import {
 } from 'class-validator';
 import { CurrentUser } from '../../../auth/decorators/current-user.decorator';
 import { Roles } from '../../../auth/decorators/roles.decorator';
+import { createImageUploadOptions } from '../../../common/image-upload.config';
 import type { TenantContext } from '../../../common/tenant-context';
 import { DeliverooRetailService } from './deliveroo-retail.service';
 
@@ -79,6 +85,26 @@ export class DeliverooRetailController {
   @Get('site-brand')
   siteBrand(@CurrentUser() ctx: TenantContext, @Query() q: SiteBrandQueryDto) {
     return this.retail.siteBrand(ctx, q.siteId);
+  }
+
+  // The cover image customers see on Deliveroo; DELETE goes back to the one made
+  // from the shop's branding.
+  @Roles('admin')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  @Post('cover-image')
+  @UseInterceptors(FileInterceptor('file', createImageUploadOptions()))
+  uploadCover(
+    @CurrentUser() ctx: TenantContext,
+    @UploadedFile() file?: Express.Multer.File,
+  ) {
+    if (!file) throw new BadRequestException('Choose an image');
+    return this.retail.uploadCover(ctx, file);
+  }
+
+  @Roles('admin')
+  @Delete('cover-image')
+  resetCover(@CurrentUser() ctx: TenantContext) {
+    return this.retail.resetCover(ctx);
   }
 
   @Roles('admin')

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { Copy, RefreshCw } from "lucide-react";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
@@ -11,6 +12,7 @@ import LoadFailed from "@/components/ui/LoadFailed";
 import ScrollFade from "@/components/ui/ScrollFade";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
+import DeliverooCoverCard from "@/components/deliveroo/DeliverooCoverCard";
 import { useIntegrationReadiness } from "@/lib/useIntegrationReadiness";
 import {
   createChannelConnection,
@@ -39,6 +41,7 @@ const UPLOAD_LABEL: Record<string, string> = {
   uploaded: "Sent, waiting for Deliveroo",
   success: "Accepted by Deliveroo",
   external_error: "Rejected by Deliveroo",
+  internal_error: "Deliveroo had a problem, trying again later",
 };
 
 function when(iso: string | null | undefined) {
@@ -49,6 +52,36 @@ function envLabel(env: string | null) {
   if (env === "sandbox") return "Sandbox (test orders only)";
   if (env === "production") return "Live";
   return "Not live yet";
+}
+
+// Products by name, each with what is wrong and a way to open it.
+function ProductNotes({ title, items, total, tone }: {
+  title: string;
+  items: { productId: number | null; name: string | null; text: string }[];
+  total: number;
+  tone: "error" | "notice";
+}) {
+  if (items.length === 0) return null;
+  return (
+    <div className="rounded-lg bg-gray-50 p-3 dark:bg-white/5 text-xs">
+      <p className={`font-medium ${tone === "error" ? "text-red-700 dark:text-red-400" : "text-amber-700 dark:text-amber-400"}`}>{title}</p>
+      <ul className="mt-1.5 max-h-60 space-y-1.5 overflow-y-auto">
+        {items.map((p, i) => (
+          <li key={`${p.productId}-${i}`}>
+            {p.name &&
+              (p.productId ? (
+                <Link href={`/products/${p.productId}/edit`} className="font-medium underline underline-offset-2">{p.name}</Link>
+              ) : (
+                <span className="font-medium">{p.name}</span>
+              ))}
+            {p.name && ": "}
+            <span className="text-text-secondary">{p.text}</span>
+          </li>
+        ))}
+      </ul>
+      {total > items.length && <p className="mt-1.5 text-text-faint">And {total - items.length} more.</p>}
+    </div>
+  );
 }
 
 function SiteRow({ site, onChanged }: { site: DeliverooSite; onChanged: () => void }) {
@@ -116,6 +149,22 @@ function SiteRow({ site, onChanged }: { site: DeliverooSite; onChanged: () => vo
           {c?.lastError ?? site.lastError}
         </p>
       )}
+      {c && (
+        <>
+          <ProductNotes
+            title={c.lastError ? "What to fix" : "Accepted, with notes from Deliveroo"}
+            tone={c.lastError ? "error" : "notice"}
+            items={(c.problems ?? []).map((p) => ({ ...p, text: p.message }))}
+            total={c.problems?.length ?? 0}
+          />
+          <ProductNotes
+            title={`Left out of Deliveroo (${c.skipped?.total ?? 0})`}
+            tone="notice"
+            items={(c.skipped?.items ?? []).map((p) => ({ ...p, text: p.reason }))}
+            total={c.skipped?.total ?? 0}
+          />
+        </>
+      )}
       <div className="flex flex-wrap gap-2">
         {site.apiSuite === "retail" && site.enabled && (
           <Button
@@ -125,7 +174,16 @@ function SiteRow({ site, onChanged }: { site: DeliverooSite; onChanged: () => vo
               run("sync", async () => {
                 const r = await syncDeliverooConnection(site.id);
                 if (r.message) throw new Error(r.message);
-                toast(r.uploaded ? "Catalogue sent to Deliveroo" : r.availability ? "Availability sent to Deliveroo" : "Nothing changed since the last sync");
+                const left = r.skipped ? ` ${r.skipped} left out, see why below.` : "";
+                toast(
+                  r.uploaded
+                    ? `Catalogue sent to Deliveroo.${left}`
+                    : r.pending
+                      ? "Deliveroo is still checking the last catalogue. Try again when it has answered."
+                      : r.availability
+                        ? "Availability sent to Deliveroo"
+                        : "Nothing changed since the last sync",
+                );
               })
             }
           >
@@ -349,6 +407,8 @@ export default function DeliverooIntegrationPage() {
             </ul>
           </Card>
         )}
+
+        {ready.cover && <DeliverooCoverCard cover={ready.cover} onChanged={reload} />}
 
         <Card className="space-y-4 lg:col-span-2">
           <div>

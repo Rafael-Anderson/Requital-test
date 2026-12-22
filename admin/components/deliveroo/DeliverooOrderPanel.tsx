@@ -132,7 +132,8 @@ export default function DeliverooOrderPanel({ orderId, canManage }: { orderId: n
       </dl>
       {info.startPickingError && (
         <p className="text-xs text-red-700 dark:text-red-400" role="alert">
-          Deliveroo was not told you started picking: {info.startPickingError}. Accept or reject the order within 10 minutes.
+          Deliveroo was not told you started picking: {info.startPickingError}.{" "}
+          {info.startPickingRetrying ? "Requital is trying again. " : ""}Accept or reject the order within 10 minutes.
         </p>
       )}
       {info.canAmend && canManage && info.items.length > 0 && (
