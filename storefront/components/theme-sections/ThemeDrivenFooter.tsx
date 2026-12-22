@@ -131,7 +131,7 @@ export default function ThemeDrivenFooter({ shop, config }: { shop: Shop; config
   // background union is shared by every section's backgroundStyle(); adding
   // a 'wave' branch there for one consumer risks the same "shared token,
   // unintended consequence" class of bug the B1 radius leak taught (see
-  // CLAUDE.md). fill: var(--background) is the page-canvas token (global
+  // storefront/CLAUDE.md, item 1). fill: var(--background) is the page-canvas token (global
   // since the 2026-09-03 Colors-panel fix) — cuts a wave out of the
   // footer's own top edge, no new CSS var.
   const waveEdge = config.settings.waveEdge === true;

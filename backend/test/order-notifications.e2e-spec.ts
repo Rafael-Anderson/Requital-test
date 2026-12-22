@@ -38,7 +38,7 @@ interface EmailJobPayload {
 // Structural markers every redesigned HTML email template carries — the
 // teal brand header, and the divider+copyright footer. Checked wherever an
 // existing test already has the job payload in hand, rather than a
-// dedicated new test per email type (see CLAUDE.md's email templates note).
+// dedicated new test per email type.
 function expectHtmlStructure(html: string | undefined) {
   expect(html).toBeDefined();
   expect(html).toContain('#0d9488');

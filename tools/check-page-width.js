@@ -36,8 +36,8 @@ const ALLOWLIST = [
   "admin/app/accept-invite/page.tsx",
   "admin/app/verify-email/page.tsx",
   // Platform-admin's own pre-auth login — a separate access tier with no
-  // PageShell/merchant chrome to route through either (see CLAUDE.md's
-  // "Platform admin" section).
+  // PageShell/merchant chrome to route through either (see
+  // .claude/rules/auth.md).
   "admin/app/platform/login/page.tsx",
   // Reached only when an impersonation session's token expires — by design,
   // no merchant session exists at this point either, same reasoning as the

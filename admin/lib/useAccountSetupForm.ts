@@ -32,7 +32,7 @@ export type OperatingModelValue = (typeof OPERATING_MODELS)[number]["value"];
 
 export const BRANCH_COUNTS = ["1", "2-5", "6-10", "10+"] as const;
 
-// Purely informational for now (see CLAUDE.md's country-selector note) — not
+// Purely informational for now — not
 // a general ISO-3166 list, just the Gulf markets this app already targets
 // plus an escape hatch.
 export const COUNTRIES = [

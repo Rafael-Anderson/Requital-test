@@ -68,7 +68,7 @@ async function bootstrap() {
   //
   // Every shop's storefront is now reachable at its own {subdomain}.
   // requital.io host, or at a merchant-connected custom domain (see
-  // "Domains" in CLAUDE.md) — neither shape can be enumerated as a static
+  // .claude/rules/domains-urls.md) — neither shape can be enumerated as a static
   // list, so ADMIN_ORIGINS (local dev + the fixed admin/api hosts) is
   // checked first as a fast path, then a *.requital.io regex, then a DB
   // lookup against shop.customDomain for anything else.

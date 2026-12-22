@@ -69,8 +69,8 @@ export class TabbyPaymentProvider implements PaymentProvider {
     // whatever caller resolved credentials (PublicService.createOrder /
     // PaymentsService.getCheckoutSession). An outer-only check has been
     // bypassed 3 times in this codebase's history by some other call path
-    // that forgot to repeat it — see CLAUDE.md's "Payment provider
-    // toggle-bypass guard" note. A missing/empty key means Tabby is not
+    // that forgot to repeat it — see the first rule in
+    // .claude/rules/payments.md. A missing/empty key means Tabby is not
     // really configured for this shop no matter what shoppaymentprovider.enabled
     // says.
     const secretKey =

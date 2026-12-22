@@ -1,0 +1,44 @@
+---
+paths:
+  - "backend/src/{orders,public,returns,invoices,draft-orders,discounts,gift-cards,store-credit,tax-classes,loyalty,purchase-orders,ingredients,reports,analytics,dashboard}/**"
+  - "backend/src/products/product-{order-items,stock,bom}.service.ts"
+  - "storefront/lib/{cart,order-tax,auto-discounts,slots,payment-methods}*"
+---
+# Orders, money and stock
+
+Background: `docs/reference/tax-invoices-currency.md`, `discounts-returns-credit.md`, `inventory-purchasing.md`, `checkout-payments.md` (same folder).
+
+**Pricing has one path**
+- `ProductsService.resolveOrderItems` prices lines and already applies automatic discounts. Do not apply them again. A staff `priceOverride` wins over them.
+- `computeOrderTotals` takes lines, apportions the order discount, and rounds nothing. The caller rounds once per stored column.
+- `PublicService.priceCheckout` serves both the quote and the order, and `priceForStaff` is the same function.
+- `discounts/discount-eligibility.ts` is the only eligibility rule. A scoped code discounts only its own lines. Automatic discounts and typed codes stack, by decision.
+- Storefront helpers (`auto-discounts`, `order-tax`, `slots`) mirror the server for display. Change both sides.
+- Validation and quote endpoints must not price a product that is not Available.
+
+**Tax**
+- A product's `taxClassId` NULL means the shop default, not untaxed. `zero` and `exempt` differ although both are 0%. Every shop keeps one default class.
+- Lines capture `taxRate` and `taxAmount`. A delivery-fee change re-taxes at the captured rate.
+
+**Invoices**
+- An INVOICE renders from its frozen snapshot. Bump `INVOICE_SNAPSHOT_VERSION` when a field the renderer reads moves, and keep reading old versions from their own data. A PACKING_SLIP is always live and never marked superseded.
+- Anything that changes an invoiced order calls `markInvoicesSuperseded` on its own connection.
+- Credit notes together never exceed the invoice total, checked under a row lock.
+
+**What is owed.** Gateways, slips and drivers ask for `amountDue*` (`common/amount-due.ts`), which subtracts gift card and store credit. Not `order.total`.
+
+**When stock moves**
+- Storefront checkout and draft completion reserve at creation with a floor (`stockQuantity >= qty`). An admin-created order takes stock on confirm and may go negative.
+- `consumptionRecordedAt` NULL means an old order with the old recipe-driven behaviour. Set with no rows means it consumed nothing.
+- `trackInventory` off, or `continueSellingOutOfStock`, skips the floor. `GET /products` returns `stockQuantity: null` when no outlet is resolved.
+- Purchase receipts use the same upsert plus movement and never touch consumption rows. Their unit cost is captured on the receipt line only, because `ingredient.costPerUnit` has no currency.
+
+**Lock order:** order, customer, stock, ledger rows (the order's spend row first), gift card. Checkout and merge lock the customer first.
+
+**Release and refund**
+- Cancel and full refund release discount use, store credit and stock, each idempotently. An edit that lowers the total releases excess credit; a higher total never takes more.
+- The default refund is the returned units' share of what was paid, computed as credit(all so far) minus credit(before), so partial returns sum exactly.
+- A return needs `orders.manage` at the order's outlet. Refund to store credit is admin-only and needs a paid order.
+- Per-customer discount limits and credit spends lock the customer row first, then count.
+
+**Reports.** Cancelled orders are excluded except in the General Report. Show orders by their per-shop number, never the global id.

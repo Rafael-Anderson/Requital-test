@@ -32,8 +32,7 @@ OUTPUT_DIR="${1:-./backups}"
 mkdir -p "$OUTPUT_DIR"
 
 # Parse mysql://user:pass@host:port/db — same connection-string shape
-# common/env-validation.ts already validates at boot. CLAUDE.md's own
-# convention is to percent-encode special characters in the password (e.g.
+# common/env-validation.ts already validates at boot. The convention is to percent-encode special characters in the password (e.g.
 # `#` -> `%23`), so it must be decoded back here or mysqldump gets the
 # literal encoded string instead of the real password.
 urldecode() {

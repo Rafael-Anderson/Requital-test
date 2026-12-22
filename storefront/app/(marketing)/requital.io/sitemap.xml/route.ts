@@ -1,5 +1,5 @@
 // The requital.io sitemap: the landing page and nothing else. It never lists
-// shops (CLAUDE.md, "Sitemaps and robots.txt, per host").
+// shops (.claude/rules/domains-urls.md).
 import { SITE_URL } from "@/landing/copy.en";
 
 export const dynamic = "force-static";

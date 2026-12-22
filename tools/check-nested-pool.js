@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Nested-pool-connection guardrail (CLAUDE.md "Nested-pool-connection rule").
+// Nested-pool-connection guardrail (CLAUDE.md, "Transactions and concurrency").
 //
 // Nothing inside a `this.db.transaction(async (conn) => ...)` callback may
 // touch the pool: it asks for a SECOND connection while holding one, and with

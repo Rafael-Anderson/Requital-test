@@ -5,7 +5,7 @@
 // so lib/validators.test.ts can exercise them directly. backend/src/common/normalize.ts
 // and backend/src/auth/dto/signup.dto.ts mirror this file's regexes and
 // normalization logic by hand — there's no shared package between the two
-// apps to import from (see CLAUDE.md's cross-app duplication note).
+// apps to import from (see the top of CLAUDE.md).
 
 export interface ValidationResult {
   valid: boolean;

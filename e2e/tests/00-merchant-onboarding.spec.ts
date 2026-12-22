@@ -94,8 +94,8 @@ test('merchant signs up, completes the wizard, creates a product in both editor 
   // token in localStorage to read anymore; `page.request` (unlike the
   // standalone `request` fixture) shares the same browser context as
   // `page`, so it automatically carries the httpOnly session cookie the
-  // signup flow just set. The CSRF cookie is httpOnly too now (see backend
-  // CLAUDE.md's own note on why), so its value is read via Playwright's own
+  // signup flow just set. The CSRF cookie is httpOnly too now (see
+  // .claude/rules/auth.md for why), so its value is read via Playwright's own
   // privileged `context.cookies()` API — a real browser page's JS could
   // never do this, but Playwright's automation layer isn't subject to that
   // restriction, same as how it can read cookies for assertions elsewhere.

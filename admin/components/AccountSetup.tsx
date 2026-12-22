@@ -19,7 +19,7 @@ import AccountSetupStepReview from "@/components/AccountSetupStepReview";
 // Card is wider than the other pre-auth screens (AuthCard's max-w-sm
 // default) so Steps 2-3's field groups have room, same "measure the real
 // content before capping the width" reasoning as PageShell's variants
-// (see CLAUDE.md's "Page width convention").
+// (see "Pages" in .claude/rules/admin-ui.md).
 const WIZARD_CARD_WIDTH = "max-w-2xl";
 
 // Focus-after-jump waits this long — matches Modal.tsx's own exit-animation

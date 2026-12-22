@@ -583,8 +583,8 @@ ${renderPeopleBlockHtml(people, 'left')}
 
   // Platform-owned WhatsApp new-order alert to the merchant's own outlet —
   // Requital's own WhatsApp Business account, not merchant-configured (see
-  // common/whatsapp.ts's sendPlatformWhatsAppAlertOrThrow and CLAUDE.md's
-  // "WhatsApp order alerts (platform-owned)" note). Always on, no per-shop
+  // common/whatsapp.ts's sendPlatformWhatsAppAlertOrThrow and
+  // docs/reference/backend-modules.md, "WhatsApp order alerts"). Always on, no per-shop
   // toggle (the feature is "zero setup, it's just on") — never throws, same
   // discipline as sendWhatsApp above, so a bad outlet phone or a down
   // platform WhatsApp account can never block order creation or the other

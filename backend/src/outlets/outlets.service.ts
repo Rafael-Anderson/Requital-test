@@ -226,7 +226,7 @@ export class OutletsService {
   // outlet record. A branch user may only flip their OWN outlet — checked
   // explicitly here (id !== ctx.outletId), not via a spread that could
   // silently be overwritten last, per the documented outlets.service.ts
-  // gotcha (see CLAUDE.md's "Tenant isolation" section). An admin/
+  // gotcha (see "Tenant and outlet isolation" in CLAUDE.md). An admin/
   // order_manager isn't outlet-pinned, so the shop-boundary check in
   // assertBelongsToShop is sufficient for them.
   async updateStatus(

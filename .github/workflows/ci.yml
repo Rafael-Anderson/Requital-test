@@ -107,9 +107,8 @@ jobs:
 
       # Applies the hand-authored migrations in prisma/migrations/ as-is
       # against a clean database, in timestamp order, via scripts/migrate.ts
-      # (see that script's own header) — no shadow DB involved, matching
-      # CLAUDE.md's "never pass DATABASE_URL as --shadow-database-url" rule
-      # (that flag isn't used here at all).
+      # (see that script's own header) — no shadow DB involved, and never one
+      # pointed at DATABASE_URL.
       - name: Apply migrations to a clean database
         if: steps.scope.outputs.run == 'true'
         run: npm run db:migrate
@@ -123,8 +122,8 @@ jobs:
       - run: npm run test:e2e -- --ci --maxWorkers=2
         if: steps.scope.outputs.run == 'true'
 
-      # Backend lint has pre-existing @typescript-eslint debt (see CLAUDE.md's
-      # "Known pre-existing lint gap") — this only fails on a count increase
+      # Backend lint has pre-existing @typescript-eslint debt (see
+      # tools/check-lint-baseline.js) — this only fails on a count increase
       # from the committed baseline (backend/lint-baseline.txt), never on
       # pre-existing debt. See tools/check-lint-baseline.js's own header.
       - name: Lint (baseline-pinned — fails only on new errors)
@@ -179,7 +178,7 @@ jobs:
         if: steps.scope.outputs.run == 'true'
 
       # admin lint has pre-existing react-hooks/set-state-in-effect debt (see
-      # CLAUDE.md's admin section) — baseline-pinned the same way as backend,
+      # .claude/rules/admin-ui.md) — baseline-pinned the same way as backend,
       # see tools/check-lint-baseline.js's header for the full rationale.
       - name: Lint (baseline-pinned — fails only on new errors)
         if: steps.scope.outputs.run == 'true'
@@ -408,6 +407,12 @@ jobs:
           node tools/check-list-pagination.js --self-test
           node tools/check-list-pagination.js
 
+      - name: CLAUDE.md size guardrail (root file under 200 lines and 20 KB, rules path-scoped)
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          node tools/check-claude-md.js --self-test
+          node tools/check-claude-md.js
+
       # Deploy pipeline tooling (tools/deploy, .github/workflows/deploy.yml).
       # Added as steps INSIDE this already-required job: the job name above is a
       # pinned branch-protection context and is not renamed.
@@ -526,7 +531,7 @@ jobs:
           echo "backend never became ready"; cat /tmp/backend.log; exit 1
 
       # Admin and storefront, dev servers pinned to the ports the seed/specs
-      # expect (see root CLAUDE.md's "Port note" — neither app pins a port
+      # expect (see root CLAUDE.md "Commands" — neither app pins a port
       # by default, so an explicit -p here avoids the auto-increment race
       # entirely rather than relying on start order).
       - working-directory: admin

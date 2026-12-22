@@ -20,7 +20,7 @@ export interface TabItem {
 // active tab = teal text + 2px teal bottom border; inactive = muted gray,
 // no underline. The container's border-gray-200 (not a bare `border-b`,
 // which resolves to `currentColor` — i.e. black — under Tailwind v4, see
-// CLAUDE.md's own documented gotcha) is the shared baseline every tab's
+// "Styling" in .claude/rules/admin-ui.md) is the shared baseline every tab's
 // bottom border sits on.
 export default function Tabs({ tabs, className = "mb-4" }: { tabs: TabItem[]; className?: string }) {
   const pathname = usePathname();

@@ -10,8 +10,8 @@ import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 
 // Outlets don't have their own storefront page (tenant resolution is
-// shop-scoped — /[shop]/... — not per-outlet, see CLAUDE.md "Storefront
-// frontend"), so this encodes the shop's storefront home URL, same as
+// shop-scoped — /[shop]/... — not per-outlet, see
+// .claude/rules/domains-urls.md), so this encodes the shop's storefront home URL, same as
 // TopBar's "View store" link. Useful for physical signage at this specific
 // branch regardless — a customer scans it in-store and lands on the shop.
 export default function OutletQrTab({ outlet }: { outlet: Outlet }) {

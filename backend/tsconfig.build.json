@@ -4,7 +4,7 @@
     "rootDir": "./src",
     // Keeps the incremental build cache INSIDE dist, so nest-cli's own
     // deleteOutDir:true (nest-cli.json) wipes it together with the rest of
-    // dist on every build — see this file's own CLAUDE.md entry for the
+    // dist on every build — see "A build that succeeds but emits nothing" in docs/runbook.md for the
     // real deploy failure this caused when the cache survived a dist wipe.
     "tsBuildInfoFile": "./dist/tsconfig.build.tsbuildinfo"
   },

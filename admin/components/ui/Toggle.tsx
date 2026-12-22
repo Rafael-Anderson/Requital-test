@@ -12,7 +12,7 @@ import Tooltip from "./Tooltip";
 // Reserve red for an actual destructive/error affordance if one is ever
 // needed here, not for this component. Reserve Checkbox for actual
 // multi-select option lists; this is for a single on/off state. See
-// "Admin settings/config page layout convention" in CLAUDE.md.
+// "Pages" in .claude/rules/admin-ui.md.
 export default function Toggle({
   checked,
   onChange,

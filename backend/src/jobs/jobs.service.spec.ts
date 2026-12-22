@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access --
- * Standard jest-mock-typing false positive (see CLAUDE.md's backend lint-gap
- * note and auth.service.spec.ts's identical disable). */
+ * Standard jest-mock-typing false positive (see tools/check-lint-baseline.js
+ * and auth.service.spec.ts's identical disable). */
 import { NotFoundException, ConflictException } from '@nestjs/common';
 import { JobsService } from './jobs.service';
 import type { DatabaseService } from '../database/database.service';

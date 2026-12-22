@@ -46,8 +46,8 @@ interface AuthCardProps {
   // Every screen but the Account Setup wizard is a handful of stacked
   // fields, well served by the original max-w-sm. The wizard's Business/
   // Location steps use the same settings-page grid convention (2-3 columns
-  // of short fields, see CLAUDE.md's "Settings/config page layout
-  // convention") which needs real width to not just wrap to one column
+  // of short fields, see "Pages" in
+  // .claude/rules/admin-ui.md) which needs real width to not just wrap to one column
   // anyway — so it opts into a wider card instead of a second component.
   maxWidthClassName?: string;
   children: ReactNode;

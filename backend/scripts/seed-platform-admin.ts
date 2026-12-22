@@ -1,6 +1,6 @@
 // Creates (or updates the password of) the first platform admin. Deliberately
 // CLI-only — there is no signup route for this tier, by design (see
-// CLAUDE.md's platform-admin section): anyone who can run this script
+// .claude/rules/auth.md): anyone who can run this script
 // already has production DB/deploy access, which is the actual security
 // boundary here, not an HTTP endpoint.
 //

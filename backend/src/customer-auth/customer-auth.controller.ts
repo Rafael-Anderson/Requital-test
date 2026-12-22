@@ -72,7 +72,7 @@ export class CustomerAuthController {
   // every credential/token-issuing or enumeration-sensitive route here.
   //
   // Session-cookie migration (security audit finding #1), phase 3 — see
-  // CLAUDE.md's "Session-cookie migration, phase 3 of 3" note. Every
+  // .claude/rules/auth.md. Every
   // token-issuing method here sets the two customer cookies, Path-scoped to
   // this one shop, instead of returning tokens in the JSON body — no
   // NODE_ENV=test body-passthrough exception the way AuthController has

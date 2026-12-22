@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 // Baseline-pinned lint ratchet, one instance per app (backend/admin/storefront).
 // All three have pre-existing lint debt predating this CI phase — backend's
-// @typescript-eslint findings are documented in CLAUDE.md's "Known
-// pre-existing lint gap" (Jest-mock-typing false positives, mostly); admin
+// @typescript-eslint findings are
+// mostly Jest-mock-typing false positives; admin
 // and storefront both fail on react-hooks/set-state-in-effect (the
-// fetch-on-mount pattern CLAUDE.md's admin section already flags as a known,
-// not-yet-fixed gap) plus a handful of react/no-unescaped-entities and
+// fetch-on-mount pattern accepted as a known gap,
+// see .claude/rules/admin-ui.md for the shape that avoids it) plus a handful of react/no-unescaped-entities and
 // exhaustive-deps findings. None of it is this CI phase's job to fix — this
 // only fails the build when an app's error count goes UP from its committed
 // baseline, catching new regressions without blocking on old debt.
 //
 // <app>/lint-baseline.txt holds that app's single committed baseline number.
-// Update it (with a dated CLAUDE.md note on what changed and why) only when
+// Update it (and say in the PR what changed and why) only when
 // the count legitimately changes — never bump it just to silence this check.
 //
 // backend's lint script bakes in --fix, so this uses --fix-dry-run there —
@@ -84,8 +84,8 @@ console.log(`check-lint-baseline(${appName}): baseline=${baseline} current=${err
 if (errorCount > baseline) {
   console.log(
     `\nNew lint errors introduced in ${appName} (${delta} more than the committed baseline). Fix them, ` +
-      `or if this is a legitimate baseline change, update ${appName}/lint-baseline.txt and add a ` +
-      `dated note to CLAUDE.md explaining what changed.`,
+      `or if this is a legitimate baseline change, update ${appName}/lint-baseline.txt and ` +
+      `explain in the PR what changed.`,
   );
   process.exit(1);
 }

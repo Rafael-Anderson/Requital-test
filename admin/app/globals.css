@@ -35,7 +35,7 @@
 
 /* Plain (non-"inline") @theme block for the 2026-08 admin redesign's literal
    color tokens — see README design handoff in feature/admin-redesign, and
-   `admin/tools`/CLAUDE.md for why this is split from the block above.
+   docs/reference/admin-ui.md for why this is split from the block above.
    Empirically confirmed (2026-08-17, fix/admin-redesign-fidelity): stuffing
    plain literal hex values into the SAME `@theme inline { ... }` block as
    `var(--background)`-style indirected entries silently drops most of them
@@ -48,7 +48,7 @@
    made it into the stylesheet at all — their utility classes (`border-
    border`, `bg-surface`, ...) then fell back to Tailwind's documented bare-
    `border`-is-`currentColor` behavior (see this file's own note on that
-   elsewhere in CLAUDE.md), which is what actually caused the "borders too
+   and .claude/rules/admin-ui.md), which is what actually caused the "borders too
    harsh" bug: every card rendered with a near-black border instead of the
    intended near-invisible #E4E7E7, because the color simply didn't exist.
    Moving every literal-value token to its own plain `@theme` block (below)

@@ -4,7 +4,7 @@
 # checks in ONE place so a deploy and a rollback cannot drift apart.
 #
 # Everything is parameterised by environment variables (defaults are the
-# production VPS layout from CLAUDE.md "VPS deploy"); the tests point them at
+# production VPS layout from docs/runbook.md "Manual deploy on the VPS"); the tests point them at
 # temp directories and put fake binaries (npm, pm2, mysql, curl, ...) first on
 # PATH. Credentials are never put in argv: the DB password travels only in the
 # MYSQL_PWD environment of a single command.
@@ -276,7 +276,7 @@ build_backend() {
 
 assert_backend_dist() {
   if [ ! -f "$APP_DIR/backend/dist/main.js" ]; then
-    echo "backend/dist/main.js missing after build; wiping dist and rebuilding once (CLAUDE.md stale-cache gotcha)."
+    echo "backend/dist/main.js missing after build; wiping dist and rebuilding once (docs/runbook.md, "A build that succeeds but emits nothing")."
     rm -rf "$APP_DIR/backend/dist"
     ( cd "$APP_DIR/backend" && npm run build )
   fi

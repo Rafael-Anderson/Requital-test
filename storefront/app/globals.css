@@ -37,7 +37,7 @@
      Plain :root, NOT @theme. The section and grid token names are not in a
      Tailwind namespace so they would not redefine a utility scale, but keeping
      runtime design tokens off @theme is the rule after the B1 radius incident
-     (see the Tailwind v4 note in CLAUDE.md). */
+     (see storefront/CLAUDE.md, item 1). */
   --section-py: 2rem; /* = py-8 */
   --grid-gap: 1.5rem; /* = sm:gap-6 (the >=640px value) */
   --grid-gap-m: 1rem; /* = gap-4 (the <640px value) */
@@ -1146,7 +1146,7 @@ body {
 
 /* Banner height (lib/banner-height.ts). Mobile value below 640px, desktop from 640px up.
    --theme-* names on purpose: a custom property in a Tailwind namespace would redefine
-   that utility family (see the radius-token note in CLAUDE.md). */
+   that utility family (see storefront/CLAUDE.md, item 1). */
 .theme-banner-h {
   height: var(--theme-banner-h-m, 220px);
 }

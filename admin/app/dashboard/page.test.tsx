@@ -40,13 +40,13 @@ function renderPage() {
   return render(<DashboardPage />);
 }
 
-// Bug 6b QA-sweep fix (2026-08-22): CLAUDE.md documents a simple-mode
+// Bug 6b QA-sweep fix (2026-08-22): the project docs described a simple-mode
 // SimpleDashboard as already shipped, but the component never existed and
 // this page never branched on shop.productEditorMode at all (confirmed by
 // grep during the audit) — every shop, simple or advanced, always saw the
 // full 8-widget dashboard below. This describe block previously carried a
 // comment claiming the split had been deliberately removed; that claim
-// contradicts CLAUDE.md's own current documentation and was never dated or
+// contradicted the project docs of the time and was never dated or
 // attributed, so it's treated here as stale rather than authoritative — the
 // split is reinstated, matching the approved fix. These two tests now
 // explicitly mock an "advanced"-mode shop, since that's what they're

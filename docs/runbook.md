@@ -107,7 +107,7 @@ sudo -u deploy pm2 start requital-backend && sudo -u deploy pm2 logs requital-ba
 
 **There is no Prisma here.** Migrations are hand-authored SQL applied by `npm run db:migrate` (`backend/scripts/migrate.ts`), tracked in a plain `_migrations` table — `npx prisma migrate status` / `prisma migrate deploy` do not exist in this project and never should be run against it (this section used to say otherwise; corrected 2026-09-19).
 
-**Never** restore into a database with `--shadow-database-url` involved anywhere in the same session — see CLAUDE.md's existing warning; that flag is unrelated to restore but has previously caused real data loss in this project when confused with a normal connection string.
+**Never** restore into a database with `--shadow-database-url` involved anywhere in the same session — that flag is unrelated to restore but has previously caused real data loss in this project when confused with a normal connection string.
 
 ### RPO / RTO — what this setup actually gives us
 
@@ -542,7 +542,7 @@ The platform tier has no one above it in the UI: from `backend/` on the server r
 
 ## Deploy via GitHub Actions
 
-A deploy can be started from the GitHub Actions tab instead of a person with an SSH key at a keyboard. The manual path in CLAUDE.md ("VPS deploy") stays valid and is the fallback. Everything privileged is one SSH call into a script on the VPS that runs the whole procedure with hard gates (`tools/deploy/deploy.sh`). Nothing here is deployed or created by merging the code: the one-time setup below is yours to do, and every VPS and runner behaviour in this section was tested against fakes only (see "Not verified" at the end).
+A deploy can be started from the GitHub Actions tab instead of a person with an SSH key at a keyboard. The manual path ("Manual deploy on the VPS" below) stays valid and is the fallback. Everything privileged is one SSH call into a script on the VPS that runs the whole procedure with hard gates (`tools/deploy/deploy.sh`). Nothing here is deployed or created by merging the code: the one-time setup below is yours to do, and every VPS and runner behaviour in this section was tested against fakes only (see "Not verified" at the end).
 
 ### How it works
 
@@ -645,7 +645,7 @@ sudo -u deploy env -i PATH=/usr/local/bin:/usr/bin:/bin sh -c 'for c in git node
 
 Every tool must print a path. Any line starting with `MISSING:` must be fixed before the first dry-run (which would otherwise stop with `required command(s) missing`).
 
-The database URL in `backend/.env` must have its special characters percent-encoded (an `@` in the password is `%40`), as CLAUDE.md already says. The preflight refuses a raw `@` with a clear message, because the backup scripts split the URL at the first `@`.
+The database URL in `backend/.env` must have its special characters percent-encoded (an `@` in the password is `%40`). The preflight refuses a raw `@` with a clear message, because the backup scripts split the URL at the first `@`.
 
 #### 3. Authorise the key on the VPS
 
@@ -752,7 +752,7 @@ Mode `status` shows how the last run ended, which is the thing to run after a dr
 - **What the row check does not catch (residuals, stated plainly).** It is a tripwire, not a proof. A damaging migration that touches no more rows than a cap allows (up to 10 or about 1% of the orders, up to 10 or about 1% of the customers, up to 2 shops, up to max(100, 5%) customer references) passes. For a small table the floors dominate: with fewer than about 1000 orders the floor of 10 is more than 1%, and a table of 10 rows or fewer can be rewritten completely and still pass its capped rule. Columns that are not in the hash are not checked at all. The dry-run and the code that runs on the VPS (`deploy.sh`) come from the commit being deployed, so a commit that is already on `main` can weaken its own gates; what stops that is branch protection and review on `main`, not this pipeline. The workflow's CI gate accepts check runs only from the GitHub Actions app (slug `github-actions`, id 15368); that excludes third-party apps and anyone posting a check run through another token, but it does not exclude a malicious change to a workflow in this repository, which still runs as that app. Anyone holding the SSH key can skip the gate job altogether (see "Risks and mitigations").
 - **Rollback targets.** `rollback` accepts only commits listed in `/home/deploy/deploy-logs/deployed-shas`, an append-only file written by `deploy.sh`: the commit that is running now is recorded just BEFORE the merge of step 8 (so the rollback command a failed deploy prints is always usable), and the new commit after a successful deploy. A commit that was deployed by hand is not in the file: roll that back by hand, or add a line `<sha> <utc time> manual` yourself. The commit must also still be an ancestor of the checkout's HEAD and reachable from `origin/main`. A rollback is the repair path, so it does not insist on a healthy system: if `git fetch` fails (in the entry script, and again in `rollback.sh`) it warns and carries on with the `origin/main` already on disk, and a pm2 process that is errored or stopped is a warning, not a refusal (only a process that does not exist at all stops it). `deploy.sh` stays strict: all three processes must be online.
 - **Authorised flag changes: `AUTHORISED_FLIPS` is the only way a deploy may change an effective flag.** The matrix gate above fails any shop whose effective flag differs before and after, which is what you want, but a release the owner has explicitly approved to switch a flag on (a platform-wide grant, for example) would be stopped by it. `AUTHORISED_FLIPS` in `tools/deploy/lib/matrix-diff.js` is the one mechanism that lets such a change through: an entry `{ feature, before, after }` allows exactly that key to go from that value to that value, for any shop, and nothing else; every other difference still fails. Allowed flips are counted and printed (`billing flag matrix: AUTHORISED FLIP <key> false->true for <n> shop(s)`), so the deploy log shows what was let through. The list is EMPTY on main. Add an entry only in the pull request of the one owner-authorised deploy, and remove it in a follow-up pull request right after that deploy; a test fails while the list is not empty, so a stale entry cannot sit on main unnoticed. Never add an entry to make a failing gate pass without the owner's explicit authorisation of that exact change.
-- **Manual path.** Everything in CLAUDE.md "VPS deploy" still works unchanged, and `tools/deploy/deploy.sh <sha>` can be run on the VPS by hand as `deploy` (it takes the same lock and writes the same log).
+- **Manual path.** Everything in "Manual deploy on the VPS" still works unchanged, and `tools/deploy/deploy.sh <sha>` can be run on the VPS by hand as `deploy` (it takes the same lock and writes the same log).
 - **Rollback needs `tools/deploy` in the VPS checkout**, which it has after the first deploy that includes the pipeline. Until then use the manual path.
 - **The scratch restore needs privileges.** The drill creates a database named like the app database plus `_drill`; the `deploy` database user needs permission to create and drop that one name. If step 6 reports a permission error, grant it once in MySQL as an administrator (the grant is on the `_drill` database only). The failed run changed nothing.
 
@@ -772,9 +772,66 @@ Delete the `requital-gha-deploy` line from `/home/deploy/.ssh/authorized_keys` o
 
 Everything above was tested against fakes and real temporary git repositories, never against the VPS, GitHub or a real SSH connection. In particular unconfirmed: the real VPS paths and pm2 names, the `deploy` database user's rights for the scratch restore, how the VPS's sshd treats `restrict` with `command=`, port 22 reachability from GitHub runners, environment reviewer behaviour, the Actions token reading check runs, a real SSH disconnect during a deploy, build timings, and the shellcheck version on the runner. Treat the first dry-run as the real test.
 
+## Manual deploy on the VPS
+
+The fallback for "Deploy via GitHub Actions". Production is one Hostinger VPS; connection details live in `deploy/.env` (gitignored): `VPS_HOST`, `VPS_SSH_USER`, `VPS_SSH_KEY`, `VPS_APP_USER`, `VPS_APP_DIR`, `VPS_PM2_{BACKEND,ADMIN,STOREFRONT}`, `VPS_PORT_{BACKEND,ADMIN,STOREFRONT}`.
+
+- **Next builds are always clean (2026-11-29, after deploy run 45 shipped stale admin CSS from Next 16.3's default Turbopack build cache in `.next/cache`).** Both `next.config.ts` files set `experimental.turbopackFileSystemCacheForBuild: false` and honour `NEXT_DIST_DIR` (only `.next-deploy-*` names). `tools/deploy` builds each Next app into a fresh `.next-deploy-build`, renames it to `.next` just before that app's restart (old build kept as `.next-deploy-prev`), then `lib/live-build.js` checks the live page (admin `/login`, storefront home) references only chunks present in the new `.next/static` and carries the new `BUILD_ID`; a mismatch fails step 11 with the evidence. A manual deploy should at least `rm -rf .next/cache` before `npm run build`.
+- **A deploy build type-checks only its own output's types (2026-11-30, after deploy run 46412912384 failed at step 10 with TS2307 on a moved admin page).** `tsconfig.json` lists `.next/types`, and during a deploy `.next` is still the LIVE previous build, whose generated `validator.ts` imports every page of the previous commit. Both `next.config.ts` files set `typescript.tsconfigPath` to `tsconfig.deploy.json` (extends `tsconfig.json`, includes only `.next-deploy-build/types`) when `NEXT_DIST_DIR=.next-deploy-build`; local dev, CI and a plain build keep `tsconfig.json`. For a commit without `tsconfig.deploy.json` (a rollback target) `lib/common.sh` `build_without_stale_types` drops the two `.next/types` include entries for the build and restores the committed `tsconfig.json`, pass or fail. The live `.next` is never touched before the swap. **A fix forward after a FAILED real run** (HEAD merged but not live) plans from that run's recorded `prev=`, so a backend rebuilt by the failed run is restarted and `PREVIOUS_SHA` / the rollback hint name the commit really running. `tools/deploy/test/deploy-stale-next-types.test.js` (real `tsc`).
+- **Automated path (preferred once the owner has done the one-time setup):** the `Deploy` GitHub Actions workflow (`.github/workflows/deploy.yml`, `tools/deploy/`) runs the whole procedure below with hard gates, dry-run by default; see `docs/runbook.md` "Deploy via GitHub Actions". The manual steps below stay valid. The workflow's gate matches the five required CI check names exactly: renaming a CI job makes deploys fail closed, so update the list in `tools/deploy/lib/check-runs.js` in the same PR.
+- **Connecting**: SSH in as `VPS_SSH_USER` (root) with `VPS_SSH_KEY`, then run app commands as `VPS_APP_USER` (`deploy`) via `sudo -u deploy` — the app's files/processes are owned by `deploy`, not root.
+  ```bash
+  ssh -i ~/.ssh/hostinger_vps root@187.52.114.246
+  ```
+- **Always check git status before pulling** — real hotfixes and real merchant-uploaded data have both been found sitting uncommitted on this box; never blindly `pull`/`reset` over it.
+  ```bash
+  ssh -i ~/.ssh/hostinger_vps root@187.52.114.246 \
+    'sudo -u deploy git -C /home/deploy/requital status'
+  ```
+- **Deploying**: pull, migrate (if `backend/prisma/migrations/` has new folders since the VPS's current commit — `git diff <vps-commit>..origin/main --stat -- backend/prisma/migrations/` locally tells you), `npm ci` + build whichever app(s) actually changed (diff the commit range the same way — a storefront-only PR needs no backend/admin rebuild), then `pm2 restart` just those processes.
+  ```bash
+  ssh -i ~/.ssh/hostinger_vps root@187.52.114.246 '
+    sudo -u deploy git -C /home/deploy/requital fetch origin main &&
+    sudo -u deploy git -C /home/deploy/requital status &&
+    sudo -u deploy git -C /home/deploy/requital pull origin main
+  '
+
+  # Backend, only if backend/ changed or a new migration folder landed:
+  ssh -i ~/.ssh/hostinger_vps root@187.52.114.246 '
+    cd /home/deploy/requital/backend &&
+    sudo -u deploy npm run db:migrate &&
+    sudo -u deploy npm ci &&
+    sudo -u deploy npm run build
+  '
+
+  # Admin / storefront, only whichever changed (npm ci, not npm install — see Commands):
+  ssh -i ~/.ssh/hostinger_vps root@187.52.114.246 '
+    cd /home/deploy/requital/admin && sudo -u deploy npm ci && sudo -u deploy npm run build
+  '
+  ssh -i ~/.ssh/hostinger_vps root@187.52.114.246 '
+    cd /home/deploy/requital/storefront && sudo -u deploy npm ci && sudo -u deploy npm run build
+  '
+
+  # Restart only the process(es) whose app actually rebuilt:
+  ssh -i ~/.ssh/hostinger_vps root@187.52.114.246 \
+    'sudo -u deploy pm2 restart requital-backend requital-admin requital-storefront'
+  ```
+- **Verify after restarting**: `sudo -u deploy pm2 list` (all three should show `online` with a fresh `uptime`/low `↺` restart count, not crash-looping) and `sudo -u deploy pm2 logs <name> --lines 50 --nostream` for each restarted process, checking for a clean startup with no thrown errors.
+- **Backups run themselves** — `/etc/cron.d/requital-backup` (mirrored at `deploy/requital-backup.cron`) runs `tools/backup-cron.sh` nightly at 23:00 UTC / 03:00 Asia/Dubai as `deploy`: `mysqldump` → off-host `rclone copy` to an S3-compatible bucket → 14-daily/8-weekly retention. Off-host credentials are `BACKUP_S3_*` in `/home/deploy/.requital-backup.env` (mode 600, separate bucket and key from the app’s own `S3_*` storage provider). `tools/restore-db.sh` restores a dump into a scratch database and prints row counts; it refuses to target the app’s own database without `ALLOW_PRODUCTION_RESTORE=yes`. A failed run posts to `ERROR_TRACKING_WEBHOOK_URL` (below) and writes `FAILED:` to `/home/deploy/backups/backup.log`; with that var unset the log is the only signal, since cron mail is not configured on this box. `docs/runbook.md` has the drill procedure and the measured RPO/RTO.
+- **Region contract deployed to production 2026-10-01T02:07:51Z.** The legacy zone matcher is removable no earlier than **2026-10-15** and only when `GET /platform-admin/zone-mapping-status` is empty (see Open follow-ups).
+- **Deploy checksums: use `COUNT(*)` plus `BIT_XOR` of a per-row `MD5` over an EXPLICIT column list** (for example `COUNT(*), BIT_XOR(CAST(CONV(SUBSTRING(MD5(CONCAT_WS('|', id, shopId, total, currency, status)), 1, 16), 16, 10) AS UNSIGNED))` over the order table). The earlier `GROUP_CONCAT` method was silently truncated at `group_concat_max_len` (1024 bytes) and compared only a prefix, so two different tables could checksum equal. Compare before and after each backend stage; identical or stop.
+
+### A build that succeeds but emits nothing
+
+**`npm run build` can silently emit nothing if `dist/` was ever deleted out from under a stale incremental cache.** `nest-cli.json`'s `deleteOutDir: true` wipes `dist/` before compiling; `tsconfig.build.json`'s `tsBuildInfoFile` now lives inside `dist/` specifically so it gets wiped together with it (it used to live at the project root, outside `dist/`, so a wipe left tsc consulting a cache that believed every file was already up to date — zero output, exit code 0, and pm2 then fails with `Cannot find module '.../dist/main.js'`). If a build ever again reports success but `dist/main.js` is missing, `rm -rf dist` and rebuild — this has recurred on both local dev and a VPS deploy since the fix, always from the same root cause (a stale `dist/` wiped by something outside a normal `npm run build`).
+
+### Log lines to ignore
+
+**Benign production-log noise — do not re-diagnose:** (1) `Failed to find Server Action "..."` / `Server Reference ID did not match` in the `admin` / `storefront` error logs are bot scanners probing for Next.js server actions these apps don't have (neither app uses server actions or route handlers at all) — the giveaway is a `Received "x"` (or similar single-char) payload in the entry. Harmless, not recurring, no fix. (2) The backend error log's single `Cannot find module '.../dist/main.js'` line dated Aug 15 2026 is a stale entry from before `dist/` first existed on that host (see the build note above) — not the recurring build bug, just an old artifact. Neither needs action.
+
 ## Migration rollback reference
 
-This project's migrations are hand-authored `migration.sql` files applied by `npm run db:migrate` (`backend/scripts/migrate.ts`, see CLAUDE.md) — nothing generates a down migration for any of them, and the runner has no "rollback" command. The table below is the manual down-path for every migration currently in the repo, so a rollback is a deliberate, reviewed action rather than a guess made under pressure.
+This project's migrations are hand-authored `migration.sql` files applied by `npm run db:migrate` (`backend/scripts/migrate.ts`, see `.claude/rules/migrations.md`) — nothing generates a down migration for any of them, and the runner has no "rollback" command. The table below is the manual down-path for every migration currently in the repo, so a rollback is a deliberate, reviewed action rather than a guess made under pressure.
 
 **Reversibility key:**
 - **Schema-only** — a plain `ADD COLUMN`/`CREATE TABLE` with nothing else; reverting is a plain `DROP COLUMN`/`DROP TABLE`. Data loss is limited to whatever was actually stored in the reverted column/table since it was added — there is no way to reconstruct it from the database alone (only from a backup taken before the revert).
@@ -784,7 +841,7 @@ This project's migrations are hand-authored `migration.sql` files applied by `np
 | Migration | Reversible? | Down-path |
 |---|---|---|
 | `20260709131814_init` | Data-loss revert | `DROP TABLE` on all 8 original tables (`Shop`/`User`/`Product`/`ProductVariant`/`Order`/`OrderItem`/`PaymentTransaction`/`ThemeSettings` — or their lowercase equivalents post-rename). This is the foundation migration; reverting it means destroying the entire database. Restore from backup instead of ever actually running this down-path. |
-| `20260709131815_rename_init_tables_to_lowercase` | Schema-only, host-dependent | Down-path is the inverse `RENAME TABLE shop TO Shop, user TO User, ...` for each of the 8 tables — but see CLAUDE.md's own note: this migration is a no-op on Windows (tables were already lowercase) and a real rename only on case-sensitive Linux hosts. The down-path must use the same `information_schema` + `BINARY` guard pattern as the forward migration, or it will fail identically on whichever host type the forward migration was a no-op on. |
+| `20260709131815_rename_init_tables_to_lowercase` | Schema-only, host-dependent | Down-path is the inverse `RENAME TABLE shop TO Shop, user TO User, ...` for each of the 8 tables — but this migration is a no-op on Windows (tables were already lowercase) and a real rename only on case-sensitive Linux hosts. The down-path must use the same `information_schema` + `BINARY` guard pattern as the forward migration, or it will fail identically on whichever host type the forward migration was a no-op on. |
 | `20260711155854_reconcile_product_category_tags` | Data-loss revert | `DROP TABLE category, productcategory, tag, producttag`, then `ALTER TABLE product ADD COLUMN category ...` back — but the original flat `product.category` string column's data was migrated into the new `category`/`productcategory` join, not preserved verbatim; reverting recreates the column but not its original values. |
 | `20260722175919_order_inventory_payments` | Data-loss revert | Drop the 14 added columns; `orderitem.productVariantId` was also dropped by this migration — re-adding it does not restore its prior values. |
 | `20260722184029_payment_idempotency_and_order_index` | Schema-only | `DROP INDEX` on the 2 added indexes. No data touched. |
@@ -795,7 +852,7 @@ This project's migrations are hand-authored `migration.sql` files applied by `np
 | `20260723130425_add_store_configuration_fields` | Schema-only | Drop the 22 added columns. |
 | `20260723131441_add_order_delivery_fee` | Schema-only | Drop the added column. |
 | `20260723133737_add_shop_social_links` | Schema-only | Drop the added column. |
-| `20260723140844_add_outlet_hours_delivery_coords` | No-op / structural | Emptied to a no-op during the Phase 2 CI-pipeline fix (see CLAUDE.md) — its real SQL lives in `20260723150001_outlet_hours_delivery_coords` instead. Nothing to revert here; revert the later migration if needed. |
+| `20260723140844_add_outlet_hours_delivery_coords` | No-op / structural | Emptied to a no-op during the Phase 2 CI-pipeline fix — its real SQL lives in `20260723150001_outlet_hours_delivery_coords` instead. Nothing to revert here; revert the later migration if needed. |
 | `20260723150000_merchant_auth_and_outlets` | Data-loss revert | `DROP TABLE outlet, outletstock`; re-add `product.stockQuantity`/`lowStockThreshold` — but this migration itself moved stock data FROM those product-level columns INTO the new per-outlet `outletstock` rows via a backfill. Reverting loses the per-outlet breakdown; the columns come back empty, not restored to their pre-migration values. Also reverts `order.outletId` from `NOT NULL` back to nullable. |
 | `20260723150001_outlet_hours_delivery_coords` | Schema-only | Drop the 7 added columns (the real content of the superseded `20260723140844` above). |
 | `20260723150500_user_email_globally_unique` | Schema-only, conditionally blocked | `DROP INDEX` on the unique constraint — but if any two users now legitimately share an email in different shops (impossible while the constraint holds, but check first if reverting long after the fact for some other reason), nothing blocks the drop itself; only re-adding the constraint later could then fail. |

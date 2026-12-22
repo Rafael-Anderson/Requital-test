@@ -7,7 +7,7 @@ files in `tests/` for exactly what's covered.
 ## Running locally
 
 1. Start all three apps first, each on its expected port (backend must be
-   up before the Next apps — see the root CLAUDE.md's "Port note"):
+   up before the Next apps — see the root CLAUDE.md, "Commands"):
    ```
    # backend/
    npm run start:dev

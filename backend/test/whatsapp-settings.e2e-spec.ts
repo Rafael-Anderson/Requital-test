@@ -34,7 +34,7 @@ function messageContains(res: Response, substring: string): boolean {
 // API response" requirement, backend half — the frontend half is
 // components/ui/SecretField.test.tsx. Mirrors payment-settings.e2e-spec.ts's
 // own secret-masking assertions (this integration had no e2e coverage at
-// all before the Integrations app work — see CLAUDE.md).
+// all before the Integrations app work).
 describe('WhatsApp settings (e2e)', () => {
   let app: INestApplication<App>;
   let db: DatabaseService;

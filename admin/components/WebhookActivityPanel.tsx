@@ -48,7 +48,7 @@ function ResultBadge({ result }: { result: WebhookEvent["result"] }) {
 // Read-only diagnostics — "did the webhook even arrive" is the #1
 // troubleshooting question for "why didn't my order update." Deliberately
 // shows no webhook URL or token anywhere (those are platform-level, not
-// per-shop — see CLAUDE.md's Slider/webhook-log notes).
+// per-shop — see docs/reference/delivery.md).
 export default function WebhookActivityPanel() {
   const [events, setEvents] = useState<WebhookEvent[] | null>(null);
   const [error, setError] = useState<string | null>(null);

@@ -73,7 +73,7 @@ function Head() {
       <link rel="icon" href="/landing-assets/favicon-32.png" sizes="32x32" type="image/png" />
       <link rel="apple-touch-icon" href="/landing-assets/apple-touch-icon-180.png" />
       <link rel="preload" href="/landing-assets/fonts/host-grotesk-latin-var.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
-      {/* The hero's entrance runs only when this line ran (design-taste-frontend's
+      {/* The hero's entrance runs only when this line ran (the
           m-enter head line): without script the page shows at rest. */}
       <script dangerouslySetInnerHTML={{ __html: 'document.documentElement.classList.add("m-enter")' }} />
       <style dangerouslySetInnerHTML={{ __html: FONTS + landingCss() }} />

@@ -16,7 +16,7 @@ const API_ORIGIN = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
 // via a real browser console: "Framing '...' violates ... default-src
 // 'self'", not a frame-ancestors violation). A shop's real storefront
 // address is either *.requital.io or an arbitrary merchant-connected custom
-// domain (see backend "Domains" in CLAUDE.md) — there's no fixed origin
+// domain (see .claude/rules/domains-urls.md) — there's no fixed origin
 // list to enumerate for the latter, so this is scoped to the https: scheme
 // rather than a specific host (every real shop domain is served over HTTPS
 // via Caddy's on-demand TLS); the exact configured dev storefront origin is
@@ -27,7 +27,7 @@ const STOREFRONT_ORIGIN = process.env.NEXT_PUBLIC_STOREFRONT_URL ?? "http://loca
 // app/layout.tsx's <head> (must run before paint, so it can't be an external
 // bundle) and for Next's own inline hydration payloads — a nonce-based CSP
 // would remove this but requires middleware this app deliberately doesn't
-// have (see CLAUDE.md). style-src needs it for React's own inline `style`
+// have. style-src needs it for React's own inline `style`
 // attributes used throughout components/ui. Tracked as a known, reviewed
 // tradeoff, not an oversight — the other directives are still real
 // restrictions (no object embeds, no framing, no foreign form targets).

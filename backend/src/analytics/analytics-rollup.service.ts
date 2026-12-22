@@ -29,7 +29,7 @@ export const ROLLUP_CATCHUP_MAX_DAYS = 30;
 
 // A cancelled order is not revenue. This matches Dashboard and the Product
 // Sales Report; the General Report deliberately differs because it is a raw
-// audit view (see CLAUDE.md). Kept as one constant so every query in this
+// audit view (see .claude/rules/orders-money-stock.md). Kept as one constant so every query in this
 // file - day rollups AND customer ltv - cannot drift apart.
 const EXCLUDE_CANCELLED = `o.status <> 'cancelled'`;
 
@@ -82,8 +82,8 @@ export class AnalyticsRollupService implements OnModuleInit {
     // Only shops that have ever taken a countable order. Selecting every shop
     // instead would cost two queries per shop per night to discover that most
     // of them have nothing to roll up - against this project's own dev
-    // database (~26k shops from repeated e2e runs, see the platform-admin
-    // pagination note in CLAUDE.md) that is ~52k queries a tick to produce
+    // database (~26k shops from repeated e2e runs, see
+    // docs/reference/auth-and-platform-admin.md, Pagination) that is ~52k queries a tick to produce
     // nothing. The EXISTS prunes them in one.
     const shops = await this.db.query<RowDataPacket[]>(
       `SELECT s.id, s.timezone FROM shop s

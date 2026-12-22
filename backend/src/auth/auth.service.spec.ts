@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/unbound-method, @typescript-eslint/no-unsafe-assignment --
- * Standard jest-mock-typing false positive (see CLAUDE.md's backend lint-gap
- * note): `expect(mockedService.method).toHaveBeenCalledWith(...)` trips
+ * Standard jest-mock-typing false positive (accepted, see
+ * tools/check-lint-baseline.js): `expect(mockedService.method).toHaveBeenCalledWith(...)` trips
  * unbound-method, and reading fields off a loosely-typed mocked DB row
  * result trips no-unsafe-assignment. Already the majority of this repo's
  * pre-existing lint debt across every other *.spec.ts file; disabled here

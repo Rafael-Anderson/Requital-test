@@ -106,8 +106,8 @@ export class PayPalPaymentProvider implements PaymentProvider {
     // usable" check must live here, inside the provider, not only in
     // whatever caller resolved credentials. An outer-only check has been
     // bypassed 3 times in this codebase's history by some other call path
-    // that forgot to repeat it — see CLAUDE.md's "Payment provider
-    // toggle-bypass guard" note.
+    // that forgot to repeat it — see the first rule in
+    // .claude/rules/payments.md.
     const clientId =
       params.credentials?.clientId ?? platformEnv('PAYPAL_CLIENT_ID');
     const clientSecret =

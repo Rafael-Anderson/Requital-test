@@ -37,7 +37,7 @@ interface PlatformJwtPayload {
 // Every failure path — missing header, malformed/expired token, wrong typ,
 // admin no longer exists — collapses to the same 404, never 401/403: an
 // unauthenticated scan of this API must not be able to tell this surface
-// exists at all. See CLAUDE.md's platform-admin section.
+// exists at all. See .claude/rules/auth.md.
 @Injectable()
 export class PlatformAdminGuard implements CanActivate {
   constructor(
@@ -101,8 +101,8 @@ export class PlatformAdminGuard implements CanActivate {
 
   // Session-cookie migration (security audit finding #1) — reads the
   // httpOnly cookie instead of an Authorization header. No bearer-header
-  // fallback: this is a clean cut-over (see CLAUDE.md's platform-admin
-  // section for the migration-path reasoning), not a transition window.
+  // fallback: this is a clean cut-over (see docs/reference/
+  // auth-and-platform-admin.md for the reasoning), not a transition window.
   private extractToken(request: Request): string | null {
     const raw: unknown = request.cookies?.[PLATFORM_ACCESS_COOKIE];
     return typeof raw === 'string' && raw ? raw : null;
