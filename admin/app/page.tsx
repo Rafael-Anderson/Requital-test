@@ -156,7 +156,7 @@ export default function HomePage() {
                     <div
                       key={href}
                       aria-disabled="true"
-                      title="Switch to Advanced in Business Information to use Reports"
+                      title="Switch to Advanced in Settings > Products and stock to use Reports"
                       className="relative flex cursor-not-allowed flex-col items-start gap-4 rounded-2xl border border-border p-[22px] opacity-40 dark:border-white/10"
                     >
                       {tileContent}

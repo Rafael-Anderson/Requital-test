@@ -309,7 +309,7 @@ export default function ThemeSiteSettingsPage() {
         <Card className="space-y-4">
           <div>
             <h3 className="text-sm font-semibold mb-1">Footer</h3>
-            <p className="text-xs text-text-faint">Shown in the footer&apos;s brand column, alongside your logo and TRN (if set).</p>
+            <p className="text-xs text-text-faint">Shown in the footer&apos;s brand column, under your logo.</p>
           </div>
           <Textarea
             label="Footer Description"

@@ -37,6 +37,7 @@ export default function ShopDeliverySettingsForm() {
   // "HH:MM" shop-level same-day cutoff; "" means off.
   const [sameDayCutoff, setSameDayCutoff] = useState("");
   const [sendPhoto, setSendPhoto] = useState(false);
+  const [defaultDeliveryFee, setDefaultDeliveryFee] = useState("0");
   const [saving, setSaving] = useState(false);
   const toast = useToast();
 
@@ -63,6 +64,7 @@ export default function ShopDeliverySettingsForm() {
         setEstimatedUnit(s.estimatedDeliveryTimeUnit);
         setSameDayCutoff(s.sameDayCutoffTime ?? "");
         setSendPhoto(s.sendDeliveryPhotoToCustomer);
+        setDefaultDeliveryFee(s.defaultDeliveryFee);
         setLoaded(true);
       })
       .catch((err) => {
@@ -88,6 +90,7 @@ export default function ShopDeliverySettingsForm() {
         estimatedDeliveryTimeUnit: estimatedUnit,
         sameDayCutoffTime: sameDayCutoff || null,
         sendDeliveryPhotoToCustomer: sendPhoto,
+        defaultDeliveryFee: Number(defaultDeliveryFee) || 0,
       });
       toast("Delivery settings saved");
     } catch (err) {
@@ -119,6 +122,27 @@ export default function ShopDeliverySettingsForm() {
         </p>
 
         <div className="space-y-6">
+          <div>
+            <div className="sm:max-w-xs">
+              <Input
+                label="Default delivery fee"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="any"
+                value={defaultDeliveryFee}
+                onChange={(e) => setDefaultDeliveryFee(e.target.value)}
+              />
+            </div>
+            <p className="text-xs text-text-faint mt-1.5">
+              Charged when no delivery zone matches the address. Set fees by area in{" "}
+              <Link href="/settings/outlets" className="text-accent-text dark:text-accent hover:underline">
+                Outlets &gt; Delivery zones
+              </Link>
+              .
+            </p>
+          </div>
+
           <div>
             <p className="text-sm font-medium text-text-secondary dark:text-zinc-400 mb-2">Payment Methods</p>
             <PaymentMethodsEditor context="delivery" value={paymentMethods} onChange={setPaymentMethods} />

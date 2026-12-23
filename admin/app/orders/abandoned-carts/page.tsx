@@ -56,7 +56,7 @@ export default function AbandonedCartsPage() {
       <OrdersTabs />
       <p className="text-sm text-text-muted mb-4">
         Shoppers who started checkout but didn&apos;t complete an order. Turn on recovery emails in Settings &gt;
-        Business Information.
+        Notifications.
       </p>
 
       {error && <InlineErrorMessage className="mb-3">{error}</InlineErrorMessage>}

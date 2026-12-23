@@ -53,33 +53,25 @@ function renderPage() {
   );
 }
 
-describe("Business Information — Product Editor field", () => {
-  it("defaults to Simple, and saving Advanced calls updateShop with the new mode", async () => {
+describe("Business Information after the notification, stock and editor settings moved", () => {
+  it("says where they went", async () => {
+    vi.mocked(getShop).mockResolvedValue(baseShop);
+    renderPage();
+    expect(await screen.findByRole("link", { name: "Notifications" })).toHaveAttribute("href", "/settings/notifications");
+    expect(screen.getByRole("link", { name: /Products and stock/ })).toHaveAttribute("href", "/settings/selling/products-stock");
+    expect(screen.queryByText("Product Editor")).not.toBeInTheDocument();
+  });
+
+  it("does not send the moved keys when saving what is left", async () => {
     const user = userEvent.setup();
     vi.mocked(getShop).mockResolvedValue(baseShop);
     vi.mocked(updateShop).mockResolvedValue(baseShop);
     renderPage();
-
-    await waitFor(() => expect(screen.getByText("Product Editor")).toBeInTheDocument());
-    const simpleButton = screen.getByText("Simple");
-    expect(simpleButton.className).toMatch(/bg-accent/);
-
-    await user.click(screen.getByText("Advanced"));
-    await user.click(screen.getByText("Save changes"));
-
-    await waitFor(() =>
-      expect(updateShop).toHaveBeenCalledWith(expect.objectContaining({ productEditorMode: "advanced" })),
-    );
-  });
-
-  it("says the auto-deduct toggle covers recipe ingredients only and plain products always deduct", async () => {
-    vi.mocked(getShop).mockResolvedValue(baseShop);
-    renderPage();
-
-    const box = await screen.findByLabelText(/Auto-deduct recipe ingredient stock/i);
-    expect(box).toBeChecked();
-    const hint = screen.getByText(/Applies to recipe ingredients only/);
-    expect(hint.textContent).toMatch(/Products without a recipe always deduct their own stock/);
-    expect(hint.textContent).not.toContain("\u2014");
+    await user.click(await screen.findByText("Save changes"));
+    await waitFor(() => expect(updateShop).toHaveBeenCalled());
+    const sent = vi.mocked(updateShop).mock.calls[0][0] as Record<string, unknown>;
+    for (const moved of ["notifyEmail", "notifyAbandonedCart", "abandonedCartWindowMinutes", "notifyLowStockDigest", "notifyDailySalesSummary", "notifyWeeklyDigest", "autoDeductIngredientStock", "productEditorMode"]) {
+      expect(sent, moved).not.toHaveProperty(moved);
+    }
   });
 });

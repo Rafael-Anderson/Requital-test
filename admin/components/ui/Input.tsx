@@ -29,6 +29,13 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   wrapperClassName?: string;
 }
 
+// Phones show the right keypad from this. A field that may go below zero says nothing,
+// because the number pads have no minus key.
+function keypad({ type, inputMode, min, step }: InputHTMLAttributes<HTMLInputElement>) {
+  if (inputMode || type !== "number" || min === undefined || Number(min) < 0) return inputMode;
+  return step === undefined || Number.isInteger(Number(step)) ? "numeric" : "decimal";
+}
+
 const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   { label, error, tooltip, className = "", wrapperClassName = "", id, ...props },
   ref,
@@ -57,6 +64,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
             : "border-border dark:border-white/15 focus:border-accent focus:ring-[3px] focus:ring-accent/20"
         } ${className}`}
         {...props}
+        inputMode={keypad(props)}
       />
       {error && (
         <p className="mt-1.5 text-xs text-red-600 dark:text-red-400" role="alert" aria-live="polite">

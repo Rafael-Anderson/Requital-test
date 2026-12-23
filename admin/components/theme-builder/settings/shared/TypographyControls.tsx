@@ -41,7 +41,7 @@ export default function TypographyControls({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Input
           label="Size (px)"
-          type="number"
+          type="number" inputMode="decimal"
           value={v.fontSize ?? ""}
           onChange={(e) =>
             onChange({ ...v, fontSize: e.target.value ? Number(e.target.value) : undefined })

@@ -931,6 +931,8 @@ This project's migrations are hand-authored `migration.sql` files applied by `np
 | `20270102100000_staff_roles_and_riders` | Safe to leave in place | Additive columns and tables; `user.email` becomes nullable. Before running older code, switch off or delete accounts with the roles `manager`, `cashier` and `rider`: it does not know them, and its unguarded routes would let them in. Accounts without an email cannot log in there |
 | `20270103100000_order_offers` | Safe to leave in place | Additive: `order.readyAt` and the offer and rider setting tables. Older code ignores them. An accepted order is an ordinary one-stop delivery run, which older code shows and finishes |
 | `20270104100000_push_subscriptions` | Safe to leave in place | One new table with encrypted phone subscriptions. Older code ignores it |
+| `20270105100000_manual_refund_and_retry_time` | Safe to leave in place | Additive nullable columns on `orderreturn`. Older code ignores them; a refund marked as done by hand shows there as a plain manual refund |
+| `20270105110000_staff_order_push` | Safe to leave in place | One nullable column, `order.staffPushedAt`. Older code ignores it and sends no new-order notifications |
 
 For any "Data-loss revert" row above, the actually-safe rollback procedure is: **restore from a backup taken before the migration was applied** (see Backup/Restore above), not attempt the down-path against a live database that already has real post-migration data in it. The down-paths listed are what you'd run to make the *schema* match a pre-migration state, not to un-lose the data that lived in the tables/columns being dropped.
 

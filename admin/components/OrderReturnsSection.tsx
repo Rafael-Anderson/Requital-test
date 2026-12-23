@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createOrderReturn, getOrderReturns, retryProviderRefund } from "@/lib/api";
+import { createOrderReturn, getOrderReturns, markRefunded, retryProviderRefund } from "@/lib/api";
 import type { Order, OrderReturn } from "@/lib/types";
 import { TriangleAlert } from "lucide-react";
 import Button from "@/components/ui/Button";
@@ -12,7 +12,7 @@ import { useToast } from "@/components/ui/Toast";
 import { formatAmount } from "@/lib/money";
 import Money from "@/components/Money";
 import CurrencySymbol from "@/components/CurrencySymbol";
-import { confirmDialog } from "@/lib/dialogs";
+import { confirmDialog, promptDialog } from "@/lib/dialogs";
 import { orderItemName } from "@/lib/variant-label";
 
 const RETURN_REASONS: { value: OrderReturn["reason"]; label: string }[] = [
@@ -28,6 +28,7 @@ function howRefunded(r: OrderReturn): string {
   if (r.providerRefundStatus === "failed") return "card refund failed";
   if (r.providerRefundStatus === "retrying") return "card refund being tried again";
   if (r.refundMethod === "provider") return r.providerRefundStatus === "pending" ? "refund sent to the gateway, not confirmed yet" : "refunded via gateway";
+  if (r.manualRefundAt) return "refunded by hand";
   return r.refundMethod === "store_credit" ? "refunded to store credit" : "manual refund";
 }
 
@@ -49,6 +50,7 @@ export default function OrderReturnsSection({
   const [amountTouched, setAmountTouched] = useState(false);
   const [refundTo, setRefundTo] = useState<"original" | "store_credit">("original");
   const [saving, setSaving] = useState(false);
+  const [marking, setMarking] = useState<number | null>(null);
   const [retrying, setRetrying] = useState<number | null>(null);
   const toast = useToast();
 
@@ -74,6 +76,31 @@ export default function OrderReturnsSection({
     } finally {
       setRetrying(null);
       // Read it back either way: another person may have retried it meanwhile.
+      getOrderReturns(order.id).then(setReturns).catch(() => {});
+    }
+  }
+
+  async function markDone(r: OrderReturn) {
+    const note = await promptDialog({
+      title: "Mark as refunded",
+      message: "Only do this when the customer already has the money back, for example because you refunded it in the gateway's own dashboard. Nothing is sent to the gateway. How was it refunded?",
+      placeholder: "For example: refunded in the Ziina dashboard",
+      confirmLabel: "Mark as refunded",
+    });
+    if (note === null) return;
+    if (note.trim().length < 3) {
+      toast("Write a short note on how it was refunded", "error");
+      return;
+    }
+    setMarking(r.id);
+    try {
+      await markRefunded(order.id, r.id, note.trim());
+      toast("Marked as refunded");
+      onChanged?.();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not mark it as refunded", "error");
+    } finally {
+      setMarking(null);
       getOrderReturns(order.id).then(setReturns).catch(() => {});
     }
   }
@@ -143,9 +170,9 @@ export default function OrderReturnsSection({
   }
 
   return (
-    <section className="border border-border rounded-lg p-4 dark:border-white/10">
+    <section className="border border-border rounded-lg p-4 dark:border-white/10 max-md:border-0 max-md:p-0">
       <div className="flex items-center justify-between mb-3">
-        <h3 className="font-medium">Returns / refunds</h3>
+        <h3 className="font-medium max-md:sr-only">Returns / refunds</h3>
         {canManage && order.status === "delivered" && !initiating && returnableItems.length > 0 && (
           <Button variant="secondary" size="sm" onClick={() => setInitiating(true)}>
             Process return
@@ -169,18 +196,35 @@ export default function OrderReturnsSection({
                 {r.reason.replace(/_/g, " ")} · {howRefunded(r)} ·{" "}
                 {r.restocked ? "restocked" : "not restocked"} · by {r.staff.name}
               </div>
-              {r.providerRefundStatus === "failed" && (
+              {r.manualRefundAt && (
+                <p className="mt-1.5 text-xs text-text-muted [overflow-wrap:anywhere]">
+                  Refunded by hand{r.manualRefundBy ? ` by ${r.manualRefundBy}` : ""} on {new Date(r.manualRefundAt).toLocaleDateString()}: {r.manualRefundNote}
+                </p>
+              )}
+              {r.refundOpen && (
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md bg-danger-bg p-2.5 text-danger-text dark:bg-red-500/15 dark:text-red-300">
                   <span className="flex min-w-0 items-start gap-1.5">
                     <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                    This card refund failed. The customer has most likely not been paid back.
+                    {r.providerRefundStatus === "retrying"
+                      ? "The last try did not finish, so nobody knows if the customer was paid back. Look in your payment gateway's dashboard first."
+                      : "This card refund failed. The customer has most likely not been paid back."}
                   </span>
                   {canManage && (
-                    <Button variant="secondary" size="sm" onClick={() => void retry(r)} loading={retrying === r.id} disabled={retrying !== null}>
-                      Try the refund again
-                    </Button>
+                    <span className="flex flex-wrap gap-2 max-md:w-full max-md:[&>button]:flex-1">
+                      <Button variant="secondary" size="sm" onClick={() => void retry(r)} loading={retrying === r.id} disabled={retrying !== null || marking !== null}>
+                        Try the refund again
+                      </Button>
+                      <Button variant="secondary" size="sm" onClick={() => void markDone(r)} loading={marking === r.id} disabled={retrying !== null || marking !== null}>
+                        Mark as refunded
+                      </Button>
+                    </span>
                   )}
                 </div>
+              )}
+              {r.providerRefundStatus === "retrying" && !r.refundOpen && (
+                <p className="mt-1.5 text-xs text-text-muted">
+                  The refund is being sent now. If it still says this in 5 minutes, open the order again to retry it or to mark it as refunded.
+                </p>
               )}
             </div>
           ))}
@@ -206,7 +250,7 @@ export default function OrderReturnsSection({
                   </div>
                   {checked && (
                     <input
-                      type="number"
+                      type="number" inputMode="numeric"
                       min={1}
                       max={remaining}
                       value={selected[item.id]}
@@ -240,7 +284,7 @@ export default function OrderReturnsSection({
           <label className="text-sm text-text-muted flex items-center gap-2">
             Refund amount
             <input
-              type="number"
+              type="number" inputMode="decimal"
               min={0}
               step="0.01"
               value={

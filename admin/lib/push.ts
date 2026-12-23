@@ -1,5 +1,8 @@
 // Notifications on this phone. Only ever an extra: the open app also polls.
-import { rider } from "./api";
+import { rider, staffPush } from "./api";
+
+// Riders and shop staff each have their own endpoints; the phone's side is the same.
+type PushApi = Pick<typeof staffPush, "pushOn" | "pushOff">;
 
 export type PushState =
   | "unavailable" // Requital has no key, or this browser cannot do it
@@ -31,14 +34,14 @@ const sameKey = (sub: PushSubscription, key: string) => {
   return !!has && has.byteLength === want.length && new Uint8Array(has).every((b, i) => b === want[i]);
 };
 
-async function save(sub: PushSubscription) {
+async function save(sub: PushSubscription, api: PushApi) {
   const { endpoint, keys } = sub.toJSON();
-  await rider.pushOn({ endpoint: endpoint!, p256dh: keys!.p256dh, auth: keys!.auth });
+  await api.pushOn({ endpoint: endpoint!, p256dh: keys!.p256dh, auth: keys!.auth });
 }
 
 // What the phone is set to now. An existing subscription is saved again, so a
 // new login on the same phone is the one that gets the messages.
-export async function readPush(key: string | null): Promise<PushState> {
+export async function readPush(key: string | null, api: PushApi = rider): Promise<PushState> {
   if (!key) return "unavailable";
   if (isIPhone() && !isInstalled()) return "install";
   if (!can()) return "unavailable";
@@ -49,23 +52,23 @@ export async function readPush(key: string | null): Promise<PushState> {
     await sub.unsubscribe();
     return "off";
   }
-  await save(sub);
+  await save(sub, api);
   return "on";
 }
 
 // Call it from a tap: the browser only asks then.
-export async function turnPushOn(key: string): Promise<PushState> {
+export async function turnPushOn(key: string, api: PushApi = rider): Promise<PushState> {
   if ((await Notification.requestPermission()) !== "granted") return Notification.permission === "denied" ? "blocked" : "off";
   await registerWorker();
   const reg = await navigator.serviceWorker.ready;
   const old = await reg.pushManager.getSubscription();
   if (old && !sameKey(old, key)) await old.unsubscribe();
-  await save(await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toBytes(key) }));
+  await save(await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toBytes(key) }), api);
   return "on";
 }
 
-export async function turnPushOff(): Promise<PushState> {
-  await rider.pushOff();
+export async function turnPushOff(api: PushApi = rider): Promise<PushState> {
+  await api.pushOff();
   await dropPush();
   return "off";
 }
@@ -79,6 +82,15 @@ async function dropPush() {
       await (await r.pushManager?.getSubscription())?.unsubscribe();
     }),
   );
+}
+
+// Somebody who turned them on earlier: tie them to this login again. Asks nothing and
+// registers nothing for everybody else.
+export async function keepStaffPush() {
+  if (!can() || Notification.permission !== "granted") return;
+  const reg = await navigator.serviceWorker.getRegistration();
+  if (!(await reg?.pushManager.getSubscription())) return;
+  await readPush((await staffPush.key()).key, staffPush);
 }
 
 // An open app has already shown what these say.

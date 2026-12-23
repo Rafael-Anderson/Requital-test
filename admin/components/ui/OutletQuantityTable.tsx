@@ -25,7 +25,7 @@ export default function OutletQuantityTable({
         <div key={row.outletId} className="flex items-center justify-between gap-3 px-3 py-2">
           <span className="text-sm">{row.outletName}</span>
           <input
-            type="number"
+            type="number" inputMode="numeric"
             min={0}
             value={values[row.outletId] ?? String(row.stockQuantity)}
             onChange={(e) => onChangeValue(row.outletId, e.target.value)}

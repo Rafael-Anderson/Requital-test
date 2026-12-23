@@ -25,6 +25,7 @@ const shop = {
   estimatedDeliveryTimeUnit: "minutes",
   sameDayCutoffTime: null,
   sendDeliveryPhotoToCustomer: false,
+  defaultDeliveryFee: "15",
   pickupPaymentCardOnline: true,
   pickupPaymentCashOnPickup: true,
   pickupPaymentCardOnPickup: false,
@@ -100,6 +101,7 @@ describe("ShopDeliverySettingsForm", () => {
       estimatedDeliveryTimeUnit: "minutes",
       sameDayCutoffTime: "14:30",
       sendDeliveryPhotoToCustomer: false,
+      defaultDeliveryFee: 15,
     });
     expect(screen.queryByText("This changes every outlet")).not.toBeInTheDocument();
   });

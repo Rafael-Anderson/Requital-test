@@ -298,7 +298,7 @@ export default function VariantEditModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input
               label="Price"
-              type="number"
+              type="number" inputMode="decimal"
               step="0.01"
               value={price}
               onChange={(e) => setPrice(e.target.value)}
@@ -306,7 +306,7 @@ export default function VariantEditModal({
             />
             <Input
               label="Compare-at price"
-              type="number"
+              type="number" inputMode="decimal"
               step="0.01"
               value={compareAtPrice}
               onChange={(e) => setCompareAtPrice(e.target.value)}
@@ -322,7 +322,7 @@ export default function VariantEditModal({
           {product.physicalProduct && (
             <Input
               label={`Weight (${product.weightUnit})`}
-              type="number"
+              type="number" inputMode="decimal"
               step="0.01"
               value={weight}
               onChange={(e) => setWeight(e.target.value)}

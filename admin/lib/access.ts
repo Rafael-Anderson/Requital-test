@@ -49,6 +49,8 @@ const PAGES: Record<string, UserRole[]> = {
   "/settings/outlets": AM,
   "/settings/users": AM,
   "/settings/security": STAFF,
+  // The switch for this phone. The emails on the same page are the owner's (admin only).
+  "/settings/notifications": [...AMBO, "cashier"],
 };
 // The settings landing page only: its cards are filtered page by page.
 const EXACT: Record<string, UserRole[]> = { "/": STAFF, "/settings": AM, "/more": STAFF };

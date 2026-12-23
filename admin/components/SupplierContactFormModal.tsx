@@ -70,7 +70,7 @@ export default function SupplierContactFormModal({
             <Input label="Name" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
             <Input label="Role" value={role} onChange={(e) => setRole(e.target.value)} />
             <Input label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <Input label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
+            <Input label="Phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
             <div className="flex items-center gap-3">
               <Toggle checked={isPrimary} onChange={setIsPrimary} />
               <span className="text-sm text-text-secondary dark:text-zinc-300">Primary contact</span>

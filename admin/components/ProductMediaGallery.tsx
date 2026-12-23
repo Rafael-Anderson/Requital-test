@@ -1,8 +1,10 @@
 "use client";
 
 import TouchGrip from "@/components/phone/TouchGrip";
-import { useState } from "react";
-import { GripVertical, Star, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { Camera, GripVertical, Images, Star, X } from "lucide-react";
+import { PLAIN } from "@/components/phone/look";
+import { usePhone } from "@/lib/usePhone";
 import { resolveImageUrl, uploadProductImage } from "@/lib/api";
 import ImageDropzone from "@/components/ui/ImageDropzone";
 import { useToast } from "@/components/ui/Toast";
@@ -36,17 +38,31 @@ export default function ProductMediaGallery({
   const [uploading, setUploading] = useState(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
 
-  async function handleAdd(file: File) {
+  const phone = usePhone();
+  const camera = useRef<HTMLInputElement>(null);
+  const album = useRef<HTMLInputElement>(null);
+
+  async function handleAdd(...files: File[]) {
     setUploading(true);
+    let next = images;
     try {
-      const uploaded = await uploadProductImage(file);
-      const next = [...images, { url: uploaded.url, order: images.length }];
-      onChange(next.map((img, i) => ({ ...img, order: i })));
+      for (const file of files) {
+        const uploaded = await uploadProductImage(file);
+        next = [...next, { url: uploaded.url, order: next.length }].map((img, i) => ({ ...img, order: i }));
+        onChange(next);
+      }
     } catch (err) {
       toast(err instanceof Error ? err.message : "Failed to upload image", "error");
     } finally {
       setUploading(false);
     }
+  }
+
+  function pick(input: HTMLInputElement) {
+    const files = [...(input.files ?? [])];
+    // The same photo can be picked again after it was removed.
+    input.value = "";
+    if (files.length) void handleAdd(...files);
   }
 
   function handleRemove(index: number) {
@@ -112,12 +128,32 @@ export default function ProductMediaGallery({
           ))}
         </div>
       )}
+      {phone ? (
+        <>
+          <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" aria-label="Take a photo" onChange={(e) => pick(e.target)} />
+          <input ref={album} type="file" accept="image/*" multiple className="hidden" aria-label="Choose photos" onChange={(e) => pick(e.target)} />
+          <div className="flex gap-2.5 [&>button]:flex-1">
+            <button type="button" disabled={uploading} onClick={() => camera.current?.click()} className={`${PLAIN} px-2`}>
+              <Camera className="size-5 shrink-0" aria-hidden="true" />
+              Take photo
+            </button>
+            <button type="button" disabled={uploading} onClick={() => album.current?.click()} className={PLAIN}>
+              <Images className="size-5 shrink-0" aria-hidden="true" />
+              Choose
+            </button>
+          </div>
+          <p className="mt-2 text-xs text-text-faint" role="status">
+            {uploading ? "Uploading…" : images.length > 1 ? "Hold and drag a photo to move it. The first one is the main photo." : "The first photo is the main one."}
+          </p>
+        </>
+      ) : (
       <ImageDropzone
         preview={null}
         onFileSelected={handleAdd}
         label="Add image"
         hint={uploading ? "Uploading…" : "Drag to reorder. The first image is used as the featured thumbnail."}
       />
+      )}
     </div>
   );
 }

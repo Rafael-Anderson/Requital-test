@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import type { Product } from "@/lib/types";
 import { FIELD_STEP, useProductForm } from "@/lib/useProductForm";
 import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
+import PhoneProductForm from "@/components/phone/PhoneProductForm";
+import { usePhone } from "@/lib/usePhone";
 import Button from "@/components/ui/Button";
 import InlineErrorMessage from "@/components/ui/InlineErrorMessage";
 import PageShell from "@/components/ui/PageShell";
@@ -31,6 +33,7 @@ export default function ProductForm({ product: initialProduct }: { product?: Pro
   const form = useProductForm(initialProduct);
   const toast = useToast();
   const isEdit = form.isEdit;
+  const phone = usePhone();
 
   // Editing an existing product opens on Step 1 (a merchant reviews from the
   // top) with every step already marked visited/completed, since the data
@@ -127,6 +130,17 @@ export default function ProductForm({ product: initialProduct }: { product?: Pro
     els.forEach((el) => observer.observe(el));
     return () => observer.disconnect();
   }, [form.productEditorMode]);
+
+  if (phone) {
+    return (
+      <PhoneProductForm
+        form={form}
+        onSaved={() => {
+          suppressGuardRef.current = true;
+        }}
+      />
+    );
+  }
 
   // Advanced mode: one scrollable page, no stepper/slide transitions — every
   // section stacked with a sticky left anchor nav (hidden below lg, per the

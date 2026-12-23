@@ -6,9 +6,8 @@ import type { AuthUser } from "./types";
 // page's grouped cards and its search. Adding a settings page means adding it
 // here, or it is unreachable from navigation and search.
 //
-// Only pages that exist today are listed. §14.4's NEW groups (Plan & Billing,
-// Notifications, Operations, Developer, Data & Privacy) are deliberately absent
-// until their features land; an empty group is the dumping ground again.
+// Only pages that exist today are listed. §14.4's NEW groups (Operations, Developer, Data & Privacy) are
+// deliberately absent until their features land; an empty group is the dumping ground again.
 
 export interface SettingsPage {
   href: string;
@@ -34,10 +33,10 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     label: "Business",
     question: "Who are we?",
     pages: [
-      { href: "/settings/business/information", label: "Business Information", description: "Name, logo, legal details, contact and notifications" },
+      { href: "/settings/business/information", label: "Business Information", description: "Name, logo, legal details and contact" },
       { href: "/settings/business/domain", label: "Domain", description: "Your store address and custom domain" },
       { href: "/settings/business/sending-domain", label: "Sending domain", description: "Send customer emails from your own domain" },
-      { href: "/settings/business/store-configuration", label: "Store Configuration", description: "Language, default delivery fee, cart and checkout behaviour" },
+      { href: "/settings/business/store-configuration", label: "Store Configuration", description: "Language, cart and checkout behaviour" },
       { href: "/settings/business/custom-fields", label: "Custom fields", description: "Extra fields on products and other records" },
       { href: "/settings/business/plan-billing", label: "Plan & Billing", description: "Your plan, this month's order usage and what the plan includes" },
     ],
@@ -47,8 +46,9 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     label: "Selling",
     question: "What do I charge and how do I get paid?",
     pages: [
-      { href: "/settings/selling/money-tax", label: "Money & Tax", description: "Currency, tax rate, tax type and tax label" },
+      { href: "/settings/selling/money-tax", label: "Money & Tax", description: "Currency, tax rate, tax type, tax label and TRN" },
       { href: "/settings/business/tax-classes", label: "Tax Classes", description: "Standard, zero-rated and exempt tax treatments" },
+      { href: "/settings/selling/products-stock", label: "Products and stock", description: "Auto-deduct ingredient stock and how the product editor opens" },
       { href: "/settings/selling/loyalty", label: "Loyalty", description: "Points customers earn on delivered orders" },
       { href: "/integrations/payments", label: "Payments", description: "Card processor and gateway credentials", external: true },
     ],
@@ -58,7 +58,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     label: "Fulfilment",
     question: "How do orders reach customers?",
     pages: [
-      { href: "/settings/fulfilment/delivery", label: "Delivery", description: "Delivery hours, time slots, prep times and payment methods, for every outlet" },
+      { href: "/settings/fulfilment/delivery", label: "Delivery", description: "Default fee, delivery hours, time slots, prep times and payment methods, for every outlet" },
       { href: "/settings/fulfilment/pickup", label: "Pickup", description: "Pickup hours, time slots, prep times and payment methods, for every outlet" },
       { href: "/settings/fulfilment/riders", label: "Delivery and riders", description: "How orders are sent to your own riders, time to accept, limits and proof", riders: true },
       { href: "/integrations", label: "Couriers", description: "Slider and other delivery providers", external: true },
@@ -92,6 +92,14 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     pages: [
       { href: "/settings/users", label: "Team and roles", description: "Who can log in, what they can do, invites and riders" },
       { href: "/settings/security", label: "Security", description: "Your password, two-factor authentication and the devices you are signed in on" },
+    ],
+  },
+  {
+    id: "notifications",
+    label: "Notifications",
+    question: "What do we send, and to whom?",
+    pages: [
+      { href: "/settings/notifications", label: "Notifications", description: "New orders on this phone, customer emails and summary emails" },
     ],
   },
   {
@@ -142,18 +150,21 @@ const SETTINGS: SettingEntry[] = [
   { label: "Description", page: "/settings/business/information" },
   { label: "Country", page: "/settings/business/information" },
   { label: "Address", page: "/settings/business/information" },
-  { label: "Email notifications", page: "/settings/business/information", keywords: "notify" },
-  { label: "Abandoned cart recovery emails", page: "/settings/business/information", keywords: "abandoned cart reminder" },
-  { label: "Low-stock summary email", page: "/settings/business/information", keywords: "digest inventory" },
-  { label: "Auto-deduct ingredient stock", page: "/settings/business/information", keywords: "inventory" },
-  { label: "Product editor mode", page: "/settings/business/information", keywords: "simple advanced" },
+  { label: "Email notifications", page: "/settings/notifications", keywords: "notify" },
+  { label: "Abandoned cart recovery emails", page: "/settings/notifications", keywords: "abandoned cart reminder" },
+  { label: "New orders on this phone", page: "/settings/notifications", keywords: "push notification alert mobile sound" },
+  { label: "Daily sales summary email", page: "/settings/notifications", keywords: "report closing" },
+  { label: "Weekly sales digest", page: "/settings/notifications", keywords: "report monday email" },
+  { label: "Low-stock summary email", page: "/settings/notifications", keywords: "digest inventory" },
+  { label: "Auto-deduct ingredient stock", page: "/settings/selling/products-stock", keywords: "inventory" },
+  { label: "Product editor mode", page: "/settings/selling/products-stock", keywords: "simple advanced" },
   // Domain
   { label: "Custom domain", page: "/settings/business/domain", keywords: "dns verification subdomain" },
   // Sending domain
   { label: "Sending domain", page: "/settings/business/sending-domain", keywords: "email from address dns spf dkim customer emails" },
   // Store Configuration (the settings that stayed)
   { label: "Default language", page: "/settings/business/store-configuration", keywords: "arabic english" },
-  { label: "Default delivery fee", page: "/settings/business/store-configuration", keywords: "shipping" },
+  { label: "Default delivery fee", page: "/settings/fulfilment/delivery", keywords: "shipping" },
   { label: "Business hours", page: "/settings/business/store-configuration", keywords: "opening" },
   { label: "Disable store cart", page: "/settings/business/store-configuration", keywords: "buy now contact to order" },
   { label: "Customer survey", page: "/settings/business/store-configuration", keywords: "post-purchase feedback rating" },
@@ -162,6 +173,7 @@ const SETTINGS: SettingEntry[] = [
   { label: "Tax rate", page: "/settings/selling/money-tax", keywords: "vat percent" },
   { label: "Tax type", page: "/settings/selling/money-tax", keywords: "inclusive exclusive vat" },
   { label: "Tax on delivery fee", page: "/settings/selling/money-tax", keywords: "vat shipping" },
+  { label: "Tax registration number (TRN)", page: "/settings/selling/money-tax", keywords: "vat invoice trn" },
   { label: "Tax display text", page: "/settings/selling/money-tax", keywords: "including vat label" },
   // Fulfilment
   { label: "Same-day orders", page: "/settings/fulfilment/delivery", keywords: "order dates" },

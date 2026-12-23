@@ -208,6 +208,7 @@ export default function WhatsAppOrderConfirmationCard({ hasCredentials }: { hasC
         <div className="flex flex-wrap items-end gap-2 pt-3 border-t border-gray-200 dark:border-white/10">
           <Input
             label="Send test confirmation to"
+            type="tel"
             value={testNumber}
             onChange={(e) => setTestNumber(e.target.value)}
             placeholder="+971501234567"

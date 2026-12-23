@@ -12,7 +12,6 @@ Taken off the screens. The columns and saved values stay, and a save no longer s
 | Business type | Store Configuration (still asked at signup) |
 | Preparation + delivery time, preparation + pickup time | Fulfilment > Delivery and Pickup. Removed, not wired up: "Estimated delivery time" already tells the customer the same thing |
 | Website URL, operating model, branch count | Signup only, no edit screen |
-| TRN | Signup only. No invoice prints it |
 
 ## Used less than the name suggests
 
@@ -32,22 +31,23 @@ The screens now say so.
 
 | Page | Settings |
 |---|---|
-| Business > Business Information | Name, logo, contact, address, published, daily and weekly emails, abandoned carts, low stock, auto-deduct stock, product editor mode |
-| Business > Store Configuration | Language, default delivery fee, business hours, cart and buy now, customer survey |
+| Business > Business Information | Name, logo, contact, address, published |
+| Business > Store Configuration | Language, business hours, cart and buy now, customer survey |
 | Business > Domain, Sending domain, Online presence, SEO, Policy pages | As named |
-| Selling > Money & Tax | Currency, tax rate and type, tax on delivery, tax text |
-| Fulfilment > Delivery | Same and next day, payment methods, hours, slot gap, preparation, estimated time, cutoff, delivery photo |
+| Selling > Money & Tax | Currency, tax rate and type, tax on delivery, tax text, TRN (printed on new invoices and credit notes) |
+| Selling > Products and stock | Auto-deduct ingredient stock, product editor mode |
+| Fulfilment > Delivery | Default fee, same and next day, payment methods, hours, slot gap, preparation, estimated time, cutoff, delivery photo |
 | Fulfilment > Pickup | Payment methods, hours, slot gap, preparation |
 | Fulfilment > Delivery and riders | How orders go to riders, accept, time, limits, proof (`order-offers.md`) |
 | Outlets | Zones, areas, opening hours and availability per branch |
 | Storefront > Display, Redirects | Product layout, zoom, collection menu, old addresses |
 | Team and roles, Security | Staff accounts; sessions, password, two-factor |
+| Notifications | New orders on this device (each person decides, needs the platform's push key), customer emails, abandoned carts, low stock, daily and weekly summaries |
 
-Better places, not moved: default delivery fee belongs in Fulfilment > Delivery; the notification emails, auto-deduct stock and product editor mode do not belong in Business Information.
+Business Information and Store Configuration keep a "Moved" card for what left them, so an old bookmark still leads somewhere.
 
 ## Missing and worth building
 
-- TRN: an edit field, and the number on invoices.
 - Lead time: block slots earlier than the shop can prepare.
 - Closed dates and holidays.
 - Minimum order amount.

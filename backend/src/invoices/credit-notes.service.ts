@@ -38,6 +38,7 @@ interface CreditNoteSnapshot {
   shopName: string;
   shopAddress: string | null;
   shopEmail: string | null;
+  shopTrn?: string | null;
   customerName: string;
   customerPhone: string;
   customerEmail: string | null;
@@ -136,7 +137,10 @@ export class CreditNotesService {
       ctx.shopId,
     );
     if (!live) throw new NotFoundException(`Order ${order.id} not found`);
-    const source = this.invoicesService.resolveRenderSource(invoice, live).order;
+    const source = this.invoicesService.resolveRenderSource(
+      invoice,
+      live,
+    ).order;
 
     const currency = invoice.currency;
     let figures: { subtotal: number; taxAmount: number; total: number };
@@ -214,7 +218,8 @@ export class CreditNotesService {
       };
       discountAmount =
         source.discountAmount == null ? null : Number(source.discountAmount);
-      deliveryFee = source.deliveryFee == null ? null : Number(source.deliveryFee);
+      deliveryFee =
+        source.deliveryFee == null ? null : Number(source.deliveryFee);
       snapshotLines = source.orderitem.map((i) => ({
         productName: i.productName,
         variantLabel: i.variantLabel,
@@ -234,6 +239,7 @@ export class CreditNotesService {
       shopName: source.shopDisplayName ?? source.shopName,
       shopAddress: source.shopAddress,
       shopEmail: source.shopEmail,
+      shopTrn: source.shopTrn ?? null,
       customerName: source.customerName,
       customerPhone: source.customerPhone,
       customerEmail: source.customerEmail,
@@ -287,7 +293,8 @@ export class CreditNotesService {
         }
         // Integer minor units, so a float sum cannot straddle the cap by a hair.
         if (
-          toMinorUnits(credited, currency) + toMinorUnits(figures.total, currency) >
+          toMinorUnits(credited, currency) +
+            toMinorUnits(figures.total, currency) >
           toMinorUnits(Number(locked[0].total), currency)
         ) {
           throw new BadRequestException(
@@ -375,7 +382,7 @@ export class CreditNotesService {
     // Same outlet scoping and orders.view permission as the order itself.
     await this.ordersService.findOne(ctx, note.orderId);
 
-    const snap = note.snapshotJson as unknown as CreditNoteSnapshot;
+    const snap = note.snapshotJson as CreditNoteSnapshot;
     const lines = snap.lines.map((l) => ({
       productName: l.productName,
       variantLabel: l.variantLabel,
@@ -408,6 +415,7 @@ export class CreditNotesService {
       shopName: snap.shopName,
       shopAddress: snap.shopAddress,
       shopEmail: snap.shopEmail,
+      shopTrn: snap.shopTrn,
       // The credit note's OWN captured currency, never the shop's live one.
       currency: note.currency,
       order: {

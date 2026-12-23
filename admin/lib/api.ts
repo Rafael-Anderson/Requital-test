@@ -994,6 +994,13 @@ export const rider = {
   pushOff: () => apiFetch<{ on: boolean }>("/rider/push", { method: "DELETE" }),
   pushTest: () => act<{ sent: boolean }>("push/test"),
 };
+// New-order notifications on the phone of whoever works on orders.
+export const staffPush = {
+  key: () => apiFetch<{ key: string | null }>("/push"),
+  pushOn: (keys: { endpoint: string; p256dh: string; auth: string }) => apiFetch<{ on: boolean }>("/push", { method: "PUT", body: JSON.stringify(keys) }),
+  pushOff: () => apiFetch<{ on: boolean }>("/push", { method: "DELETE" }),
+  pushTest: () => apiFetch<{ sent: boolean }>("/push/test", { method: "POST" }),
+};
 export function getRiderSettings(outletId?: number) {
   return apiFetch<RiderSettingsAnswer>(`/rider-settings${outletId ? `?outletId=${outletId}` : ""}`);
 }
@@ -1470,6 +1477,11 @@ export function getOrderReturns(orderId: number) {
 // Sends a refund the gateway refused again, with the key it was first sent with.
 export function retryProviderRefund(orderId: number, returnId: number) {
   return apiFetch<OrderReturn>(`/orders/${orderId}/returns/${returnId}/retry-provider-refund`, { method: "POST" });
+}
+
+// The refund was done in the gateway's own dashboard, or in cash: record it, send nothing.
+export function markRefunded(orderId: number, returnId: number, note: string) {
+  return apiFetch<OrderReturn>(`/orders/${orderId}/returns/${returnId}/mark-refunded`, { method: "POST", body: JSON.stringify({ note }) });
 }
 
 export function createOrderReturn(

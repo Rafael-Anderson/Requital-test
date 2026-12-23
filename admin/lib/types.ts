@@ -272,6 +272,11 @@ export interface OrderReturn {
   providerRefundReference: string | null;
   // null: no gateway refund was tried, or the gateway reports no state.
   providerRefundStatus?: "pending" | "completed" | "failed" | "retrying" | null;
+  // It failed, or the last try never finished: it can be tried again or recorded by hand.
+  refundOpen?: boolean;
+  manualRefundNote?: string | null;
+  manualRefundBy?: string | null;
+  manualRefundAt?: string | null;
   restocked: boolean;
   status: string;
   staff: { id: number; name: string };
@@ -1536,6 +1541,7 @@ export interface Shop {
   defaultLanguage: ShopLanguage;
   defaultDeliveryFee: string;
   taxDisplayText: string | null;
+  trn?: string | null;
   productDisplayOrientation: ProductDisplayOrientation;
   productImageZoomEnabled: boolean;
   showCollectionMenu: boolean;

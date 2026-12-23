@@ -11,10 +11,8 @@ import Input from "@/components/ui/Input";
 import Select from "@/components/ui/Select";
 import Textarea from "@/components/ui/Textarea";
 import { COUNTRIES } from "@/lib/useAccountSetupForm";
-import Checkbox from "@/components/ui/Checkbox";
 import Card from "@/components/ui/Card";
 import ImageDropzone from "@/components/ui/ImageDropzone";
-import SegmentedToggle from "@/components/ui/SegmentedToggle";
 import Toggle from "@/components/ui/Toggle";
 import { useToast } from "@/components/ui/Toast";
 import PageShell from "@/components/ui/PageShell";
@@ -144,14 +142,6 @@ export default function BusinessInformationPage() {
   const [countryLocked, setCountryLocked] = useState(false);
   const [address, setAddress] = useState("");
   const [timezone, setTimezone] = useState("Asia/Dubai");
-  const [notifyEmail, setNotifyEmail] = useState(false);
-  const [notifyAbandonedCart, setNotifyAbandonedCart] = useState(false);
-  const [abandonedCartWindowMinutes, setAbandonedCartWindowMinutes] = useState(60);
-  const [notifyLowStockDigest, setNotifyLowStockDigest] = useState(false);
-  const [notifyDailySalesSummary, setNotifyDailySalesSummary] = useState(false);
-  const [notifyWeeklyDigest, setNotifyWeeklyDigest] = useState(false);
-  const [autoDeductIngredientStock, setAutoDeductIngredientStock] = useState(true);
-  const [productEditorMode, setProductEditorMode] = useState<"simple" | "advanced">("simple");
   const [saving, setSaving] = useState(false);
   const toast = useToast();
 
@@ -178,14 +168,6 @@ export default function BusinessInformationPage() {
         setCountryLocked(!!s.country);
         setAddress(s.address ?? "");
         setTimezone(s.timezone);
-        setNotifyEmail(s.notifyEmail);
-        setNotifyAbandonedCart(s.notifyAbandonedCart);
-        setAbandonedCartWindowMinutes(s.abandonedCartWindowMinutes);
-        setNotifyLowStockDigest(s.notifyLowStockDigest);
-        setNotifyDailySalesSummary(s.notifyDailySalesSummary);
-        setNotifyWeeklyDigest(s.notifyWeeklyDigest);
-        setAutoDeductIngredientStock(s.autoDeductIngredientStock);
-        setProductEditorMode(s.productEditorMode);
       })
       .catch((err) => {
         if (live) setLoadError(err instanceof Error ? err.message : "Failed to load settings");
@@ -226,14 +208,6 @@ export default function BusinessInformationPage() {
         country,
         address,
         timezone,
-        notifyEmail,
-        notifyAbandonedCart,
-        abandonedCartWindowMinutes,
-        notifyLowStockDigest,
-        notifyDailySalesSummary,
-        notifyWeeklyDigest,
-        autoDeductIngredientStock,
-        productEditorMode,
       });
       toast("Business settings saved");
     } catch (err) {
@@ -364,98 +338,21 @@ export default function BusinessInformationPage() {
       </Card>
 
       <Card>
-        <p className="text-[13px] font-semibold text-text-secondary dark:text-zinc-400 mb-2">
-          Notification Settings
-        </p>
-        <p className="text-xs text-text-faint mb-3">
-          &quot;Allow Email Notifications&quot; sends real order-confirmation and delivery/pickup updates to
-          customers. For WhatsApp, see{" "}
-          <Link href="/integrations/messaging" className="text-accent-text dark:text-accent hover:underline">
-            Integrations &gt; Messaging
-          </Link>{" "}
-          for the real WhatsApp number, credentials, and customer-notification toggle.
-        </p>
-        <div className="space-y-2">
-          <Checkbox
-            label="Allow Email Notifications"
-            checked={notifyEmail}
-            onChange={(e) => setNotifyEmail(e.target.checked)}
-          />
-        </div>
-      </Card>
-
-      <Card>
-        <p className="text-[13px] font-semibold text-text-secondary dark:text-zinc-400 mb-2">Growth &amp; Alerts</p>
-        <p className="text-xs text-text-faint mb-3">
-          Both off by default. These email potential/at-risk situations (an incomplete purchase, a running-low
-          shelf), not existing-customer order updates, so they get their own deliberate opt-in.
-        </p>
-        <div className="space-y-3">
-          <div>
-            <Checkbox
-              label="Send abandoned cart recovery emails"
-              checked={notifyAbandonedCart}
-              onChange={(e) => setNotifyAbandonedCart(e.target.checked)}
-            />
-            {notifyAbandonedCart && (
-              <div className="mt-2 ms-6 max-w-40">
-                <Input
-                  label="Wait before sending (minutes)"
-                  type="number"
-                  min={1}
-                  value={abandonedCartWindowMinutes}
-                  onChange={(e) => setAbandonedCartWindowMinutes(Number(e.target.value))}
-                />
-              </div>
-            )}
-          </div>
-          <Checkbox
-            label="Send a daily low-stock summary email"
-            checked={notifyLowStockDigest}
-            onChange={(e) => setNotifyLowStockDigest(e.target.checked)}
-          />
-          <Checkbox
-            label="Send a daily sales summary email when the shop closes"
-            checked={notifyDailySalesSummary}
-            onChange={(e) => setNotifyDailySalesSummary(e.target.checked)}
-          />
-          <Checkbox
-            label="Send a weekly sales digest every Monday"
-            checked={notifyWeeklyDigest}
-            onChange={(e) => setNotifyWeeklyDigest(e.target.checked)}
-          />
-        </div>
-      </Card>
-
-      <Card>
-        <p className="text-[13px] font-semibold text-text-secondary dark:text-zinc-400 mb-2">Inventory</p>
-        <Checkbox
-          label="Auto-deduct recipe ingredient stock on order completion"
-          checked={autoDeductIngredientStock}
-          onChange={(e) => setAutoDeductIngredientStock(e.target.checked)}
-        />
-        <p className="text-xs text-text-faint mt-1.5 ms-6">
-          On by default. Applies to recipe ingredients only. When a product has a recipe linked (Inventory &gt;
-          Products), completing an order automatically deducts the linked ingredients&apos; stock at the fulfilling
-          branch. Turn this off to keep recipe data for costing purposes only, without the system touching
-          ingredient counts. Products without a recipe always deduct their own stock, whatever this is set to.
-        </p>
-      </Card>
-
-      <Card>
-        <p className="text-[13px] font-semibold text-text-secondary dark:text-zinc-400 mb-2">Product Editor</p>
-        <p className="text-xs text-text-faint mb-3">
-          Simple starts with a focused form. Variants and extras are off by default but available on any product.
-          Advanced shows everything expanded from the start.
-        </p>
-        <SegmentedToggle
-          value={productEditorMode}
-          onChange={setProductEditorMode}
-          options={[
-            { value: "simple", label: "Simple" },
-            { value: "advanced", label: "Advanced" },
-          ]}
-        />
+        <p className="text-[13px] font-semibold text-text-secondary dark:text-zinc-400 mb-2">Moved</p>
+        <ul className="space-y-1.5 text-sm text-text-secondary dark:text-zinc-300">
+          <li>
+            Customer emails, abandoned carts and summary emails:{" "}
+            <Link href="/settings/notifications" className="text-accent-text dark:text-accent hover:underline">
+              Notifications
+            </Link>
+          </li>
+          <li>
+            Auto-deduct ingredient stock and product editor mode:{" "}
+            <Link href="/settings/selling/products-stock" className="text-accent-text dark:text-accent hover:underline">
+              Selling &gt; Products and stock
+            </Link>
+          </li>
+        </ul>
       </Card>
 
       <ActionBar>
