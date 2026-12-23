@@ -1017,8 +1017,9 @@ env_fingerprints() {
 
 # deliveroo_orders_report <phase>: READ-ONLY evidence for the Deliveroo Picking
 # test orders of the TEST shop only (shop 1, sandbox orders, newest 16): item
-# codes, quantities, amounts, statuses and times. Of a stored webhook only the
-# field NAMES of the order are listed, never a value. No customer data.
+# codes, quantities, amounts, statuses, times and stock. Of a stored webhook the
+# order's field NAMES and its items' codes, quantities and prices are listed.
+# No customer data.
 deliveroo_orders_report() {
   local phase="$1" ids
   echo "deliveroo sandbox orders report ($phase) (read-only; test shop only; codes, amounts, statuses and times):"
@@ -1048,6 +1049,19 @@ deliveroo_orders_report() {
     "SELECT a.entityId, a.action, COUNT(*), DATE_FORMAT(MIN(a.createdAt), '%m-%d %H:%i:%s'), DATE_FORMAT(MAX(a.createdAt), '%m-%d %H:%i:%s') FROM auditlog a JOIN channelorder co ON co.orderId = a.entityId AND co.shopId = 1 JOIN deliverooorder d ON d.connectionId = co.connectionId AND d.externalOrderId = co.externalOrderId WHERE a.shopId = 1 AND a.entityType = 'order' AND d.id IN $ids GROUP BY a.entityId, a.action ORDER BY a.entityId, 4"
   _deliveroo_q "rider and other events, last 3 days [kind type riderStatus display count last]:" \
     "SELECT e.kind, IFNULL(e.eventType, '-'), IFNULL(JSON_UNQUOTE(JSON_EXTRACT(e.summaryJson, '\$.riderStatus')), '-'), IFNULL(d.displayId, '-'), COUNT(*), DATE_FORMAT(MAX(e.receivedAt), '%m-%d %H:%i:%s') FROM deliverooevent e LEFT JOIN deliverooorder d ON d.shopId = 1 AND d.environment = 'sandbox' AND d.externalOrderId = JSON_UNQUOTE(JSON_EXTRACT(e.summaryJson, '\$.orderId')) WHERE e.environment = 'sandbox' AND e.kind = 'riders' AND e.receivedAt > NOW() - INTERVAL 3 DAY GROUP BY 1, 2, 3, 4 ORDER BY 6"
+  # Both event shapes: order at the top, or under body.
+  local ord="COALESCE(JSON_EXTRACT(e.payload, '\$.body.order'), JSON_EXTRACT(e.payload, '\$.order'))"
+  local joined="channelinboundevent e JOIN deliverooorder d ON d.connectionId = e.connectionId AND d.externalOrderId = JSON_UNQUOTE(JSON_EXTRACT($ord, '\$.id')) WHERE d.id IN $ids"
+  _deliveroo_q "webhook items [display at type shape status updatedAtMs total afterChange archived itemFieldNames items(id8:amends8:code x quantity @unit/unitTotal/total)]:" \
+    "SELECT d.displayId, DATE_FORMAT(e.receivedAt, '%m-%d %H:%i:%s'), IFNULL(JSON_UNQUOTE(JSON_EXTRACT(e.payload, '\$.event')), '-'), IF(JSON_EXTRACT(e.payload, '\$.body.order') IS NULL, 'order', 'body.order'), IFNULL(JSON_UNQUOTE(JSON_EXTRACT($ord, '\$.status')), '-'), IFNULL(JSON_EXTRACT($ord, '\$.updated_at_epoch_ms'), '-'), IFNULL(JSON_EXTRACT($ord, '\$.total_price.fractional'), '-'), IFNULL(JSON_EXTRACT($ord, '\$.total_after_substitutions.fractional'), '-'), IFNULL(JSON_LENGTH($ord, '\$.archived_items'), '-'), IFNULL(REPLACE(JSON_KEYS($ord, '\$.items[0]'), ' ', ''), '-'), IFNULL((SELECT GROUP_CONCAT(CONCAT(IFNULL(LEFT(j.i, 8), 'NOID'), ':', IFNULL(LEFT(j.a, 8), '-'), ':', IFNULL(j.x, '-'), 'x', IFNULL(j.q, '-'), '@', IFNULL(j.u, '-'), '/', IFNULL(j.ut, '-'), '/', IFNULL(j.t, '-'))) FROM JSON_TABLE($ord, '\$.items[*]' COLUMNS (i VARCHAR(64) PATH '\$.id', a VARCHAR(64) PATH '\$.amends.id', x VARCHAR(64) PATH '\$.pos_item_id', q INT PATH '\$.quantity', u INT PATH '\$.unit_price.fractional', ut INT PATH '\$.total_unit_price.fractional', t INT PATH '\$.total_price.fractional')) j), '-') FROM $joined ORDER BY e.id DESC LIMIT 60"
+  _deliveroo_q "item changes asked and applied [orderId at action byStaff details]:" \
+    "SELECT a.entityId, DATE_FORMAT(a.createdAt, '%m-%d %H:%i:%s'), a.action, a.actorUserId IS NOT NULL, IFNULL(a.metadata, JSON_UNQUOTE(JSON_EXTRACT(a.after, '\$.text'))) FROM auditlog a JOIN channelorder co ON co.orderId = a.entityId AND co.shopId = 1 JOIN deliverooorder d ON d.connectionId = co.connectionId AND d.externalOrderId = co.externalOrderId WHERE a.shopId = 1 AND a.entityType = 'order' AND a.action IN ('order.marketplace_items_changed', 'order.deliveroo_items_changed', 'order.deliveroo_item_substituted') AND d.id IN $ids ORDER BY a.id"
+  _deliveroo_q "stock the orders hold [orderId product ingredient quantity]:" \
+    "SELECT s.orderId, s.productId, s.ingredientId, s.quantity FROM orderstockconsumption s JOIN channelorder co ON co.orderId = s.orderId AND co.shopId = 1 JOIN deliverooorder d ON d.connectionId = co.connectionId AND d.externalOrderId = co.externalOrderId WHERE s.shopId = 1 AND d.id IN $ids ORDER BY s.orderId"
+  _deliveroo_q "stock against its ledger, test shop [outlet ingredient stock ledgerSum movements]:" \
+    "SELECT st.outletId, st.ingredientId, st.XX, (SELECT SUM(m.delta) FROM stockmovement m WHERE m.shopId = 1 AND m.outletId = st.outletId AND m.ingredientId = st.ingredientId), (SELECT COUNT(*) FROM stockmovement m WHERE m.shopId = 1 AND m.outletId = st.outletId AND m.ingredientId = st.ingredientId) FROM outletingredientstock st JOIN outlet o ON o.id = st.outletId AND o.shopId = 1 WHERE EXISTS (SELECT 1 FROM deliverooorder d WHERE d.shopId = 1 AND d.environment = 'sandbox') ORDER BY 1, 2 LIMIT 40"
+  _deliveroo_q "sandbox webhook calls [id at address answer reason payloadType secret]:" \
+    "SELECT w.id, DATE_FORMAT(w.receivedAt, '%m-%d %H:%i:%s'), w.address, w.statusCode, IFNULL(w.reason, '-'), IFNULL(w.payloadType, '-'), IFNULL(w.secretLabel, '-') FROM deliveroowebhookcall w WHERE w.environment = 'sandbox' ORDER BY w.id DESC LIMIT 50"
   _deliveroo_q "stored webhooks [display type status at orderFieldNames]:" \
     "SELECT d.displayId, IFNULL(JSON_UNQUOTE(JSON_EXTRACT(e.payload, '\$.event')), '-'), e.status, DATE_FORMAT(e.receivedAt, '%m-%d %H:%i:%s'), IFNULL(JSON_KEYS(e.payload, '\$.order'), JSON_KEYS(e.payload, '\$.body.order')) FROM channelinboundevent e JOIN deliverooorder d ON d.connectionId = e.connectionId AND d.externalOrderId = COALESCE(JSON_UNQUOTE(JSON_EXTRACT(e.payload, '\$.order.id')), JSON_UNQUOTE(JSON_EXTRACT(e.payload, '\$.body.order.id'))) WHERE d.id IN $ids ORDER BY e.id DESC LIMIT 40"
   return 0
