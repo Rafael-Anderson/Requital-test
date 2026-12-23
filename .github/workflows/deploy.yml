@@ -139,6 +139,18 @@ jobs:
     timeout-minutes: 45
     environment: production
     steps:
+      # GitHub's runners sometimes cannot reach the VPS (docs/runbook.md, "SSH
+      # connection timed out"). The address shows which network a run came from.
+      # Information only: no secrets here, and a failed lookup never stops a run.
+      - name: Runner public IP
+        run: |
+          ip="$(curl -4 -fsS --max-time 5 https://checkip.amazonaws.com 2>/dev/null || true)"
+          if [[ "$ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
+            echo "Runner public IP: $ip"
+          else
+            echo "Runner public IP: lookup failed, continuing."
+          fi
+
       - name: Run over SSH
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -176,7 +188,13 @@ jobs:
           printf '%s\n' "$DEPLOY_SSH_KEY" | tr -d '\r' > "$keydir/id"
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" | tr -d '\r' > "$keydir/known_hosts"
 
+          # ConnectionAttempts repeats only the TCP connect, before anything is sent.
+          # Never put this command in a retry loop: a connection lost mid-deploy
+          # would start a second deploy. -E keeps ssh's own messages apart from the
+          # server's output, so the check below cannot be fooled by that output.
+          rc=0
           ssh -T \
+            -E "$keydir/ssh.log" \
             -i "$keydir/id" \
             -o IdentitiesOnly=yes \
             -o BatchMode=yes \
@@ -185,4 +203,10 @@ jobs:
             -o ServerAliveInterval=30 \
             -o ServerAliveCountMax=6 \
             -o ConnectTimeout=20 \
-            "$DEPLOY_USER@$DEPLOY_HOST" "$remote"
+            -o ConnectionAttempts=5 \
+            "$DEPLOY_USER@$DEPLOY_HOST" "$remote" || rc=$?
+          if [ -s "$keydir/ssh.log" ]; then cat "$keydir/ssh.log" >&2; fi
+          if [ "$rc" -eq 255 ] && grep -Eq '^ssh: connect to host .+ port [0-9]+: Connection timed out' "$keydir/ssh.log"; then
+            echo "::error title=Could not reach the server::SSH never connected, so nothing ran on the server. It is safe to use 'Re-run failed jobs'. See docs/runbook.md, 'SSH connection timed out'."
+          fi
+          exit "$rc"
