@@ -487,7 +487,8 @@ export default function MenuBar({ inline = false }: { inline?: boolean } = {}) {
       <ChevronDown className={`size-4 transition-transform ${expanded ? "rotate-180" : ""}`} aria-hidden="true" />
     </button>
   ) : null;
-  const wrapClass = expanded ? "max-md:flex-wrap" : "";
+  // The taller gap between lines keeps the links' 44px tap areas (globals.css) apart.
+  const wrapClass = expanded ? "max-md:flex-wrap max-md:gap-y-3" : "";
   const megaPanel = openItem ? (
     <MegaMenuPanel item={openItem} top={megaTop} left={megaLeft} animation={menuAnimation} onMouseEnter={cancelClose} onMouseLeave={scheduleClose} />
   ) : null;

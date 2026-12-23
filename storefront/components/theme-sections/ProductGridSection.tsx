@@ -236,7 +236,6 @@ function GridProductCard({
   const images = product.images.length > 0 ? product.images.map((i) => i.url) : [product.thumbnail];
   // Post-G0 batch — see ProductCard.tsx's identical comment.
   const imageLoadFade = imageLoad === "fade";
-  const [loadedImages, setLoadedImages] = useState<Set<number>>(new Set());
   const { activeIndex, handlers } = useProductCardImageIndex(images.length, {
     cycle: showCarousel,
     swapOnHover: cardHoverEffect === "swap",
@@ -335,10 +334,10 @@ function GridProductCard({
               key={url}
               src={url}
               alt={product.name}
-              onLoad={imageLoadFade ? () => setLoadedImages((s) => (s.has(i) ? s : new Set(s).add(i))) : undefined}
+              fadeIn={imageLoadFade}
               className="theme-product-image absolute inset-0 w-full h-full object-cover transition-opacity"
               style={{
-                opacity: imageLoadFade && !loadedImages.has(i) ? 0 : i === activeIndex ? 1 : 0,
+                opacity: i === activeIndex ? 1 : 0,
                 // Phase A — crossfade duration from the motion token (150ms
                 // fallback = today).
                 transitionDuration:

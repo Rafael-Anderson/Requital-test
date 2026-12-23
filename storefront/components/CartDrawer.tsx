@@ -58,7 +58,8 @@ export default function CartDrawer() {
   // (default) reproduce today's panel exactly; 'solid' adds a 1px drawer-
   // scheme border, dropShadow false drops the shadow.
   const drawerChrome = `${drawers?.bordersStyle === "solid" ? "border border-drawer-border" : ""} ${
-    drawers?.dropShadow === false ? "" : "shadow-2xl"
+    // Only while open: the closed panel is parked just past the edge, and its shadow showed there.
+    drawers?.dropShadow === false || !open ? "" : "shadow-2xl"
   }`;
 
   // Portalled to <body>: mounted inside <header> (a z-30 stacking context) the drawer's own z-50 only

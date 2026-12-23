@@ -224,4 +224,16 @@ export async function wearLook(seed: PhoneSeed, look: Look): Promise<void> {
   const session = await renewLogin(seed, 'admin');
   const { id } = await api<{ id: number }>('/themes', { method: 'POST', body: JSON.stringify({ name: `Phone ${look}`, fromTemplate: look }) }, session);
   await api(`/themes/${id}/publish`, { method: 'POST', body: '{}' }, session);
+  if (look !== 'bloom') return;
+  // One look (and the one after it) has the shop's own menu, with every kind of item, and the cart as a drawer.
+  await api('/theme', { method: 'PATCH', body: JSON.stringify({ cartLayout: 'drawer' }) }, session);
+  if ((await api<unknown[]>('/menu-items', {}, session)).length) return;
+  const collections = [{ collectionId: seed.collectionId, sortOrder: 0 }];
+  const links = [{ label: 'Peonies and garden roses', linkType: 'COLLECTION', collectionId: seed.collectionId, sortOrder: 0 }];
+  for (const item of [
+    { label: 'Gifts', type: 'DROPDOWN', collections },
+    { label: 'Flowers', type: 'LINK', collectionId: seed.collectionId },
+    { label: 'Occasions', type: 'MEGA', columns: [{ title: 'For someone special', sortOrder: 0, links }] },
+    { label: 'Anniversary and wedding flowers', type: 'DROPDOWN', collections },
+  ]) await api('/menu-items', { method: 'POST', body: JSON.stringify(item) }, session);
 }

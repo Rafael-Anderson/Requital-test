@@ -13,7 +13,7 @@ Background: `docs/reference/storefront.md`. Token and animation checklist: `stor
 - Width comes from `StorefrontPageShell` or `.theme-container`.
 
 **Images and speed**
-- Uploads render through `components/StoreImage.tsx`. `priority` is for the one largest image only.
+- Uploads render through `components/StoreImage.tsx`. `priority` is for the one largest image only. A photo that fades in uses `fadeIn`; never put `opacity: 0` in the server HTML and wait for `onLoad`, a late or missing script then hides it for good.
 - Provider scripts, floating buttons and the cookie banner wait for idle. Fonts are self-hosted; add a new family to `SELF_HOSTED_FONT_FAMILIES`.
 - No entrance animation above the fold.
 
@@ -31,4 +31,4 @@ Background: `docs/reference/storefront.md`. Token and animation checklist: `stor
 - `dark:` classes are not used; they would follow the visitor's OS.
 - Merchant HTML goes through `sanitize-html` (browser) or `sanitize-html-server`; both share `sanitize-style`.
 - A new third-party host needs a CSP entry in `next.config.ts`, or the script is blocked silently.
-- Phones (below `md`; from `md` up nothing changes): `e2e/tests/phone-pages.spec.ts` opens every page on the classic layout and the main pages on each template at 320, 375 and 430 px. Give a small control the `tap` class (an invisible 44 px area, so the drawn size stays), use `tap-list` for a column of links, and add a new dynamic route to `STORE_IDS` in `e2e/phone-routes.ts`.
+- Phones (below `md`; from `md` up nothing changes): `e2e/tests/phone-pages.spec.ts` opens every page on the classic layout and the main pages on each template at 320, 375 and 430 px. Give a small control the `tap` class (menu links have the same area built in) (an invisible 44 px area, so the drawn size stays), use `tap-list` for a column of links, and add a new dynamic route to `STORE_IDS` in `e2e/phone-routes.ts`.

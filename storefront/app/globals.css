@@ -83,10 +83,13 @@
 }
 @layer components {
   @media (max-width: 767px) {
-    .tap {
+    .tap,
+    .theme-nav-link {
       position: relative;
     }
-    .tap::after {
+    /* A menu link's ::after is its hover underline, so its tap area is the ::before. */
+    .tap::after,
+    .theme-nav-link::before {
       content: "";
       position: absolute;
       top: 50%;
