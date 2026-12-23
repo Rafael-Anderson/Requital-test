@@ -10,7 +10,7 @@ test('password reset end to end', async ({ page, request }) => {
   await page.getByLabel('Email').fill(seed.adminEmail);
   await page.getByRole('button', { name: 'Send reset link' }).click();
   await expect(
-    page.getByText('If an account exists for that email, a reset link is on its way.'),
+    page.getByText('If there is an account with an email, a reset link is on its way.', { exact: false }),
   ).toBeVisible();
 
   // The UI deliberately never reveals a reset token for a real inbox to
