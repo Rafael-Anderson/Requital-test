@@ -19,6 +19,7 @@ import {
   ArrayMinSize,
   IsBoolean,
   IsInt,
+  IsOptional,
   IsString,
   Matches,
   Max,
@@ -60,6 +61,27 @@ class SubstituteDto {
   @MaxLength(191)
   @Matches(ID)
   substitutionId!: string;
+
+  // How many of the replacement; left out = as many as were ordered.
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(999)
+  quantity?: number;
+}
+
+class SubstitutionsQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(999)
+  quantity?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  needle?: string;
 }
 
 class PickedDto {
@@ -70,7 +92,7 @@ class PickedDto {
 class MoreTimeDto {
   @IsInt()
   @Min(1)
-  @Max(20)
+  @Max(10)
   minutes!: number;
 }
 
@@ -180,8 +202,9 @@ export class DeliverooRetailController {
     @CurrentUser() ctx: TenantContext,
     @Param('orderId', ParseIntPipe) orderId: number,
     @Param('itemId') itemId: string,
+    @Query() q: SubstitutionsQueryDto,
   ) {
-    return this.retail.substitutions(ctx, orderId, itemId);
+    return this.retail.substitutions(ctx, orderId, itemId, q);
   }
 
   @Roles('admin', 'branch', 'order_manager')
@@ -192,6 +215,12 @@ export class DeliverooRetailController {
     @Param('itemId') itemId: string,
     @Body() dto: SubstituteDto,
   ) {
-    return this.retail.substitute(ctx, orderId, itemId, dto.substitutionId);
+    return this.retail.substitute(
+      ctx,
+      orderId,
+      itemId,
+      dto.substitutionId,
+      dto.quantity,
+    );
   }
 }

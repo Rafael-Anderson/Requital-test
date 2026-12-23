@@ -35,6 +35,8 @@ vi.mock("@/lib/api", () => ({
     writebacks: [],
   }),
   retryShopifyWriteback: vi.fn(),
+  resolveImageUrl: (p: string) => p,
+  getSliderSettings: vi.fn().mockRejectedValue(new Error("off")),
 }));
 import { cancelOrder, getOrder, getShop, updateExternalDelivery } from "@/lib/api";
 
@@ -155,5 +157,40 @@ describe("OrderDetailModal: Shopify orders", () => {
     await user.click(buttons[buttons.length - 1]);
     await waitFor(() => expect(cancelOrder).toHaveBeenCalledWith(42, { alsoCancelInShopify: false }));
     confirmSpy.mockRestore();
+  });
+});
+
+describe("OrderDetailModal: money summary of a marketplace order", () => {
+  const line = (id: number, price: string, quantity: number) =>
+    ({ id, productId: id, productName: `P${id}`, priceAtPurchase: price, quantity }) as unknown as Order["orderitem"][number];
+  const show = (over: Partial<Order>) => {
+    vi.mocked(getShop).mockResolvedValue({} as never);
+    vi.mocked(getOrder).mockResolvedValue({
+      ...fakeOrder(),
+      channel: "talabat",
+      currency: "KWD",
+      externaldelivery: null,
+      deliveryFee: null,
+      orderitem: [line(1, "8", 3), line(2, "9", 3)],
+      ...over,
+    } as never);
+    render(
+      <ToastProvider>
+        <OrderDetailModal orderId={42} onClose={() => {}} />
+      </ToastProvider>,
+    );
+  };
+
+  it("never shows a negative delivery fee: it shows the difference and warns staff", async () => {
+    show({ total: "17" });
+    expect(await screen.findByText("Difference from the items")).toBeInTheDocument();
+    expect(screen.queryByText("Delivery fee")).toBeNull();
+    expect(screen.getByText(/lower than the items on this order. Its total was kept/)).toBeInTheDocument();
+  });
+
+  it("a discount explains a lower total, so nothing is flagged", async () => {
+    show({ total: "46", discountAmount: "5" });
+    expect(await screen.findByText("Discount")).toBeInTheDocument();
+    expect(screen.queryByText("Difference from the items")).toBeNull();
   });
 });

@@ -202,6 +202,13 @@ describe("Marketplace orders desk", () => {
     expect(await screen.findByText(/marketplace price differs from your catalogue price on 1 line/)).toBeInTheDocument();
   });
 
+  it("a marketplace total below the items is flagged, with both figures", async () => {
+    api.listChannelOrders.mockResolvedValue(list([order({ currency: "KWD", total: "17.000", totalBelowItems: "51.000" })]));
+    render(<Page />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/marketplace total \(.*17\.000.*\) is lower than the items \( ?.*51\.000/);
+  });
+
   it("links to the real order and mentions the queued alert", async () => {
     api.listChannelOrders.mockResolvedValue(list([order()]));
     render(<Page />);

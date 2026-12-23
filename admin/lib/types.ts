@@ -135,6 +135,8 @@ export interface Order {
   // Null only for orders created before this field existed — falls back to
   // deriving it from total - subtotal for display in that case.
   deliveryFee: string | null;
+  // Order-level discount (a code, or the marketplace's own offer).
+  discountAmount?: string | null;
   total: string;
   createdAt: string;
   // Null for admin-created orders — only storefront checkout generates one,
@@ -4356,6 +4358,9 @@ export interface ChannelOrder {
   priceMismatch: { externalItemId?: string; payloadMinor: number; catalogMinor: number }[] | null;
   // Only while the order waits for item mappings. No customer details.
   waitingItems: { externalItemId: string; name: string; quantity: number }[] | null;
+  // What the items cost, when that is more than the marketplace says was paid.
+  // Absent on an older API.
+  totalBelowItems?: string | null;
   lastError: string | null;
   alerted: boolean;
   receivedAt: string;

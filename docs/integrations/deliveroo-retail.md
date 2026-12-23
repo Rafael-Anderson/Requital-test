@@ -100,7 +100,9 @@ catalogue goes through the Catalogue API with Sync to Deliveroo).
   a remake is a new order showing its parent.
 - **Picking an order item by item** (`deliveroo-picking.service.ts`). The order's Deliveroo panel has a tick per item
   (`PUT .../prep-state/items/{item}`, method MANUAL), "Change quantity" or "Remove", "Replace", and for a just-in-time order
-  "Need more time?" (2 to 20 minutes, once per order, before a rider is assigned; Deliveroo decides and its reason is shown).
+  "Need more time?" (1 to 10 minutes, once per order, before a rider is assigned; Deliveroo decides and its reason is shown).
+  "Replace" opens a search box: `GET .../substitute` needs `limit` (we send 5) and `quantity`, and takes a search word
+  (`needle`, 10 characters or fewer works best); its refusals stay in the box.
   An item can be changed only once and gets a new id, so the answer of every change is stored at once.
 - **No ready step**: accepting IS "packed and ready" in the Picking flow, and after it the preparation state is closed (422
   `ORDER_NOT_PICKABLE`). So `capabilitiesFor('retail')` turns `markReady` and `scheduledConfirm` off and the desk hides both.
@@ -146,11 +148,11 @@ is INFERRED from the documented call each scenario is named after.
 | 1 | Start picking | `PUT .../start_picking` | Nothing: sent when the order arrives |
 | 2 | Accept | `PUT .../accept` | Orders > Marketplace, Accept |
 | 3 | Reject | `PUT .../reject` | Orders > Marketplace, Reject, choose a reason |
-| 4 | Amend order | `POST .../amendments` | Open the order, Deliveroo panel, Replace and choose a product. If Deliveroo has none: Platform admin, "Amend: one fewer of this item" |
+| 4 | Amend order | `POST .../amendments` | Open the order, Deliveroo panel, Replace on an item with 2 or more. Search word `Orange`, `Cookies` or `Wine`, "How many" lower than was ordered, Search, choose a product, Replace. The sandbox answers 500 to an amendment sent before this search |
 | 5 | Fetch active orders | `GET .../sites/{site}/orders/active` | Nothing (every 2 minutes), or Platform admin, "Fetch active orders" |
 | 6 | Update order items | `PUT /picking/v2/orders/{id}` | Deliveroo panel, "Change quantity" and Save, or "Remove" |
 | 7 | Accept JIT order | `PUT .../accept` | Orders > Marketplace, Accept |
-| 8 | Auto-complete JIT order | none; order webhook | Do NOT accept. Wait: the rider leaves and the order turns to accepted |
+| 8 | Auto-complete JIT order | none; order webhook | Do NOT accept. (On 2026-12-23 the sandbox sent no rider and no `rider_assignment_flow` for two such orders; asked Deliveroo.) Wait: the rider leaves and the order turns to accepted |
 | 9 | Get order preparation state | `GET .../prep-state` | Tick one item in the panel, then Platform admin, "Get order preparation state" |
 | 10 | Get item preparation state | `GET .../prep-state/items/{item}` | Tick the item, then Platform admin, choose it, "Get item preparation state" |
 | 11 | Add or update item preparation state | `PUT .../prep-state/items/{item}` | Tick the item. If a scan is asked: Platform admin, "Send item as scanned" |
@@ -168,6 +170,16 @@ lines, total, VAT, stock (what was removed is released, what was added is reserv
 - **Once only**: `snapshotVersion` goes up when the content changes and `appliedVersion` follows it inside the same transaction,
   so the same order by answer, webhook and poll is applied once. A changed item gets a new id at Deliveroo; a payload that still
   names a retired id, or with an older `updated_at`, is stale and ignored.
+- **A missing item is not a removed item.** An item leaves our order only when Deliveroo says so (`archived_items`, or `amends` /
+  `original` on another item, or quantity 0), when we asked for its removal or replacement, or when its product came back under a
+  new id. Anything else a payload leaves out stays, and its id is not retired. A payload that names a retired id but is newer than
+  what is stored makes us read the order from Deliveroo (`readBack`), and that answer wins.
+- **Total**: Deliveroo's own figure is kept even when it does not fit the items. The Marketplace desk and the order then show the
+  difference and ask staff to check (`totalBelowItems`), never a negative delivery fee.
+- **What the sandbox really sends** (read 2026-12-23, site 101): the answer to PUT and to POST, and the GET afterwards, hold ONLY the
+  changed item, under its old id, with an empty `archived_items`, `total_after_substitutions` 0 and `updated_at_epoch_ms` 0 (we read
+  both zeros as "not said"). `total_price` ignores quantities (3 x 8.00 + 3 x 9.00 is sent as 17.00). A call that does not belong to
+  the scenario the order was made for answers 500 `unknown_error`.
 - **Refused**: nothing changes. **Answer lost** (timeout, 5xx, or a success without the order): nothing is guessed, the order is
   read back from Deliveroo first (`readBack`), for up to 24 hours.
 - **Not applied yet**: tried again every minute, every 15 minutes after an hour, for 7 days (`syncRetryAt`, a 15-second job). The
@@ -212,7 +224,7 @@ the nightly analytics rollup of a past day is not recomputed.
 7. Which rider payload shape the Retail suite sends (all three are read).
 8. Whether `start_picking` needs a `batch_context` body (we send `{}`).
 9. Whether "need more time" is enabled for the site (`NMT_NOT_ENABLED` otherwise), and its limit: the guide says both 10 and 20
-   minutes (we allow 20 and show Deliveroo's refusal).
+   minutes, the portal 1 to 10 (we allow 10).
 10. Whether just-in-time orders will be used in production. Deliveroo's Technical Integration Manager adds test sites and extends
     the auto-rejection time.
 11. Whether substitutions are enabled for the site, so that Get substitutes returns products.

@@ -30,6 +30,15 @@ import type {
 
 const logger = createLogger('ChannelOrders');
 
+// The items of the order less its discount, to compare with what the marketplace
+// says was paid.
+const GOODS_SQL = `(SELECT SUM(oi.priceAtPurchase * oi.quantity) - COALESCE(o.discountAmount, 0)
+                 FROM orderitem oi WHERE oi.orderId = o.id)`;
+
+// Written by releases before 2026-12-23 when the marketplace cancelled an order
+// that was cancelled here too. Nothing is wrong then.
+const ALREADY_CANCELLED = /^Cannot cancel an order that is already/;
+
 // A press's claim on an order is reclaimable after this (a crashed request).
 export const CLAIM_STALE_SECONDS = 120;
 
@@ -87,7 +96,8 @@ export class ChannelOrdersService {
       params.push(q.state);
     }
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT co.*, cc.apiSuite, o.shopOrderNumber, o.total AS orderTotal, o.status AS orderStatus
+      `SELECT co.*, cc.apiSuite, o.shopOrderNumber, o.total AS orderTotal, o.status AS orderStatus,
+              ${GOODS_SQL} AS orderGoods
          FROM channelorder co LEFT JOIN \`order\` o ON o.id = co.orderId AND o.shopId = co.shopId
          LEFT JOIN channelconnection cc ON cc.id = co.connectionId AND cc.shopId = co.shopId
         WHERE ${where.join(' AND ')}
@@ -160,7 +170,19 @@ export class ChannelOrdersService {
             quantity: l.quantity,
           }))
         : null,
-      lastError: r.lastError as string | null,
+      // The items cost more than the marketplace says was paid. Its total is kept;
+      // null = they agree, or fees explain the difference.
+      totalBelowItems:
+        r.orderTotal !== null &&
+        r.orderGoods !== null &&
+        Number(r.orderTotal) < Number(r.orderGoods)
+          ? trimDecimal(r.orderGoods as string)
+          : null,
+      lastError:
+        r.orderStatus === 'cancelled' &&
+        ALREADY_CANCELLED.test((r.lastError as string | null) ?? '')
+          ? null
+          : (r.lastError as string | null),
       // Whether the new-order WhatsApp alert was queued for this order.
       alerted: !!r.alertedAt,
       receivedAt: r.receivedAt as Date,
@@ -193,7 +215,8 @@ export class ChannelOrdersService {
 
   private async one(ctx: TenantContext, id: number) {
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT co.*, cc.apiSuite, o.shopOrderNumber, o.total AS orderTotal, o.status AS orderStatus
+      `SELECT co.*, cc.apiSuite, o.shopOrderNumber, o.total AS orderTotal, o.status AS orderStatus,
+              ${GOODS_SQL} AS orderGoods
          FROM channelorder co LEFT JOIN \`order\` o ON o.id = co.orderId AND o.shopId = co.shopId
          LEFT JOIN channelconnection cc ON cc.id = co.connectionId AND cc.shopId = co.shopId
         WHERE co.id = ? AND co.shopId = ?`,

@@ -1,5 +1,9 @@
 import { inclusiveVat } from '../../inclusive-vat';
 import { mapDeliverooOrder, orderSnapshot } from './deliveroo-order.mapper';
+import {
+  splitMissing,
+  totalWithoutAnswer,
+} from './deliveroo-order-sync.service';
 
 const aed = (fractional: number) => ({ fractional, currency_code: 'AED' });
 const item = (over: Record<string, unknown> = {}) => ({
@@ -83,6 +87,112 @@ describe('orderSnapshot', () => {
     expect(orderSnapshot(order({ items: [] }))).toBeNull();
     expect(orderSnapshot(order({ total_price: undefined }))).toBeNull();
     expect(orderSnapshot(null)).toBeNull();
+  });
+});
+
+describe('what the sandbox answers to a change (2026-12-23)', () => {
+  // Only the changed item under its old id, no new totals, time 0.
+  const answer = (over: Record<string, unknown> = {}) =>
+    order({
+      total_price: aed(1700),
+      total_after_substitutions: aed(0),
+      substituted_items_total: aed(1700),
+      partners_final_order_total: { currency_code: '', fractional: 0 },
+      updated_at_epoch_ms: 0,
+      ...over,
+    });
+
+  it('time 0 is unknown, and the missing items are not said to be gone', () => {
+    expect(orderSnapshot(answer())).toMatchObject({
+      snapshot: { totalMinor: 1700, changed: false },
+      retiredIds: [],
+      updatedAtMs: null,
+    });
+  });
+
+  it('a total of 0 with items left is unknown, not free', () => {
+    expect(
+      orderSnapshot(answer({ archived_items: [item({ id: 'it-0' })] }))
+        ?.snapshot.totalMinor,
+    ).toBeNull();
+  });
+
+  it('an empty list counts only as the answer to our own change', () => {
+    expect(orderSnapshot(answer({ items: [] }))).toBeNull();
+    expect(orderSnapshot(answer({ items: [] }), true)?.snapshot.lines).toEqual(
+      [],
+    );
+  });
+
+  it('an item that names what it stands for retires that id', () => {
+    expect(
+      orderSnapshot(order({ items: [item({ id: 'n', amends: { id: 'o' } })] }))
+        ?.retiredIds,
+    ).toEqual(['o']);
+  });
+});
+
+describe('splitMissing', () => {
+  const i = (id: string, plu: string | null, name = 'x') => ({
+    id,
+    plu,
+    name,
+    quantity: 1,
+    barcode: null,
+  });
+  const run = (
+    stored: ReturnType<typeof i>[],
+    incoming: ReturnType<typeof i>[],
+    said: string[] = [],
+    asked: { id: string; quantity: number; leaves: boolean }[] = [],
+  ) => {
+    const r = splitMissing(
+      stored,
+      incoming,
+      incoming.map((x) => x.id),
+      said,
+      asked,
+    );
+    return [r.kept.map((x) => x.id), r.gone];
+  };
+
+  it('keeps an item a reply only leaves out', () => {
+    expect(run([i('a', '1'), i('b', '2')], [i('a', '1')])).toEqual([['b'], []]);
+  });
+
+  it('lets one go that Deliveroo names, that we asked to remove, or that came back under a new id', () => {
+    const stored = [i('a', '1'), i('b', '2')];
+    expect(run(stored, [i('a', '1')], ['b'])).toEqual([[], ['b']]);
+    expect(
+      run(stored, [i('a', '1')], [], [{ id: 'b', quantity: 1, leaves: true }]),
+    ).toEqual([[], ['b']]);
+    expect(run(stored, [i('a', '1'), i('c', '2')])).toEqual([[], ['b']]);
+    // A lower quantity is not leaving.
+    expect(
+      run(stored, [i('a', '1')], [], [{ id: 'b', quantity: 1, leaves: false }]),
+    ).toEqual([['b'], []]);
+  });
+
+  it('one new line of a product stands for one old line of it', () => {
+    const two = [i('a', '1'), i('b', '1')];
+    expect(run(two, [i('c', '1')])).toEqual([['b'], ['a']]);
+    // Deliveroo said which one: the other stays.
+    expect(run(two, [i('c', '1')], ['b'])).toEqual([['a'], ['b']]);
+  });
+
+  it('items without a product code are compared by name', () => {
+    expect(
+      run([i('a', null, 'Card'), i('b', null, 'Bow')], [i('c', null, 'Bow')]),
+    ).toEqual([['a'], ['b']]);
+  });
+});
+
+describe('totalWithoutAnswer', () => {
+  it('moves with the goods, and stays when the old total never covered them', () => {
+    expect(totalWithoutAnswer(9600, 9600, 7100, 0)).toBe(7100);
+    expect(totalWithoutAnswer(9000, 9600, 7100, 600)).toBe(6500);
+    // 17.00 for goods worth 51.00: the sandbox ignores quantities.
+    expect(totalWithoutAnswer(1700, 5100, 4300, 0)).toBe(1700);
   });
 });
 

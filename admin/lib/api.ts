@@ -3490,15 +3490,16 @@ export function askDeliverooMoreTime(orderId: number, minutes: number) {
     body: JSON.stringify({ minutes }),
   });
 }
-export function listDeliverooSubstitutions(orderId: number, itemId: string) {
+export function listDeliverooSubstitutions(orderId: number, itemId: string, quantity: number, needle: string) {
+  const q = new URLSearchParams({ quantity: String(quantity), ...(needle ? { needle } : {}) });
   return apiFetch<DeliverooSubstitution[]>(
-    `/deliveroo/orders/${orderId}/items/${encodeURIComponent(itemId)}/substitutions`,
+    `/deliveroo/orders/${orderId}/items/${encodeURIComponent(itemId)}/substitutions?${q}`,
   );
 }
-export function substituteDeliverooItem(orderId: number, itemId: string, substitutionId: string) {
+export function substituteDeliverooItem(orderId: number, itemId: string, substitutionId: string, quantity: number) {
   return apiFetch<{ ok: boolean }>(`/deliveroo/orders/${orderId}/items/${encodeURIComponent(itemId)}/substitute`, {
     method: "POST",
-    body: JSON.stringify({ substitutionId }),
+    body: JSON.stringify({ substitutionId, quantity }),
   });
 }
 
