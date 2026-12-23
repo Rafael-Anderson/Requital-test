@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call -- bodies are untyped supertest JSON and fixtures are untyped JSON */
 import 'dotenv/config';
 import type { INestApplication } from '@nestjs/common';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import request from 'supertest';
 import * as bcrypt from 'bcryptjs';
 import sharp from 'sharp';
@@ -1670,7 +1672,8 @@ describe('Deliveroo Retail Platform Suite', () => {
       await deliverPicking(ca, {
         ...t.o,
         status: 'accepted',
-        updated_at_epoch_ms: 2_000,
+        // The sandbox keeps the time of the first event.
+        updated_at_epoch_ms: 1_000,
       });
       await t.check(orderId);
       const panel = await r()
@@ -1721,6 +1724,69 @@ describe('Deliveroo Retail Platform Suite', () => {
         }
       },
     );
+
+    it('the repair of an order that was doubled: its items and stock come back, others are left alone', async () => {
+      const t = await threeLines();
+      const other = await twoLines();
+      const co = await viaOrders(t.o);
+      const orderId = Number(co.orderId);
+      await deliverPicking(ca, t.o);
+      await t.check(orderId);
+      // What the release of 2026-12-23 left behind, and its effect on the order.
+      const row = await deliverooOrder(ca.id, t.o.id);
+      const snap = row.snapshotJson as { lines: Record<string, unknown>[] };
+      await db.execute(
+        `UPDATE deliverooorder SET snapshotJson = ?, snapshotVersion = snapshotVersion + 1, upstreamUpdatedMs = 1001 WHERE id = ?`,
+        [
+          JSON.stringify({
+            ...snap,
+            lines: [
+              ...snap.lines.map((l) => ({ ...l, itemId: null })),
+              ...snap.lines,
+            ],
+          }),
+          row.id,
+        ],
+      );
+      await sync().apply(Number(row.id));
+      expect((await state(orderId)).items).toHaveLength(6);
+      expect(await stock(t.roses)).toBe(-1);
+
+      const sql = readFileSync(
+        join(
+          __dirname,
+          '../prisma/migrations/20261231100000_deliveroo_doubled_items_repair/migration.sql',
+        ),
+        'utf8',
+      );
+      expect(sql).toContain('d.`shopId` = 1');
+      const repair = () =>
+        db.execute(
+          sql
+            .replace(/^--.*$/gm, '')
+            .replace('d.`shopId` = 1', `d.\`shopId\` = ${a.shopId}`)
+            .replace(/;\s*$/, ''),
+        );
+      const before = await deliverooOrder(ca.id, other.o.id);
+      expect((await repair()).affectedRows).toBe(1);
+      expect((await repair()).affectedRows).toBe(0);
+      expect(await deliverooOrder(ca.id, other.o.id)).toEqual(before);
+      await sync().retry(new Date(Date.now() + 16 * 60_000));
+      const now = await state(orderId);
+      expect(now.total).toBe(121);
+      expect(now.items.map((i) => i.join()).sort()).toEqual(
+        [
+          [t.roses.id, 3, 25],
+          [t.tulips.id, 2, 10.5],
+          [t.roses.id, 1, 25],
+        ]
+          .map((i) => i.join())
+          .sort(),
+      );
+      expect(await stock(t.roses)).toBe(3);
+      expect(await stock(t.tulips)).toBe(6);
+      await settled(t.o.id);
+    });
 
     it('a real change still arrives, and a later /orders webhook does not undo it', async () => {
       const t = await threeLines();
