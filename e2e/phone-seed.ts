@@ -33,10 +33,10 @@ const PRODUCTS: [string, number][] = [
   ['Sunflower basket', 1_249.75],
 ];
 
-// Every product photo in the seed is a placehold.co address; the tests answer it with this
-// drawing, so no run depends on an outside site.
+// Every product photo in the seed is an address on our own API that does not exist (the admin
+// only loads images from there); the tests answer it with this drawing.
 export function flowerSvg(url: string): string {
-  const petal = ['#F08FB0', '#E2574C', '#8E7CC3', '#F6B26B'][Number(new URL(url).searchParams.get('n') ?? 0) % 4];
+  const petal = ['#F08FB0', '#E2574C', '#8E7CC3', '#F6B26B'][Number(/flower-(\d+)/.exec(url)?.[1] ?? 0) % 4];
   return `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 80 80"><rect width="80" height="80" fill="#E6F2F2"/><path d="M40 42v30" stroke="#3E7C4F" stroke-width="4"/><g fill="${petal}"><circle cx="40" cy="22" r="11"/><circle cx="55" cy="33" r="11"/><circle cx="49" cy="49" r="11"/><circle cx="31" cy="49" r="11"/><circle cx="25" cy="33" r="11"/></g><circle cx="40" cy="37" r="8" fill="#F2C14E"/></svg>`;
 }
 
@@ -93,7 +93,7 @@ export async function seedPhoneShop(): Promise<PhoneSeed> {
     const products: number[] = [seed.simpleProduct.id, seed.variantProduct.id];
     for (const [i, [name, price]] of PRODUCTS.entries()) {
       const p = await call('/products', 'POST', {
-        name, price, sku: `PHONE-LONG-REFERENCE-${seed.runId}-${i}`, status: 'Available', thumbnail: `https://placehold.co/400x400.png?n=${i}`,
+        name, price, sku: `PHONE-LONG-REFERENCE-${seed.runId}-${i}`, status: 'Available', thumbnail: `${API_URL}/uploads/phone-flower-${i}.svg`,
         collectionIds: [seed.collectionId], trackInventory: true,
       });
       products.push(p.id);
@@ -139,7 +139,7 @@ export async function seedPhoneShop(): Promise<PhoneSeed> {
     const theme = await call('/themes', 'POST', { name: 'Summer collection preview theme', fromTemplate: 'atelier' });
     await api(`/public/${seed.subdomain}/abandoned-carts`, {
       method: 'POST',
-      body: JSON.stringify({ outletId: seed.outletId, customerName: PEOPLE[2], customerPhone: '0505556677', cartItems: [{ productId: products[2], name: LONG, price: 125_499.5, quantity: 2, thumbnail: 'https://placehold.co/400x400.png' }] }),
+      body: JSON.stringify({ outletId: seed.outletId, customerName: PEOPLE[2], customerPhone: '0505556677', cartItems: [{ productId: products[2], name: LONG, price: 125_499.5, quantity: 2, thumbnail: `${API_URL}/uploads/phone-flower-1.svg` }] }),
     });
     // The delivered order already has its unanswered survey.
     await db.query('UPDATE surveyresponse SET rating = 4, comment = ?, respondedAt = NOW(3) WHERE orderId = ? AND shopId = ?', ['Lovely flowers, though the vase had a small chip on the rim. The driver was very polite and called ahead.', orders[4], shopId]);
@@ -187,7 +187,8 @@ export async function seedPhoneShop(): Promise<PhoneSeed> {
 // A session's access lasts 15 minutes and several pages renewing it at the same moment
 // would trip the reuse protection, so each role renews once before its pages open.
 export async function renewLogin(seed: PhoneSeed, who: Role): Promise<StorageState> {
-  const cookie = seed.logins[who].cookies.map((c) => `${c.name}=${c.value}`).join('; ');
+  // Only the refresh cookie: with an access cookie beside it the API also wants a CSRF token.
+  const cookie = seed.logins[who].cookies.filter((c) => c.name.endsWith('-rt')).map((c) => `${c.name}=${c.value}`).join('; ');
   const res = await retryOn429(() => fetch(`${API_URL}/auth/refresh`, { method: 'POST', headers: { Cookie: cookie } }));
   if (!res.ok) throw new Error(`phone seed: could not renew the ${who} session: ${res.status}`);
   seed.logins[who] = stateOf(sessionFromResponse(res));

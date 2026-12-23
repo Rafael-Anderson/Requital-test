@@ -63,6 +63,12 @@ export class ListOrdersQueryDto {
   @IsDateString()
   dateTo?: string;
 
+  // The phone's Done tab: orders delivered at or after this instant (the reader's own
+  // midnight), whenever they were placed.
+  @IsOptional()
+  @IsDateString()
+  deliveredSince?: string;
+
   // Admin-only filter (branch users are always forced to their own outlet
   // server-side regardless of this value — see resolveOutletFilter). Absent
   // for an admin means "all branches".

@@ -1,5 +1,6 @@
 "use client";
 
+import RowCards from "@/components/ui/RowCards";
 import { useCallback, useEffect, useState } from "react";
 import { listPlatformWebhookLog, type PlatformWebhookEvent } from "@/lib/platform-api";
 
@@ -63,7 +64,7 @@ export default function PlatformWebhooksPage() {
         </select>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-platform-surface">
+      <RowCards className="overflow-x-auto rounded-2xl border border-slate-800 bg-platform-surface">
         <table className="w-full text-sm">
           <thead className="border-b border-slate-800 text-start text-[11.5px] max-md:text-xs font-bold uppercase tracking-wide text-slate-500">
             <tr>
@@ -95,7 +96,7 @@ export default function PlatformWebhooksPage() {
         {events?.length === 0 && (
           <div className="p-8 text-center text-sm text-slate-500">No webhook activity yet.</div>
         )}
-      </div>
+      </RowCards>
     </div>
   );
 }

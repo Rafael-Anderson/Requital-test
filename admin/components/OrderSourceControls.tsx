@@ -85,7 +85,7 @@ export default function OrderSourceControls({
           : `${sources.length} selected`;
 
   return (
-    <div className="flex flex-wrap items-center gap-2" data-testid="order-source-controls">
+    <div className="flex flex-wrap items-center gap-2 max-md:flex-col max-md:items-stretch" data-testid="order-source-controls">
       <div className="relative" ref={rootRef}>
         <button
           type="button"
@@ -93,18 +93,18 @@ export default function OrderSourceControls({
           aria-haspopup="true"
           aria-expanded={open}
           aria-controls={listId}
-          className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 px-3 text-sm outline-none cursor-pointer focus:border-accent focus:ring-[3px] focus:ring-accent/20"
+          className="inline-flex max-md:w-full h-9 items-center gap-1.5 rounded-[10px] border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 px-3 text-sm outline-none cursor-pointer focus:border-accent focus:ring-[3px] focus:ring-accent/20"
         >
           <span className="text-text-muted">Source:</span>
           <span className="font-medium text-text-primary dark:text-zinc-100">{summary}</span>
-          <ChevronDown className="size-4 text-text-faint" aria-hidden="true" />
+          <ChevronDown className="size-4 text-text-faint max-md:ms-auto" aria-hidden="true" />
         </button>
         {open && (
           <div
             id={listId}
             role="group"
             aria-label="Filter by source"
-            className="popover-in absolute start-0 top-full z-50 mt-1.5 min-w-48 rounded-[10px] border border-border dark:border-white/10 bg-surface dark:bg-zinc-900 py-1 shadow-lg shadow-black/10"
+            className="popover-in max-md:static max-md:w-full max-md:shadow-none absolute start-0 top-full z-50 mt-1.5 min-w-48 rounded-[10px] border border-border dark:border-white/10 bg-surface dark:bg-zinc-900 py-1 shadow-lg shadow-black/10"
           >
             <label className="flex items-center gap-2 px-3 py-1.5 text-sm cursor-pointer hover:bg-black/5 dark:hover:bg-white/10">
               <Checkbox
@@ -143,7 +143,7 @@ export default function OrderSourceControls({
           </div>
         )}
       </div>
-      <div className="w-44">
+      <div className="w-44 max-md:w-full">
         <Select
           aria-label="Sort orders"
           value={sort}

@@ -17,6 +17,7 @@ const TONE = {
 // only, so it reads the same in RTL.
 export default function OrderSourceTag({
   order,
+  always = false,
   className = "",
 }: {
   order: {
@@ -24,10 +25,12 @@ export default function OrderSourceTag({
     channel?: string | null;
     udoraShop?: { name: string } | null;
   };
+  // Names the website too (the phone's order cards have room for it).
+  always?: boolean;
   className?: string;
 }) {
   const entry = orderSourceEntry(order.source);
-  if (!entry || !showsSourceTag(entry.key)) {
+  if (!entry || !(always || showsSourceTag(entry.key))) {
     // A marketplace with no registry entry (the test marketplace) keeps its
     // existing badge so it never reads as a website order.
     return isMarketplaceChannel(order.channel) ? (

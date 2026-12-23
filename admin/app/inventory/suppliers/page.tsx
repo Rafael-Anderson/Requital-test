@@ -1,5 +1,7 @@
 "use client";
 
+import PhoneFilter from "@/components/phone/PhoneFilter";
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Archive, ArchiveRestore, Pencil, Plus, Trash2 } from "lucide-react";
@@ -91,7 +93,7 @@ export default function SuppliersPage() {
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Suppliers</PageTitle>
         <div className="flex items-center gap-3">
-          <Select
+          <PhoneFilter active={filter !== "active"}><Select
             aria-label="Filter suppliers"
             value={filter}
             onChange={(e) => setFilter(e.target.value as "active" | "archived" | "all")}
@@ -99,12 +101,14 @@ export default function SuppliersPage() {
             <option value="active">Active</option>
             <option value="archived">Archived</option>
             <option value="all">All</option>
-          </Select>
+          </Select></PhoneFilter>
           {isAdmin && (
-            <Button variant="primary" onClick={() => setCreating(true)}>
-              <Plus className="-mt-0.5 me-1 inline size-4" />
-              New supplier
-            </Button>
+            <CreateButton label="New supplier" onClick={() => setCreating(true)}>
+              <Button variant="primary" onClick={() => setCreating(true)}>
+                <Plus className="-mt-0.5 me-1 inline size-4" />
+                New supplier
+              </Button>
+            </CreateButton>
           )}
         </div>
       </div>

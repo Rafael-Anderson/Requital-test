@@ -119,12 +119,12 @@ export default function UserMenu() {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="relative flex size-9 items-center justify-center rounded-full before:absolute before:-inset-1 before:content-[''] bg-text-primary text-white dark:bg-white dark:text-black text-sm font-semibold cursor-pointer hover:opacity-90 transition-opacity"
+        className="group flex items-center justify-center rounded-full cursor-pointer max-md:size-11 md:relative md:before:absolute md:before:-inset-1 md:before:content-['']"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label="Your account"
       >
-        {initial}
+        <span className="flex size-9 items-center justify-center rounded-full bg-text-primary text-sm font-semibold text-white transition-opacity group-hover:opacity-90 dark:bg-white dark:text-black">{initial}</span>
       </button>
 
       {open && phone && (

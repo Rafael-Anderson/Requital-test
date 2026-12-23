@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { ListFilter } from "lucide-react";
 import Sheet from "@/components/ui/Sheet";
 import { MAIN } from "@/components/phone/look";
@@ -10,6 +10,18 @@ import { setFilterSlot, usePhoneChrome } from "@/lib/phone-chrome";
 export default function FilterButton() {
   const { filters } = usePhoneChrome();
   const [open, setOpen] = useState(false);
+  // A page with its own Apply button closes the sheet with it (its Done is hidden).
+  const slot = useCallback((el: HTMLDivElement | null) => {
+    setFilterSlot(el);
+    const close = (e: Event) => {
+      if ((e.target as HTMLElement).closest("[data-apply]")) setTimeout(() => setOpen(false));
+    };
+    el?.addEventListener("click", close);
+    return () => {
+      el?.removeEventListener("click", close);
+      setFilterSlot(null);
+    };
+  }, []);
   const list = Object.values(filters);
   if (!list.length) return null;
   const on = list.some(Boolean);
@@ -30,12 +42,12 @@ export default function FilterButton() {
           title="Filter and sort"
           onClose={() => setOpen(false)}
           footer={
-            <button type="button" onClick={() => setOpen(false)} className={`${MAIN} !min-h-[54px] !text-base`}>
+            <button type="button" onClick={() => setOpen(false)} className={`${MAIN} filter-done !min-h-[54px] !text-base`}>
               Done
             </button>
           }
         >
-          <div ref={setFilterSlot} className="space-y-3 px-1 pb-2" />
+          <div ref={slot} className="space-y-3 px-1 pb-2" />
         </Sheet>
       )}
     </>

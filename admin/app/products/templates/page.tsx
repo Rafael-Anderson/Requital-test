@@ -1,5 +1,6 @@
 "use client";
 
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Pencil, Plus, Trash2 } from "lucide-react";
@@ -61,12 +62,14 @@ export default function TemplatesPage() {
       <ProductsTabs />
       <div className="flex items-center justify-between mb-1">
         <PageTitle className="text-2xl font-semibold">Templates</PageTitle>
-        <Link href="/products/templates/new">
-          <Button variant="primary">
-            <Plus className="size-4 inline -mt-0.5 me-1" />
-            New template
-          </Button>
-        </Link>
+        <CreateButton label="New template" href="/products/templates/new">
+          <Link href="/products/templates/new">
+            <Button variant="primary">
+              <Plus className="size-4 inline -mt-0.5 me-1" />
+              New template
+            </Button>
+          </Link>
+        </CreateButton>
       </div>
       <p className="text-sm text-text-muted mb-4">
         Marketing groupings that cut across collections, like &quot;Summer Sale&quot; or &quot;New Arrivals&quot;.

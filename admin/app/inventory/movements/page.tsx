@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import PhoneFilter from "@/components/phone/PhoneFilter";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listStockMovements } from "@/lib/api";
 import { ADJUSTMENT_REASON_LABELS, type StockMovement, type StockMovementType } from "@/lib/types";
@@ -80,7 +81,9 @@ export default function StockMovementsPage() {
       <InventoryTabs />
       <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
         <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Movement History</PageTitle>
+        <PhoneFilter active={Boolean(typeFilter)}>
         <select
+          aria-label="Filter by movement"
           value={typeFilter}
           onChange={(e) => setTypeFilter(e.target.value as StockMovementType | "")}
           className="h-9 border border-border dark:border-white/15 rounded-[10px] px-3 text-[13.5px] font-semibold bg-surface dark:bg-zinc-900 transition-colors hover:border-[#D3D8D7] dark:hover:border-white/30 cursor-pointer"
@@ -90,6 +93,7 @@ export default function StockMovementsPage() {
           <option value="TRANSFER">Transfers only</option>
           <option value="PURCHASE_RECEIPT">Purchase receipts only</option>
         </select>
+        </PhoneFilter>
       </div>
       {error && <InlineErrorMessage className="mb-3">{error}</InlineErrorMessage>}
 

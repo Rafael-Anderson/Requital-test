@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { deleteDiscount, listCollections, listDiscounts, listProducts, updateDiscount } from "@/lib/api";
@@ -34,7 +35,7 @@ export default function DiscountsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [collections, setCollections] = useState<Collection[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [editing, setEditing] = useState<Discount | null | "new">(null);
+  const [editing, setEditing] = useState<Discount | null | "new">(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("new") === "1" ? "new" : null));
 
   // The discounts, the products and the collections load independently: the
   // table must not wait on (or be lost to) the two lists that only feed the
@@ -105,10 +106,10 @@ export default function DiscountsPage() {
       <ProductsTabs />
       <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
         <PageTitle className="text-2xl font-semibold">Discounts</PageTitle>
-        <Button variant="primary" onClick={() => setEditing("new")}>
+        <CreateButton label="New discount" onClick={() => setEditing("new")}><Button variant="primary" onClick={() => setEditing("new")}>
           <Plus className="size-4 inline -mt-0.5 me-1" />
           New discount
-        </Button>
+        </Button></CreateButton>
       </div>
 
       {error && <InlineErrorMessage className="mb-3">{error}</InlineErrorMessage>}

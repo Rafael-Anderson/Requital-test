@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import PhoneFilter from "@/components/phone/PhoneFilter";
 import { orderTypeLabel } from "@/lib/delivery-assignment";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -225,6 +226,7 @@ function OrderHistoryContent() {
       </BulkActionBar>
 
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <PhoneFilter active={sources.length > 0 || udoraShops.length > 0}>
         <OrderSourceControls
           sources={sources}
           sort={sort}
@@ -243,6 +245,7 @@ function OrderHistoryContent() {
         <Button size="sm" variant="secondary" onClick={handleExportAll}>
           Export all
         </Button>
+        </PhoneFilter>
       </div>
 
       {/* Below md: a tappable card per order (tap opens it); md and up: the table. */}

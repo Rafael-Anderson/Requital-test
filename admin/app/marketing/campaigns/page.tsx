@@ -1,5 +1,6 @@
 "use client";
 
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -58,12 +59,14 @@ export default function CampaignsPage() {
       <div className="flex items-center justify-between flex-wrap gap-2 mb-[18px]">
         <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Campaigns</PageTitle>
         {enabled && (
-          <Link href="/marketing/campaigns/new">
-            <Button size="sm">
-              <Plus className="size-3.5 inline -mt-0.5 me-1" />
-              New campaign
-            </Button>
-          </Link>
+          <CreateButton label="New campaign" href="/marketing/campaigns/new">
+            <Link href="/marketing/campaigns/new">
+              <Button size="sm">
+                <Plus className="size-3.5 inline -mt-0.5 me-1" />
+                New campaign
+              </Button>
+            </Link>
+          </CreateButton>
         )}
       </div>
       <CampaignReadiness onLoaded={(s) => setEnabled(s.enabled)} />

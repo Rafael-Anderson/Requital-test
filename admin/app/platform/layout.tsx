@@ -28,7 +28,7 @@ function PlatformChrome({ children }: { children: React.ReactNode }) {
   if (pathname === "/platform/login") return <>{children}</>;
 
   return (
-    <div className="min-h-screen bg-platform-bg text-slate-100">
+    <div className="platform-page min-h-screen bg-platform-bg text-slate-100">
       <div className="border-b border-amber-500/30 bg-amber-500 px-4 py-1.5 text-center text-xs font-bold tracking-wide text-black md:px-6">
         PLATFORM ADMIN: this manages every shop on Requital, not one shop&apos;s own settings
       </div>
@@ -45,7 +45,7 @@ function PlatformChrome({ children }: { children: React.ReactNode }) {
         </Link>
         <div className="order-3 w-full min-w-0 lg:order-none lg:w-auto lg:flex-1">
           <ScrollFade activeSelector="[aria-current='page']">
-            <nav aria-label="Platform" className="flex w-max items-center gap-6 py-1">
+            <nav aria-label="Platform" className="flex w-max items-center gap-6 py-1 max-md:grid max-md:w-full max-md:grid-cols-3 max-md:gap-1">
               {NAV.map((item) => {
                 const active = pathname.startsWith(item.href);
                 return (
@@ -53,7 +53,7 @@ function PlatformChrome({ children }: { children: React.ReactNode }) {
                     key={item.href}
                     href={item.href}
                     aria-current={active ? "page" : undefined}
-                    className={`whitespace-nowrap text-sm font-semibold transition-colors ${
+                    className={`whitespace-nowrap text-sm font-semibold transition-colors max-md:flex max-md:items-center max-md:justify-center max-md:rounded-xl ${
                       active ? "text-platform-accent" : "text-slate-400 hover:text-slate-100"
                     }`}
                   >

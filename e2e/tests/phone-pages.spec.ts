@@ -46,8 +46,12 @@ async function check(browser: Browser, who: Role | 'platform' | 'guest', routes:
     deviceScaleFactor: SHOTS ? 2 : 1,
     ...(who === 'guest' ? {} : { storageState: seed.logins[who] }),
   });
+  // Next's own development badge sits on the bottom bar and is not part of the page.
+  await context.addInitScript(() => {
+    addEventListener('DOMContentLoaded', () => document.head.insertAdjacentHTML('beforeend', '<style>nextjs-portal{display:none}</style>'));
+  });
   if (process.env.PHONE_DARK) await context.addInitScript(() => { localStorage.setItem('requital_theme', 'dark'); });
-  await context.route('https://placehold.co/**', (r) => r.fulfill({ contentType: 'image/svg+xml', body: flowerSvg(r.request().url()) }));
+  await context.route('**/uploads/phone-flower-*', (r) => r.fulfill({ contentType: 'image/svg+xml', body: flowerSvg(r.request().url()) }));
   const queue = [...routes];
   await Promise.all(
     Array.from({ length: PARALLEL }, async () => {

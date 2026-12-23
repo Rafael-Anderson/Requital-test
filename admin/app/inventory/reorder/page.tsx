@@ -1,5 +1,6 @@
 "use client";
 
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Pencil, Plus } from "lucide-react";
@@ -117,10 +118,12 @@ export default function ReorderPage() {
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Reorder</PageTitle>
         {isAdmin && (
-          <Button variant="secondary" onClick={() => setEditing("new")}>
-            <Plus className="-mt-0.5 me-1 inline size-4" />
-            Set a reorder point
-          </Button>
+          <CreateButton label="Set a reorder point" onClick={() => setEditing("new")}>
+            <Button variant="secondary" onClick={() => setEditing("new")}>
+              <Plus className="-mt-0.5 me-1 inline size-4" />
+              Set a reorder point
+            </Button>
+          </CreateButton>
         )}
       </div>
 

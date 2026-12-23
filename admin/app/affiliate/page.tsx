@@ -1,5 +1,6 @@
 "use client";
 
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Search, Tag, Users, UserCheck, Clock, Wallet } from "lucide-react";
 import { getAffiliateSummary, listAffiliates } from "@/lib/api";
@@ -107,9 +108,11 @@ export default function AffiliatePage() {
               className="w-full h-9 rounded-[10px] border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 ps-8 pe-3 text-[13.5px] outline-none transition-shadow focus:border-accent focus:ring-[3px] focus:ring-accent/20"
             />
           </div>
-          <Button variant="primary" onClick={() => setEditing("new")}>
-            Add User
-          </Button>
+          <CreateButton label="Add user" onClick={() => setEditing("new")}>
+            <Button variant="primary" onClick={() => setEditing("new")}>
+              Add User
+            </Button>
+          </CreateButton>
         </div>
       </div>
 

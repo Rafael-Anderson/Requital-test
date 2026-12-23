@@ -3617,6 +3617,25 @@ export interface PolicyPage {
 
 // ANL-9: the live "today" snapshot. Served from `order` directly, never the
 // nightly rollup tables - today has no rollup row until tomorrow morning.
+// GET /dashboard/home. A part is null when this person may not see it, or when the shop
+// does not use it (ready: only with rider accounts).
+export interface HomeAnswer {
+  timezone: string;
+  currency: string;
+  toAccept: { count: number; oldestAt: string | null } | null;
+  ready: { count: number; ridersOnline: number } | null;
+  low: { count: number; first: { name: string; left: number } | null } | null;
+  sales: {
+    revenue: number;
+    orders: number;
+    average: number | null;
+    delivered: number;
+    byHour: number[];
+    // Percent against the same hours of the same weekday last week; null = nothing to compare.
+    change: number | null;
+  } | null;
+}
+
 export interface TodaySnapshot {
   date: string;
   timezone: string;

@@ -1,5 +1,6 @@
 "use client";
 
+import RowCards from "@/components/ui/RowCards";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Ban, Eye, LogIn, RotateCcw } from "lucide-react";
@@ -109,7 +110,7 @@ export default function PlatformShopsPage() {
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-platform-surface">
+      <RowCards className="overflow-x-auto rounded-2xl border border-slate-800 bg-platform-surface">
         <table className="w-full text-sm">
           <thead className="border-b border-slate-800 text-start text-[11.5px] max-md:text-xs font-bold uppercase tracking-wide text-slate-500">
             <tr>
@@ -192,7 +193,7 @@ export default function PlatformShopsPage() {
         {shops?.length === 0 && (
           <div className="p-8 text-center text-sm text-slate-500">No shops match.</div>
         )}
-      </div>
+      </RowCards>
 
       {shops !== null && shops.length > 0 && (
         <div className="flex items-center justify-between text-xs text-slate-500">

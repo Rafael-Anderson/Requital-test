@@ -1,5 +1,6 @@
 "use client";
 
+import PhoneFilter from "@/components/phone/PhoneFilter";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Search } from "lucide-react";
@@ -122,7 +123,7 @@ export default function NewsletterSubscribersPage() {
             className="w-full h-9 rounded-[10px] border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 ps-8 pe-3 text-[13.5px] outline-none transition-shadow focus:border-accent focus:ring-[3px] focus:ring-accent/20"
           />
         </div>
-        <Button
+        <PhoneFilter active={false}><Button
           size="sm"
           variant="secondary"
           onClick={handleExport}
@@ -131,7 +132,7 @@ export default function NewsletterSubscribersPage() {
         >
           <Download className="size-3.5 inline -mt-0.5 me-1" />
           Export CSV
-        </Button>
+        </Button></PhoneFilter>
       </div>
 
       <p className="text-xs text-text-faint mb-3">

@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import CreateButton from "@/components/phone/CreateButton";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
@@ -84,12 +85,12 @@ export default function DraftOrdersPage() {
       <BranchBar left={<BackButton href="/orders" />} />
       <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
         <PageTitle className="text-2xl font-semibold">Draft Orders</PageTitle>
-        <Link href="/orders/draft-orders/new">
+        <CreateButton label="Create order" href="/orders/draft-orders/new"><Link href="/orders/draft-orders/new">
           <Button variant="primary">
             <Plus className="size-4 inline -mt-0.5 me-1" />
             Create order
           </Button>
-        </Link>
+        </Link></CreateButton>
       </div>
       <OrdersTabs />
 

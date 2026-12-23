@@ -1,5 +1,7 @@
 "use client";
 
+import PhoneFilter from "@/components/phone/PhoneFilter";
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GripVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import { deleteCollection, listCollections, reorderCollections } from "@/lib/api";
@@ -97,11 +99,13 @@ export default function CollectionsPage() {
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <PageTitle className="text-2xl font-semibold">Collections</PageTitle>
         <div className="flex flex-wrap items-center gap-2">
-          <CollectionImportButton onImported={refresh} />
-          <Button variant="primary" onClick={() => setCreating(true)}>
-            <Plus className="size-4 inline -mt-0.5 me-1" />
-            New collection
-          </Button>
+          <PhoneFilter active={false}><CollectionImportButton onImported={refresh} /></PhoneFilter>
+          <CreateButton label="New collection" onClick={() => setCreating(true)}>
+            <Button variant="primary" onClick={() => setCreating(true)}>
+              <Plus className="size-4 inline -mt-0.5 me-1" />
+              New collection
+            </Button>
+          </CreateButton>
         </div>
       </div>
 

@@ -1,5 +1,7 @@
 "use client";
 
+import CreateButton from "@/components/phone/CreateButton";
+import PageTitle from "@/components/ui/PageTitle";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Banknote, Check, Motorbike, Pencil, Phone, Plus } from "lucide-react";
@@ -130,19 +132,19 @@ export default function RiderBoardView({ reloadKey, onAdd, onEdit }: { reloadKey
     <PageShell>
       <BranchBar left={<BackButton href="/orders" />} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold">Riders</h1>
+        <PageTitle className="text-2xl font-semibold">Riders</PageTitle>
         {/* Accounts live in one place: the Team page. Someone who cannot open it
             can still add a driver without a login, as before. */}
         {canOpen(user, "/settings/users") ? (
-          <Link href="/settings/users" className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-accent px-4 text-sm font-semibold text-white hover:bg-accent-hover">
+          <CreateButton label="Add a rider" href="/settings/users"><Link href="/settings/users" className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-accent px-4 text-sm font-semibold text-white hover:bg-accent-hover">
             <Plus className="size-4" aria-hidden="true" />
             Add a rider
-          </Link>
+          </Link></CreateButton>
         ) : (
-          <Button variant="primary" onClick={onAdd}>
+          <CreateButton label="Add driver" onClick={onAdd}><Button variant="primary" onClick={onAdd}>
             <Plus className="-mt-0.5 me-1 inline size-4" />
             Add driver
-          </Button>
+          </Button></CreateButton>
         )}
       </div>
       <OrdersTabs />

@@ -38,6 +38,8 @@ import NoonOrderPanel from "@/components/noon/NoonOrderPanel";
 import DeliverooOrderPanel from "@/components/deliveroo/DeliverooOrderPanel";
 import DeliveryAssignmentTag from "@/components/orders/DeliveryAssignmentTag";
 import { orderItemName } from "@/lib/variant-label";
+import PhoneOrder from "@/components/orders/PhoneOrder";
+import { usePhone } from "@/lib/usePhone";
 import PageTitle from "@/components/ui/PageTitle";
 
 // Matches backend EDITABLE_ORDER_STATUSES — items can only be changed before
@@ -47,6 +49,10 @@ const EDITABLE_ITEM_STATUSES = ["pending", "confirmed"];
 export default function OrderDetailPage() {
   const params = useParams<{ id: string }>();
   const orderId = Number(params.id);
+  return usePhone() ? <PhoneOrder key={orderId} orderId={orderId} /> : <DesktopOrder orderId={orderId} />;
+}
+
+function DesktopOrder({ orderId }: { orderId: number }) {
   const toast = useToast();
   const { user } = useAuth();
 

@@ -9,6 +9,8 @@ import { canOpen } from "@/lib/access";
 import type { UserRole } from "@/lib/types";
 import { getShopBasics } from "@/lib/api";
 import PageShell from "@/components/ui/PageShell";
+import PhoneHome from "@/components/home/PhoneHome";
+import { usePhone } from "@/lib/usePhone";
 import PageTitle from "@/components/ui/PageTitle";
 
 // Collections, Templates, Discounts, and Gift Cards moved under Products as
@@ -67,6 +69,7 @@ function greeting(name: string | undefined) {
 }
 
 export default function HomePage() {
+  const phone = usePhone();
   const { user } = useAuth();
   // One getShopBasics() fetch covering every flag this page reads — a second,
   // parallel useShopMode() call here would just re-fetch the same shop a
@@ -96,6 +99,8 @@ export default function HomePage() {
   const visible = ALL_SECTIONS.filter(
     (s) => !!user && canOpen(user, s.href) && !s.notFor?.includes(user.role) && (!s.onlyFor || s.onlyFor.includes(user.role)),
   );
+
+  if (phone) return <PhoneHome greeting={greeting(user?.name.trim().split(/\s+/)[0])} published={shopFlags.published} />;
 
   return (
     <PageShell>

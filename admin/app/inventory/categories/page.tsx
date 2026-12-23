@@ -1,5 +1,6 @@
 "use client";
 
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { deleteIngredientCategory, listIngredientCategories } from "@/lib/api";
@@ -63,10 +64,12 @@ export default function IngredientCategoriesPage() {
 
       <div className="flex items-center justify-between mb-5">
         <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Ingredient Categories</PageTitle>
-        <Button variant="primary" onClick={() => setCreating(true)}>
-          <Plus className="size-4 inline -mt-0.5 me-1" />
-          New category
-        </Button>
+        <CreateButton label="New category" onClick={() => setCreating(true)}>
+          <Button variant="primary" onClick={() => setCreating(true)}>
+            <Plus className="size-4 inline -mt-0.5 me-1" />
+            New category
+          </Button>
+        </CreateButton>
       </div>
 
       {error && <InlineErrorMessage className="mb-3">{error}</InlineErrorMessage>}

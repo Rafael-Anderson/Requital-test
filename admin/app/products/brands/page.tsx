@@ -1,5 +1,6 @@
 "use client";
 
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { deleteBrand, listBrands } from "@/lib/api";
@@ -70,10 +71,12 @@ export default function BrandsPage() {
 
       <div className="flex items-center justify-between mb-4">
         <PageTitle className="text-2xl font-semibold">Brands</PageTitle>
-        <Button variant="primary" onClick={() => setCreating(true)}>
-          <Plus className="size-4 inline -mt-0.5 me-1" />
-          Add Brand
-        </Button>
+        <CreateButton label="Add brand" onClick={() => setCreating(true)}>
+          <Button variant="primary" onClick={() => setCreating(true)}>
+            <Plus className="size-4 inline -mt-0.5 me-1" />
+            Add Brand
+          </Button>
+        </CreateButton>
       </div>
 
       <p className="text-sm text-text-muted mb-4">

@@ -203,6 +203,7 @@ import type {
 
 
   InventoryMovementReport,
+  HomeAnswer,
   TodaySnapshot,
   TopProduct,
   UserRole,
@@ -460,6 +461,11 @@ async function apiFetchText(path: string): Promise<string> {
 // could only ever serialise the rows React had already loaded. Streaming still
 // matters on the server side, where a 50k-row export must not be built as one
 // string in memory.
+// The phone's home screen in one answer (GET /dashboard/home).
+export function getHome(outletId?: number) {
+  return apiFetch<HomeAnswer>(`/dashboard/home${outletId ? `?outletId=${outletId}` : ""}`);
+}
+
 export function getTodaySnapshot(outletId?: number) {
   const query = outletId ? `?outletId=${outletId}` : "";
   return apiFetch<TodaySnapshot>(`/dashboard/today${query}`);
@@ -1352,6 +1358,8 @@ export interface ListOrdersParams {
   sort?: OrderListSort;
   // Linked Udora shop ids (the Source filter's Udora sub-options).
   udoraShops?: number[];
+  // Delivered at or after this instant (ISO), whenever they were placed.
+  deliveredSince?: string;
 }
 
 export function listOrders(params: ListOrdersParams = {}) {

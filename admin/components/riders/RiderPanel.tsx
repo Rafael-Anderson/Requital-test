@@ -14,13 +14,23 @@ import SendToRiderSheet from "@/components/riders/SendToRiderSheet";
 // The rider part of an open order (pop-up and full page): who has it, what
 // happened to the last offer, "Mark ready" and "Send to a rider".
 export default function RiderPanel({ order, onChanged, className = "rounded-lg p-4" }: { order: Order; onChanged: () => void; className?: string }) {
-  const on = useRidersOn() && canGoToRider(order);
+  const ridersOn = useRidersOn();
+  const on = ridersOn && canGoToRider(order);
   const { state, refresh } = useRiderState(order.id, on);
   const [sending, setSending] = useState(false);
   const [slider, setSlider] = useState(false);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
 
+  // Accepted and not started: riders only take an order that is being prepared.
+  if (ridersOn && order.status === "confirmed" && order.orderType === "delivery") {
+    return (
+      <section className={`border border-gray-200 dark:border-white/10 ${className}`} data-testid="rider-panel">
+        <h3 className="mb-1 font-medium">Rider</h3>
+        <p className="text-sm text-text-muted">Start preparing to send it to a rider.</p>
+      </section>
+    );
+  }
   if (!on || !state) return null;
   const { offer, assigned } = state;
   const running = !!offer && ["open", "waiting"].includes(offer.status);

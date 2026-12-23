@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type HTMLAttributes } from "react";
+import { useRef, useState, type HTMLAttributes, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { ChevronDown } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
@@ -11,8 +11,9 @@ import SectionSheet from "@/components/phone/SectionSheet";
 // Every page's h1. On a desktop it is exactly the heading it always was. On a phone it
 // is the large title of the five main screens, and on every other page it moves up into
 // the top bar beside the back arrow (components/phone/PhoneTopBar.tsx reads it from here).
+// `actions` are the phone's own buttons beside a main screen's title.
 // `phone` replaces the words there when the page's own heading only names the section.
-export default function PageTitle({ subtitle, phone, className = "", children, ...rest }: HTMLAttributes<HTMLHeadingElement> & { subtitle?: string; phone?: string }) {
+export default function PageTitle({ subtitle, phone, actions, className = "", children, ...rest }: HTMLAttributes<HTMLHeadingElement> & { subtitle?: string; phone?: string; actions?: ReactNode }) {
   const ref = useRef<HTMLHeadingElement>(null);
   const path = usePathname();
   const { user } = useAuth();
@@ -38,7 +39,8 @@ export default function PageTitle({ subtitle, phone, className = "", children, .
         </button>
       )}
       {main && path !== "/" && (
-        <span className="ms-auto md:hidden">
+        <span className="ms-auto flex items-center md:hidden">
+          {actions}
           <FilterButton />
         </span>
       )}

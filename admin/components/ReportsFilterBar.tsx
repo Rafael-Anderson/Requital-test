@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { ORDER_STATUSES, type Outlet, type ReportsFilters } from "@/lib/types";
 import Button from "@/components/ui/Button";
 import Combobox from "@/components/ui/Combobox";
+import PhoneFilter from "@/components/phone/PhoneFilter";
 
 const PAYMENT_MODES = [
   { value: "card_online", label: "Card (Online)" },
@@ -69,6 +70,7 @@ export default function ReportsFilterBar({
   dateControl?: ReactNode;
 }) {
   return (
+    <PhoneFilter active={Object.values(value).some((v) => v !== undefined && v !== "")}>
     <div className="flex flex-wrap items-center gap-2">
       {dateControl ?? <DefaultDateRangeControl value={value} onChange={onChange} />}
 
@@ -118,9 +120,10 @@ export default function ReportsFilterBar({
         className={`${selectClass} w-36`}
       />
 
-      <Button variant="primary" onClick={onApply}>
+      <Button variant="primary" onClick={onApply} data-apply>
         Apply Filters
       </Button>
     </div>
+    </PhoneFilter>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, Pencil, UserX } from "lucide-react";
 import { createDriver, deleteDriver, listDrivers, updateDriver } from "@/lib/api";
@@ -189,10 +190,10 @@ function DriverList() {
       <BranchBar left={<BackButton href="/orders/runs" />} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <PageTitle className="text-2xl font-semibold">Drivers</PageTitle>
-        <Button variant="primary" onClick={() => setEditing("new")}>
+        <CreateButton label="Add driver" onClick={() => setEditing("new")}><Button variant="primary" onClick={() => setEditing("new")}>
           <Plus className="-mt-0.5 me-1 inline size-4" />
           Add driver
-        </Button>
+        </Button></CreateButton>
       </div>
 
       {drivers === null && !error ? (

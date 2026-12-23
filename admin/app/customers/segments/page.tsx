@@ -1,5 +1,6 @@
 "use client";
 
+import CreateButton from "@/components/phone/CreateButton";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Pencil, Trash2, Users } from "lucide-react";
@@ -121,9 +122,11 @@ export default function CustomerSegmentsPage() {
       <PageTitle className="mb-[18px] text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Customers</PageTitle>
       <CustomersTabs />
       <div className="mb-4 flex justify-end">
-        <Button size="sm" onClick={() => setEditing("new")}>
-          New segment
-        </Button>
+        <CreateButton label="New segment" onClick={() => setEditing("new")}>
+          <Button size="sm" onClick={() => setEditing("new")}>
+            New segment
+          </Button>
+        </CreateButton>
       </div>
 
       {segments === null && !error ? (
