@@ -621,6 +621,8 @@ export interface OrderLookupResult {
     longitude: number | null;
   } | null;
   hasAccount: boolean;
+  // The buyer may open the delivery photo (components/DeliveryPhoto.tsx).
+  hasDeliveryPhoto?: boolean;
 }
 
 // One merchant-approved review (GET /public/:shop/reviews/featured). Exactly

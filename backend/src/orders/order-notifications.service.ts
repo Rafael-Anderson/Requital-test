@@ -11,6 +11,7 @@ import { escapeHtml } from '../common/email';
 import { WhatsAppSettingsService } from '../whatsapp/whatsapp-settings.service';
 import { WhatsAppOrderConfirmationService } from './whatsapp-order-confirmation.service';
 import { MetaWhatsAppProvider } from '../whatsapp/providers/meta-whatsapp.provider';
+import { buyerMaySeeDeliveryPhoto } from '../drivers/buyer-delivery-photo';
 import { createLogger } from '../common/logging/logger';
 import { JobsService } from '../jobs/jobs.service';
 import { formatMoney } from '../common/money-format';
@@ -24,6 +25,7 @@ import {
   renderTrackBlockText,
 } from './order-email';
 import {
+  loadDeliveryPhotoLinks,
   loadOrderEmailData,
   loadOrderReceiver,
   loadTrackUrl,
@@ -342,6 +344,68 @@ ${renderPeopleBlockHtml(people, 'left')}
     ]);
   }
 
+  // The delivery photo, to the BUYER only (never the receiver: it is often a
+  // gift, and the buyer decides whether to share it). Sent when an order is
+  // delivered and the shop turned "Send the delivery photo to the customer" on.
+  // Without a photo the buyer may see, nothing at all is sent, so such a delivery
+  // is exactly what it was before this existed.
+  // The email shows the photo by address, never as an attachment: hiding or
+  // deleting it afterwards empties an email already sent.
+  async notifyDeliveryPhoto(shopId: number, order: NotifiableOrder) {
+    if (await this.isMarketplaceOrder(shopId, order.id)) return;
+    if (!(await buyerMaySeeDeliveryPhoto(this.db, shopId, order.id))) return;
+    const links = await loadDeliveryPhotoLinks(this.db, shopId, order.id);
+    if (!links) return;
+    const people = {
+      customerName: order.customerName,
+      customerEmail: order.customerEmail,
+      ...(await loadOrderReceiver(this.db, shopId, order.id)),
+    };
+    const peopleText = renderPeopleBlockText(people);
+    const text = [
+      `Hi ${order.customerName}, order #${order.shopOrderNumber} has been delivered. You can see the delivery photo on your order page.`,
+      '',
+      renderTrackBlockText(links.trackUrl),
+      ...(peopleText.length ? ['', ...peopleText] : []),
+    ].join('\n');
+    const html = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f4;padding:32px 16px;"><tr><td align="center">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background-color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+<tr><td style="background-color:#0d9488;height:60px;text-align:center;vertical-align:middle;"><span style="color:#ffffff;font-size:22px;font-weight:600;">Requital</span></td></tr>
+<tr><td style="padding:32px 24px;">
+<p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#111111;">Hi ${escapeHtml(order.customerName)},</p>
+<p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#111111;">Order <strong>#${order.shopOrderNumber}</strong> has been delivered. Here is the photo taken at delivery.</p>
+<img src="${escapeHtml(links.photoUrl)}" alt="Delivery photo for order #${order.shopOrderNumber}" width="552" style="display:block;width:100%;max-width:552px;height:auto;border:0;border-radius:6px;font-size:13px;color:#666666;" />
+<div style="margin:24px 0 0;">${renderTrackBlockHtml(links.trackUrl)}</div>
+${renderPeopleBlockHtml(people, 'left')}
+</td></tr>
+<tr><td style="padding:0 24px;"><hr style="border:none;border-top:1px solid #e5e5e5;margin:0;"></td></tr>
+<tr><td style="padding:24px 24px 32px;text-align:center;">
+<p style="margin:0;font-size:12px;color:#999999;">&copy; 2026 Requital</p>
+</td></tr>
+</table>
+</td></tr></table>`;
+    await Promise.all([
+      this.sendEmail(
+        shopId,
+        order,
+        `Your order #${order.shopOrderNumber} has been delivered`,
+        text,
+        html,
+        `order:${order.id}:delivery-photo-email`,
+        // Both links open a private photo: scrubbed from the job row once sent.
+        { sensitive: true },
+      ),
+      // Only the shop's own WhatsApp. Never the stub: it prints the message, and
+      // this one carries a private link.
+      this.sendWhatsApp(
+        shopId,
+        order,
+        `Hi ${order.customerName}, order #${order.shopOrderNumber} has been delivered. See the delivery photo here: ${links.trackUrl}`,
+        { stub: false },
+      ),
+    ]);
+  }
+
   // Fired once when an order reaches 'delivered' (see OrdersService.updateStatus),
   // gated on shop.customerSurveyEnabled. Idempotent via surveyresponse's
   // @unique orderId — a bulkUpdateStatus retry or any repeated call for the
@@ -508,6 +572,7 @@ ${renderPeopleBlockHtml(people, 'left')}
     bodyText: string,
     html: string,
     idempotencyKey: string,
+    options?: { sensitive: boolean },
   ) {
     if (!order.customerEmail) return;
     const shopRows = await this.db.query<RowDataPacket[]>(
@@ -528,6 +593,7 @@ ${renderPeopleBlockHtml(people, 'left')}
         fromName: (shop.displayName as string | null) ?? (shop.name as string),
       },
       idempotencyKey,
+      ...(options ? [options] : []),
     );
   }
 
@@ -538,6 +604,7 @@ ${renderPeopleBlockHtml(people, 'left')}
     shopId: number,
     order: NotifiableOrder,
     bodyText: string,
+    { stub }: { stub: boolean } = { stub: true },
   ) {
     try {
       if (!(await this.features.isEnabled(shopId, 'notify_customers_whatsapp')))
@@ -564,7 +631,7 @@ ${renderPeopleBlockHtml(people, 'left')}
       const credentials =
         await this.whatsAppSettingsService.resolveCredentials(shopId);
       if (!credentials) {
-        sendWhatsAppStub(to, bodyText);
+        if (stub) sendWhatsAppStub(to, bodyText);
         return;
       }
       await this.metaWhatsAppProvider.sendMessage({

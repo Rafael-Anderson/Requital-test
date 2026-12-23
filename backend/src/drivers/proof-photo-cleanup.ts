@@ -48,29 +48,52 @@ export async function anonymiseCustomerDeliveryProofs(
   shopId: number,
   customerId: number,
 ): Promise<number> {
-  return db.transaction(async (conn) => {
-    const [rows] = await conn.query<RowDataPacket[]>(
-      `SELECT s.id, s.proofPhotoKey
-         FROM deliveryrunstop s JOIN \`order\` o ON o.id = s.orderId AND o.shopId = s.shopId
-        WHERE o.customerId = ? AND s.shopId = ? AND s.proofPhotoKey IS NOT NULL
-        FOR UPDATE`,
-      [customerId, shopId],
+  return db.transaction((conn) =>
+    removeDeliveryProofs(conn, jobs, shopId, 'o.customerId = ?', [customerId]),
+  );
+}
+
+// The same for named orders, inside the caller's transaction (Shopify's privacy
+// requests anonymise orders, not a customer record).
+export async function removeOrderDeliveryProofs(
+  conn: PoolConnection,
+  jobs: JobsService,
+  shopId: number,
+  orderIds: number[],
+): Promise<number> {
+  if (orderIds.length === 0) return 0;
+  return removeDeliveryProofs(
+    conn,
+    jobs,
+    shopId,
+    `s.orderId IN (${orderIds.map(() => '?').join(', ')})`,
+    orderIds,
+  );
+}
+
+async function removeDeliveryProofs(
+  conn: PoolConnection,
+  jobs: JobsService,
+  shopId: number,
+  where: string,
+  params: number[],
+): Promise<number> {
+  const [rows] = await conn.query<RowDataPacket[]>(
+    `SELECT s.id, s.proofPhotoKey
+       FROM deliveryrunstop s JOIN \`order\` o ON o.id = s.orderId AND o.shopId = s.shopId
+      WHERE ${where} AND s.shopId = ? AND s.proofPhotoKey IS NOT NULL
+      FOR UPDATE`,
+    [...params, shopId],
+  );
+  for (const r of rows) {
+    await scheduleProofDeletion(jobs, shopId, r.proofPhotoKey as string, conn);
+    await conn.query(
+      `UPDATE deliveryrunstop SET proofPhotoKey = NULL, proofPhotoUrl = NULL, proofPhotoAt = NULL
+        WHERE id = ? AND shopId = ?`,
+      [r.id, shopId],
     );
-    for (const r of rows) {
-      await scheduleProofDeletion(
-        jobs,
-        shopId,
-        r.proofPhotoKey as string,
-        conn,
-      );
-      await conn.query(
-        `UPDATE deliveryrunstop SET proofPhotoKey = NULL, proofPhotoUrl = NULL, proofPhotoAt = NULL
-          WHERE id = ? AND shopId = ?`,
-        [r.id, shopId],
-      );
-    }
-    return rows.length;
-  });
+  }
+  return rows.length;
 }
 
 @Injectable()

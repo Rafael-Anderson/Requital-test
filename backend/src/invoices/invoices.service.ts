@@ -222,7 +222,24 @@ export class InvoicesService {
     if (!order) {
       throw new NotFoundException(`Order ${invoice.orderId} not found`);
     }
-    return this.buildHtml(invoice, order);
+    // Read live and passed beside the order, never inside it: the order object is
+    // what an invoice snapshot freezes, and the gift message is not part of one.
+    const giftMessage =
+      invoice.type === 'PACKING_SLIP'
+        ? await this.loadGiftMessage(invoice.orderId, ctx.shopId)
+        : null;
+    return this.buildHtml(invoice, order, giftMessage);
+  }
+
+  private async loadGiftMessage(
+    orderId: number,
+    shopId: number,
+  ): Promise<string | null> {
+    const rows = await this.db.query<RowDataPacket[]>(
+      `SELECT receiverMessage FROM \`order\` WHERE id = ? AND shopId = ?`,
+      [orderId, shopId],
+    );
+    return (rows[0]?.receiverMessage as string | null) ?? null;
   }
 
   // Storefront counterpart of renderHtml above — scoped by (shopId,
@@ -373,7 +390,11 @@ export class InvoicesService {
     };
   }
 
-  private buildHtml(invoice: InvoiceRow, liveOrder: OrderForInvoice): string {
+  private buildHtml(
+    invoice: InvoiceRow,
+    liveOrder: OrderForInvoice,
+    giftMessage: string | null = null,
+  ): string {
     const { order } = this.resolveRenderSource(invoice, liveOrder);
     // Grouped from the CAPTURED per-line figures, never recomputed from a live
     // rate - the whole point of the capture is that the document keeps adding up
@@ -396,6 +417,7 @@ export class InvoicesService {
         taxInclusive: invoice.taxInclusive,
         orderTaxAmount: invoice.taxAmount,
       }),
+      giftMessage,
       notes: invoice.notes,
       shopName: order.shopDisplayName ?? order.shopName,
       shopAddress: order.shopAddress,

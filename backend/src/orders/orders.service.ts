@@ -1295,6 +1295,15 @@ export class OrdersService {
     }
     if (toStatus === 'delivered') {
       this.orderNotificationsService
+        .notifyDeliveryPhoto(ctx.shopId, updated)
+        .catch((err: unknown) => {
+          logger.error(`order #${id}: notifyDeliveryPhoto failed`, {
+            orderId: id,
+            shopId: ctx.shopId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        });
+      this.orderNotificationsService
         .notifySurveyRequest(ctx.shopId, updated)
         .catch((err: unknown) => {
           logger.error(`order #${id}: notifySurveyRequest failed`, {

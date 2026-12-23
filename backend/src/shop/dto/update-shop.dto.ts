@@ -269,6 +269,10 @@ export class UpdateShopDto {
 
   @IsOptional()
   @IsBoolean()
+  sendDeliveryPhotoToCustomer?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
   dynamicThemeBuilderEnabled?: boolean;
 
   @IsOptional()

@@ -420,3 +420,24 @@ describe("order confirmation page", () => {
     expect(trackFn).not.toHaveBeenCalled();
   });
 });
+
+describe("delivery photo", () => {
+  const photo = () => screen.queryByAltText("Photo taken when order #7 was delivered");
+
+  it("shows it through the order's own link only when the server says so", async () => {
+    lookupOrder.mockResolvedValue(makeOrder({ status: "delivered", hasDeliveryPhoto: true }));
+    await renderPage();
+    expect(photo()).toHaveAttribute("src", `/api/public/orders/delivery-photo?token=${TOKEN}&shop=rose`);
+    expect(JSON.stringify(trackFn.mock.calls)).not.toContain(TOKEN);
+    // Hidden or deleted meanwhile: the image fails and the whole block goes.
+    fireEvent.error(photo()!);
+    expect(screen.queryByText("Delivery photo")).not.toBeInTheDocument();
+  });
+
+  it("shows nothing otherwise", async () => {
+    lookupOrder.mockResolvedValue(makeOrder({ status: "delivered", hasDeliveryPhoto: false }));
+    await renderPage();
+    expect(screen.getByText("Your items")).toBeInTheDocument();
+    expect(screen.queryByText("Delivery photo")).not.toBeInTheDocument();
+  });
+});

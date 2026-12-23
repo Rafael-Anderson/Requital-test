@@ -18,6 +18,7 @@ import { OrdersService } from '../orders/orders.service';
 import { JobsService } from '../jobs/jobs.service';
 import { StorageService } from '../storage/storage.service';
 import { scheduleProofDeletion } from './proof-photo-cleanup';
+import { buyerMaySeeDeliveryPhoto } from './buyer-delivery-photo';
 import { trimDecimal } from '../database/decimal.util';
 import { createLogger } from '../common/logging/logger';
 import { decimalToMinor, minorToDecimal } from './cash';
@@ -239,6 +240,86 @@ export class DeliveryRunsService {
     );
     if (rows.length === 0) throw new NotFoundException('Photo not found');
     return this.storage.readProof(ctx.shopId, rows[0].proofPhotoKey as string);
+  }
+
+  // The delivery photo as shown ON THE ORDER: when, by whom, and whether the
+  // buyer sees it. The bytes are still read through getProofPhoto. The order is
+  // looked up first (shop + outlet scoped), so another shop's or outlet's order
+  // is the same 404 as a missing one; an order with no photo is { photo: null }.
+  async getOrderPhoto(ctx: TenantContext, orderId: number) {
+    const order = await this.loadPhotoOrder(ctx, orderId, 'deliveries.view');
+    const rows = await this.db.query<RowDataPacket[]>(
+      `SELECT st.id, st.runId, st.status, st.proofPhotoAt, st.deliveredAt, d.name AS driverName
+         FROM deliveryrunstop st
+         JOIN deliveryrun r ON r.id = st.runId AND r.shopId = st.shopId
+         LEFT JOIN driver d ON d.id = r.driverId AND d.shopId = st.shopId
+        WHERE st.orderId = ? AND st.shopId = ? AND st.proofPhotoKey IS NOT NULL
+        ORDER BY (st.status = 'delivered') DESC, st.id DESC LIMIT 1`,
+      [orderId, ctx.shopId],
+    );
+    const stop = rows[0];
+    if (!stop) return { photo: null };
+    return {
+      photo: {
+        runId: stop.runId as number,
+        stopId: stop.id as number,
+        takenAt: (stop.proofPhotoAt ?? stop.deliveredAt ?? null) as Date | null,
+        driverName: (stop.driverName as string | null) ?? null,
+        stopStatus: stop.status as string,
+        // Staff hid it on this order.
+        hidden: order.deliveryPhotoHiddenAt !== null,
+        // The shop setting "Send the delivery photo to the customer".
+        shopSends: Boolean(order.shopSends),
+        // What the buyer's link really does right now (the one shared rule).
+        customerSees: await buyerMaySeeDeliveryPhoto(
+          this.db,
+          ctx.shopId,
+          orderId,
+        ),
+      },
+    };
+  }
+
+  async setPhotoHidden(ctx: TenantContext, orderId: number, hidden: boolean) {
+    await this.loadPhotoOrder(ctx, orderId, 'deliveries.manage');
+    const res = await this.db.execute(
+      `UPDATE \`order\` SET deliveryPhotoHiddenAt = ?
+        WHERE id = ? AND shopId = ? AND deliveryPhotoHiddenAt IS ${hidden ? '' : 'NOT '}NULL`,
+      [hidden ? new Date() : null, orderId, ctx.shopId],
+    );
+    if (res.affectedRows > 0) {
+      await this.audit.logCtx(ctx, {
+        action: hidden
+          ? 'order.delivery_photo_hidden'
+          : 'order.delivery_photo_shown',
+        entityType: 'order',
+        entityId: orderId,
+      });
+    }
+    return this.getOrderPhoto(ctx, orderId);
+  }
+
+  private async loadPhotoOrder(
+    ctx: TenantContext,
+    orderId: number,
+    permission: 'deliveries.view' | 'deliveries.manage',
+  ): Promise<RowDataPacket> {
+    const outletId = resolveOutletFilter(ctx);
+    const rows = await this.db.query<RowDataPacket[]>(
+      `SELECT o.id, o.outletId, o.deliveryPhotoHiddenAt, s.sendDeliveryPhotoToCustomer AS shopSends
+         FROM \`order\` o JOIN shop s ON s.id = o.shopId
+        WHERE o.id = ? AND o.shopId = ?${outletId === undefined ? '' : ' AND o.outletId = ?'}`,
+      outletId === undefined
+        ? [orderId, ctx.shopId]
+        : [orderId, ctx.shopId, outletId],
+    );
+    if (!rows[0]) throw new NotFoundException(`Order ${orderId} not found`);
+    await this.branchRoles.assertPermission(
+      ctx,
+      rows[0].outletId as number,
+      permission,
+    );
+    return rows[0];
   }
 
   // Printable run sheet (staff only). Built from the same scoped loadRun as

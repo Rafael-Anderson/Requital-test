@@ -9,6 +9,7 @@ import { lookupOrder, getMyOrder } from "@/lib/api";
 import type { OrderLookupResult } from "@/lib/types";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
 import { AUTH_CARD_CLASS, AUTH_HEADING_CLASS, FIELD_CLASS, BUTTON_PRIMARY_CLASS } from "@/lib/form-styles";
+import DeliveryPhoto from "@/components/DeliveryPhoto";
 import CurrencySymbol from "@/components/CurrencySymbol";
 import { formatPriceAmount } from "@/lib/currency";
 import { orderStatusLabel } from "@/lib/order-confirmation";
@@ -20,6 +21,8 @@ function TrackOrderContent() {
 
   const [token, setToken] = useState(searchParams.get("token") ?? "");
   const [order, setOrder] = useState<OrderLookupResult | null>(null);
+  // The code that found `order`, not whatever is typed in the box since.
+  const [orderToken, setOrderToken] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   // Whether the order just looked up is one of the signed-in customer's own
@@ -36,6 +39,7 @@ function TrackOrderContent() {
     setOrder(null);
     try {
       setOrder(await lookupOrder(t.trim()));
+      setOrderToken(t.trim());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't find that order");
     } finally {
@@ -161,6 +165,9 @@ function TrackOrderContent() {
               </div>
             )}
           </div>
+          {order.hasDeliveryPhoto && (
+            <DeliveryPhoto token={orderToken} orderNumber={order.shopOrderNumber} className="border-t border-black/10 pt-3" />
+          )}
           <div className="border-t border-black/10 pt-3 text-sm space-y-1">
             {order.items.map((item, i) => (
               <div key={i} className="flex justify-between">

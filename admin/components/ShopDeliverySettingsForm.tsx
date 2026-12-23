@@ -10,6 +10,7 @@ import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import Card from "@/components/ui/Card";
 import Combobox from "@/components/ui/Combobox";
+import Toggle from "@/components/ui/Toggle";
 import BusinessHoursEditor from "@/components/BusinessHoursEditor";
 import PaymentMethodsEditor, { type PaymentMethodsValue } from "@/components/PaymentMethodsEditor";
 import { useToast } from "@/components/ui/Toast";
@@ -35,6 +36,7 @@ export default function ShopDeliverySettingsForm() {
   const [estimatedUnit, setEstimatedUnit] = useState<"minutes" | "hours" | "days">("minutes");
   // "HH:MM" shop-level same-day cutoff; "" means off.
   const [sameDayCutoff, setSameDayCutoff] = useState("");
+  const [sendPhoto, setSendPhoto] = useState(false);
   const [saving, setSaving] = useState(false);
   const toast = useToast();
 
@@ -61,6 +63,7 @@ export default function ShopDeliverySettingsForm() {
         setEstimatedTo(s.estimatedDeliveryTimeTo);
         setEstimatedUnit(s.estimatedDeliveryTimeUnit);
         setSameDayCutoff(s.sameDayCutoffTime ?? "");
+        setSendPhoto(s.sendDeliveryPhotoToCustomer);
         setLoaded(true);
       })
       .catch((err) => {
@@ -86,6 +89,7 @@ export default function ShopDeliverySettingsForm() {
         estimatedDeliveryTimeTo: estimatedTo,
         estimatedDeliveryTimeUnit: estimatedUnit,
         sameDayCutoffTime: sameDayCutoff || null,
+        sendDeliveryPhotoToCustomer: sendPhoto,
       });
       toast("Delivery settings saved");
     } catch (err) {
@@ -212,6 +216,24 @@ export default function ShopDeliverySettingsForm() {
             </div>
           </div>
         </div>
+      </Card>
+
+      <Card>
+        <div className="flex items-start justify-between gap-4 mb-2">
+          <h3 className="text-sm font-semibold">Send the delivery photo to the customer</h3>
+          <Toggle
+            label="Send the delivery photo to the customer"
+            describedBy="delivery-photo-help"
+            checked={sendPhoto}
+            onChange={setSendPhoto}
+          />
+        </div>
+        <p id="delivery-photo-help" className="text-xs text-text-faint">
+          When your driver takes a photo at delivery, the person who placed the order sees it on their order page and in
+          a delivered email. If your own WhatsApp is connected and customer messages are on, they also get the link
+          there. The person who receives the order is never sent it. Photos from earlier deliveries appear on their
+          order pages too. You can hide the photo on any single order.
+        </p>
       </Card>
 
       <Button variant="primary" onClick={handleSave} disabled={saving} loading={saving} className="w-fit">

@@ -1328,6 +1328,7 @@ describe('Marketplace channels (E1)', () => {
       const n = app.get(OrderNotificationsService);
       await n.notifyOrderConfirmed(a.shopId, order as never);
       await n.notifyOutForDelivery(a.shopId, order as never);
+      await n.notifyDeliveryPhoto(a.shopId, order as never);
       await n.notifySurveyRequest(a.shopId, order as never);
       const sent = await n.sendDeliveryCode(
         a.shopId,

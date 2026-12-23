@@ -115,6 +115,12 @@ export function storefrontUrl(shop: ShopUrlFields, path: string): string {
   return `${resolveCanonicalOrigin(shop)}${suffix}`;
 }
 
+// The same shop's own address for something the BACKEND serves (the storefront
+// proxies /api/* to it), for an email client that has to load it by URL.
+export function storefrontApiUrl(shop: ShopUrlFields, path: string): string {
+  return `${devPathBase() ?? resolveCanonicalOrigin(shop)}/api${path}`;
+}
+
 // Every hostname that is THIS shop's own public address: its platform subdomain
 // host, plus its custom domain when (and only when) that is verified, for the
 // same reason resolveCanonicalOrigin gates on it. Lowercased. Used by the URL

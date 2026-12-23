@@ -42,6 +42,9 @@ export interface InvoiceHtmlData {
   // predating the column still renders the exclusive layout, which is the one
   // that was always arithmetically correct.
   taxInclusive?: boolean;
+  // The message to the receiver (the gift card text). Printed on the packing slip
+  // only: it is private, and no part of an invoice or a credit note.
+  giftMessage?: string | null;
   notes: string | null;
   shopName: string;
   shopAddress: string | null;
@@ -168,6 +171,12 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
         : `<div class="cash-block cash-block-due">CASH TO COLLECT: ${money(due, data.currency)}</div>`
       : `<div class="cash-due-box"><span class="cash-due-label">Cash Due</span><span class="cash-due-amount">${money(due, data.currency)}</span></div>`;
 
+  const giftMessage = data.giftMessage?.trim();
+  const giftBlock =
+    data.type === 'PACKING_SLIP' && giftMessage
+      ? `<div class="gift-message"><h3>Gift message</h3><p dir="auto">${escapeHtml(giftMessage)}</p></div>`
+      : '';
+
   // THE ARITHMETIC. This column is something a merchant, a customer and an
   // auditor all read as a sum, so it has to be one.
   //
@@ -249,6 +258,9 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
   .tax-breakdown .label { color: #71717a; }
   .grand-total td { font-weight: 700; font-size: 16px; border-top: 2px solid #18181b; padding-top: 8px; }
   .notes { margin-top: 24px; font-size: 13px; color: #52525b; white-space: pre-wrap; }
+  .gift-message { margin: 24px 0; padding: 16px 20px; border: 2px dashed #18181b; border-radius: 8px; break-inside: avoid; }
+  .gift-message h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #71717a; margin: 0 0 8px; }
+  .gift-message p { margin: 0; font-size: 17px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
   .cash-due-box { width: 280px; margin-left: auto; margin-top: 12px; padding: 12px 16px; border: 2px solid #18181b; border-radius: 6px; display: flex; justify-content: space-between; align-items: baseline; }
   .cash-due-label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: #71717a; }
   .cash-due-amount { font-size: 20px; font-weight: 700; }
@@ -323,6 +335,8 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
 
   ${showMoney ? `<table class="totals">${totalsRows}</table>` : ''}
   ${breakdownTable}
+
+  ${giftBlock}
 
   ${codBlock}
 

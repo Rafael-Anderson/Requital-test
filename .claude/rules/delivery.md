@@ -25,7 +25,7 @@ Background: `docs/reference/delivery.md`. Slider evidence and triage: `docs/runb
 
 **Drivers**
 - A driver is not a user: `X-Driver-Token` header only, hash stored, every failure the same 404.
-- Proof photos are private and served only through the staff endpoint. If storage moves to S3, deny public reads of `delivery-proof/`.
+- Proof photos are private: staff read them through the staff endpoint, the buyer only through `GET /public/orders/delivery-photo` under the one rule in `buyer-delivery-photo.ts`. Never send one to the receiver. If storage moves to S3, deny public reads of `delivery-proof/`.
 - Dispatch is all or nothing. Cash is recorded through `OrdersService.collectCash`.
 
 **Maps.** `MapPicker.tsx` exists twice, on purpose. The loader's `onerror` does not catch billing or key errors: listen to `gm_authFailure`. Nominatim is called only from an explicit user action or the Slider dropoff lookup.

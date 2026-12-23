@@ -7,6 +7,15 @@ have shipped except I18N-9 (TRN and Arabic on the invoice), SHP-2, SHP-14, SHP-1
 GLF-26, I18N-11 and the SHP-1 per-km fee bands. Phases 3 to 5 are not started beyond
 the partial pieces named below.** This document remains the plan of record.
 
+> **Correction (2026-12-23, checked against `main` `4d66d658`).** The list below is out of
+> date. Since built: receiving a purchase order from a scan (INV-3), reorder points and
+> suggested orders (INV-5), collection and customer import and the Salla/Zid importers
+> (ONB-1/2), staff reset of a shop user's 2FA, driver dispatch and proof of delivery
+> (SHP-5/7), the delivery photo to the buyer (NOV-8), segments, tags, notes, merge and
+> consent, store credit, campaigns and sending domains (MKT-1/3), the product feed
+> (MKT-10/11), the phone OTP mechanism (off, no provider) and the first slice of billing
+> (plans and a read-only Plan page). What is still open is in `docs/open-follow-ups.md`.
+
 > **What is genuinely left (2026-10-02, verified against `main` `6b8a5b45`).**
 > 1. *Owner and production actions, not code:* confirm the OPS-1 backup cron and a
 >    restore drill and `ERROR_TRACKING_WEBHOOK_URL` on the VPS; native-speaker review of

@@ -2,7 +2,11 @@ import type { RowDataPacket } from 'mysql2/promise';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { trimDecimal } from '../database/decimal.util';
-import { TRACKING_TOKEN_SHAPE } from '../common/token-hash';
+import {
+  LEGACY_TRACKING_TOKEN_LENGTH,
+  TRACKING_TOKEN_SHAPE,
+} from '../common/token-hash';
+import { buyerMaySeeDeliveryPhoto } from '../drivers/buyer-delivery-photo';
 import { decimalToMinor, minorToDecimal } from '../drivers/cash';
 import { amountDueDecimal } from '../common/amount-due';
 import { orderIsTaxInclusive } from '../returns/return-refund';
@@ -77,6 +81,9 @@ export interface PublicOrderView {
     longitude: number | null;
   } | null;
   hasAccount: boolean;
+  // The buyer may open the delivery photo (GET /public/orders/delivery-photo).
+  // Only a yes/no: never a reason, a file name or an address.
+  hasDeliveryPhoto: boolean;
 }
 
 // Not shop-scoped by design when `shopSlug` is absent: trackingToken is
@@ -174,7 +181,12 @@ export async function lookupOrderView(
   const isPickup = order.orderType === 'pickup';
   // A legacy 10-hex (40-bit) token must not unlock the richer data this view
   // added: no address, region/area, item notes, customer name or discount code. Status, items and totals stay.
-  const legacyToken = token.length === 10;
+  const legacyToken = token.length === LEGACY_TRACKING_TOKEN_LENGTH;
+
+  const hasDeliveryPhoto =
+    !legacyToken &&
+    order.status === 'delivered' &&
+    (await buyerMaySeeDeliveryPhoto(db, shopId, order.id as number));
 
   // Exact line totals in minor units of the order's own currency.
   const lineMinor = items.map(
@@ -271,5 +283,6 @@ export async function lookupOrderView(
           }
         : null,
     hasAccount: (customerRows[0]?.passwordHash ?? null) != null,
+    hasDeliveryPhoto,
   };
 }
