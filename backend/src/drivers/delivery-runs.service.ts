@@ -639,11 +639,12 @@ export class DeliveryRunsService {
     }
   }
 
+  // Public for the order offers, which put an order on a run the same way.
   // Validates and returns the orders for a set of ids against ONE shop and ONE
   // outlet. Anything that is not a delivery order of this shop and outlet in a
   // runnable status is reported as an ineligible id; another shop's order and a
   // missing one are indistinguishable ('not_found').
-  private async checkOrders(
+  async checkOrders(
     conn: PoolConnection,
     shopId: number,
     outletId: number,
@@ -652,7 +653,8 @@ export class DeliveryRunsService {
     const ph = orderIds.map(() => '?').join(', ');
     const [rows] = await conn.query<RowDataPacket[]>(
       `SELECT o.id, o.shopOrderNumber, o.orderType, o.status,
-              EXISTS (SELECT 1 FROM externaldelivery e WHERE e.orderId = o.id AND e.status <> 'cancelled') AS external,
+              (EXISTS (SELECT 1 FROM externaldelivery e WHERE e.orderId = o.id AND e.status <> 'cancelled')
+                OR EXISTS (SELECT 1 FROM channelorder co WHERE co.orderId = o.id AND co.handover = 'marketplace_courier')) AS external,
               EXISTS (SELECT 1 FROM deliveryrunstop s WHERE s.orderId = o.id AND s.shopId = o.shopId AND s.status = 'delivered') AS wasDelivered
          FROM \`order\` o
         WHERE o.id IN (${ph}) AND o.shopId = ? AND o.outletId = ?`,
@@ -691,7 +693,7 @@ export class DeliveryRunsService {
     }
   }
 
-  private async insertStops(
+  async insertStops(
     conn: PoolConnection,
     shopId: number,
     runId: number,

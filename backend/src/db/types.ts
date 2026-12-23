@@ -83,6 +83,8 @@ export interface OrderRow {
   addressUnverified: boolean;
   // Staff hid the delivery photo from the buyer. NULL = not hidden.
   deliveryPhotoHiddenAt: Date | null;
+  // Staff marked a preparing order ready to leave. Not a status.
+  readyAt: Date | null;
   // F1 (migration 20261129100000): the customer's map pin at checkout, used as the
   // courier dropoff point. NULL = no pin (never a guess). Personal data: nulled on
   // anonymisation and stripped from every response (stripAttribution).
@@ -1816,8 +1818,37 @@ export interface DriverRow {
   name: string;
   phone: string;
   active: boolean;
+  // The rider's own Online switch. Offline riders get no offers.
+  isOnline: boolean;
+  onlineChangedAt: Date | null;
+  lastSeenAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface OrderofferRow {
+  id: number;
+  shopId: number;
+  outletId: number;
+  orderId: number;
+  // orderId while waiting or open, else NULL (UNIQUE).
+  activeOrderId: number | null;
+  mode: 'all' | 'area' | 'direct';
+  status: 'waiting' | 'open' | 'accepted' | 'expired' | 'cancelled';
+  round: number;
+  maxRounds: number;
+  ifNobody: 'alert' | 'again' | 'all';
+  acceptSeconds: number;
+  proof: 'photo_or_otp' | 'photo' | 'otp' | 'none';
+  sendAt: Date | null;
+  expiresAt: Date | null;
+  acceptedDriverId: number | null;
+  acceptedAt: Date | null;
+  runId: number | null;
+  attention: 'nobody' | 'handed_back' | 'failed' | null;
+  createdByUserId: number | null;
+  closedAt: Date | null;
+  createdAt: Date;
 }
 
 export type DeliveryRunStatus =
@@ -1871,6 +1902,9 @@ export interface DeliveryrunstopRow {
   cashCollectedAmount: string | null;
   cashCurrency: string | null;
   cashDiscrepancy: boolean;
+  // 1 = still with the driver, 0 = handed in, NULL = no cash or unknown.
+  cashHeld: boolean | null;
+  cashHandoverId: number | null;
   createdAt: Date;
   updatedAt: Date;
 }

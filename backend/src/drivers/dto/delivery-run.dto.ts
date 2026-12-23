@@ -191,3 +191,34 @@ export class SetDeliveryPhotoVisibilityDto {
   @IsBoolean()
   hidden!: boolean;
 }
+
+export class CashReceivedDto {
+  @IsInt()
+  @Min(1)
+  driverId!: number;
+
+  // Only the cash of this branch's deliveries. Left out: every branch.
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  outletId?: number;
+
+  @Matches(/^[A-Z]{3}$/)
+  currency!: string;
+
+  // The amount staff saw on screen. A delivery closed since then changes it, and
+  // the request is refused rather than settling cash nobody counted.
+  @Matches(/^\d{1,12}(\.\d{1,3})?$/)
+  expected!: string;
+
+  @Matches(/^\d{1,12}(\.\d{1,3})?$/)
+  received!: string;
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MaxLength(255)
+  note?: string;
+}

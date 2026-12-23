@@ -30,6 +30,12 @@ export const CASHIER_ROUTES = [
   'GET /noon/order/:orderId',
   'POST /noon/order/:orderId/invoice',
   'POST /noon/order/:orderId/shipment',
+  'GET /order-offers',
+  'POST /order-offers',
+  'GET /order-offers/order/:orderId',
+  'POST /order-offers/order/:orderId/cancel',
+  'POST /order-offers/order/:orderId/ready',
+  'POST /order-offers/order/:orderId/take-back',
   'GET /orders',
   'POST /orders',
   'GET /orders/:id',
@@ -258,4 +264,20 @@ export const OWN_ACCOUNT_ROUTES = [
 
 // The ONLY routes a rider account may open. Add one here only when it was made
 // for riders and answers nothing but the rider's own work.
-export const RIDER_ROUTES = ['GET /shop/basics'];
+export const RIDER_ROUTES = [
+  'GET /shop/basics',
+  'GET /rider/me',
+  'PUT /rider/online',
+  'GET /rider/offers',
+  'POST /rider/offers/:id/accept',
+  'POST /rider/offers/:id/decline',
+  'GET /rider/orders',
+  'GET /rider/history',
+  'GET /rider/cash',
+  'POST /rider/orders/:stopId/pickup',
+  'POST /rider/orders/:stopId/hand-back',
+  'POST /rider/orders/:stopId/code',
+  'POST /rider/orders/:stopId/photo',
+  'POST /rider/orders/:stopId/deliver',
+  'POST /rider/orders/:stopId/fail',
+];

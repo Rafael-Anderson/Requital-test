@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import type { RowDataPacket } from 'mysql2/promise';
 import { DatabaseService } from '../database/database.service';
+import type { QueryParam } from '../database/database.service';
 import { hashToken } from '../common/token-hash';
 import { FixedWindowLimiter } from './fixed-window-limiter';
 import { LINK_TOKEN_SHAPE } from './driver-link';
@@ -39,11 +40,21 @@ export interface LinkContext {
   outletId: number;
   driverId: number;
   driverName: string;
-  runStatus: 'dispatched' | 'in_progress';
+  runStatus: 'dispatched' | 'in_progress' | 'completed';
   proofRequirement: 'photo_or_otp' | 'photo' | 'otp' | 'none';
   shopName: string;
   countryCode: string | null;
 }
+
+// How a caller proves which stop it may act on: a run link's secret, or a
+// signed-in rider (built by RiderService from the session, never from a body).
+// Both end in the same LinkContext, so every rule below is shared.
+export interface RiderStopAuth {
+  shopId: number;
+  userId: number;
+  stopId: number;
+}
+export type DriverAuth = string | undefined | RiderStopAuth;
 
 // One identical 404 for every way a link can be unusable: malformed, unknown,
 // expired, revoked, run finished, driver deactivated, shop suspended. Nothing
@@ -72,9 +83,10 @@ export class DriverAppService {
   // and applies every liveness condition in SQL, so there is no gap between
   // "found" and "still valid".
   async resolve(
-    token: string | undefined,
+    token: DriverAuth,
     kind: 'read' | 'write' = 'read',
   ): Promise<LinkContext> {
+    if (typeof token === 'object') return this.resolveRider(token);
     if (typeof token !== 'string' || !LINK_TOKEN_SHAPE.test(token)) {
       throw notFound();
     }
@@ -127,6 +139,46 @@ export class DriverAppService {
     };
   }
 
+  // The rider's own stop. A finished run still resolves, so a retry of a delivery
+  // that already went through finds it done instead of a 404. Another rider's
+  // stop, a cancelled run and a run not picked up yet are the same 404.
+  private async resolveRider(auth: RiderStopAuth): Promise<LinkContext> {
+    const rows = await this.db.query<RowDataPacket[]>(
+      `SELECT st.shopId, st.runId, r.driverId, r.outletId, r.status AS runStatus,
+              r.proofRequirement, d.name AS driverName,
+              COALESCE(s.displayName, s.name) AS shopName, s.countryCode
+         FROM deliveryrunstop st
+         JOIN deliveryrun r ON r.id = st.runId AND r.shopId = st.shopId
+         JOIN driver d ON d.id = r.driverId AND d.shopId = st.shopId AND d.active = 1
+         JOIN shop s ON s.id = st.shopId
+        WHERE st.id = ? AND st.shopId = ? AND d.userId = ?
+          AND r.status IN ('dispatched', 'in_progress', 'completed')`,
+      [auth.stopId, auth.shopId, auth.userId],
+    );
+    const r = rows[0];
+    if (!r) throw notFound();
+    const key = `rider:${r.driverId as number}`;
+    if (!this.writeLimiter.hit(key)) {
+      throw new HttpException(
+        { statusCode: 429, message: 'Too many requests, slow down' },
+        429,
+      );
+    }
+    return {
+      linkId: 0,
+      tokenHash: key,
+      shopId: r.shopId as number,
+      runId: r.runId as number,
+      outletId: r.outletId as number,
+      driverId: r.driverId as number,
+      driverName: r.driverName as string,
+      runStatus: r.runStatus as LinkContext['runStatus'],
+      proofRequirement: r.proofRequirement as LinkContext['proofRequirement'],
+      shopName: r.shopName as string,
+      countryCode: r.countryCode as string | null,
+    };
+  }
+
   // What the driver sees: THIS run's stops and, per stop, only what the job needs.
   // No prices other than the cash to collect, no customer email, no other order,
   // run, driver or shop, no internal ids beyond the stop's own.
@@ -145,6 +197,20 @@ export class DriverAppService {
     if (swept.affectedRows > 0) {
       await completeRunIfDone(poolExec(this.db), link.shopId, link.runId);
     }
+    return {
+      shopName: link.shopName,
+      driverName: link.driverName,
+      run: { status: link.runStatus, proofRequirement: link.proofRequirement },
+      stops: await this.stopViews('s.runId = ? AND s.shopId = ?', [
+        link.runId,
+        link.shopId,
+      ]),
+    };
+  }
+
+  // One allowlisted view of a stop for whoever delivers it, by link or signed in.
+  // `where` is server-written and must name the shop.
+  async stopViews(where: string, params: QueryParam[]) {
     const stops = await this.db.query<RowDataPacket[]>(
       `SELECT s.id, s.position, s.status, s.failureReason, s.deliveredAt,
               (s.proofPhotoKey IS NOT NULL) AS hasPhoto,
@@ -156,9 +222,9 @@ export class DriverAppService {
          FROM deliveryrunstop s
          JOIN \`order\` o ON o.id = s.orderId AND o.shopId = s.shopId
          LEFT JOIN region rg ON rg.id = o.regionId
-        WHERE s.runId = ? AND s.shopId = ?
-        ORDER BY s.position ASC, s.id ASC`,
-      [link.runId, link.shopId],
+        WHERE ${where}
+        ORDER BY s.runId ASC, s.position ASC, s.id ASC`,
+      params,
     );
     const items = stops.length
       ? await this.db.query<RowDataPacket[]>(
@@ -175,62 +241,54 @@ export class DriverAppService {
       );
       itemsByOrder.set(i.orderId as number, list);
     }
-    return {
-      shopName: link.shopName,
-      driverName: link.driverName,
-      run: { status: link.runStatus, proofRequirement: link.proofRequirement },
-      stops: stops.map((s) => {
-        const cod = s.paymentMethod === 'cash_on_delivery';
-        return {
-          id: s.id as number,
-          position: s.position as number,
-          status: s.status as string,
-          failureReason: s.failureReason as string | null,
-          // The customer's own details, as the job needs them.
-          orderNumber: s.shopOrderNumber as number,
-          customerName: s.customerName as string,
-          customerPhone: s.customerPhone as string,
-          // The person who gets the order, when it is not the customer. contact*
-          // is who the driver should call and hand over to: the receiver, else the customer.
-          receiverName: (s.receiverName as string | null) ?? null,
-          receiverPhone: (s.receiverPhone as string | null) ?? null,
-          contactName: contactFor(s as ContactRow).name,
-          contactPhone: contactFor(s as ContactRow).phone,
-          contactIsReceiver: contactFor(s as ContactRow).isReceiver,
-          address: [s.customerAddress, s.area, s.regionName]
-            .filter((x): x is string => typeof x === 'string' && x.length > 0)
-            .join(', '),
-          deliveryNotes: s.deliveryNotes as string | null,
-          timeSlot: s.deliveryTimeSlot as string | null,
-          items: itemsByOrder.get(s.orderId as number) ?? [],
-          // Can this stop be completed right now? A cancelled order must not be
-          // delivered; the app greys the stop out.
-          deliverable:
-            s.status === 'pending' && s.orderStatus === 'out_for_delivery',
-          orderCancelled: s.orderStatus === 'cancelled',
-          cod: cod
-            ? {
-                // What the driver takes at the door: total less gift card and store credit.
-                amount: amountDueDecimal(s),
-                currency: s.currency as string,
-                // Already collected (a retry after a half-finished delivery, or
-                // staff took it by hand): nothing left to take on the doorstep.
-                alreadyCollected:
-                  s.cashCollectedAt != null && s.status !== 'delivered',
-              }
-            : null,
-          proof: {
-            hasPhoto: Number(s.hasPhoto) === 1,
-            codActive: Number(s.codActive) === 1,
-            codSendsLeft: Math.max(
-              0,
-              MAX_OTP_SENDS - (s.otpSendCount as number),
-            ),
-          },
-          cashDiscrepancy: Boolean(s.cashDiscrepancy),
-        };
-      }),
-    };
+    return stops.map((s) => {
+      const cod = s.paymentMethod === 'cash_on_delivery';
+      return {
+        id: s.id as number,
+        position: s.position as number,
+        status: s.status as string,
+        failureReason: s.failureReason as string | null,
+        // The customer's own details, as the job needs them.
+        orderNumber: s.shopOrderNumber as number,
+        customerName: s.customerName as string,
+        customerPhone: s.customerPhone as string,
+        // The person who gets the order, when it is not the customer. contact*
+        // is who the driver should call and hand over to: the receiver, else the customer.
+        receiverName: (s.receiverName as string | null) ?? null,
+        receiverPhone: (s.receiverPhone as string | null) ?? null,
+        contactName: contactFor(s as ContactRow).name,
+        contactPhone: contactFor(s as ContactRow).phone,
+        contactIsReceiver: contactFor(s as ContactRow).isReceiver,
+        address: [s.customerAddress, s.area, s.regionName]
+          .filter((x): x is string => typeof x === 'string' && x.length > 0)
+          .join(', '),
+        deliveryNotes: s.deliveryNotes as string | null,
+        timeSlot: s.deliveryTimeSlot as string | null,
+        items: itemsByOrder.get(s.orderId as number) ?? [],
+        // Can this stop be completed right now? A cancelled order must not be
+        // delivered; the app greys the stop out.
+        deliverable:
+          s.status === 'pending' && s.orderStatus === 'out_for_delivery',
+        orderCancelled: s.orderStatus === 'cancelled',
+        cod: cod
+          ? {
+              // What the driver takes at the door: total less gift card and store credit.
+              amount: amountDueDecimal(s),
+              currency: s.currency as string,
+              // Already collected (a retry after a half-finished delivery, or
+              // staff took it by hand): nothing left to take on the doorstep.
+              alreadyCollected:
+                s.cashCollectedAt != null && s.status !== 'delivered',
+            }
+          : null,
+        proof: {
+          hasPhoto: Number(s.hasPhoto) === 1,
+          codActive: Number(s.codActive) === 1,
+          codSendsLeft: Math.max(0, MAX_OTP_SENDS - (s.otpSendCount as number)),
+        },
+        cashDiscrepancy: Boolean(s.cashDiscrepancy),
+      };
+    });
   }
 
   // ------------------------------------------------------------------ actions
@@ -270,7 +328,7 @@ export class DriverAppService {
   // Ask the customer's channels to deliver a fresh one-time code. At most 3 per
   // stop, 30 seconds apart, claimed atomically BEFORE the code is made. The code
   // is never in the response.
-  async sendCode(token: string | undefined, stopId: number) {
+  async sendCode(token: DriverAuth, stopId: number) {
     const link = await this.resolve(token, 'write');
     const stop = await this.loadStop(link, stopId);
     if (link.proofRequirement === 'photo' || link.proofRequirement === 'none') {
@@ -329,7 +387,7 @@ export class DriverAppService {
   }
 
   async uploadPhoto(
-    token: string | undefined,
+    token: DriverAuth,
     stopId: number,
     file: Express.Multer.File | undefined,
   ) {
@@ -398,11 +456,7 @@ export class DriverAppService {
     }
   }
 
-  async deliver(
-    token: string | undefined,
-    stopId: number,
-    dto: DeliverStopDto,
-  ) {
+  async deliver(token: DriverAuth, stopId: number, dto: DeliverStopDto) {
     const link = await this.resolve(token, 'write');
     const stop = await this.loadStop(link, stopId);
 
@@ -496,7 +550,7 @@ export class DriverAppService {
     const claimed = await this.db.execute(
       `UPDATE deliveryrunstop
           SET status = 'delivered', deliveredAt = NOW(3), activeOrderId = NULL, proofType = ?,
-              codExpected = ?, cashCollectedAmount = ?, cashCurrency = ?, cashDiscrepancy = ?,
+              codExpected = ?, cashCollectedAmount = ?, cashCurrency = ?, cashDiscrepancy = ?, cashHeld = ?,
               otpHash = NULL, otpSalt = NULL, updatedAt = NOW(3)
         WHERE id = ? AND runId = ? AND shopId = ? AND status = 'pending'`,
       [
@@ -505,6 +559,8 @@ export class DriverAppService {
         collected,
         collected === null ? null : currency,
         discrepancy ? 1 : 0,
+        // In the driver's hands until staff record it as received.
+        collected !== null && Number(collected) > 0 ? 1 : null,
         stopId,
         link.runId,
         link.shopId,
@@ -614,7 +670,7 @@ export class DriverAppService {
     return completeRunIfDone(poolExec(this.db), link.shopId, link.runId);
   }
 
-  async fail(token: string | undefined, stopId: number, dto: FailStopDto) {
+  async fail(token: DriverAuth, stopId: number, dto: FailStopDto) {
     const link = await this.resolve(token, 'write');
     const stop = await this.loadStop(link, stopId);
     if (stop.status === 'failed') {

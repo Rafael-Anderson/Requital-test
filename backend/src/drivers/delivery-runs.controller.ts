@@ -15,8 +15,10 @@ import {
 } from '@nestjs/common';
 import { DeliveryRunsService } from './delivery-runs.service';
 import { DriverLinksService } from './driver-links.service';
+import { DriverCashService } from './driver-cash.service';
 import {
   AddStopsDto,
+  CashReceivedDto,
   CashReconciliationQueryDto,
   CreateDeliveryRunDto,
   ListDeliveryRunsQueryDto,
@@ -37,6 +39,7 @@ export class DeliveryRunsController {
   constructor(
     private readonly runs: DeliveryRunsService,
     private readonly links: DriverLinksService,
+    private readonly cash: DriverCashService,
   ) {}
 
   @Roles('admin', 'manager', 'branch')
@@ -65,6 +68,25 @@ export class DeliveryRunsController {
     @Query() query: CashReconciliationQueryDto,
   ) {
     return this.runs.reconciliation(ctx, query);
+  }
+
+  // Cash each driver still holds, and recording what they hand in.
+  @Roles('admin', 'manager', 'branch')
+  @Get('cash-held')
+  cashHeld(
+    @CurrentUser() ctx: TenantContext,
+    @Query() query: ReadyOrdersQueryDto,
+  ) {
+    return this.cash.held(ctx, query.outletId);
+  }
+
+  @Roles('admin', 'manager', 'branch')
+  @Post('cash-received')
+  cashReceived(
+    @CurrentUser() ctx: TenantContext,
+    @Body() dto: CashReceivedDto,
+  ) {
+    return this.cash.receive(ctx, dto);
   }
 
   // The delivery photo of one order, for the order screen.
