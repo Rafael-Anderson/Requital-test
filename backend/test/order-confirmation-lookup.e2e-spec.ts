@@ -183,6 +183,8 @@ describe('Order confirmation lookup (e2e)', () => {
     'estimatedTime',
     'giftCardAmount',
     'hasAccount',
+    // A yes/no only (NOV-8): the photo itself is behind the same token.
+    'hasDeliveryPhoto',
     'id',
     'items',
     'onlinePayment',
