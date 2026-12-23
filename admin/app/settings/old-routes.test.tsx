@@ -10,6 +10,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/settings",
 }));
 vi.mock("@/lib/api", () => ({
+  getShopBasics: vi.fn().mockResolvedValue({}),
   getWebhookLog: vi.fn(),
   listFailedJobs: vi.fn(),
   retryFailedJob: vi.fn(),

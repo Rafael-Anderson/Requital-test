@@ -222,6 +222,16 @@ body {
   }
 }
 
+/* Sheet (components/ui/Sheet.tsx): rises from the bottom edge on a phone. */
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
 @keyframes backdrop-in {
   from {
     opacity: 0;
@@ -294,6 +304,9 @@ body {
    change instead — per-class opacity/transform still apply (so content
    isn't invisible), only the animation itself is skipped. */
 @media (prefers-reduced-motion: no-preference) {
+  .sheet-in {
+    animation: sheet-in 260ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
   .page-transition {
     animation: fade-in 0.15s ease-out;
   }

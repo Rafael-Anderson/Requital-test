@@ -36,6 +36,7 @@ import DropoffPinPicker from "@/components/DropoffPinPicker";
 import OrderReturnsSection from "@/components/OrderReturnsSection";
 import OrderStatusTimeline from "@/components/OrderStatusTimeline";
 import OrderInvoiceTab from "@/components/OrderInvoiceTab";
+import RiderPanel from "@/components/riders/RiderPanel";
 import SliderDeliveryPanel from "@/components/SliderDeliveryPanel";
 import DeliveryAssignmentTag from "@/components/orders/DeliveryAssignmentTag";
 import EditOrderItemsModal from "@/components/EditOrderItemsModal";
@@ -335,6 +336,7 @@ export default function OrderDetailModal({
               <OrderInvoiceTab orderId={order.id} canManage={canChangeOrders(user)} />
             ) : (
             <div className="space-y-4">
+            <RiderPanel order={order} onChanged={refetch} />
             {/* items-start: each column keeps its cards at their natural height. Delivery
                 address sits on the left so the two columns end close together. */}
             <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">

@@ -120,9 +120,13 @@ describe('What each staff role can reach (every backend route)', () => {
     const refused = routes.filter(
       (r) => !r.isPublic && !own.has(r.key) && !r.roles?.includes('manager'),
     );
-    expect(refused.map((r) => r.key).sort()).toEqual(
-      [...MANAGER_REFUSED].sort(),
-    );
+    // The rider's own routes are pinned by the rider test above.
+    expect(
+      refused
+        .filter((r) => !r.riderRoute)
+        .map((r) => r.key)
+        .sort(),
+    ).toEqual([...MANAGER_REFUSED].sort());
     expect(await openTo('manager', refused)).toEqual([]);
   });
 

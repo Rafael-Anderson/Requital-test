@@ -22,7 +22,7 @@ Background: `docs/reference/admin-ui.md`.
 
 **Components**
 - Use `components/ui/` before writing a new one. `useToast()`, `confirmDialog()`, `promptDialog()` instead of browser dialogs. Cancelling an order always uses `CancelOrderDialog`.
-- Modals go through `ui/Modal` and close by button or Escape, not by backdrop. Actions go in `footer` with `form="<id>"`, never a sticky row inside the body.
+- Modals go through `ui/Modal` and close by button or Escape, not by backdrop. Actions go in `footer` with `form="<id>"`, never a sticky row inside the body. `ui/Sheet` is the phone bottom sheet: that one closes on a backdrop tap, so never put a long form in it.
 - Row actions are icon buttons with an `aria-label`. `BackButton` takes a fixed parent route.
 - Money renders with `<Money>`; use `formatMoney()` where an SVG cannot go. The Dirham symbol has one source, `lib/dirham-symbol.ts`, identical in both apps.
 - Credentials use `SecretField` (masked, Replace).

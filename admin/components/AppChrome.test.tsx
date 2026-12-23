@@ -9,6 +9,7 @@ vi.mock("@/components/ImpersonationBanner", () => ({ default: () => null }));
 vi.mock("@/components/MapsHealthBanner", () => ({ default: () => <div data-testid="maps-banner" /> }));
 vi.mock("@/components/NewOrderBanner", () => ({ default: () => null }));
 vi.mock("@/components/CommandPalette", () => ({ default: () => null }));
+vi.mock("@/components/riders/RiderAlerts", () => ({ default: () => null }));
 import AppChrome from "./AppChrome";
 
 afterEach(cleanup);

@@ -12,6 +12,7 @@ import { DeliveryRunsService } from './delivery-runs.service';
 import { DriverLinksService } from './driver-links.service';
 import { DriverAppController } from './driver-app.controller';
 import { DriverAppService } from './driver-app.service';
+import { DriverCashService } from './driver-cash.service';
 import { ProofPhotoCleanupHandler } from './proof-photo-cleanup';
 
 // SHP-5: dispatch to a merchant's own drivers. See docs/handoff/t2.md.
@@ -31,6 +32,8 @@ import { ProofPhotoCleanupHandler } from './proof-photo-cleanup';
     DriverLinksService,
     DriverAppService,
     ProofPhotoCleanupHandler,
+    DriverCashService,
   ],
+  exports: [DeliveryRunsService, DriverAppService, DriverCashService],
 })
 export class DriversModule {}

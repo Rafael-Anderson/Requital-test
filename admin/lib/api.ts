@@ -1,3 +1,4 @@
+import type { LiveOffer, RiderSettings, RiderSettingsAnswer, RiderState, SendMode } from "./riders";
 import type { OrderListSort, OrderSource } from "./order-sources";
 import type {
   UdoraFilterShop,
@@ -936,6 +937,36 @@ export function getShopBasics(): Promise<ShopBasics> {
     if (basics === entry) basics = null;
   });
   return entry.answer;
+}
+
+// ---- the shop's own riders: "Send to a rider" (docs/reference/order-offers.md)
+export function getRiderState(orderId: number) {
+  return apiFetch<RiderState>(`/order-offers/order/${orderId}`);
+}
+export function listLiveOffers() {
+  return apiFetch<LiveOffer[]>("/order-offers");
+}
+export function sendToRider(data: {
+  orderId: number;
+  mode: SendMode;
+  driverIds?: number[];
+  acceptSeconds?: number;
+  replace?: boolean;
+  overLimit?: boolean;
+}) {
+  return apiFetch<RiderState>("/order-offers", { method: "POST", body: JSON.stringify(data) });
+}
+export function riderOrderAction(orderId: number, action: "cancel" | "take-back" | "ready") {
+  return apiFetch<RiderState>(`/order-offers/order/${orderId}/${action}`, { method: "POST" });
+}
+export function getRiderSettings(outletId?: number) {
+  return apiFetch<RiderSettingsAnswer>(`/rider-settings${outletId ? `?outletId=${outletId}` : ""}`);
+}
+export function updateRiderSettings(data: { [K in keyof RiderSettings]?: RiderSettings[K] | null }, outletId?: number) {
+  return apiFetch<RiderSettingsAnswer>(`/rider-settings${outletId ? `?outletId=${outletId}` : ""}`, {
+    method: "PUT",
+    body: JSON.stringify(data),
+  });
 }
 
 export function getPublishReadiness() {

@@ -16,6 +16,8 @@ export interface SettingsPage {
   description: string;
   // True for a page that lives in another top-level app (Integrations, Theme).
   external?: boolean;
+  // Shown only when the shop has rider accounts on.
+  riders?: boolean;
 }
 
 export interface SettingsGroup {
@@ -58,6 +60,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     pages: [
       { href: "/settings/fulfilment/delivery", label: "Delivery", description: "Delivery hours, time slots, prep times and payment methods, for every outlet" },
       { href: "/settings/fulfilment/pickup", label: "Pickup", description: "Pickup hours, time slots, prep times and payment methods, for every outlet" },
+      { href: "/settings/fulfilment/riders", label: "Delivery and riders", description: "How orders are sent to your own riders, time to accept, limits and proof", riders: true },
       { href: "/integrations", label: "Couriers", description: "Slider and other delivery providers", external: true },
     ],
   },
@@ -113,8 +116,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
 ];
 
 // Only the pages this account can open (a Store manager sees a few of them).
-export function settingsGroupsFor(user: AuthUser | null): SettingsGroup[] {
-  return SETTINGS_GROUPS.map((g) => ({ ...g, pages: g.pages.filter((p) => canOpen(user, p.href)) })).filter((g) => g.pages.length > 0);
+export function settingsGroupsFor(user: AuthUser | null, ridersOn = false): SettingsGroup[] {
+  return SETTINGS_GROUPS.map((g) => ({ ...g, pages: g.pages.filter((p) => canOpen(user, p.href) && (ridersOn || !p.riders)) })).filter((g) => g.pages.length > 0);
 }
 
 // Individual settings, so a merchant can search for "VAT" or "prep time"
@@ -175,6 +178,12 @@ const SETTINGS: SettingEntry[] = [
   { label: "Estimated delivery time", page: "/settings/fulfilment/delivery", keywords: "eta from to unit" },
   { label: "Send the delivery photo to the customer", page: "/settings/fulfilment/delivery", keywords: "proof driver picture gift" },
   { label: "Same-day order cutoff", page: "/settings/fulfilment/delivery", keywords: "earliest delivery" },
+  { label: "Usual way to send an order", page: "/settings/fulfilment/riders", keywords: "rider driver offer all area assign" },
+  { label: "Riders accept or decline", page: "/settings/fulfilment/riders", keywords: "offer reason hand back" },
+  { label: "Send orders to riders by itself", page: "/settings/fulfilment/riders", keywords: "automatic ready scheduled" },
+  { label: "Time to accept", page: "/settings/fulfilment/riders", keywords: "seconds offer nobody again" },
+  { label: "Most orders at once per rider", page: "/settings/fulfilment/riders", keywords: "maximum limit active" },
+  { label: "Proof of delivery", page: "/settings/fulfilment/riders", keywords: "photo code otp driver" },
   { label: "Pickup payment methods", page: "/settings/fulfilment/pickup", keywords: "cash on pickup card" },
   { label: "Pickup hours", page: "/settings/fulfilment/pickup", keywords: "opening hours" },
   { label: "Pickup time slot gap", page: "/settings/fulfilment/pickup" },

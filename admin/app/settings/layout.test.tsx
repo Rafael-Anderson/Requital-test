@@ -16,6 +16,7 @@ vi.mock("@/lib/auth-context", () => ({ useAuth: () => auth }));
 // Every page under /settings that fetches on mount. If the layout let a
 // non-admin through, one of these would call its endpoint.
 vi.mock("@/lib/api", () => ({
+  getShopBasics: vi.fn().mockResolvedValue({}),
   getShop: vi.fn().mockResolvedValue({}),
   getPaymentSettings: vi.fn().mockResolvedValue([]),
   updateShop: vi.fn(),

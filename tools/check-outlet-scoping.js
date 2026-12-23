@@ -45,6 +45,10 @@ const OWNERSHIP_MARKERS = [
 ];
 
 const ALLOWLIST = [
+  // Rider settings of a branch, READ only and by (shopId, scopeKey). The outletId is
+  // always the one on a shop-scoped order, offer or run row, never from the request.
+  "riders/order-offers.service.ts:settingsFor",
+  "riders/rider.service.ts:settings",
   // Udora (same shape as the Shopify entries below). withTrackingToken is a CALL
   // in UdoraImportService.create whose arguments include the linked Udora shop's
   // outletId, read from the stored, shop-scoped udorashoplink row (written only

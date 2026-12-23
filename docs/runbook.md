@@ -929,6 +929,7 @@ This project's migrations are hand-authored `migration.sql` files applied by `np
 | `20261231100000_deliveroo_doubled_items_repair` | Data repair, nothing to revert | No schema change. Took the doubled lines off stored sandbox test orders of shop 1; matches nothing on a second run |
 | `20270101100000_delivery_photo_to_buyer` | Safe to leave in place | Two additive columns: `shop.sendDeliveryPhotoToCustomer` (default off) and `order.deliveryPhotoHiddenAt` (NULL). Older code ignores both, and without it no buyer can open a photo |
 | `20270102100000_staff_roles_and_riders` | Safe to leave in place | Additive columns and tables; `user.email` becomes nullable. Before running older code, switch off or delete accounts with the roles `manager`, `cashier` and `rider`: it does not know them, and its unguarded routes would let them in. Accounts without an email cannot log in there |
+| `20270103100000_order_offers` | Safe to leave in place | Additive: `order.readyAt` and the offer and rider setting tables. Older code ignores them. An accepted order is an ordinary one-stop delivery run, which older code shows and finishes |
 
 For any "Data-loss revert" row above, the actually-safe rollback procedure is: **restore from a backup taken before the migration was applied** (see Backup/Restore above), not attempt the down-path against a live database that already has real post-migration data in it. The down-paths listed are what you'd run to make the *schema* match a pre-migration state, not to un-lose the data that lived in the tables/columns being dropped.
 

@@ -41,6 +41,15 @@ export function orderTypeLabel(order: {
 export function assignmentTag(a: DeliveryAssignment | null | undefined): AssignmentTag | null {
   if (!a) return null;
   if (a.kind === "driver") {
+    if (a.accepted) {
+      const stage = a.runStatus === "draft" ? "Accepted" : "On the way";
+      return {
+        text: `Rider: ${a.driverFirstName} · ${stage}`,
+        title: `${a.driverFirstName} has this order, ${stage === "Accepted" ? "not picked up yet" : "on the way"}`,
+        tone: "accent",
+        icon: "rider",
+      };
+    }
     const stage = a.runStatus === "draft" ? "Not sent yet" : "On the way";
     return {
       text: `Driver: ${a.driverFirstName} · ${stage}`,

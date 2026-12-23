@@ -8,6 +8,7 @@ import MapsHealthBanner from "@/components/MapsHealthBanner";
 import EmailVerificationBanner from "@/components/EmailVerificationBanner";
 import ImpersonationBanner from "@/components/ImpersonationBanner";
 import NewOrderBanner from "@/components/NewOrderBanner";
+import RiderAlerts from "@/components/riders/RiderAlerts";
 import CommandPalette from "@/components/CommandPalette";
 
 // Full-viewport routes (currently just the theme builder's three-panel
@@ -48,6 +49,7 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
       <CountryBanner />
       <MapsHealthBanner />
       <NewOrderBanner />
+      <RiderAlerts />
       <CommandPalette />
       {/* Side padding is 16px below md (a 390px phone otherwise got a 294px
           column) and the original 48px from md up. 1600px/48px-side/28px-top content wrapper from the 2026-08 admin
