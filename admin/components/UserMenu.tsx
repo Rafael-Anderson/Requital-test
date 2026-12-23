@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Check, KeyRound, LogOut, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { useTheme } from "@/lib/theme";
+import { useToast } from "@/components/ui/Toast";
 import { useMuteOrderSound } from "@/lib/notification-sound";
 import SegmentedToggle from "@/components/ui/SegmentedToggle";
 import Toggle from "@/components/ui/Toggle";
@@ -12,6 +13,7 @@ import ChangePasswordModal from "./ChangePasswordModal";
 
 export default function UserMenu() {
   const { user, logout } = useAuth();
+  const toast = useToast();
   const { isDark, setTheme } = useTheme();
   const { muted, setMuted } = useMuteOrderSound();
   const [open, setOpen] = useState(false);
@@ -118,7 +120,7 @@ export default function UserMenu() {
             role="menuitem"
             onClick={() => {
               setOpen(false);
-              logout();
+              void logout().catch(() => toast("No connection. You are still signed in", "error"));
             }}
             className="flex w-full items-center gap-2 px-3.5 py-2 text-sm text-start hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
           >

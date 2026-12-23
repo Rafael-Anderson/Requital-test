@@ -5,6 +5,19 @@ import * as api from "./api";
 import type { AuthUser } from "./types";
 import { resetChannelAvailabilityCache } from "./useChannelAvailability";
 import { forgetImpersonatingShop, rememberImpersonatingShop } from "./impersonation";
+import { homeFor } from "./access";
+import { forgetPerson } from "./push";
+import { openPage, reloadPage } from "./page-load";
+
+// Who used this browser last, by account id only.
+const LAST_USER = "requital_last_user";
+const lastUser = () => {
+  try {
+    return localStorage.getItem(LAST_USER);
+  } catch {
+    return null;
+  }
+};
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -98,16 +111,59 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!user) return;
     if (user.impersonating) rememberImpersonatingShop(user.shopId);
-    else forgetImpersonatingShop();
+    else {
+      forgetImpersonatingShop();
+      try {
+        localStorage.setItem(LAST_USER, String(user.id));
+      } catch {
+        // Blocked storage: there is nothing to clean up later either.
+      }
+    }
   }, [user]);
+
+  // Somebody else signed in, or everybody signed out, in another tab: this one
+  // still shows the first person's screen. And the browser's Back button can
+  // bring a whole page back from memory after signing out.
+  useEffect(() => {
+    if (!user || user.impersonating) return;
+    const mine = String(user.id);
+    const other = (e: StorageEvent) => {
+      if ((e.key === LAST_USER || e.key === null) && lastUser() !== mine) reloadPage();
+    };
+    const back = (e: PageTransitionEvent) => {
+      if (e.persisted && lastUser() !== mine) reloadPage();
+    };
+    window.addEventListener("storage", other);
+    window.addEventListener("pageshow", back);
+    return () => {
+      window.removeEventListener("storage", other);
+      window.removeEventListener("pageshow", back);
+    };
+  }, [user]);
+
+  // A new sign-in. If the last person's session simply ran out, they never
+  // signed out: clear what they left and start from a fresh page, so nothing
+  // this tab still holds in memory is carried over.
+  const arrive = useCallback(
+    async (next: AuthUser) => {
+      const last = lastUser();
+      if (last !== null && last !== String(next.id)) {
+        await forgetPerson();
+        openPage(homeFor(next));
+        return;
+      }
+      setUser(next);
+    },
+    [setUser],
+  );
 
   const login = useCallback(async (identifier: string, password: string, shopId?: number) => {
     const result = await api.login(identifier, password, shopId);
     if ("chooseShop" in result) return { shops: result.shops };
     if ("mfaRequired" in result) return { mfaToken: result.mfaToken };
-    setUser(result.user);
+    await arrive(result.user);
     return null;
-  }, []);
+  }, [arrive]);
 
   const refreshUser = useCallback(async () => {
     setUser(await api.me());
@@ -115,8 +171,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const completeMfa = useCallback(async (mfaToken: string, code: string) => {
     const result = await api.loginMfa(mfaToken, code);
-    setUser(result.user);
-  }, []);
+    await arrive(result.user);
+  }, [arrive]);
 
   const signup = useCallback(
     async (data: {
@@ -135,6 +191,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       country?: string;
     }) => {
       const result = await api.signup(data);
+      if (lastUser() !== null) await forgetPerson();
       setUser(result.user);
       return result;
     },
@@ -143,15 +200,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const acceptInvite = useCallback(async (data: { token: string; password: string }) => {
     const result = await api.acceptInvite(data);
-    setUser(result.user);
-  }, []);
+    await arrive(result.user);
+  }, [arrive]);
 
   // httpOnly cookies can only be cleared server-side — this is now an
   // awaited network round-trip, not a synchronous local-storage removal
-  // (see api.logout's own comment).
+  // (see api.logout's own comment). The next person may use this same phone, so
+  // it ends on a freshly loaded page with nothing of this one left. If the
+  // server cannot be reached they are still signed in, so nothing is cleared.
   const logout = useCallback(async () => {
     await api.logout();
-    setUser(null);
+    await forgetPerson();
+    openPage("/login");
   }, []);
 
   const value = useMemo(

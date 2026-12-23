@@ -99,6 +99,7 @@ export const PLATFORM_CREDENTIAL_ENV = [
   'SCAN_AI_OUTPUT_USD_PER_MTOK',
   'SCAN_AI_MONTHLY_LIMIT_DEFAULT',
   'SCAN_AI_MAX_PAGES',
+  'WEB_PUSH_PRIVATE_KEY',
 ] as const;
 
 export function sanitizePlatformCredentialEnv(

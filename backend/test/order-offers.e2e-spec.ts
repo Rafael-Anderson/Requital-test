@@ -151,6 +151,9 @@ describe('Order offers to riders', () => {
     expect(before.offers[0]).toMatchObject({ area: 'JLT', items: 1 });
     expect(before.offers[0].cash.amount).toBe('100.00');
     expect(before.offers[0].distanceKm).toBeGreaterThan(5);
+    // The neighbourhood, never the door.
+    expect(before.offers[0].areaPin).toEqual({ lat: 25.07, lng: 55.14 });
+    expect(before.offers[0].itemName).toEqual(expect.any(String));
     const secret = /Layla|0501112233|971501112233|Villa 12|55\.1417|bell/;
     expect(JSON.stringify(before)).not.toMatch(secret);
 

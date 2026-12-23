@@ -101,6 +101,7 @@ function checkFixedWidthInputs(file, src, violations) {
 const ALLOWLIST = [
   { file: "storefront/app/[shop]/orders/[token]/page.tsx", detail: "grid grid-cols-5 gap-1", reason: "order progress stepper, one column per status step, labels are short and wrap" },
   { file: "admin/app/affiliate/page.tsx", detail: "grid grid-cols-3 text-center", reason: "three stat tiles (approved/pending/rejected), a summary strip not a form" },
+  { file: "admin/components/rider/OfferScreen.tsx", detail: "mt-5 grid grid-cols-3 gap-2.5", reason: "three short figures (cash, items, latest time) on the phone-only offer screen, from the approved design" },
   { file: "admin/components/PresetThumbnails.tsx", detail: "grid grid-cols-3 gap-1 flex-1", reason: "fixed 3x3 thumbnail of a layout preset" },
   { file: "admin/components/theme-builder/SchemePicker.tsx", detail: "grid grid-cols-4 gap-2", reason: "colour-scheme swatch tiles, fixed geometry" },
   { file: "admin/components/theme-builder/settings/shared/NineZoneGridPicker.tsx", detail: "grid w-24 grid-cols-3 gap-1", reason: "3x3 position picker, fixed width by design" },

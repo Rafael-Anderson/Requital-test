@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>No connection</title>
+<style>
+  body{margin:0;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px;box-sizing:border-box;text-align:center;background:#f7f8f8;color:#0a1618;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  img{width:64px;height:64px;border-radius:16px;margin-bottom:12px}
+  h1{margin:0;font-size:24px;letter-spacing:-.02em}
+  p{margin:0;max-width:19rem;font-size:16px;line-height:1.45;color:#6b7573}
+  button{margin-top:20px;width:100%;max-width:19rem;height:56px;border:0;border-radius:16px;background:#008080;color:#fff;font:600 17px inherit;font-family:inherit}
+  @media (prefers-color-scheme:dark){body{background:#0a0a0a;color:#ededed}p{color:#a1a1aa}}
+</style>
+</head>
+<body>
+<img src="/brand/icon-192.png" alt="">
+<h1>No connection</h1>
+<p>Requital opens by itself as soon as your phone is back online.</p>
+<button type="button" onclick="location.reload()">Try again</button>
+<script>
+  addEventListener("online", function () { location.reload(); });
+  setInterval(function () { if (navigator.onLine) location.reload(); }, 8000);
+</script>
+</body>
+</html>

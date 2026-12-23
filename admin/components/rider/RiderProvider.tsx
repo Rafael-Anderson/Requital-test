@@ -1,0 +1,179 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { rider } from "@/lib/api";
+import { isNoAnswer, keepTrying, type RiderMe, type RiderOffer, type RiderOrder } from "@/lib/rider";
+import { clearNotifications, readPush, type PushState } from "@/lib/push";
+import { soundReady, startRinging, stopRinging, unlockSound } from "@/lib/ring";
+
+const POLL_MS = 4_000;
+const RETRY_MS = 5_000;
+
+// An offer plus the moment it ends on THIS phone's clock, from the seconds the
+// server says are left: a wrong phone clock does not matter.
+export type LiveOffer = RiderOffer & { endsAt: number };
+
+interface RiderContextValue {
+  me: RiderMe | null;
+  orders: RiderOrder[] | null;
+  offers: LiveOffer[];
+  // Nothing could be loaded yet, and why.
+  failed: string | null;
+  // The last question to the server got no answer.
+  noConnection: boolean;
+  soundOn: boolean;
+  push: PushState | null;
+  setPush: (state: PushState) => void;
+  refresh: () => Promise<void>;
+  setOnline: (online: boolean) => Promise<void>;
+  // Takes an offer off the screen at once; a poll already under way cannot
+  // bring it back.
+  dropOffer: (id: number) => void;
+}
+
+// The same orders, whatever order they were listed in.
+const idKey = (ids: number[]) => [...ids].sort((a, b) => a - b).join();
+
+const RiderContext = createContext<RiderContextValue | null>(null);
+
+export function useRider(): RiderContextValue {
+  const value = useContext(RiderContext);
+  if (!value) throw new Error("useRider must be used within RiderProvider");
+  return value;
+}
+
+export function RiderProvider({ children }: { children: React.ReactNode }) {
+  const [me, setMe] = useState<RiderMe | null>(null);
+  const [orders, setOrders] = useState<RiderOrder[] | null>(null);
+  const [offers, setOffers] = useState<LiveOffer[]>([]);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [noConnection, setNoConnection] = useState(false);
+  const [soundOn, setSoundOn] = useState(false);
+  const [push, setPush] = useState<PushState | null>(null);
+  const gone = useRef(new Set<number>());
+  const known = useRef<string | null>(null);
+  const latest = useRef(0);
+
+  const refresh = useCallback(async () => {
+    const mine = ++latest.current;
+    try {
+      const [m, o] = await Promise.all([rider.me(), rider.orders()]);
+      if (mine !== latest.current) return;
+      setMe(m);
+      setOrders(o);
+      known.current = idKey(o.map((x) => x.id));
+      setFailed(null);
+      setNoConnection(false);
+    } catch (err) {
+      if (mine !== latest.current) return;
+      if (isNoAnswer(err)) setNoConnection(true);
+      setFailed(isNoAnswer(err) ? "No connection" : err instanceof Error ? err.message : "Something went wrong");
+    }
+  }, []);
+
+  // The heartbeat: offers, and whether the list of orders changed. Runs while
+  // the app is open, so nothing depends on a notification arriving.
+  useEffect(() => {
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let running = false;
+    async function poll() {
+      if (running) return;
+      running = true;
+      clearTimeout(timer);
+      let next = POLL_MS;
+      try {
+        const answer = await rider.offers();
+        if (stopped) return;
+        setNoConnection(false);
+        const now = Date.now();
+        setOffers(answer.offers.filter((o) => !gone.current.has(o.id)).map((o) => ({ ...o, endsAt: now + o.secondsLeft * 1000 })));
+        setMe((m) => (m && m.isOnline !== answer.isOnline ? { ...m, isOnline: answer.isOnline } : m));
+        if (idKey(answer.stopIds) !== known.current) await refresh();
+      } catch (err) {
+        if (stopped) return;
+        next = RETRY_MS;
+        if (isNoAnswer(err)) setNoConnection(true);
+        if (known.current === null) setFailed(isNoAnswer(err) ? "No connection" : err instanceof Error ? err.message : "Something went wrong");
+      } finally {
+        running = false;
+        if (!stopped) timer = setTimeout(poll, next);
+      }
+    }
+    const wake = () => {
+      if (document.visibilityState !== "visible") return;
+      known.current = null;
+      void clearNotifications();
+      void poll();
+    };
+    const lost = () => setNoConnection(true);
+    timer = setTimeout(poll, 0);
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("online", wake);
+    window.addEventListener("offline", lost);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("online", wake);
+      window.removeEventListener("offline", lost);
+    };
+  }, [refresh]);
+
+  // An offer that ran out leaves on time, not at the next poll.
+  const nextEnd = offers.length ? Math.min(...offers.map((o) => o.endsAt)) : null;
+  useEffect(() => {
+    if (nextEnd === null) return;
+    const id = setTimeout(() => setOffers((list) => list.filter((o) => o.endsAt > Date.now())), Math.max(0, nextEnd - Date.now()) + 50);
+    return () => clearTimeout(id);
+  }, [nextEnd]);
+
+  const ringing = offers.length > 0;
+  useEffect(() => {
+    if (!ringing) return;
+    startRinging();
+    return stopRinging;
+  }, [ringing]);
+
+  // Browsers keep a page silent until it is touched once.
+  useEffect(() => {
+    const touch = () => void unlockSound().then(setSoundOn);
+    const back = () => setSoundOn(soundReady());
+    window.addEventListener("pointerdown", touch);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      window.removeEventListener("pointerdown", touch);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, []);
+
+  const pushKey = me?.pushKey;
+  useEffect(() => {
+    if (pushKey === undefined) return;
+    let live = true;
+    readPush(pushKey)
+      .then((s) => live && setPush(s))
+      .catch(() => live && setPush("off"));
+    return () => {
+      live = false;
+    };
+  }, [pushKey]);
+
+  const setOnline = useCallback(async (online: boolean) => {
+    const answer = await keepTrying(() => rider.setOnline(online), () => setNoConnection(true));
+    setNoConnection(false);
+    setMe((m) => (m ? { ...m, isOnline: answer.isOnline } : m));
+    if (!answer.isOnline) setOffers([]);
+  }, []);
+
+  const dropOffer = useCallback((id: number) => {
+    gone.current.add(id);
+    setOffers((list) => list.filter((o) => o.id !== id));
+  }, []);
+
+  const value = useMemo(
+    () => ({ me, orders, offers, failed, noConnection, soundOn, push, setPush, refresh, setOnline, dropOffer }),
+    [me, orders, offers, failed, noConnection, soundOn, push, refresh, setOnline, dropOffer],
+  );
+  return <RiderContext.Provider value={value}>{children}</RiderContext.Provider>;
+}

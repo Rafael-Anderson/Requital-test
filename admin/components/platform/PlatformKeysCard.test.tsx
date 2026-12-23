@@ -105,4 +105,19 @@ describe("PlatformKeysCard", () => {
     fireEvent.click(confirm);
     await waitFor(() => expect(clearPlatformKey).toHaveBeenCalledWith("TABBY_SECRET_KEY", "654321"));
   });
+
+  it("makes a notification key in the browser and saves it only with a code", async () => {
+    vi.mocked(listPlatformKeys).mockResolvedValue({ merchantWhatsAppAlertsConfigured: true, keys: [key({ name: "WEB_PUSH_PRIVATE_KEY", group: "Phone notifications" })] });
+    vi.mocked(setPlatformKey).mockResolvedValue(undefined as never);
+    renderCard();
+    fireEvent.click(await screen.findByRole("button", { name: /Replace/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Make a key" }));
+    // 32 bytes, base64url: what the server's VAPID check wants.
+    await waitFor(() => expect((screen.getByLabelText("New value") as HTMLInputElement).value).toMatch(/^[\w-]{43}$/));
+    expect(setPlatformKey).not.toHaveBeenCalled();
+    const made = (screen.getByLabelText("New value") as HTMLInputElement).value;
+    fireEvent.change(screen.getByLabelText("Two-factor code"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(setPlatformKey).toHaveBeenCalledWith("WEB_PUSH_PRIVATE_KEY", made, "123456"));
+  });
 });

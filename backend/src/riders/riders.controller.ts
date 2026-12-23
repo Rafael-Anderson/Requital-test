@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
@@ -23,6 +24,7 @@ import { RiderSettingsService } from './rider-settings.service';
 import { RiderService } from './rider.service';
 import {
   OutletQueryDto,
+  PushSubscriptionDto,
   RiderHistoryQueryDto,
   RiderOnlineDto,
   RiderReasonDto,
@@ -159,6 +161,22 @@ export class RiderController {
   @Get('cash')
   cash(@CurrentUser() ctx: TenantContext) {
     return this.rider.cashSummary(ctx);
+  }
+
+  @Put('push')
+  pushOn(@CurrentUser() ctx: TenantContext, @Body() dto: PushSubscriptionDto) {
+    return this.rider.pushOn(ctx, dto);
+  }
+
+  @Delete('push')
+  pushOff(@CurrentUser() ctx: TenantContext) {
+    return this.rider.pushOff(ctx);
+  }
+
+  @Post('push/test')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  pushTest(@CurrentUser() ctx: TenantContext) {
+    return this.rider.pushTest(ctx);
   }
 
   @Post('orders/:stopId/pickup')

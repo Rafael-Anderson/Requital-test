@@ -1,4 +1,4 @@
-import { slotStart, startOfDay, zonedTimeToUtc } from './slot-time';
+import { slotEnd, slotStart, startOfDay, zonedTimeToUtc } from './slot-time';
 
 describe('slot times in the shop time zone', () => {
   const day = new Date('2026-07-10T00:00:00Z');
@@ -13,6 +13,16 @@ describe('slot times in the shop time zone', () => {
     expect(at('Evening')).toBeNull();
     expect(at(null)).toBeNull();
     expect(slotStart(null, '2:00 PM', 'Asia/Dubai')).toBeNull();
+  });
+
+  it('reads the latest time of a slot', () => {
+    const at = (slot: string | null) =>
+      slotEnd(day, slot, 'Asia/Dubai')?.toISOString() ?? null;
+    expect(at('2:00 PM - 3:00 PM')).toBe('2026-07-10T11:00:00.000Z');
+    expect(at('11:00 PM - 12:00 AM')).toBe('2026-07-10T20:00:00.000Z');
+    expect(at('2:00 PM')).toBe('2026-07-10T10:00:00.000Z');
+    expect(at('Evening')).toBeNull();
+    expect(slotEnd(null, '2:00 PM - 3:00 PM', 'Asia/Dubai')).toBeNull();
   });
 
   it('gets both sides of a clock change right', () => {
