@@ -5,6 +5,7 @@ import {
   platformCredentialsFor,
   shopEnvironment,
   webhookSecretFor,
+  webhookSecretsFor,
   type DeliverooEnv,
 } from './deliveroo-environment';
 import {
@@ -51,7 +52,7 @@ const SIGNATURE_HEADER = 'x-deliveroo-hmac-sha256';
 // A header-shaped guid only: it is part of the signed string and is joined to the
 // body with a single space, so whitespace in it would let one signed
 // (guid, body) pair be presented as a different pair.
-const GUID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
+export const GUID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 const SIGNATURE_RE = /^[0-9a-fA-F]{64}$/;
 // Starts alphanumeric so '.' and '..' can never become a path segment.
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,190}$/;
@@ -259,8 +260,7 @@ export class DeliverooChannelProvider implements ChannelProvider {
       return null;
     }
     if (env !== routeEnv) return null;
-    const secret = webhookSecretFor(env);
-    return secret ? [secret] : [];
+    return webhookSecretsFor(env).map((s) => s.secret);
   }
 
   // Cheap, unauthenticated, and refuses before the core touches the database:
@@ -293,13 +293,14 @@ export class DeliverooChannelProvider implements ChannelProvider {
       Buffer.from(' ', 'utf8'),
       input.rawBody,
     ]);
-    let ok = false;
-    for (const secret of input.secrets) {
+    let matched = -1;
+    for (const [i, secret] of input.secrets.entries()) {
       if (!secret) continue;
-      if (safeEqualHex(hmacSha256Hex(secret, signed), sig)) ok = true;
+      if (safeEqualHex(hmacSha256Hex(secret, signed), sig) && matched < 0)
+        matched = i;
     }
-    if (!ok) return bad;
-    if (this.isStale(input.rawBody)) return bad;
+    if (matched < 0) return bad;
+    if (this.isStale(input.rawBody)) return { ...bad, reason: 'too_old' };
     // The delivery id includes a hash of the body: it is not documented whether
     // the sequence guid is unique per delivery, and a guid shared by two
     // different events must never make the second look like a duplicate.
@@ -307,7 +308,11 @@ export class DeliverooChannelProvider implements ChannelProvider {
       .update(input.rawBody)
       .digest('hex')
       .slice(0, 32);
-    return { valid: true, eventId: `${guid}:${bodyHash}` };
+    return {
+      valid: true,
+      eventId: `${guid}:${bodyHash}`,
+      secretIndex: matched,
+    };
   }
 
   // True = refuse. After a valid HMAC, the body must carry a parseable

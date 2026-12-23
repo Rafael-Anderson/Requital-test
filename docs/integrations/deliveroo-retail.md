@@ -69,7 +69,11 @@ catalogue goes through the Catalogue API with Sync to Deliveroo).
   refuses any host of the other environment, so a sandbox credential never reaches production and the reverse.
   The old rule "`DELIVEROO_SANDBOX_*` ignored when NODE_ENV=production" is gone: it made the sandbox unusable on
   the production server; the per-shop flag replaces it.
-- **Webhooks** (public, 240/min per IP, 100 KB, every refusal the same 401, success a fast 200):
+- **Webhook secrets.** The portal's Webhook secrets page lists sandbox, production and test. `DELIVEROO_SANDBOX_TEST_WEBHOOK_SECRET`
+  (optional) holds "test": it counts on `/sandbox/` addresses only, never on `/production/`. Which messages Deliveroo signs
+  with it is not documented (UNCONFIRMED); the call record shows which secret matched.
+- **Webhooks** (public, 240/min per IP, 100 KB, every refusal the same plain 401, the rate limit, a body that is too big and
+  bad JSON included; success a fast 200):
 
   | Event (portal field) | URL |
   |---|---|
@@ -114,6 +118,12 @@ catalogue goes through the Catalogue API with Sync to Deliveroo).
 - **Refusals** (`deliveroo-refusals.ts`): each documented code in plain words, with the status and code at the end.
 - **Sandbox tests** (Platform admin > Shops > the shop > Deliveroo sandbox tests): calls merchants never make. Refused unless
   the shop is in sandbox mode; each one is written to the platform audit log.
+- **Webhook calls** (`deliveroo-webhook-log.service.ts`, table `deliveroowebhookcall`, shown under the sandbox tests): every
+  call to the addresses above, accepted or refused, with time, address, status, reason, `x-deliveroo-payload-type`, body size
+  and which secret matched. Never a body, signature, secret or location id. Refusals are written by the global exception
+  filter, which also sees what never reaches a handler. Capped for floods: 5 rows a minute per address and reason (60 for
+  accepted), the rest only counted on the last row; the newest 1,000 refused and 1,000 accepted, 14 days at most. The list is
+  for all shops, because a refused call does not say which shop it was for.
 - **Catalogue** (`buildItems`, `deliveroo-catalogue-format.ts`): every Available product (each variant its own item, id
   and PLU `rq-<product>[-<variant>]`, price in minor units of the shop currency, VAT included: added with the product's own rate when the shop's prices exclude it) in one category and one group, catalogue id
   `requital_<shopId>`. At most 5,000 items.

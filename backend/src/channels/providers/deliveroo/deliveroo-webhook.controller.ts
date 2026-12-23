@@ -14,8 +14,17 @@ import {
   ChannelIngestionService,
   ChannelWebhookRejectedException,
 } from '../../channel-ingestion.service';
-import { DELIVEROO_PROVIDER } from './deliveroo-channel.provider';
-import { isDeliverooEnv, type DeliverooEnv } from './deliveroo-environment';
+import {
+  DELIVEROO_PROVIDER,
+  GUID_RE as ORDER_GUID_RE,
+} from './deliveroo-channel.provider';
+import {
+  isDeliverooEnv,
+  webhookSecretsFor,
+  type DeliverooEnv,
+} from './deliveroo-environment';
+import { signingHeaderProblem } from './deliveroo-retail';
+import { DeliverooWebhookLogService } from './deliveroo-webhook-log.service';
 import { DeliverooRetailService } from './deliveroo-retail.service';
 
 const logger = createLogger('DeliverooWebhook');
@@ -33,18 +42,17 @@ export const DELIVEROO_WEBHOOK_LIMIT = 240;
 
 function rawOf(req: RawBodyRequest<Request>): Buffer {
   const raw = req.rawBody;
-  if (
-    !Buffer.isBuffer(raw) ||
-    raw.length === 0 ||
-    raw.length > DELIVEROO_MAX_BODY_BYTES
-  ) {
-    throw new ChannelWebhookRejectedException();
+  if (!Buffer.isBuffer(raw) || raw.length === 0) {
+    throw new ChannelWebhookRejectedException('empty_body');
   }
+  if (raw.length > DELIVEROO_MAX_BODY_BYTES)
+    throw new ChannelWebhookRejectedException('too_big');
   return raw;
 }
 
 function envOf(v: string): DeliverooEnv {
-  if (!isDeliverooEnv(v)) throw new ChannelWebhookRejectedException();
+  if (!isDeliverooEnv(v))
+    throw new ChannelWebhookRejectedException('unknown_environment');
   return v;
 }
 
@@ -61,13 +69,16 @@ function envOf(v: string): DeliverooEnv {
 // environment's webhook secret, and only then write the durable inbox row.
 // Rider / menu / catalogue events carry no location id: the HMAC is verified
 // first, then they are stored once and applied after the response. Every
-// refusal is the same 401; success is a bare 200, new or duplicate.
+// refusal is the same 401; success is a bare 200, new or duplicate. Both are
+// recorded (DeliverooWebhookLogService): accepted ones here, refused ones by the
+// global exception filter, which also sees what never reaches a handler.
 @Public()
 @Controller('channels/deliveroo')
 export class DeliverooWebhookController {
   constructor(
     private readonly ingestion: ChannelIngestionService,
     private readonly retail: DeliverooRetailService,
+    private readonly calls: DeliverooWebhookLogService,
   ) {}
 
   // Before the environment split: kept so a URL already saved in the sandbox
@@ -122,12 +133,20 @@ export class DeliverooWebhookController {
 
   private async orderEvent(env: DeliverooEnv, req: RawBodyRequest<Request>) {
     const raw = rawOf(req);
+    const problem = signingHeaderProblem(req.headers, ORDER_GUID_RE);
+    if (problem) throw new ChannelWebhookRejectedException(problem);
     const res = await this.ingestion.receive({
       provider: DELIVEROO_PROVIDER,
       rawBody: raw,
       headers: req.headers,
       context: { environment: env },
     });
+    this.calls.accepted(
+      req,
+      res.platformSecretIndex === null
+        ? 'location'
+        : (webhookSecretsFor(env)[res.platformSecretIndex]?.label ?? null),
+    );
     // After the response: the Deliveroo item ids for this order, and the
     // start-picking call for a newly placed retail order.
     setImmediate(() => {
@@ -150,6 +169,7 @@ export class DeliverooWebhookController {
   ) {
     const raw = rawOf(req);
     const res = await this.retail.receiveEvent(env, kind, raw, req.headers);
+    this.calls.accepted(req, res.secretLabel);
     if (res.id !== null) {
       const id = res.id;
       setImmediate(() => {

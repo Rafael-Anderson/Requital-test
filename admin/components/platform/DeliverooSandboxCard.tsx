@@ -7,6 +7,7 @@ import {
   type DeliverooSandboxAction,
   type DeliverooSandboxState,
 } from "@/lib/platform-api";
+import DeliverooWebhookCallsCard from "./DeliverooWebhookCallsCard";
 import LoadFailed from "@/components/ui/LoadFailed";
 
 const FIELD =
@@ -81,6 +82,7 @@ export default function DeliverooSandboxCard({ shopId }: { shopId: number }) {
   );
 
   return (
+    <>
     <div className="rounded-2xl border border-slate-800 bg-platform-surface p-6" data-testid="deliveroo-sandbox-card">
       <div className="mb-4 flex items-center justify-between gap-2">
         <h2 className="text-sm font-bold uppercase tracking-wide text-slate-400">Deliveroo sandbox tests</h2>
@@ -186,5 +188,7 @@ export default function DeliverooSandboxCard({ shopId }: { shopId: number }) {
         </div>
       )}
     </div>
+    <DeliverooWebhookCallsCard />
+    </>
   );
 }

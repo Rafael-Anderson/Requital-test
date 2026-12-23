@@ -17,6 +17,8 @@ import {
   signDeliveroo,
   webhookBody,
 } from './helpers/deliveroo-fixtures';
+import { ThrottlerException } from '@nestjs/throttler';
+import { DeliverooWebhookLogService } from '../src/channels/providers/deliveroo/deliveroo-webhook-log.service';
 import { DatabaseService } from '../src/database/database.service';
 import { ChannelIngestionService } from '../src/channels/channel-ingestion.service';
 import { ChannelConnectionsService } from '../src/channels/channel-connections.service';
@@ -1595,6 +1597,11 @@ describe('Deliveroo marketplace channel (E2)', () => {
     it('the route is rate limited per source IP (forged deliveries cannot flood it)', async () => {
       process.env.THROTTLE_IN_TESTS = '1';
       try {
+        // The answer is the plain 401 either way; the record tells them apart.
+        const refused = jest.spyOn(
+          app.get(DeliverooWebhookLogService),
+          'refused',
+        );
         const statuses: number[] = [];
         for (let i = 0; i < 250; i++)
           statuses.push(
@@ -1605,8 +1612,12 @@ describe('Deliveroo marketplace channel (E2)', () => {
                 .send('{}')
             ).status,
           );
-        expect(statuses[0]).toBe(401);
-        expect(statuses).toContain(429);
+        expect(new Set(statuses)).toEqual(new Set([401]));
+        const limited = refused.mock.calls.filter(
+          ([e]) => e instanceof ThrottlerException,
+        );
+        expect(limited.length).toBeGreaterThan(0);
+        refused.mockRestore();
       } finally {
         delete process.env.THROTTLE_IN_TESTS;
       }
