@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ImgHTMLAttributes } from "react";
+import { useEffect, useRef, useState, type ImgHTMLAttributes, type SyntheticEvent } from "react";
 import { preload } from "react-dom";
 import { resolveImageUrl } from "@/lib/api";
 import { isOptimizableImage, responsiveImageAttrs } from "@/lib/image-url";
@@ -35,6 +35,17 @@ export default function StoreImage({ src, alt, sizes, maxWidth = 1920, priority,
     const img = ref.current;
     if (optimize && img && img.complete && img.naturalWidth === 0) setFailed(true);
   }, [optimize]);
+
+  // So does a load (a photo from the browser's cache, usually): without this a card that
+  // fades its photo in on load would keep it invisible for good.
+  const loadRef = useRef(rest.onLoad);
+  useEffect(() => {
+    loadRef.current = rest.onLoad;
+  });
+  useEffect(() => {
+    const img = ref.current;
+    if (img?.complete && img.naturalWidth > 0) loadRef.current?.({ currentTarget: img, target: img } as unknown as SyntheticEvent<HTMLImageElement>);
+  }, []);
 
   // The page's main image is also announced in <head> as a high-priority preload,
   // so the browser starts it before it reaches the <img> in the body (and before
