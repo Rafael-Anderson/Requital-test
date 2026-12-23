@@ -20,6 +20,7 @@ import ProductsTabs from "@/components/ProductsTabs";
 import PageShell from "@/components/ui/PageShell";
 import Money from "@/components/Money";
 import { useShopCurrency } from "@/lib/useShopCurrency";
+import PageTitle from "@/components/ui/PageTitle";
 
 const STATUS_STYLE: Record<GiftCard["status"], string> = {
   active: "border-green-400 text-green-700 dark:text-green-400",
@@ -91,7 +92,7 @@ export default function GiftCardsPage() {
     <PageShell>
       <BackButton href="/products" />
       <ProductsTabs />
-      <h1 className="text-2xl font-semibold mb-1">Gift Cards</h1>
+      <PageTitle className="text-2xl font-semibold mb-1">Gift Cards</PageTitle>
       <p className="text-sm text-text-muted mb-4">
         Cards purchased on your storefront show up automatically. Issue one by hand below for service credit or a
         promotion.

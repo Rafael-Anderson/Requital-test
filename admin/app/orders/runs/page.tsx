@@ -1,5 +1,7 @@
 "use client";
 
+import PhoneFilter from "@/components/phone/PhoneFilter";
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Plus, Users } from "lucide-react";
@@ -18,6 +20,7 @@ import InlineErrorMessage from "@/components/ui/InlineErrorMessage";
 import BranchBar from "@/components/BranchBar";
 import OrdersTabs from "@/components/OrdersTabs";
 import PageShell from "@/components/ui/PageShell";
+import PageTitle from "@/components/ui/PageTitle";
 
 const STATUS_CLASS: Record<DeliveryRunStatus, string> = {
   draft: "text-text-secondary dark:text-zinc-400",
@@ -65,7 +68,7 @@ export default function DeliveryRunsPage() {
     <PageShell>
       <BranchBar left={<BackButton href="/orders" />} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold">Delivery Runs</h1>
+        <PageTitle className="text-2xl font-semibold">Delivery Runs</PageTitle>
         <div className="flex gap-2">
           <Link href="/orders/drivers">
             <Button variant="secondary">
@@ -73,16 +76,18 @@ export default function DeliveryRunsPage() {
               Drivers
             </Button>
           </Link>
-          <Link href="/orders/runs/new">
-            <Button variant="primary">
-              <Plus className="-mt-0.5 me-1 inline size-4" />
-              New run
-            </Button>
-          </Link>
+          <CreateButton label="New run" href="/orders/runs/new">
+            <Link href="/orders/runs/new">
+              <Button variant="primary">
+                <Plus className="-mt-0.5 me-1 inline size-4" />
+                New run
+              </Button>
+            </Link>
+          </CreateButton>
         </div>
       </div>
       <OrdersTabs />
-      <div className="mb-3 max-w-xs">
+      <PhoneFilter active={Boolean(status)}><div className="mb-3 max-w-xs">
         <Select
           label="Status"
           value={status}
@@ -98,7 +103,7 @@ export default function DeliveryRunsPage() {
             </option>
           ))}
         </Select>
-      </div>
+      </div></PhoneFilter>
 
       {error && runs !== null && <InlineErrorMessage className="mb-3">{error}</InlineErrorMessage>}
 

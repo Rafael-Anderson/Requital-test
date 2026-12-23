@@ -1,5 +1,6 @@
 "use client";
 
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, Pencil, UserX } from "lucide-react";
 import { createDriver, deleteDriver, listDrivers, updateDriver } from "@/lib/api";
@@ -25,6 +26,7 @@ import { useToast } from "@/components/ui/Toast";
 import RiderBoardView from "@/components/riders/RiderBoardView";
 import { useRiderAccounts } from "@/lib/useRiders";
 import { confirmDialog } from "@/lib/dialogs";
+import PageTitle from "@/components/ui/PageTitle";
 
 function DriverModal({
   driver,
@@ -187,11 +189,11 @@ function DriverList() {
     <PageShell>
       <BranchBar left={<BackButton href="/orders/runs" />} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold">Drivers</h1>
-        <Button variant="primary" onClick={() => setEditing("new")}>
+        <PageTitle className="text-2xl font-semibold">Drivers</PageTitle>
+        <CreateButton label="Add driver" onClick={() => setEditing("new")}><Button variant="primary" onClick={() => setEditing("new")}>
           <Plus className="-mt-0.5 me-1 inline size-4" />
           Add driver
-        </Button>
+        </Button></CreateButton>
       </div>
 
       {drivers === null && !error ? (

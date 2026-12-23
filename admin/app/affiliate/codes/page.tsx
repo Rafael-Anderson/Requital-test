@@ -1,5 +1,6 @@
 "use client";
 
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Search, Copy } from "lucide-react";
 import { listAffiliateCodes } from "@/lib/api";
@@ -95,9 +96,11 @@ export default function AffiliateCodesPage() {
             className="w-full h-9 rounded-lg border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 ps-8 pe-3 text-sm shadow-sm shadow-black/5 outline-none transition-shadow focus:border-accent focus:ring-[3px] focus:ring-accent/20"
           />
         </div>
-        <Button variant="primary" onClick={() => setEditing("new")}>
-          + Add Referral
-        </Button>
+        <CreateButton label="Add referral" onClick={() => setEditing("new")}>
+          <Button variant="primary" onClick={() => setEditing("new")}>
+            + Add Referral
+          </Button>
+        </CreateButton>
       </div>
 
       {error && <InlineErrorMessage className="mb-3">{error}</InlineErrorMessage>}

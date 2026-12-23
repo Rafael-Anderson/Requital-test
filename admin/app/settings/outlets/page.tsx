@@ -1,5 +1,6 @@
 "use client";
 
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Pencil, Plus, Trash2 } from "lucide-react";
@@ -65,11 +66,13 @@ export default function SettingsOutletsPage() {
   return (
     <PageShell>
       <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-        <h2 className="text-lg font-bold text-text-primary dark:text-zinc-50">Branches</h2>
-        <Button variant="primary" onClick={() => setShowCreateModal(true)}>
-          <Plus className="size-4 inline -mt-0.5 me-1" />
-          New outlet
-        </Button>
+        <h2 className="max-md:hidden text-lg font-bold text-text-primary dark:text-zinc-50">Branches</h2>
+        <CreateButton label="New outlet" onClick={() => setShowCreateModal(true)}>
+          <Button variant="primary" onClick={() => setShowCreateModal(true)}>
+            <Plus className="size-4 inline -mt-0.5 me-1" />
+            New outlet
+          </Button>
+        </CreateButton>
       </div>
 
       {/* Its own sideways scroller with an edge fade (not the shared Table's

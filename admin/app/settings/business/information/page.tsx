@@ -1,5 +1,6 @@
 "use client";
 
+import ActionBar from "@/components/phone/ActionBar";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check } from "lucide-react";
@@ -457,10 +458,12 @@ export default function BusinessInformationPage() {
         />
       </Card>
 
-      <Button variant="primary" onClick={handleSave} disabled={saving} loading={saving}>
-        <Check className="size-4 inline -mt-0.5 me-1" />
-        Save changes
-      </Button>
+      <ActionBar>
+        <Button variant="primary" onClick={handleSave} disabled={saving} loading={saving}>
+          <Check className="size-4 inline -mt-0.5 me-1" />
+          Save changes
+        </Button>
+      </ActionBar>
       </div>
     </PageShell>
   );

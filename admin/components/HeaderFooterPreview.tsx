@@ -38,7 +38,7 @@ export default function HeaderFooterPreview({
     <div className="rounded-lg border border-border dark:border-white/10 overflow-hidden">
       {announcementBarEnabled && barText && (
         <div
-          className={`text-[10px] text-center py-1 px-3 whitespace-nowrap overflow-hidden ${announcementBarScrolling ? "text-ellipsis" : ""}`}
+          className={`text-[10px] max-md:text-xs text-center py-1 px-3 whitespace-nowrap overflow-hidden ${announcementBarScrolling ? "text-ellipsis" : ""}`}
           style={{ background: "#069494", color: "#ffffff" }}
         >
           {barText}
@@ -61,7 +61,7 @@ export default function HeaderFooterPreview({
       </div>
 
       <div className="p-3 bg-surface dark:bg-zinc-900 text-center">
-        <p className="text-[10px] text-text-faint">Page content…</p>
+        <p className="text-[10px] max-md:text-xs text-text-faint">Page content…</p>
       </div>
 
       <div className="px-4 py-4" style={{ background: footerBg, color: footerFg }}>
@@ -73,10 +73,10 @@ export default function HeaderFooterPreview({
             ) : (
               <p className="text-xs font-semibold">{shopName || "Your Shop"}</p>
             )}
-            {footerDescription && <p className="text-[10px] opacity-70 truncate max-w-[200px]">{footerDescription}</p>}
+            {footerDescription && <p className="text-[10px] max-md:text-xs opacity-70 truncate max-w-[200px]">{footerDescription}</p>}
           </div>
         </div>
-        <div className="mt-3 pt-2 border-t border-white/10 text-[9px] opacity-60">
+        <div className="mt-3 pt-2 border-t border-white/10 text-[9px] max-md:text-sm opacity-60">
           © {new Date().getFullYear()} {shopName || "Your Shop"}. All Rights Reserved
         </div>
       </div>

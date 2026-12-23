@@ -15,6 +15,7 @@ export const CASHIER_ROUTES = [
   'GET /collections',
   'GET /credit-notes',
   'GET /credit-notes/:id/pdf',
+  'GET /dashboard/home',
   'GET /deliveroo/orders/:orderId',
   'POST /deliveroo/orders/:orderId/items/:itemId/picked',
   'POST /deliveroo/orders/:orderId/more-time',

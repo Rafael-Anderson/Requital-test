@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import PhoneFilter from "@/components/phone/PhoneFilter";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { listAuditLog, listAuditLogActors } from "@/lib/api";
 import type { AuditLogEntry } from "@/lib/types";
@@ -14,6 +15,7 @@ import PageShell from "@/components/ui/PageShell";
 import { formatAmount } from "@/lib/money";
 import Money from "@/components/Money";
 import { useShopCurrency } from "@/lib/useShopCurrency";
+import PageTitle from "@/components/ui/PageTitle";
 
 const PAGE_SIZE = 25;
 
@@ -123,8 +125,9 @@ export default function ActivityLogPage() {
     <PageShell>
       <BackButton href="/" />
       <div className="flex items-center justify-between mb-6 flex-wrap gap-2">
-        <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Activity Log</h1>
-        <div className="flex items-center gap-2.5">
+        <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Activity Log</PageTitle>
+        <PhoneFilter active={Boolean(entityType || actorFilter)}>
+        <div className="flex items-center gap-2.5 max-md:flex-col max-md:items-stretch">
           <select
             value={entityType}
             onChange={(e) => setEntityType(e.target.value)}
@@ -150,6 +153,7 @@ export default function ActivityLogPage() {
             ))}
           </select>
         </div>
+        </PhoneFilter>
       </div>
       {error && <InlineErrorMessage className="mb-3">{error}</InlineErrorMessage>}
 

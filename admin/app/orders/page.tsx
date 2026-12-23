@@ -28,16 +28,22 @@ import { useUdoraFilterShops } from "@/lib/useUdoraFilterShops";
 import Link from "next/link";
 import AdminOrderSource from "@/components/AdminOrderSource";
 import { useAuth } from "@/lib/auth-context";
-import { canOpen } from "@/lib/access";
+import { canOpen, canWorkOrders } from "@/lib/access";
 import Money from "@/components/Money";
 import DeliveryAssignmentTag from "@/components/orders/DeliveryAssignmentTag";
 import { sliderCashLine } from "@/lib/delivery-assignment";
-import { Banknote, Bike, X } from "lucide-react";
+import { Banknote, Bike, Search, X } from "lucide-react";
 import RiderOfferTag from "@/components/riders/RiderOfferTag";
 import SendToRiderSheet from "@/components/riders/SendToRiderSheet";
 import ManageDeliveryModal from "@/components/ManageDeliveryModal";
 import { canGoToRider } from "@/lib/riders";
 import { useLiveOffers, useRidersOn } from "@/lib/useRiders";
+import PageTitle from "@/components/ui/PageTitle";
+import CreateButton from "@/components/phone/CreateButton";
+import PhoneFilter from "@/components/phone/PhoneFilter";
+import PhoneOrders from "@/components/orders/PhoneOrders";
+import { isDueToday, LIVE_STATUSES } from "@/lib/order-view";
+import { usePhone } from "@/lib/usePhone";
 
 // Card action row (see the row itself): one height for everything, the primary
 // fills the rest of the row, never wraps; secondary actions are 32px squares.
@@ -45,19 +51,6 @@ const CARD_PRIMARY = "h-8 min-w-0 flex-1 whitespace-nowrap px-2";
 const CARD_ICON = "size-8 shrink-0 !p-0";
 
 const POLL_INTERVAL_MS = 20_000;
-
-// No delivery date set is treated as "today" (immediately actionable),
-// per product decision — a florist order with no explicit schedule is ASAP.
-function isDueToday(deliveryDate: string | null): boolean {
-  if (!deliveryDate) return true;
-  const d = new Date(deliveryDate);
-  const now = new Date();
-  return (
-    d.getFullYear() === now.getFullYear() &&
-    d.getMonth() === now.getMonth() &&
-    d.getDate() === now.getDate()
-  );
-}
 
 interface Column {
   key: string;
@@ -80,6 +73,8 @@ function OrdersPageContent() {
   const { user } = useAuth();
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const phone = usePhone();
+  const [searching, setSearching] = useState(false);
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
   // The quick Cancel on a card opens the same dialog as the detail modal's Cancel.
   const [cancelling, setCancelling] = useState<Order | null>(null);
@@ -109,28 +104,35 @@ function OrdersPageContent() {
   // instead of just landing on the list.
   useEffect(() => {
     const orderId = searchParams.get("orderId");
-    if (orderId) setSelectedOrderId(Number(orderId));
-  }, [searchParams]);
+    if (!orderId) return;
+    // A phone has the whole page for it; the link itself is not a place to come back to.
+    if (phone) router.replace(`/orders/${Number(orderId)}`);
+    else setSelectedOrderId(Number(orderId));
+  }, [searchParams, phone, router]);
+
+  const filters = useMemo(
+    () => ({
+      pageSize: 100,
+      // The board shows these and nothing else, so nothing else takes up its 100 rows.
+      statuses: LIVE_STATUSES,
+      outletId: selectedOutletId ?? undefined,
+      sources,
+      udoraShops,
+      // The backend sorts; each column keeps that order when it filters.
+      sort: sort === "source" ? ("source" as const) : undefined,
+    }),
+    [selectedOutletId, sources, sort, udoraShops],
+  );
 
   const refresh = useCallback(async () => {
     try {
-      // ponytail: single page of live orders, no true pagination — fine at
-      // this shop's current volume, revisit with a backend status-in filter
-      // if the live-order count ever exceeds this.
-      const result = await listOrders({
-        pageSize: 100,
-        outletId: selectedOutletId ?? undefined,
-        sources,
-        udoraShops,
-        // The backend sorts; each column keeps that order when it filters.
-        sort: sort === "source" ? "source" : undefined,
-      });
+      const result = await listOrders(filters);
       setOrders(result.data);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load orders");
     }
-  }, [selectedOutletId, sources, sort, udoraShops]);
+  }, [filters]);
 
   useEffect(() => {
     refresh();
@@ -192,15 +194,32 @@ function OrdersPageContent() {
     <PageShell>
       <BranchBar left={<BackButton href="/" />} />
       <div className="mb-[18px] flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Orders</h1>
+        <PageTitle
+          className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50"
+          actions={
+            <button
+              type="button"
+              onClick={() => setSearching((on) => !on)}
+              aria-label={searching ? "Close search" : "Search orders"}
+              className="flex size-11 cursor-pointer items-center justify-center rounded-xl text-text-secondary active:bg-border-light dark:text-zinc-200 dark:active:bg-white/10"
+            >
+              {searching ? <X className="size-[22px]" aria-hidden="true" /> : <Search className="size-[22px]" strokeWidth={1.9} aria-hidden="true" />}
+            </button>
+          }
+        >
+          Orders
+        </PageTitle>
         {user && canOpen(user, "/orders/draft-orders") && (
-          <Link href="/orders/draft-orders/new">
-            <Button variant="primary">Create order</Button>
-          </Link>
+          <CreateButton label="New order" href="/orders/draft-orders/new">
+            <Link href="/orders/draft-orders/new">
+              <Button variant="primary">Create order</Button>
+            </Link>
+          </CreateButton>
         )}
       </div>
       <OrdersTabs />
 
+      <PhoneFilter active={sources.length > 0 || udoraShops.length > 0}>
       <div className="mb-3">
         <OrderSourceControls
           sources={sources}
@@ -218,12 +237,23 @@ function OrdersPageContent() {
           }}
         />
       </div>
+      </PhoneFilter>
 
-      {error && <InlineErrorMessage className="mb-3">{error}</InlineErrorMessage>}
+      {error && !phone && <InlineErrorMessage className="mb-3">{error}</InlineErrorMessage>}
 
-      {/* Phones: one column at a time, snapping, each 85% of the container so
-          the next column's edge peeks in and the fade says there is more.
-          sm and up: the columns share the row (min 16rem) as before. */}
+      {phone ? (
+        <PhoneOrders
+          orders={orders}
+          error={error}
+          onRetry={refresh}
+          filters={filters}
+          searching={searching}
+          offerOf={offerOf}
+          ridersOn={ridersOn}
+          canWork={canWorkOrders(user)}
+          on={{ advance: handleAdvance, reject: handleCancel, send: setSending, collect: handleCollectCash }}
+        />
+      ) : (
       <ScrollFade className="flex snap-x snap-mandatory gap-4 pb-2 sm:snap-none">
         {orders === null && error ? (
           <LoadFailed what="orders" onRetry={refresh} />
@@ -241,7 +271,7 @@ function OrdersPageContent() {
               >
                 <div className="flex items-center justify-between mb-3.5">
                   <h2 className="text-[13.5px] font-bold text-text-primary dark:text-zinc-50">{col.title}</h2>
-                  <span className="text-[11.5px] font-bold bg-text-primary text-white dark:bg-white dark:text-black rounded-full px-2 py-0.5 min-w-5 text-center">
+                  <span className="text-[11.5px] max-md:text-xs font-bold bg-text-primary text-white dark:bg-white dark:text-black rounded-full px-2 py-0.5 min-w-5 text-center">
                     {col.orders.length}
                   </span>
                 </div>
@@ -305,7 +335,7 @@ function OrdersPageContent() {
 
                         {isCod && order.cashCollectedAt && (
                           <div className="mt-1.5">
-                            <span className="text-[11px] font-medium text-green-700 dark:text-green-400">
+                            <span className="text-[11px] max-md:text-xs font-medium text-green-700 dark:text-green-400">
                               {sliderCashLine(order.deliveryAssignment) ? (
                                 <>
                                   Cash collected by Slider rider
@@ -404,6 +434,7 @@ function OrdersPageContent() {
               </div>
             ))}
       </ScrollFade>
+      )}
 
       <OrderDetailModal
         orderId={selectedOrderId}

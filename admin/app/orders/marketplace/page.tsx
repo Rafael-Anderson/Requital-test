@@ -29,6 +29,7 @@ import { useToast } from "@/components/ui/Toast";
 import BranchBar from "@/components/BranchBar";
 import OrdersTabs from "@/components/OrdersTabs";
 import ChannelOrderCard from "@/components/channels/ChannelOrderCard";
+import PageTitle from "@/components/ui/PageTitle";
 
 // A minute is long next to a seven-minute acceptance window.
 const POLL_INTERVAL_MS = 15_000;
@@ -152,7 +153,7 @@ export default function MarketplaceOrdersPage() {
   return (
     <PageShell>
       <BranchBar left={<BackButton href="/" />} />
-      <h1 className="mb-[18px] text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Orders</h1>
+      <PageTitle className="mb-[18px] text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Orders</PageTitle>
       <OrdersTabs />
 
       {availabilityFailed ? (

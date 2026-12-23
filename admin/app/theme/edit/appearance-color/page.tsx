@@ -1,5 +1,6 @@
 "use client";
 
+import ActionBar from "@/components/phone/ActionBar";
 import { useEffect, useState } from "react";
 import { ShoppingCart } from "lucide-react";
 import { getTheme, updateTheme } from "@/lib/api";
@@ -168,11 +169,11 @@ export default function ThemeAppearanceColorPage() {
           this is the actual editing area a merchant just finished using;
           Live Preview is reference material for the change they're about to
           save, not a reason to make them scroll further to save it. */}
-        <div className="flex justify-end">
+        <ActionBar desktop="md:flex md:justify-end">
           <Button variant="primary" onClick={handleSave} disabled={saving}>
             {saving ? "Saving…" : "Save"}
           </Button>
-        </div>
+        </ActionBar>
 
         <div>
           <p className="text-sm font-medium text-text-secondary dark:text-zinc-400 mb-2">Live preview</p>

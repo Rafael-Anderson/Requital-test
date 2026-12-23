@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import PhoneFilter from "@/components/phone/PhoneFilter";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
@@ -32,6 +33,7 @@ import { TagChip } from "@/components/customers/CustomerTagsCard";
 import CustomerTagBulkControls from "@/components/customers/CustomerTagBulkControls";
 import ManageTagsModal from "@/components/customers/ManageTagsModal";
 import Money from "@/components/Money";
+import PageTitle from "@/components/ui/PageTitle";
 
 const PAGE_SIZE = 20;
 const SEARCH_DEBOUNCE_MS = 300;
@@ -205,9 +207,10 @@ export default function CustomersPage() {
   return (
     <PageShell>
       <BackButton href="/" />
-      <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-[18px]">Customers</h1>
+      <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-[18px]">Customers</PageTitle>
       <CustomersTabs />
       <div className="flex items-center justify-end mb-6 flex-wrap gap-2">
+        <PhoneFilter active={Boolean(tagFilter || segmentFilter)}>
         {tags.length > 0 && (
           <div className="w-full sm:w-48">
             <Select value={tagFilter} onChange={(e) => setTagFilter(e.target.value)} aria-label="Filter by tag">
@@ -235,6 +238,7 @@ export default function CustomersPage() {
         <Button size="sm" variant="secondary" onClick={() => setManagingTags(true)}>
           Manage tags
         </Button>
+        </PhoneFilter>
         <div className="relative w-full sm:w-64">
           <Search className="absolute start-3 top-1/2 -translate-y-1/2 size-3.5 text-text-faint" />
           <input
@@ -249,10 +253,12 @@ export default function CustomersPage() {
       {error && <InlineErrorMessage className="mb-3">{error}</InlineErrorMessage>}
 
       <div className="flex flex-wrap justify-end gap-2 mb-3">
+        <PhoneFilter>
         <CustomerImportButton onImported={refresh} />
         <Button size="sm" variant="secondary" onClick={handleExportAll}>
           Export all
         </Button>
+        </PhoneFilter>
       </div>
 
       {!isSimple && (
@@ -273,7 +279,8 @@ export default function CustomersPage() {
 
       {/* Below md: a tappable card per customer, with a sort control standing in
           for the table's sortable headers; md and up: the table. */}
-      <div className="mb-3 flex items-center gap-2 md:hidden">
+      <PhoneFilter>
+      <div className="flex flex-col gap-3 md:hidden">
         <div className="min-w-0 flex-1">
           <Select
             value={sortBy}
@@ -293,9 +300,10 @@ export default function CustomersPage() {
           onClick={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
           aria-label={sortDir === "asc" ? "Sorted ascending, switch to descending" : "Sorted descending, switch to ascending"}
         >
-          {sortDir === "asc" ? "▲" : "▼"}
+          {sortDir === "asc" ? "Lowest first" : "Highest first"}
         </Button>
       </div>
+      </PhoneFilter>
       {customers === null && !error ? (
         <CardListSkeleton rows={6} selectable={!isSimple} />
       ) : placeholder ? (

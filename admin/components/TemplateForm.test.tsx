@@ -7,6 +7,7 @@ import type { Collection, Product } from "@/lib/types";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/products/templates/new",
   useRouter: () => ({ push }),
 }));
 

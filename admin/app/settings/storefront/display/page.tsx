@@ -1,5 +1,6 @@
 "use client";
 
+import ActionBar from "@/components/phone/ActionBar";
 import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
 import { getShop, updateShop } from "@/lib/api";
@@ -104,10 +105,12 @@ export default function StorefrontDisplayPage() {
             </div>
           </div>
         </Card>
-        <Button variant="primary" onClick={handleSave} disabled={saving} loading={saving} className="w-fit">
-          <Check className="size-4 inline -mt-0.5 me-1" />
-          Save changes
-        </Button>
+        <ActionBar>
+          <Button variant="primary" onClick={handleSave} disabled={saving} loading={saving} className="w-fit">
+            <Check className="size-4 inline -mt-0.5 me-1" />
+            Save changes
+          </Button>
+        </ActionBar>
       </div>
     </PageShell>
   );

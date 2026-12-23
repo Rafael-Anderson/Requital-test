@@ -1,5 +1,7 @@
 "use client";
 
+import PhoneFilter from "@/components/phone/PhoneFilter";
+import Explain from "@/components/phone/Explain";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getInventoryMovement } from "@/lib/api";
 import type { InventoryMovementReport, InventoryMovementRow } from "@/lib/types";
@@ -67,8 +69,7 @@ export default function InventoryReportPage() {
 
   return (
     <PageShell variant="wide">
-      <Card className="mb-4">
-        <h3 className="text-sm font-semibold mb-1">How this is calculated</h3>
+      <Explain title="How this is calculated" className="mb-4">
         <p className="text-xs text-text-faint">
           Units sold come from the nightly rollup, so they cover complete days only. Stock on hand is
           live, read at the moment this page loaded. Sell-through is units sold divided by units sold
@@ -79,14 +80,15 @@ export default function InventoryReportPage() {
             ? ` Sales are rolled up through ${report.rolledUpThrough}.`
             : " No days have been rolled up yet, so every sales figure here is zero until the nightly job has run."}
         </p>
-      </Card>
+      </Explain>
 
       {error && <InlineErrorMessage className="mb-3">{error}</InlineErrorMessage>}
 
+      <PhoneFilter>
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <label className="flex items-center gap-2 text-xs text-text-faint">
           Window
-          <div className="w-28">
+          <div className="w-28 max-md:ms-auto max-md:w-36">
             <Select value={String(days)} onChange={(e) => setDays(Number(e.target.value))}>
               {WINDOWS.map((d) => (
                 <option key={d} value={d}>
@@ -98,7 +100,7 @@ export default function InventoryReportPage() {
         </label>
         <label className="flex items-center gap-2 text-xs text-text-faint">
           Dead stock after
-          <div className="w-28">
+          <div className="w-28 max-md:ms-auto max-md:w-36">
             <Select
               value={String(deadStockDays)}
               onChange={(e) => setDeadStockDays(Number(e.target.value))}
@@ -112,6 +114,7 @@ export default function InventoryReportPage() {
           </div>
         </label>
       </div>
+      </PhoneFilter>
 
       {report && report.deadStock.length > 0 && (
         <Card className="mb-4">
@@ -127,7 +130,7 @@ export default function InventoryReportPage() {
             {report.deadStock.map((r) => (
               <span
                 key={r.productId}
-                className="rounded-full border border-border dark:border-white/15 px-3 py-1 text-xs text-text-secondary dark:text-zinc-400"
+                className="rounded-full max-md:rounded-2xl border border-border dark:border-white/15 px-3 py-1 text-xs max-md:text-sm text-text-secondary dark:text-zinc-400"
               >
                 {r.name}
                 <span className="ms-1.5 font-semibold text-text-primary dark:text-zinc-100">
@@ -180,7 +183,7 @@ export default function InventoryReportPage() {
                 <TD className="text-sm font-semibold text-text-primary dark:text-zinc-100">
                   {r.name}
                   {r.isDeadStock && (
-                    <span className="ms-2 rounded-full bg-amber-100 dark:bg-amber-900/40 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                    <span className="ms-2 rounded-full bg-amber-100 dark:bg-amber-900/40 px-2 py-0.5 text-[11px] max-md:text-xs font-medium text-amber-700 dark:text-amber-300">
                       Dead stock
                     </span>
                   )}

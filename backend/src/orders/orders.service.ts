@@ -225,6 +225,16 @@ export class OrdersService {
       conditions.push('o.createdAt <= ?');
       params.push(new Date(query.dateTo));
     }
+    if (query.deliveredSince) {
+      // An order keeps no delivered time of its own: the audit row of the change is it.
+      conditions.push(
+        `o.status = 'delivered' AND o.id IN (
+           SELECT a.entityId FROM auditlog a
+            WHERE a.shopId = ? AND a.createdAt >= ? AND a.entityType = 'order'
+              AND a.action = 'order.status_changed' AND a.after->>'$.status' = 'delivered')`,
+      );
+      params.push(ctx.shopId, new Date(query.deliveredSince));
+    }
     if (searchTerm) {
       // The receiver (the person who gets the order) is searchable like the customer.
       const orParts = [
@@ -279,6 +289,7 @@ export class OrdersService {
     ]);
     const ids = idRows.map((r) => r.id as number);
     const orders = await this.loadOrdersWithRelations(ids);
+    await this.attachThumbnails(ctx.shopId, orders);
 
     return {
       data: ids.map((id) => this.toResponse(orders.get(id)!)),
@@ -2632,6 +2643,27 @@ export class OrdersService {
       });
     }
     return result;
+  }
+
+  // Product photos for the cards of the order list; other callers do not need them.
+  private async attachThumbnails(
+    shopId: number,
+    orders: Map<number, AssembledOrder>,
+  ) {
+    const items = [...orders.values()].flatMap((o) => o.orderitem);
+    const ids = [...new Set(items.map((i) => i.productId))].filter(Boolean);
+    if (ids.length === 0) return;
+    const rows = await this.db.query<RowDataPacket[]>(
+      `SELECT id, thumbnail FROM product WHERE shopId = ? AND id IN (${ids.map(() => '?').join(', ')})`,
+      [shopId, ...ids],
+    );
+    const byId = new Map(
+      rows.map((r) => [r.id as number, r.thumbnail as string]),
+    );
+    for (const item of items) {
+      const thumbnail = byId.get(item.productId);
+      if (thumbnail) item.product = { thumbnail };
+    }
   }
 
   // Richer variant used only by the single-order detail endpoint (the order

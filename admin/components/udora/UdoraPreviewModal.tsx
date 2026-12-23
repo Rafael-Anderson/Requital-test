@@ -109,8 +109,8 @@ export default function UdoraPreviewModal({
             <section key={o.id} className="rounded-lg border border-border p-3 text-[13px] dark:border-white/10" data-testid="udora-preview-order">
               <div className="mb-2 flex flex-wrap items-center gap-2">
                 <h4 className="font-semibold">Udora order {o.id}</h4>
-                <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${CHIP.neutral}`}>{o.status.label}</span>
-                <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${CHIP[OUTCOME[o.outcome].tone]}`}>
+                <span className={`rounded-full px-2 py-0.5 text-[11px] max-md:text-xs font-bold ${CHIP.neutral}`}>{o.status.label}</span>
+                <span className={`rounded-full px-2 py-0.5 text-[11px] max-md:text-xs font-bold ${CHIP[OUTCOME[o.outcome].tone]}`}>
                   {OUTCOME[o.outcome].label}
                 </span>
               </div>

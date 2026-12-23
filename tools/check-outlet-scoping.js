@@ -45,6 +45,13 @@ const OWNERSHIP_MARKERS = [
 ];
 
 const ALLOWLIST = [
+  // The phone home screen, READ only. HomeService.get resolves the outlet once through
+  // resolveOutletFilter, and every query below it is also scoped by shopId.
+  "dashboard/home.service.ts:can",
+  "dashboard/home.service.ts:toAccept",
+  "dashboard/home.service.ts:readyNoRider",
+  "dashboard/home.service.ts:runningLow",
+  "dashboard/home.service.ts:salesToday",
   // Rider settings of a branch, READ only and by (shopId, scopeKey). The outletId is
   // always the one on a shop-scoped order, offer or run row, never from the request.
   "riders/order-offers.service.ts:settingsFor",

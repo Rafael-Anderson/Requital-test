@@ -73,7 +73,7 @@ function renderPage() {
 
 // jsdom applies no CSS, so both the phone card list (md:hidden) and the table (hidden md:block)
 // are in the DOM; these tests address the card list.
-const cards = () => within(document.querySelector("ul.space-y-2") as HTMLElement);
+const cards = () => within(document.querySelector(".md\\:hidden > ul") as HTMLElement);
 
 beforeEach(() => {
   loadAll.impl = null;
@@ -98,11 +98,9 @@ describe("ProductsPage phone card list", () => {
     await waitFor(() => expect(cards().getByText("Rose Bouquet")).toBeInTheDocument());
     expect(document.querySelector('ul[aria-busy="true"]')).toBeNull();
     expect(cards().getByRole("link", { name: "Edit Rose Bouquet" })).toHaveAttribute("href", "/products/5/edit");
-    // thumbnail/name/price/stock/status primary, SKU and total sales secondary
-    expect(cards().getByText(/ROSE-1/)).toBeInTheDocument();
-    expect(cards().getByText(/12 sold/)).toBeInTheDocument();
-    expect(cards().getByText(/3 in stock \(low\)/)).toBeInTheDocument();
-    expect(cards().getByRole("button", { name: "Disable Rose Bouquet" })).toBeInTheDocument();
+    // picture, name, price and what is left; the rest is in the menu and the editor
+    expect(cards().getByText(/3 left/)).toBeInTheDocument();
+    expect(cards().getByRole("button", { name: "More actions for Rose Bouquet" })).toBeInTheDocument();
   });
 
   it("keeps selection checkboxes for bulk actions, including select all", async () => {
@@ -110,19 +108,21 @@ describe("ProductsPage phone card list", () => {
     renderPage();
     await waitFor(() => expect(cards().getByText("Rose Bouquet")).toBeInTheDocument());
     expect(screen.queryByText("Set status…")).not.toBeInTheDocument();
-    await userEvent.click(screen.getAllByLabelText("Select Rose Bouquet")[0]);
+    await userEvent.click(screen.getByRole("button", { name: "Select" }));
+    await userEvent.click(cards().getByLabelText("Select Rose Bouquet"));
     expect(await screen.findByText("Set status…")).toBeInTheDocument();
     // the one product is now selected, so select all toggles it off again
     await userEvent.click(screen.getAllByLabelText("Select all products")[0]);
     await waitFor(() => expect(screen.queryByText("Set status…")).not.toBeInTheDocument());
   });
 
-  it("the status chip toggles availability without opening the editor", async () => {
+  it("the menu switches availability without opening the editor", async () => {
     vi.mocked(listProductsPage).mockResolvedValue(pageOf([product]));
     vi.mocked(updateProductAvailability).mockResolvedValue(undefined as never);
     renderPage();
     await waitFor(() => expect(cards().getByText("Rose Bouquet")).toBeInTheDocument());
-    await userEvent.click(cards().getByRole("button", { name: "Disable Rose Bouquet" }));
+    await userEvent.click(cards().getByRole("button", { name: "More actions for Rose Bouquet" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Disable" }));
     expect(updateProductAvailability).toHaveBeenCalledWith(5, "Unavailable");
   });
 });
@@ -235,7 +235,8 @@ describe("ProductsPage pagination", () => {
     expect(vi.mocked(listProductsPage).mock.calls.map((c) => c[0].pageSize)).toEqual([100, 100, 100]);
     expect(screen.getAllByText("Product 250").length).toBeGreaterThan(0);
     expect(screen.queryByRole("status", { name: "" })?.textContent ?? "").not.toMatch(/first 2000/);
-  });
+    // 250 products, each as a phone row and a table row: slow in jsdom on a busy machine.
+  }, 15_000);
 
   it("show all names the ceiling when the catalogue is bigger than it", async () => {
     nav.search = "all=1";

@@ -501,3 +501,317 @@ input:-webkit-autofill:focus {
 input:autofill:focus {
   box-shadow: 0 0 0 1000px var(--field-bg) inset, 0 0 0 3px color-mix(in srgb, var(--color-accent) 25%, transparent);
 }
+
+/* ── Phones (below md) ───────────────────────────────────────────────────
+   The floor every merchant screen stands on: a thumb-sized control, text an
+   iPhone does not zoom into, nothing under 12px. e2e/phone-rules.ts measures it
+   on every page. In the base layer where a page may ask for more (min-h-[52px]),
+   unlayered where nothing may ask for less. Desktop never matches this block. */
+@media (max-width: 767.98px) {
+  /* The raw server message above a list that already says it could not load. */
+  .inline-error:has(~ .load-failed, ~ * .load-failed) {
+    display: none;
+  }
+
+  :root {
+    --text-xs: 0.8125rem;
+    --text-sm: 0.9375rem;
+  }
+  :root {
+    --color-text-muted: #5f6967;
+    --color-text-faint: #66706e;
+    --color-neutral-chip-text: #5f6967;
+  }
+  .text-amber-600 {
+    color: var(--color-amber-700);
+  }
+  .dark .text-amber-600 {
+    color: var(--color-amber-400);
+  }
+  .text-text-faint\/80 {
+    color: var(--color-text-faint);
+  }
+  :is(.text-green-600, .text-emerald-600) {
+    color: var(--color-green-700);
+  }
+  .dark :is(.text-green-600, .text-emerald-600) {
+    color: var(--color-green-400);
+  }
+  /* Dark phones: the quiet greys and the brand teal were picked for white cards. */
+  .dark {
+    --color-text-secondary: #d4d4d8;
+    --color-text-muted: #a1a1aa;
+    --color-text-faint: #a1a1aa;
+    --color-accent-text: var(--color-brand-mint);
+    --color-accent-tint: #12292b;
+  }
+  .dark :is(.text-accent, .text-accent-text):not([class*="dark:text-"], [class*="bg-white"]),
+  .dark [class*="dark:text-accent"] {
+    color: var(--color-brand-mint);
+  }
+  .dark :is([class*="dark:text-zinc-500"], [class*="dark:text-zinc-600"]) {
+    color: var(--color-text-faint);
+  }
+  .dark :is(input, select) {
+    color-scheme: dark;
+  }
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select, textarea, [contenteditable="true"]) {
+    font-size: 1rem !important;
+  }
+  @layer base {
+    :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
+      min-height: 2.75rem;
+    }
+    button:not([role="switch"], [role="checkbox"], [role="radio"]),
+    [role="button"],
+    [role="tab"],
+    summary,
+    a:is([class*="flex"], [class*="rounded"], [class*="block"]) {
+      min-height: 2.75rem;
+      min-width: 2.75rem;
+    }
+    summary {
+      align-content: center;
+    }
+  }
+  /* A sentence is at least 14px; labels and chips keep 13px. */
+  :is(p, li, label, code).text-xs,
+  :is(ol, ul):is(.text-xs, [class*="text-[13"]) > li,
+  :is(p, li, label, span)[class*="text-[13"],
+  :is(p, li, label, span)[class*="text-[12.5px]"] {
+    font-size: 0.875rem;
+  }
+  /* A heading row whose title and buttons all moved to the top bar takes no room. */
+  main div[class*="mb-"]:has(> *):not(:has(> :not([class*="max-md:hidden"], h1[class*="max-md:sr-only"]))),
+  main [class*="mb-"]:has(> h1[class*="max-md:sr-only"] + div > [class*="max-md:hidden"]:only-child),
+  main [class*="mb-"]:has(> [class*="max-md:hidden"]:only-child) {
+    margin-bottom: 0;
+  }
+  /* What sits in the Filter sheet: full width, one per row, whatever row it came from. */
+  .phone-filter > :is(div, label, button, select, a),
+  .phone-filter > div > :is(div, button, select, a) {
+    width: 100% !important;
+    max-width: none;
+  }
+  .phone-filter :is(button, select) {
+    min-height: 3rem;
+  }
+  .phone-filter > * + * {
+    margin-top: 0.75rem;
+  }
+  .phone-filter > div {
+    gap: 0.75rem;
+  }
+  [role="dialog"]:has(.phone-filter [data-apply]) .filter-done {
+    display: none;
+  }
+  /* A row whose contents all moved to the bars leaves no gap behind. */
+  main div:is([class*="mb-"], [class*="flex"]):empty {
+    display: none;
+  }
+  /* A search box above a list, as in the approved design. */
+  main div.relative:has(> svg:first-child + input) > input {
+    height: 3.125rem;
+    border-radius: 18px;
+    padding-inline-start: 2.875rem;
+    box-shadow: none;
+  }
+  main div.relative:has(> svg:first-child + input) > svg:first-child {
+    inset-inline-start: 1rem;
+    width: 1.25rem;
+    height: 1.25rem;
+    color: var(--color-text-muted);
+  }
+  /* A table (Table, ScrollFade, RowCards) is one card per row. lib/row-cards.ts copies
+     each column's name onto its cells. The first cell is the card's name. */
+  [data-cards]:has(> table) {
+    --card-line: var(--color-border);
+    overflow: visible;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+  .dark [data-cards]:has(> table),
+  .platform-page [data-cards]:has(> table) {
+    --card-line: rgb(255 255 255 / 0.12);
+  }
+  [data-cards] > table {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    white-space: normal;
+  }
+  [data-cards] > table > :is(tbody, tfoot) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+  }
+  [data-cards] > table > tfoot {
+    margin-top: 0.625rem;
+  }
+  [data-cards] > table > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    visibility: hidden;
+  }
+  [data-cards] > table > :is(tbody, tfoot) > tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 0.25rem;
+    padding: 0.875rem 1rem;
+    border: 1px solid var(--card-line);
+    border-radius: 18px;
+    background: var(--color-surface);
+  }
+  .dark [data-cards] > table > :is(tbody, tfoot) > tr {
+    background: var(--color-zinc-900);
+  }
+  .platform-page [data-cards] > table > :is(tbody, tfoot) > tr {
+    background: var(--color-platform-surface);
+  }
+  [data-cards] > table > :is(tbody, tfoot) > tr:has(> td[colspan]:only-child) {
+    padding: 0;
+    overflow: hidden;
+  }
+  [data-cards] > table > :is(tbody, tfoot) > tr > :is(td, th) {
+    position: static !important;
+    display: flow-root;
+    flex: 1 0 100%;
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+    padding: 0.25rem 0;
+    background: none;
+    box-shadow: none;
+    text-align: end;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  [data-cards] > table > :is(tbody, tfoot) > tr > td:not(:first-child) > [class*="flex"] {
+    justify-content: flex-end;
+  }
+  [data-cards] > table > :is(tbody, tfoot) > tr > td[data-label]:not([data-label=""], :first-child)::before {
+    content: attr(data-label);
+    float: inline-start;
+    max-width: 50%;
+    margin-inline-end: 1rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.5rem;
+    letter-spacing: 0;
+    text-align: start;
+    text-transform: none;
+    color: var(--color-text-muted);
+  }
+  .dark [data-cards] > table > :is(tbody, tfoot) > tr > td[data-label]::before {
+    color: var(--color-zinc-400);
+  }
+  [data-cards] > table > :is(tbody, tfoot) > tr > :first-child {
+    padding-top: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    text-align: start;
+  }
+  /* A picture in its own column stands beside the name (data-card-label="media", "title"). */
+  [data-cards] > table > :is(tbody, tfoot) > tr > td[data-label="media"] {
+    flex: 0 0 auto;
+    margin-inline-end: 0.625rem;
+    padding: 0;
+  }
+  [data-cards] > table > :is(tbody, tfoot) > tr > td[data-label="title"] {
+    flex: 1 1 0;
+    font-size: 1rem;
+    font-weight: 700;
+    text-align: start;
+  }
+  [data-cards] > table > :is(tbody, tfoot) > tr > td[data-label="title"]:not(:first-child)::before {
+    content: none !important;
+  }
+  [data-cards] > table > :is(tbody, tfoot) > tr > td[data-label=""]:not(:first-child) {
+    flex: 0 0 auto;
+    padding: 0.25rem 0 0;
+  }
+  [data-cards] > table > :is(tbody, tfoot) > tr > td[colspan] {
+    display: block;
+    font-size: inherit;
+    font-weight: inherit;
+    text-align: start;
+  }
+  [data-cards] > table > :is(tbody, tfoot) > tr > td:empty {
+    display: none;
+  }
+  /* A small round status button keeps its look; the space around it is tappable. */
+  button.rounded-full[class*="text-xs"],
+  button.rounded-full[class*="text-[11"] {
+    position: relative;
+    min-height: 0;
+    min-width: 0;
+  }
+  button.rounded-full:is([class*="text-xs"], [class*="text-[11"])::after {
+    content: "";
+    position: absolute;
+    inset-inline: 50% auto;
+    top: 50%;
+    width: max(100%, 44px);
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+  [dir="rtl"] button.rounded-full:is([class*="text-xs"], [class*="text-[11"])::after {
+    transform: translate(50%, -50%);
+  }
+  /* A switch and a checkbox keep their size; the space around them is tappable. */
+  button[role="switch"]:not([class*="min-h-"])::after {
+    content: "";
+    position: absolute;
+    inset-inline: -4px;
+    top: 50%;
+    height: 44px;
+    transform: translateY(-50%);
+  }
+  label:has(> :is(input[type="checkbox"], input[type="radio"])),
+  label:has(> span > input[type="checkbox"]) {
+    min-height: 2.75rem;
+  }
+  /* Room is short while typing: the menu bar steps aside for the keyboard. */
+  body:has(:is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea):focus) .phone-bar {
+    display: none;
+  }
+  .modal-footer > button {
+    flex: 1;
+    min-height: 3.125rem;
+    border-radius: 14px;
+    font-size: 1rem;
+  }
+  .menu-sheet > * {
+    min-height: 3.25rem;
+    border-radius: 12px;
+    font-size: 1rem;
+  }
+  .menu-sheet svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+}
+@media (max-width: 767.98px) and (prefers-reduced-motion: no-preference) {
+  .modal-in {
+    animation: sheet-in 260ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .modal-out {
+    animation: sheet-out 180ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+  }
+}
+@keyframes sheet-out {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(100%);
+  }
+}

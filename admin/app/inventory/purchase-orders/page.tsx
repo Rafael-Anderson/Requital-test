@@ -1,5 +1,7 @@
 "use client";
 
+import PhoneFilter from "@/components/phone/PhoneFilter";
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
@@ -22,6 +24,7 @@ import BranchBar from "@/components/BranchBar";
 import InventoryTabs from "@/components/InventoryTabs";
 import PurchaseOrderStatusBadge from "@/components/PurchaseOrderStatusBadge";
 import Money from "@/components/Money";
+import PageTitle from "@/components/ui/PageTitle";
 
 const PAGE_SIZE = 20;
 
@@ -67,9 +70,9 @@ export default function PurchaseOrdersPage() {
       <InventoryTabs />
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Purchase Orders</h1>
+        <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Purchase Orders</PageTitle>
         <div className="flex items-center gap-3">
-          <Select
+          <PhoneFilter active={Boolean(status)}><Select
             aria-label="Filter by status"
             value={status}
             onChange={(e) => {
@@ -83,14 +86,16 @@ export default function PurchaseOrdersPage() {
                 {PURCHASE_ORDER_STATUS_LABELS[s]}
               </option>
             ))}
-          </Select>
+          </Select></PhoneFilter>
           {canCreate && (
-            <Link href="/inventory/purchase-orders/new">
-              <Button variant="primary">
-                <Plus className="-mt-0.5 me-1 inline size-4" />
-                New purchase order
-              </Button>
-            </Link>
+            <CreateButton label="New purchase order" href="/inventory/purchase-orders/new">
+              <Link href="/inventory/purchase-orders/new">
+                <Button variant="primary">
+                  <Plus className="-mt-0.5 me-1 inline size-4" />
+                  New purchase order
+                </Button>
+              </Link>
+            </CreateButton>
           )}
         </div>
       </div>
@@ -113,7 +118,7 @@ export default function PurchaseOrdersPage() {
               actions={<PurchaseOrderStatusBadge status={po.status} />}
             >
               <div className="truncate text-sm font-semibold text-text-primary dark:text-zinc-100">{po.poNumber}</div>
-              <div className="truncate text-xs text-text-muted">
+              <div className="truncate text-xs max-md:text-sm text-text-muted">
                 {po.supplierName} · {po.outletName}
               </div>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13.5px]">

@@ -56,7 +56,7 @@ export default function PaymentGuideModal({
             {content.intro && <p>{content.intro}</p>}
             <ol className="list-decimal space-y-3 ps-5">
               {content.steps.map((step) => (
-                <li key={step.text} className="ps-1">
+                <li key={step.text} className="ps-1 max-md:[overflow-wrap:anywhere]">
                   <span>{step.text}</span>
                   {step.slot === "nomodEvents" && (
                     <ul className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2" aria-label="Nomod webhook events">

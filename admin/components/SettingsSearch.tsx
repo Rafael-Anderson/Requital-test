@@ -1,18 +1,60 @@
 "use client";
 
+import { usePhone } from "@/lib/usePhone";
 import { useState } from "react";
 import Link from "next/link";
-import { Search } from "lucide-react";
+import { ArrowRightLeft, BadgeCheck, BadgePercent, Briefcase, ChartLine, CreditCard, FileText, Globe, LayoutGrid, Link2, ListPlus, Mail, MapPin, MessageCircle, Motorbike, Package, Palette, Percent, Plug, ReceiptText, Search, Share2, Shield, ShoppingBag, SlidersHorizontal, Star, Stethoscope, Store, Truck, Users, type LucideIcon } from "lucide-react";
 import Card from "@/components/ui/Card";
+import MenuCard from "@/components/phone/MenuCard";
 import { searchSettings, settingsGroupsFor } from "@/lib/settings-registry";
 import { useAuth } from "@/lib/auth-context";
 import { useRidersOn } from "@/lib/useRiders";
 import { canOpen } from "@/lib/access";
 
+const GROUP_ICONS: Record<string, LucideIcon> = {
+  business: Briefcase,
+  selling: BadgePercent,
+  fulfilment: Truck,
+  outlets: MapPin,
+  storefront: Globe,
+  team: Users,
+  integrations: Plug,
+  diagnostics: Stethoscope,
+};
+
+// The phone list shows one icon per page, so the rows can be told apart at a glance.
+const PAGE_ICONS: Record<string, LucideIcon> = {
+  "/settings/business/information": Store,
+  "/settings/business/domain": Globe,
+  "/settings/business/sending-domain": Mail,
+  "/settings/business/store-configuration": SlidersHorizontal,
+  "/settings/business/custom-fields": ListPlus,
+  "/settings/business/plan-billing": BadgeCheck,
+  "/settings/selling/money-tax": ReceiptText,
+  "/settings/business/tax-classes": Percent,
+  "/settings/selling/loyalty": Star,
+  "/integrations/payments": CreditCard,
+  "/settings/fulfilment/pickup": Package,
+  "/settings/fulfilment/riders": Motorbike,
+  "/integrations": Plug,
+  "/theme": Palette,
+  "/settings/storefront/display": LayoutGrid,
+  "/settings/business/online-presence": Share2,
+  "/settings/business/seo": Search,
+  "/settings/business/policy-pages": FileText,
+  "/settings/storefront/redirects": ArrowRightLeft,
+  "/settings/security": Shield,
+  "/integrations/messaging": MessageCircle,
+  "/integrations/analytics": ChartLine,
+  "/integrations/sales-channels": ShoppingBag,
+  "/integrations/google-merchant": Link2,
+};
+
 // The Settings landing page: a search box over every individual setting, and
 // below it the groups as cards (what the sidebar shows, with descriptions).
 export default function SettingsSearch() {
   const [query, setQuery] = useState("");
+  const phone = usePhone();
   const { user } = useAuth();
   const ridersOn = useRidersOn();
   const groups = settingsGroupsFor(user, ridersOn);
@@ -20,19 +62,27 @@ export default function SettingsSearch() {
   const searching = query.trim().length > 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-md:space-y-3.5">
       <div className="relative max-w-xl">
-        <Search className="absolute start-3 top-1/2 -translate-y-1/2 size-4 text-text-faint" aria-hidden="true" />
+        <Search className="absolute start-3 top-1/2 -translate-y-1/2 size-4 text-text-faint max-md:start-4 max-md:size-5 max-md:text-text-muted" aria-hidden="true" />
         <input
           type="search"
           aria-label="Search settings"
-          placeholder="Search settings, e.g. VAT, delivery hours, logo"
+          placeholder={phone ? "Search settings" : "Search settings, e.g. VAT, delivery hours, logo"}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          className="flex h-10 w-full rounded-[10px] border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 ps-9 pe-3 text-sm shadow-sm shadow-black/5 outline-none transition-shadow focus:border-accent focus:ring-[3px] focus:ring-accent/20"
+          className="flex h-10 w-full rounded-[10px] max-md:h-[50px] max-md:rounded-[18px] max-md:ps-12 max-md:shadow-none border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 ps-9 pe-3 text-sm shadow-sm shadow-black/5 outline-none transition-shadow focus:border-accent focus:ring-[3px] focus:ring-accent/20"
         />
       </div>
 
+      {/* A phone gets the same groups as tappable rows, the look of the More page. */}
+      <div className="space-y-3.5 md:hidden">
+        {!searching && groups.map((group) => <MenuCard key={group.id} label={group.label} rows={group.pages.map((page) => ({ ...page, icon: PAGE_ICONS[page.href] ?? GROUP_ICONS[group.id] }))} />)}
+        {searching && hits.length > 0 && <MenuCard label="Settings found" rows={hits.map((hit) => ({ href: hit.href, label: hit.label, description: hit.location }))} />}
+        {searching && hits.length === 0 && <p className="px-1 text-[15px] text-text-muted">No settings match &ldquo;{query.trim()}&rdquo;.</p>}
+      </div>
+
+      <div className="max-md:hidden">
       {searching ? (
         <Card>
           {hits.length === 0 ? (
@@ -73,6 +123,7 @@ export default function SettingsSearch() {
           ))}
         </div>
       )}
+      </div>
     </div>
   );
 }

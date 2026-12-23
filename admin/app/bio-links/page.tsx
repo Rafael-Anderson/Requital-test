@@ -1,5 +1,7 @@
 ﻿"use client";
 
+import TouchGrip from "@/components/phone/TouchGrip";
+import ActionBar from "@/components/phone/ActionBar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, GripVertical, MousePointerClick, Pencil, Plus, Trash2, X } from "lucide-react";
 import {
@@ -39,9 +41,10 @@ import { useUndoableDelete } from "@/lib/useUndoableDelete";
 import BioLinkFormModal from "@/components/BioLinkFormModal";
 import PageShell from "@/components/ui/PageShell";
 import Tooltip from "@/components/ui/Tooltip";
+import PageTitle from "@/components/ui/PageTitle";
 
 const TYPE_BADGE_CLASS =
-  "inline-flex items-center rounded-full bg-neutral-chip-bg dark:bg-zinc-800 px-2 py-0.5 text-[10.5px] font-semibold text-neutral-chip-text dark:text-zinc-400";
+  "inline-flex items-center rounded-full bg-neutral-chip-bg dark:bg-zinc-800 px-2 py-0.5 text-[10.5px] max-md:text-xs font-semibold text-neutral-chip-text dark:text-zinc-400";
 
 // Logo/background upload widgets mirror Theme's own (ImageDropzone,
 // preview + "Change image" on click/drop) — plus an explicit Remove button,
@@ -229,12 +232,12 @@ function BioPageConfigCard() {
         </p>
       </div>
 
-      <div className="flex justify-end">
+      <ActionBar desktop="md:flex md:justify-end">
         <Button variant="primary" onClick={handleSave} disabled={saving}>
           <Check className="size-4 inline -mt-0.5 me-1" />
           {saving ? "Saving…" : "Save changes"}
         </Button>
-      </div>
+      </ActionBar>
     </Card>
   );
 }
@@ -320,7 +323,7 @@ export default function BioLinksPage() {
   return (
     <PageShell>
       <BackButton href="/" />
-      <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-1.5">Bio Links</h1>
+      <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-1.5">Bio Links</PageTitle>
       <p className="text-[13.5px] text-text-faint mb-6">
         A shareable link-in-bio page for your storefront. Drag rows to reorder them.
       </p>
@@ -357,15 +360,15 @@ export default function BioLinksPage() {
                       draggedId === link.id ? "opacity-40" : ""
                     }`}
                   >
-                    <span className="cursor-grab active:cursor-grabbing text-[#C9D0CE] dark:text-zinc-500 shrink-0" aria-hidden>
+                    <TouchGrip className="cursor-grab active:cursor-grabbing text-[#C9D0CE] dark:text-zinc-500 shrink-0">
                       <GripVertical className="size-3.5" />
-                    </span>
+                    </TouchGrip>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-[13.5px] font-semibold text-text-primary dark:text-zinc-100 truncate">{link.label}</span>
                         <span className={TYPE_BADGE_CLASS}>{BIO_LINK_TYPE_LABELS[link.type]}</span>
                       </div>
-                      <div className="flex items-center gap-1 text-[11.5px] text-text-faint mt-0.5">
+                      <div className="flex items-center gap-1 text-[11.5px] max-md:text-xs text-text-faint mt-0.5">
                         <MousePointerClick className="size-3" />
                         {link.clickCount} click{link.clickCount === 1 ? "" : "s"}
                       </div>

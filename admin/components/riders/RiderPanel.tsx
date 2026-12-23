@@ -14,13 +14,23 @@ import SendToRiderSheet from "@/components/riders/SendToRiderSheet";
 // The rider part of an open order (pop-up and full page): who has it, what
 // happened to the last offer, "Mark ready" and "Send to a rider".
 export default function RiderPanel({ order, onChanged, className = "rounded-lg p-4" }: { order: Order; onChanged: () => void; className?: string }) {
-  const on = useRidersOn() && canGoToRider(order);
+  const ridersOn = useRidersOn();
+  const on = ridersOn && canGoToRider(order);
   const { state, refresh } = useRiderState(order.id, on);
   const [sending, setSending] = useState(false);
   const [slider, setSlider] = useState(false);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
 
+  // Accepted and not started: riders only take an order that is being prepared.
+  if (ridersOn && order.status === "confirmed" && order.orderType === "delivery") {
+    return (
+      <section className={`border border-gray-200 dark:border-white/10 ${className}`} data-testid="rider-panel">
+        <h3 className="mb-1 font-medium">Rider</h3>
+        <p className="text-sm text-text-muted">Start preparing to send it to a rider.</p>
+      </section>
+    );
+  }
   if (!on || !state) return null;
   const { offer, assigned } = state;
   const running = !!offer && ["open", "waiting"].includes(offer.status);
@@ -47,7 +57,7 @@ export default function RiderPanel({ order, onChanged, className = "rounded-lg p
       <div className="mb-2 flex items-center justify-between gap-2">
         <h3 className="font-medium">Rider</h3>
         {state.readyAt && !assigned && (
-          <span className="rounded-full bg-accent-tint px-2 py-0.5 text-[11px] font-bold text-accent-text dark:bg-accent/20 dark:text-brand-mint">Ready</span>
+          <span className="rounded-full bg-accent-tint px-2 py-0.5 text-[11px] max-md:text-xs font-bold text-accent-text dark:bg-accent/20 dark:text-brand-mint">Ready</span>
         )}
       </div>
       {offer?.attention && (

@@ -15,7 +15,7 @@ import type { ChannelConnection, ChannelProviderInfo, Outlet } from "@/lib/types
 function Field({ label, value }: { label: string; value: string | null }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[11.5px] font-semibold uppercase tracking-wide text-text-faint">{label}</dt>
+      <dt className="text-[11.5px] max-md:text-xs font-semibold uppercase tracking-wide text-text-faint">{label}</dt>
       <dd className={`mt-0.5 break-words text-sm ${value ? "font-mono text-text-primary dark:text-zinc-100" : "text-text-muted"}`}>
         {value ?? "Not set"}
       </dd>

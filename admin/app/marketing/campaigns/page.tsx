@@ -1,5 +1,6 @@
 "use client";
 
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -17,6 +18,7 @@ import { Table, THead, TBody, TH, TR, TD } from "@/components/ui/Table";
 import { TableSkeleton } from "@/components/ui/Skeleton";
 import CampaignStatusBadge from "@/components/CampaignStatusBadge";
 import CampaignReadiness from "@/components/CampaignReadiness";
+import PageTitle from "@/components/ui/PageTitle";
 
 // Marketing > Campaigns. Admin only in the UI; every endpoint is independently
 // admin-gated server-side. A request that fails ends in LoadFailed, never a
@@ -55,14 +57,16 @@ export default function CampaignsPage() {
     <PageShell>
       <BackButton href="/" />
       <div className="flex items-center justify-between flex-wrap gap-2 mb-[18px]">
-        <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Campaigns</h1>
+        <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Campaigns</PageTitle>
         {enabled && (
-          <Link href="/marketing/campaigns/new">
-            <Button size="sm">
-              <Plus className="size-3.5 inline -mt-0.5 me-1" />
-              New campaign
-            </Button>
-          </Link>
+          <CreateButton label="New campaign" href="/marketing/campaigns/new">
+            <Link href="/marketing/campaigns/new">
+              <Button size="sm">
+                <Plus className="size-3.5 inline -mt-0.5 me-1" />
+                New campaign
+              </Button>
+            </Link>
+          </CreateButton>
         )}
       </div>
       <CampaignReadiness onLoaded={(s) => setEnabled(s.enabled)} />
@@ -94,7 +98,7 @@ export default function CampaignsPage() {
               campaigns.map((c) => (
                 <TR key={c.id}>
                   <TD className="text-sm font-semibold text-text-primary dark:text-zinc-100">
-                    <Link href={`/marketing/campaigns/${c.id}`} className="hover:underline">
+                    <Link href={`/marketing/campaigns/${c.id}`} className="max-md:flex max-md:min-h-11 max-md:items-center hover:underline">
                       {c.name}
                     </Link>
                   </TD>

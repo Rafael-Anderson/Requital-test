@@ -10,7 +10,7 @@ import type { HTMLAttributes } from "react";
 export default function Card({ className = "", ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={`rounded-2xl border border-border bg-surface p-6 dark:border-white/10 dark:bg-zinc-900 dark:shadow-sm dark:shadow-black/5 ${className}`}
+      className={`rounded-2xl border border-border bg-surface p-6 max-md:rounded-[18px] max-md:p-4 dark:border-white/10 dark:bg-zinc-900 dark:shadow-sm dark:shadow-black/5 ${className}`}
       {...props}
     />
   );

@@ -2,12 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
-import { listOutlets, listProductSales, resolveImageUrl } from "@/lib/api";
+import { listOutlets, listProductSales } from "@/lib/api";
 import type { Outlet, ProductSalesRow, ReportsFilters } from "@/lib/types";
 import { Table, THead, TBody, TH, TR, TD } from "@/components/ui/Table";
 import { TableSkeleton } from "@/components/ui/Skeleton";
 import LoadFailed from "@/components/ui/LoadFailed";
 import EmptyState from "@/components/ui/EmptyState";
+import Select from "@/components/ui/Select";
+import PhoneFilter from "@/components/phone/PhoneFilter";
+import PhotoTile from "@/components/phone/PhotoTile";
 import Button from "@/components/ui/Button";
 import InlineErrorMessage from "@/components/ui/InlineErrorMessage";
 import ReportsFilterBar from "@/components/ReportsFilterBar";
@@ -103,6 +106,28 @@ export default function ProductSaleReportPage() {
         />
       </div>
 
+      {/* A card has no column headings to tap, so a phone sorts from the Filter sheet. */}
+      <PhoneFilter>
+        <div className="flex flex-col gap-3 md:hidden">
+          <Select value={sortBy} onChange={(e) => setSortBy(e.target.value as SortField)} aria-label="Sort products by">
+            <option value="name">Sort: Product</option>
+            {COLUMNS.map(({ field, label }) => (
+              <option key={field} value={field}>
+                Sort: {label}
+              </option>
+            ))}
+          </Select>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
+            aria-label={sortDir === "asc" ? "Sorted ascending, switch to descending" : "Sorted descending, switch to ascending"}
+          >
+            {sortDir === "asc" ? "Lowest first" : "Highest first"}
+          </Button>
+        </div>
+      </PhoneFilter>
+
       {error && <InlineErrorMessage className="mb-3">{error}</InlineErrorMessage>}
 
       <div className="flex items-center justify-end mb-3">
@@ -174,12 +199,7 @@ export default function ProductSaleReportPage() {
               <TR key={row.productId}>
                 <TD>
                   <div className="flex items-center gap-3">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={resolveImageUrl(row.thumbnail) ?? undefined}
-                      alt=""
-                      className="size-10 rounded-lg object-cover bg-black/5 dark:bg-white/10 shrink-0"
-                    />
+                    <PhotoTile src={row.thumbnail} className="size-10 rounded-lg" />
                     <span className="font-medium">{row.name}</span>
                   </div>
                 </TD>

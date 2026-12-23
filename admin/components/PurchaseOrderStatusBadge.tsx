@@ -10,7 +10,7 @@ const STYLES: Record<PurchaseOrderStatus, string> = {
 
 export default function PurchaseOrderStatusBadge({ status }: { status: PurchaseOrderStatus }) {
   return (
-    <span className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] font-bold ${STYLES[status]}`}>
+    <span className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] max-md:text-xs font-bold ${STYLES[status]}`}>
       {PURCHASE_ORDER_STATUS_LABELS[status]}
     </span>
   );

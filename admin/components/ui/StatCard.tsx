@@ -23,13 +23,13 @@ export default function StatCard({
   subtext?: string;
 }) {
   return (
-    <div className="rounded-2xl border border-border bg-surface p-5 dark:border-white/10 dark:bg-zinc-900">
+    <div className="rounded-2xl border border-border bg-surface p-5 max-md:min-w-0 max-md:rounded-[18px] max-md:p-3.5 dark:border-white/10 dark:bg-zinc-900">
       <div className="flex items-center gap-2 text-[13px] font-semibold text-text-muted dark:text-zinc-400">
         {icon}
         {label}
       </div>
-      <div className="mt-3.5 text-2xl font-extrabold text-text-primary dark:text-zinc-50">{value}</div>
-      {subtext && <div className="mt-2 text-[12.5px] text-text-faint dark:text-zinc-500">{subtext}</div>}
+      <div className="mt-3.5 text-2xl font-extrabold max-md:mt-2 max-md:line-clamp-3 max-md:break-words max-md:text-lg max-md:leading-snug text-text-primary dark:text-zinc-50">{value}</div>
+      {subtext && <div className="mt-2 text-[12.5px] max-md:mt-1 text-text-faint dark:text-zinc-500">{subtext}</div>}
       {change && (
         <div className="mt-2 flex items-center gap-1 text-[12.5px]">
           {change.pct === null ? (

@@ -6,6 +6,9 @@ test('merchant sees the new order on the kanban, advances its status, and opens 
   page,
 }) => {
   const seed = readSeedState();
+  // The merchant sees the shop's own numbering, never the database id. The seeded order is
+  // the first of its shop.
+  const number = 1;
 
   await page.goto(`${ADMIN_URL}/login`);
   await page.getByLabel('Email').fill(seed.adminEmail);
@@ -22,16 +25,16 @@ test('merchant sees the new order on the kanban, advances its status, and opens 
   // a second order under the same seeded customer name.
   const card = page
     .locator('div.cursor-pointer', { hasText: seed.customerName })
-    .filter({ hasText: `#${seed.seededOrderId}` });
+    .filter({ hasText: new RegExp(`#${number}(?!\\d)`) });
   await expect(card).toBeVisible({ timeout: 15_000 });
 
   // Advance pending -> confirmed via the card's own button, not drag-and-drop
   // (this board is button-driven, not a DnD kanban — see admin/app/orders/page.tsx).
   await card.getByRole('button', { name: 'Accept' }).click();
-  await expect(page.getByText(`Order #${seed.seededOrderId} moved to confirmed`)).toBeVisible();
+  await expect(page.getByText(`Order #${number} moved to confirmed`)).toBeVisible();
 
   // Card body opens the detail modal — the action-buttons row stops
   // propagation, so this has to click somewhere else in the card.
   await card.getByText(seed.customerName).click();
-  await expect(page.getByText(`Order #${seed.seededOrderId}`).first()).toBeVisible();
+  await expect(page.getByText(`Order #${number}`).first()).toBeVisible();
 });

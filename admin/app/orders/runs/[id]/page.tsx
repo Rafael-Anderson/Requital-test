@@ -30,6 +30,7 @@ import PageShell from "@/components/ui/PageShell";
 import { useToast } from "@/components/ui/Toast";
 import Money from "@/components/Money";
 import { confirmDialog } from "@/lib/dialogs";
+import PageTitle from "@/components/ui/PageTitle";
 
 const STOP_LABEL: Record<DeliveryRunStop["status"], string> = {
   pending: "Pending",
@@ -165,7 +166,7 @@ export default function DeliveryRunDetailPage() {
       <BackButton href="/orders/runs" />
       <div className="mb-4 mt-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-semibold">Run #{run.id}</h1>
+          <PageTitle className="text-2xl font-semibold">Run #{run.id}</PageTitle>
           <p className="text-sm text-text-muted">
             {run.driver?.name} ({run.driver?.phone}) &middot; {RUN_STATUS_LABELS[run.status]} &middot;{" "}
             {PROOF_REQUIREMENT_LABELS[run.proofRequirement]}
@@ -295,9 +296,9 @@ export default function DeliveryRunDetailPage() {
       <ol className="space-y-2">
         {run.stops.map((s, i) => (
           <li key={s.id} className="rounded-xl border border-border bg-surface p-3 dark:border-white/10 dark:bg-zinc-900">
-            <div className="flex items-start gap-3">
+            <div className="flex items-start gap-3 max-md:flex-wrap">
               <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-white">{s.position}</span>
-              <div className="min-w-0 flex-1 text-sm">
+              <div className="min-w-0 flex-1 text-sm max-md:basis-3/4">
                 <div className="flex flex-wrap items-center gap-x-2">
                   <span className="font-semibold">
                     #{s.order.shopOrderNumber} {s.order.contactName ?? s.order.customerName}
@@ -313,10 +314,10 @@ export default function DeliveryRunDetailPage() {
                     {STOP_LABEL[s.status]}
                   </span>
                 </div>
-                <div className="text-xs text-text-muted">
+                <div className="text-xs max-md:text-sm text-text-muted">
                   {[s.order.customerAddress, s.order.area, s.order.regionName].filter(Boolean).join(", ")} &middot; {s.order.contactPhone ?? s.order.customerPhone}
                 </div>
-                {s.order.deliveryNotes && <div className="text-xs text-text-muted">Notes: {s.order.deliveryNotes}</div>}
+                {s.order.deliveryNotes && <div className="text-xs max-md:text-sm text-text-muted">Notes: {s.order.deliveryNotes}</div>}
                 {s.status === "failed" && s.failureReason && (
                   <div className="text-xs text-red-600 dark:text-red-400">{FAILURE_LABEL[s.failureReason] ?? s.failureReason}</div>
                 )}
@@ -332,7 +333,7 @@ export default function DeliveryRunDetailPage() {
                   </div>
                 )}
                 {s.status === "delivered" && s.proofType && (
-                  <div className="text-xs text-text-muted">
+                  <div className="text-xs max-md:text-sm text-text-muted">
                     Proof: {s.proofType}
                     {s.hasProofPhoto && (
                       <>
@@ -347,7 +348,7 @@ export default function DeliveryRunDetailPage() {
                 )}
               </div>
               {editable && s.status === "pending" && (
-                <div className="flex shrink-0 items-center">
+                <div className="flex shrink-0 items-center max-md:w-full max-md:justify-end max-md:gap-1">
                   <button type="button" aria-label="Move up" disabled={busy || i === 0} className="rounded p-1.5 hover:bg-black/5 disabled:opacity-30 dark:hover:bg-white/10" onClick={() => move(i, -1)}>
                     <ArrowUp className="size-4" />
                   </button>

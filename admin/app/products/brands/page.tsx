@@ -1,5 +1,6 @@
 "use client";
 
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { deleteBrand, listBrands } from "@/lib/api";
@@ -17,6 +18,7 @@ import Thumbnail from "@/components/ui/Thumbnail";
 import Tooltip from "@/components/ui/Tooltip";
 import ProductsTabs from "@/components/ProductsTabs";
 import BrandFormModal from "@/components/BrandFormModal";
+import PageTitle from "@/components/ui/PageTitle";
 
 export default function BrandsPage() {
   const [brands, setBrands] = useState<Brand[] | null>(null);
@@ -68,11 +70,13 @@ export default function BrandsPage() {
       <ProductsTabs />
 
       <div className="flex items-center justify-between mb-4">
-        <h1 className="text-2xl font-semibold">Brands</h1>
-        <Button variant="primary" onClick={() => setCreating(true)}>
-          <Plus className="size-4 inline -mt-0.5 me-1" />
-          Add Brand
-        </Button>
+        <PageTitle className="text-2xl font-semibold">Brands</PageTitle>
+        <CreateButton label="Add brand" onClick={() => setCreating(true)}>
+          <Button variant="primary" onClick={() => setCreating(true)}>
+            <Plus className="size-4 inline -mt-0.5 me-1" />
+            Add Brand
+          </Button>
+        </CreateButton>
       </div>
 
       <p className="text-sm text-text-muted mb-4">
@@ -108,8 +112,8 @@ export default function BrandsPage() {
         <Table>
           <THead>
             <TR>
-              <TH className="w-16">Logo</TH>
-              <TH>Brand Name</TH>
+              <TH className="w-16" data-card-label="media">Logo</TH>
+              <TH data-card-label="title">Brand Name</TH>
               <TH className="w-24 text-end">Actions</TH>
             </TR>
           </THead>

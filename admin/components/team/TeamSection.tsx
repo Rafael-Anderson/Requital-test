@@ -1,5 +1,6 @@
 "use client";
 
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useState } from "react";
 import { Crown, KeyRound, Link2, LogOut, Pencil, Plus, Power, ShieldOff, Trash2 } from "lucide-react";
 import {
@@ -43,7 +44,7 @@ function StateChip({ m }: { m: TeamMember }) {
     : m.invitePending
       ? ["Invited", "bg-warning-bg text-warning-text dark:bg-amber-950/50 dark:text-amber-300"]
       : [null, ""];
-  return text ? <span className={`ms-2 inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${tone}`}>{text}</span> : null;
+  return text ? <span className={`ms-2 inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] max-md:text-xs font-bold ${tone}`}>{text}</span> : null;
 }
 
 const lastActive = (m: TeamMember) => (m.lastActiveAt ? relativeTime(m.lastActiveAt) : "Never");
@@ -204,10 +205,12 @@ export default function TeamSection({
           <h2 className="text-lg font-bold text-text-primary dark:text-zinc-50">Team</h2>
           <p className="text-sm text-text-muted">Everyone who can log in, what they can do and where.</p>
         </div>
-        <Button variant="primary" onClick={() => setAdding(true)} disabled={!outlets?.length}>
-          <Plus className="me-1 inline size-4 -mt-0.5" />
-          Add a person
-        </Button>
+        <CreateButton label="Add a person" onClick={() => setAdding(true)}>
+          <Button variant="primary" onClick={() => setAdding(true)} disabled={!outlets?.length}>
+            <Plus className="me-1 inline size-4 -mt-0.5" />
+            Add a person
+          </Button>
+        </CreateButton>
       </div>
 
       {!!users?.length && (

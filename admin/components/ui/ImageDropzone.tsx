@@ -89,7 +89,10 @@ export default function ImageDropzone({
           <p className="font-semibold text-text-primary dark:text-zinc-100 truncate">
             {preview ? "Change image" : fileName ? fileName : emptyTitle}
           </p>
-          <p className="text-[12.5px] text-text-faint">Drag and drop, or click to browse</p>
+          <p className="text-[12.5px] text-text-faint">
+            <span className="max-md:hidden">Drag and drop, or click to browse</span>
+            <span className="md:hidden">Take a photo or pick one</span>
+          </p>
         </div>
       </div>
       {error && (

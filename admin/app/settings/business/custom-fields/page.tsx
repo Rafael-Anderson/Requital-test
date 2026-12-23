@@ -1,5 +1,6 @@
 "use client";
 
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import {
@@ -27,6 +28,7 @@ import { Table, THead, TBody, TH, TR, TD } from "@/components/ui/Table";
 import Tooltip from "@/components/ui/Tooltip";
 import { useToast } from "@/components/ui/Toast";
 import MetafieldDefinitionFormModal from "@/components/MetafieldDefinitionFormModal";
+import PageTitle from "@/components/ui/PageTitle";
 
 export default function CustomFieldsPage() {
   const [defs, setDefs] = useState<MetafieldDefinition[] | null>(null);
@@ -112,11 +114,13 @@ export default function CustomFieldsPage() {
   return (
     <PageShell variant="wide">
       <div className="flex items-center justify-between mb-4">
-        <h1 className="text-2xl font-semibold">Custom fields</h1>
-        <Button variant="primary" onClick={() => setCreating(true)}>
-          <Plus className="size-4 inline -mt-0.5 me-1" />
-          Add custom field
-        </Button>
+        <PageTitle className="text-2xl font-semibold">Custom fields</PageTitle>
+        <CreateButton label="Add custom field" onClick={() => setCreating(true)}>
+          <Button variant="primary" onClick={() => setCreating(true)}>
+            <Plus className="size-4 inline -mt-0.5 me-1" />
+            Add custom field
+          </Button>
+        </CreateButton>
       </div>
 
       <p className="text-sm text-text-muted mb-4">

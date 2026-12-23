@@ -37,6 +37,7 @@ import Money from "@/components/Money";
 import { formatMoney } from "@/lib/money";
 import { whatsappShareUrl } from "@/lib/draft-share";
 import { confirmDialog } from "@/lib/dialogs";
+import PageTitle from "@/components/ui/PageTitle";
 
 export default function DraftOrderDetailPage() {
   const { user } = useAuth();
@@ -119,7 +120,7 @@ export default function DraftOrderDetailPage() {
       <div>
         <BackButton href="/orders/draft-orders" />
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-2xl font-semibold">Edit draft order</h1>
+          <PageTitle className="text-2xl font-semibold">Edit draft order</PageTitle>
           <Button variant="secondary" onClick={() => setEditing(false)}>
             Back to the draft
           </Button>
@@ -143,7 +144,7 @@ export default function DraftOrderDetailPage() {
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h1 className="text-2xl font-semibold">Draft order for {draft.customerName}</h1>
+              <PageTitle className="text-2xl font-semibold">Draft order for {draft.customerName}</PageTitle>
               <p className="text-sm text-text-muted">
                 {DRAFT_ORDER_STATUS_LABELS[draft.status]}
                 {draft.createdBy?.name ? ` · Created by ${draft.createdBy.name}` : ""}

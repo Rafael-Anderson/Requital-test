@@ -47,7 +47,7 @@ export function TBody(props: HTMLAttributes<HTMLTableSectionElement>) {
 export function TH({ className = "", ...props }: ThHTMLAttributes<HTMLTableCellElement>) {
   return (
     <th
-      className={`p-3 text-[11.5px] font-bold tracking-wide text-text-faint uppercase dark:text-zinc-400 ${className}`}
+      className={`p-3 text-[11.5px] max-md:text-xs font-bold tracking-wide text-text-faint uppercase dark:text-zinc-400 ${className}`}
       {...props}
     />
   );

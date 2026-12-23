@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { listOrders } from "@/lib/api";
+import { setWaitingOrders } from "@/lib/phone-chrome";
 import { diffNewOrderIds, playOrderSound } from "@/lib/notification-sound";
 
 // Matches the Orders kanban's own polling cadence (admin/app/orders/page.tsx)
@@ -48,6 +49,7 @@ export default function NewOrderBanner() {
         const res = await listOrders({ status: "pending", pageSize: FETCH_PAGE_SIZE });
         if (cancelled) return;
         setPendingCount(res.total);
+        setWaitingOrders(res.total);
 
         const fetchedIds = res.data.map((o) => o.id);
         if (seenIdsRef.current === null) {
@@ -70,6 +72,7 @@ export default function NewOrderBanner() {
     return () => {
       cancelled = true;
       clearInterval(id);
+      setWaitingOrders(0);
     };
   }, [user]);
 
@@ -87,7 +90,8 @@ export default function NewOrderBanner() {
   return (
     <>
       {pendingCount > 0 && (
-        <div className="flex items-center justify-between gap-4 border-b border-accent/30 dark:border-accent/40 bg-accent/10 dark:bg-accent/15 px-6 py-2.5 text-sm text-accent-text dark:text-accent">
+        // A phone shows this number on the Orders button of its bottom bar.
+        <div className="flex max-md:hidden items-center justify-between gap-4 border-b border-accent/30 dark:border-accent/40 bg-accent/10 dark:bg-accent/15 px-6 py-2.5 text-sm text-accent-text dark:text-accent">
           <span>
             {pendingCount} new order{pendingCount === 1 ? "" : "s"} waiting to be accepted.
           </span>
@@ -101,7 +105,37 @@ export default function NewOrderBanner() {
           always auto-dismisses via a timeout, see Toast.tsx). Stays until
           the merchant explicitly views or dismisses each order. */}
       {newOrders.length > 0 && (
-        <div className="fixed top-4 end-4 z-[100] w-80 max-w-[calc(100vw-2rem)] space-y-2">
+        <>
+        {/* A phone gets one line under the top bar: the number says how many, one tap opens
+            the order (or the New tab when there are several). */}
+        <div
+          role="status"
+          className="md:hidden fixed inset-x-3 top-[calc(env(safe-area-inset-top)+4.5rem)] z-[100] flex items-center gap-1 rounded-[18px] bg-brand-ink ps-4 pe-1 py-1 text-white shadow-lg shadow-black/20 dark:border dark:border-white/15"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              if (newOrders.length === 1) return viewOrder(newOrders[0].id);
+              setNewOrders([]);
+              router.push("/orders");
+            }}
+            className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 text-start"
+          >
+            <span className="min-w-0">
+              <span className="block truncate text-[15px] font-semibold">
+                {newOrders.length === 1 ? `New order #${newOrders[0].shopOrderNumber}` : `${newOrders.length} new orders`}
+              </span>
+              <span className="block truncate text-sm text-white/75">
+                {newOrders.map((o) => o.customerName).join(", ")}
+              </span>
+            </span>
+            <span className="shrink-0 text-[15px] font-semibold text-brand-mint">View</span>
+          </button>
+          <button type="button" onClick={() => setNewOrders([])} aria-label="Dismiss new orders" className="flex size-11 shrink-0 items-center justify-center text-white/75">
+            <X className="size-5" />
+          </button>
+        </div>
+        <div className="max-md:hidden fixed top-4 end-4 z-[100] w-80 max-w-[calc(100vw-2rem)] space-y-2">
           <div className="rounded-lg border border-accent/30 dark:border-accent/40 bg-surface dark:bg-zinc-900 shadow-lg shadow-black/10">
             <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-border dark:border-white/10">
               <span className="text-sm font-semibold">
@@ -137,6 +171,7 @@ export default function NewOrderBanner() {
             </div>
           </div>
         </div>
+        </>
       )}
     </>
   );

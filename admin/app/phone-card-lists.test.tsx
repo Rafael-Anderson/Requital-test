@@ -5,7 +5,7 @@ import type { ReactElement } from "react";
 
 // The remaining list pages show one tappable card per row below md (the table's trailing
 // action columns are off screen on a phone) and keep the table from md up. jsdom applies no
-// CSS, so both are in the DOM: these address the card list (ul.space-y-2) and check the table
+// CSS, so both are in the DOM: these address the card list (the ul of a md:hidden box) and check the table
 // is the md-and-up one.
 const impl = vi.hoisted(() => ({ map: {} as Record<string, () => Promise<unknown>> }));
 const never = () => new Promise<never>(() => {});
@@ -43,9 +43,9 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const mount = (el: ReactElement) => render(<ToastProvider>{el}</ToastProvider>);
-const cards = () => within(document.querySelector("ul.space-y-2") as HTMLElement);
+const cards = () => within(document.querySelector(".md\\:hidden > ul") as HTMLElement);
 // the list renders once the request answers
-const cardsReady = () => waitFor(() => expect(document.querySelector("ul.space-y-2")).not.toBeNull());
+const cardsReady = () => waitFor(() => expect(document.querySelector(".md\\:hidden > ul")).not.toBeNull());
 const tableWrapper = () => document.querySelector("table")!.closest("[data-scroll-fade]")!;
 
 describe("phone card lists", () => {

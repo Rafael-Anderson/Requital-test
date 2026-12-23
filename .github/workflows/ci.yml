@@ -532,6 +532,9 @@ jobs:
           # Stripe calls go to the local fake the custom-order pay-link spec starts
           # (e2e/fake-stripe.ts); honoured only for a local origin outside production.
           E2E_FAKE_STRIPE_URL: http://127.0.0.1:12111
+          # The phone check opens every page for every role; each of its tabs is its own
+          # visitor (X-Forwarded-For), or the per-address limits would stop it.
+          TRUST_PROXY: loopback
         run: nohup node dist/main.js > /tmp/backend.log 2>&1 &
       - name: Wait for backend
         if: steps.scope.outputs.run == 'true'

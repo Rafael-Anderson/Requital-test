@@ -10,6 +10,8 @@ vi.mock("@/components/MapsHealthBanner", () => ({ default: () => <div data-testi
 vi.mock("@/components/NewOrderBanner", () => ({ default: () => null }));
 vi.mock("@/components/CommandPalette", () => ({ default: () => null }));
 vi.mock("@/components/riders/RiderAlerts", () => ({ default: () => null }));
+vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ user: { id: 1, role: "admin", name: "A" }, loading: false }) }));
+vi.mock("@/lib/api", async (orig) => ({ ...(await orig<object>()), getOrderCounts: vi.fn(() => new Promise(() => {})) }));
 import AppChrome from "./AppChrome";
 
 afterEach(cleanup);

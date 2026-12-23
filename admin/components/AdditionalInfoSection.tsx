@@ -1,5 +1,6 @@
 "use client";
 
+import TouchGrip from "@/components/phone/TouchGrip";
 import { useState } from "react";
 import { Eye, EyeOff, GripVertical, Plus, Trash2 } from "lucide-react";
 import Card from "@/components/ui/Card";
@@ -79,9 +80,9 @@ export default function AdditionalInfoSection({
               className={`rounded-lg border border-border dark:border-white/10 p-3 space-y-2.5 ${draggedId === block.id ? "opacity-40" : ""}`}
             >
               <div className="flex items-center gap-2">
-                <span className="cursor-grab active:cursor-grabbing text-text-faint shrink-0" aria-hidden>
+                <TouchGrip className="cursor-grab active:cursor-grabbing text-text-faint shrink-0">
                   <GripVertical className="size-4" />
-                </span>
+                </TouchGrip>
                 <Input
                   label="Title"
                   value={block.title}

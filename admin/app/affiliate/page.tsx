@@ -1,5 +1,6 @@
 "use client";
 
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Search, Tag, Users, UserCheck, Clock, Wallet } from "lucide-react";
 import { getAffiliateSummary, listAffiliates } from "@/lib/api";
@@ -97,8 +98,8 @@ export default function AffiliatePage() {
   return (
     <PageShell>
       <div className="flex items-center justify-end mb-6 flex-wrap gap-2">
-        <div className="flex items-center gap-2.5">
-          <div className="relative w-full sm:w-64">
+        <div className="flex items-center gap-2.5 max-md:w-full">
+          <div className="relative w-full md:w-64">
             <Search className="absolute start-3 top-1/2 -translate-y-1/2 size-3.5 text-text-faint" />
             <input
               value={searchInput}
@@ -107,13 +108,15 @@ export default function AffiliatePage() {
               className="w-full h-9 rounded-[10px] border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 ps-8 pe-3 text-[13.5px] outline-none transition-shadow focus:border-accent focus:ring-[3px] focus:ring-accent/20"
             />
           </div>
-          <Button variant="primary" onClick={() => setEditing("new")}>
-            Add User
-          </Button>
+          <CreateButton label="Add user" onClick={() => setEditing("new")}>
+            <Button variant="primary" onClick={() => setEditing("new")}>
+              Add User
+            </Button>
+          </CreateButton>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 max-md:gap-2.5 mb-4">
         {!summary && summaryError ? (
           <div className="sm:col-span-2 lg:col-span-4">
             <LoadFailed what="the summary" onRetry={refreshSummary} />
@@ -183,7 +186,7 @@ export default function AffiliatePage() {
               openLabel={`Edit ${a.name}`}
               actions={
                 <span
-                  className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] font-bold capitalize ${STATUS_CLASS[a.status] ?? "bg-neutral-chip-bg text-neutral-chip-text"}`}
+                  className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] max-md:text-xs font-bold capitalize ${STATUS_CLASS[a.status] ?? "bg-neutral-chip-bg text-neutral-chip-text"}`}
                 >
                   {a.status}
                 </span>
@@ -235,7 +238,7 @@ export default function AffiliatePage() {
                 <TD className="text-text-muted text-[13.5px]">{a.mobile}</TD>
                 <TD>
                   <span
-                    className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] font-bold capitalize ${STATUS_CLASS[a.status] ?? "bg-neutral-chip-bg text-neutral-chip-text"}`}
+                    className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] max-md:text-xs font-bold capitalize ${STATUS_CLASS[a.status] ?? "bg-neutral-chip-bg text-neutral-chip-text"}`}
                   >
                     {a.status}
                   </span>

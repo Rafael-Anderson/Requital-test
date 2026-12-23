@@ -1,5 +1,6 @@
 "use client";
 
+import RowCards from "@/components/ui/RowCards";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { getScanAiUsageReport, type ScanAiUsageReport } from "@/lib/platform-api";
@@ -90,7 +91,7 @@ export default function PlatformScanAiPage() {
             <Stat label="Estimated cost" value={usd(data.total.estimatedCostUsd)} />
             <Stat label="Model / default limit" value={`${data.model} / ${data.defaultLimit} a month`} />
           </div>
-          <div className="overflow-x-auto rounded-2xl border border-slate-800">
+          <RowCards className="overflow-x-auto rounded-2xl border border-slate-800">
             <table className="w-full text-sm">
               <thead className="bg-platform-surface text-start text-xs uppercase tracking-wide text-slate-400">
                 <tr>
@@ -133,7 +134,7 @@ export default function PlatformScanAiPage() {
                 )}
               </tbody>
             </table>
-          </div>
+          </RowCards>
         </>
       )}
     </div>

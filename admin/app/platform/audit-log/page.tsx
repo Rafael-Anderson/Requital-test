@@ -1,5 +1,6 @@
 "use client";
 
+import RowCards from "@/components/ui/RowCards";
 import { useEffect, useState } from "react";
 import { listPlatformAuditLog, type PlatformAuditLogEntry } from "@/lib/platform-api";
 
@@ -18,9 +19,9 @@ export default function PlatformAuditLogPage() {
         when.
       </p>
 
-      <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-platform-surface">
+      <RowCards className="overflow-x-auto rounded-2xl border border-slate-800 bg-platform-surface">
         <table className="w-full text-sm">
-          <thead className="border-b border-slate-800 text-start text-[11.5px] font-bold uppercase tracking-wide text-slate-500">
+          <thead className="border-b border-slate-800 text-start text-[11.5px] max-md:text-xs font-bold uppercase tracking-wide text-slate-500">
             <tr>
               <th className="p-3">Time</th>
               <th className="p-3">Platform admin</th>
@@ -42,7 +43,7 @@ export default function PlatformAuditLogPage() {
         {entries?.length === 0 && (
           <div className="p-8 text-center text-sm text-slate-500">No actions logged yet.</div>
         )}
-      </div>
+      </RowCards>
     </div>
   );
 }

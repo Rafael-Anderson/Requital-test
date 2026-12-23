@@ -51,7 +51,7 @@ const PAGES: Record<string, UserRole[]> = {
   "/settings/security": STAFF,
 };
 // The settings landing page only: its cards are filtered page by page.
-const EXACT: Record<string, UserRole[]> = { "/": STAFF, "/settings": AM };
+const EXACT: Record<string, UserRole[]> = { "/": STAFF, "/settings": AM, "/more": STAFF };
 
 export const RIDER_HOME = "/deliveries";
 

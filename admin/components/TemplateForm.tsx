@@ -1,5 +1,6 @@
 "use client";
 
+import ActionBar from "@/components/phone/ActionBar";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
@@ -35,6 +36,7 @@ import { useToast } from "@/components/ui/Toast";
 import Combobox from "@/components/ui/Combobox";
 import Tooltip from "@/components/ui/Tooltip";
 import { confirmDialog } from "@/lib/dialogs";
+import PageTitle from "@/components/ui/PageTitle";
 
 function slugify(input: string): string {
   return input
@@ -271,7 +273,7 @@ export default function TemplateForm({ template: initial }: { template?: Templat
       <BackButton href="/products/templates" />
       <form onSubmit={handleSubmit} className="max-w-3xl space-y-4">
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-semibold">{isEdit ? `Edit "${initial!.title}"` : "New template"}</h1>
+          <PageTitle className="text-2xl font-semibold">{isEdit ? `Edit "${initial!.title}"` : "New template"}</PageTitle>
           {isEdit && (
             <Button type="button" variant="danger" onClick={handleDelete} disabled={deleting}>
               {deleting ? "Deleting…" : "Delete"}
@@ -478,14 +480,14 @@ export default function TemplateForm({ template: initial }: { template?: Templat
           )}
         </Card>
 
-        <div className="flex justify-end gap-2">
+        <ActionBar desktop="md:flex md:justify-end md:gap-2">
           <Button type="button" variant="secondary" onClick={() => router.push("/products/templates")}>
             Cancel
           </Button>
           <Button type="submit" variant="primary" disabled={saving}>
             {saving ? "Saving…" : isEdit ? "Save changes" : "Create template"}
           </Button>
-        </div>
+        </ActionBar>
       </form>
     </PageShell>
   );

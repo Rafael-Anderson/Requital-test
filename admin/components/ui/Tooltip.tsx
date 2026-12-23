@@ -100,7 +100,20 @@ export default function Tooltip({
     if (!triggerRef.current) return;
     const rect = triggerRef.current.getBoundingClientRect();
     const resolvedSide = resolveSide(side, rect);
-    setPosition(PLACEMENT[resolvedSide][align](rect));
+    if (window.matchMedia?.("(hover: none)").matches) {
+      // A finger has no hover: pressing a named button must not leave its name floating
+      // over the page. A tip that says more than the name still opens on tap.
+      const name = triggerRef.current.querySelector("[aria-label]")?.getAttribute("aria-label");
+      if (name && label.startsWith(name)) return;
+    }
+    const next = PLACEMENT[resolvedSide][align](rect);
+    const vertical = resolvedSide === "top" || resolvedSide === "bottom";
+    if (window.innerWidth < 768 && vertical) {
+      // Half of max-w-[220px] plus the margin, so a tip near the edge stays on a phone.
+      const reach = 118;
+      const middle = Math.min(Math.max(rect.left + rect.width / 2, reach), window.innerWidth - reach);
+      setPosition({ ...next, left: middle, transform: resolvedSide === "top" ? "translate(-50%, -100%)" : "translate(-50%, 0)" });
+    } else setPosition(next);
     setVisible(true);
   }
 

@@ -159,7 +159,7 @@ export default function StaffTwoFactorCard({ shopId }: { shopId: number }) {
                     <div className="truncate text-sm text-slate-200">{u.name}</div>
                     <div className="truncate text-xs text-slate-500">{u.email}</div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                  <div className="flex flex-wrap items-center gap-2 text-xs max-md:text-sm text-slate-400">
                     <span>{u.role}</span>
                     <span className={`rounded-full border px-2 py-0.5 font-semibold ${st.tone}`}>{st.label}</span>
                     <span>Last sign-in: {lastSignIn(u)}</span>

@@ -1,5 +1,7 @@
 "use client";
 
+import PhoneFilter from "@/components/phone/PhoneFilter";
+import Explain from "@/components/phone/Explain";
 import { useEffect, useState } from "react";
 import { Calendar, Download } from "lucide-react";
 import { downloadExport, getAttributionReport, listOutlets } from "@/lib/api";
@@ -8,7 +10,6 @@ import { Table, THead, TBody, TH, TR, TD } from "@/components/ui/Table";
 import { TableSkeleton } from "@/components/ui/Skeleton";
 import LoadFailed from "@/components/ui/LoadFailed";
 import EmptyState from "@/components/ui/EmptyState";
-import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import Combobox from "@/components/ui/Combobox";
 import InlineErrorMessage from "@/components/ui/InlineErrorMessage";
@@ -80,19 +81,22 @@ export default function AttributionReportPage() {
 
   return (
     <PageShell>
+      <PhoneFilter active={!!(applied.dateFrom || applied.dateTo || applied.outletId)}>
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
-          <Calendar className="size-4 text-text-faint shrink-0" />
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 max-md:grid max-md:w-full max-md:grid-cols-[1fr_auto_1fr] max-[374px]:grid-cols-1">
+          <Calendar className="size-4 text-text-faint shrink-0 max-md:hidden" />
           <input
             type="date"
+            aria-label="From"
             value={draft.dateFrom ?? ""}
             max={draft.dateTo}
             onChange={(e) => setDraft({ ...draft, dateFrom: e.target.value || undefined })}
             className={reportsFilterInputClass}
           />
-          <span className="text-text-faint text-[12.5px]">to</span>
+          <span className="text-text-faint text-[12.5px] max-[374px]:sr-only">to</span>
           <input
             type="date"
+            aria-label="To"
             value={draft.dateTo ?? ""}
             min={draft.dateFrom}
             onChange={(e) => setDraft({ ...draft, dateTo: e.target.value || undefined })}
@@ -107,7 +111,7 @@ export default function AttributionReportPage() {
             options={outlets.map((o) => ({ value: String(o.id), label: o.name }))}
           />
         </div>
-        <Button variant="primary" size="sm" onClick={() => setApplied(draft)}>
+        <Button data-apply variant="primary" size="sm" onClick={() => setApplied(draft)}>
           Apply
         </Button>
         <div className="ms-auto">
@@ -117,11 +121,11 @@ export default function AttributionReportPage() {
           </Button>
         </div>
       </div>
+      </PhoneFilter>
 
       {error && <InlineErrorMessage className="mb-3">{error}</InlineErrorMessage>}
 
-      <Card className="mb-4">
-        <h3 className="text-sm font-semibold mb-1">How this is calculated</h3>
+      <Explain title="How this is calculated" className="mb-4">
         <p className="text-xs text-text-faint">
           Orders are grouped by where the shopper came from, taken from the link they arrived on (UTM
           parameters) or the site that referred them. Last touch credits the visit just before the order,
@@ -130,7 +134,7 @@ export default function AttributionReportPage() {
           before this report existed or entered by staff, appear as unknown. Revenue is in each order&apos;s
           own currency.
         </p>
-      </Card>
+      </Explain>
 
       <div className="flex items-center gap-2 mb-3">
         <span className="text-xs text-text-faint">Credit</span>

@@ -33,7 +33,7 @@ export default function DateRangePicker({
 }) {
   const today = toDateKey(new Date());
   return (
-    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 max-md:grid max-md:w-full max-md:grid-cols-[1fr_auto_1fr] max-[374px]:grid-cols-1">
       <input
         type="date"
         value={value.from}
@@ -41,7 +41,7 @@ export default function DateRangePicker({
         onChange={(e) => onChange({ ...value, from: e.target.value })}
         className={dateInputClass}
       />
-      <span className="text-zinc-400 text-sm">to</span>
+      <span className="text-zinc-400 text-sm max-[374px]:sr-only">to</span>
       <input
         type="date"
         value={value.to}

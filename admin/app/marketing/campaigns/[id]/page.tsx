@@ -26,6 +26,7 @@ import CampaignEditor from "@/components/CampaignEditor";
 import CampaignReadiness from "@/components/CampaignReadiness";
 import CampaignStatusBadge from "@/components/CampaignStatusBadge";
 import { confirmDialog } from "@/lib/dialogs";
+import PageTitle from "@/components/ui/PageTitle";
 
 const POLL_MS = 5000;
 
@@ -124,7 +125,7 @@ export default function CampaignDetailPage() {
       ) : (
         <>
           <div className="flex items-center gap-3 flex-wrap mb-[18px]">
-            <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">{campaign.name}</h1>
+            <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">{campaign.name}</PageTitle>
             <CampaignStatusBadge status={campaign.status} />
           </div>
           <CampaignReadiness />

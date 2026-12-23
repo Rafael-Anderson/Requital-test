@@ -103,7 +103,8 @@ describe("Settings landing page", () => {
     await user.type(screen.getByLabelText("Search settings"), "vat");
     const results = screen.getByRole("list", { name: "Search results" });
     expect(results).toHaveTextContent("Tax rate");
-    expect(screen.getByRole("link", { name: /Tax rate/ })).toHaveAttribute("href", "/settings/selling/money-tax");
+    // jsdom applies no CSS, so the phone's list and the desktop's are both here.
+    for (const hit of screen.getAllByRole("link", { name: /Tax rate/ })) expect(hit).toHaveAttribute("href", "/settings/selling/money-tax");
     expect(screen.queryByRole("heading", { name: "Fulfilment" })).not.toBeInTheDocument();
   });
 
@@ -111,6 +112,6 @@ describe("Settings landing page", () => {
     const user = userEvent.setup();
     render(<SettingsIndexPage />);
     await user.type(screen.getByLabelText("Search settings"), "qqqq");
-    expect(screen.getByText(/No settings match/)).toBeInTheDocument();
+    expect(screen.getAllByText(/No settings match/).length).toBeGreaterThan(0);
   });
 });

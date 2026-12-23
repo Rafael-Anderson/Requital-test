@@ -9,6 +9,9 @@ import { canOpen } from "@/lib/access";
 import type { UserRole } from "@/lib/types";
 import { getShopBasics } from "@/lib/api";
 import PageShell from "@/components/ui/PageShell";
+import PhoneHome from "@/components/home/PhoneHome";
+import { usePhone } from "@/lib/usePhone";
+import PageTitle from "@/components/ui/PageTitle";
 
 // Collections, Templates, Discounts, and Gift Cards moved under Products as
 // tabs (see ProductsTabs); Draft Orders and Abandoned Carts moved under
@@ -66,6 +69,7 @@ function greeting(name: string | undefined) {
 }
 
 export default function HomePage() {
+  const phone = usePhone();
   const { user } = useAuth();
   // One getShopBasics() fetch covering every flag this page reads — a second,
   // parallel useShopMode() call here would just re-fetch the same shop a
@@ -96,13 +100,15 @@ export default function HomePage() {
     (s) => !!user && canOpen(user, s.href) && !s.notFor?.includes(user.role) && (!s.onlyFor || s.onlyFor.includes(user.role)),
   );
 
+  if (phone) return <PhoneHome greeting={greeting(user?.name.trim().split(/\s+/)[0])} published={shopFlags.published} />;
+
   return (
     <PageShell>
       <div className="mb-11 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="mb-1.5 text-[28px] font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">
+          <PageTitle className="mb-1.5 text-[28px] font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">
             {greeting(user?.name)}
-          </h1>
+          </PageTitle>
           <p className="text-sm text-text-muted dark:text-zinc-400">Here&apos;s what&apos;s happening with your store today.</p>
         </div>
         <div className="flex items-center gap-4">

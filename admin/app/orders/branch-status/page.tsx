@@ -14,6 +14,7 @@ import BranchBar from "@/components/BranchBar";
 import OrdersTabs from "@/components/OrdersTabs";
 import PageShell from "@/components/ui/PageShell";
 import { useToast } from "@/components/ui/Toast";
+import PageTitle from "@/components/ui/PageTitle";
 
 // Small "is this outlet accepting X orders" badge — green when enabled,
 // neutral gray when not (never red: "not accepting pickup right now" isn't
@@ -79,7 +80,7 @@ export default function BranchStatusPage() {
   return (
     <PageShell>
       <BranchBar left={<BackButton href="/orders" />} />
-      <h1 className="text-2xl font-semibold mb-1">Branch Status</h1>
+      <PageTitle className="text-2xl font-semibold mb-1">Branch Status</PageTitle>
       <OrdersTabs />
 
       {error && <InlineErrorMessage className="mb-3">{error}</InlineErrorMessage>}

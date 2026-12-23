@@ -3,12 +3,13 @@
 import BackButton from "@/components/ui/BackButton";
 import ProductForm from "@/components/ProductForm";
 import PageShell from "@/components/ui/PageShell";
+import PageTitle from "@/components/ui/PageTitle";
 
 export default function NewProductPage() {
   return (
     <PageShell>
       <BackButton href="/products" />
-      <h1 className="text-2xl font-semibold mb-4">New product</h1>
+      <PageTitle className="text-2xl font-semibold mb-4">New product</PageTitle>
       <ProductForm />
     </PageShell>
   );

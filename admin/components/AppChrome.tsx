@@ -9,6 +9,8 @@ import EmailVerificationBanner from "@/components/EmailVerificationBanner";
 import ImpersonationBanner from "@/components/ImpersonationBanner";
 import NewOrderBanner from "@/components/NewOrderBanner";
 import RiderAlerts from "@/components/riders/RiderAlerts";
+import NoticeLine from "@/components/phone/NoticeLine";
+import StaffBar from "@/components/phone/StaffBar";
 import CommandPalette from "@/components/CommandPalette";
 
 // Full-viewport routes (currently just the theme builder's three-panel
@@ -45,6 +47,7 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
     <>
       <ImpersonationBanner />
       <TopBar />
+      <NoticeLine />
       <EmailVerificationBanner />
       <CountryBanner />
       <MapsHealthBanner />
@@ -57,7 +60,8 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
           renders through this shared chrome (see "Pages" in
           .claude/rules/admin-ui.md, which still governs which PageShell variant a page
           itself picks inside this wrapper). */}
-      <main className="mx-auto max-w-[1600px] px-4 pt-7 pb-16 md:px-12">{children}</main>
+      <main className="mx-auto max-w-[1600px] px-4 pt-7 pb-16 max-md:pt-4 max-md:pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:px-12">{children}</main>
+      <StaffBar />
     </>
   );
 }

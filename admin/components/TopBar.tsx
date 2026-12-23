@@ -6,6 +6,7 @@ import { ExternalLink } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { getShopBasics, storefrontUrlFor } from "@/lib/api";
 import UserMenu from "./UserMenu";
+import PhoneTopBar from "@/components/phone/PhoneTopBar";
 import RequitalLogo from "@/components/brand/RequitalLogo";
 
 // Hidden on /login and /signup by RequireAuth not rendering children there —
@@ -55,13 +56,13 @@ export default function TopBar() {
   return (
     <div
       ref={barRef}
-      className="sticky top-0 z-30 md:static md:top-auto md:z-auto flex items-center justify-between gap-3 border-b border-border bg-surface px-4 py-4 md:px-10 text-sm dark:border-white/10 dark:bg-zinc-950"
+      className="sticky top-0 z-30 md:static md:top-auto md:z-auto flex items-center justify-between gap-3 border-b border-border bg-surface max-md:block max-md:pt-[env(safe-area-inset-top)] md:px-10 md:py-4 text-sm dark:border-white/10 dark:bg-zinc-950"
     >
-      <Link href="/" className="flex shrink-0 items-center" aria-label="Requital home">
-        <RequitalLogo variant="icon" title="" className="h-8 w-auto md:hidden" />
-        <RequitalLogo variant="wordmark-r" title="" className="hidden h-6 w-auto md:block" />
+      <PhoneTopBar storeUrl={storeUrl} />
+      <Link href="/" className="flex shrink-0 items-center max-md:hidden" aria-label="Requital home">
+        <RequitalLogo variant="wordmark-r" title="" className="h-6 w-auto" />
       </Link>
-      <div className="flex items-center gap-5">
+      <div className="flex items-center gap-5 max-md:hidden">
         {storeUrl && (
           <a
             href={storeUrl}

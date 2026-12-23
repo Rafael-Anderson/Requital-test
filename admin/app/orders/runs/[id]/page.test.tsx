@@ -17,7 +17,7 @@ const api = vi.hoisted(() => ({
   API_URL: "http://api.test",
 }));
 vi.mock("@/lib/api", () => api);
-vi.mock("next/navigation", () => ({ useParams: () => ({ id: "7" }) }));
+vi.mock("next/navigation", () => ({ useParams: () => ({ id: "7" }), usePathname: () => "/orders/runs/7" }));
 
 import { ToastProvider } from "@/components/ui/Toast";
 import Page from "./page";

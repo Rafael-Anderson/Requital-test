@@ -17,7 +17,7 @@ export default function RiderOfferTag({ offer }: { offer: LiveOffer | undefined 
   return (
     <span
       data-testid="rider-offer-tag"
-      className={`inline-flex w-fit min-w-0 max-w-[14rem] items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold leading-4 tabular-nums ${
+      className={`inline-flex w-fit min-w-0 max-w-[14rem] items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] max-md:text-xs font-bold leading-4 tabular-nums ${
         offer.attention ? "bg-warning-bg text-warning-text dark:bg-amber-950 dark:text-amber-300" : "bg-accent-tint text-accent-text dark:bg-accent/20 dark:text-brand-mint"
       }`}
     >

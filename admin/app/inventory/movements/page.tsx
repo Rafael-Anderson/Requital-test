@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import PhoneFilter from "@/components/phone/PhoneFilter";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listStockMovements } from "@/lib/api";
 import { ADJUSTMENT_REASON_LABELS, type StockMovement, type StockMovementType } from "@/lib/types";
@@ -14,6 +15,7 @@ import InlineErrorMessage from "@/components/ui/InlineErrorMessage";
 import BranchBar from "@/components/BranchBar";
 import InventoryTabs from "@/components/InventoryTabs";
 import PageShell from "@/components/ui/PageShell";
+import PageTitle from "@/components/ui/PageTitle";
 
 const PAGE_SIZE = 20;
 
@@ -78,8 +80,10 @@ export default function StockMovementsPage() {
       <BranchBar left={<BackButton href="/inventory" />} />
       <InventoryTabs />
       <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-        <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Movement History</h1>
+        <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Movement History</PageTitle>
+        <PhoneFilter active={Boolean(typeFilter)}>
         <select
+          aria-label="Filter by movement"
           value={typeFilter}
           onChange={(e) => setTypeFilter(e.target.value as StockMovementType | "")}
           className="h-9 border border-border dark:border-white/15 rounded-[10px] px-3 text-[13.5px] font-semibold bg-surface dark:bg-zinc-900 transition-colors hover:border-[#D3D8D7] dark:hover:border-white/30 cursor-pointer"
@@ -89,6 +93,7 @@ export default function StockMovementsPage() {
           <option value="TRANSFER">Transfers only</option>
           <option value="PURCHASE_RECEIPT">Purchase receipts only</option>
         </select>
+        </PhoneFilter>
       </div>
       {error && <InlineErrorMessage className="mb-3">{error}</InlineErrorMessage>}
 
@@ -136,7 +141,7 @@ export default function StockMovementsPage() {
                     <>
                       <div className="flex items-center gap-1.5">
                         <span className="font-medium">{m.ingredientName}</span>
-                        <span className="inline-block rounded-full px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide bg-black/5 dark:bg-white/10 text-text-muted">
+                        <span className="inline-block rounded-full px-1.5 py-0.5 text-[10px] max-md:text-xs font-medium uppercase tracking-wide bg-black/5 dark:bg-white/10 text-text-muted">
                           Ingredient
                         </span>
                       </div>

@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import PhoneFilter from "@/components/phone/PhoneFilter";
 import { orderTypeLabel } from "@/lib/delivery-assignment";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -33,6 +34,7 @@ import OrderSourceControls from "@/components/OrderSourceControls";
 import { parseSortParam, parseSourcesParam, parseUdoraShopsParam, withSourceParams } from "@/lib/order-sources";
 import { useUdoraFilterShops } from "@/lib/useUdoraFilterShops";
 import Money from "@/components/Money";
+import PageTitle from "@/components/ui/PageTitle";
 
 const PAGE_SIZE = 20;
 const SEARCH_DEBOUNCE_MS = 300;
@@ -187,7 +189,7 @@ function OrderHistoryContent() {
     <PageShell>
       <BranchBar left={<BackButton href="/orders" />} />
       <div className="flex items-center justify-between mb-1 flex-wrap gap-2">
-        <h1 className="text-2xl font-semibold">Orders</h1>
+        <PageTitle className="text-2xl font-semibold">Orders</PageTitle>
         <div className="relative w-full sm:w-72">
           <Search className="absolute start-2.5 top-1/2 -translate-y-1/2 size-4 text-text-faint" />
           <input
@@ -224,6 +226,7 @@ function OrderHistoryContent() {
       </BulkActionBar>
 
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <PhoneFilter active={sources.length > 0 || udoraShops.length > 0}>
         <OrderSourceControls
           sources={sources}
           sort={sort}
@@ -242,6 +245,7 @@ function OrderHistoryContent() {
         <Button size="sm" variant="secondary" onClick={handleExportAll}>
           Export all
         </Button>
+        </PhoneFilter>
       </div>
 
       {/* Below md: a tappable card per order (tap opens it); md and up: the table. */}

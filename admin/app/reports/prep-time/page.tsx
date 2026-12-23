@@ -1,5 +1,6 @@
 "use client";
 
+import Explain from "@/components/phone/Explain";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getPrepTimeReport, listOutlets } from "@/lib/api";
 import type { Outlet, PrepTimeBucket, PrepTimeReport, ReportsFilters } from "@/lib/types";
@@ -7,7 +8,6 @@ import { Table, THead, TBody, TH, TR, TD } from "@/components/ui/Table";
 import { TableSkeleton } from "@/components/ui/Skeleton";
 import LoadFailed from "@/components/ui/LoadFailed";
 import EmptyState from "@/components/ui/EmptyState";
-import Card from "@/components/ui/Card";
 import InlineErrorMessage from "@/components/ui/InlineErrorMessage";
 import ReportsFilterBar from "@/components/ReportsFilterBar";
 import PageShell from "@/components/ui/PageShell";
@@ -86,8 +86,7 @@ export default function PrepTimeReportPage() {
 
       {error && <InlineErrorMessage className="mb-3">{error}</InlineErrorMessage>}
 
-      <Card className="mb-4">
-        <h3 className="text-sm font-semibold mb-1">What this measures</h3>
+      <Explain title="What this measures" className="mb-4">
         <p className="text-xs text-text-faint">
           The real time between an order being confirmed and leaving the shop, taken from the
           recorded status changes. Your configured preparation time is a setting nobody measures
@@ -119,7 +118,7 @@ export default function PrepTimeReportPage() {
             webhook, are not included.
           </p>
         )}
-      </Card>
+      </Explain>
 
       <Table stickyFirst>
         <THead>

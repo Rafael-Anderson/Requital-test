@@ -222,7 +222,7 @@ export function PreviewPageSelector({
 
   function GroupHeader({ children }: { children: ReactNode }) {
     return (
-      <p className="mt-3 mb-1 px-3 text-[11px] font-medium uppercase tracking-wide text-zinc-400 first:mt-0">
+      <p className="mt-3 mb-1 px-3 text-[11px] max-md:text-xs font-medium uppercase tracking-wide text-zinc-400 first:mt-0">
         {children}
       </p>
     );

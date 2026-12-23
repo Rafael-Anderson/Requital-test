@@ -5,7 +5,7 @@ import Toggle from "@/components/ui/Toggle";
 
 export type OutletEditTab = "basic" | "address" | "delivery" | "pickup" | "qr";
 
-const TABS: { id: OutletEditTab; label: string; sublabel: string; icon: typeof Info }[] = [
+export const OUTLET_TABS: { id: OutletEditTab; label: string; sublabel: string; icon: typeof Info }[] = [
   { id: "basic", label: "Basic Information", sublabel: "Name, contact & hours", icon: Info },
   { id: "address", label: "Address", sublabel: "Location & coordinates", icon: MapPin },
   { id: "delivery", label: "Delivery", sublabel: "Availability & zones", icon: Truck },
@@ -25,14 +25,14 @@ export default function OutletEditSidebar({
   onToggleActive: () => void;
 }) {
   return (
-    <nav className="w-[145px] sm:w-64 shrink-0 space-y-4 sticky start-0 z-10 self-start bg-background">
+    <nav className="w-64 shrink-0 space-y-4 sticky start-0 z-10 self-start bg-background max-md:hidden">
       <div className="flex items-center justify-between gap-2 rounded-lg border border-border dark:border-white/10 p-2.5 sm:p-3">
         <span className="min-w-0 text-[13px] leading-tight sm:text-sm font-medium">Outlet is {outletActive ? "Active" : "Inactive"}</span>
         <Toggle checked={outletActive} onChange={onToggleActive} />
       </div>
 
       <div className="space-y-1">
-        {TABS.map(({ id, label, sublabel, icon: Icon }) => {
+        {OUTLET_TABS.map(({ id, label, sublabel, icon: Icon }) => {
           const isActive = active === id;
           return (
             <button

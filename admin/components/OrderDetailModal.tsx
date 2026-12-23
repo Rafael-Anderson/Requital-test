@@ -3,25 +3,23 @@
 import { orderTypeLabel } from "@/lib/delivery-assignment";
 import AdminOrderSource from "@/components/AdminOrderSource";
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { usePhone } from "@/lib/usePhone";
 import { Pencil } from "lucide-react";
 import {
   collectCash,
-  createExternalDelivery,
   getOrder,
   getShopBasics,
-  updateExternalDelivery,
   updateOrderDeliveryFee,
   updateOrderStatus,
 } from "@/lib/api";
-import { getNextAction, type ExternalDelivery, type Order } from "@/lib/types";
+import { getNextAction, type Order } from "@/lib/types";
 import { waLink } from "@/lib/validators";
 import { relativeTime } from "@/lib/format";
 import { useAuth } from "@/lib/auth-context";
-import { canChangeOrders, canWorkOrders, isAdminOrManager } from "@/lib/access";
+import { canChangeOrders, canWorkOrders } from "@/lib/access";
 import StatusBadge from "@/components/StatusBadge";
 import Button from "@/components/ui/Button";
-import Input from "@/components/ui/Input";
-import Combobox from "@/components/ui/Combobox";
 import InlineErrorMessage from "@/components/ui/InlineErrorMessage";
 import Skeleton from "@/components/ui/Skeleton";
 import LoadFailed from "@/components/ui/LoadFailed";
@@ -37,7 +35,7 @@ import OrderReturnsSection from "@/components/OrderReturnsSection";
 import OrderStatusTimeline from "@/components/OrderStatusTimeline";
 import OrderInvoiceTab from "@/components/OrderInvoiceTab";
 import RiderPanel from "@/components/riders/RiderPanel";
-import SliderDeliveryPanel from "@/components/SliderDeliveryPanel";
+import ExternalDeliveryCard from "@/components/orders/ExternalDeliveryCard";
 import DeliveryAssignmentTag from "@/components/orders/DeliveryAssignmentTag";
 import EditOrderItemsModal from "@/components/EditOrderItemsModal";
 import Modal from "@/components/ui/Modal";
@@ -55,20 +53,33 @@ import DeliverooOrderPanel from "@/components/deliveroo/DeliverooOrderPanel";
 import { orderSummary } from "@/lib/order-summary";
 import { orderItemName } from "@/lib/variant-label";
 
-const EXTERNAL_DELIVERY_STATUSES: ExternalDelivery["status"][] = ["pending", "picked_up", "delivered", "failed"];
 // Matches backend EDITABLE_ORDER_STATUSES — items can only be changed before
 // staff start physically preparing the order.
 const EDITABLE_ITEM_STATUSES = ["pending", "confirmed"];
 
-export default function OrderDetailModal({
-  orderId,
-  onClose,
-  onChanged,
-}: {
+interface Props {
   orderId: number | null;
   onClose: () => void;
   onChanged?: () => void;
-}) {
+}
+
+// A phone opens the order's own page instead: full screen, with a real back button.
+export default function OrderDetailModal(props: Props) {
+  const { orderId, onClose } = props;
+  const phone = usePhone();
+  const router = useRouter();
+  const goTo = phone ? orderId : null;
+  useEffect(() => {
+    if (goTo === null) return;
+    router.push(`/orders/${goTo}`);
+    onClose();
+    // Once per order opened: the callers pass a new onClose on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [goTo]);
+  return phone ? null : <DesktopOrderModal {...props} />;
+}
+
+function DesktopOrderModal({ orderId, onClose, onChanged }: Props) {
   const { user } = useAuth();
   const [order, setOrder] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -77,12 +88,6 @@ export default function OrderDetailModal({
   const [settingPin, setSettingPin] = useState(false);
   const [feeInput, setFeeInput] = useState("");
   const [savingFee, setSavingFee] = useState(false);
-  const [loggingDelivery, setLoggingDelivery] = useState(false);
-  const [carrier, setCarrier] = useState("");
-  const [vehicleType, setVehicleType] = useState("");
-  const [priceInput, setPriceInput] = useState("");
-  const [destination, setDestination] = useState("");
-  const [savingDelivery, setSavingDelivery] = useState(false);
   const [collectingCash, setCollectingCash] = useState(false);
   const [editingItems, setEditingItems] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
@@ -179,42 +184,6 @@ export default function OrderDetailModal({
       toast(err instanceof Error ? err.message : "Failed to mark cash collected", "error");
     } finally {
       setCollectingCash(false);
-    }
-  }
-
-  async function handleLogDelivery() {
-    if (!order) return;
-    const price = Number(priceInput);
-    if (!carrier.trim() || !destination.trim() || Number.isNaN(price) || price < 0) {
-      toast("Enter a carrier, destination, and valid price", "error");
-      return;
-    }
-    setSavingDelivery(true);
-    try {
-      await createExternalDelivery(order.id, {
-        carrier: carrier.trim(),
-        vehicleType: vehicleType.trim() || undefined,
-        price,
-        destination: destination.trim(),
-      });
-      toast("External delivery logged");
-      setLoggingDelivery(false);
-      refetch();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Failed to log external delivery", "error");
-    } finally {
-      setSavingDelivery(false);
-    }
-  }
-
-  async function handleUpdateDeliveryStatus(status: ExternalDelivery["status"]) {
-    if (!order) return;
-    try {
-      await updateExternalDelivery(order.id, { status });
-      toast("Delivery status updated");
-      refetch();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Failed to update delivery status", "error");
     }
   }
 
@@ -681,100 +650,7 @@ export default function OrderDetailModal({
                   <DeliveryPhotoCard key={order.id} orderId={order.id} />
                 )}
 
-                <section className="border border-gray-200 rounded-lg p-4 dark:border-white/10">
-                  <h3 className="font-medium mb-2">External delivery</h3>
-                  {order.externaldelivery?.provider === "slider" ? (
-                    <SliderDeliveryPanel order={order} onChanged={refetch} />
-                  ) : order.externaldelivery ? (
-                    <div className="space-y-1.5">
-                      <div className="flex justify-between text-sm">
-                        <span className="text-text-muted">Carrier</span>
-                        <span className="font-medium">{order.externaldelivery.carrier}</span>
-                      </div>
-                      {order.externaldelivery.vehicleType && (
-                        <div className="flex justify-between text-sm">
-                          <span className="text-text-muted">Vehicle</span>
-                          <span>{order.externaldelivery.vehicleType}</span>
-                        </div>
-                      )}
-                      <div className="flex justify-between text-sm">
-                        <span className="text-text-muted">Destination</span>
-                        <span className="text-end">{order.externaldelivery.destination}</span>
-                      </div>
-                      <div className="flex justify-between text-sm">
-                        <span className="text-text-muted">Paid to carrier</span>
-                        <span>
-                          <Money amount={order.externaldelivery.price} currency={order.externaldelivery.currency} />
-                        </span>
-                      </div>
-                      <div className="flex justify-between items-center text-sm">
-                        <span className="text-text-muted">Status</span>
-                        {isAdminOrManager(user) ? (
-                          <div className="w-36">
-                            <Combobox
-                              value={order.externaldelivery.status}
-                              onChange={(value) => handleUpdateDeliveryStatus(value as ExternalDelivery["status"])}
-                              options={EXTERNAL_DELIVERY_STATUSES.map((s) => ({ value: s, label: s.replace(/_/g, " ") }))}
-                            />
-                          </div>
-                        ) : (
-                          <StatusBadge status={order.externaldelivery.status} />
-                        )}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {canWorkOrders(user) && (
-                        <SliderDeliveryPanel order={order} onChanged={refetch} />
-                      )}
-                      {isAdminOrManager(user) &&
-                        (loggingDelivery ? (
-                          <div className="space-y-2.5">
-                            <Input label="Carrier" value={carrier} onChange={(e) => setCarrier(e.target.value)} />
-                            <Input
-                              label="Vehicle type (optional)"
-                              value={vehicleType}
-                              onChange={(e) => setVehicleType(e.target.value)}
-                            />
-                            <Input
-                              label="Price paid to carrier"
-                              type="number"
-                              min="0"
-                              step="0.01"
-                              value={priceInput}
-                              onChange={(e) => setPriceInput(e.target.value)}
-                            />
-                            <Input
-                              label="Destination"
-                              value={destination}
-                              onChange={(e) => setDestination(e.target.value)}
-                            />
-                            <div className="flex justify-end gap-2 pt-1">
-                              <Button variant="secondary" size="sm" onClick={() => setLoggingDelivery(false)}>
-                                Cancel
-                              </Button>
-                              <Button
-                                variant="primary"
-                                size="sm"
-                                onClick={handleLogDelivery}
-                                disabled={savingDelivery}
-                                loading={savingDelivery}
-                              >
-                                {savingDelivery ? "Saving…" : "Save"}
-                              </Button>
-                            </div>
-                          </div>
-                        ) : (
-                          <Button variant="secondary" size="sm" onClick={() => setLoggingDelivery(true)}>
-                            Log external delivery manually
-                          </Button>
-                        ))}
-                      {!canWorkOrders(user) ? (
-                        <p className="text-sm text-text-faint">Not sent via an external courier.</p>
-                      ) : null}
-                    </div>
-                  )}
-                </section>
+                <ExternalDeliveryCard order={order} onChanged={refetch} />
               </div>
             </div>
 

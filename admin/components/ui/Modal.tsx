@@ -1,4 +1,7 @@
 "use client";
+// On a phone a short one (size sm) is a bottom sheet and everything longer is a full
+// screen page whose footer stays in reach above the bottom edge.
+//
 // Shared shell for every modal in the admin, replacing 21 independent
 // hand-rolled `fixed inset-0 ... bg-black/40` panels (see
 // .claude/rules/admin-ui.md) with one component that gets sizing, scroll, and
@@ -126,7 +129,7 @@ export default function Modal({
 
   const dialog = (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 ${closing ? "" : "backdrop-in"}`}
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 max-md:items-end max-md:p-0 ${closing ? "" : "backdrop-in"}`}
     >
       <div
         ref={panelRef}
@@ -135,19 +138,21 @@ export default function Modal({
         aria-modal="true"
         aria-labelledby={title !== undefined ? titleId : undefined}
         onClick={(e) => e.stopPropagation()}
-        className={`flex w-full flex-col rounded-2xl bg-surface dark:bg-zinc-900 border border-border dark:border-white/10 max-h-[90vh] ${tall ? "h-[90vh]" : ""} ${
+        className={`flex w-full flex-col rounded-2xl bg-surface dark:bg-zinc-900 border border-border dark:border-white/10 max-h-[90vh] ${tall ? "h-[90vh]" : ""} max-md:max-w-none max-md:border-0 ${
+          size === "sm" ? "max-md:h-auto max-md:max-h-[92dvh] max-md:rounded-b-none max-md:rounded-t-3xl" : "max-md:h-dvh max-md:max-h-none max-md:rounded-none max-md:pt-[env(safe-area-inset-top)]"
+        } ${
           closing ? "modal-out" : "modal-in"
         } ${SIZE_CLASS[size]} ${panelClassName}`}
       >
         {title !== undefined && (
-          <div className="flex items-center justify-between gap-4 p-6 pb-4 shrink-0">
-            <h2 id={titleId} className="text-lg font-semibold">{title}</h2>
+          <div className="flex items-center justify-between gap-4 p-6 pb-4 shrink-0 max-md:min-h-16 max-md:py-2.5 max-md:ps-5 max-md:pe-3">
+            <h2 id={titleId} className="text-lg font-semibold max-md:min-w-0 max-md:break-words max-md:font-bold max-md:leading-tight">{title}</h2>
             <Tooltip label="Close" align="end">
               <button
                 type="button"
                 onClick={requestClose}
                 aria-label="Close"
-                className="text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors cursor-pointer"
+                className="text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors cursor-pointer max-md:flex max-md:size-11 max-md:items-center max-md:justify-center max-md:rounded-full max-md:text-text-secondary dark:max-md:text-zinc-300"
               >
                 <X className="size-5" />
               </button>
@@ -155,12 +160,12 @@ export default function Modal({
           </div>
         )}
         <div
-          className={`modal-scroll min-h-0 flex-1 overflow-y-auto px-6 ${title !== undefined ? "pb-6" : "py-6"} ${bodyClassName}`}
+          className={`modal-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 max-md:px-5 ${title !== undefined ? "pb-6" : "py-6"} ${bodyClassName}`}
         >
           {typeof children === "function" ? children(requestClose) : children}
         </div>
         {footer && (
-          <div className="flex shrink-0 justify-end gap-2 p-6 pt-4">
+          <div className="modal-footer flex shrink-0 justify-end gap-2 p-6 pt-4 max-md:gap-2.5 max-md:border-t max-md:border-border max-md:px-4 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-md:pt-3 dark:max-md:border-white/10">
             {typeof footer === "function" ? footer(requestClose) : footer}
           </div>
         )}

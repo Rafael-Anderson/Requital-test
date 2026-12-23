@@ -6,8 +6,8 @@ import { api, seedShop, type AdminSession, type SeedState } from '../seed';
 // row is one 32px-high line: the primary action fills what is left, secondary
 // actions are fixed 32px icon buttons, and each card label is chosen to fit the
 // narrowest column the board allows (sm:min-w-64 = 16rem). Checked for every
-// status that has a card action, at the narrowest column, the natural widest
-// layout and a 390px phone, in LTR and RTL.
+// status that has a card action, at the narrowest column and the natural widest
+// layout, in LTR and RTL. A 390px phone has its own cards, checked per tab.
 test.describe.configure({ mode: 'serial' });
 let seed: SeedState;
 let session: AdminSession;
@@ -145,10 +145,18 @@ test('card buttons stay on one line at the narrowest and widest columns and on a
     expect(Math.round(width)).toBe(256);
     await check(page, `${dir} narrowest (16rem)`);
 
-    // A phone shows one column at a time; every column's cards are measured.
+    // A phone has tabs and one list instead of columns, with 48px buttons.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${ADMIN_URL}/orders`);
     await page.evaluate((d) => document.documentElement.setAttribute('dir', d), dir);
-    await check(page, `${dir} 390px`);
+    for (const [tab, action] of [['New', 'Accept'], ['Prep', 'Start preparing'], ['Out', 'Cash collected']]) {
+      await page.getByRole('tab', { name: tab }).click();
+      const cards = page.getByTestId('phone-order-card');
+      await expect(cards.getByRole('button', { name: action, exact: true }).first()).toBeVisible();
+      const wrong = await cards.locator('button').evaluateAll((els) =>
+        els.filter((el) => el.getBoundingClientRect().height < 44 || el.getBoundingClientRect().height > 60 || el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent),
+      );
+      expect(wrong, `${dir} 390px, ${tab}: buttons on one line, big enough to tap`).toEqual([]);
+    }
   }
 });

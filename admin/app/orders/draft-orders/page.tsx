@@ -1,5 +1,7 @@
 ﻿"use client";
 
+import PhoneFilter from "@/components/phone/PhoneFilter";
+import CreateButton from "@/components/phone/CreateButton";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
@@ -24,6 +26,7 @@ import BranchBar from "@/components/BranchBar";
 import OrdersTabs from "@/components/OrdersTabs";
 import PageShell from "@/components/ui/PageShell";
 import Money from "@/components/Money";
+import PageTitle from "@/components/ui/PageTitle";
 
 const STATUS_CLASS: Record<DraftOrderStatus, string> = {
   OPEN: "text-text-secondary dark:text-zinc-400",
@@ -82,17 +85,18 @@ export default function DraftOrdersPage() {
     <PageShell>
       <BranchBar left={<BackButton href="/orders" />} />
       <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-        <h1 className="text-2xl font-semibold">Draft Orders</h1>
-        <Link href="/orders/draft-orders/new">
+        <PageTitle className="text-2xl font-semibold">Draft Orders</PageTitle>
+        <CreateButton label="Create order" href="/orders/draft-orders/new"><Link href="/orders/draft-orders/new">
           <Button variant="primary">
             <Plus className="size-4 inline -mt-0.5 me-1" />
             Create order
           </Button>
-        </Link>
+        </Link></CreateButton>
       </div>
       <OrdersTabs />
 
       <div className="mb-4 flex flex-wrap items-end gap-3">
+        <PhoneFilter active={!!status}>
         <SegmentedToggle
           value={status}
           onChange={(v) => {
@@ -101,9 +105,10 @@ export default function DraftOrdersPage() {
           }}
           options={DRAFT_ORDER_FILTERS.map((f) => ({ value: f.value, label: f.label }))}
         />
+        </PhoneFilter>
         <Input
           label="Search"
-          wrapperClassName="min-w-56 flex-1 sm:flex-none"
+          wrapperClassName="min-w-56 flex-1 md:flex-none"
           placeholder="Customer name or phone"
           value={search}
           onChange={(e) => {

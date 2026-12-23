@@ -21,7 +21,7 @@ import type { Selection, ThemeEditorState } from "@/lib/useThemeEditor";
 export const APPLICABLE_NOTE = "Only settings that apply to your theme are shown";
 
 function GroupHeading({ children }: { children: ReactNode }) {
-  return <p className="px-1 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-text-faint first:pt-1">{children}</p>;
+  return <p className="px-1 pb-1 pt-3 text-[11px] max-md:text-xs font-semibold uppercase tracking-wide text-text-faint first:pt-1">{children}</p>;
 }
 
 function TabSwitcher({ tab, onChange }: { tab: BuilderTab; onChange: (tab: BuilderTab) => void }) {

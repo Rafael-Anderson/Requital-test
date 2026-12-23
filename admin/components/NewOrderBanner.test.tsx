@@ -165,7 +165,9 @@ describe("NewOrderBanner", () => {
     // Order id 2 renders as its per-shop number 102, not as "#2".
     expect(screen.getByText("Order #102")).toBeInTheDocument();
     expect(screen.queryByText("Order #2")).not.toBeInTheDocument();
-    expect(screen.getByText("New Customer")).toBeInTheDocument();
+    // Once in the desktop pop-up, once in the phone's one-line alert.
+    expect(screen.getAllByText("New Customer")).toHaveLength(2);
+    expect(screen.getByRole("status")).toHaveTextContent("New order #102");
     // id 1 (per-shop #101) was pre-existing and never flagged.
     expect(screen.queryByText("Order #101")).not.toBeInTheDocument();
   });

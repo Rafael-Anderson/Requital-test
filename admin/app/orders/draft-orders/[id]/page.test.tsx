@@ -17,6 +17,7 @@ vi.mock("@/lib/api", () => ({
 }));
 vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ user: { role: "admin" } }) }));
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/orders/draft-orders/5",
   useParams: () => ({ id: "5" }),
   useRouter: () => ({ push: vi.fn() }),
 }));

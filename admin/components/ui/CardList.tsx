@@ -1,17 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
-import { MoreVertical } from "lucide-react";
+import { createContext, useContext, useState, type ReactNode } from "react";
+import { ChevronRight, MoreVertical } from "lucide-react";
 import Checkbox from "@/components/ui/Checkbox";
 import DropdownMenu from "@/components/ui/DropdownMenu";
+import { CARD } from "@/components/phone/look";
 
-// The phone layout of a list page (below md): one tappable card per row in
+// The phone layout of a list page (below md): one white card of tappable rows in
 // place of a table whose columns cannot fit. The page keeps its Table for md
 // and up, hiding it below (`hidden md:block`); the two never show together.
-// Tapping the card opens it (a stretched link, so the whole card is the target);
+// Tapping a row opens it (a stretched link, so the whole row is the target);
 // the selection checkbox and the `actions` slot sit above that link and do not
-// open it.
+// open it. Checkboxes appear once someone presses Select.
+
+const Selecting = createContext(false);
 
 export function CardList({
   children,
@@ -19,19 +22,33 @@ export function CardList({
   className = "",
 }: {
   children: ReactNode;
-  // Renders a "Select all" row above the cards (the table header's checkbox has
-  // no phone equivalent otherwise).
+  // Turns on choosing rows: a Select button above the list, and once pressed the
+  // checkboxes and a "Select all" (the table header's checkbox).
   selectAll?: { checked: boolean; onChange: () => void; label: string };
   className?: string;
 }) {
+  const [on, setOn] = useState(false);
   return (
     <div className={`md:hidden ${className}`}>
       {selectAll && (
-        <div className="mb-2 px-1">
-          <Checkbox checked={selectAll.checked} onChange={selectAll.onChange} label={selectAll.label} />
+        <div className="-mt-3 flex min-h-11 items-center justify-between gap-3 ps-3.5">
+          {on ? <Checkbox checked={selectAll.checked} onChange={selectAll.onChange} label={selectAll.label} /> : <span />}
+          <button
+            type="button"
+            onClick={() => {
+              // Leaving with everything still ticked would keep a selection nobody can see.
+              if (on && selectAll.checked) selectAll.onChange();
+              setOn(!on);
+            }}
+            className="cursor-pointer rounded-xl px-2 text-[15px] font-bold text-accent-text dark:text-brand-mint"
+          >
+            {on ? "Done" : "Select"}
+          </button>
         </div>
       )}
-      <ul className="space-y-2">{children}</ul>
+      <Selecting.Provider value={on}>
+        <ul className={`${CARD} divide-y divide-border-light overflow-hidden dark:divide-white/10`}>{children}</ul>
+      </Selecting.Provider>
     </div>
   );
 }
@@ -52,16 +69,21 @@ export function CardListItem({
   actions?: ReactNode;
   children: ReactNode;
 }) {
-  const overlay = "absolute inset-0 z-0 rounded-xl focus-visible:outline-2 focus-visible:outline-accent";
+  const selecting = useContext(Selecting) || !!select?.checked;
+  const overlay = "absolute inset-0 z-0 cursor-pointer active:bg-black/[0.03] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent dark:active:bg-white/5";
   return (
-    <li className="relative flex items-start gap-3 rounded-xl border border-border bg-surface p-3 dark:border-white/10 dark:bg-zinc-900">
-      {select && (
+    <li className="relative flex min-h-[72px] items-center gap-3 px-3.5 py-3">
+      {select && selecting && (
         <label className="relative z-10 -m-2.5 flex shrink-0 cursor-pointer items-center p-2.5">
           <Checkbox checked={select.checked} onChange={select.onChange} aria-label={select.label} />
         </label>
       )}
       <div className="min-w-0 flex-1">{children}</div>
-      {actions && <div className="relative z-10 shrink-0">{actions}</div>}
+      {actions ? (
+        <div className="relative z-10 shrink-0 [&_button]:-me-2">{actions}</div>
+      ) : (
+        (href || onOpen) && <ChevronRight className="size-5 shrink-0 text-text-faint rtl:rotate-180" aria-hidden="true" />
+      )}
       {href ? (
         <Link href={href} aria-label={openLabel} className={overlay} />
       ) : onOpen ? (
@@ -83,11 +105,10 @@ export function CardListSkeleton({
   className?: string;
 }) {
   return (
-    <ul aria-busy="true" className={`md:hidden space-y-2 ${className}`}>
+    <ul aria-busy="true" className={`md:hidden ${CARD} divide-y divide-border-light dark:divide-white/10 ${className}`}>
       {Array.from({ length: rows }).map((_, i) => (
-        <li key={i} className="flex items-start gap-3 rounded-xl border border-border bg-surface p-3 dark:border-white/10 dark:bg-zinc-900">
-          {selectable && <div className="size-4 shrink-0 animate-pulse rounded bg-black/10 dark:bg-white/10" />}
-          <div className="size-12 shrink-0 animate-pulse rounded-md bg-black/10 dark:bg-white/10" />
+        <li key={i} className="flex min-h-[72px] items-center gap-3 px-3.5 py-3">
+          {selectable && <div className="size-16 shrink-0 animate-pulse rounded-2xl bg-black/10 dark:bg-white/10" />}
           <div className="min-w-0 flex-1 space-y-2">
             <div className="h-4 w-2/3 animate-pulse rounded bg-black/10 dark:bg-white/10" />
             <div className="h-3 w-1/2 animate-pulse rounded bg-black/10 dark:bg-white/10" />
@@ -119,9 +140,9 @@ export function CardRowMenu({ label, items }: { label: string; items: CardMenuIt
           aria-haspopup="menu"
           aria-expanded={open}
           aria-label={label}
-          className="inline-flex rounded p-2 text-text-muted hover:bg-black/5 dark:hover:bg-white/10"
+          className="inline-flex items-center justify-center rounded max-md:rounded-full p-2 text-text-muted hover:bg-black/5 dark:hover:bg-white/10"
         >
-          <MoreVertical className="size-4" />
+          <MoreVertical className="size-4 max-md:size-5" />
         </button>
       )}
     >

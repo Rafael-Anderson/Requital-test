@@ -170,7 +170,7 @@ export default function BuilderTopBar({
           )}
         </div>
         <span
-          className={`hidden shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold sm:inline ${
+          className={`hidden shrink-0 rounded-full px-2 py-0.5 text-[11px] max-md:text-xs font-semibold sm:inline ${
             theme.isPublished ? "bg-accent-tint text-accent-text" : "bg-neutral-chip-bg text-text-muted"
           }`}
         >

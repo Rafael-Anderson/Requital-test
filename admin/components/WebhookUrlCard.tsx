@@ -42,12 +42,12 @@ export default function WebhookUrlCard({
   return (
     <Card className="space-y-2 border-accent/40 bg-accent/[0.04] dark:border-accent/40">
       <div className="flex items-center gap-2">
-        <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-accent-text dark:text-accent">
+        <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] max-md:text-xs font-semibold uppercase tracking-wide text-accent-text dark:text-accent">
           Copy out
         </span>
         <h3 className="text-[14px] font-bold text-text-primary dark:text-zinc-50">Copy to your {provider} dashboard</h3>
       </div>
-      <div className="text-xs text-text-secondary dark:text-zinc-300">{children}</div>
+      <div className="text-xs max-md:text-sm text-text-secondary dark:text-zinc-300">{children}</div>
       {url ? (
         <div className="flex items-center gap-2">
           <code

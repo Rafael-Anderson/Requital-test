@@ -28,8 +28,8 @@ function PlatformChrome({ children }: { children: React.ReactNode }) {
   if (pathname === "/platform/login") return <>{children}</>;
 
   return (
-    <div className="min-h-screen bg-platform-bg text-slate-100">
-      <div className="border-b border-amber-500/30 bg-amber-500 px-4 py-1.5 text-center text-xs font-bold tracking-wide text-black md:px-6">
+    <div className="platform-page min-h-screen bg-platform-bg text-slate-100">
+      <div className="border-b border-amber-500/30 bg-amber-500 px-4 py-1.5 text-center text-xs max-md:text-sm font-bold tracking-wide text-black md:px-6">
         PLATFORM ADMIN: this manages every shop on Requital, not one shop&apos;s own settings
       </div>
       {/* Below lg the nav gets its own full-width row that scrolls sideways
@@ -39,13 +39,13 @@ function PlatformChrome({ children }: { children: React.ReactNode }) {
       <header className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 border-b border-slate-800 px-4 py-3 md:px-8 lg:flex-nowrap lg:py-4">
         <Link href="/platform/shops" className="flex shrink-0 items-center gap-2.5" aria-label="Requital Platform home">
           <RequitalLogo variant="wordmark-r" tone="dark" title="" className="h-5 w-auto" />
-          <span className="rounded border border-platform-accent/40 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-platform-accent">
+          <span className="rounded border border-platform-accent/40 px-1.5 py-0.5 text-[11px] max-md:text-xs font-bold uppercase tracking-wider text-platform-accent">
             Platform
           </span>
         </Link>
         <div className="order-3 w-full min-w-0 lg:order-none lg:w-auto lg:flex-1">
           <ScrollFade activeSelector="[aria-current='page']">
-            <nav aria-label="Platform" className="flex w-max items-center gap-6 py-1">
+            <nav aria-label="Platform" className="flex w-max items-center gap-6 py-1 max-md:grid max-md:w-full max-md:grid-cols-3 max-md:gap-1">
               {NAV.map((item) => {
                 const active = pathname.startsWith(item.href);
                 return (
@@ -53,7 +53,7 @@ function PlatformChrome({ children }: { children: React.ReactNode }) {
                     key={item.href}
                     href={item.href}
                     aria-current={active ? "page" : undefined}
-                    className={`whitespace-nowrap text-sm font-semibold transition-colors ${
+                    className={`whitespace-nowrap text-sm font-semibold transition-colors max-md:flex max-md:items-center max-md:justify-center max-md:rounded-xl ${
                       active ? "text-platform-accent" : "text-slate-400 hover:text-slate-100"
                     }`}
                   >
@@ -66,7 +66,7 @@ function PlatformChrome({ children }: { children: React.ReactNode }) {
         </div>
         <div className="flex min-w-0 shrink items-center gap-3 text-sm text-slate-400 lg:shrink-0">
           {admin && (
-            <span className="max-w-[40vw] truncate lg:max-w-[14rem]" title={admin.name}>
+            <span className="max-w-[40vw] truncate max-md:hidden lg:max-w-[14rem]" title={admin.name}>
               {admin.name}
             </span>
           )}

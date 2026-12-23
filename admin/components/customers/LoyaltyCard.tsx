@@ -85,7 +85,7 @@ export default function LoyaltyCard({ customerId, canEdit }: { customerId: numbe
         <div className="space-y-4">
           <div>
             <div className="text-xl font-semibold">{data.balance.toLocaleString()}</div>
-            <div className="text-xs text-text-faint">
+            <div className="text-xs max-md:text-sm text-text-faint">
               points{data.programEnabled ? "" : " (the program is switched off, so none are shown to the customer)"}
             </div>
           </div>

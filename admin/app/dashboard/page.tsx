@@ -22,6 +22,7 @@ import EmptyState from "@/components/ui/EmptyState";
 import LoadFailed from "@/components/ui/LoadFailed";
 import { useShopCurrency } from "@/lib/useShopCurrency";
 import Money from "@/components/Money";
+import PageTitle from "@/components/ui/PageTitle";
 
 const STAGES: { key: keyof DashboardSummary["ordersByStage"]; label: string }[] = [
   { key: "placed", label: "Placed" },
@@ -117,7 +118,7 @@ export default function DashboardPage() {
     return (
       <PageShell>
         <BranchBar left={<BackButton href="/" />} />
-        <h1 className="mb-6 text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Sales dashboard</h1>
+        <PageTitle className="mb-6 text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Sales dashboard</PageTitle>
         <TodayCard />
         <SimpleDashboard />
       </PageShell>
@@ -127,14 +128,14 @@ export default function DashboardPage() {
   return (
     <PageShell>
       <BranchBar left={<BackButton href="/" />} right={<DateRangePicker value={range} onChange={setRange} />} />
-      <h1 className="mb-6 text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Sales dashboard</h1>
+      <PageTitle className="mb-6 text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Sales dashboard</PageTitle>
 
       {/* ANL-9: live today, above the date-ranged cards below it. Deliberately
           outside the DateRangePicker's scope - "today" is not a range. */}
       <TodayCard />
 
       {/* Stat cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 max-md:gap-2.5 mb-6">
         {!summary && summaryError ? (
           <div className="sm:col-span-2 lg:col-span-4">
             <LoadFailed
@@ -212,7 +213,7 @@ export default function DashboardPage() {
       </Card>
 
       {/* Outlet / Sales activity / Customer growth */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 max-md:gap-2.5 mb-6">
         <Card>
           <h2 className="text-[15px] font-bold text-text-primary dark:text-zinc-50 mb-[18px]">Outlet Distribution</h2>
           {!summary ? (

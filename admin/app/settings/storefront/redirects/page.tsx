@@ -1,5 +1,7 @@
 "use client";
 
+import PhoneFilter from "@/components/phone/PhoneFilter";
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRightLeft, Download, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import {
@@ -32,6 +34,7 @@ import Tooltip from "@/components/ui/Tooltip";
 import { useToast } from "@/components/ui/Toast";
 import UrlRedirectFormModal from "@/components/UrlRedirectFormModal";
 import UrlRedirectImportModal from "@/components/UrlRedirectImportModal";
+import PageTitle from "@/components/ui/PageTitle";
 
 type Tab = "redirects" | "404";
 
@@ -194,9 +197,10 @@ export default function RedirectsPage() {
   return (
     <PageShell variant="wide">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-        <h1 className="text-2xl font-semibold">Redirects</h1>
+        <PageTitle className="text-2xl font-semibold">Redirects</PageTitle>
         {tab === "redirects" && (
           <div className="flex flex-wrap gap-2">
+            <PhoneFilter>
             <Button variant="secondary" onClick={exportCsv} loading={exporting} disabled={exporting}>
               <Download className="size-4 inline -mt-0.5 me-1" />
               Export CSV
@@ -205,10 +209,13 @@ export default function RedirectsPage() {
               <Upload className="size-4 inline -mt-0.5 me-1" />
               Import CSV
             </Button>
-            <Button variant="primary" onClick={() => setForm({ redirect: null })}>
-              <Plus className="size-4 inline -mt-0.5 me-1" />
-              Add redirect
-            </Button>
+            </PhoneFilter>
+            <CreateButton label="Add redirect" onClick={() => setForm({ redirect: null })}>
+              <Button variant="primary" onClick={() => setForm({ redirect: null })}>
+                <Plus className="size-4 inline -mt-0.5 me-1" />
+                Add redirect
+              </Button>
+            </CreateButton>
           </div>
         )}
       </div>
@@ -455,7 +462,7 @@ export default function RedirectsPage() {
                     <div className="break-all font-mono text-[13px] text-text-primary dark:text-zinc-100">
                       {entry.path}
                       {entry.hasRedirect && (
-                        <span className="ms-2 rounded px-1.5 py-0.5 text-[11px] font-semibold bg-accent-tint text-accent-text">Has redirect</span>
+                        <span className="ms-2 rounded px-1.5 py-0.5 text-[11px] max-md:text-xs font-semibold bg-accent-tint text-accent-text">Has redirect</span>
                       )}
                     </div>
                     <div className="mt-0.5 text-xs text-text-muted">
@@ -480,7 +487,7 @@ export default function RedirectsPage() {
                       <TD className="font-mono text-[13px] break-all">
                         {entry.path}
                         {entry.hasRedirect && (
-                          <span className="ms-2 rounded px-1.5 py-0.5 text-[11px] font-semibold bg-accent-tint text-accent-text">
+                          <span className="ms-2 rounded px-1.5 py-0.5 text-[11px] max-md:text-xs font-semibold bg-accent-tint text-accent-text">
                             Has redirect
                           </span>
                         )}

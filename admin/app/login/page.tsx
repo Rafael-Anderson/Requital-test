@@ -232,7 +232,7 @@ export default function LoginPage() {
           {error && <InlineErrorMessage className="mt-2">{error}</InlineErrorMessage>}
         </div>
         <p className="text-end -mt-2">
-          <Link href="/forgot-password" className="text-sm text-accent hover:underline">
+          <Link href="/forgot-password" className="text-sm text-accent hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center">
             Forgot password?
           </Link>
         </p>

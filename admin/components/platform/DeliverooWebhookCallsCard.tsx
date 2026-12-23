@@ -1,5 +1,6 @@
 "use client";
 
+import RowCards from "@/components/ui/RowCards";
 import { useEffect, useState } from "react";
 import { getDeliverooWebhookCalls, type DeliverooWebhookCall } from "@/lib/platform-api";
 import LoadFailed from "@/components/ui/LoadFailed";
@@ -90,9 +91,9 @@ export default function DeliverooWebhookCallsCard() {
       ) : calls.length === 0 ? (
         <p className="text-sm text-slate-500">No calls recorded yet.</p>
       ) : (
-        <div className="max-h-[32rem] overflow-auto">
+        <RowCards className="max-h-[32rem] overflow-auto">
           <table className="w-full text-sm">
-            <thead className="border-b border-slate-800 text-[11.5px] font-bold uppercase tracking-wide text-slate-500">
+            <thead className="border-b border-slate-800 text-[11.5px] max-md:text-xs font-bold uppercase tracking-wide text-slate-500">
               <tr>
                 {["Time", "Address", "Answer", "Detail", "Payload type", "Size"].map((t) => (
                   <th key={t} className="p-2 text-start">{t}</th>
@@ -121,7 +122,7 @@ export default function DeliverooWebhookCallsCard() {
               ))}
             </tbody>
           </table>
-        </div>
+        </RowCards>
       )}
     </div>
   );

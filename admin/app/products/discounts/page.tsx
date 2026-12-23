@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { deleteDiscount, listCollections, listDiscounts, listProducts, updateDiscount } from "@/lib/api";
@@ -18,6 +19,7 @@ import DiscountFormModal from "@/components/DiscountFormModal";
 import ProductsTabs from "@/components/ProductsTabs";
 import PageShell from "@/components/ui/PageShell";
 import Tooltip from "@/components/ui/Tooltip";
+import PageTitle from "@/components/ui/PageTitle";
 
 function formatValidity(from: string | null, until: string | null): string {
   if (!from && !until) return "Always";
@@ -33,7 +35,7 @@ export default function DiscountsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [collections, setCollections] = useState<Collection[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [editing, setEditing] = useState<Discount | null | "new">(null);
+  const [editing, setEditing] = useState<Discount | null | "new">(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("new") === "1" ? "new" : null));
 
   // The discounts, the products and the collections load independently: the
   // table must not wait on (or be lost to) the two lists that only feed the
@@ -103,11 +105,11 @@ export default function DiscountsPage() {
       <BackButton href="/products" />
       <ProductsTabs />
       <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-        <h1 className="text-2xl font-semibold">Discounts</h1>
-        <Button variant="primary" onClick={() => setEditing("new")}>
+        <PageTitle className="text-2xl font-semibold">Discounts</PageTitle>
+        <CreateButton label="New discount" onClick={() => setEditing("new")}><Button variant="primary" onClick={() => setEditing("new")}>
           <Plus className="size-4 inline -mt-0.5 me-1" />
           New discount
-        </Button>
+        </Button></CreateButton>
       </div>
 
       {error && <InlineErrorMessage className="mb-3">{error}</InlineErrorMessage>}
@@ -125,7 +127,7 @@ export default function DiscountsPage() {
                     type="button"
                     onClick={() => handleToggleActive(d)}
                     aria-label={`${d.active ? "Deactivate" : "Activate"} ${discountLabel(d)}`}
-                    className={`rounded-full px-2.5 py-1 text-[11.5px] font-bold transition-colors cursor-pointer ${
+                    className={`rounded-full px-2.5 py-1 text-[11.5px] max-md:text-xs font-bold transition-colors cursor-pointer ${
                       d.active
                         ? "bg-accent-tint text-accent-text dark:bg-accent/15 dark:text-accent"
                         : "bg-neutral-chip-bg text-neutral-chip-text dark:bg-zinc-800 dark:text-zinc-400"
@@ -145,7 +147,7 @@ export default function DiscountsPage() {
             >
               <div className="flex items-center gap-2">
                 <span className="truncate text-sm font-semibold text-text-primary dark:text-zinc-100">{discountLabel(d)}</span>
-                <span className="shrink-0 rounded border border-black/10 px-1.5 py-0.5 text-[11px] text-text-muted dark:border-white/15">
+                <span className="shrink-0 rounded border border-black/10 px-1.5 py-0.5 text-[11px] max-md:text-xs text-text-muted dark:border-white/15">
                   {d.discountType === "auto" ? "Auto" : "Code"}
                 </span>
               </div>

@@ -1,5 +1,7 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { DashboardService } from './dashboard.service';
+import { HomeService } from './home.service';
+import { HomeQueryDto } from './dto/home-query.dto';
 import { DashboardQueryDto } from './dto/dashboard-query.dto';
 import { TopProductsQueryDto } from './dto/top-products-query.dto';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -8,7 +10,10 @@ import type { TenantContext } from '../common/tenant-context';
 
 @Controller('dashboard')
 export class DashboardController {
-  constructor(private readonly dashboardService: DashboardService) {}
+  constructor(
+    private readonly dashboardService: DashboardService,
+    private readonly homeService: HomeService,
+  ) {}
 
   @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer')
   @Get('summary')
@@ -35,6 +40,14 @@ export class DashboardController {
     @Query() query: DashboardQueryDto,
   ) {
     return this.dashboardService.getToday(ctx, query.outletId);
+  }
+
+  // The phone's home screen in one request. Every staff role has a home; the sales
+  // part is null for a role that cannot open the dashboard.
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
+  @Get('home')
+  getHome(@CurrentUser() ctx: TenantContext, @Query() query: HomeQueryDto) {
+    return this.homeService.get(ctx, query.outletId);
   }
 
   @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer')

@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { ORDER_STATUSES, type Outlet, type ReportsFilters } from "@/lib/types";
 import Button from "@/components/ui/Button";
 import Combobox from "@/components/ui/Combobox";
+import PhoneFilter from "@/components/phone/PhoneFilter";
 
 const PAYMENT_MODES = [
   { value: "card_online", label: "Card (Online)" },
@@ -22,18 +23,20 @@ const selectClass = reportsFilterInputClass;
 
 function DefaultDateRangeControl({ value, onChange }: { value: ReportsFilters; onChange: (filters: ReportsFilters) => void }) {
   return (
-    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
-      <Calendar className="size-4 text-text-faint shrink-0" />
+    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 max-md:grid max-md:w-full max-md:grid-cols-[1fr_auto_1fr] max-[374px]:grid-cols-1">
+      <Calendar className="size-4 text-text-faint shrink-0 max-md:hidden" />
       <input
         type="date"
+        aria-label="From"
         value={value.dateFrom ?? ""}
         max={value.dateTo}
         onChange={(e) => onChange({ ...value, dateFrom: e.target.value || undefined })}
         className={selectClass}
       />
-      <span className="text-text-faint text-[12.5px]">to</span>
+      <span className="text-text-faint text-[12.5px] max-[374px]:sr-only">to</span>
       <input
         type="date"
+        aria-label="To"
         value={value.dateTo ?? ""}
         min={value.dateFrom}
         onChange={(e) => onChange({ ...value, dateTo: e.target.value || undefined })}
@@ -69,6 +72,7 @@ export default function ReportsFilterBar({
   dateControl?: ReactNode;
 }) {
   return (
+    <PhoneFilter active={Object.values(value).some((v) => v !== undefined && v !== "")}>
     <div className="flex flex-wrap items-center gap-2">
       {dateControl ?? <DefaultDateRangeControl value={value} onChange={onChange} />}
 
@@ -118,9 +122,10 @@ export default function ReportsFilterBar({
         className={`${selectClass} w-36`}
       />
 
-      <Button variant="primary" onClick={onApply}>
+      <Button variant="primary" onClick={onApply} data-apply>
         Apply Filters
       </Button>
     </div>
+    </PhoneFilter>
   );
 }

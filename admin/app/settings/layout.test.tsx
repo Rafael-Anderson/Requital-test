@@ -117,19 +117,15 @@ describe("Settings layout role gate", () => {
     expect(screen.queryByRole("heading", { name: "Settings" })).not.toBeInTheDocument();
   });
 
-  it("keeps sidebar and content side by side at every width (no stacking), in a sideways scroller below sm", () => {
+  it("puts the sidebar beside the page from md up, and a phone gets the page alone", () => {
     auth = { user: { role: "admin" }, loading: false };
     pathname = "/settings/selling/money-tax";
     render(<SettingsLayout><div data-testid="content" /></SettingsLayout>);
     const nav = screen.getByRole("navigation", { name: "Settings" });
-    const row = nav.parentElement!;
-    expect(row.className).not.toMatch(/flex-col/);
-    expect(row.className).toMatch(/min-w-\[501px\]/);
-    expect(nav.className).toMatch(/w-\[145px\]/);
-    expect(nav.className).toMatch(/sticky/);
-    expect(nav.className).toMatch(/start-0/);
-    expect(screen.getByTestId("content").parentElement!.className).toMatch(/min-w-\[340px\]/);
-    expect(row.parentElement!.hasAttribute("data-scroll-fade")).toBe(true);
+    expect(nav.className).toMatch(/max-md:hidden|hidden.*md:block/);
+    expect(nav.parentElement!.className).toMatch(/\bmd:flex\b/);
+    // Nothing on the way down to the page may be wider than a phone.
+    for (let el = screen.getByTestId("content").parentElement; el; el = el.parentElement) expect(el.className).not.toMatch(/(^|\s)min-w-\[/);
   });
 
   it.each(NEW_ROUTES)("an admin gets %s", (route, page, marker) => {

@@ -347,7 +347,7 @@ export default function DeliverooIntegrationPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         <Card className="space-y-3">
           <h2 className="text-[15px] font-bold">Status</h2>
-          <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-sm">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm max-md:gap-y-2.5 md:grid-cols-2">
             <dt className="text-text-faint">Deliveroo for this shop</dt>
             <dd data-testid="deliveroo-env">{envLabel(ready.environment)}</dd>
             {ready.platform && (

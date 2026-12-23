@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/components/ui/Toast";
 import Button from "@/components/ui/Button";
 import Tooltip from "@/components/ui/Tooltip";
+import { useNoticeSource } from "@/lib/notices";
 import * as api from "@/lib/api";
 
 // Per-session, not permanent: sessionStorage clears on tab close, so a
@@ -33,8 +34,6 @@ export default function EmailVerificationBanner() {
   );
   const [sending, setSending] = useState(false);
 
-  if (!user || !user.email || user.emailVerified || dismissed) return null;
-
   async function resend() {
     setSending(true);
     try {
@@ -52,8 +51,15 @@ export default function EmailVerificationBanner() {
     setDismissed(true);
   }
 
+  const show = !!user?.email && !user.emailVerified && !dismissed;
+  useNoticeSource(
+    "email",
+    show ? [{ id: "verify", text: "Verify your email address. Until you do, you can't publish your shop, connect a payment gateway, invite staff, or connect a custom domain.", action: { label: "Resend email", run: () => void resend() }, dismiss }] : [],
+  );
+  if (!show) return null;
+
   return (
-    <div className="flex items-center justify-between gap-4 border-b border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 px-6 py-2.5 text-sm text-amber-800 dark:text-amber-300">
+    <div className="flex max-md:hidden items-center justify-between gap-4 border-b border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 px-6 py-2.5 text-sm text-amber-800 dark:text-amber-300">
       <span>
         Verify your email address. Until you do, you can&apos;t publish your shop, connect a
         payment gateway, invite staff, or connect a custom domain.

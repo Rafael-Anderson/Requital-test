@@ -1,5 +1,8 @@
 "use client";
 
+import TouchGrip from "@/components/phone/TouchGrip";
+import PhoneFilter from "@/components/phone/PhoneFilter";
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GripVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import { deleteCollection, listCollections, reorderCollections } from "@/lib/api";
@@ -17,6 +20,7 @@ import ProductsTabs from "@/components/ProductsTabs";
 import PageShell from "@/components/ui/PageShell";
 import { useToast } from "@/components/ui/Toast";
 import Tooltip from "@/components/ui/Tooltip";
+import PageTitle from "@/components/ui/PageTitle";
 
 export default function CollectionsPage() {
   const [collections, setCollections] = useState<Collection[] | null>(null);
@@ -94,19 +98,21 @@ export default function CollectionsPage() {
       <ProductsTabs />
 
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-        <h1 className="text-2xl font-semibold">Collections</h1>
+        <PageTitle className="text-2xl font-semibold">Collections</PageTitle>
         <div className="flex flex-wrap items-center gap-2">
-          <CollectionImportButton onImported={refresh} />
-          <Button variant="primary" onClick={() => setCreating(true)}>
-            <Plus className="size-4 inline -mt-0.5 me-1" />
-            New collection
-          </Button>
+          <PhoneFilter active={false}><CollectionImportButton onImported={refresh} /></PhoneFilter>
+          <CreateButton label="New collection" onClick={() => setCreating(true)}>
+            <Button variant="primary" onClick={() => setCreating(true)}>
+              <Plus className="size-4 inline -mt-0.5 me-1" />
+              New collection
+            </Button>
+          </CreateButton>
         </div>
       </div>
 
       {error && <InlineErrorMessage className="mb-3">{error}</InlineErrorMessage>}
 
-      <div className="rounded-lg border border-border dark:border-white/10 overflow-hidden">
+      <div className="rounded-lg border border-border dark:border-white/10 overflow-hidden max-md:rounded-[18px] max-md:bg-surface max-md:dark:bg-zinc-900">
         {collections === null ? (
           error ? (
             <LoadFailed what="collections" onRetry={refresh} />
@@ -146,13 +152,13 @@ export default function CollectionsPage() {
                     </div>
                   )}
                   <div className="flex min-w-0 items-center gap-2 py-2.5 ps-2 text-sm">
-                    <span className="cursor-grab active:cursor-grabbing text-text-faint shrink-0" aria-hidden>
+                    <TouchGrip className="cursor-grab active:cursor-grabbing text-text-faint shrink-0">
                       <GripVertical className="size-4" />
-                    </span>
+                    </TouchGrip>
                     <span className="font-medium">{c.name}</span>
                     <span className="text-text-faint ms-2 text-xs">{c.slug}</span>
                     {c.collectionType === "automated" && (
-                      <span className="ms-2 rounded-md bg-black/5 px-1.5 py-0.5 text-[11px] font-medium text-text-muted dark:bg-white/10">Automated</span>
+                      <span className="ms-2 rounded-md bg-black/5 px-1.5 py-0.5 text-[11px] max-md:text-xs font-medium text-text-muted dark:bg-white/10">Automated</span>
                     )}
                   </div>
                 </div>

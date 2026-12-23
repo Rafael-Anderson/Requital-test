@@ -1,5 +1,6 @@
 "use client";
 
+import PhoneFilter from "@/components/phone/PhoneFilter";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Search } from "lucide-react";
@@ -17,6 +18,7 @@ import { useToast } from "@/components/ui/Toast";
 import BackButton from "@/components/ui/BackButton";
 import PageShell from "@/components/ui/PageShell";
 import CustomersTabs from "@/components/CustomersTabs";
+import PageTitle from "@/components/ui/PageTitle";
 
 const PAGE_SIZE = 20;
 const SEARCH_DEBOUNCE_MS = 300;
@@ -106,9 +108,9 @@ export default function NewsletterSubscribersPage() {
   return (
     <PageShell>
       <BackButton href="/" />
-      <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-[18px]">
+      <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-[18px]">
         Customers
-      </h1>
+      </PageTitle>
       <CustomersTabs />
 
       <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
@@ -121,7 +123,7 @@ export default function NewsletterSubscribersPage() {
             className="w-full h-9 rounded-[10px] border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 ps-8 pe-3 text-[13.5px] outline-none transition-shadow focus:border-accent focus:ring-[3px] focus:ring-accent/20"
           />
         </div>
-        <Button
+        <PhoneFilter active={false}><Button
           size="sm"
           variant="secondary"
           onClick={handleExport}
@@ -130,7 +132,7 @@ export default function NewsletterSubscribersPage() {
         >
           <Download className="size-3.5 inline -mt-0.5 me-1" />
           Export CSV
-        </Button>
+        </Button></PhoneFilter>
       </div>
 
       <p className="text-xs text-text-faint mb-3">

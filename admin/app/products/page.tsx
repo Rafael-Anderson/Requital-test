@@ -1,9 +1,13 @@
 ﻿﻿"use client";
 
+import CreateButton from "@/components/phone/CreateButton";
+import PhotoTile from "@/components/phone/PhotoTile";
+import StockBar from "@/components/phone/StockBar";
+import PhoneFilter from "@/components/phone/PhoneFilter";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeftRight, ChevronDown, Copy, MoreVertical, Pencil, Plus, Search, SlidersHorizontal, Trash2, Upload } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, Copy, Eye, EyeOff, MoreVertical, Pencil, Plus, Search, SlidersHorizontal, Trash2, Upload } from "lucide-react";
 import {
   bulkDeleteProducts,
   bulkUpdateProductStatus,
@@ -58,6 +62,7 @@ import Tooltip from "@/components/ui/Tooltip";
 import { useShopCurrency } from "@/lib/useShopCurrency";
 import Money from "@/components/Money";
 import { confirmDialog } from "@/lib/dialogs";
+import PageTitle from "@/components/ui/PageTitle";
 
 export default function InventoryPage() {
   return (
@@ -407,13 +412,13 @@ function InventoryPageContent() {
           and the filters wrap beneath it (order-*), so nothing is ever wider
           than the container; from sm up it is the single row it always was. */}
       <div className="mb-5 flex flex-wrap items-center gap-2">
-        <h1 className="me-auto order-1 text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Products</h1>
-        <div className="order-3 sm:order-2">
+        <PageTitle className="me-auto order-1 max-md:order-none text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Products</PageTitle>
+        <div className="order-3 sm:order-2 max-md:hidden">
           <Button size="sm" variant="secondary" onClick={handleExportAll}>
             Export all
           </Button>
         </div>
-        <div className="relative order-4 w-full min-w-0 sm:order-3 sm:w-56">
+        <div className="relative order-4 max-md:order-last w-full min-w-0 sm:order-3 sm:w-56">
           <Search className="absolute start-3 top-1/2 size-3.5 -translate-y-1/2 text-text-faint" aria-hidden="true" />
           <input
             type="search"
@@ -424,6 +429,7 @@ function InventoryPageContent() {
             className="w-full h-9 rounded-[10px] border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 ps-8 pe-3 text-[13.5px] outline-none transition-shadow focus:border-accent focus:ring-[3px] focus:ring-accent/20"
           />
         </div>
+        <PhoneFilter active={Boolean(collectionFilter || tagFilter)}>
         <div className="order-4 w-44 min-w-0 max-w-full sm:order-3">
           <Select
             value={collectionFilter}
@@ -456,14 +462,18 @@ function InventoryPageContent() {
             </Select>
           </div>
         )}
-        <div className="order-2 sm:order-4">
+        <Button size="sm" variant="secondary" className="md:hidden" onClick={handleExportAll}>
+          Export all
+        </Button>
+        </PhoneFilter>
+        <div className="order-2 sm:order-4 max-md:order-none">
           <DropdownMenu
             trigger={({ toggle, open }) => (
-              <Button variant="primary" onClick={toggle} aria-haspopup="menu" aria-expanded={open}>
+              <CreateButton label="New product" onClick={toggle}><Button variant="primary" onClick={toggle} aria-haspopup="menu" aria-expanded={open}>
                 <Plus className="size-4 inline -mt-0.5 me-1" />
                 New product
                 <ChevronDown className="size-3.5 inline ms-1 -mt-0.5" />
-              </Button>
+              </Button></CreateButton>
             )}
           >
             {(close) => (
@@ -603,19 +613,6 @@ function InventoryPageContent() {
                   label: `Select ${p.name}`,
                 }}
                 actions={
-                  <div className="flex flex-col items-end gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleStatus(p)}
-                      aria-label={`${active ? "Disable" : "Activate"} ${p.name}`}
-                      className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11.5px] font-bold transition-colors cursor-pointer ${
-                        active
-                          ? "bg-accent-tint text-accent-text dark:bg-accent/15 dark:text-accent"
-                          : "bg-neutral-chip-bg text-neutral-chip-text dark:bg-zinc-800 dark:text-zinc-400"
-                      }`}
-                    >
-                      {active ? "Active" : "Disabled"}
-                    </button>
                     <DropdownMenu
                       panelClassName="w-52"
                       trigger={({ toggle, open }) => (
@@ -625,14 +622,26 @@ function InventoryPageContent() {
                           aria-haspopup="menu"
                           aria-expanded={open}
                           aria-label={`More actions for ${p.name}`}
-                          className="inline-flex rounded p-1.5 text-text-muted hover:bg-black/5 dark:hover:bg-white/10"
+                          className="inline-flex items-center justify-center rounded-full p-1.5 text-text-muted hover:bg-black/5 dark:hover:bg-white/10"
                         >
-                          <MoreVertical className="size-4" />
+                          <MoreVertical className="size-5" />
                         </button>
                       )}
                     >
                       {(close) => (
                         <>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              close();
+                              handleToggleStatus(p);
+                            }}
+                            className="flex w-full items-center gap-2 px-3.5 py-2 text-start text-sm hover:bg-black/5 dark:hover:bg-white/10"
+                          >
+                            {active ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                            {active ? "Disable" : "Activate"}
+                          </button>
                           {p.trackInventory && selectedOutletId && (
                             <button
                               type="button"
@@ -686,31 +695,18 @@ function InventoryPageContent() {
                         </>
                       )}
                     </DropdownMenu>
-                  </div>
                 }
               >
-                <div className="flex items-start gap-3">
-                  <Thumbnail src={p.thumbnail} size="size-12" />
+                <div className="flex items-center gap-3.5">
+                  <PhotoTile src={p.thumbnail} className={`size-16 rounded-2xl ${active ? "" : "opacity-50"}`} />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-sm font-semibold text-text-primary dark:text-zinc-100">{p.name}</span>
-                      {p.isGiftCard && (
-                        <span className="inline-flex shrink-0 items-center rounded-full bg-neutral-chip-bg px-2 py-0.5 text-[11px] font-bold text-neutral-chip-text dark:bg-zinc-800 dark:text-zinc-400">
-                          Gift card
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13.5px]">
-                      <span className="font-bold text-text-primary dark:text-zinc-100"><Money amount={p.price} currency={currency} /></span>
-                      {p.trackInventory && p.stockQuantity !== null ? (
-                        <span className={lowStock ? "font-bold text-danger-text" : "text-text-muted"}>
-                          {p.stockQuantity} in stock{lowStock ? " (low)" : ""}
-                        </span>
-                      ) : null}
-                    </div>
-                    <div className="mt-0.5 truncate text-xs text-text-muted">
-                      {p.totalSold} sold · {p.sku}
-                    </div>
+                    <p className="line-clamp-2 text-base font-bold leading-snug text-text-primary dark:text-zinc-50">{p.name}</p>
+                    <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[15px] font-semibold tabular-nums text-text-primary dark:text-zinc-100">
+                      <Money amount={p.price} currency={currency} />
+                      {!active && <span className="rounded-full bg-neutral-chip-bg px-2 py-0.5 text-xs font-bold text-text-secondary dark:bg-zinc-800 dark:text-zinc-300">Disabled</span>}
+                      {p.isGiftCard && <span className="rounded-full bg-neutral-chip-bg px-2 py-0.5 text-xs font-bold text-text-secondary dark:bg-zinc-800 dark:text-zinc-300">Gift card</span>}
+                    </p>
+                    {p.trackInventory && p.stockQuantity !== null ? <StockBar left={p.stockQuantity} low={lowStock} /> : <p className="mt-0.5 truncate text-sm text-text-muted">{p.totalSold} sold</p>}
                   </div>
                 </div>
               </CardListItem>
@@ -772,7 +768,7 @@ function InventoryPageContent() {
                       <Thumbnail src={p.thumbnail} size="size-10" />
                       <span className="text-sm font-semibold text-text-primary dark:text-zinc-100">{p.name}</span>
                       {p.isGiftCard && (
-                        <span className="inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] font-bold bg-neutral-chip-bg text-neutral-chip-text dark:bg-zinc-800 dark:text-zinc-400">
+                        <span className="inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] max-md:text-xs font-bold bg-neutral-chip-bg text-neutral-chip-text dark:bg-zinc-800 dark:text-zinc-400">
                           Gift card
                         </span>
                       )}
@@ -787,7 +783,7 @@ function InventoryPageContent() {
                   <TD>
                     <button
                       onClick={() => handleToggleStatus(p)}
-                      className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] font-bold transition-colors cursor-pointer ${
+                      className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] max-md:text-xs font-bold transition-colors cursor-pointer ${
                         active
                           ? "bg-accent-tint text-accent-text hover:bg-accent-mid/40 dark:bg-accent/15 dark:text-accent"
                           : "bg-neutral-chip-bg text-neutral-chip-text hover:bg-border dark:bg-zinc-800 dark:text-zinc-400"
@@ -815,7 +811,7 @@ function InventoryPageContent() {
                     {p.makeableQuantity !== null &&
                       p.stockQuantity !== null &&
                       p.makeableQuantity < p.stockQuantity && (
-                        <div className="text-[10px] text-amber-600 dark:text-amber-400 mt-0.5">
+                        <div className="text-[10px] max-md:text-xs text-amber-600 dark:text-amber-400 mt-0.5">
                           only {p.makeableQuantity} can be made (limited by {p.limitedByIngredient})
                         </div>
                       )}

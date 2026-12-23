@@ -1,29 +1,50 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useParams, useSearchParams } from "next/navigation";
 import { getOutlet, updateOutlet } from "@/lib/api";
 import type { Outlet } from "@/lib/types";
 import Skeleton from "@/components/ui/Skeleton";
 import InlineErrorMessage from "@/components/ui/InlineErrorMessage";
 import { useToast } from "@/components/ui/Toast";
-import OutletEditSidebar, { type OutletEditTab } from "@/components/OutletEditSidebar";
+import OutletEditSidebar, { OUTLET_TABS, type OutletEditTab } from "@/components/OutletEditSidebar";
+import MenuCard from "@/components/phone/MenuCard";
+import { CARD, TITLE } from "@/components/phone/look";
+import Toggle from "@/components/ui/Toggle";
+import { usePhoneBack } from "@/lib/phone-chrome";
+import { usePhone } from "@/lib/usePhone";
 import OutletBasicInfoTab from "@/components/OutletBasicInfoTab";
 import OutletAddressTab from "@/components/OutletAddressTab";
 import OutletDeliveryTab from "@/components/OutletDeliveryTab";
 import OutletPickupTab from "@/components/OutletPickupTab";
 import OutletQrTab from "@/components/OutletQrTab";
 import PageShell from "@/components/ui/PageShell";
-import ScrollFade from "@/components/ui/ScrollFade";
 import SettingsContentSkeleton, { SettingsLoadFailed } from "@/components/SettingsContentSkeleton";
+import PageTitle from "@/components/ui/PageTitle";
 
+// A phone shows the outlet's parts as a list and each one as its own page (?tab=), so the
+// back arrow works; a desktop keeps them side by side.
 export default function EditOutletPage() {
+  return (
+    <Suspense>
+      <EditOutlet />
+    </Suspense>
+  );
+}
+
+function EditOutlet() {
   const params = useParams<{ outletId: string }>();
   const outletId = Number(params.outletId);
 
   const [outlet, setOutlet] = useState<Outlet | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<OutletEditTab>("basic");
+  const asked = useSearchParams().get("tab");
+  const opened = OUTLET_TABS.find((t) => t.id === asked) ?? null;
+  const [picked, setActiveTab] = useState<OutletEditTab>("basic");
+  const phone = usePhone();
+  const activeTab = phone && opened ? opened.id : picked;
+  const base = `/settings/outlets/${params.outletId}/edit`;
+  usePhoneBack(phone ? (opened ? base : "/settings/outlets") : null);
   const toast = useToast();
 
   const refresh = useCallback(async () => {
@@ -65,26 +86,29 @@ export default function EditOutletPage() {
         <SettingsLoadFailed what="the outlet" onRetry={refresh} />
       ) : (
         <>
-          <h1 className="text-2xl font-semibold mb-6">Edit &quot;{outlet.name}&quot;</h1>
-          {/* Two columns at every width; below sm the pair scrolls sideways in
-              its own container (see settings/layout.tsx for the same rule). */}
-          <ScrollFade startFade={false}>
-          <div className="flex gap-4 sm:gap-8 min-w-[501px] sm:min-w-0">
-            <OutletEditSidebar
-              active={activeTab}
-              onSelect={setActiveTab}
-              outletActive={outlet.active}
-              onToggleActive={handleToggleActive}
-            />
-            <div className="flex-1 min-w-[340px] sm:min-w-0">
-              {activeTab === "basic" && <OutletBasicInfoTab outlet={outlet} onSaved={refresh} />}
-              {activeTab === "address" && <OutletAddressTab outlet={outlet} onSaved={refresh} />}
-              {activeTab === "delivery" && <OutletDeliveryTab outlet={outlet} onSaved={refresh} />}
-              {activeTab === "pickup" && <OutletPickupTab outlet={outlet} onSaved={refresh} />}
-              {activeTab === "qr" && <OutletQrTab outlet={outlet} />}
+          <PageTitle className="text-2xl font-semibold mb-6" phone={opened?.label ?? outlet.name} subtitle={opened ? outlet.name : undefined}>
+            Edit &quot;{outlet.name}&quot;
+          </PageTitle>
+          {phone && !opened ? (
+            <div className="space-y-3.5">
+              <div className={`${CARD} flex min-h-14 items-center justify-between gap-3 px-4 py-2`}>
+                <span className={`text-base font-bold ${TITLE}`}>Outlet is {outlet.active ? "active" : "inactive"}</span>
+                <Toggle checked={outlet.active} onChange={handleToggleActive} label="Outlet active" />
+              </div>
+              <MenuCard label="Outlet settings" rows={OUTLET_TABS.map((t) => ({ href: `${base}?tab=${t.id}`, label: t.label, description: t.sublabel, icon: t.icon }))} />
             </div>
-          </div>
-          </ScrollFade>
+          ) : (
+            <div className="flex gap-8">
+              <OutletEditSidebar active={activeTab} onSelect={setActiveTab} outletActive={outlet.active} onToggleActive={handleToggleActive} />
+              <div className="min-w-0 flex-1">
+                {activeTab === "basic" && <OutletBasicInfoTab outlet={outlet} onSaved={refresh} />}
+                {activeTab === "address" && <OutletAddressTab outlet={outlet} onSaved={refresh} />}
+                {activeTab === "delivery" && <OutletDeliveryTab outlet={outlet} onSaved={refresh} />}
+                {activeTab === "pickup" && <OutletPickupTab outlet={outlet} onSaved={refresh} />}
+                {activeTab === "qr" && <OutletQrTab outlet={outlet} />}
+              </div>
+            </div>
+          )}
         </>
       )}
     </PageShell>

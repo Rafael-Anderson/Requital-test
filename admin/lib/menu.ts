@@ -1,0 +1,97 @@
+import { BarChart3, FileText, Gift, History, LayoutDashboard, Link2, Mail, Motorbike, Palette, Plug, Settings, Share2, ShoppingCart, Tag, UserRound, Users, Warehouse, type LucideIcon } from "lucide-react";
+import { canOpen } from "@/lib/access";
+import type { AuthUser } from "@/lib/types";
+import { searchSettings } from "@/lib/settings-registry";
+import { ALL_TABS as ORDER_TABS, MARKETPLACE_TAB, RIDERS_TAB } from "@/components/OrdersTabs";
+import { TABS as PRODUCT_TABS } from "@/components/ProductsTabs";
+import { TABS as INVENTORY_TABS } from "@/components/InventoryTabs";
+import { TABS as REPORT_TABS } from "@/components/ReportsTabs";
+import { TABS as AFFILIATE_TABS } from "@/components/AffiliateTabs";
+import { TABS as INTEGRATION_TABS } from "@/components/IntegrationsTabs";
+import { TABS as THEME_TABS } from "@/components/ThemeTabs";
+import { BASE_TABS as CUSTOMER_TABS, REVIEWS_TAB, SEGMENTS_TAB } from "@/components/CustomersTabs";
+
+// The phone's More page: everything that has no place in the bottom bar. The list is
+// short on purpose; the search box above it finds every page and every single setting.
+export interface MenuRow {
+  href: string;
+  label: string;
+  description: string;
+  icon: LucideIcon;
+}
+
+const GROUPS: MenuRow[][] = [
+  [
+    { href: "/deliveries", label: "My deliveries", description: "Orders you deliver yourself", icon: Motorbike },
+    { href: "/dashboard", label: "Dashboard", description: "Sales and performance", icon: LayoutDashboard },
+    { href: "/orders/draft-orders", label: "Draft orders", description: "Orders waiting for payment", icon: FileText },
+    { href: "/orders/abandoned-carts", label: "Abandoned carts", description: "Shoppers who did not finish", icon: ShoppingCart },
+    { href: "/inventory", label: "Inventory", description: "Stock, suppliers and purchase orders", icon: Warehouse },
+    { href: "/customers", label: "Customers", description: "Profiles, orders and reviews", icon: Users },
+  ],
+  [
+    { href: "/products/discounts", label: "Discounts", description: "Codes and automatic offers", icon: Tag },
+    { href: "/products/gift-cards", label: "Gift cards", description: "Issue and look up balances", icon: Gift },
+    { href: "/marketing/campaigns", label: "Campaigns", description: "Email customers who opted in", icon: Mail },
+    { href: "/affiliate", label: "Affiliate", description: "Partner links and commissions", icon: Share2 },
+    { href: "/bio-links", label: "Bio links", description: "Your link in bio page", icon: Link2 },
+  ],
+  [
+    { href: "/reports", label: "Reports", description: "Sales, products, margin and stock", icon: BarChart3 },
+    { href: "/activity-log", label: "Activity log", description: "Every change, who and when", icon: History },
+  ],
+  [
+    { href: "/theme", label: "Theme", description: "How your store looks", icon: Palette },
+    { href: "/settings/users", label: "Team and roles", description: "Who can log in and what they can do", icon: UserRound },
+    { href: "/integrations", label: "Integrations", description: "Payments, couriers and channels", icon: Plug },
+    { href: "/settings", label: "Settings", description: "Business, tax, delivery, outlets", icon: Settings },
+  ],
+];
+
+export function menuFor(user: AuthUser | null | undefined): MenuRow[][] {
+  return GROUPS.map((g) => g.filter((r) => canOpen(user, r.href))).filter((g) => g.length > 0);
+}
+
+interface MenuPage {
+  href: string;
+  label: string;
+  where: string;
+}
+
+const from = (where: string, tabs: { href: string; label: string }[]): MenuPage[] => tabs.map(({ href, label }) => ({ href, label, where }));
+
+const PAGES: MenuPage[] = [
+  ...GROUPS.flat().map(({ href, label }) => ({ href, label, where: "" })),
+  { href: "/orders/draft-orders/new", label: "New order", where: "Orders" },
+  { href: "/products/new", label: "New product", where: "Products" },
+  ...from("Orders", [...ORDER_TABS, MARKETPLACE_TAB, RIDERS_TAB]),
+  ...from("Products", PRODUCT_TABS),
+  ...from("Inventory", INVENTORY_TABS),
+  ...from("Customers", [...CUSTOMER_TABS, SEGMENTS_TAB, REVIEWS_TAB]),
+  ...from("Reports", REPORT_TABS),
+  ...from("Affiliate", AFFILIATE_TABS),
+  ...from("Theme", THEME_TABS),
+  ...from("Integrations", INTEGRATION_TABS),
+];
+
+export interface MenuHit {
+  href: string;
+  label: string;
+  where: string;
+}
+
+export function searchMenu(query: string, user: AuthUser | null | undefined): MenuHit[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const seen = new Set<string>();
+  const hits: MenuHit[] = [];
+  const add = (hit: MenuHit) => {
+    const key = `${hit.href}|${hit.label.toLowerCase()}`;
+    if (seen.has(key) || !canOpen(user, hit.href)) return;
+    seen.add(key);
+    hits.push(hit);
+  };
+  for (const p of PAGES) if (words.every((w) => `${p.label} ${p.where}`.toLowerCase().includes(w))) add(p);
+  for (const s of searchSettings(query)) add({ href: s.href, label: s.label, where: s.location });
+  return hits.slice(0, 40);
+}

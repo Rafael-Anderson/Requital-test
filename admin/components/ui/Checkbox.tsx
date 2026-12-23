@@ -20,7 +20,7 @@ export default function Checkbox({ label, id, className = "", ...props }: Checkb
       <input
         type="checkbox"
         id={inputId}
-        className="peer absolute inset-0 size-4 cursor-pointer appearance-none disabled:cursor-not-allowed"
+        className="peer absolute inset-0 size-4 cursor-pointer appearance-none max-md:-inset-3.5 max-md:z-10 max-md:size-11 disabled:cursor-not-allowed"
         {...props}
       />
       <span

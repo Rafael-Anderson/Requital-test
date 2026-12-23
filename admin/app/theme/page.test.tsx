@@ -17,6 +17,7 @@ vi.mock("@/lib/api", () => ({
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/theme",
   useRouter: () => ({ push }),
 }));
 

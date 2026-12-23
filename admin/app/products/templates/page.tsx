@@ -1,5 +1,6 @@
 "use client";
 
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Pencil, Plus, Trash2 } from "lucide-react";
@@ -17,6 +18,7 @@ import { useUndoableDelete } from "@/lib/useUndoableDelete";
 import ProductsTabs from "@/components/ProductsTabs";
 import PageShell from "@/components/ui/PageShell";
 import Tooltip from "@/components/ui/Tooltip";
+import PageTitle from "@/components/ui/PageTitle";
 
 export default function TemplatesPage() {
   const [templates, setTemplates] = useState<Template[] | null>(null);
@@ -59,13 +61,15 @@ export default function TemplatesPage() {
       <BackButton href="/products" />
       <ProductsTabs />
       <div className="flex items-center justify-between mb-1">
-        <h1 className="text-2xl font-semibold">Templates</h1>
-        <Link href="/products/templates/new">
-          <Button variant="primary">
-            <Plus className="size-4 inline -mt-0.5 me-1" />
-            New template
-          </Button>
-        </Link>
+        <PageTitle className="text-2xl font-semibold">Templates</PageTitle>
+        <CreateButton label="New template" href="/products/templates/new">
+          <Link href="/products/templates/new">
+            <Button variant="primary">
+              <Plus className="size-4 inline -mt-0.5 me-1" />
+              New template
+            </Button>
+          </Link>
+        </CreateButton>
       </div>
       <p className="text-sm text-text-muted mb-4">
         Marketing groupings that cut across collections, like &quot;Summer Sale&quot; or &quot;New Arrivals&quot;.

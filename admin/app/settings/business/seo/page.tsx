@@ -1,5 +1,6 @@
 "use client";
 
+import ActionBar from "@/components/phone/ActionBar";
 import { useEffect, useState } from "react";
 import { getSeo, resolveImageUrl, updateSeo, uploadSeoImage } from "@/lib/api";
 import type { SeoSettings } from "@/lib/types";
@@ -132,9 +133,11 @@ export default function SeoSettingsPage() {
         />
       </Card>
 
-      <Button variant="primary" onClick={handleSave} disabled={saving}>
-        {saving ? "Saving…" : "Save changes"}
-      </Button>
+      <ActionBar>
+        <Button variant="primary" onClick={handleSave} disabled={saving}>
+          {saving ? "Saving…" : "Save changes"}
+        </Button>
+      </ActionBar>
 
       <SitemapCard />
       </div>

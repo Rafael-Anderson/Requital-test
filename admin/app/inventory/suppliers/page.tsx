@@ -1,5 +1,7 @@
 "use client";
 
+import PhoneFilter from "@/components/phone/PhoneFilter";
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Archive, ArchiveRestore, Pencil, Plus, Trash2 } from "lucide-react";
@@ -24,6 +26,7 @@ import InventoryTabs from "@/components/InventoryTabs";
 import StatusBadge from "@/components/StatusBadge";
 import SupplierFormModal from "@/components/SupplierFormModal";
 import Money from "@/components/Money";
+import PageTitle from "@/components/ui/PageTitle";
 
 const ICON_BTN =
   "p-1.5 rounded text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer";
@@ -88,9 +91,9 @@ export default function SuppliersPage() {
       <InventoryTabs />
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Suppliers</h1>
+        <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Suppliers</PageTitle>
         <div className="flex items-center gap-3">
-          <Select
+          <PhoneFilter active={filter !== "active"}><Select
             aria-label="Filter suppliers"
             value={filter}
             onChange={(e) => setFilter(e.target.value as "active" | "archived" | "all")}
@@ -98,12 +101,14 @@ export default function SuppliersPage() {
             <option value="active">Active</option>
             <option value="archived">Archived</option>
             <option value="all">All</option>
-          </Select>
+          </Select></PhoneFilter>
           {isAdmin && (
-            <Button variant="primary" onClick={() => setCreating(true)}>
-              <Plus className="-mt-0.5 me-1 inline size-4" />
-              New supplier
-            </Button>
+            <CreateButton label="New supplier" onClick={() => setCreating(true)}>
+              <Button variant="primary" onClick={() => setCreating(true)}>
+                <Plus className="-mt-0.5 me-1 inline size-4" />
+                New supplier
+              </Button>
+            </CreateButton>
           )}
         </div>
       </div>

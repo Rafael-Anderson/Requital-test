@@ -135,7 +135,7 @@ function SwatchRow({
 }) {
   return (
     <div className={className}>
-      <p className="mb-1 text-[11px] font-medium text-zinc-500">{label}</p>
+      <p className="mb-1 text-[11px] max-md:text-xs font-medium text-zinc-500">{label}</p>
       <div className="grid grid-cols-8 gap-1">
         {colors.map((c, i) => (
           <button

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { watchRowCards } from "@/lib/row-cards";
 
 // A horizontally scrolling region that says so: an edge fade appears on each
 // side that still has content hidden past it (see `.scroll-fade` in
@@ -72,10 +73,14 @@ export default function ScrollFade({ children, className = "", activeSelector, s
     };
   }, [activeSelector]);
 
+  // On a phone nothing scrolls sideways: a table inside becomes a list of cards.
+  useEffect(() => (ref.current ? watchRowCards(ref.current) : undefined), []);
+
   return (
     <div
       ref={ref}
       data-scroll-fade
+      data-cards
       data-sticky-first={stickyFirst ? "1" : undefined}
       // A sticky first column covers the start edge itself (it gets a shadow instead).
       data-no-start-fade={!startFade || stickyFirst ? "1" : undefined}

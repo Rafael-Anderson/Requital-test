@@ -1,5 +1,6 @@
 "use client";
 
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { deleteTaxClass, listTaxClasses } from "@/lib/api";
@@ -17,6 +18,7 @@ import { Table, THead, TBody, TH, TR, TD } from "@/components/ui/Table";
 import Tooltip from "@/components/ui/Tooltip";
 import { useToast } from "@/components/ui/Toast";
 import TaxClassFormModal from "@/components/TaxClassFormModal";
+import PageTitle from "@/components/ui/PageTitle";
 
 export default function TaxClassesPage() {
   const [classes, setClasses] = useState<TaxClass[] | null>(null);
@@ -77,11 +79,13 @@ export default function TaxClassesPage() {
   return (
     <PageShell variant="wide">
       <div className="flex items-center justify-between mb-4">
-        <h1 className="text-2xl font-semibold">Tax Classes</h1>
-        <Button variant="primary" onClick={() => setCreating(true)}>
-          <Plus className="size-4 inline -mt-0.5 me-1" />
-          Add Tax Class
-        </Button>
+        <PageTitle className="text-2xl font-semibold">Tax Classes</PageTitle>
+        <CreateButton label="Add tax class" onClick={() => setCreating(true)}>
+          <Button variant="primary" onClick={() => setCreating(true)}>
+            <Plus className="size-4 inline -mt-0.5 me-1" />
+            Add Tax Class
+          </Button>
+        </CreateButton>
       </div>
 
       <p className="text-sm text-text-muted mb-4">
@@ -127,7 +131,7 @@ export default function TaxClassesPage() {
                 <div className="flex items-center gap-2">
                   <span className="truncate text-sm font-semibold text-text-primary dark:text-zinc-100">{c.name}</span>
                   {c.isDefault && (
-                    <span className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold bg-accent-tint text-accent-text">Default</span>
+                    <span className="shrink-0 rounded px-1.5 py-0.5 text-[11px] max-md:text-xs font-semibold bg-accent-tint text-accent-text">Default</span>
                   )}
                 </div>
                 <div className="mt-0.5 text-xs text-text-muted">
@@ -151,7 +155,7 @@ export default function TaxClassesPage() {
                   <TD className="font-medium">
                     {c.name}
                     {c.isDefault && (
-                      <span className="ms-2 rounded px-1.5 py-0.5 text-[11px] font-semibold bg-accent-tint text-accent-text">
+                      <span className="ms-2 rounded px-1.5 py-0.5 text-[11px] max-md:text-xs font-semibold bg-accent-tint text-accent-text">
                         Default
                       </span>
                     )}

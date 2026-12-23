@@ -34,7 +34,7 @@ export default function AdminOrderSource({
     <p className={`text-xs text-text-muted ${className}`} data-testid="admin-order-source">
       {text}
       {isAwaitingPayment(order) && (
-        <span className="ms-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+        <span className="ms-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] max-md:text-xs font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-300">
           Awaiting payment
         </span>
       )}

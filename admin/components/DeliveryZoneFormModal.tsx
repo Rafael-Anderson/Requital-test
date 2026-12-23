@@ -153,7 +153,7 @@ export default function DeliveryZoneFormModal({
                 step={1}
                 value={radiusKm}
                 onChange={(e) => setRadiusKm(Number(e.target.value))}
-                className="w-full accent-accent"
+                className="max-md:h-11 w-full accent-accent"
               />
             </div>
           </div>

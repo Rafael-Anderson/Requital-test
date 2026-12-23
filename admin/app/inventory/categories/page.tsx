@@ -1,5 +1,6 @@
 "use client";
 
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { deleteIngredientCategory, listIngredientCategories } from "@/lib/api";
@@ -15,6 +16,7 @@ import IngredientCategoryFormModal from "@/components/IngredientCategoryFormModa
 import InventoryTabs from "@/components/InventoryTabs";
 import PageShell from "@/components/ui/PageShell";
 import Tooltip from "@/components/ui/Tooltip";
+import PageTitle from "@/components/ui/PageTitle";
 
 export default function IngredientCategoriesPage() {
   const [ingredientCategories, setIngredientCategories] = useState<IngredientCategory[] | null>(null);
@@ -61,11 +63,13 @@ export default function IngredientCategoriesPage() {
       <InventoryTabs />
 
       <div className="flex items-center justify-between mb-5">
-        <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Ingredient Categories</h1>
-        <Button variant="primary" onClick={() => setCreating(true)}>
-          <Plus className="size-4 inline -mt-0.5 me-1" />
-          New category
-        </Button>
+        <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Ingredient Categories</PageTitle>
+        <CreateButton label="New category" onClick={() => setCreating(true)}>
+          <Button variant="primary" onClick={() => setCreating(true)}>
+            <Plus className="size-4 inline -mt-0.5 me-1" />
+            New category
+          </Button>
+        </CreateButton>
       </div>
 
       {error && <InlineErrorMessage className="mb-3">{error}</InlineErrorMessage>}

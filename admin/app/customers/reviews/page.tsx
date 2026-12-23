@@ -19,6 +19,7 @@ import { useToast } from "@/components/ui/Toast";
 import BackButton from "@/components/ui/BackButton";
 import PageShell from "@/components/ui/PageShell";
 import CustomersTabs from "@/components/CustomersTabs";
+import PageTitle from "@/components/ui/PageTitle";
 
 const PAGE_SIZE = 20;
 
@@ -92,9 +93,9 @@ export default function ReviewsPage() {
   return (
     <PageShell>
       <BackButton href="/" />
-      <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-[18px]">
+      <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-[18px]">
         Customers
-      </h1>
+      </PageTitle>
       <CustomersTabs />
 
       <p className="text-xs text-text-faint mb-4">

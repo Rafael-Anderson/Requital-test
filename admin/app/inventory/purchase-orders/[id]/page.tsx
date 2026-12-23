@@ -20,6 +20,7 @@ import ReceivePurchaseOrderModal from "@/components/ReceivePurchaseOrderModal";
 import ScanReceiveModal from "@/components/ScanReceiveModal";
 import EditPurchaseOrderLinesModal from "@/components/EditPurchaseOrderLinesModal";
 import Money from "@/components/Money";
+import PageTitle from "@/components/ui/PageTitle";
 
 export default function PurchaseOrderDetailPage() {
   const params = useParams<{ id: string }>();
@@ -79,8 +80,8 @@ export default function PurchaseOrderDetailPage() {
           <Card>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">{po.poNumber}</h1>
-                <div className="mt-1 flex items-center gap-2 text-sm text-text-secondary dark:text-zinc-300">
+                <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">{po.poNumber}</PageTitle>
+                <div className="mt-1 flex items-center gap-2 max-md:flex-wrap text-sm text-text-secondary dark:text-zinc-300">
                   <PurchaseOrderStatusBadge status={po.status} />
                   <span>{po.supplier?.name}</span>
                   <span className="text-text-muted">into {po.outlet?.name}</span>
@@ -154,7 +155,7 @@ export default function PurchaseOrderDetailPage() {
             <ScrollFade stickyFirst>
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="text-[11.5px] font-bold uppercase tracking-wide text-text-faint">
+                  <tr className="text-[11.5px] max-md:text-xs font-bold uppercase tracking-wide text-text-faint">
                     <th className="p-2 text-start">Item</th>
                     <th className="p-2 text-start">Supplier SKU</th>
                     <th className="p-2 text-end">Ordered</th>

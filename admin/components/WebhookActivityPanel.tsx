@@ -37,7 +37,7 @@ const RESULT_STYLES: Record<WebhookEvent["result"], string> = {
 function ResultBadge({ result }: { result: WebhookEvent["result"] }) {
   return (
     <span
-      className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] font-bold capitalize ${RESULT_STYLES[result] ?? RESULT_STYLES.duplicate}`}
+      className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] max-md:text-xs font-bold capitalize ${RESULT_STYLES[result] ?? RESULT_STYLES.duplicate}`}
     >
       {result}
     </span>

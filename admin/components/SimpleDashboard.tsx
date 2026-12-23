@@ -78,7 +78,7 @@ export default function SimpleDashboard() {
   const [topProduct, ...restProducts] = topProducts ?? [];
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+    <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 max-md:gap-2.5 max-md:[&>:nth-child(3)]:col-span-2">
       {summary ? (
         <>
           <StatCard

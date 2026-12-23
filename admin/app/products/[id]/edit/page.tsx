@@ -9,6 +9,7 @@ import Skeleton from "@/components/ui/Skeleton";
 import LoadFailed from "@/components/ui/LoadFailed";
 import ProductForm from "@/components/ProductForm";
 import PageShell from "@/components/ui/PageShell";
+import PageTitle from "@/components/ui/PageTitle";
 
 export default function EditProductPage() {
   const params = useParams<{ id: string }>();
@@ -36,7 +37,7 @@ export default function EditProductPage() {
   return (
     <PageShell>
       <BackButton href="/products" />
-      <h1 className="text-2xl font-semibold mb-4">Edit product</h1>
+      <PageTitle className="text-2xl font-semibold mb-4">Edit product</PageTitle>
       {!product && error ? (
         <LoadFailed
           what="the product"

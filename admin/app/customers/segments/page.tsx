@@ -1,5 +1,6 @@
 "use client";
 
+import CreateButton from "@/components/phone/CreateButton";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Pencil, Trash2, Users } from "lucide-react";
@@ -15,11 +16,12 @@ import EmptyState from "@/components/ui/EmptyState";
 import LoadFailed from "@/components/ui/LoadFailed";
 import { Table, THead, TBody, TH, TR, TD } from "@/components/ui/Table";
 import { TableSkeleton } from "@/components/ui/Skeleton";
-import { CardList, CardListItem, CardListSkeleton } from "@/components/ui/CardList";
+import { CardList, CardListItem, CardListSkeleton, CardRowMenu } from "@/components/ui/CardList";
 import { useToast } from "@/components/ui/Toast";
 import CustomersTabs from "@/components/CustomersTabs";
 import SegmentBuilderModal from "@/components/customers/SegmentBuilderModal";
 import { confirmDialog } from "@/lib/dialogs";
+import PageTitle from "@/components/ui/PageTitle";
 
 // Saved filters over customers. Admin-only in the UI (the customers pages all are);
 // the endpoints are independently role-gated server-side.
@@ -117,12 +119,14 @@ export default function CustomerSegmentsPage() {
   return (
     <PageShell>
       <BackButton href="/" />
-      <h1 className="mb-[18px] text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Customers</h1>
+      <PageTitle className="mb-[18px] text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Customers</PageTitle>
       <CustomersTabs />
       <div className="mb-4 flex justify-end">
-        <Button size="sm" onClick={() => setEditing("new")}>
-          New segment
-        </Button>
+        <CreateButton label="New segment" onClick={() => setEditing("new")}>
+          <Button size="sm" onClick={() => setEditing("new")}>
+            New segment
+          </Button>
+        </CreateButton>
       </div>
 
       {segments === null && !error ? (
@@ -132,7 +136,17 @@ export default function CustomerSegmentsPage() {
       ) : (
         <CardList>
           {(segments ?? []).map((s) => (
-            <CardListItem key={s.id} onOpen={() => setEditing(s)} openLabel={`Edit ${s.name}`} actions={actions(s)}>
+            <CardListItem key={s.id} onOpen={() => setEditing(s)} openLabel={`Edit ${s.name}`} actions={
+              <CardRowMenu
+                label={`Actions for ${s.name}`}
+                items={[
+                  { label: "View members", icon: <Users className="size-4" />, onClick: () => router.push(`/customers?segmentId=${s.id}`) },
+                  { label: "Export", icon: <Download className="size-4" />, onClick: () => void handleExport(s) },
+                  { label: "Edit", icon: <Pencil className="size-4" />, onClick: () => setEditing(s) },
+                  { label: "Delete", icon: <Trash2 className="size-4" />, onClick: () => void handleDelete(s), danger: true },
+                ]}
+              />
+            }>
               <div className="truncate text-sm font-semibold">{s.name}</div>
               <div className="text-[13px] text-text-muted">{describe(s)}</div>
             </CardListItem>

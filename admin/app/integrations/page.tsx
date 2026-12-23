@@ -89,7 +89,7 @@ export default function DeliveryIntegrationsPage() {
     <PageShell variant="wide">
       <CardGrid>
         <Card className="space-y-4">
-          <div className="flex items-start justify-between gap-4">
+          <div className="flex items-start justify-between gap-4 max-md:flex-col-reverse max-md:gap-2.5">
             <div className="flex items-start gap-3">
               <span className="flex size-9 items-center justify-center rounded-lg bg-accent-tint text-accent dark:bg-accent/15 shrink-0">
                 <Truck className="size-[18px]" strokeWidth={1.8} />
@@ -103,7 +103,7 @@ export default function DeliveryIntegrationsPage() {
               </div>
             </div>
             <span
-              className={`shrink-0 rounded-full px-2.5 py-1 text-[11.5px] font-bold whitespace-nowrap ${STATUS_STYLES[settings.status]}`}
+              className={`shrink-0 rounded-full px-2.5 py-1 text-[11.5px] max-md:text-xs font-bold whitespace-nowrap ${STATUS_STYLES[settings.status]}`}
             >
               {STATUS_LABELS[settings.status]}
             </span>
@@ -130,7 +130,7 @@ export default function DeliveryIntegrationsPage() {
           </div>
         </Card>
 
-        <Card className="space-y-3 opacity-60">
+        <Card className="space-y-3 opacity-60 max-md:opacity-100">
           <div className="flex items-center gap-3">
             <span className="flex size-9 items-center justify-center rounded-lg bg-neutral-chip-bg text-neutral-chip-text dark:bg-zinc-800 dark:text-zinc-400 shrink-0">
               <Bike className="size-[18px]" strokeWidth={1.8} />
@@ -139,7 +139,7 @@ export default function DeliveryIntegrationsPage() {
               <h3 className="text-[15px] font-bold text-text-primary dark:text-zinc-50">Lalamove</h3>
               <p className="text-xs text-text-faint mt-1">On-demand delivery dispatch.</p>
             </div>
-            <span className="rounded-full bg-neutral-chip-bg px-2.5 py-1 text-[11.5px] font-bold text-neutral-chip-text dark:bg-zinc-800 dark:text-zinc-400 whitespace-nowrap">
+            <span className="rounded-full bg-neutral-chip-bg px-2.5 py-1 text-[11.5px] max-md:text-xs font-bold text-neutral-chip-text dark:bg-zinc-800 dark:text-zinc-400 whitespace-nowrap">
               Coming soon
             </span>
           </div>

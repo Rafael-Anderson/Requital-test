@@ -19,6 +19,7 @@ import OrdersTabs from "@/components/OrdersTabs";
 import OrderDetailModal from "@/components/OrderDetailModal";
 import PageShell from "@/components/ui/PageShell";
 import Money from "@/components/Money";
+import PageTitle from "@/components/ui/PageTitle";
 
 const PAGE_SIZE = 20;
 const SEARCH_DEBOUNCE_MS = 300;
@@ -86,7 +87,7 @@ export default function ExternalDeliveryOrdersTabPage() {
   return (
     <PageShell>
       <BranchBar left={<BackButton href="/orders" />} />
-      <h1 className="text-2xl font-semibold mb-1">External Delivery</h1>
+      <PageTitle className="text-2xl font-semibold mb-1">External Delivery</PageTitle>
       <OrdersTabs />
 
       <div className="mb-4">

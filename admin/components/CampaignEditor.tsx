@@ -1,5 +1,6 @@
 "use client";
 
+import ActionBar from "@/components/phone/ActionBar";
 import { useEffect, useState } from "react";
 import Card from "@/components/ui/Card";
 import Input from "@/components/ui/Input";
@@ -88,11 +89,11 @@ export default function CampaignEditor({
           details and an unsubscribe link is added to every email.
         </p>
         {error && <InlineErrorMessage>{error}</InlineErrorMessage>}
-        <div className="flex justify-end">
+        <ActionBar desktop="md:flex md:justify-end">
           <Button type="submit" loading={saving} disabled={!valid}>
             {saveLabel}
           </Button>
-        </div>
+        </ActionBar>
       </Card>
     </form>
   );

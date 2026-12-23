@@ -1,5 +1,6 @@
 "use client";
 
+import TouchGrip from "@/components/phone/TouchGrip";
 import { useEffect, useState } from "react";
 import { GripVertical, Pencil, Plus, Trash2, X } from "lucide-react";
 import {
@@ -170,9 +171,9 @@ function MegaColumnEditor({
       className={`rounded-lg border border-border dark:border-white/10 p-3 space-y-2 ${draggedIndex === index ? "opacity-40" : ""}`}
     >
       <div className="flex items-center gap-2">
-        <span className="cursor-grab active:cursor-grabbing text-text-faint shrink-0" aria-hidden>
+        <TouchGrip className="cursor-grab active:cursor-grabbing text-text-faint shrink-0">
           <GripVertical className="size-4" />
-        </span>
+        </TouchGrip>
         <Input label="Column title" value={column.title} onChange={(e) => onTitleChange(e.target.value)} wrapperClassName="flex-1" />
         <Tooltip label="Remove column" align="end">
           <button
@@ -593,7 +594,7 @@ export default function MenuBuilder({ variant = "inline", onClose }: { variant?:
 
       {type === "MEGA" && (
         <div className="space-y-2">
-          {isModal && <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">Columns</p>}
+          {isModal && <p className="text-[11px] max-md:text-xs font-semibold uppercase tracking-wide text-zinc-400">Columns</p>}
           <div className={isModal ? "grid grid-cols-1 gap-3 xl:grid-cols-2" : "space-y-2"}>
             {draftColumns.map((column, index) => (
               <MegaColumnEditor
@@ -649,9 +650,9 @@ export default function MenuBuilder({ variant = "inline", onClose }: { variant?:
             selected ? "bg-accent/10" : "hover:bg-black/[0.02] dark:hover:bg-white/[0.03]"
           } ${draggedId === item.id ? "opacity-40" : ""}`}
         >
-          <span className="cursor-grab active:cursor-grabbing text-text-faint shrink-0" aria-hidden>
+          <TouchGrip className="cursor-grab active:cursor-grabbing text-text-faint shrink-0">
             <GripVertical className="size-4" />
-          </span>
+          </TouchGrip>
           {isModal ? (
             <button
               type="button"
@@ -720,7 +721,7 @@ export default function MenuBuilder({ variant = "inline", onClose }: { variant?:
         ) : (
           <div className="grid min-h-full grid-cols-1 gap-4 md:grid-cols-[280px_minmax(0,1fr)]">
             <div className="flex min-w-0 flex-col gap-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">Menu items</p>
+              <p className="text-[11px] max-md:text-xs font-semibold uppercase tracking-wide text-zinc-400">Menu items</p>
               {items.length === 0 ? (
                 <p className="text-sm text-text-faint">No menu items yet. The storefront falls back to an automatic list of top-level collections.</p>
               ) : (
@@ -746,7 +747,7 @@ export default function MenuBuilder({ variant = "inline", onClose }: { variant?:
                 </div>
               ) : (
                 <div className="space-y-3" data-testid="menu-item-editor">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{editingId === "new" ? "New menu item" : "Menu item"}</p>
+                  <p className="text-[11px] max-md:text-xs font-semibold uppercase tracking-wide text-zinc-400">{editingId === "new" ? "New menu item" : "Menu item"}</p>
                   {editorFields}
                 </div>
               )}
