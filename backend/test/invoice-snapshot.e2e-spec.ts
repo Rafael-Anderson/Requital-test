@@ -363,6 +363,28 @@ describe('Invoice snapshots (e2e)', () => {
       await generate(shop.adminToken, orderId, 'PACKING_SLIP').expect(201),
     ).id;
 
+    // The gift message prints on the slip, never on the invoice or its snapshot.
+    await db.execute(`UPDATE \`order\` SET receiverMessage = ? WHERE id = ?`, [
+      'With love, Sam',
+      orderId,
+    ]);
+    expect((await pdf(shop.adminToken, slipId).expect(200)).text).toContain(
+      'With love, Sam',
+    );
+    const invoiceId = body<IdRow>(
+      await generate(shop.adminToken, orderId, 'INVOICE').expect(201),
+    ).id;
+    expect(
+      (await pdf(shop.adminToken, invoiceId).expect(200)).text,
+    ).not.toContain('With love, Sam');
+    const [frozenInvoice] = await db.query<RowDataPacket[]>(
+      `SELECT snapshotJson FROM invoice WHERE id = ?`,
+      [invoiceId],
+    );
+    expect(JSON.stringify(frozenInvoice.snapshotJson)).not.toContain(
+      'With love',
+    );
+
     // Never snapshotted in the first place.
     const rows = await db.query<RowDataPacket[]>(
       `SELECT snapshotJson, snapshotVersion FROM invoice WHERE id = ?`,

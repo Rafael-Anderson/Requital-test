@@ -24,6 +24,7 @@ const shop = {
   estimatedDeliveryTimeTo: 60,
   estimatedDeliveryTimeUnit: "minutes",
   sameDayCutoffTime: null,
+  sendDeliveryPhotoToCustomer: false,
   pickupPaymentCardOnline: true,
   pickupPaymentCashOnPickup: true,
   pickupPaymentCardOnPickup: false,
@@ -59,6 +60,19 @@ beforeEach(() => {
 // running those components, then removed, when the fields moved). The
 // guarantee is that moving the UI did not change what is sent.
 describe("ShopDeliverySettingsForm", () => {
+  it("the delivery photo setting is off until the merchant turns it on, and is saved", async () => {
+    const user = userEvent.setup();
+    renderWithToast(<ShopDeliverySettingsForm />);
+    const toggle = await screen.findByRole("switch", { name: "Send the delivery photo to the customer" });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("heading", { name: "Send the delivery photo to the customer" })).toBeInTheDocument();
+    await user.click(toggle);
+    await user.click(screen.getByRole("button", { name: /Save changes/ }));
+    await waitFor(() =>
+      expect(updateShop).toHaveBeenCalledWith(expect.objectContaining({ sendDeliveryPhotoToCustomer: true })),
+    );
+  });
+
   it("sends exactly the payload the old Delivery tab sent, with no confirm dialog", async () => {
     const user = userEvent.setup();
     renderWithToast(<ShopDeliverySettingsForm />);
@@ -86,6 +100,7 @@ describe("ShopDeliverySettingsForm", () => {
       estimatedDeliveryTimeTo: 60,
       estimatedDeliveryTimeUnit: "minutes",
       sameDayCutoffTime: "14:30",
+      sendDeliveryPhotoToCustomer: false,
     });
     expect(screen.queryByText("This changes every outlet")).not.toBeInTheDocument();
   });

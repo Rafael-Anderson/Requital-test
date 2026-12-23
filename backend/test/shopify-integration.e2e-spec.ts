@@ -1049,6 +1049,15 @@ describe('Shopify integration (e2e)', () => {
     const webBefore = await orderRow(webId);
     await request(server()).post('/invoices').set(auth(A)).send({ orderId: a301.id, type: 'INVOICE' }).expect(201);
 
+    // A driver's delivery photo on the order to be redacted, and one on another's.
+    const proofKey = (o: Record<string, unknown>) => `delivery-proof/shop-${A.shopId}/${o.id as number}-x.jpg`;
+    const driver = await db.execute(`INSERT INTO driver (shopId, outletId, name, phone, updatedAt) VALUES (?, ?, 'D', '0500000000', NOW())`, [A.shopId, A.outletId]);
+    const run = await db.execute(`INSERT INTO deliveryrun (shopId, outletId, driverId, runDate, updatedAt) VALUES (?, ?, ?, CURDATE(), NOW())`, [A.shopId, A.outletId, driver.insertId]);
+    for (const o of [a301, a303]) {
+      await db.execute(`INSERT INTO deliveryrunstop (shopId, runId, orderId, position, status, proofPhotoKey, updatedAt) VALUES (?, ?, ?, ?, 'delivered', ?, NOW())`, [A.shopId, run.insertId, o.id, o.id, proofKey(o)]);
+    }
+    const photoKeyOf = async (id: unknown) => (await db.query<RowDataPacket[]>(`SELECT proofPhotoKey FROM deliveryrunstop WHERE orderId = ?`, [id as number]))[0].proofPhotoKey as string | null;
+
     const before301 = await orderRow(a301.id as number);
     const items301 = await itemsOf(a301.id as number);
     const name301 = String((await db.query<RowDataPacket[]>(`SELECT orderName FROM shopifyorderinfo WHERE orderId = ?`, [a301.id]))[0].orderName);
@@ -1094,6 +1103,10 @@ describe('Shopify integration (e2e)', () => {
     // The admin order view says so.
     const panel = await request(server()).get(`/shopify/orders/${a301.id}`).set(auth(A)).expect(200);
     expect((panel.body as { customerDataRemovedAt: string | null }).customerDataRemovedAt).not.toBeNull();
+    // The delivery photo goes too, its file through the queue; another order keeps its own.
+    expect(await photoKeyOf(a301.id)).toBeNull();
+    expect(await photoKeyOf(a303.id)).toBe(proofKey(a303));
+    expect(await db.query<RowDataPacket[]>(`SELECT id FROM job WHERE idempotencyKey = ?`, [`proof-delete:${proofKey(a301)}`])).toHaveLength(1);
     // Untouched: another Shopify customer, the website order, the same ids in shop B.
     expect(await orderRow(a303.id as number)).toEqual(a303Before);
     expect(await orderRow(webId)).toEqual(webBefore);

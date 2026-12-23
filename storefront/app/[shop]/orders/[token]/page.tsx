@@ -26,6 +26,7 @@ import {
 import { discardCheckoutAttempt } from "@/lib/checkout-attempt";
 import type { OrderLookupResult } from "@/lib/types";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
+import DeliveryPhoto from "@/components/DeliveryPhoto";
 import CurrencySymbol from "@/components/CurrencySymbol";
 
 const CARD = "rounded-2xl border border-foreground/10 bg-background p-4 sm:p-6";
@@ -179,6 +180,8 @@ function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupRes
           <Timeline order={order} />
         </section>
       )}
+
+      {order.hasDeliveryPhoto && <DeliveryPhoto token={token} orderNumber={order.shopOrderNumber} className={CARD} />}
 
       <section className={CARD}>
         <h2 className="mb-3 text-base font-semibold">Your items</h2>

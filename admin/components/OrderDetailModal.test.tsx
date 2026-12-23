@@ -12,6 +12,7 @@ vi.mock("@/lib/auth-context", () => ({
 }));
 
 vi.mock("@/lib/api", () => ({
+  getOrderDeliveryPhoto: vi.fn().mockResolvedValue({ photo: null }),
   getOrder: vi.fn(),
   getShop: vi.fn(),
   cancelOrder: vi.fn(),

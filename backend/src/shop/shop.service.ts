@@ -232,6 +232,7 @@ export class ShopService {
       birthdayDiscountEnabled: dto.birthdayDiscountEnabled,
       productEditorMode: dto.productEditorMode,
       customerSurveyEnabled: dto.customerSurveyEnabled,
+      sendDeliveryPhotoToCustomer: dto.sendDeliveryPhotoToCustomer,
       dynamicThemeBuilderEnabled: dto.dynamicThemeBuilderEnabled,
       disableStoreCart: dto.disableStoreCart,
       cartDisabledMode: dto.cartDisabledMode,

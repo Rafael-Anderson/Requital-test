@@ -165,6 +165,7 @@ const SETTINGS: SettingEntry[] = [
   { label: "Delivery time slot gap", page: "/settings/fulfilment/delivery" },
   { label: "Delivery preparation time", page: "/settings/fulfilment/delivery", keywords: "prep" },
   { label: "Estimated delivery time", page: "/settings/fulfilment/delivery", keywords: "eta from to unit" },
+  { label: "Send the delivery photo to the customer", page: "/settings/fulfilment/delivery", keywords: "proof driver picture gift" },
   { label: "Same-day order cutoff", page: "/settings/fulfilment/delivery", keywords: "earliest delivery" },
   { label: "Pickup payment methods", page: "/settings/fulfilment/pickup", keywords: "cash on pickup card" },
   { label: "Pickup hours", page: "/settings/fulfilment/pickup", keywords: "opening hours" },

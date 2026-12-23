@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   ArrayUnique,
+  IsBoolean,
   IsArray,
   IsIn,
   IsDateString,
@@ -183,4 +184,10 @@ export class CashReconciliationQueryDto {
   @IsOptional()
   @IsDateString()
   to?: string;
+}
+
+export class SetDeliveryPhotoVisibilityDto {
+  // true = the buyer no longer sees this order's delivery photo.
+  @IsBoolean()
+  hidden!: boolean;
 }

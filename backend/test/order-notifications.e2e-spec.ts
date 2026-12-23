@@ -970,6 +970,7 @@ describe('Order creation is non-blocking against a hanging or throwing notificat
       .useValue({
         notifyOrderConfirmed,
         notifyOutForDelivery: jest.fn().mockResolvedValue(undefined),
+        notifyDeliveryPhoto: jest.fn().mockResolvedValue(undefined),
         notifySurveyRequest: jest.fn().mockResolvedValue(undefined),
       })
       .compile();

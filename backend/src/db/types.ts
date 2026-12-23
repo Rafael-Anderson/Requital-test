@@ -81,6 +81,8 @@ export interface OrderRow {
   // Migration 20261119100000: a delivery order placed with a typed address and no
   // map pin because Maps was unavailable (the merchant should confirm it).
   addressUnverified: boolean;
+  // Staff hid the delivery photo from the buyer. NULL = not hidden.
+  deliveryPhotoHiddenAt: Date | null;
   // F1 (migration 20261129100000): the customer's map pin at checkout, used as the
   // courier dropoff point. NULL = no pin (never a guess). Personal data: nulled on
   // anonymisation and stripped from every response (stripAttribution).
@@ -703,6 +705,8 @@ export interface ShopRow {
   birthdayDiscountEnabled: boolean;
   productEditorMode: string;
   customerSurveyEnabled: boolean;
+  // The buyer sees the delivery photo (tracking page, delivered email). Default off.
+  sendDeliveryPhotoToCustomer: boolean;
   disableStoreCart: boolean;
   cartDisabledMode: string;
   dynamicThemeBuilderEnabled: boolean;

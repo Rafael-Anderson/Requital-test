@@ -34,6 +34,7 @@ export function generateTrackingToken(): string {
 // to answer anything else with the same 404 as an unknown token without a DB
 // query (and so that a collation quirk, such as trailing spaces or Unicode
 // look-alikes comparing equal under utf8mb4_unicode_ci, can never match).
+export const LEGACY_TRACKING_TOKEN_LENGTH = 10;
 export const TRACKING_TOKEN_SHAPE = /^(?:[0-9A-F]{32}|[0-9A-F]{10})$/i;
 
 // Runs `insert` with a fresh tracking token, retrying with another one if the

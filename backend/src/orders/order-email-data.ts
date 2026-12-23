@@ -1,7 +1,8 @@
 import type { RowDataPacket } from 'mysql2/promise';
 import type { DatabaseService } from '../database/database.service';
 import { emailAssetUrl } from '../common/email-asset-url';
-import { storefrontUrl } from '../common/storefront-url';
+import { storefrontApiUrl, storefrontUrl } from '../common/storefront-url';
+import { LEGACY_TRACKING_TOKEN_LENGTH } from '../common/token-hash';
 import type { OrderEmailData } from './order-email';
 import { meaningfulVariantLabel } from '../common/variant-label';
 
@@ -219,6 +220,40 @@ export async function loadTrackUrl(
       customDomainStatus: r.customDomainStatus as string | null,
     },
   );
+}
+
+// The buyer's own two addresses for a delivery photo: the tracking page and the
+// photo itself (served by the API on the shop's own domain, so the image in the
+// email stops loading the moment the photo is hidden or deleted). Null when the
+// order has no current 128-bit token: an old short code never opens a photo.
+export async function loadDeliveryPhotoLinks(
+  db: Pick<DatabaseService, 'query'>,
+  shopId: number,
+  orderId: number,
+): Promise<{ trackUrl: string; photoUrl: string } | null> {
+  const rows = await db.query<RowDataPacket[]>(
+    `SELECT o.trackingToken, s.subdomain, s.domainType, s.customDomain, s.customDomainStatus
+       FROM \`order\` o JOIN shop s ON s.id = o.shopId
+      WHERE o.id = ? AND o.shopId = ? LIMIT 1`,
+    [orderId, shopId],
+  );
+  const r = rows[0];
+  const token = r?.trackingToken as string | null | undefined;
+  if (!r || !token || token.length === LEGACY_TRACKING_TOKEN_LENGTH)
+    return null;
+  const shop = {
+    subdomain: r.subdomain as string,
+    domainType: r.domainType as string | null,
+    customDomain: r.customDomain as string | null,
+    customDomainStatus: r.customDomainStatus as string | null,
+  };
+  const trackUrl = trackingLink(token, shop);
+  if (!trackUrl) return null;
+  const query = new URLSearchParams({ token, shop: shop.subdomain });
+  return {
+    trackUrl,
+    photoUrl: storefrontApiUrl(shop, `/public/orders/delivery-photo?${query}`),
+  };
 }
 
 // The receiver of an order (NULL/NULL = the customer), shop-scoped, for the status

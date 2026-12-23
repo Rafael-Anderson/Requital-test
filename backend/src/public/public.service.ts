@@ -206,6 +206,7 @@ const ORDER_STAFF_COLUMNS = [
   'cashCollectedByDriverId',
   'manualPaymentReference',
   'adminSource',
+  'deliveryPhotoHiddenAt',
 ] as const;
 
 function omitKeys<T extends Record<string, unknown>>(

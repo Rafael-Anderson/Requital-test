@@ -22,6 +22,7 @@ import {
   ListDeliveryRunsQueryDto,
   ReadyOrdersQueryDto,
   ReorderStopsDto,
+  SetDeliveryPhotoVisibilityDto,
   UpdateDeliveryRunDto,
 } from './dto/delivery-run.dto';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -61,6 +62,25 @@ export class DeliveryRunsController {
     @Query() query: CashReconciliationQueryDto,
   ) {
     return this.runs.reconciliation(ctx, query);
+  }
+
+  // The delivery photo of one order, for the order screen.
+  @Get('by-order/:orderId/photo')
+  orderPhoto(
+    @CurrentUser() ctx: TenantContext,
+    @Param('orderId', ParseIntPipe) orderId: number,
+  ) {
+    return this.runs.getOrderPhoto(ctx, orderId);
+  }
+
+  // Hide the photo from the buyer on one order, or show it again.
+  @Put('by-order/:orderId/photo-visibility')
+  setOrderPhotoVisibility(
+    @CurrentUser() ctx: TenantContext,
+    @Param('orderId', ParseIntPipe) orderId: number,
+    @Body() dto: SetDeliveryPhotoVisibilityDto,
+  ) {
+    return this.runs.setPhotoHidden(ctx, orderId, dto.hidden);
   }
 
   @Get(':id/sheet')

@@ -23,6 +23,7 @@ import type {
   UdoraWritebackKind,
   Campaign,
   CampaignStatusInfo,
+  OrderDeliveryPhoto,
   DeliveryRunDetail,
   DeliveryRunListItem,
   DeliveryRunStatus,
@@ -422,13 +423,13 @@ async function apiFetch<T>(path: string, init?: RequestInit, isRetry = false): P
 // than JSON (the invoice HTML preview) — same cookie/401-refresh-retry
 // contract, just without the JSON parse apiFetch always does on its
 // response body.
-async function apiFetchText(path: string, isRetry = false): Promise<string> {
+async function apiFetchRaw(path: string, isRetry = false): Promise<Response> {
   const res = await fetch(`${API_URL}${path}`, { credentials: "include" });
   if (!res.ok) {
     if (res.status === 401 && !isRetry) {
       try {
         await refreshAccessToken();
-        return apiFetchText(path, true);
+        return apiFetchRaw(path, true);
       } catch {
         notifyUnauthorized();
       }
@@ -437,7 +438,11 @@ async function apiFetchText(path: string, isRetry = false): Promise<string> {
     }
     throw new ApiError(`Request failed (${res.status})`, res.status);
   }
-  return res.text();
+  return res;
+}
+
+async function apiFetchText(path: string): Promise<string> {
+  return (await apiFetchRaw(path)).text();
 }
 
 // ANL-11: pulls a report from the server's streaming CSV endpoint and hands it
@@ -2932,6 +2937,22 @@ export function sendRunLinkWhatsApp(id: number) {
 
 export function getRunSheetHtml(id: number) {
   return apiFetchText(`/delivery-runs/${id}/sheet`);
+}
+
+export function getOrderDeliveryPhoto(orderId: number) {
+  return apiFetch<{ photo: OrderDeliveryPhoto | null }>(`/delivery-runs/by-order/${orderId}/photo`);
+}
+
+export function setOrderDeliveryPhotoHidden(orderId: number, hidden: boolean) {
+  return apiFetch<{ photo: OrderDeliveryPhoto | null }>(`/delivery-runs/by-order/${orderId}/photo-visibility`, {
+    method: "PUT",
+    body: JSON.stringify({ hidden }),
+  });
+}
+
+// The photo is private (staff cookie, no public address), so an <img> gets it as a Blob.
+export async function getDeliveryPhotoBlob(runId: number, stopId: number): Promise<Blob> {
+  return (await apiFetchRaw(`/delivery-runs/${runId}/stops/${stopId}/proof-photo`)).blob();
 }
 
 // ---- Customer CRM: tags, notes, consent (CUS-2 / CUS-3 / CUS-11) ----

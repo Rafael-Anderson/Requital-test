@@ -5,6 +5,7 @@ import { DatabaseService } from '../database/database.service';
 import { createLogger } from '../common/logging/logger';
 import { FeaturesService } from '../features/features.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
+import { removeOrderDeliveryProofs } from '../drivers/proof-photo-cleanup';
 import { JobsService } from '../jobs/jobs.service';
 import { OrderNotificationsService } from '../orders/order-notifications.service';
 import { deleteMetafieldValues } from '../metafields/metafield-cleanup';
@@ -326,7 +327,7 @@ export class ShopifyWebhooksService implements OnModuleInit {
   // Removed from each order: customer name, phone and email, the delivery
   // address and area, the map pin, the customer note (deliveryNotes), the
   // receiver name and phone and the gift message, every line note, the Shopify
-  // note attributes and the Shopify customer id, the same personal keys inside
+  // note attributes and the Shopify customer id, any delivery photo, the same personal keys inside
   // any frozen invoice / credit-note snapshot, and the raw webhook payloads.
   // Kept: amounts, line items, dates, statuses, payment status and the Shopify
   // order number. The order is marked customerDataRemovedAt (the admin shows
@@ -382,6 +383,8 @@ export class ShopifyWebhooksService implements OnModuleInit {
         else kept++;
       }
       const anonymisedSet = new Set(anonymised);
+      // A delivery photo can show the person or their door.
+      await removeOrderDeliveryProofs(c, this.jobs, shopId, orderIds);
 
       for (const o of orows) {
         // Already removed by an earlier request: its customer link was decided then

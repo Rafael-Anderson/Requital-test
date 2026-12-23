@@ -297,3 +297,31 @@ describe('renderInvoiceHtml unverified address warning', () => {
     expect(flagged('INVOICE')).not.toContain(WARNING);
   });
 });
+
+describe('gift message', () => {
+  const giftMessage = 'Happy birthday <b>Mum</b>\nعيد ميلاد سعيد';
+
+  it('prints on the packing slip, escaped, keeping its line breaks and direction', () => {
+    const html = renderInvoiceHtml(data({ type: 'PACKING_SLIP', giftMessage }));
+    expect(html).toContain('<h3>Gift message</h3>');
+    expect(html).toContain(
+      '<p dir="auto">Happy birthday &lt;b&gt;Mum&lt;/b&gt;\nعيد ميلاد سعيد</p>',
+    );
+  });
+
+  it('never prints on an invoice or a credit note', () => {
+    for (const type of ['INVOICE', 'CREDIT_NOTE'] as const) {
+      expect(renderInvoiceHtml(data({ type, giftMessage }))).not.toContain(
+        'Happy birthday',
+      );
+    }
+  });
+
+  it('prints no empty box without a message', () => {
+    for (const none of [null, undefined, '   ']) {
+      expect(
+        renderInvoiceHtml(data({ type: 'PACKING_SLIP', giftMessage: none })),
+      ).not.toContain('Gift message');
+    }
+  });
+});

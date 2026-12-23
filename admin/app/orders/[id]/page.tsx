@@ -26,6 +26,7 @@ import OrderNotesSection from "@/components/OrderNotesSection";
 import TruncatedRef from "@/components/ui/TruncatedRef";
 import OrderReturnsSection from "@/components/OrderReturnsSection";
 import EditOrderItemsModal from "@/components/EditOrderItemsModal";
+import DeliveryPhotoCard, { DELIVERY_PHOTO_ROLES } from "@/components/orders/DeliveryPhotoCard";
 import SliderDeliveryPanel from "@/components/SliderDeliveryPanel";
 import Money from "@/components/Money";
 import CancelOrderDialog from "@/components/orders/CancelOrderDialog";
@@ -234,6 +235,10 @@ export default function OrderDetailPage() {
           {order.deliveryTimeSlot ? ` · ${order.deliveryTimeSlot}` : ""}
         </p>
       </Card>
+
+      {user && DELIVERY_PHOTO_ROLES.includes(user.role) && order.orderType !== "pickup" && (
+        <DeliveryPhotoCard key={order.id} orderId={order.id} page />
+      )}
 
       {user &&
         SLIDER_ROLES.includes(user.role) &&

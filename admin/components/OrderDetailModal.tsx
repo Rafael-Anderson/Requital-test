@@ -28,6 +28,7 @@ import Thumbnail from "@/components/ui/Thumbnail";
 import { useToast } from "@/components/ui/Toast";
 import OrderNotesSection from "@/components/OrderNotesSection";
 import TruncatedRef from "@/components/ui/TruncatedRef";
+import DeliveryPhotoCard, { DELIVERY_PHOTO_ROLES } from "@/components/orders/DeliveryPhotoCard";
 import OrderSourceCard from "@/components/OrderSourceCard";
 import AddressUnverifiedNotice from "@/components/AddressUnverifiedNotice";
 import DropoffPinPicker from "@/components/DropoffPinPicker";
@@ -677,6 +678,10 @@ export default function OrderDetailModal({
                 )}
                 {order.attribution !== undefined && <OrderSourceCard attribution={order.attribution} />}
 
+
+                {user && DELIVERY_PHOTO_ROLES.includes(user.role) && order.orderType !== "pickup" && (
+                  <DeliveryPhotoCard key={order.id} orderId={order.id} />
+                )}
 
                 <section className="border border-gray-200 rounded-lg p-4 dark:border-white/10">
                   <h3 className="font-medium mb-2">External delivery</h3>

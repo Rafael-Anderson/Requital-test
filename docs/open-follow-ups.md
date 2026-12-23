@@ -40,7 +40,8 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 - `updateDeliveryFee` re-checks only the status under its lock, so a total from stale items can win.
 - Orders older than migration `20261010100000` have no consumption record and keep the old stock behaviour, on purpose.
 - `product-order-items.service.ts` selects variants without `shopId`; the product check makes it safe today.
-- The packing slip does not print the gift message.
+- A gateway refund that failed cannot be retried from the admin: `POST /orders/:id/returns/:returnId/retry-provider-refund` works but has no button, and the returns list does not say the refund failed.
+- Cash per driver (`GET /delivery-runs/cash-reconciliation`) has no screen.
 - `ProductCatalogService` is about 1,850 lines. Splitting out variants and options is next (D-11).
 
 ## Purchasing and stock
@@ -59,7 +60,18 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 - Customers who registered before email verification existed cannot reset a password until they log in once and verify.
 - An anonymised customer's old survey link still accepts an answer.
 
+## Settings and routes that lead nowhere (audit, 2026-12-23)
+
+- "Preparation + Delivery Time" and "Preparation + Pickup Time" are saved and read by nothing.
+- Store Configuration shows "Coming Soon" switches that do nothing: pre-orders, WhatsApp notifications (`notifyWhatsapp`), birthday discount, customer confirmation, dynamic theme builder, delivery calendar. Build or remove each. `asapDeliveryEnabled` and `externalDeliveryEnabled` are unused too.
+- No merchant screen: `GET /audit-log`, `/channels/stats`, channel prep time (no provider implements it), replaying a channel event, deleting a channel mapping.
+- No staff screen: the currency-rates editor, `zone-mapping-status`, shops without a subscription.
+- The draft-order routes `/complete` and `/send-invoice` have no caller.
+- Decided but not built: gift mode at checkout (D13), saved recipients and occasion reminders (D13), WhatsApp merchant alerts with Confirm and Reject buttons (D15, needs Meta templates), benchmarking between shops (D12, needs a lawyer), applying a template to an existing theme.
+
 ## Security and platform
+
+- Two delivery runs dispatched at the same instant can deadlock in MySQL on `deliveryrunlink` (gap lock on `runId`); one request answers 500 and a retry works. Seen in local tests only.
 
 - Several jobs that carry links are not marked `sensitive` (reset, verification, invites, survey, gift cards, cart recovery, unsubscribe), so `GET /jobs/failed` can show a live link. Some of their idempotency keys contain the raw token.
 - Platform-admin sessions are one 12-hour token: no list, no revoke.
@@ -73,7 +85,7 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 
 ## Delivery and channels
 
-- **Remove the legacy zone matcher** once `GET /platform-admin/zone-mapping-status` is empty. The notice period ended on 2026-10-15.
+- **Remove the legacy zone matcher** once `GET /platform-admin/zone-mapping-status` is empty. The notice period ended on 2026-10-15, so only that check is left.
 - A distance-band delivery fee is not built.
 - Deliveroo: catalogue guidelines not met yet (own categories, allergens, age and alcohol fields) and just-in-time screen guidelines (sort by rider arrival, arrival and overdue alerts) are in `docs/integrations/deliveroo-retail.md`. Whether `{restaurant_id}` in the active-orders path is the location id is unconfirmed. Opt-in automatic confirm of scheduled orders does nothing for Retail locations. Cases where a Requital order can still differ from Deliveroo's after an item change are listed there too (section 2c).
 - noon: the acknowledgement deadline and category field names are unconfirmed (`docs/integrations/noon-marketplace.md`).

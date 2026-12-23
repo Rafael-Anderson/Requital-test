@@ -1496,6 +1496,8 @@ export interface Shop {
   // productAttributesEnabled/productFaqsEnabled toggles).
   productEditorMode: "simple" | "advanced";
   customerSurveyEnabled: boolean;
+  // The buyer sees the delivery photo (order page and delivered email).
+  sendDeliveryPhotoToCustomer: boolean;
   disableStoreCart: boolean;
   cartDisabledMode: "buy_now" | "contact_to_order";
 
@@ -4024,6 +4026,19 @@ export interface RunCashTotal {
   difference: string;
   pending: string;
   discrepancies: number;
+}
+
+// The driver's delivery photo as shown on an order. customerSees is what the
+// buyer's own link does right now; hidden = staff hid it on this order.
+export interface OrderDeliveryPhoto {
+  runId: number;
+  stopId: number;
+  takenAt: string | null;
+  driverName: string | null;
+  stopStatus: "pending" | "delivered" | "failed";
+  hidden: boolean;
+  shopSends: boolean;
+  customerSees: boolean;
 }
 
 export interface DeliveryRunStop {
