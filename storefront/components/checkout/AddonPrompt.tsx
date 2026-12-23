@@ -119,7 +119,7 @@ export default function AddonPrompt({
           ))}
         </div>
         <div className="mt-4 flex items-center gap-3">
-          <button type="button" onClick={onDone} className="text-sm text-zinc-500 hover:underline cursor-pointer">
+          <button type="button" onClick={onDone} className="tap text-sm text-zinc-500 hover:underline cursor-pointer">
             Skip
           </button>
           <button

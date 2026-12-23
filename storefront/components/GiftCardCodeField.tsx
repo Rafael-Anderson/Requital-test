@@ -91,7 +91,7 @@ export default function GiftCardCodeField({
           Gift card <strong>{giftCardCode}</strong>{" "}
           {checking ? "checking…" : remainingBalance !== null ? `applied (balance ${remainingBalance})` : "applied"}
         </span>
-        <button type="button" onClick={remove} className="text-zinc-500 hover:text-red-600 cursor-pointer">
+        <button type="button" onClick={remove} className="tap text-zinc-500 hover:text-red-600 cursor-pointer">
           Remove
         </button>
       </div>
@@ -111,13 +111,13 @@ export default function GiftCardCodeField({
             }
           }}
           placeholder="Gift card code"
-          className="flex-1 h-9 rounded-lg border border-stroke bg-background px-3 text-sm outline-none focus:border-accent transition-colors"
+          className="flex-1 min-w-0 h-9 max-md:h-11 rounded-lg border border-stroke bg-background px-3 text-sm outline-none focus:border-accent transition-colors"
         />
         <button
           type="button"
           onClick={apply}
           disabled={checking || !input.trim()}
-          className="h-9 px-3 rounded-lg border border-stroke text-sm cursor-pointer disabled:opacity-50 hover:bg-black/5 transition-colors"
+          className="h-9 max-md:h-11 px-3 rounded-lg border border-stroke text-sm cursor-pointer disabled:opacity-50 hover:bg-black/5 transition-colors"
         >
           {checking ? "Checking…" : "Apply"}
         </button>

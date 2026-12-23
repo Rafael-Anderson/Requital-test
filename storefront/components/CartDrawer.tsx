@@ -92,7 +92,7 @@ export default function CartDrawer() {
       >
         <div className="flex items-center justify-between px-4 py-3 border-b border-stroke shrink-0">
           <h2 className="font-semibold">Your cart</h2>
-          <button type="button" data-autofocus onClick={closeDrawer} aria-label="Close cart" className="flex items-center justify-center size-10 rounded-full hover:bg-mouse-over/10 cursor-pointer">
+          <button type="button" data-autofocus onClick={closeDrawer} aria-label="Close cart" className="tap flex items-center justify-center size-10 rounded-full hover:bg-mouse-over/10 cursor-pointer">
             <X className="size-4" {...iconStyleProps(shop?.iconStyle, 1.75)} />
           </button>
         </div>
@@ -127,7 +127,7 @@ export default function CartDrawer() {
               >
                 Proceed to checkout
               </Link>
-              <Link href={`${shopBasePath}/cart`} onClick={closeDrawer} className="block w-full text-center text-sm text-zinc-500 hover:text-accent-text">
+              <Link href={`${shopBasePath}/cart`} onClick={closeDrawer} className="tap block w-full text-center text-sm text-zinc-500 hover:text-accent-text">
                 View full cart
               </Link>
             </div>

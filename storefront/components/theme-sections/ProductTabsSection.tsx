@@ -89,7 +89,7 @@ export default function ProductTabsSection({
             type="button"
             onClick={() => setSelectedId(tab.id)}
             aria-pressed={tab.id === activeId}
-            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors ${
+            className={`px-4 py-1.5 max-md:py-3 rounded-full text-sm font-medium transition-colors ${
               tab.id === activeId
                 ? "bg-accent text-accent-foreground"
                 : "border border-stroke text-foreground hover:bg-mouse-over/10"

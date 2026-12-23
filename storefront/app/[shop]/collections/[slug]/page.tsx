@@ -428,12 +428,12 @@ export default function CollectionPage() {
             width pinned to the far right. */}
         <div className="flex flex-wrap items-end gap-4 mb-6 pb-4 border-b border-stroke">
           {siblings.length > 0 && (
-            <label className="text-sm">
+            <label className="text-sm min-w-0 max-md:w-full">
               <span className="block text-xs text-zinc-500 mb-1">Category</span>
               <select
                 value={collection.slug}
                 onChange={(e) => router.push(`${shopBasePath}/collections/${e.target.value}`)}
-                className={`h-11 rounded-lg border border-stroke ${FILTER_FIELD_BG} px-3 text-sm text-foreground`}
+                className={`h-11 rounded-lg border border-stroke ${FILTER_FIELD_BG} max-md:w-full px-3 text-sm text-foreground`}
               >
                 <option value={collection.slug}>{collection.name}</option>
                 {siblings.map((s) => (
@@ -504,7 +504,7 @@ export default function CollectionPage() {
               <button
                 type="button"
                 onClick={() => setShowAllBrands((v) => !v)}
-                className="mt-2 text-xs text-accent-text hover:underline cursor-pointer"
+                className="tap mt-2 text-xs text-accent-text hover:underline cursor-pointer"
               >
                 {showAllBrands ? "Show less" : `Show ${brandFacets.length - 6} more`}
               </button>
@@ -543,7 +543,7 @@ export default function CollectionPage() {
               type="button"
               disabled={page <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="h-9 px-3 rounded-lg border border-stroke text-sm disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="h-9 max-md:h-11 px-3 rounded-lg border border-stroke text-sm disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               Prev
             </button>
@@ -552,7 +552,7 @@ export default function CollectionPage() {
                 key={n}
                 type="button"
                 onClick={() => setPage(n)}
-                className={`h-9 min-w-9 px-2 rounded-lg border text-sm cursor-pointer ${
+                className={`h-9 max-md:h-11 min-w-9 px-2 rounded-lg border text-sm cursor-pointer ${
                   n === page ? "border-accent bg-accent/10 text-accent-text" : "border-stroke hover:border-black/30"
                 }`}
               >
@@ -563,7 +563,7 @@ export default function CollectionPage() {
               type="button"
               disabled={page >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="h-9 px-3 rounded-lg border border-stroke text-sm disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="h-9 max-md:h-11 px-3 rounded-lg border border-stroke text-sm disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               Next
             </button>

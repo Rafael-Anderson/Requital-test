@@ -126,7 +126,7 @@ export default function SearchBar({
         onClick={() => setOpen((o) => !o)}
         aria-label="Search"
         aria-expanded={open}
-        className={`flex items-center justify-center hover:bg-mouse-over/10 transition-colors cursor-pointer ${showLabel ? "gap-1.5 h-9 px-3 rounded-full" : "size-9 rounded-full"}`}
+        className={`flex items-center justify-center hover:bg-mouse-over/10 transition-colors cursor-pointer ${showLabel ? "gap-1.5 h-9 max-md:h-11 px-3 rounded-full" : "tap size-9 rounded-full"}`}
       >
         <Search className="size-5" {...iconProps} style={iconOverrideStyle} />
         {showLabel && <span className="text-sm">Search</span>}
@@ -145,7 +145,7 @@ export default function SearchBar({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search products…"
-              className="w-full h-9 rounded-md border border-popover-border bg-background px-3 text-sm outline-none focus:border-accent transition-colors"
+              className="w-full h-9 max-md:h-11 rounded-md border border-popover-border bg-background px-3 text-sm outline-none focus:border-accent transition-colors"
             />
           </div>
           <div className="max-h-80 overflow-y-auto">

@@ -65,7 +65,7 @@ export default function DeliveryAddressFields({ state }: { state: CheckoutFormSt
           type="button"
           onClick={useMyLocation}
           disabled={locating}
-          className={`h-9 px-3 rounded-lg text-sm cursor-pointer disabled:opacity-50 ${BUTTON_OUTLINE_CLASS}`}
+          className={`h-9 max-md:h-11 px-3 rounded-lg text-sm cursor-pointer disabled:opacity-50 ${BUTTON_OUTLINE_CLASS}`}
         >
           {locating ? "Locating…" : "📍 Use my location"}
         </button>

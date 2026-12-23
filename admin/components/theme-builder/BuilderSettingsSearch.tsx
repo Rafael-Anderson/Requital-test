@@ -132,7 +132,7 @@ export default function BuilderSettingsSearch({
           id={listId}
           role="listbox"
           aria-label="Matching settings"
-          className="absolute end-0 top-full z-50 mt-1 max-h-96 w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border border-black/10 bg-surface p-1.5 shadow-lg dark:border-white/15 dark:bg-zinc-900"
+          className="absolute end-0 top-full z-50 mt-1 max-h-96 w-80 max-w-[calc(100vw-2rem)] max-md:w-full max-md:max-w-none overflow-y-auto rounded-xl border border-black/10 bg-surface p-1.5 shadow-lg dark:border-white/15 dark:bg-zinc-900"
         >
           {groups.length === 0 ? (
             <p className="px-3 py-4 text-center text-sm text-zinc-500">No settings match</p>

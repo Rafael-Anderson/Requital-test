@@ -45,7 +45,7 @@ export default function WishlistButton({ productId }: { productId: number }) {
       onAnimationEnd={() => setAdding(false)}
       aria-pressed={active}
       aria-label={active ? "Remove from wishlist" : "Add to wishlist"}
-      className={`absolute top-2 left-2 z-10 grid h-8 w-8 place-items-center rounded-full bg-background/90 text-product-name shadow-sm shadow-black/10 transition-colors hover:bg-background${
+      className={`tap absolute top-2 left-2 z-10 grid h-8 w-8 place-items-center rounded-full bg-background/90 text-product-name shadow-sm shadow-black/10 transition-colors hover:bg-background${
         adding && animClass ? ` ${animClass}` : ""
       }`}
     >

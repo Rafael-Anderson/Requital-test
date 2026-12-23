@@ -32,7 +32,7 @@ export default function StorefrontErrorState({ variant }: StorefrontErrorStatePr
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="mt-2 h-10 px-5 rounded-md bg-[#0d9488] text-white text-sm font-medium hover:opacity-90 cursor-pointer"
+          className="mt-2 h-10 max-md:h-11 px-5 rounded-md bg-[#0d9488] text-white text-sm font-medium hover:opacity-90 cursor-pointer"
         >
           Try again
         </button>

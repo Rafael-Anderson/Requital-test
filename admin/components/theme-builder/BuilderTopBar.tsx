@@ -4,8 +4,9 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { confirmDialog } from "@/lib/dialogs";
-import { ArrowLeft, Monitor, PanelLeft, Redo2, Search, Smartphone, Tablet, Undo2 } from "lucide-react";
+import { ArrowLeft, Monitor, MoreHorizontal, PanelLeft, Pencil, RotateCcw, Redo2, Search, Smartphone, Tablet, Undo2 } from "lucide-react";
 import Button from "@/components/ui/Button";
+import DropdownMenu from "@/components/ui/DropdownMenu";
 import Tooltip from "@/components/ui/Tooltip";
 import BuilderSettingsSearch from "./BuilderSettingsSearch";
 import { PreviewPageSelector } from "./PreviewFrame";
@@ -116,6 +117,16 @@ export default function BuilderTopBar({
     await updateThemeDraft(themeId, { name: trimmed });
   }
 
+  function startRename() {
+    setNameDraft(theme?.name ?? "");
+    setEditingName(true);
+  }
+
+  function openSearch() {
+    setSearchExpanded(true);
+    requestAnimationFrame(() => searchRef.current?.focus());
+  }
+
   function confirmLeave(e: MouseEvent<HTMLAnchorElement>) {
     if (!dirty) return;
     e.preventDefault();
@@ -125,7 +136,7 @@ export default function BuilderTopBar({
   }
 
   return (
-    <header className="relative z-30 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-surface px-2 dark:border-white/10 dark:bg-zinc-900 sm:px-3">
+    <header className="relative z-30 max-md:z-50 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-surface px-2 dark:border-white/10 dark:bg-zinc-900 sm:px-3">
       {/* Start: back, shop and theme name, live/draft chip */}
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <Tooltip label="Back to themes">
@@ -139,12 +150,12 @@ export default function BuilderTopBar({
           </Link>
         </Tooltip>
         {onTogglePanel && (
-          <IconButton label={panelOpen ? "Hide panel" : "Show panel"} onClick={onTogglePanel} pressed={panelOpen} className="lg:hidden">
+          <IconButton label={panelOpen ? "Hide panel" : "Show panel"} onClick={onTogglePanel} pressed={panelOpen} className="max-md:hidden lg:hidden">
             <PanelLeft className="size-4" />
           </IconButton>
         )}
         <div className="min-w-0">
-          <p className="truncate text-[13px] font-semibold leading-tight text-text-primary dark:text-zinc-50">{shopName}</p>
+          <p className="truncate text-[13px] max-md:text-[15px] font-semibold leading-tight text-text-primary dark:text-zinc-50">{shopName}</p>
           {editingName ? (
             <input
               autoFocus
@@ -153,21 +164,19 @@ export default function BuilderTopBar({
               onChange={(e) => setNameDraft(e.target.value)}
               onBlur={() => void commitName(theme.id, theme.name)}
               onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-              className="h-5 w-40 rounded border border-border px-1 text-xs dark:border-white/15 dark:bg-zinc-900"
+              className="h-5 w-40 max-md:w-full rounded border border-border px-1 text-xs dark:border-white/15 dark:bg-zinc-900"
             />
           ) : (
             <button
               type="button"
-              onClick={() => {
-                setNameDraft(theme.name);
-                setEditingName(true);
-              }}
+              onClick={startRename}
               title="Rename theme"
-              className="block max-w-full cursor-pointer truncate text-start text-xs leading-tight text-text-muted hover:underline"
+              className="block max-w-full max-md:hidden cursor-pointer truncate text-start text-xs leading-tight text-text-muted hover:underline"
             >
               {theme.name}
             </button>
           )}
+          {!editingName && <p className="truncate text-xs leading-tight text-text-muted md:hidden">{theme.name}</p>}
         </div>
         <span
           className={`hidden shrink-0 rounded-full px-2 py-0.5 text-[11px] max-md:text-xs font-semibold sm:inline ${
@@ -199,7 +208,7 @@ export default function BuilderTopBar({
           editor={editor}
           inputRef={searchRef}
           onDone={() => setSearchExpanded(false)}
-          className={`${searchExpanded ? "block" : "hidden"} w-[240px] max-xl:absolute max-xl:end-2 max-xl:top-[calc(100%+4px)] max-xl:max-w-[calc(100vw-1rem)] xl:block`}
+          className={`${searchExpanded ? "block" : "hidden"} w-[240px] max-md:start-2 max-md:w-auto max-xl:absolute max-xl:end-2 max-xl:top-[calc(100%+4px)] max-xl:max-w-[calc(100vw-1rem)] xl:block`}
         />
         <IconButton
           label="Search settings (Ctrl+K)"
@@ -208,7 +217,7 @@ export default function BuilderTopBar({
             requestAnimationFrame(() => searchRef.current?.focus());
           }}
           pressed={searchExpanded}
-          className="xl:hidden"
+          className="max-md:hidden xl:hidden"
         >
           <Search className="size-4" />
         </IconButton>
@@ -225,6 +234,40 @@ export default function BuilderTopBar({
             Discard
           </Button>
         </span>
+        <div className="md:hidden">
+          <DropdownMenu
+            title="Theme"
+            trigger={({ toggle }) => (
+              <button type="button" onClick={toggle} aria-label="More" className="flex size-11 items-center justify-center rounded-lg text-text-muted active:bg-black/5 dark:active:bg-white/10">
+                <MoreHorizontal className="size-5" aria-hidden />
+              </button>
+            )}
+          >
+            {(close) =>
+              [
+                { label: "Search settings", Icon: Search, run: openSearch, off: false },
+                { label: "Undo", Icon: Undo2, run: undo, off: !canUndo },
+                { label: "Redo", Icon: Redo2, run: redo, off: !canRedo },
+                { label: "Rename theme", Icon: Pencil, run: startRename, off: false },
+                { label: "Discard changes", Icon: RotateCcw, run: () => void discard(), off: !dirty },
+              ].map(({ label, Icon, run, off }) => (
+                <button
+                  key={label}
+                  type="button"
+                  disabled={off}
+                  onClick={() => {
+                    close();
+                    run();
+                  }}
+                  className="flex w-full items-center gap-3 px-3 text-start disabled:opacity-40"
+                >
+                  <Icon aria-hidden />
+                  {label}
+                </button>
+              ))
+            }
+          </DropdownMenu>
+        </div>
         <Button variant="primary" size="sm" loading={publishing} onClick={() => void publish()}>
           Publish
         </Button>

@@ -30,7 +30,7 @@ export default function PriceRangeSlider({
 
   return (
     <div className="w-full min-w-40">
-      <div className="relative h-4 flex items-center">
+      <div className="relative h-4 max-md:h-11 flex items-center">
         <div className="absolute inset-x-0 h-1 rounded-full bg-black/10" />
         <div className="absolute h-1 rounded-full bg-accent" style={{ left: `${loPct}%`, right: `${100 - hiPct}%` }} />
         <input
@@ -40,7 +40,7 @@ export default function PriceRangeSlider({
           max={max}
           value={lo}
           onChange={(e) => onChange([Math.min(Number(e.target.value), hi), hi])}
-          className="range-thumb absolute inset-x-0 w-full h-4 bg-transparent"
+          className="range-thumb absolute inset-x-0 w-full h-4 max-md:h-11 bg-transparent"
         />
         <input
           type="range"
@@ -49,7 +49,7 @@ export default function PriceRangeSlider({
           max={max}
           value={hi}
           onChange={(e) => onChange([lo, Math.max(Number(e.target.value), lo)])}
-          className="range-thumb absolute inset-x-0 w-full h-4 bg-transparent"
+          className="range-thumb absolute inset-x-0 w-full h-4 max-md:h-11 bg-transparent"
         />
       </div>
       <p className="mt-1.5 text-xs text-zinc-500 whitespace-nowrap">

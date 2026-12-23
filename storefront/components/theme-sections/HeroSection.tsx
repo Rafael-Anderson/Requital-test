@@ -178,7 +178,7 @@ function HeroSlideshow({
               onClick={() => setIndex(i)}
               aria-label={`Go to slide ${i + 1}`}
               aria-current={i === active}
-              className="group flex h-6 min-w-6 items-center justify-center px-1 cursor-pointer"
+              className="tap group flex h-6 min-w-6 items-center justify-center px-1 cursor-pointer"
             >
               <span
                 aria-hidden="true"
@@ -202,6 +202,14 @@ function HeroSlideshow({
       )}
     </div>
   );
+}
+
+// One long word in a large heading ran off the side of the narrowest phones. Under 340px
+// wide the size is capped at 15% of the screen; from 340px up the second value is far larger
+// than any heading, so nothing changes there.
+function fitNarrowScreen(style: CSSProperties): CSSProperties {
+  if (!style.fontSize) return style;
+  return { ...style, fontSize: `min(${style.fontSize}, max(15vw, (100vw - 340px) * 1000))`, overflowWrap: "break-word" };
 }
 
 // Falls back to the global heading font (--theme-heading-font, see
@@ -278,7 +286,7 @@ export default function HeroSection({ sectionId, settings, blocks }: { sectionId
             key={block.id}
             {...editableAttrs(previewMode, { id: block.id, sectionId, type: "heading", reorderable: true })}
             className="text-3xl sm:text-4xl font-bold"
-            style={{ ...themeTextPresetStyle("h1"), ...typographyStyle(settings.typography), ...resolveTextElementStyle(block.settings) }}
+            style={fitNarrowScreen({ ...themeTextPresetStyle("h1"), ...typographyStyle(settings.typography), ...resolveTextElementStyle(block.settings) })}
             dangerouslySetInnerHTML={{ __html: sanitizeDescriptionHtml(text) }}
           />
         );

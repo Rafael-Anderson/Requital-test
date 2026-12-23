@@ -75,7 +75,7 @@ function MenuItemRow({ item, shopBasePath, onNavigate }: { item: MenuItem; shopB
       </summary>
       <div className="pb-2">
         {links.map((l) => (
-          <Link key={l.id} href={l.href} onClick={onNavigate} className="block px-6 py-2 text-sm opacity-80">
+          <Link key={l.id} href={l.href} onClick={onNavigate} className="block px-6 py-3 text-sm opacity-80">
             {l.label}
           </Link>
         ))}
@@ -98,7 +98,7 @@ export function MobileNavTrigger() {
       aria-label="Open menu"
       aria-haspopup="dialog"
       aria-expanded={open}
-      className="flex items-center justify-center size-9 shrink-0 rounded-full hover:bg-mouse-over/10 transition-colors cursor-pointer md:hidden"
+      className="tap flex items-center justify-center size-9 shrink-0 rounded-full hover:bg-mouse-over/10 transition-colors cursor-pointer md:hidden"
     >
       <MenuIcon className="size-5" {...iconStyleProps(shop?.iconStyle, 1.75)} />
     </button>
@@ -262,7 +262,7 @@ export default function MobileNav({ mode }: { mode: Exclude<MobileNavMode, "scro
 
   if (mode === "bottom-bar") {
     const accountHref = customer ? `${shopBasePath}/account` : `${shopBasePath}/account/login`;
-    const tabClass = "flex flex-col items-center justify-center gap-0.5 flex-1 h-full text-[11px]";
+    const tabClass = "flex flex-col items-center justify-center gap-0.5 flex-1 h-full text-xs";
     return (
       <nav
         aria-label="Mobile navigation"
@@ -289,7 +289,7 @@ export default function MobileNav({ mode }: { mode: Exclude<MobileNavMode, "scro
         <button type="button" onClick={openDrawer} data-fly-to-cart-target className={`${tabClass} relative cursor-pointer`}>
           <ShoppingCart className="size-5" />
           {count > 0 && (
-            <span className="absolute top-0.5 right-1/2 translate-x-3 flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-accent text-accent-foreground text-[9px] font-medium">
+            <span className="absolute top-0.5 right-1/2 translate-x-3 flex items-center justify-center min-w-4.5 h-4.5 px-1 rounded-full bg-accent text-accent-foreground text-xs font-medium">
               {count}
             </span>
           )}
@@ -334,11 +334,11 @@ export default function MobileNav({ mode }: { mode: Exclude<MobileNavMode, "scro
             // invisible off-screen menu). role/aria-modal only apply while open.
             inert={!open}
             {...(open ? { role: "dialog", "aria-modal": true } : {})}
-            className={`absolute ${panelPositionClass} bg-header text-header-fg shadow-xl overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)] ${transitionClass} ${panelTransform}`}
+            className={`absolute ${panelPositionClass} bg-header text-header-fg ${open ? "shadow-xl" : ""} overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)] ${transitionClass} ${panelTransform}`}
           >
             <div className="flex items-center justify-between px-4 py-3 border-b border-current/10">
               <span className="text-sm font-semibold">Menu</span>
-              <button type="button" data-autofocus onClick={() => setOpen(false)} aria-label="Close menu" className="flex items-center justify-center size-10 rounded-full">
+              <button type="button" data-autofocus onClick={() => setOpen(false)} aria-label="Close menu" className="tap flex items-center justify-center size-10 rounded-full">
                 <X className="size-5" />
               </button>
             </div>

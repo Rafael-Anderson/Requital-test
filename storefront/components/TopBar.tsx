@@ -47,7 +47,7 @@ interface TopBarProps {
 function Logo({ shopSlug, shop }: { shopSlug: string; shop: Shop | null }) {
   const { shopBasePath } = useShop();
   return (
-    <Link href={shopBasePath || "/"} className="flex items-center gap-2 min-w-0">
+    <Link href={shopBasePath || "/"} className="tap flex items-center gap-2 min-w-0">
       {shop?.logoUrl ? (
         <StoreImage sizes="160px" maxWidth={160} eager src={shop.logoUrl} alt={businessName(shop)} className="h-8 max-w-[36vw] sm:max-w-40 object-contain shrink-0" />
       ) : (
@@ -69,7 +69,7 @@ function CartIconButton({ shop, count }: { shop: Shop | null; count: number }) {
   // PDP-side buy-now/contact-to-order CTA swap.
   if (shop?.disableStoreCart) return null;
   const iconProps = iconStyleProps(shop?.iconStyle, 1.75);
-  const className = "relative flex items-center justify-center size-9 rounded-full hover:bg-mouse-over/10 transition-colors";
+  const className = "relative tap flex items-center justify-center size-9 rounded-full hover:bg-mouse-over/10 transition-colors";
   const content = (
     <>
       <ShoppingCart className="size-5" {...iconProps} />
@@ -109,18 +109,18 @@ function NavIcons({ shop, customer, count, showPhone = true, showAccount = true 
   return (
     <div className="flex items-center gap-1 shrink-0">
       {showPhone && contactNumber && (
-        <a href={`tel:${contactNumber}`} title={`Call ${contactNumber}`} className="flex items-center justify-center size-9 rounded-full hover:bg-mouse-over/10 transition-colors">
+        <a href={`tel:${contactNumber}`} title={`Call ${contactNumber}`} className="tap flex items-center justify-center size-9 rounded-full hover:bg-mouse-over/10 transition-colors">
           <Phone className="size-5" {...iconProps} />
         </a>
       )}
-      <Link href={`${shopBasePath}/orders/track`} title="Track an order" className="flex items-center justify-center size-9 rounded-full hover:bg-mouse-over/10 transition-colors">
+      <Link href={`${shopBasePath}/orders/track`} title="Track an order" className="tap flex items-center justify-center size-9 rounded-full hover:bg-mouse-over/10 transition-colors">
         <PackageSearch className="size-5" {...iconProps} />
       </Link>
       {showAccount && (
         <Link
           href={customer ? `${shopBasePath}/account` : `${shopBasePath}/account/login`}
           title={customer ? `Signed in as ${customer.name}` : "Sign in"}
-          className="flex items-center gap-1.5 px-2 h-9 rounded-full hover:bg-mouse-over/10 transition-colors"
+          className="flex items-center gap-1.5 px-2 h-9 tap rounded-full hover:bg-mouse-over/10 transition-colors"
         >
           <User className="size-5" {...iconProps} />
           {customer && <span className="hidden sm:inline text-sm max-w-24 truncate">{customer.name}</span>}
@@ -148,7 +148,7 @@ function TopBarLogoCenter(props: TopBarProps) {
     <div className={`mx-auto max-w-7xl px-4 ${headerPadding(props.shop)} grid grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-4`}>
       <div className="flex items-center gap-1">
         {contactNumber && (
-          <a href={`tel:${contactNumber}`} title={`Call ${contactNumber}`} className="flex items-center justify-center size-9 rounded-full hover:bg-mouse-over/10 transition-colors">
+          <a href={`tel:${contactNumber}`} title={`Call ${contactNumber}`} className="tap flex items-center justify-center size-9 rounded-full hover:bg-mouse-over/10 transition-colors">
             <Phone className="size-5" {...iconProps} />
           </a>
         )}
@@ -176,7 +176,7 @@ function TopBarMinimal(props: TopBarProps) {
           type="button"
           onClick={() => setMenuOpen((v) => !v)}
           aria-label={menuOpen ? "Close menu" : "Open menu"}
-          className="flex items-center justify-center size-9 rounded-full hover:bg-mouse-over/10 transition-colors cursor-pointer"
+          className="tap flex items-center justify-center size-9 rounded-full hover:bg-mouse-over/10 transition-colors cursor-pointer"
         >
           {menuOpen ? <X className="size-5" {...iconProps} /> : <Menu className="size-5" {...iconProps} />}
         </button>
@@ -189,16 +189,16 @@ function TopBarMinimal(props: TopBarProps) {
       {menuOpen && (
         <div className="flex flex-col gap-1 pt-2 mt-2 border-t border-stroke">
           {contactNumber && (
-            <a href={`tel:${contactNumber}`} className="flex items-center gap-2 py-2 text-sm hover:text-accent-text">
+            <a href={`tel:${contactNumber}`} className="flex items-center gap-2 py-2 max-md:py-3 text-sm hover:text-accent-text">
               <Phone className="size-4" {...iconProps} /> Call {contactNumber}
             </a>
           )}
-          <Link href={`${shopBasePath}/orders/track`} className="flex items-center gap-2 py-2 text-sm hover:text-accent-text" onClick={() => setMenuOpen(false)}>
+          <Link href={`${shopBasePath}/orders/track`} className="flex items-center gap-2 py-2 max-md:py-3 text-sm hover:text-accent-text" onClick={() => setMenuOpen(false)}>
             <PackageSearch className="size-4" {...iconProps} /> Track an order
           </Link>
           <Link
             href={props.customer ? `${shopBasePath}/account` : `${shopBasePath}/account/login`}
-            className="flex items-center gap-2 py-2 text-sm hover:text-accent-text"
+            className="flex items-center gap-2 py-2 max-md:py-3 text-sm hover:text-accent-text"
             onClick={() => setMenuOpen(false)}
           >
             <User className="size-4" {...iconProps} /> {props.customer ? props.customer.name : "Sign in"}

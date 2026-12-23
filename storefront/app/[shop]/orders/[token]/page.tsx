@@ -95,7 +95,7 @@ function PaymentBanner({ view, onCheckAgain }: { view: PaymentView; onCheckAgain
               update it here once the payment clears.
             </span>
           </p>
-          <button type="button" onClick={onCheckAgain} className="text-sm font-medium text-accent-text hover:underline">
+          <button type="button" onClick={onCheckAgain} className="tap text-sm font-medium text-accent-text hover:underline">
             Check again
           </button>
         </div>
@@ -140,7 +140,7 @@ function Timeline({ order }: { order: OrderLookupResult }) {
             </span>
             <span className={`h-0.5 flex-1 ${s.key === "delivered" ? "bg-transparent" : s.state === "done" ? "bg-accent" : "bg-foreground/15"}`} />
           </div>
-          <p className={`mt-2 text-[11px] leading-tight sm:text-xs ${s.state === "upcoming" ? "text-foreground/70" : "font-medium"}`}>{s.label}</p>
+          <p className={`mt-2 text-xs leading-tight ${s.state === "upcoming" ? "text-foreground/70" : "font-medium"}`}>{s.label}</p>
         </li>
       ))}
     </ol>
@@ -316,17 +316,17 @@ function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupRes
           <h2 className="mb-3 text-base font-semibold">Questions about your order?</h2>
           <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
             {wa && (
-              <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-accent-text hover:underline">
+              <a href={wa} target="_blank" rel="noopener noreferrer" className="tap inline-flex items-center gap-2 text-accent-text hover:underline">
                 <MessageCircle className="size-4" aria-hidden="true" /> WhatsApp
               </a>
             )}
             {phone && (
-              <a href={`tel:${phone}`} className="inline-flex items-center gap-2 text-accent-text hover:underline">
+              <a href={`tel:${phone}`} className="tap inline-flex items-center gap-2 text-accent-text hover:underline">
                 <Phone className="size-4" aria-hidden="true" /> {phone}
               </a>
             )}
             {email && (
-              <a href={`mailto:${email}`} className="text-accent-text hover:underline [overflow-wrap:anywhere]">
+              <a href={`mailto:${email}`} className="tap text-accent-text hover:underline [overflow-wrap:anywhere]">
                 {email}
               </a>
             )}

@@ -74,7 +74,7 @@ function EmptyCartSuggestions() {
             <Link
               key={c.id}
               href={`${shopBasePath}/collections/${c.slug}`}
-              className="inline-flex items-center h-9 px-4 rounded-full border border-stroke text-sm hover:border-accent hover:text-accent-text transition-colors"
+              className="inline-flex items-center h-9 max-md:h-11 px-4 rounded-full border border-stroke text-sm hover:border-accent hover:text-accent-text transition-colors"
             >
               {c.name}
             </Link>

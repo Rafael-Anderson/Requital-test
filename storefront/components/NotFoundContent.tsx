@@ -45,7 +45,7 @@ export default function NotFoundContent() {
         </p>
         <Link
           href={shopBasePath || "/"}
-          className="mt-6 inline-block rounded-md bg-accent px-5 py-2 text-sm font-medium text-accent-foreground"
+          className="mt-6 inline-block rounded-md bg-accent px-5 py-2 max-md:py-3 text-sm font-medium text-accent-foreground"
         >
           Back to the shop
         </Link>

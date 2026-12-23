@@ -50,6 +50,41 @@ export function adminUrl(route: string, seed: PhoneSeed): string {
   return route.replace(/\[[^\]]+\]/, id(seed));
 }
 
+// The shop front: every page under app/[shop], with the shop's own address in front.
+const STORE_IDS: Record<string, (s: PhoneSeed) => string> = {
+  '/brands/[brandId]': (s) => s.ids.brand,
+  '/collections/[slug]': (s) => s.ids.collectionSlug,
+  '/orders/[token]': (s) => s.ids.trackingToken,
+  '/pay/[token]': () => 'not-a-real-link',
+  '/policies/[type]': () => 'refund',
+  '/products/[slug]': (s) => s.ids.productSlug,
+  '/account/orders/[id]': (s) => s.ids.order,
+  '/[...rest]': () => 'a-page-that-was-never-here',
+};
+const STORE_VIEWS: Record<string, (s: PhoneSeed) => string[]> = {
+  '/orders/track': (s) => ['', `?token=${s.ids.trackingToken}`],
+  '/survey': (s) => [`?token=${s.ids.surveyToken}`],
+  '/products/[slug]': (s) => ['', `~${s.variantProduct.slug}`],
+};
+
+// Every theme shows these; the rest look the same in each, so they are opened once.
+export const STORE_MAIN = ['/', '/collections/[slug]', '/products/[slug]', '/cart', '/checkout', '/account', '/account/login', '/orders/track', '/orders/[token]'];
+
+export function storefrontUrls(seed: PhoneSeed, which: 'all' | 'main'): { route: string; url: string }[] {
+  const routes = storefrontPages().filter((r) => r.startsWith('/[shop]')).map((r) => r.slice('/[shop]'.length) || '/');
+  return routes
+    .filter((r) => which === 'all' || STORE_MAIN.includes(r))
+    .flatMap((route) => {
+      const id = STORE_IDS[route];
+      if (route.includes('[') && !id) throw new Error(`${route} has a parameter and no example id: add one to STORE_IDS in e2e/phone-routes.ts`);
+      const path = id ? route.replace(/\[[^\]]+\]/, id(seed)) : route;
+      return (STORE_VIEWS[route]?.(seed) ?? ['']).map((v) => ({
+        route: route + v.replace(/token=.*/, 'token'),
+        url: `/${seed.subdomain}${v.startsWith('~') ? route.replace(/\[[^\]]+\]/, v.slice(1)) : (path === '/' ? '' : path) + v}`,
+      }));
+    });
+}
+
 // Which routes each visitor opens. Merchant pages follow admin/lib/access.ts, the same map the app uses.
 export function adminRoutesFor(who: Role | 'platform' | 'guest'): string[] {
   const all = adminPages();

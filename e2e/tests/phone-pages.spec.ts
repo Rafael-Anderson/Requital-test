@@ -1,17 +1,19 @@
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'fs';
 import { join } from 'path';
-import { test, expect, type Browser, type Page } from '@playwright/test';
-import { ADMIN_URL } from '../urls';
-import { phoneProblems, type PhoneProblem } from '../phone-rules';
-import { ROLES, flowerSvg, renewLogin, seedPhoneShop, type PhoneSeed, type Role } from '../phone-seed';
-import { adminRoutesFor, adminUrl } from '../phone-routes';
+import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { ADMIN_URL, STOREFRONT_URL } from '../urls';
+import { phoneProblems as measure, type PhoneProblem } from '../phone-rules';
+import { LOOKS, ROLES, SHOPPER, flowerSvg, renewLogin, seedPhoneShop, wearLook, type Look, type PhoneSeed, type Role } from '../phone-seed';
+import { adminRoutesFor, adminUrl, storefrontUrls } from '../phone-routes';
 
-// Every admin page, for every role that can open it, at three phone widths. The rules are
-// in phone-rules.ts and the pages come from the app folder (phone-routes.ts).
+// Every admin page, for every role that can open it, and the shop front in each of its
+// looks, at three phone widths. The rules are in phone-rules.ts and the pages come from the
+// app folders (phone-routes.ts).
 //
 // Reviewing by eye with the same data:
 //   PHONE_SHOTS=/some/folder     saves a full page picture of each page (PHONE_DARK=1 for dark)
 //   PHONE_ONLY=/orders,/products only these routes;  PHONE_ROLES=admin,cashier  only these roles
+//                                (a look counts as one: PHONE_ROLES=shop-classic,shop-bloom)
 //   PHONE_SEED=/some/file.json   keeps the seeded shop between runs
 const WIDTHS = [320, 375, 430];
 const PARALLEL = Number(process.env.PHONE_PARALLEL ?? 4);
@@ -34,6 +36,14 @@ test.beforeAll(async () => {
     if (saved) writeFileSync(saved, JSON.stringify(seed));
   }
 });
+
+// A page that was just resized can still be laid out for the old width: look twice before reporting.
+async function phoneProblems(page: Page): Promise<PhoneProblem[]> {
+  const first = await measure(page);
+  if (!first.length) return first;
+  await page.waitForTimeout(900);
+  return measure(page);
+}
 
 async function settle(page: Page) {
   await page.waitForLoadState('networkidle', { timeout: 6_000 }).catch(() => undefined);
@@ -85,7 +95,19 @@ async function checkOpened(page: Page, who: string, route: string, url: string, 
   }
 }
 
+// Next's own development badge sits on the bottom bar and is not part of the page.
+async function badgeOff(context: BrowserContext) {
+  await context.addInitScript(() => {
+    addEventListener('DOMContentLoaded', () => document.head.insertAdjacentHTML('beforeend', '<style>nextjs-portal{display:none}</style>'));
+  });
+  await context.route('**/phone-flower-*', (r) => r.fulfill({ contentType: 'image/svg+xml', body: flowerSvg(decodeURIComponent(r.request().url())) }));
+}
+
 let visitor = 0;
+// The API allows 100 calls a minute per address: each page is its own visitor (the test
+// backend trusts this header from the local machine only, TRUST_PROXY).
+const nextVisitor = () => ({ 'X-Forwarded-For': `10.9.${process.pid % 250}.${(visitor++ % 250) + 1}` });
+
 async function check(browser: Browser, who: Role | 'platform' | 'guest', routes: string[], found: Found[]) {
   if (who !== 'guest' && who !== 'platform') await renewLogin(seed, who);
   if (process.env.PHONE_SEED) writeFileSync(process.env.PHONE_SEED, JSON.stringify(seed));
@@ -94,20 +116,14 @@ async function check(browser: Browser, who: Role | 'platform' | 'guest', routes:
     deviceScaleFactor: SHOTS ? 2 : 1,
     ...(who === 'guest' ? {} : { storageState: seed.logins[who] }),
   });
-  // Next's own development badge sits on the bottom bar and is not part of the page.
-  await context.addInitScript(() => {
-    addEventListener('DOMContentLoaded', () => document.head.insertAdjacentHTML('beforeend', '<style>nextjs-portal{display:none}</style>'));
-  });
+  await badgeOff(context);
   if (process.env.PHONE_DARK) await context.addInitScript(() => { localStorage.setItem('requital_theme', 'dark'); });
-  await context.route('**/uploads/phone-flower-*', (r) => r.fulfill({ contentType: 'image/svg+xml', body: flowerSvg(r.request().url()) }));
   const queue = [...routes];
   const again = new Set<string>();
   await Promise.all(
     Array.from({ length: PARALLEL }, async () => {
       const page = await context.newPage();
-      // The API allows 100 calls a minute per address: each page is its own visitor
-      // (the test backend trusts this header from the local machine only, TRUST_PROXY).
-      await page.setExtraHTTPHeaders({ 'X-Forwarded-For': `10.9.${process.pid % 250}.${(visitor++ % 250) + 1}` });
+      await page.setExtraHTTPHeaders(nextVisitor());
       for (let route = queue.shift(); route; route = queue.shift()) {
         const url = adminUrl(route, seed);
         try {
@@ -163,5 +179,143 @@ for (const who of ['guest', ...ROLES, 'platform'] as const) {
     await check(browser, who, routes, found);
     if (process.env.PHONE_JSON) writeFileSync(`${process.env.PHONE_JSON}-${who}.json`, JSON.stringify(found));
     expect(found.length, `${routes.length} pages opened\n${report(found)}`).toBe(0);
+  });
+}
+
+// The shop front. A shopper with a full basket and an account: every page in the classic
+// layout, and in each template the pages whose look the template changes.
+const SIGNED_OUT = /^\/account\/(login|register|forgot-password|reset-password|verify-email)/;
+const STORE_OPENS = ['Open menu', 'Search', 'Cart', 'Filters', 'Filter', 'Sort'];
+
+// The theme builder is one address with many screens: every section and every setting is opened.
+async function checkBuilder(browser: Browser, found: Found[]) {
+  await renewLogin(seed, 'admin');
+  if (process.env.PHONE_SEED) writeFileSync(process.env.PHONE_SEED, JSON.stringify(seed));
+  const context = await browser.newContext({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce', deviceScaleFactor: SHOTS ? 2 : 1, storageState: seed.logins.admin, extraHTTPHeaders: nextVisitor() });
+  await badgeOff(context);
+  if (process.env.PHONE_DARK) await context.addInitScript(() => { localStorage.setItem('requital_theme', 'dark'); });
+  const page = await context.newPage();
+  await page.goto(`${ADMIN_URL}${adminUrl('/theme/[themeId]/builder', seed)}`, { timeout: 90_000, waitUntil: 'domcontentloaded' });
+  const bar = page.getByRole('navigation', { name: 'Theme builder' });
+  await expect(bar).toBeVisible({ timeout: 60_000 });
+  const look = async (name: string) => {
+    await page.waitForTimeout(200);
+    for (const p of await phoneProblems(page)) found.push({ ...p, at: `theme builder, ${name}, at 320px` });
+    if (SHOTS) {
+      mkdirSync(SHOTS, { recursive: true });
+      await page.screenshot({ path: join(SHOTS, `builder_${name.replace(/\W+/g, '_')}.png`) });
+    }
+  };
+  await look('Preview');
+  for (const tab of ['Sections', 'Design', 'Settings']) {
+    await bar.getByRole('button', { name: tab }).click();
+    await look(tab);
+    const list = page.getByTestId(`builder-list-${tab.toLowerCase()}`);
+    const rows = tab === 'Sections' ? list.locator('[data-section-row] button.flex-1') : list.locator('section button');
+    for (let i = 0; i < (await rows.count()); i++) {
+      const name = (await rows.nth(i).innerText()).trim();
+      await rows.nth(i).click();
+      await expect(page.getByTestId('builder-drill-in')).toBeVisible();
+      await look(`${tab} ${name}`);
+      await page.getByTestId('builder-drill-in').getByRole('button', { name: 'Back', exact: true }).click();
+      await expect(list).toBeVisible();
+    }
+  }
+  await context.close();
+}
+
+async function checkShop(browser: Browser, look: Look, found: Found[]) {
+  const urls = storefrontUrls(seed, look === 'classic' ? 'all' : 'main').filter((u) => !only || only.includes(u.route));
+  const cart = {
+    outletId: seed.outletId, discountCode: null, giftCardCode: null,
+    items: [
+      { productId: Number(seed.ids.product), name: 'Everlasting garden roses with eucalyptus in a hand painted ceramic vase, extra large', price: 125_499.5, thumbnail: `${STOREFRONT_URL}/phone-flower-0.svg`, quantity: 2, maxStock: null },
+      { productId: seed.simpleProduct.id, name: seed.simpleProduct.name, price: 50, thumbnail: '', quantity: 1, maxStock: null, note: 'No card please, and leave it with the concierge at tower two.' },
+    ],
+  };
+  const newShopper = async (signedIn: boolean) => {
+    const context = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce', deviceScaleFactor: SHOTS ? 2 : 1 });
+    await badgeOff(context);
+    await context.addInitScript(
+      ([shop, basket, hint]) => {
+        if (!localStorage.getItem(`requital_storefront_cart:${shop}`)) localStorage.setItem(`requital_storefront_cart:${shop}`, basket);
+        if (hint) localStorage.setItem(`requital_storefront_signed_in:${shop}`, '1');
+      },
+      [seed.subdomain, JSON.stringify(cart), signedIn ? '1' : ''] as const,
+    );
+    if (signedIn) {
+      const res = await context.request.post(`${STOREFRONT_URL}/api/public/${seed.subdomain}/auth/login`, { data: { identifier: SHOPPER.phone, password: SHOPPER.password }, headers: nextVisitor() });
+      expect(res.ok(), `shopper sign in: ${res.status()}`).toBe(true);
+    }
+    return context;
+  };
+  for (const signedIn of [true, false]) {
+    const queue = urls.filter((u) => SIGNED_OUT.test(u.route) !== signedIn);
+    if (!queue.length) continue;
+    const context = await newShopper(signedIn);
+    await Promise.all(
+      Array.from({ length: PARALLEL }, async () => {
+        const page = await context.newPage();
+        for (let next = queue.shift(); next; next = queue.shift()) {
+          const { route, url } = next;
+          await page.setExtraHTTPHeaders(nextVisitor());
+          try {
+            await page.goto(`${STOREFRONT_URL}${url}`, { timeout: 90_000, waitUntil: 'domcontentloaded' });
+            await settle(page);
+            for (const width of WIDTHS) {
+              await page.setViewportSize({ width, height: 812 });
+              await page.waitForTimeout(80);
+              for (const p of await phoneProblems(page)) found.push({ ...p, at: `shop ${look} ${route} at ${width}px` });
+            }
+            if (SHOTS) {
+              mkdirSync(SHOTS, { recursive: true });
+              await page.setViewportSize({ width: 390, height: 844 });
+              if (route !== '/') await page.getByRole('button', { name: /^(accept|decline)/i }).first().click({ timeout: 800 }).catch(() => undefined);
+              await page.waitForTimeout(150);
+              await page.screenshot({ path: join(SHOTS, `${look}${route.replace(/\W+/g, '_')}.png`), fullPage: true });
+            }
+            if (route !== '/' && route !== '/collections/[slug]') continue;
+            await page.setViewportSize({ width: 320, height: 640 });
+            for (const name of STORE_OPENS) {
+              const button = page.getByRole('button', { name: new RegExp(`^${name}`, 'i') }).first();
+              if (!(await button.isVisible().catch(() => false))) continue;
+              await button.click({ timeout: 2_000 }).catch(() => undefined);
+              await page.waitForTimeout(500);
+              for (const p of await phoneProblems(page)) found.push({ ...p, at: `shop ${look} ${route}, "${name}" open, at 320px` });
+              if (SHOTS) await page.screenshot({ path: join(SHOTS, `open_${look}${route.replace(/\W+/g, '_')}_${name.replace(' ', '_')}.png`) });
+              await page.goto(`${STOREFRONT_URL}${url}`, { waitUntil: 'domcontentloaded' });
+              await settle(page);
+            }
+          } catch (error) {
+            found.push({ rule: 'runs-off-screen', what: `could not open: ${String(error).slice(0, 160)}`, size: '', at: `shop ${look} ${route}` });
+            await page.goto('about:blank').catch(() => undefined);
+          }
+        }
+        await page.close();
+      }),
+    );
+    await context.close();
+  }
+}
+
+test('the theme builder fits a phone', async ({ browser }) => {
+  test.skip(!!roles && !roles.includes('builder'), 'not asked for');
+  test.setTimeout(300_000);
+  const found: Found[] = [];
+  await checkBuilder(browser, found);
+  if (process.env.PHONE_JSON) writeFileSync(`${process.env.PHONE_JSON}-builder.json`, JSON.stringify(found));
+  expect(found.length, report(found)).toBe(0);
+});
+
+for (const look of LOOKS) {
+  if (roles && !roles.includes(`shop-${look}`)) continue;
+  test(`the shop front fits a phone: ${look}`, async ({ browser }) => {
+    test.setTimeout(900_000);
+    await wearLook(seed, look);
+    if (process.env.PHONE_SEED) writeFileSync(process.env.PHONE_SEED, JSON.stringify(seed));
+    const found: Found[] = [];
+    await checkShop(browser, look, found);
+    if (process.env.PHONE_JSON) writeFileSync(`${process.env.PHONE_JSON}-shop-${look}.json`, JSON.stringify(found));
+    expect(found.length, report(found)).toBe(0);
   });
 }

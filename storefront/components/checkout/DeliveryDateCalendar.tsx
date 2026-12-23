@@ -106,14 +106,14 @@ export default function DeliveryDateCalendar({
   }
 
   return (
-    <div className="rounded-lg border border-stroke p-3">
-      <div className="flex items-center justify-between mb-2">
+    <div className="rounded-lg border border-stroke p-3 max-md:px-0 max-md:py-2 max-[374px]:-mx-4 max-[374px]:rounded-none max-[374px]:border-x-0">
+      <div className="flex items-center justify-between mb-2 max-md:px-3">
         <button
           type="button"
           onClick={() => goToMonth(-1)}
           disabled={isCurrentMonth}
           aria-label="Previous month"
-          className="p-1 rounded-md hover:bg-black/5 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+          className="tap p-1 rounded-md hover:bg-black/5 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
         >
           <ChevronLeft className="size-4" />
         </button>
@@ -124,7 +124,7 @@ export default function DeliveryDateCalendar({
           type="button"
           onClick={() => goToMonth(1)}
           aria-label="Next month"
-          className="p-1 rounded-md hover:bg-black/5 cursor-pointer"
+          className="tap p-1 rounded-md hover:bg-black/5 cursor-pointer"
         >
           <ChevronRight className="size-4" />
         </button>
@@ -136,7 +136,7 @@ export default function DeliveryDateCalendar({
           </div>
         ))}
       </div>
-      <div ref={gridRef} role="grid" onKeyDown={handleKeyDown} className="grid grid-cols-7 gap-1">
+      <div ref={gridRef} role="grid" onKeyDown={handleKeyDown} className="grid grid-cols-7 gap-1 max-md:gap-0">
         {cells.map((d, i) => {
           if (!d) return <div key={i} />;
           const dateStr = toDateStr(d);
@@ -156,7 +156,7 @@ export default function DeliveryDateCalendar({
               onFocus={() => setFocusedDate(dateStr)}
               aria-selected={isSelected}
               aria-label={d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
-              className={`aspect-square rounded-md text-sm cursor-pointer transition-colors flex items-center justify-center ${
+              className={`aspect-square max-md:aspect-auto max-md:h-11 rounded-md text-sm cursor-pointer transition-colors flex items-center justify-center ${
                 isSelected
                   ? "bg-accent text-accent-foreground font-medium"
                   : isPast

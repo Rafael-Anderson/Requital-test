@@ -99,7 +99,7 @@ function PayContent() {
           <div role="alert" className="space-y-3">
             <p className="text-sm text-red-600">{shownError}</p>
             {token && !summary && (
-              <button type="button" onClick={retry} className="text-sm font-medium text-accent-text hover:underline cursor-pointer">
+              <button type="button" onClick={retry} className="tap text-sm font-medium text-accent-text hover:underline cursor-pointer">
                 Try again
               </button>
             )}

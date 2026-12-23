@@ -65,6 +65,50 @@
   }
 }
 
+/* Phones. A control keeps its drawn size and gets a tap area of at least 44 x 44 px, and an
+   input's text is 16 px because iPhones zoom the page in on anything smaller. `tap` is the
+   invisible area (in the components layer, so `absolute` on the same element still wins),
+   `tap-list` a column of links spaced so that those areas do not overlap. e2e/phone-rules.ts
+   holds every shop page to it. */
+@media (max-width: 767px) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="submit"]),
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+  label:has(> input[type="checkbox"]),
+  label:has(> input[type="radio"]) {
+    min-height: 44px;
+  }
+}
+@layer components {
+  @media (max-width: 767px) {
+    .tap {
+      position: relative;
+    }
+    .tap::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 44px);
+      height: max(100%, 44px);
+      transform: translate(-50%, -50%);
+    }
+    .tap-list > li > a {
+      display: inline-flex;
+      align-items: center;
+      min-width: 44px;
+      min-height: 44px;
+    }
+  }
+}
+@media (max-width: 767px) {
+  .tap-list > li {
+    margin-block: 0;
+  }
+}
+
 /* Keyboard focus ring (N4). Until now the storefront relied on the browser's
    default ring, which is weak on several template surfaces (a cream page, a
    dark band) and is explicitly removed (`outline-none` plus a 25% accent

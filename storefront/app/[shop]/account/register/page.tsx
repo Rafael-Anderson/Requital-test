@@ -133,7 +133,7 @@ export default function RegisterPage() {
               type="button"
               disabled={resendIn > 0}
               onClick={() => void requestCode()}
-              className="text-accent-text hover:underline disabled:opacity-50 disabled:no-underline"
+              className="tap text-accent-text hover:underline disabled:opacity-50 disabled:no-underline"
             >
               {resendIn > 0 ? `Send a new code in ${resendIn}s` : "Send a new code"}
             </button>
@@ -170,7 +170,7 @@ export default function RegisterPage() {
       <div>
         <label className="text-sm font-medium block mb-1">Email (optional)</label>
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={FIELD_CLASS} />
-        <p className="text-xs text-zinc-500 mt-1">Needed only if you want to be able to reset your password by email.</p>
+        <p className="text-xs text-zinc-500 mt-1 max-md:text-sm">Needed only if you want to be able to reset your password by email.</p>
       </div>
       <div>
         <label className="text-sm font-medium block mb-1">Password</label>

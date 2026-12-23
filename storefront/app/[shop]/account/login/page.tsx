@@ -64,7 +64,7 @@ export default function LoginPage() {
 
       <div className="text-sm text-zinc-500 space-y-1">
         <p>
-          <Link href={`${shopBasePath}/account/forgot-password`} className="text-accent-text hover:underline">
+          <Link href={`${shopBasePath}/account/forgot-password`} className="tap text-accent-text hover:underline">
             Forgot your password?
           </Link>
         </p>

@@ -127,14 +127,14 @@ function SurveyContent() {
             </p>
             <div>
               <p className="text-sm font-medium mb-2">Rating</p>
-              <div className="flex gap-2">
+              <div className="flex gap-2 max-[374px]:gap-1">
                 {[1, 2, 3, 4, 5].map((n) => (
                   <button
                     key={n}
                     type="button"
                     aria-pressed={rating === n}
                     onClick={() => setRating(n)}
-                    className={`size-10 rounded-lg border text-sm font-medium transition-colors cursor-pointer ${
+                    className={`size-10 max-md:size-11 rounded-lg border text-sm font-medium transition-colors cursor-pointer ${
                       rating >= n ? "border-accent bg-accent/10 text-accent-text" : "border-stroke hover:border-black/30"
                     }`}
                   >

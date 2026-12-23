@@ -64,7 +64,7 @@ function GroupLabel({ label, collapsed, onToggle }: { label: string; collapsed: 
       onClick={onToggle}
       aria-expanded={!collapsed}
       aria-label={`${label} group`}
-      className="flex h-8 w-full cursor-pointer items-center gap-1 px-1 text-[11px] max-md:text-xs font-semibold uppercase tracking-wide text-text-faint hover:text-text-muted"
+      className="flex h-8 max-md:h-11 w-full cursor-pointer items-center gap-1 px-1 text-[11px] max-md:text-xs font-semibold uppercase tracking-wide text-text-faint hover:text-text-muted"
     >
       <ChevronRight className={`size-3 transition-transform ${collapsed ? "" : "rotate-90"}`} aria-hidden />
       {label}
@@ -79,7 +79,7 @@ function Expander({ expanded, onToggle, label }: { expanded: boolean; onToggle: 
       onClick={onToggle}
       aria-label={expanded ? `Collapse ${label}` : `Expand ${label}`}
       aria-expanded={expanded}
-      className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-text-faint hover:text-text-muted"
+      className="flex size-5 max-md:size-11 shrink-0 cursor-pointer items-center justify-center rounded text-text-faint hover:text-text-muted"
     >
       <ChevronRight className={`size-3.5 transition-transform ${expanded ? "rotate-90" : ""}`} />
     </button>
@@ -107,16 +107,16 @@ function ChromeRow({
   return (
     <div
       data-section-row={rowId}
-      className={`group flex h-[34px] items-center gap-1 rounded-md pe-1 ps-1 ${
+      className={`group flex h-[34px] max-md:h-12 items-center gap-1 rounded-md pe-1 ps-1 ${
         selected ? "bg-accent-tint text-accent-text" : "hover:bg-black/5 dark:hover:bg-white/10"
       }`}
     >
-      {expander ?? <span className="size-5 shrink-0" aria-hidden />}
-      <span className="size-4 shrink-0" aria-hidden />
+      {expander ?? <span className="size-5 max-md:hidden shrink-0" aria-hidden />}
+      <span className="size-4 max-md:w-3 shrink-0" aria-hidden />
       <button
         type="button"
         onClick={onSelect}
-        className={`min-w-0 flex-1 cursor-pointer truncate text-start text-[13px] font-medium ${dimmed ? "opacity-60" : ""}`}
+        className={`min-w-0 flex-1 cursor-pointer truncate text-start text-[13px] max-md:text-[15px] font-medium ${dimmed ? "opacity-60" : ""}`}
       >
         {label}
       </button>
@@ -156,7 +156,7 @@ function SortableSectionRow({
       )}
       <div
         data-section-row={section.id}
-        className={`group flex h-[34px] items-center gap-1 rounded-md pe-1 ps-1 ${
+        className={`group flex h-[34px] max-md:h-12 items-center gap-1 rounded-md pe-1 ps-1 ${
           selected ? "bg-accent-tint text-accent-text" : "hover:bg-black/5 dark:hover:bg-white/10"
         }`}
       >
@@ -166,14 +166,14 @@ function SortableSectionRow({
           {...attributes}
           {...listeners}
           aria-label={`Drag to reorder ${name}`}
-          className="flex size-4 shrink-0 cursor-grab touch-none items-center justify-center text-text-faint active:cursor-grabbing"
+          className="flex size-4 max-md:size-11 shrink-0 cursor-grab touch-none items-center justify-center text-text-faint active:cursor-grabbing"
         >
           <GripVertical className="size-4" />
         </button>
         <button
           type="button"
           onClick={onSelect}
-          className={`min-w-0 flex-1 cursor-pointer truncate text-start text-[13px] font-medium ${section.visible ? "" : "opacity-60"}`}
+          className={`min-w-0 flex-1 cursor-pointer truncate text-start text-[13px] max-md:text-[15px] font-medium ${section.visible ? "" : "opacity-60"}`}
         >
           {name}
         </button>
@@ -369,7 +369,7 @@ export default function SectionTree({ editor }: { editor: ThemeEditorState }) {
             <button
               type="button"
               onClick={() => setAddSectionOpen(true)}
-              className="mt-1 flex h-[34px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-dashed border-border text-[13px] font-medium text-text-muted hover:border-accent hover:text-accent-text dark:border-white/15"
+              className="mt-1 flex h-[34px] max-md:h-12 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-dashed border-border text-[13px] font-medium text-text-muted hover:border-accent hover:text-accent-text dark:border-white/15"
             >
               <Plus className="size-4" aria-hidden />
               Add section

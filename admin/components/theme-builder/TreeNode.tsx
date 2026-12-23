@@ -54,7 +54,7 @@ function BlockRow({
     <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={isDragging ? "opacity-50" : ""}>
       <div
         data-tree-row={block.id}
-        className={`group flex h-[34px] items-center gap-1.5 rounded-md pe-1 ${
+        className={`group flex h-[34px] max-md:h-12 items-center gap-1.5 rounded-md pe-1 ${
           selected ? "bg-accent-tint text-accent-text" : "hover:bg-black/5 dark:hover:bg-white/10"
         }`}
         style={{ paddingInlineStart: 4 + props.depth * 14 }}
@@ -64,7 +64,7 @@ function BlockRow({
             type="button"
             onClick={() => setExpanded((v) => !v)}
             aria-label={expanded ? "Collapse" : "Expand"}
-            className="shrink-0 text-zinc-400"
+            className="flex shrink-0 items-center justify-center text-zinc-400"
           >
             <ChevronRight className={`size-3.5 transition-transform ${expanded ? "rotate-90" : ""}`} />
           </button>
@@ -85,7 +85,7 @@ function BlockRow({
             {...attributes}
             {...listeners}
             aria-label="Drag to reorder"
-            className="shrink-0 cursor-grab touch-none text-zinc-400 active:cursor-grabbing"
+            className="flex shrink-0 items-center justify-center cursor-grab touch-none text-zinc-400 active:cursor-grabbing"
           >
             <GripVertical className="size-3.5" />
           </button>
@@ -93,7 +93,7 @@ function BlockRow({
         <button
           type="button"
           onClick={() => props.onSelect(block.id)}
-          className={`min-w-0 flex-1 truncate text-start text-[13px] ${block.visible ? "" : "opacity-60"}`}
+          className={`min-w-0 flex-1 truncate text-start text-[13px] max-md:text-[15px] ${block.visible ? "" : "opacity-60"}`}
         >
           {BLOCK_TYPE_LABELS[block.type] ?? block.type}
         </button>
@@ -162,7 +162,7 @@ export default function TreeNode(props: TreeNodeListProps) {
         <button
           type="button"
           onClick={() => props.onAddBlock(props.parentBlockId, allowedTypes)}
-          className="flex h-7 items-center gap-1 text-xs font-medium text-text-muted hover:text-accent-text"
+          className="flex h-7 max-md:h-11 items-center gap-1 text-xs font-medium text-text-muted hover:text-accent-text"
           style={{ paddingInlineStart: 4 + (props.depth + 1) * 14 }}
         >
           <Plus className="size-3" /> Add block
