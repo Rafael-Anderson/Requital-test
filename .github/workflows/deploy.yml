@@ -209,4 +209,4 @@ jobs:
           if [ "$rc" -eq 255 ] && grep -Eq '^ssh: connect to host .+ port [0-9]+: Connection timed out' "$keydir/ssh.log"; then
             echo "::error title=Could not reach the server::SSH never connected, so nothing ran on the server. It is safe to use 'Re-run failed jobs'. See docs/runbook.md, 'SSH connection timed out'."
           fi
-          exit "$rc"
+          if [ "$rc" -ne 0 ]; then exit "$rc"; fi
