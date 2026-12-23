@@ -203,6 +203,15 @@ export const FEATURE_KEYS = {
     description:
       'Deliveroo sandbox mode: use the Deliveroo sandbox (test shops only)',
   },
+  // Rider accounts and order offers (drivers/*). Off until the platform turns it
+  // on for a shop: without it nobody can be given the Rider role or "Can also
+  // deliver", and orders are not offered. Delivery runs and driver links are not
+  // part of it.
+  rider_accounts: {
+    source: 'table',
+    default: false,
+    description: 'Rider accounts and order offers for the shop’s own riders',
+  },
 } as const satisfies Record<string, FeatureDef>;
 
 export type FeatureKey = keyof typeof FEATURE_KEYS;

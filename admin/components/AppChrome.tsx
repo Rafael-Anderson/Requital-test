@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { RIDER_HOME } from "@/lib/access";
 import TopBar from "@/components/TopBar";
 import CountryBanner from "@/components/CountryBanner";
 import MapsHealthBanner from "@/components/MapsHealthBanner";
@@ -32,7 +33,10 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
   // The driver's magic-link page renders bare: no merchant chrome.
   const isDriverPath = pathname.startsWith("/driver/");
 
-  if (isFullBleed || isPlatformPath || isDriverPath) {
+  // The rider interface has its own bars; the merchant menu never shows there.
+  const isRiderPath = pathname === RIDER_HOME || pathname.startsWith(`${RIDER_HOME}/`);
+
+  if (isFullBleed || isPlatformPath || isDriverPath || isRiderPath) {
     return <>{children}</>;
   }
 

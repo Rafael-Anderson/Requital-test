@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
+import { canOpen } from "@/lib/access";
 import { createCampaign } from "@/lib/api";
 import PageShell from "@/components/ui/PageShell";
 import BackButton from "@/components/ui/BackButton";
@@ -14,9 +15,9 @@ export default function NewCampaignPage() {
   const router = useRouter();
 
   useEffect(() => {
-    if (!loading && user && user.role !== "admin") router.replace("/");
+    if (!loading && user && !canOpen(user, "/marketing")) router.replace("/");
   }, [loading, user, router]);
-  if (user && user.role !== "admin") return null;
+  if (user && !canOpen(user, "/marketing")) return null;
 
   return (
     <PageShell variant="form">

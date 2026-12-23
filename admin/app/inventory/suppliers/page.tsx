@@ -6,6 +6,7 @@ import { Archive, ArchiveRestore, Pencil, Plus, Trash2 } from "lucide-react";
 import { deleteSupplier, listSuppliers, updateSupplier } from "@/lib/api";
 import type { Supplier, SupplierListItem } from "@/lib/types";
 import { useAuth } from "@/lib/auth-context";
+import { isAdminOrManager } from "@/lib/access";
 import { useUndoableDelete } from "@/lib/useUndoableDelete";
 import BackButton from "@/components/ui/BackButton";
 import Button from "@/components/ui/Button";
@@ -32,7 +33,7 @@ const DANGER_BTN =
 export default function SuppliersPage() {
   const { user } = useAuth();
   const toast = useToast();
-  const isAdmin = user?.role === "admin";
+  const isAdmin = isAdminOrManager(user);
   const [suppliers, setSuppliers] = useState<SupplierListItem[] | null>(null);
   const [filter, setFilter] = useState<"active" | "archived" | "all">("active");
   const [error, setError] = useState<string | null>(null);

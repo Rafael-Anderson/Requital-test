@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const redirect = vi.fn();
+vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ user: { role: "admin" } }) }));
 vi.mock("next/navigation", () => ({
   redirect: (to: string) => redirect(to),
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),

@@ -155,7 +155,7 @@ export class DeliverooRetailController {
     return this.retail.requestSync(ctx, id);
   }
 
-  @Roles('admin', 'branch', 'order_manager', 'viewer')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Get('orders/:orderId')
   order(
     @CurrentUser() ctx: TenantContext,
@@ -164,7 +164,7 @@ export class DeliverooRetailController {
     return this.retail.orderPanel(ctx, orderId);
   }
 
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager')
   @Post('orders/:orderId/items')
   updateItems(
     @CurrentUser() ctx: TenantContext,
@@ -174,7 +174,7 @@ export class DeliverooRetailController {
     return this.retail.updateItems(ctx, orderId, dto.amendments);
   }
 
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
   @Post('orders/:orderId/items/:itemId/picked')
   picked(
     @CurrentUser() ctx: TenantContext,
@@ -186,7 +186,7 @@ export class DeliverooRetailController {
     return this.pick.setPicked(ctx, orderId, itemId, dto.picked);
   }
 
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
   @Post('orders/:orderId/more-time')
   moreTime(
     @CurrentUser() ctx: TenantContext,
@@ -196,7 +196,7 @@ export class DeliverooRetailController {
     return this.pick.moreTime(ctx, orderId, dto.minutes);
   }
 
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager')
   @Get('orders/:orderId/items/:itemId/substitutions')
   substitutions(
     @CurrentUser() ctx: TenantContext,
@@ -207,7 +207,7 @@ export class DeliverooRetailController {
     return this.retail.substitutions(ctx, orderId, itemId, q);
   }
 
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager')
   @Post('orders/:orderId/items/:itemId/substitute')
   substitute(
     @CurrentUser() ctx: TenantContext,

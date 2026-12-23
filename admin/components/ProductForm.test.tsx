@@ -27,6 +27,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/lib/api", () => ({
+  getShopBasics: vi.fn().mockResolvedValue({ currency: "AED" }),
   listProductTags: vi.fn().mockResolvedValue([]),
   checkProductSlug: vi.fn().mockResolvedValue({ slug: "", available: true, suggestion: null }),
   resolveImageUrl: (path: string | null | undefined) => path || null,

@@ -20,6 +20,14 @@ export class SliderSettingsController {
     return this.sliderSettingsService.find(ctx);
   }
 
+  // Only "is Slider usable here", for everyone who may book a Slider rider from
+  // an order. The account id stays on the admin route above.
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
+  @Get('status')
+  async status(@CurrentUser() ctx: TenantContext) {
+    return { status: (await this.sliderSettingsService.find(ctx)).status };
+  }
+
   @Patch()
   setEnabled(
     @CurrentUser() ctx: TenantContext,

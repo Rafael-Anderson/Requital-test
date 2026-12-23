@@ -39,6 +39,7 @@ export class DeliveryRunsController {
     private readonly links: DriverLinksService,
   ) {}
 
+  @Roles('admin', 'manager', 'branch')
   @Get()
   findAll(
     @CurrentUser() ctx: TenantContext,
@@ -48,6 +49,7 @@ export class DeliveryRunsController {
   }
 
   // Declared before ':id' so these literal segments are not read as an id.
+  @Roles('admin', 'manager', 'branch')
   @Get('ready-orders')
   readyOrders(
     @CurrentUser() ctx: TenantContext,
@@ -56,6 +58,7 @@ export class DeliveryRunsController {
     return this.runs.readyOrders(ctx, query);
   }
 
+  @Roles('admin', 'manager', 'branch')
   @Get('cash-reconciliation')
   reconciliation(
     @CurrentUser() ctx: TenantContext,
@@ -65,6 +68,7 @@ export class DeliveryRunsController {
   }
 
   // The delivery photo of one order, for the order screen.
+  @Roles('admin', 'manager', 'branch', 'cashier')
   @Get('by-order/:orderId/photo')
   orderPhoto(
     @CurrentUser() ctx: TenantContext,
@@ -74,6 +78,7 @@ export class DeliveryRunsController {
   }
 
   // Hide the photo from the buyer on one order, or show it again.
+  @Roles('admin', 'manager', 'branch')
   @Put('by-order/:orderId/photo-visibility')
   setOrderPhotoVisibility(
     @CurrentUser() ctx: TenantContext,
@@ -83,6 +88,7 @@ export class DeliveryRunsController {
     return this.runs.setPhotoHidden(ctx, orderId, dto.hidden);
   }
 
+  @Roles('admin', 'manager', 'branch')
   @Get(':id/sheet')
   @Header('Content-Type', 'text/html; charset=utf-8')
   @Header('Cache-Control', 'no-store')
@@ -95,6 +101,7 @@ export class DeliveryRunsController {
 
   // Proof-of-delivery photo: private, never a public URL. Staff only, tenant and
   // outlet scoped; never cached, never sniffed, locked down as a document.
+  @Roles('admin', 'manager', 'branch', 'cashier')
   @Get(':id/stops/:stopId/proof-photo')
   @Header('Cache-Control', 'no-store')
   @Header('X-Content-Type-Options', 'nosniff')
@@ -109,6 +116,7 @@ export class DeliveryRunsController {
     return new StreamableFile(bytes, { type: 'image/jpeg' });
   }
 
+  @Roles('admin', 'manager', 'branch')
   @Get(':id')
   findOne(
     @CurrentUser() ctx: TenantContext,
@@ -117,11 +125,13 @@ export class DeliveryRunsController {
     return this.runs.findOne(ctx, id);
   }
 
+  @Roles('admin', 'manager', 'branch')
   @Post()
   create(@CurrentUser() ctx: TenantContext, @Body() dto: CreateDeliveryRunDto) {
     return this.runs.create(ctx, dto);
   }
 
+  @Roles('admin', 'manager', 'branch')
   @Patch(':id')
   update(
     @CurrentUser() ctx: TenantContext,
@@ -131,6 +141,7 @@ export class DeliveryRunsController {
     return this.runs.update(ctx, id, dto);
   }
 
+  @Roles('admin', 'manager', 'branch')
   @Post(':id/stops')
   addStops(
     @CurrentUser() ctx: TenantContext,
@@ -140,6 +151,7 @@ export class DeliveryRunsController {
     return this.runs.addStops(ctx, id, dto);
   }
 
+  @Roles('admin', 'manager', 'branch')
   @Put(':id/stops/order')
   reorder(
     @CurrentUser() ctx: TenantContext,
@@ -149,6 +161,7 @@ export class DeliveryRunsController {
     return this.runs.reorder(ctx, id, dto);
   }
 
+  @Roles('admin', 'manager', 'branch')
   @Delete(':id/stops/:stopId')
   removeStop(
     @CurrentUser() ctx: TenantContext,
@@ -158,6 +171,7 @@ export class DeliveryRunsController {
     return this.runs.removeStop(ctx, id, stopId);
   }
 
+  @Roles('admin', 'manager', 'branch')
   @Post(':id/dispatch')
   dispatch(
     @CurrentUser() ctx: TenantContext,
@@ -167,6 +181,7 @@ export class DeliveryRunsController {
     return this.links.dispatchWithLink(ctx, id);
   }
 
+  @Roles('admin', 'manager', 'branch')
   @Post(':id/link')
   async issueLink(
     @CurrentUser() ctx: TenantContext,
@@ -176,6 +191,7 @@ export class DeliveryRunsController {
     return { url, expiresAt };
   }
 
+  @Roles('admin', 'manager', 'branch')
   @Delete(':id/link')
   revokeLink(
     @CurrentUser() ctx: TenantContext,
@@ -186,6 +202,7 @@ export class DeliveryRunsController {
 
   // Messages an arbitrary phone number from Requital's shared WhatsApp number,
   // so it needs a verified staff email like the other outward-facing actions.
+  @Roles('admin', 'manager', 'branch')
   @Post(':id/link/send')
   @UseGuards(VerifiedEmailGuard)
   @RequiresVerifiedEmail({ action: 'sending a driver link by WhatsApp' })
@@ -196,6 +213,7 @@ export class DeliveryRunsController {
     return this.links.sendWhatsApp(ctx, id);
   }
 
+  @Roles('admin', 'manager', 'branch')
   @Post(':id/cancel')
   cancel(
     @CurrentUser() ctx: TenantContext,

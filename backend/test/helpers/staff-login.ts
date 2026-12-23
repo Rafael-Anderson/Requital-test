@@ -1,14 +1,17 @@
+import type { DatabaseService } from '../../src/database/database.service';
 import type { INestApplication } from '@nestjs/common';
+import type { UserRole } from '../../src/common/tenant-context';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 
 // Creates a staff login of any role through the real admin endpoint and
 // returns its bearer token (the NODE_ENV=test fallback AuthGuard accepts).
+// A rider also needs the shop's 'rider_accounts' flag on (enableRiders).
 export async function createStaffToken(
   app: INestApplication<App>,
   adminToken: string,
   label: string,
-  role: 'branch' | 'order_manager' | 'viewer',
+  role: Exclude<UserRole, 'admin'>,
   outletId?: number,
 ): Promise<string> {
   const email = `${label}-${role}-${Date.now()}${Math.floor(Math.random() * 1000)}@test.com`;
@@ -20,7 +23,14 @@ export async function createStaffToken(
       email,
       password: 'password123',
       role,
-      ...(outletId !== undefined ? { outletId } : {}),
+      ...(outletId !== undefined
+        ? role === 'rider'
+          ? { outletIds: [outletId] }
+          : { outletId }
+        : {}),
+      ...(role === 'rider'
+        ? { phone: `+97150${Math.floor(1000000 + Math.random() * 8999999)}` }
+        : {}),
     })
     .expect(201);
   const login = await request(app.getHttpServer())
@@ -36,7 +46,7 @@ export async function createStaff(
   app: INestApplication<App>,
   adminToken: string,
   label: string,
-  role: 'branch' | 'order_manager' | 'viewer',
+  role: Exclude<UserRole, 'admin'>,
   outletId?: number,
 ): Promise<{ token: string; userId: number }> {
   const token = await createStaffToken(app, adminToken, label, role, outletId);
@@ -45,4 +55,12 @@ export async function createStaff(
     .set('Authorization', `Bearer ${token}`)
     .expect(200);
   return { token, userId: (me.body as { id: number }).id };
+}
+
+export async function enableRiders(db: DatabaseService, shopId: number) {
+  await db.query(
+    `INSERT INTO shopfeatureoverride (shopId, featureKey, enabled) VALUES (?, 'rider_accounts', 1)
+       ON DUPLICATE KEY UPDATE enabled = 1`,
+    [shopId],
+  );
 }

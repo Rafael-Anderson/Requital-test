@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { cancelSliderDelivery, getSliderSettings } from "@/lib/api";
+import { cancelSliderDelivery, getSliderStatus } from "@/lib/api";
 import type { Order, SliderSettings } from "@/lib/types";
 import { waLink } from "@/lib/validators";
 import Button from "@/components/ui/Button";
@@ -42,7 +42,7 @@ export default function SliderDeliveryPanel({
   // fires an extra fetch for the common case of viewing a Slider order.
   useEffect(() => {
     if (alreadyDispatchedViaSlider) return;
-    getSliderSettings()
+    getSliderStatus()
       .then((s) => setSliderStatus(s.status))
       .catch(() => setSliderStatus("not_enabled"));
   }, [alreadyDispatchedViaSlider]);

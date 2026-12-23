@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Patch,
   Post,
@@ -23,9 +24,38 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { TenantContext } from '../common/tenant-context';
 
-// Every route here is admin-only — branch users have no reason to read or
-// write shop-wide business settings, and this is enforced here (not just by
-// hiding the Settings tile client-side).
+// How orders are prepared, delivered and collected. Money, tax, publishing,
+// identity and everything else on the shop row stay with an admin.
+const MANAGER_SHOP_FIELDS: ReadonlySet<string> = new Set<keyof UpdateShopDto>([
+  'deliveryHours',
+  'pickupHours',
+  'deliveryTimeSlotGapMinutes',
+  'deliveryPreparationTimeMinutes',
+  'estimatedDeliveryTimeFrom',
+  'estimatedDeliveryTimeTo',
+  'estimatedDeliveryTimeUnit',
+  'sameDayCutoffTime',
+  'pickupTimeSlotGapMinutes',
+  'pickupPreparationTimeMinutes',
+  'allowSameDayOrders',
+  'allowNextDayOrders',
+  'sendDeliveryPhotoToCustomer',
+]);
+
+function assertManagerMayEdit(dto: UpdateShopDto) {
+  const refused = Object.entries(dto)
+    .filter(([, value]) => value !== undefined)
+    .map(([key]) => key)
+    .filter((key) => !MANAGER_SHOP_FIELDS.has(key));
+  if (refused.length) {
+    throw new ForbiddenException(
+      `Only an admin can change: ${refused.join(', ')}`,
+    );
+  }
+}
+
+// Shop-wide business settings: admin, and a Store manager for the fulfilment
+// fields only (MANAGER_SHOP_FIELDS). `basics` is the one route open to all staff.
 @Roles('admin')
 @Controller('shop')
 export class ShopController {
@@ -35,21 +65,41 @@ export class ShopController {
     private readonly customDomainVerification: CustomDomainVerificationService,
   ) {}
 
+  @Roles('admin', 'manager')
   @Get()
   findOne(@CurrentUser() ctx: TenantContext) {
     return this.shopService.findOne(ctx);
   }
 
+  // What every staff screen needs to label itself (name, currency, open or
+  // not). The full settings row stays with the roles that edit settings.
+  @Roles(
+    'admin',
+    'manager',
+    'branch',
+    'order_manager',
+    'viewer',
+    'cashier',
+    'rider',
+  )
+  @Get('basics')
+  basics(@CurrentUser() ctx: TenantContext) {
+    return this.shopService.basics(ctx);
+  }
+
   // Backs the admin Publish toggle's disabled/tooltip state — checked
   // before the merchant even tries to publish, using the exact same logic
   // update() enforces server-side (see ShopService.getPublishReadiness).
+  @Roles('admin', 'manager')
   @Get('publish-readiness')
   getPublishReadiness(@CurrentUser() ctx: TenantContext) {
     return this.shopService.getPublishReadiness(ctx);
   }
 
+  @Roles('admin', 'manager')
   @Patch()
   update(@CurrentUser() ctx: TenantContext, @Body() dto: UpdateShopDto) {
+    if (ctx.role === 'manager') assertManagerMayEdit(dto);
     return this.shopService.update(ctx, dto);
   }
 

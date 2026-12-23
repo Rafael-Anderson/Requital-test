@@ -52,6 +52,7 @@ export class IngredientsController {
     private readonly storageService: StorageService,
   ) {}
 
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer')
   @Get()
   findAll(
     @CurrentUser() ctx: TenantContext,
@@ -67,7 +68,7 @@ export class IngredientsController {
   // Registered before ':id' so a literal "upload" segment never gets
   // swallowed by the param route — same reasoning as Categories/Products'
   // own upload endpoints.
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post('upload')
   @UseInterceptors(FileInterceptor('file', createImageUploadOptions()))
   uploadImage(
@@ -80,6 +81,7 @@ export class IngredientsController {
     return this.storageService.uploadImage(ctx.shopId, 'ingredients', file);
   }
 
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer')
   @Get(':id')
   findOne(
     @CurrentUser() ctx: TenantContext,
@@ -89,13 +91,13 @@ export class IngredientsController {
     return this.ingredientsService.findOne(ctx, id, query.outletId);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post()
   create(@CurrentUser() ctx: TenantContext, @Body() dto: CreateIngredientDto) {
     return this.ingredientsService.create(ctx, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post('import/preview')
   @UseInterceptors(FileInterceptor('file', csvUploadOptions))
   previewImport(
@@ -108,7 +110,7 @@ export class IngredientsController {
     return this.ingredientsService.previewImportIngredients(ctx, file);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post('import/confirm')
   @UseInterceptors(FileInterceptor('file', csvUploadOptions))
   confirmImport(
@@ -126,7 +128,7 @@ export class IngredientsController {
     );
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Patch(':id')
   update(
     @CurrentUser() ctx: TenantContext,
@@ -136,7 +138,7 @@ export class IngredientsController {
     return this.ingredientsService.update(ctx, id, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Delete(':id')
   remove(
     @CurrentUser() ctx: TenantContext,

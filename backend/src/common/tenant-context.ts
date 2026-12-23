@@ -4,7 +4,35 @@
 // no mutation of anything. Both are additive on top of the original
 // admin/branch split; 'branch' keeps its existing outlet-pinned semantics
 // unchanged (see resolveOutletFilter) rather than being folded into these.
-export type UserRole = 'admin' | 'branch' | 'order_manager' | 'viewer';
+//
+// 'manager': shop-wide, everything day to day; no billing, keys, domain or admin
+// accounts. 'cashier': one outlet, orders only. 'rider': delivers; reaches only
+// routes made for riders. These three are deny-by-default (RolesGuard): a route
+// that does not name them refuses them, even when it has no @Roles at all.
+export type UserRole =
+  | 'admin'
+  | 'manager'
+  | 'branch'
+  | 'order_manager'
+  | 'viewer'
+  | 'cashier'
+  | 'rider';
+
+export const ALL_STAFF_ROLES: readonly UserRole[] = [
+  'admin',
+  'manager',
+  'branch',
+  'order_manager',
+  'viewer',
+  'cashier',
+  'rider',
+];
+
+export const EXPLICIT_ROLES: ReadonlySet<UserRole> = new Set<UserRole>([
+  'manager',
+  'cashier',
+  'rider',
+]);
 
 // Resolved by AuthGuard from the authenticated request (re-read from the DB
 // on every request, not trusted off the JWT payload — see auth.guard.ts) and
@@ -17,7 +45,11 @@ export interface TenantContext {
   userId: number;
   shopId: number;
   role: UserRole;
-  outletId: number | null; // always null for admin, always set for branch
+  outletId: number | null; // set for the one-outlet roles (branch, cashier), else null
+  // The shop's one protected Owner (an admin nobody else can demote or remove).
+  isOwner?: boolean;
+  // Staff who also deliver: they keep their role and may use the rider routes.
+  canDeliver?: boolean;
   // Set only on a token AuthService.issueImpersonationTokenForShop issued
   // (read off the JWT's own `imp` claim by AuthGuard, not re-derived from
   // the DB) — the platform admin id currently impersonating this session.

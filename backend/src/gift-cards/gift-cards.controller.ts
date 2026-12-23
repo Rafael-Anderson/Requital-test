@@ -16,7 +16,7 @@ import type { TenantContext } from '../common/tenant-context';
 
 // Admin-only — issuing/disabling gift cards is a financial-instrument
 // action, same tier as Discounts CRUD.
-@Roles('admin')
+@Roles('admin', 'manager')
 @Controller('gift-cards')
 export class GiftCardsController {
   constructor(private readonly giftCardsService: GiftCardsService) {}

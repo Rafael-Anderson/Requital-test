@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
+import { canOpen, homeFor } from "@/lib/access";
 import { forgetImpersonatingShop, getRememberedImpersonatingShopId } from "@/lib/impersonation";
 
 // Routes reachable without a session — everything else redirects to /login.
@@ -45,6 +46,9 @@ export default function RequireAuth({ children }: { children: React.ReactNode })
   const isDriverPath = pathname.startsWith("/driver/");
   const isPublicPath = PUBLIC_PATHS.includes(pathname);
   const isGuestOnlyPath = GUEST_ONLY_PATHS.includes(pathname);
+  // Setting up a required second factor is the one settings page a rider sees.
+  const mustEnrolHere = !!user?.twoFactor?.enrollmentRequired && pathname === "/settings/security";
+  const blocked = !!user && !isPublicPath && !mustEnrolHere && !canOpen(user, pathname);
 
   useEffect(() => {
     if (loading || isPlatformPath || isDriverPath) return;
@@ -63,17 +67,22 @@ export default function RequireAuth({ children }: { children: React.ReactNode })
       }
       router.replace("/login");
     }
-    if (user && isGuestOnlyPath) router.replace("/");
+    if (user && isGuestOnlyPath) router.replace(homeFor(user));
     // The shop requires two-factor and this user has none: the API refuses every
     // other route, so send them to the one page that can fix it.
     if (user?.twoFactor?.enrollmentRequired && pathname !== "/settings/security") {
       router.replace("/settings/security");
+      return;
     }
-  }, [loading, user, isPublicPath, isGuestOnlyPath, isPlatformPath, isDriverPath, pathname, router]);
+    // A page this account has no use for: back to its own home. The API refuses
+    // it too; this only saves the person a screen of errors.
+    if (blocked) router.replace(homeFor(user!));
+  }, [loading, user, isPublicPath, isGuestOnlyPath, isPlatformPath, isDriverPath, blocked, pathname, router]);
 
   if (isPlatformPath || isDriverPath) return <>{children}</>;
   if (loading) return null;
   if (!user && !isPublicPath) return null;
   if (user && isGuestOnlyPath) return null;
+  if (blocked) return null;
   return <>{children}</>;
 }

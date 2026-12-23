@@ -15,6 +15,7 @@ import {
 } from '../../../audit-log/audit-log.service';
 import { BranchRolesService } from '../../../branch-roles/branch-roles.service';
 import { createLogger } from '../../../common/logging/logger';
+import { isOutletPinned } from '../../../common/outlet-scope';
 import type { TenantContext } from '../../../common/tenant-context';
 import { roundMoney, toMinorUnits } from '../../../common/currency-minor-units';
 import { DatabaseService } from '../../../database/database.service';
@@ -1468,7 +1469,7 @@ export class DeliverooRetailService implements OnModuleInit {
     );
     const r = rows[0];
     if (!r) throw new NotFoundException();
-    if (ctx.role === 'branch' && ctx.outletId !== Number(r.outletId))
+    if (isOutletPinned(ctx) && ctx.outletId !== Number(r.outletId))
       throw new NotFoundException();
     await this.branchRoles.assertPermission(
       ctx,

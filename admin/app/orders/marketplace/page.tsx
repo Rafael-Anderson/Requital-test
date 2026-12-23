@@ -11,6 +11,7 @@ import {
   rejectChannelOrder,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { isAdminOrManager } from "@/lib/access";
 import { useOutletFilter } from "@/lib/outlet-context";
 import { marketplaceDeskVisible, useChannelAvailability } from "@/lib/useChannelAvailability";
 import { providerLabel } from "@/lib/channels";
@@ -122,7 +123,7 @@ export default function MarketplaceOrdersPage() {
     .sort((a, b) => (a.acceptBy ?? "9999").localeCompare(b.acceptBy ?? "9999"));
   const mapping = (orders ?? []).filter((o) => o.state === "needs_mapping");
   const rest = (orders ?? []).filter((o) => o.state !== "pending_acceptance" && o.state !== "needs_mapping");
-  const isAdmin = user?.role === "admin";
+  const isAdmin = isAdminOrManager(user);
 
   const card = (o: ChannelOrder) => (
     <ChannelOrderCard

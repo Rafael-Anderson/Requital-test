@@ -17,10 +17,10 @@ function renderPage() {
 // expectedMessage defaults to the credential-error copy since that's what
 // every pre-existing test in this file (all mocking a generic "Invalid
 // credentials" Error) already expects to land on.
-async function submitFailedLogin(expectedMessage = "Incorrect email or password.") {
+async function submitFailedLogin(expectedMessage = "Incorrect login or password.") {
   const user = userEvent.setup();
   renderPage();
-  await user.type(screen.getByLabelText("Email"), "shop@example.com");
+  await user.type(screen.getByLabelText("Email or phone"), "shop@example.com");
   await user.type(screen.getByLabelText("Password"), "wrong-password");
   await user.click(screen.getByRole("button", { name: /sign in/i }));
   await waitFor(() => expect(screen.getByText(expectedMessage)).toBeInTheDocument());
@@ -33,15 +33,15 @@ describe("LoginPage — error state", () => {
     await submitFailedLogin();
 
     // Message text is the fixed copy, not whatever the API happened to say.
-    expect(screen.getByText("Incorrect email or password.")).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent("Incorrect email or password.");
+    expect(screen.getByText("Incorrect login or password.")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Incorrect login or password.");
   });
 
   it("applies the error border styling to both the email and password inputs", async () => {
     login.mockRejectedValueOnce(new Error("Invalid credentials"));
     await submitFailedLogin();
 
-    const emailInput = screen.getByLabelText("Email");
+    const emailInput = screen.getByLabelText("Email or phone");
     const passwordInput = screen.getByLabelText("Password");
     expect(emailInput.className).toContain("border-red-600");
     expect(passwordInput.className).toContain("border-2");
@@ -54,8 +54,8 @@ describe("LoginPage — error state", () => {
     login.mockRejectedValueOnce(new Error("Invalid credentials"));
     const user = await submitFailedLogin();
 
-    await user.type(screen.getByLabelText("Email"), "x");
-    expect(screen.queryByText("Incorrect email or password.")).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("Email or phone"), "x");
+    expect(screen.queryByText("Incorrect login or password.")).not.toBeInTheDocument();
   });
 
   it("clears the error when the user starts typing in the password field", async () => {
@@ -63,20 +63,20 @@ describe("LoginPage — error state", () => {
     const user = await submitFailedLogin();
 
     await user.type(screen.getByLabelText("Password"), "x");
-    expect(screen.queryByText("Incorrect email or password.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Incorrect login or password.")).not.toBeInTheDocument();
   });
 
   it("shows no error state before any submit attempt", () => {
     renderPage();
-    expect(screen.queryByText("Incorrect email or password.")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Email")).not.toHaveAttribute("aria-invalid");
+    expect(screen.queryByText("Incorrect login or password.")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Email or phone")).not.toHaveAttribute("aria-invalid");
   });
 });
 
 describe("LoginPage — error message by failure type", () => {
-  it("401 → \"Incorrect email or password.\"", async () => {
+  it("401 → \"Incorrect login or password.\"", async () => {
     login.mockRejectedValueOnce(new ApiError("Unauthorized", 401));
-    await submitFailedLogin("Incorrect email or password.");
+    await submitFailedLogin("Incorrect login or password.");
   });
 
   it("429 → \"Too many attempts. Please wait a moment.\"", async () => {
@@ -106,5 +106,31 @@ describe("LoginPage — error message by failure type", () => {
   it("falls back to message-substring matching for a non-ApiError rejection", async () => {
     login.mockRejectedValueOnce(new Error("Too many login attempts, rate limited"));
     await submitFailedLogin("Too many attempts. Please wait a moment.");
+  });
+});
+
+describe("LoginPage: one phone at several shops", () => {
+  it("asks which shop after the password, then signs in to that one", async () => {
+    login.mockReset();
+    login.mockResolvedValueOnce({
+      shops: [
+        { shopId: 3, name: "Petals", role: "rider" },
+        { shopId: 8, name: "Bloom", role: "cashier" },
+      ],
+    });
+    login.mockResolvedValueOnce(null);
+    const user = userEvent.setup();
+    renderPage();
+    await user.type(screen.getByLabelText("Email or phone"), "0501234567");
+    await user.type(screen.getByLabelText("Password"), "a-long-password");
+    await user.click(screen.getByRole("button", { name: /sign in/i }));
+    await user.click(await screen.findByRole("button", { name: /Bloom/ }));
+    expect(login).toHaveBeenLastCalledWith("0501234567", "a-long-password", 8);
+  });
+
+  it("says a switched-off account is switched off (only ever after the right password)", async () => {
+    login.mockReset();
+    login.mockRejectedValueOnce(new ApiError("This account is switched off. Ask your shop to switch it on.", 403));
+    await submitFailedLogin("This account is switched off. Ask your shop to switch it on.");
   });
 });

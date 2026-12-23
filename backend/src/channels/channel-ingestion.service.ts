@@ -1178,7 +1178,7 @@ export class ChannelIngestionService {
   // changes: every shop has an admin to attribute the audit row to.
   async systemContext(shopId: number): Promise<TenantContext> {
     const adminRows = await this.db.query<RowDataPacket[]>(
-      `SELECT id FROM user WHERE shopId = ? AND role = 'admin' ORDER BY id ASC LIMIT 1`,
+      `SELECT id FROM user WHERE shopId = ? AND role = 'admin' ORDER BY isOwner DESC, id ASC LIMIT 1`,
       [shopId],
     );
     if (!adminRows[0])

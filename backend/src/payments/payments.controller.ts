@@ -24,7 +24,7 @@ export class PaymentLinkController {
   // Part of the order lifecycle, same allow-list as OrdersController's own
   // mutations (updateStatus/cancel) — 'viewer' excluded. Previously had no
   // role guard at all.
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
   @Post(':id/payment-link')
   generateLink(
     @CurrentUser() ctx: TenantContext,

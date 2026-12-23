@@ -72,7 +72,7 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
   // spreadsheet templates keep working - the difference is that this one is
   // every customer, not whichever page happened to be on screen.
   customers: {
-    roles: ['admin', 'viewer', 'order_manager'],
+    roles: ['admin', 'manager', 'viewer', 'order_manager'],
     filenamePrefix: 'customers',
     personalData: true,
     headers: [
@@ -122,7 +122,7 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
   // CUS-1: the members of one saved segment, evaluated live. Name, email and phone
   // are customer-supplied text, so every text cell is formula-neutralised.
   'customer-segment': {
-    roles: ['admin', 'viewer'],
+    roles: ['admin', 'manager', 'viewer'],
     filenamePrefix: 'customer-segment',
     personalData: true,
     headers: [
@@ -180,7 +180,7 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
   },
 
   orders: {
-    roles: ['admin', 'viewer', 'order_manager', 'branch'],
+    roles: ['admin', 'manager', 'viewer', 'order_manager', 'branch'],
     filenamePrefix: 'orders',
     personalData: true,
     headers: [
@@ -230,7 +230,7 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
   // silently taken from one - "Stock" on a multi-branch shop's export has to
   // mean the same thing as the page's "all branches" view.
   inventory: {
-    roles: ['admin', 'viewer', 'branch'],
+    roles: ['admin', 'manager', 'viewer', 'branch'],
     filenamePrefix: 'ingredients',
     headers: ['Name', 'Unit', 'Track Inventory', 'Stock'],
     async fetchPage({ db, ctx, outletId }, limit, offset) {
@@ -267,7 +267,7 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
   },
 
   'newsletter-subscribers': {
-    roles: ['admin', 'viewer'],
+    roles: ['admin', 'manager', 'viewer'],
     filenamePrefix: 'newsletter-subscribers',
     personalData: true,
     headers: ['Email', 'Source', 'Subscribed'],
@@ -298,7 +298,7 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
   // Collections and tags join with "; " (not a comma or a pipe) because that is
   // what the importer splits on.
   products: {
-    roles: ['admin', 'viewer'],
+    roles: ['admin', 'manager', 'viewer'],
     filenamePrefix: 'products',
     headers: PRODUCT_IMPORT_HEADERS,
     async fetchPage({ db, ctx, outletId }, limit, offset) {
@@ -457,7 +457,7 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
   // uncosted line is excluded from the money and counted in its own column,
   // never folded in as a zero.
   margin: {
-    roles: ['admin', 'viewer'],
+    roles: ['admin', 'manager', 'viewer'],
     filenamePrefix: 'margin-by-product',
     headers: [
       'Product',
@@ -510,7 +510,7 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
   // MKT-14: orders and revenue by source / medium / campaign. Same query as the
   // on-screen report (reports/attribution-report.ts), one currency per row.
   attribution: {
-    roles: ['admin', 'viewer'],
+    roles: ['admin', 'manager', 'viewer'],
     filenamePrefix: 'attribution',
     headers: ['Source', 'Medium', 'Campaign', 'Orders', 'Revenue', 'Currency'],
     async fetchPage(

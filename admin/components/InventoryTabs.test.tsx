@@ -7,6 +7,9 @@ vi.mock("next/navigation", () => ({
   usePathname: () => pathname,
 }));
 
+let role = "admin";
+vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ user: { role } }) }));
+
 describe("InventoryTabs", () => {
   it("renders all seven tabs with the correct hrefs, Ingredients as the root tab", () => {
     render(<InventoryTabs />);
@@ -25,5 +28,12 @@ describe("InventoryTabs", () => {
     render(<InventoryTabs />);
     expect(screen.getByText("Movement History").closest("a")).toHaveClass("text-accent-text");
     expect(screen.getByText("Ingredients").closest("a")).not.toHaveClass("text-accent-text");
+  });
+
+  it("shows a viewer only the lists they can read", () => {
+    role = "viewer";
+    render(<InventoryTabs />);
+    expect(screen.getByText("Ingredients")).toBeInTheDocument();
+    for (const tab of ["Scan to Stock", "Suppliers", "Purchase Orders", "Reorder"]) expect(screen.queryByText(tab)).not.toBeInTheDocument();
   });
 });

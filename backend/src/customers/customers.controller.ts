@@ -43,7 +43,7 @@ export class CustomersController {
 
   // Import (ONB-1). Admin only: a customer list is personal data. Preview
   // writes nothing; confirm re-reads the same file.
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post('import/preview')
   @UseInterceptors(FileInterceptor('file', tableUploadOptions))
   previewImport(
@@ -55,7 +55,7 @@ export class CustomersController {
     return this.customerImport.preview(ctx, file, query.onExisting);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post('import/confirm')
   @UseInterceptors(FileInterceptor('file', tableUploadOptions))
   confirmImport(
@@ -67,7 +67,7 @@ export class CustomersController {
     return this.customerImport.confirm(ctx, file, query.onExisting);
   }
 
-  @Roles('admin', 'viewer')
+  @Roles('admin', 'manager', 'viewer')
   @Get()
   findAll(
     @CurrentUser() ctx: TenantContext,
@@ -76,7 +76,7 @@ export class CustomersController {
     return this.customersService.findAll(ctx, query);
   }
 
-  @Roles('admin', 'viewer')
+  @Roles('admin', 'manager', 'viewer')
   @Get(':id')
   async findOne(
     @CurrentUser() ctx: TenantContext,
@@ -88,7 +88,7 @@ export class CustomersController {
     return customer;
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Patch(':id')
   update(
     @CurrentUser() ctx: TenantContext,

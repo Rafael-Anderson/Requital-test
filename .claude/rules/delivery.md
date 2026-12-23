@@ -24,7 +24,7 @@ Background: `docs/reference/delivery.md`. Slider evidence and triage: `docs/runb
 - Never log an address. No city-only geocoding.
 
 **Drivers**
-- A driver is not a user: `X-Driver-Token` header only, hash stored, every failure the same 404.
+- A driver record may belong to a login (`driver.userId`, role `rider` or `canDeliver`), then it is edited on the Team page only. Run links still work without one: `X-Driver-Token` header only, hash stored, every failure the same 404.
 - Proof photos are private: staff read them through the staff endpoint, the buyer only through `GET /public/orders/delivery-photo` under the one rule in `buyer-delivery-photo.ts`. Never send one to the receiver. If storage moves to S3, deny public reads of `delivery-proof/`.
 - Dispatch is all or nothing. Cash is recorded through `OrdersService.collectCash`.
 

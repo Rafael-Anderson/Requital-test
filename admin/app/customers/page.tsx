@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
+import { canOpen } from "@/lib/access";
 import { useShopMode } from "@/lib/useShopMode";
 import { listCustomers, listCustomerSegments, listCustomerTags, type ListCustomersParams,
   downloadExport,
@@ -79,7 +80,7 @@ export default function CustomersPage() {
   const selection = useRowSelection(visibleIds);
 
   useEffect(() => {
-    if (!authLoading && user && user.role !== "admin") router.replace("/");
+    if (!authLoading && user && !canOpen(user, "/customers")) router.replace("/");
   }, [authLoading, user, router]);
 
   useEffect(() => {
@@ -94,7 +95,7 @@ export default function CustomersPage() {
   // The shop's tag list feeds the filter and the bulk controls. Its own request:
   // if it fails the list still loads, just without the tag filter.
   useEffect(() => {
-    if (user?.role !== "admin") return;
+    if (!canOpen(user, "/customers")) return;
     let live = true;
     listCustomerTags()
       .then((d) => live && setTags(d))
@@ -105,7 +106,7 @@ export default function CustomersPage() {
   }, [user, tagsTick]);
 
   useEffect(() => {
-    if (user?.role !== "admin") return;
+    if (!canOpen(user, "/customers")) return;
     let live = true;
     listCustomerSegments()
       .then((d) => live && setSegments(d))
@@ -135,10 +136,10 @@ export default function CustomersPage() {
   }, [page, search, sortBy, sortDir, tagFilter, segmentFilter]);
 
   useEffect(() => {
-    if (user?.role === "admin") refresh();
+    if (canOpen(user, "/customers")) refresh();
   }, [refresh, user]);
 
-  if (user && user.role !== "admin") return null;
+  if (user && !canOpen(user, "/customers")) return null;
 
   function toggleSort(field: SortField) {
     if (sortBy === field) {

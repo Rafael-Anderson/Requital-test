@@ -33,6 +33,7 @@ const OwnerTypeEnum = Object.fromEntries(
 export class MetafieldDefinitionsController {
   constructor(private readonly metafields: MetafieldsService) {}
 
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Get()
   list(
     @CurrentUser() ctx: TenantContext,
@@ -79,6 +80,7 @@ export class MetafieldDefinitionsController {
 export class MetafieldValuesController {
   constructor(private readonly metafields: MetafieldsService) {}
 
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Get(':ownerType/:ownerId')
   get(
     @CurrentUser() ctx: TenantContext,
@@ -89,6 +91,7 @@ export class MetafieldValuesController {
     return this.metafields.getValues(ctx, ownerType, ownerId);
   }
 
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Put(':ownerType/:ownerId')
   set(
     @CurrentUser() ctx: TenantContext,

@@ -33,7 +33,7 @@ export default function EmailVerificationBanner() {
   );
   const [sending, setSending] = useState(false);
 
-  if (!user || user.emailVerified || dismissed) return null;
+  if (!user || !user.email || user.emailVerified || dismissed) return null;
 
   async function resend() {
     setSending(true);

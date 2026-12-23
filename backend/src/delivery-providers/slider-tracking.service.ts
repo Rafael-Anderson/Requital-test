@@ -473,7 +473,7 @@ export class SliderTrackingService {
   // as that admin (AuditLogService.logCtx and collectCash honour the label).
   private async systemCtx(shopId: number): Promise<TenantContext | null> {
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT id FROM user WHERE shopId = ? AND role = 'admin' ORDER BY id ASC LIMIT 1`,
+      `SELECT id FROM user WHERE shopId = ? AND role = 'admin' ORDER BY isOwner DESC, id ASC LIMIT 1`,
       [shopId],
     );
     if (!rows[0]) {

@@ -21,6 +21,7 @@ import type { TenantContext } from '../common/tenant-context';
 export class OutletsController {
   constructor(private readonly outletsService: OutletsService) {}
 
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Get()
   findAll(@CurrentUser() ctx: TenantContext) {
     return this.outletsService.findAll(ctx);
@@ -28,14 +29,14 @@ export class OutletsController {
 
   // Registered before ':id' so a literal "geocode" segment never gets
   // swallowed by the param route.
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Get('geocode')
   geocode(@Query('q') query?: string) {
     return this.outletsService.geocode(query);
   }
 
   // Registered before ':id' for the same reason as 'geocode' above.
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Get('reverse-geocode')
   reverseGeocode(@Query('lat') lat?: string, @Query('lon') lon?: string) {
     return this.outletsService.reverseGeocode(
@@ -44,6 +45,7 @@ export class OutletsController {
     );
   }
 
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Get(':id')
   findOne(
     @CurrentUser() ctx: TenantContext,
@@ -58,7 +60,7 @@ export class OutletsController {
     return this.outletsService.create(ctx, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Patch(':id')
   update(
     @CurrentUser() ctx: TenantContext,
@@ -72,7 +74,7 @@ export class OutletsController {
   // 'viewer' excluded, matching this codebase's viewer-never-mutates
   // invariant everywhere else (Orders, etc.) even though viewer can see
   // this same data via GET /outlets above.
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager')
   @Patch(':id/status')
   updateStatus(
     @CurrentUser() ctx: TenantContext,

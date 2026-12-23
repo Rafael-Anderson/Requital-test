@@ -21,7 +21,7 @@ import { AdjustStoreCreditDto } from './dto/store-credit.dto';
 export class StoreCreditController {
   constructor(private readonly storeCredit: StoreCreditService) {}
 
-  @Roles('admin', 'viewer')
+  @Roles('admin', 'manager', 'viewer')
   @Get()
   overview(
     @CurrentUser() ctx: TenantContext,
@@ -30,7 +30,7 @@ export class StoreCreditController {
     return this.storeCredit.overview(ctx.shopId, id);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post('adjustments')
   adjust(
     @CurrentUser() ctx: TenantContext,

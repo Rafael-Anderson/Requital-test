@@ -28,6 +28,7 @@ import { useUdoraFilterShops } from "@/lib/useUdoraFilterShops";
 import Link from "next/link";
 import AdminOrderSource from "@/components/AdminOrderSource";
 import { useAuth } from "@/lib/auth-context";
+import { canOpen } from "@/lib/access";
 import Money from "@/components/Money";
 import DeliveryAssignmentTag from "@/components/orders/DeliveryAssignmentTag";
 import { sliderCashLine } from "@/lib/delivery-assignment";
@@ -181,7 +182,7 @@ function OrdersPageContent() {
       <BranchBar left={<BackButton href="/" />} />
       <div className="mb-[18px] flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Orders</h1>
-        {user && (user.role === "admin" || user.role === "order_manager") && (
+        {user && canOpen(user, "/orders/draft-orders") && (
           <Link href="/orders/draft-orders/new">
             <Button variant="primary">Create order</Button>
           </Link>

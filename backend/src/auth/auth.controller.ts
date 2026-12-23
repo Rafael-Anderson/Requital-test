@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   ParseIntPipe,
   Patch,
@@ -20,7 +21,12 @@ import { LoginDto } from './dto/login.dto';
 import { LoginMfaDto } from './dto/login-mfa.dto';
 import { AllowPendingMfa } from './decorators/allow-pending-mfa.decorator';
 import { CreateBranchUserDto } from './dto/create-branch-user.dto';
-import { UpdateStaffUserDto } from './dto/update-staff-user.dto';
+import {
+  DeliveryDto,
+  TransferOwnershipDto,
+  UpdateStaffUserDto,
+} from './dto/update-staff-user.dto';
+import { StaffAccountsService } from './staff-accounts.service';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
@@ -29,7 +35,7 @@ import { AcceptInviteDto } from './dto/accept-invite.dto';
 import { RequiresVerifiedEmail } from './decorators/requires-verified-email.decorator';
 import { VerifiedEmailGuard } from './guards/verified-email.guard';
 import { Public } from './decorators/public.decorator';
-import { Roles } from './decorators/roles.decorator';
+import { AnyStaff, Roles } from './decorators/roles.decorator';
 import { CurrentUser } from './decorators/current-user.decorator';
 import type { TenantContext } from '../common/tenant-context';
 import {
@@ -75,7 +81,10 @@ function setStaffSessionCookies(
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly staff: StaffAccountsService,
+  ) {}
 
   // Tighter than the global 100/min default on every credential/token-issuing
   // or enumeration-sensitive endpoint below — 5/min/IP is generous for a
@@ -128,6 +137,8 @@ export class AuthController {
     const session = await this.authService.login(dto, sessionMetaFrom(req));
     // Password OK but a second factor is on: NO cookies, only the pending token.
     if ('mfaRequired' in session) return session;
+    // One phone, accounts at several shops: ask which, still no cookies.
+    if ('chooseShop' in session) return session;
     setStaffSessionCookies(req, res, session);
     return isTest ? session : { user: session.user };
   }
@@ -226,6 +237,7 @@ export class AuthController {
   }
 
   @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @AnyStaff()
   @Post('resend-verification')
   resendVerification(@CurrentUser() ctx: TenantContext) {
     return this.authService.resendVerification(ctx);
@@ -237,6 +249,7 @@ export class AuthController {
   // the response header every time, reusing the existing cookie's value
   // rather than rotating it (a rotation here would silently invalidate the
   // token any other already-open tab is still holding).
+  @AnyStaff()
   @AllowPendingMfa()
   @Get('me')
   async me(
@@ -251,6 +264,7 @@ export class AuthController {
     return this.authService.me(ctx);
   }
 
+  @AnyStaff()
   @Post('change-password')
   changePassword(
     @CurrentUser() ctx: TenantContext,
@@ -259,10 +273,14 @@ export class AuthController {
     return this.authService.changePassword(ctx, dto);
   }
 
+  // ---- the Team page. Who may touch whom is decided per account in
+  // StaffAccountsService (a Store manager never reaches an admin or manager
+  // account; nobody else reaches the Owner).
+
   // Verification-gated: this sends a Requital-branded invite email to an
   // address the account holder types in, which is a spam vector from an
   // account that has not proven it controls its own inbox.
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @UseGuards(VerifiedEmailGuard)
   @RequiresVerifiedEmail({ action: 'inviting staff' })
   @Post('branch-users')
@@ -270,31 +288,96 @@ export class AuthController {
     @CurrentUser() ctx: TenantContext,
     @Body() dto: CreateBranchUserDto,
   ) {
-    return this.authService.createBranchUser(ctx, dto);
+    return this.staff.create(ctx, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Get('users')
   listUsers(@CurrentUser() ctx: TenantContext) {
-    return this.authService.listUsers(ctx);
+    return this.staff.list(ctx);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Patch('users/:id')
   updateStaffUser(
     @CurrentUser() ctx: TenantContext,
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateStaffUserDto,
   ) {
-    return this.authService.updateStaffUser(ctx, id, dto);
+    return this.staff.update(ctx, id, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Delete('users/:id')
   deleteStaffUser(
     @CurrentUser() ctx: TenantContext,
     @Param('id', ParseIntPipe) id: number,
   ) {
-    return this.authService.deleteStaffUser(ctx, id);
+    return this.staff.remove(ctx, id);
+  }
+
+  @Roles('admin', 'manager')
+  @HttpCode(200)
+  @Post('users/:id/switch-off')
+  switchOff(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.staff.setSwitchedOff(ctx, id, true);
+  }
+
+  @Roles('admin', 'manager')
+  @HttpCode(200)
+  @Post('users/:id/switch-on')
+  switchOn(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.staff.setSwitchedOff(ctx, id, false);
+  }
+
+  @Roles('admin', 'manager')
+  @HttpCode(200)
+  @Post('users/:id/sign-out')
+  signOutEverywhere(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.staff.signOutEverywhere(ctx, id);
+  }
+
+  @Roles('admin', 'manager')
+  @UseGuards(VerifiedEmailGuard)
+  @RequiresVerifiedEmail({ action: 'inviting staff' })
+  @HttpCode(200)
+  @Post('users/:id/invite')
+  inviteAgain(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: DeliveryDto,
+  ) {
+    return this.staff.invite(ctx, id, dto.delivery);
+  }
+
+  @Roles('admin', 'manager')
+  @HttpCode(200)
+  @Post('users/:id/reset-password')
+  resetStaffPassword(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: DeliveryDto,
+  ) {
+    return this.staff.resetPassword(ctx, id, dto.delivery);
+  }
+
+  @Roles('admin')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @HttpCode(200)
+  @Post('ownership')
+  transferOwnership(
+    @CurrentUser() ctx: TenantContext,
+    @Body() dto: TransferOwnershipDto,
+  ) {
+    return this.staff.transferOwnership(ctx, dto.userId, dto.currentPassword);
   }
 }

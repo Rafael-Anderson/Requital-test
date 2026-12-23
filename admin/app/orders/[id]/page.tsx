@@ -13,6 +13,7 @@ import {
 import { getValidNextStatuses, type Order, type OrderStatus } from "@/lib/types";
 import { waLink } from "@/lib/validators";
 import { useAuth } from "@/lib/auth-context";
+import { canChangeOrders, canWorkOrders } from "@/lib/access";
 import StatusBadge from "@/components/StatusBadge";
 import Button from "@/components/ui/Button";
 import BackButton from "@/components/ui/BackButton";
@@ -40,8 +41,6 @@ import { orderItemName } from "@/lib/variant-label";
 // Matches backend EDITABLE_ORDER_STATUSES — items can only be changed before
 // staff start physically preparing the order.
 const EDITABLE_ITEM_STATUSES = ["pending", "confirmed"];
-// Mirrors OrderDetailModal's own allow-list for the Slider action.
-const SLIDER_ROLES = ["admin", "branch", "order_manager"];
 
 export default function OrderDetailPage() {
   const params = useParams<{ id: string }>();
@@ -162,12 +161,12 @@ export default function OrderDetailPage() {
 
       {order.channel === "noon" && (
         <div className="mb-4">
-          <NoonOrderPanel orderId={order.id} canManage={!!user && SLIDER_ROLES.includes(user.role)} />
+          <NoonOrderPanel orderId={order.id} canManage={canWorkOrders(user)} />
         </div>
       )}
       {order.channel === "deliveroo" && (
         <div className="mb-4">
-          <DeliverooOrderPanel orderId={order.id} canManage={!!user && SLIDER_ROLES.includes(user.role)} />
+          <DeliverooOrderPanel orderId={order.id} canManage={canWorkOrders(user)} />
         </div>
       )}
 
@@ -212,14 +211,14 @@ export default function OrderDetailPage() {
 
       {order.channel === "shopify" && (
         <div className="mb-4">
-          <ShopifyOrderPanel orderId={order.id} canRetry={!!user && SLIDER_ROLES.includes(user.role)} />
+          <ShopifyOrderPanel orderId={order.id} canRetry={canWorkOrders(user)} />
         </div>
       )}
       {order.channel === "udora" && (
         <div className="mb-4">
           <UdoraOrderPanel
             orderId={order.id}
-            canManage={!!user && SLIDER_ROLES.includes(user.role)}
+            canManage={canWorkOrders(user)}
             postcard={order.receiverMessage}
             recipientName={order.receiverName ?? null}
           />
@@ -240,10 +239,10 @@ export default function OrderDetailPage() {
         <DeliveryPhotoCard key={order.id} orderId={order.id} page />
       )}
 
-      {user &&
-        SLIDER_ROLES.includes(user.role) &&
+      {canWorkOrders(user) &&
         (!order.externaldelivery || order.externaldelivery.provider === "slider") && (
-          <Card className="mb-4">
+          // The panel renders nothing for a shop without Slider: no empty card then.
+          <Card className="mb-4 [&:not(:has(>:nth-child(2)))]:hidden">
             <h2 className="font-medium mb-3">External Delivery</h2>
             <SliderDeliveryPanel order={order} onChanged={refresh} />
           </Card>
@@ -252,7 +251,7 @@ export default function OrderDetailPage() {
       <Card className="mb-4">
         <div className="flex items-center justify-between mb-2">
           <h2 className="font-medium">Items</h2>
-          {EDITABLE_ITEM_STATUSES.includes(order.status) && order.channel !== "shopify" && order.channel !== "udora" && (
+          {canChangeOrders(user) && EDITABLE_ITEM_STATUSES.includes(order.status) && order.channel !== "shopify" && order.channel !== "udora" && (
             <Button variant="secondary" size="sm" onClick={() => setEditingItems(true)}>
               Edit items
             </Button>
@@ -299,6 +298,7 @@ export default function OrderDetailPage() {
         </table>
       </Card>
 
+      {canWorkOrders(user) && (
       <Card className="mb-4">
         <h2 className="font-medium mb-3">Actions</h2>
         <div className="flex flex-wrap items-center gap-2 mb-3">
@@ -316,7 +316,7 @@ export default function OrderDetailPage() {
               </option>
             ))}
           </select>
-          {canCancel && (
+          {canCancel && !(user?.role === "cashier" && order.paymentStatus !== "unpaid") && (
             <Button variant="danger" size="sm" onClick={handleCancel}>
               Cancel order
             </Button>
@@ -370,9 +370,10 @@ export default function OrderDetailPage() {
           )}
         </div>
       </Card>
+      )}
 
       <div className="mb-4">
-        <OrderReturnsSection order={order} onChanged={refresh} />
+        <OrderReturnsSection order={order} canManage={canChangeOrders(user)} onChanged={refresh} />
       </div>
 
       <OrderNotesSection orderId={order.id} notes={order.ordernote ?? []} onAdded={refresh} />

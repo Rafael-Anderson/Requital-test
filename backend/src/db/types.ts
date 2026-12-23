@@ -1317,11 +1317,18 @@ export interface UserRow {
   id: number;
   shopId: number;
   outletId: number | null;
-  email: string;
+  // NULL for a rider or cashier who logs in with the phone.
+  email: string | null;
   name: string;
   passwordHash: string;
+  // E.164; also a login identifier. One per shop, not globally unique.
   phone: string | null;
   role: string;
+  // 1 for the shop's one Owner, else NULL (unique per shop).
+  isOwner: number | null;
+  disabledAt: Date | null;
+  invitePending: boolean;
+  canDeliver: boolean;
   emailVerified: boolean;
   // S1a (migration 20261024100000): set by a platform-admin 2FA reset; AuthGuard
   // confines the user to the enrolment routes until they enrol again.
@@ -1802,7 +1809,10 @@ export interface PurchaseorderreceiptlineRow {
 export interface DriverRow {
   id: number;
   shopId: number;
+  // The first branch; every branch is in driveroutlet.
   outletId: number;
+  // The staff account this driver logs in with. NULL = links only.
+  userId: number | null;
   name: string;
   phone: string;
   active: boolean;

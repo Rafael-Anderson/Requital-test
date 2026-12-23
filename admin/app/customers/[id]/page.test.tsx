@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import CustomerDetailPage from "./page";
 import { ToastProvider } from "@/components/ui/Toast";
-import { getCustomer, getShop } from "@/lib/api";
+import { getCustomer, getShopBasics } from "@/lib/api";
 import type { CustomerDetail } from "@/lib/types";
 
 vi.mock("@/lib/api", () => ({
-  getShop: vi.fn(),
+  getShopBasics: vi.fn(),
   getCustomer: vi.fn(),
   updateCustomer: vi.fn(),
   // The CRM cards each load their own data; empty answers keep these mode tests focused.
@@ -56,7 +56,7 @@ function renderPage() {
 
 describe("CustomerDetailPage — simple/advanced mode", () => {
   it("simple mode: hides the stat card row", async () => {
-    vi.mocked(getShop).mockResolvedValue({ productEditorMode: "simple" } as never);
+    vi.mocked(getShopBasics).mockResolvedValue({ productEditorMode: "simple" } as never);
     vi.mocked(getCustomer).mockResolvedValue(customer);
     renderPage();
 
@@ -66,7 +66,7 @@ describe("CustomerDetailPage — simple/advanced mode", () => {
   });
 
   it("simple mode: hides the Birthday field", async () => {
-    vi.mocked(getShop).mockResolvedValue({ productEditorMode: "simple" } as never);
+    vi.mocked(getShopBasics).mockResolvedValue({ productEditorMode: "simple" } as never);
     vi.mocked(getCustomer).mockResolvedValue(customer);
     renderPage();
 
@@ -75,7 +75,7 @@ describe("CustomerDetailPage — simple/advanced mode", () => {
   });
 
   it("simple mode: still shows Name/Phone/Email and order history", async () => {
-    vi.mocked(getShop).mockResolvedValue({ productEditorMode: "simple" } as never);
+    vi.mocked(getShopBasics).mockResolvedValue({ productEditorMode: "simple" } as never);
     vi.mocked(getCustomer).mockResolvedValue(customer);
     renderPage();
 
@@ -86,7 +86,7 @@ describe("CustomerDetailPage — simple/advanced mode", () => {
   });
 
   it("advanced mode: shows the stat card row", async () => {
-    vi.mocked(getShop).mockResolvedValue({ productEditorMode: "advanced" } as never);
+    vi.mocked(getShopBasics).mockResolvedValue({ productEditorMode: "advanced" } as never);
     vi.mocked(getCustomer).mockResolvedValue(customer);
     renderPage();
 
@@ -95,7 +95,7 @@ describe("CustomerDetailPage — simple/advanced mode", () => {
   });
 
   it("advanced mode: shows the Birthday field", async () => {
-    vi.mocked(getShop).mockResolvedValue({ productEditorMode: "advanced" } as never);
+    vi.mocked(getShopBasics).mockResolvedValue({ productEditorMode: "advanced" } as never);
     vi.mocked(getCustomer).mockResolvedValue(customer);
     renderPage();
 
@@ -103,7 +103,7 @@ describe("CustomerDetailPage — simple/advanced mode", () => {
   });
 
   it("advanced mode: still shows order history", async () => {
-    vi.mocked(getShop).mockResolvedValue({ productEditorMode: "advanced" } as never);
+    vi.mocked(getShopBasics).mockResolvedValue({ productEditorMode: "advanced" } as never);
     vi.mocked(getCustomer).mockResolvedValue(customer);
     renderPage();
 

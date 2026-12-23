@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getShop } from "./api";
+import { getShopBasics } from "./api";
 
 // The shop's own currency, for money renders that have no owning object to read
 // it from — dashboard aggregates, report rows, catalog prices, and the input
 // labels that tell a merchant which unit to type in.
 //
 // Deliberately the same shape as lib/useShopMode.ts rather than a context: same
-// getShop() source, same "one scalar off the shop row" concern, and that file's
+// getShopBasics() source, same "one scalar off the shop row" concern, and that file's
 // own comment explains why it is a per-mount fetch (a change saved in Settings
 // shows up the moment a client navigation remounts the page, with no reload and
 // no cross-tab sync). Adding a context here would give this app two different
@@ -34,7 +34,7 @@ export function useShopCurrency(): string | null {
     // environment is torn down threw "window is not defined" from setState and
     // failed the whole vitest run on CI.
     let cancelled = false;
-    getShop()
+    getShopBasics()
       .then((s) => {
         if (!cancelled) setCurrency(s.currency);
       })

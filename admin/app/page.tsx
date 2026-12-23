@@ -3,9 +3,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
-import { LayoutDashboard, ClipboardList, ShoppingBag, Package, Settings, Users, BarChart3, Palette, Share2, Link2, History, Plug, Mail } from "lucide-react";
+import { LayoutDashboard, ClipboardList, ShoppingBag, Package, Settings, Users, BarChart3, Palette, Share2, Link2, History, Plug, Mail, PlusCircle, FileText, Bike } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
-import { getShop } from "@/lib/api";
+import { canOpen } from "@/lib/access";
+import type { UserRole } from "@/lib/types";
+import { getShopBasics } from "@/lib/api";
 import PageShell from "@/components/ui/PageShell";
 
 // Collections, Templates, Discounts, and Gift Cards moved under Products as
@@ -17,41 +19,42 @@ import PageShell from "@/components/ui/PageShell";
 // now split: Products is the catalog, Inventory is stock/ingredients only.
 //
 // `group` matches the design handoff's Storefront/Growth/System kickers.
-// `adminOnly` preserves the original admin-vs-branch visibility split (a
-// branch account never sees Theme/Bio Links/Affiliate/Customers/Reports/
-// Activity Log/Settings, each independently @Roles('admin')-gated server-
-// side regardless) — it cuts across the visual grouping, not aligned with
-// it, so a branch user's Storefront kicker ends up with only 4 tiles while
-// admin's has 6.
+// Which tiles a role sees comes from lib/access.ts: a page it cannot open has no
+// tile. An order manager and a cashier get the order screens only.
 interface SectionDef {
   href: string;
   label: string;
   icon: LucideIcon;
   description: string;
   group: "Storefront" | "Growth" | "System";
-  adminOnly?: boolean;
+  // Leaves the tile off for roles that can open the page but do not work there.
+  notFor?: UserRole[];
+  onlyFor?: UserRole[];
 }
 
 const ALL_SECTIONS: SectionDef[] = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, description: "Sales & performance overview", group: "Storefront" },
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, description: "Sales & performance overview", group: "Storefront", notFor: ["order_manager"] },
   { href: "/orders", label: "Orders", icon: ClipboardList, description: "Track, fulfill & manage orders", group: "Storefront" },
-  { href: "/products", label: "Products", icon: ShoppingBag, description: "Catalog, pricing & variants", group: "Storefront" },
-  { href: "/inventory", label: "Inventory", icon: Package, description: "Stock levels & raw materials", group: "Storefront" },
-  { href: "/theme", label: "Theme", icon: Palette, description: "Storefront look & layout", group: "Storefront", adminOnly: true },
-  { href: "/bio-links", label: "Bio Links", icon: Link2, description: "Your link-in-bio page", group: "Storefront", adminOnly: true },
-  { href: "/affiliate", label: "Affiliate", icon: Share2, description: "Partner links & commissions", group: "Growth", adminOnly: true },
-  { href: "/marketing/campaigns", label: "Campaigns", icon: Mail, description: "Email customers who opted in", group: "Growth", adminOnly: true },
-  { href: "/customers", label: "Customers", icon: Users, description: "Profiles, orders & history", group: "Growth", adminOnly: true },
-  { href: "/reports", label: "Reports", icon: BarChart3, description: "Exportable business insights", group: "Growth", adminOnly: true },
-  { href: "/activity-log", label: "Activity Log", icon: History, description: "Every change, who & when", group: "System", adminOnly: true },
-  { href: "/settings", label: "Settings", icon: Settings, description: "Business, selling, fulfilment & team", group: "System", adminOnly: true },
+  { href: "/orders/draft-orders/new", label: "New order", icon: PlusCircle, description: "Create an order for a customer", group: "Storefront", onlyFor: ["cashier", "order_manager"] },
+  { href: "/orders/draft-orders", label: "Draft orders", icon: FileText, description: "Orders waiting for payment", group: "Storefront", onlyFor: ["cashier", "order_manager"] },
+  { href: "/deliveries", label: "My deliveries", icon: Bike, description: "Orders you deliver yourself", group: "Storefront" },
+  { href: "/products", label: "Products", icon: ShoppingBag, description: "Catalog, pricing & variants", group: "Storefront", notFor: ["order_manager"] },
+  { href: "/inventory", label: "Inventory", icon: Package, description: "Stock levels & raw materials", group: "Storefront", notFor: ["order_manager"] },
+  { href: "/theme", label: "Theme", icon: Palette, description: "Storefront look & layout", group: "Storefront" },
+  { href: "/bio-links", label: "Bio Links", icon: Link2, description: "Your link-in-bio page", group: "Storefront" },
+  { href: "/affiliate", label: "Affiliate", icon: Share2, description: "Partner links & commissions", group: "Growth" },
+  { href: "/marketing/campaigns", label: "Campaigns", icon: Mail, description: "Email customers who opted in", group: "Growth" },
+  { href: "/customers", label: "Customers", icon: Users, description: "Profiles, orders & history", group: "Growth" },
+  { href: "/reports", label: "Reports", icon: BarChart3, description: "Exportable business insights", group: "Growth" },
+  { href: "/activity-log", label: "Activity Log", icon: History, description: "Every change, who & when", group: "System" },
+  { href: "/settings", label: "Settings", icon: Settings, description: "Business, selling, fulfilment & team", group: "System" },
   // Delivery/payment/messaging provider config + read-only webhook
   // diagnostics — separated from Settings since it's credential-heavy and
-  // staff with plain Orders access must never see it, same adminOnly gate
-  // as Settings but its own top-level tile (not a Settings sub-tab) since
+  // staff with plain Orders access must never see it, admin only,
+  // like most of Settings, but its own top-level tile (not a Settings sub-tab) since
   // it's a peer concern, not a business-info detail. See
   // app/integrations/layout.tsx.
-  { href: "/integrations", label: "Integrations", icon: Plug, description: "Delivery, payments & messaging", group: "System", adminOnly: true },
+  { href: "/integrations", label: "Integrations", icon: Plug, description: "Delivery, payments & messaging", group: "System" },
 ];
 
 const GROUP_ORDER = ["Storefront", "Growth", "System"] as const;
@@ -64,7 +67,7 @@ function greeting(name: string | undefined) {
 
 export default function HomePage() {
   const { user } = useAuth();
-  // One getShop() fetch covering every flag this page reads — a second,
+  // One getShopBasics() fetch covering every flag this page reads — a second,
   // parallel useShopMode() call here would just re-fetch the same shop a
   // second time on every mount, since that hook's own fetch isn't shared
   // via context (see its own comment on why).
@@ -81,7 +84,7 @@ export default function HomePage() {
   const [updatedAt] = useState(() => new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
 
   useEffect(() => {
-    getShop()
+    getShopBasics()
       .then((s) =>
         setShopFlags({
           mode: s.productEditorMode ?? "simple",
@@ -92,7 +95,9 @@ export default function HomePage() {
       .catch(() => {});
   }, []);
 
-  const visible = ALL_SECTIONS.filter((s) => !s.adminOnly || user?.role === "admin");
+  const visible = ALL_SECTIONS.filter(
+    (s) => !!user && canOpen(user, s.href) && !s.notFor?.includes(user.role) && (!s.onlyFor || s.onlyFor.includes(user.role)),
+  );
 
   return (
     <PageShell>

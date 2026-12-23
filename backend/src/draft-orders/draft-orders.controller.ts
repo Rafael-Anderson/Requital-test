@@ -23,9 +23,10 @@ import type { TenantContext } from '../common/tenant-context';
 // Admin + order_manager — building an order on a customer's behalf
 // (phone/WhatsApp orders) is order-management work, same domain as
 // OrdersController's own POST /orders (which order_manager can also hit).
-// 'branch' stays excluded. Every write also asserts the 'orders.create'
+// 'branch' stays excluded. A cashier works at their own branch, at catalogue
+// prices (DraftOrdersService refuses price, discount and fee changes). Every write also asserts the 'orders.create'
 // permission at the draft's outlet (a per-outlet branch role can take it away).
-@Roles('admin', 'order_manager')
+@Roles('admin', 'manager', 'order_manager', 'cashier')
 @Controller('shop/draft-orders')
 export class DraftOrdersController {
   constructor(private readonly draftOrdersService: DraftOrdersService) {}
@@ -147,7 +148,7 @@ export class DraftOrdersController {
 // It lives here rather than in DiscountsController because pricing the cart's
 // lines needs the product resolver, and DiscountsModule cannot import
 // ProductsModule (which already imports it). Same URL, same admin-only access.
-@Roles('admin')
+@Roles('admin', 'manager')
 @Controller('shop/discounts/validate')
 export class DiscountValidationController {
   constructor(private readonly draftOrdersService: DraftOrdersService) {}

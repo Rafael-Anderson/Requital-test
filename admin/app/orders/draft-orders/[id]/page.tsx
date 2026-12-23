@@ -21,6 +21,7 @@ import {
   type DraftOrder,
   type ManualPaymentMethod,
 } from "@/lib/types";
+import { useAuth } from "@/lib/auth-context";
 import BackButton from "@/components/ui/BackButton";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
@@ -38,6 +39,7 @@ import { whatsappShareUrl } from "@/lib/draft-share";
 import { confirmDialog } from "@/lib/dialogs";
 
 export default function DraftOrderDetailPage() {
+  const { user } = useAuth();
   const params = useParams<{ id: string }>();
   const toast = useToast();
   const draftId = Number(params.id);
@@ -128,7 +130,7 @@ export default function DraftOrderDetailPage() {
             {draft.status === "AWAITING_PAYMENT" && " The customer's open payment is cancelled."}
           </p>
         )}
-        <DraftOrderBuilder draft={draft} />
+        <DraftOrderBuilder draft={draft} mayChangePrices={user?.role !== "cashier"} />
       </div>
     );
   }

@@ -115,7 +115,7 @@ export class SearchService {
     // 'order_manager' never see customer data anywhere else in the app, so
     // they shouldn't see it surface here either. Silently empty rather than
     // throwing, so one blocked collection doesn't fail the whole search.
-    if (ctx.role !== 'admin' && ctx.role !== 'viewer') return [];
+    if (!['admin', 'manager', 'viewer'].includes(ctx.role)) return [];
 
     const like = `%${query}%`;
     const rows = await this.db.query<RowDataPacket[]>(

@@ -26,11 +26,13 @@ import type { TenantContext } from '../common/tenant-context';
 export class TaxClassesController {
   constructor(private readonly taxClassesService: TaxClassesService) {}
 
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer')
   @Get()
   findAll(@CurrentUser() ctx: TenantContext) {
     return this.taxClassesService.findAll(ctx);
   }
 
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer')
   @Get(':id')
   findOne(
     @CurrentUser() ctx: TenantContext,

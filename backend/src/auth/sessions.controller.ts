@@ -9,6 +9,7 @@ import {
 import { IsInt, IsOptional, IsPositive } from 'class-validator';
 import { Type } from 'class-transformer';
 import { SessionsService } from './sessions.service';
+import { AnyStaff } from './decorators/roles.decorator';
 import { CurrentUser } from './decorators/current-user.decorator';
 import type { TenantContext } from '../common/tenant-context';
 
@@ -23,6 +24,7 @@ class ListSessionsQuery {
 
 // Mutations here are staff-session endpoints, so the global staff CSRF
 // middleware applies to them like every other non-GET route.
+@AnyStaff()
 @Controller('auth/sessions')
 export class SessionsController {
   constructor(private readonly sessions: SessionsService) {}

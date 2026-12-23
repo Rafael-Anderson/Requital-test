@@ -31,12 +31,13 @@ export class BrandsController {
     private readonly storageService: StorageService,
   ) {}
 
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Get()
   findAll(@CurrentUser() ctx: TenantContext) {
     return this.brandsService.findAll(ctx);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post('upload')
   @UseInterceptors(FileInterceptor('file', createImageUploadOptions()))
   uploadImage(
@@ -49,6 +50,7 @@ export class BrandsController {
     return this.storageService.uploadImage(ctx.shopId, 'brands', file);
   }
 
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer')
   @Get(':id')
   findOne(
     @CurrentUser() ctx: TenantContext,
@@ -57,13 +59,13 @@ export class BrandsController {
     return this.brandsService.findOne(ctx, id);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post()
   create(@CurrentUser() ctx: TenantContext, @Body() dto: CreateBrandDto) {
     return this.brandsService.create(ctx, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Patch(':id')
   update(
     @CurrentUser() ctx: TenantContext,
@@ -73,7 +75,7 @@ export class BrandsController {
     return this.brandsService.update(ctx, id, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Delete(':id')
   remove(
     @CurrentUser() ctx: TenantContext,

@@ -31,20 +31,20 @@ import type { TenantContext } from '../common/tenant-context';
 export class SuppliersController {
   constructor(private readonly suppliers: SuppliersService) {}
 
-  @Roles('admin', 'branch')
+  @Roles('admin', 'manager', 'branch')
   @Get()
   findAll(@CurrentUser() ctx: TenantContext, @Query('status') status?: string) {
     return this.suppliers.findAll(ctx, status);
   }
 
   // Declared before ':id' so "suggestions" is never parsed as an id.
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Get('suggestions/free-text')
   suggest(@CurrentUser() ctx: TenantContext) {
     return this.suppliers.suggestFromFreeText(ctx);
   }
 
-  @Roles('admin', 'branch')
+  @Roles('admin', 'manager', 'branch')
   @Get(':id')
   findOne(
     @CurrentUser() ctx: TenantContext,
@@ -53,13 +53,13 @@ export class SuppliersController {
     return this.suppliers.findOne(ctx, id);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post()
   create(@CurrentUser() ctx: TenantContext, @Body() dto: CreateSupplierDto) {
     return this.suppliers.create(ctx, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Patch(':id')
   update(
     @CurrentUser() ctx: TenantContext,
@@ -69,7 +69,7 @@ export class SuppliersController {
     return this.suppliers.update(ctx, id, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Delete(':id')
   remove(
     @CurrentUser() ctx: TenantContext,
@@ -78,7 +78,7 @@ export class SuppliersController {
     return this.suppliers.remove(ctx, id);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post(':id/contacts')
   addContact(
     @CurrentUser() ctx: TenantContext,
@@ -88,7 +88,7 @@ export class SuppliersController {
     return this.suppliers.addContact(ctx, id, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Patch(':id/contacts/:contactId')
   updateContact(
     @CurrentUser() ctx: TenantContext,
@@ -99,7 +99,7 @@ export class SuppliersController {
     return this.suppliers.updateContact(ctx, id, contactId, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Delete(':id/contacts/:contactId')
   removeContact(
     @CurrentUser() ctx: TenantContext,
@@ -109,7 +109,7 @@ export class SuppliersController {
     return this.suppliers.removeContact(ctx, id, contactId);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Put(':id/items/:ingredientId')
   upsertItem(
     @CurrentUser() ctx: TenantContext,
@@ -120,7 +120,7 @@ export class SuppliersController {
     return this.suppliers.upsertItem(ctx, id, ingredientId, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Delete(':id/items/:ingredientId')
   removeItem(
     @CurrentUser() ctx: TenantContext,

@@ -35,6 +35,11 @@ const ALLOWLIST = new Set([
   // READ-only: only LEFT JOINs region to print the region name on a stop. Its UPDATE
   // touches the link's lastUsedAt, never a regionId.
   "drivers/driver-app.service.ts:getRun",
+  // writeDriverProfile checks every id against the shop's country itself, on the
+  // caller's transaction connection (RegionsService reads through the pool).
+  "drivers/driver-profile.ts:if",
+  // Hands regionIds to writeDriverProfile; writes none itself.
+  "auth/staff-accounts.service.ts:update",
 ]);
 
 function walk(dir, out = []) {

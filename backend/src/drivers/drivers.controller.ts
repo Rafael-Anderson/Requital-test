@@ -22,7 +22,7 @@ import type { TenantContext } from '../common/tenant-context';
 // admin (every outlet) and branch (own outlet only). order_manager and viewer
 // have no driver access. The service pins a branch user to its outlet and the
 // per-outlet permission layer applies on top.
-@Roles('admin', 'branch')
+@Roles('admin', 'manager', 'branch')
 @Controller('drivers')
 export class DriversController {
   constructor(private readonly drivers: DriversService) {}

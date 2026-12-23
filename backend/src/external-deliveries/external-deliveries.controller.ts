@@ -17,7 +17,7 @@ import type { TenantContext } from '../common/tenant-context';
 // guard to (Products/Collections structural edits) — logging what was paid
 // to a courier is a business-financial record, not a branch day-to-day
 // stock action.
-@Roles('admin')
+@Roles('admin', 'manager')
 @Controller('orders/:orderId/external-delivery')
 export class ExternalDeliveriesController {
   constructor(

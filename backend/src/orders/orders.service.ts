@@ -5,6 +5,7 @@ import {
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -20,7 +21,7 @@ import { buildSetClause } from '../database/update.util';
 import { trimDecimal } from '../database/decimal.util';
 import type { OrderRow, OrderitemRow } from '../db/types';
 import type { TenantContext } from '../common/tenant-context';
-import { resolveOutletFilter } from '../common/outlet-scope';
+import { isOutletPinned, resolveOutletFilter } from '../common/outlet-scope';
 import { shopOrderNumberLabel, withShopOrderNumber } from './order-number';
 import { requestNoonCancel } from '../noon/noon-cancel-queue';
 import {
@@ -460,7 +461,7 @@ export class OrdersService {
     // the request body is ignored, not just validated, so a branch account
     // can never place an order against a different branch by spoofing this
     // field. Admins aren't scoped to one outlet, so they must pick one.
-    const outletId = ctx.role === 'branch' ? ctx.outletId! : dto.outletId;
+    const outletId = isOutletPinned(ctx) ? ctx.outletId! : dto.outletId;
     if (outletId === undefined) {
       throw new BadRequestException('outletId is required');
     }
@@ -2017,6 +2018,16 @@ export class OrdersService {
       order.outletId,
       'orders.manage',
     );
+    // Cancelling a paid order ends in a refund, which a cashier cannot do.
+    if (
+      ctx.role === 'cashier' &&
+      order.paymentStatus !== null &&
+      order.paymentStatus !== 'unpaid'
+    ) {
+      throw new ForbiddenException(
+        'This order is paid. Ask a manager to cancel and refund it.',
+      );
+    }
     if (order.status === 'delivered' || order.status === 'cancelled') {
       throw new BadRequestException(
         `Cannot cancel an order that is already '${order.status}'`,

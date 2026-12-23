@@ -6,6 +6,7 @@ import {
 import type { RowDataPacket } from 'mysql2/promise';
 import { DatabaseService } from '../database/database.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
+import { canManageAccount } from './staff-roles';
 import type { TenantContext } from '../common/tenant-context';
 
 // STF-4. A session is a refresh-token family (see AuthService.issueTokenPair);
@@ -23,12 +24,17 @@ export class SessionsService {
   async list(ctx: TenantContext, userId?: number) {
     const target = userId ?? ctx.userId;
     if (target !== ctx.userId) {
-      if (ctx.role !== 'admin') {
+      if (ctx.role !== 'admin' && ctx.role !== 'manager') {
         throw new ForbiddenException(
           "Only an admin can view another user's sessions",
         );
       }
-      await this.assertUserInShop(ctx, target);
+      const user = await this.assertUserInShop(ctx, target);
+      if (ctx.role === 'manager' && !canManageAccount(ctx, user)) {
+        throw new ForbiddenException(
+          "Only an admin can view this person's sessions",
+        );
+      }
     }
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT r.familyId AS id, r.userAgent, r.ip, r.createdAt AS lastActiveAt,
@@ -52,7 +58,8 @@ export class SessionsService {
     }));
   }
 
-  // Own session, or (admin) any session of a user in the same shop. One
+  // Own session, or (admin) any session of a user in the same shop except the
+  // Owner's. One
   // statement, so "not yours / other shop / already gone" are all the same 404.
   async revoke(ctx: TenantContext, sessionId: string) {
     this.assertNotImpersonating(ctx);
@@ -60,7 +67,7 @@ export class SessionsService {
       `UPDATE refreshtoken r JOIN user u ON u.id = r.userId
        SET r.revokedAt = ?
        WHERE r.familyId = ? AND r.revokedAt IS NULL AND u.shopId = ?
-         AND (u.id = ? OR ? = 'admin')`,
+         AND (u.id = ? OR (? = 'admin' AND u.isOwner IS NULL))`,
       [new Date(), sessionId, ctx.shopId, ctx.userId, ctx.role],
     );
     if (result.affectedRows === 0) {
@@ -101,9 +108,14 @@ export class SessionsService {
 
   private async assertUserInShop(ctx: TenantContext, userId: number) {
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT id FROM user WHERE id = ? AND shopId = ?`,
+      `SELECT id, role, isOwner FROM user WHERE id = ? AND shopId = ?`,
       [userId, ctx.shopId],
     );
     if (rows.length === 0) throw new NotFoundException('User not found');
+    return rows[0] as unknown as {
+      id: number;
+      role: string;
+      isOwner: number | null;
+    };
   }
 }

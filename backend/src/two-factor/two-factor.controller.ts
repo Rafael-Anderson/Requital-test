@@ -17,7 +17,7 @@ import {
 } from 'class-validator';
 import { TwoFactorService } from './two-factor.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { Roles } from '../auth/decorators/roles.decorator';
+import { AnyStaff, Roles } from '../auth/decorators/roles.decorator';
 import { AllowPendingMfa } from '../auth/decorators/allow-pending-mfa.decorator';
 import type { TenantContext } from '../common/tenant-context';
 
@@ -57,6 +57,7 @@ class ShopPolicyDto {
 // here (none is a pre-session endpoint; that is POST /auth/login/mfa).
 // `@AllowPendingMfa` marks the few routes a shop-required-but-unenrolled user
 // may still call; AuthGuard refuses everything else for them.
+@AnyStaff()
 @Controller('auth/2fa')
 export class TwoFactorController {
   constructor(private readonly twoFactor: TwoFactorService) {}

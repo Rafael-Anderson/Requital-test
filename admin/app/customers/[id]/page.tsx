@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Wallet, ClipboardList, Calendar, CalendarClock } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
+import { canOpen, isAdminOrManager } from "@/lib/access";
 import { useShopMode } from "@/lib/useShopMode";
 import { getCustomer, updateCustomer } from "@/lib/api";
 import { normalizePhone } from "@/lib/validators";
@@ -54,7 +55,7 @@ export default function CustomerDetailPage() {
   const [mergeTick, setMergeTick] = useState(0);
 
   useEffect(() => {
-    if (!authLoading && user && user.role !== "admin") router.replace("/");
+    if (!authLoading && user && !canOpen(user, "/customers")) router.replace("/");
   }, [authLoading, user, router]);
 
   const refresh = useCallback(async () => {
@@ -71,10 +72,10 @@ export default function CustomerDetailPage() {
   }, [customerId]);
 
   useEffect(() => {
-    if (user?.role === "admin") refresh();
+    if (canOpen(user, "/customers")) refresh();
   }, [refresh, user]);
 
-  if (user && user.role !== "admin") return null;
+  if (user && !canOpen(user, "/customers")) return null;
 
   async function handleSave() {
     setSaving(true);
@@ -172,7 +173,7 @@ export default function CustomerDetailPage() {
               )}
             </div>
             <div className="flex justify-end mt-4">
-              {user?.role === "admin" && (
+              {canOpen(user, "/customers") && (
                 <Button variant="secondary" className="me-2" onClick={() => setMerging(true)}>
                   Merge duplicates
                 </Button>
@@ -184,13 +185,13 @@ export default function CustomerDetailPage() {
           </Card>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <CustomerTagsCard customerId={customerId} canEdit={user?.role === "admin"} />
-            <CustomerConsentCard customerId={customerId} canEdit={user?.role === "admin"} />
+            <CustomerTagsCard customerId={customerId} canEdit={isAdminOrManager(user)} />
+            <CustomerConsentCard customerId={customerId} canEdit={isAdminOrManager(user)} />
           </div>
-          <StoreCreditCard customerId={customerId} canEdit={user?.role === "admin"} />
-          <LoyaltyCard customerId={customerId} canEdit={user?.role === "admin"} />
+          <StoreCreditCard customerId={customerId} canEdit={isAdminOrManager(user)} />
+          <LoyaltyCard customerId={customerId} canEdit={isAdminOrManager(user)} />
           <MergeHistoryCard customerId={customerId} reloadKey={mergeTick} />
-          <CustomerNotesCard customerId={customerId} canEdit={user?.role === "admin"} />
+          <CustomerNotesCard customerId={customerId} canEdit={isAdminOrManager(user)} />
 
           <div>
             <h2 className="font-medium mb-3">Order history</h2>

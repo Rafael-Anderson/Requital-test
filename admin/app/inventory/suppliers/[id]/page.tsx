@@ -6,6 +6,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { deleteSupplierContact, deleteSupplierItem, getSupplier } from "@/lib/api";
 import type { SupplierContact, SupplierDetail, SupplierItem } from "@/lib/types";
 import { useAuth } from "@/lib/auth-context";
+import { isAdminOrManager } from "@/lib/access";
 import BackButton from "@/components/ui/BackButton";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
@@ -34,7 +35,7 @@ export default function SupplierDetailPage() {
   const id = Number(params.id);
   const { user } = useAuth();
   const toast = useToast();
-  const isAdmin = user?.role === "admin";
+  const isAdmin = isAdminOrManager(user);
   const [supplier, setSupplier] = useState<SupplierDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editingSupplier, setEditingSupplier] = useState(false);

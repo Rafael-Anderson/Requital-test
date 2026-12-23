@@ -18,7 +18,7 @@ import type { TenantContext } from '../common/tenant-context';
 // (mirroring how Dashboard already accepts an outletId a branch user gets
 // force-pinned to), but General/Product Sale Reports read across the whole
 // shop by design here, same boundary as Customers.
-@Roles('admin', 'viewer')
+@Roles('admin', 'manager', 'viewer')
 @Controller('reports')
 export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
@@ -114,7 +114,7 @@ export class ReportsController {
   // widen access to any other Reports route. See
   // ReportsService.listExternalDeliveries for the accompanying
   // branch-outlet-scoping fix this widening required.
-  @Roles('admin', 'branch', 'order_manager', 'viewer')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer')
   @Get('external-delivery')
   listExternalDeliveries(
     @CurrentUser() ctx: TenantContext,

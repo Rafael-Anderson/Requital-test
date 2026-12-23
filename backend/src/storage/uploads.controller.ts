@@ -16,7 +16,7 @@ import type { TenantContext } from '../common/tenant-context';
 // embedded in the key itself (see StorageService.deleteImage), which is
 // also why a cross-shop key request 404s instead of 403ing — never confirm
 // another shop's file exists at all.
-@Roles('admin')
+@Roles('admin', 'manager')
 @Controller('uploads')
 export class UploadsController {
   constructor(private readonly storageService: StorageService) {}

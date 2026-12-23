@@ -12,6 +12,7 @@ import {
 } from "@/lib/types";
 import { useOutletFilter } from "@/lib/outlet-context";
 import { useAuth } from "@/lib/auth-context";
+import { isAdminOrManager, isOnePlace } from "@/lib/access";
 import Button from "@/components/ui/Button";
 import Select from "@/components/ui/Select";
 import Input from "@/components/ui/Input";
@@ -34,7 +35,7 @@ export default function NewDeliveryRunPage() {
   const { user } = useAuth();
   const { selectedOutletId, outlets } = useOutletFilter();
   const [outletId, setOutletId] = useState<number | null>(selectedOutletId);
-  const effectiveOutletId = user?.role === "branch" ? user.outletId : (outletId ?? outlets[0]?.id ?? null);
+  const effectiveOutletId = isOnePlace(user) ? user?.outletId ?? null : (outletId ?? outlets[0]?.id ?? null);
 
   const [drivers, setDrivers] = useState<Driver[] | null>(null);
   const [ready, setReady] = useState<ReadyOrder[] | null>(null);
@@ -130,7 +131,7 @@ export default function NewDeliveryRunPage() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card className="space-y-3 p-4 lg:col-span-2">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {user?.role === "admin" && (
+            {isAdminOrManager(user) && (
               <Select label="Outlet" value={effectiveOutletId ?? ""} onChange={(e) => changeOutlet(Number(e.target.value))}>
                 {outlets.map((o) => (
                   <option key={o.id} value={o.id}>

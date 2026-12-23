@@ -9,7 +9,7 @@ import type { RowDataPacket } from 'mysql2/promise';
 import { DatabaseService } from '../database/database.service';
 import { trimDecimal } from '../database/decimal.util';
 import type { TenantContext } from '../common/tenant-context';
-import { resolveOutletFilter } from '../common/outlet-scope';
+import { isOutletPinned, resolveOutletFilter } from '../common/outlet-scope';
 import { minorToDecimal } from '../drivers/cash';
 import { createLogger } from '../common/logging/logger';
 import { BranchRolesService } from '../branch-roles/branch-roles.service';
@@ -206,7 +206,7 @@ export class ChannelOrdersService {
       [id, ctx.shopId],
     );
     const co = rows[0];
-    if (!co || (ctx.role === 'branch' && co.outletId !== ctx.outletId)) {
+    if (!co || (isOutletPinned(ctx) && co.outletId !== ctx.outletId)) {
       throw new NotFoundException('Marketplace order not found');
     }
     await this.branchRoles.assertPermission(ctx, co.outletId, 'orders.manage');

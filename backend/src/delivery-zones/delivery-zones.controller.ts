@@ -21,6 +21,7 @@ import type { TenantContext } from '../common/tenant-context';
 export class DeliveryZonesController {
   constructor(private readonly deliveryZonesService: DeliveryZonesService) {}
 
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Get()
   findAll(
     @CurrentUser() ctx: TenantContext,
@@ -30,6 +31,7 @@ export class DeliveryZonesController {
   }
 
   // Declared before the ':zoneId' routes so "mapping-proposal" is never read as an id.
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer')
   @Get('mapping-proposal')
   mappingProposal(
     @CurrentUser() ctx: TenantContext,
@@ -38,7 +40,7 @@ export class DeliveryZonesController {
     return this.deliveryZonesService.getMappingProposal(ctx, outletId);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post()
   create(
     @CurrentUser() ctx: TenantContext,
@@ -48,7 +50,7 @@ export class DeliveryZonesController {
     return this.deliveryZonesService.create(ctx, outletId, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Patch(':zoneId')
   update(
     @CurrentUser() ctx: TenantContext,
@@ -59,7 +61,7 @@ export class DeliveryZonesController {
     return this.deliveryZonesService.update(ctx, outletId, zoneId, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Put(':zoneId/mapping')
   setMapping(
     @CurrentUser() ctx: TenantContext,
@@ -70,7 +72,7 @@ export class DeliveryZonesController {
     return this.deliveryZonesService.setMapping(ctx, outletId, zoneId, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Delete(':zoneId')
   remove(
     @CurrentUser() ctx: TenantContext,

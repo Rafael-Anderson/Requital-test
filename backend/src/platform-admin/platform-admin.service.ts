@@ -52,7 +52,7 @@ export class PlatformAdminService {
     );
     if (!shops[0]) throw new NotFoundException('Shop not found');
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT u.id, u.name, u.email, u.role, u.outletId, o.name AS outletName,
+      `SELECT u.id, u.name, u.email, u.phone, u.isOwner, u.role, u.outletId, o.name AS outletName,
               u.mustEnrol2fa,
               EXISTS(SELECT 1 FROM usertotp t
                      WHERE t.userId = u.id AND t.confirmedAt IS NOT NULL) AS mfaEnrolled,
@@ -67,7 +67,9 @@ export class PlatformAdminService {
       users: rows.map((u) => ({
         id: u.id as number,
         name: u.name as string,
-        email: u.email as string,
+        email: u.email as string | null,
+        phone: u.phone as string | null,
+        isOwner: Boolean(u.isOwner),
         role: u.role as string,
         outletId: (u.outletId as number | null) ?? null,
         outletName: (u.outletName as string | null) ?? null,
@@ -118,6 +120,8 @@ export class PlatformAdminService {
         [new Date(), userId],
       );
 
+      // A rider or cashier may have only a phone.
+      if (user.email) {
       await this.jobs.enqueue(
         shopId,
         'send_email',
@@ -133,6 +137,7 @@ export class PlatformAdminService {
         `platform-2fa-reset-email:${userId}:${randomUUID()}`,
         { tx: conn },
       );
+      }
 
       await this.platformAuditLogService.log(
         platformAdminId,
@@ -247,7 +252,7 @@ export class PlatformAdminService {
             phone: string | null;
           } & RowDataPacket)[]
         >(
-          `SELECT name, email, phone FROM user WHERE shopId = ? AND role = 'admin' ORDER BY id ASC LIMIT 1`,
+          `SELECT name, email, phone FROM user WHERE shopId = ? AND role = 'admin' ORDER BY isOwner DESC, id ASC LIMIT 1`,
           [shopId],
         ),
         this.db.query<(OutletRow & RowDataPacket)[]>(

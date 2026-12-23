@@ -10,7 +10,7 @@ import AuthCard from "@/components/auth/AuthCard";
 import { AUTH_INPUT_CLASS } from "@/components/auth/auth-input-class";
 
 export default function ForgotPasswordPage() {
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
@@ -24,7 +24,7 @@ export default function ForgotPasswordPage() {
     setError(null);
     setSubmitting(true);
     try {
-      const result = await forgotPassword(email);
+      const result = await forgotPassword(identifier.trim());
       setSent(true);
       if (result.devResetLink) setDevResetLink(result.devResetLink);
     } catch (err) {
@@ -40,7 +40,7 @@ export default function ForgotPasswordPage() {
         {sent ? (
           <div className="space-y-3 text-center">
             <p className="text-sm text-text-secondary dark:text-zinc-400">
-              If an account exists for that email, a reset link is on its way.
+              If there is an account with an email, a reset link is on its way. No email on your account? Ask your shop to send you a reset link.
             </p>
             {devResetLink && (
               <p className="text-xs text-text-faint dark:text-zinc-500 break-all">
@@ -55,12 +55,14 @@ export default function ForgotPasswordPage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             {error && <InlineErrorMessage>{error}</InlineErrorMessage>}
             <Input
-              label="Email"
-              type="email"
-              autoComplete="email"
+              label="Email or phone"
+              type="text"
+              inputMode="email"
+              autoCapitalize="none"
+              autoComplete="username"
               required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
               className={AUTH_INPUT_CLASS}
             />
             <Button type="submit" variant="primary" className="w-full" disabled={submitting}>

@@ -15,7 +15,7 @@ import type {
   PurchaseorderreceiptRow,
 } from '../db/types';
 import type { TenantContext } from '../common/tenant-context';
-import { resolveOutletFilter } from '../common/outlet-scope';
+import { isOutletPinned, resolveOutletFilter } from '../common/outlet-scope';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { BranchRolesService } from '../branch-roles/branch-roles.service';
 import { NotifySubscriptionsService } from '../notify-subscriptions/notify-subscriptions.service';
@@ -440,7 +440,7 @@ export class PurchaseOrdersService {
         [id, ctx.shopId],
       );
       const po = poRows[0];
-      if (!po || (ctx.role === 'branch' && po.outletId !== ctx.outletId)) {
+      if (!po || (isOutletPinned(ctx) && po.outletId !== ctx.outletId)) {
         throw new NotFoundException(`Purchase order ${id} not found`);
       }
       // 2. A retried receive with the same key returns the original receipt.
@@ -759,7 +759,7 @@ export class PurchaseOrdersService {
   // confirm another outlet's order exists.
   private async getVisible(ctx: TenantContext, id: number) {
     const po = await this.getOwnedRow(ctx.shopId, id);
-    if (ctx.role === 'branch' && po.outletId !== ctx.outletId) {
+    if (isOutletPinned(ctx) && po.outletId !== ctx.outletId) {
       throw new NotFoundException(`Purchase order ${id} not found`);
     }
     return po;

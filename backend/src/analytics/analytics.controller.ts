@@ -15,7 +15,7 @@ export class AnalyticsController {
   ) {}
 
   @Get('movement')
-  @Roles('admin', 'viewer')
+  @Roles('admin', 'manager', 'viewer')
   getMovement(
     @CurrentUser() ctx: TenantContext,
     @Query() query: InventoryAnalyticsQueryDto,

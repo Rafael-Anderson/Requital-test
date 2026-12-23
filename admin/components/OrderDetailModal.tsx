@@ -8,7 +8,7 @@ import {
   collectCash,
   createExternalDelivery,
   getOrder,
-  getShop,
+  getShopBasics,
   updateExternalDelivery,
   updateOrderDeliveryFee,
   updateOrderStatus,
@@ -17,6 +17,7 @@ import { getNextAction, type ExternalDelivery, type Order } from "@/lib/types";
 import { waLink } from "@/lib/validators";
 import { relativeTime } from "@/lib/format";
 import { useAuth } from "@/lib/auth-context";
+import { canChangeOrders, canWorkOrders, isAdminOrManager } from "@/lib/access";
 import StatusBadge from "@/components/StatusBadge";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
@@ -54,11 +55,6 @@ import { orderSummary } from "@/lib/order-summary";
 import { orderItemName } from "@/lib/variant-label";
 
 const EXTERNAL_DELIVERY_STATUSES: ExternalDelivery["status"][] = ["pending", "picked_up", "delivered", "failed"];
-// Mirrors the backend's own @Roles on the Slider dispatch/cancel routes —
-// same allow-list as every other order-mutation action, unlike manual
-// courier logging below (deliberately admin-only, see its own controller
-// comment).
-const SLIDER_ROLES = ["admin", "branch", "order_manager"];
 // Matches backend EDITABLE_ORDER_STATUSES — items can only be changed before
 // staff start physically preparing the order.
 const EDITABLE_ITEM_STATUSES = ["pending", "confirmed"];
@@ -116,7 +112,7 @@ export default function OrderDetailModal({
   // Fetched once per mount rather than per order — the tax caption is a
   // shop-wide setting, not order data.
   useEffect(() => {
-    getShop()
+    getShopBasics()
       .then((s) => setTaxDisplayText(s.taxDisplayText))
       .catch(() => {});
   }, []);
@@ -229,7 +225,7 @@ export default function OrderDetailModal({
   // A Udora order in read-only mode is accepted in Udora; Requital follows.
   const acceptInUdora = !!order && order.status === "pending" && !!order.udoraShop?.managedInUdora;
   const nextAction = order && !pendingMarketplace && !acceptInUdora ? getNextAction(order.status) : null;
-  const canCancel = order && !marketplace && order.status !== "delivered" && order.status !== "cancelled";
+  const canCancel = order && canWorkOrders(user) && !(user?.role === "cashier" && order.paymentStatus !== "unpaid") && !marketplace && order.status !== "delivered" && order.status !== "cancelled";
   // Same fulfillment cutoff as cancellation — matches the backend guard.
   // A Shopify order's amounts are Shopify's (edit it in Shopify; the change
   // comes through), so its items and delivery fee are not editable here.
@@ -336,7 +332,7 @@ export default function OrderDetailModal({
             </div>
 
             {tab === "invoice" ? (
-              <OrderInvoiceTab orderId={order.id} />
+              <OrderInvoiceTab orderId={order.id} canManage={canChangeOrders(user)} />
             ) : (
             <div className="space-y-4">
             {/* items-start: each column keeps its cards at their natural height. Delivery
@@ -346,7 +342,7 @@ export default function OrderDetailModal({
                 <section className="border border-gray-200 rounded-lg p-4 dark:border-white/10">
                   <div className="flex items-center justify-between mb-3">
                     <h3 className="font-medium">Order items</h3>
-                    {EDITABLE_ITEM_STATUSES.includes(order.status) && !amountsFrozen && (
+                    {canChangeOrders(user) && EDITABLE_ITEM_STATUSES.includes(order.status) && !amountsFrozen && (
                       <Button variant="secondary" size="sm" onClick={() => setEditingItems(true)}>
                         Edit items
                       </Button>
@@ -504,7 +500,7 @@ export default function OrderDetailModal({
                   </p>
                   {order.addressUnverified && (
                     <AddressUnverifiedNotice
-                      onConfirm={user && SLIDER_ROLES.includes(user.role) ? () => setSettingPin(true) : undefined}
+                      onConfirm={canWorkOrders(user) ? () => setSettingPin(true) : undefined}
                     />
                   )}
                   {settingPin && (
@@ -530,7 +526,7 @@ export default function OrderDetailModal({
                   )}
                 </section>
 
-                <OrderReturnsSection order={order} onChanged={refetch} />
+                <OrderReturnsSection order={order} canManage={canChangeOrders(user)} onChanged={refetch} />
 
                 <OrderNotesSection
                   orderId={order.id}
@@ -656,23 +652,23 @@ export default function OrderDetailModal({
 
                 {/* undefined = the detail fetch has not landed yet; null = loaded, never recorded. */}
                 {fromShopify && (
-                  <ShopifyOrderPanel orderId={order.id} canRetry={!!user && SLIDER_ROLES.includes(user.role)} />
+                  <ShopifyOrderPanel orderId={order.id} canRetry={canWorkOrders(user)} />
                 )}
                 {fromUdora && (
                   <UdoraOrderPanel
                     orderId={order.id}
-                    canManage={!!user && SLIDER_ROLES.includes(user.role)}
+                    canManage={canWorkOrders(user)}
                     postcard={order.receiverMessage}
                     recipientName={order.receiverName ?? null}
                   />
                 )}
                 {order.channel === "noon" && (
-                  <NoonOrderPanel orderId={order.id} canManage={!!user && SLIDER_ROLES.includes(user.role)} />
+                  <NoonOrderPanel orderId={order.id} canManage={canWorkOrders(user)} />
                 )}
                 {order.channel === "deliveroo" && (
                   <DeliverooOrderPanel
                     orderId={order.id}
-                    canManage={!!user && SLIDER_ROLES.includes(user.role)}
+                    canManage={canWorkOrders(user)}
                     onItemsChanged={refetch}
                   />
                 )}
@@ -711,7 +707,7 @@ export default function OrderDetailModal({
                       </div>
                       <div className="flex justify-between items-center text-sm">
                         <span className="text-text-muted">Status</span>
-                        {user?.role === "admin" ? (
+                        {isAdminOrManager(user) ? (
                           <div className="w-36">
                             <Combobox
                               value={order.externaldelivery.status}
@@ -726,10 +722,10 @@ export default function OrderDetailModal({
                     </div>
                   ) : (
                     <div className="space-y-3">
-                      {user && SLIDER_ROLES.includes(user.role) && (
+                      {canWorkOrders(user) && (
                         <SliderDeliveryPanel order={order} onChanged={refetch} />
                       )}
-                      {user?.role === "admin" &&
+                      {isAdminOrManager(user) &&
                         (loggingDelivery ? (
                           <div className="space-y-2.5">
                             <Input label="Carrier" value={carrier} onChange={(e) => setCarrier(e.target.value)} />
@@ -771,7 +767,7 @@ export default function OrderDetailModal({
                             Log external delivery manually
                           </Button>
                         ))}
-                      {!user || !SLIDER_ROLES.includes(user.role) ? (
+                      {!canWorkOrders(user) ? (
                         <p className="text-sm text-text-faint">Not sent via an external courier.</p>
                       ) : null}
                     </div>

@@ -7,7 +7,7 @@ import PolicyPagesSettingsPage from "./page";
 afterEach(cleanup);
 
 vi.mock("@/lib/api", () => ({
-  getShop: vi.fn().mockResolvedValue({ subdomain: "petals", domainType: "subdomain", customDomain: null }),
+  getShopBasics: vi.fn().mockResolvedValue({ subdomain: "petals", domainType: "subdomain", customDomain: null }),
   storefrontUrlFor: () => "https://petals.requital.io",
   getPolicyPages: vi.fn(),
   updatePolicyPage: vi.fn(),

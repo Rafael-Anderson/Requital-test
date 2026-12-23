@@ -85,7 +85,7 @@ export class ShopifyController {
     private readonly appHome: ShopifyAppHomeService,
   ) {}
 
-  @Roles('admin', 'branch', 'order_manager', 'viewer')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Get('status')
   async status(@CurrentUser() ctx: TenantContext) {
     const enabled = await this.features.isEnabled(ctx.shopId, SHOPIFY_FLAG);
@@ -160,7 +160,7 @@ export class ShopifyController {
 
   // The Shopify panel of an order (number, link, payment status, attributes,
   // sync state). findOne scopes the order to the caller (branch -> own outlet).
-  @Roles('admin', 'branch', 'order_manager', 'viewer')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Get('orders/:orderId')
   async orderInfo(@CurrentUser() ctx: TenantContext, @Param('orderId', ParseIntPipe) orderId: number) {
     const order = await this.orders.findOne(ctx, orderId);
@@ -200,7 +200,7 @@ export class ShopifyController {
     };
   }
 
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager')
   @Post('orders/:orderId/writeback/:kind/retry')
   async retry(
     @CurrentUser() ctx: TenantContext,

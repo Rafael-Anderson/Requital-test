@@ -80,11 +80,28 @@ const VIEWER_PERMISSIONS = new Set<Permission>([
   'delivery_zones.view',
 ]);
 
+// One outlet, orders only: no stock, purchasing, dashboard or dispatch planning.
+const CASHIER_PERMISSIONS = new Set<Permission>([
+  'orders.view',
+  'orders.manage',
+  'orders.create',
+  'products.view',
+  'search.use',
+  'outlets.view_own',
+  'delivery_zones.view',
+  'payments.generate_link',
+  'deliveries.view',
+  'deliveries.manage',
+]);
+
 const BASE_PERMISSIONS_BY_ROLE: Record<UserRole, Set<Permission>> = {
   admin: ADMIN_PERMISSIONS,
   branch: BRANCH_PERMISSIONS,
   order_manager: ORDER_MANAGER_PERMISSIONS,
   viewer: VIEWER_PERMISSIONS,
+  manager: ADMIN_PERMISSIONS,
+  cashier: CASHIER_PERMISSIONS,
+  rider: new Set<Permission>(),
 };
 
 export function basePermissionsFor(role: UserRole): Set<Permission> {

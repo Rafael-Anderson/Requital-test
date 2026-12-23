@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Star } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
+import { canOpen } from "@/lib/access";
 import { listReviews, setReviewFeatured } from "@/lib/api";
 import type { ReviewItem } from "@/lib/types";
 import { consentLabel, disabledReason } from "@/lib/reviews";
@@ -48,7 +49,7 @@ export default function ReviewsPage() {
 
   // UX redirect only; both endpoints are @Roles('admin') server-side.
   useEffect(() => {
-    if (!authLoading && user && user.role !== "admin") router.replace("/");
+    if (!authLoading && user && !canOpen(user, "/customers/reviews")) router.replace("/");
   }, [authLoading, user, router]);
 
   // Fetch in a promise callback (not a synchronous setState in the effect body);
@@ -71,7 +72,7 @@ export default function ReviewsPage() {
     };
   }, [page, reloadKey]);
 
-  if (user && user.role !== "admin") return null;
+  if (user && !canOpen(user, "/customers/reviews")) return null;
 
   async function toggle(r: ReviewItem, featured: boolean) {
     setBusyId(r.id);

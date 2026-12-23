@@ -18,7 +18,7 @@ import { MergeCustomersDto, PreviewMergeDto } from './dto/merge.dto';
 export class CustomerMergeController {
   constructor(private readonly merges: CustomerMergeService) {}
 
-  @Roles('admin', 'viewer')
+  @Roles('admin', 'manager', 'viewer')
   @Get('merges')
   history(
     @CurrentUser() ctx: TenantContext,
@@ -27,7 +27,7 @@ export class CustomerMergeController {
     return this.merges.history(ctx, id);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post('merge-preview')
   preview(
     @CurrentUser() ctx: TenantContext,
@@ -37,7 +37,7 @@ export class CustomerMergeController {
     return this.merges.preview(ctx, id, dto.duplicateIds);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post('merge')
   merge(
     @CurrentUser() ctx: TenantContext,

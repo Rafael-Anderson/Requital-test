@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
-import { getShop, storefrontUrlFor } from "@/lib/api";
+import { getShopBasics, storefrontUrlFor } from "@/lib/api";
 import UserMenu from "./UserMenu";
 import RequitalLogo from "@/components/brand/RequitalLogo";
 
@@ -20,7 +20,7 @@ export default function TopBar() {
 
   useEffect(() => {
     if (!user) return;
-    getShop()
+    getShopBasics()
       .then((shop) => setStoreUrl(shop.published ? storefrontUrlFor(shop) : null))
       .catch(() => setStoreUrl(null));
   }, [user]);

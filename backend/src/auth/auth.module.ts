@@ -6,6 +6,7 @@ import { AuthController } from './auth.controller';
 import { SessionsController } from './sessions.controller';
 import { SessionsService } from './sessions.service';
 import { AuthService } from './auth.service';
+import { StaffAccountsService } from './staff-accounts.service';
 import { AuthGuard } from './guards/auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { AuditLogModule } from '../audit-log/audit-log.module';
@@ -31,6 +32,7 @@ const DEFAULT_TOKEN_LIFETIME = '15m';
   controllers: [AuthController, SessionsController],
   providers: [
     AuthService,
+    StaffAccountsService,
     SessionsService,
     // Global guards run in registration order — see
     // https://docs.nestjs.com/guards#binding-guards. ThrottlerGuard goes

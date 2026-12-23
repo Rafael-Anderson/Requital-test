@@ -92,7 +92,8 @@ export class AuthGuard implements CanActivate {
     }
     const sid = isImpersonation ? null : payload.sid!;
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT u.id, u.name, u.shopId, u.role, u.outletId, s.suspendedAt,
+      `SELECT u.id, u.name, u.shopId, u.role, u.outletId, u.isOwner, u.canDeliver,
+              u.disabledAt, s.suspendedAt,
               EXISTS(SELECT 1 FROM refreshtoken r
                      WHERE r.familyId = ? AND r.userId = u.id
                        AND r.revokedAt IS NULL AND r.expiresAt > ?) AS sessionLive,
@@ -107,6 +108,9 @@ export class AuthGuard implements CanActivate {
     const user = rows[0];
     if (!user) {
       throw new UnauthorizedException('User no longer exists');
+    }
+    if (user.disabledAt) {
+      throw new UnauthorizedException('This account is switched off');
     }
     if (sid !== null && !user.sessionLive) {
       throw new UnauthorizedException('Session ended');
@@ -153,6 +157,8 @@ export class AuthGuard implements CanActivate {
       role: user.role as UserRole,
       outletId: user.outletId,
       userName: user.name as string,
+      isOwner: Boolean(user.isOwner),
+      canDeliver: user.role === 'rider' || Boolean(user.canDeliver),
       ...(payload.imp !== undefined
         ? { impersonatedByPlatformAdminId: payload.imp }
         : {}),

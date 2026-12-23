@@ -2,6 +2,7 @@
 
 import Tabs from "@/components/ui/Tabs";
 import { useAuth } from "@/lib/auth-context";
+import { canOpen } from "@/lib/access";
 
 // Newsletter subscribers are a second list of people who gave this shop a
 // contact detail, so they sit as a tab under Customers rather than as a new
@@ -19,6 +20,6 @@ const REVIEWS_TAB = { href: "/customers/reviews", label: "Reviews" };
 
 export default function CustomersTabs() {
   const { user } = useAuth();
-  const tabs = user?.role === "admin" ? [...BASE_TABS, SEGMENTS_TAB, REVIEWS_TAB] : BASE_TABS;
+  const tabs = [...BASE_TABS, SEGMENTS_TAB, REVIEWS_TAB].filter((tab) => canOpen(user, tab.href));
   return <Tabs tabs={tabs} className="mb-6" />;
 }

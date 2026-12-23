@@ -32,31 +32,31 @@ import {
 export class CustomerTagsController {
   constructor(private readonly tags: CustomerTagsService) {}
 
-  @Roles('admin', 'viewer')
+  @Roles('admin', 'manager', 'viewer')
   @Get()
   list(@CurrentUser() ctx: TenantContext) {
     return this.tags.list(ctx);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post()
   create(@CurrentUser() ctx: TenantContext, @Body() dto: CreateCustomerTagDto) {
     return this.tags.create(ctx, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post('assign')
   assign(@CurrentUser() ctx: TenantContext, @Body() dto: BulkTagDto) {
     return this.tags.assign(ctx, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post('unassign')
   unassign(@CurrentUser() ctx: TenantContext, @Body() dto: BulkTagDto) {
     return this.tags.unassign(ctx, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Patch(':id')
   update(
     @CurrentUser() ctx: TenantContext,
@@ -66,7 +66,7 @@ export class CustomerTagsController {
     return this.tags.update(ctx, id, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Delete(':id')
   remove(
     @CurrentUser() ctx: TenantContext,
@@ -84,7 +84,7 @@ export class CustomerCrmController {
     private readonly consent: CustomerConsentService,
   ) {}
 
-  @Roles('admin', 'viewer')
+  @Roles('admin', 'manager', 'viewer')
   @Get('tags')
   customerTags(
     @CurrentUser() ctx: TenantContext,
@@ -93,7 +93,7 @@ export class CustomerCrmController {
     return this.tags.forCustomer(ctx, id);
   }
 
-  @Roles('admin', 'viewer')
+  @Roles('admin', 'manager', 'viewer')
   @Get('notes')
   listNotes(
     @CurrentUser() ctx: TenantContext,
@@ -102,7 +102,7 @@ export class CustomerCrmController {
     return this.notes.list(ctx, id);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post('notes')
   createNote(
     @CurrentUser() ctx: TenantContext,
@@ -112,7 +112,7 @@ export class CustomerCrmController {
     return this.notes.create(ctx, id, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Delete('notes/:noteId')
   deleteNote(
     @CurrentUser() ctx: TenantContext,
@@ -122,7 +122,7 @@ export class CustomerCrmController {
     return this.notes.remove(ctx, id, noteId);
   }
 
-  @Roles('admin', 'viewer')
+  @Roles('admin', 'manager', 'viewer')
   @Get('consent')
   getConsent(
     @CurrentUser() ctx: TenantContext,
@@ -131,7 +131,7 @@ export class CustomerCrmController {
     return this.consent.getForCustomer(ctx.shopId, id);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Put('consent')
   recordConsent(
     @CurrentUser() ctx: TenantContext,

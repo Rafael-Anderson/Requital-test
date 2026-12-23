@@ -41,11 +41,11 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { TenantContext } from '../common/tenant-context';
 
-// Reads, per-outlet stock adjustment, and the availability toggle stay open
-// to any authenticated role — a branch user managing their own outlet's
-// day-to-day stock/availability reality is normal. Everything that edits
+// Reads are open to every role except the rider (a cashier's copy carries no
+// costs, see HideCostsInterceptor); per-outlet stock adjustment and the
+// availability toggle also to 'branch', for its own outlet. Everything that edits
 // the shared catalog *structure* (name, price, images, collection
-// assignment, create/delete) is admin-only, same as Outlets/DeliveryZones.
+// assignment, create/delete) is admin and manager only, same as Outlets/DeliveryZones.
 // Shopify, Salla and Zid share one mapper-plus-classifier pipeline; the plain
 // Requital CSV keeps its own.
 function platformSource(
@@ -73,6 +73,7 @@ export class ProductsController {
     private readonly shopifyImport: ProductShopifyImportService,
   ) {}
 
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Get()
   findAll(
     @CurrentUser() ctx: TenantContext,
@@ -88,11 +89,13 @@ export class ProductsController {
   }
 
   // Before `:id`, so "tags" and "slug-check" are not read as product ids.
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Get('tags')
   listTags(@CurrentUser() ctx: TenantContext) {
     return this.productsService.listTags(ctx);
   }
 
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer')
   @Get('slug-check')
   checkSlug(
     @CurrentUser() ctx: TenantContext,
@@ -101,7 +104,7 @@ export class ProductsController {
     return this.productsService.checkSlug(ctx, query.slug, query.excludeId);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post('upload')
   @UseInterceptors(FileInterceptor('file', createImageUploadOptions()))
   uploadImage(
@@ -118,7 +121,7 @@ export class ProductsController {
   // meaning a read-only account could otherwise mutate stock. Not opened to
   // 'order_manager' either: stock/availability sit outside the orders
   // domain that role is scoped to.
-  @Roles('admin', 'branch')
+  @Roles('admin', 'manager', 'branch')
   @Patch('stock/bulk-adjust')
   adjustStock(@CurrentUser() ctx: TenantContext, @Body() dto: AdjustStockDto) {
     return this.productsService.adjustStock(ctx, dto);
@@ -127,7 +130,7 @@ export class ProductsController {
   // Structural (moves stock between branches) — admin-only, same tier as
   // Outlets CRUD, not opened to 'branch' (a branch account only ever acts
   // within its own outlet elsewhere in this app).
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post('stock/transfer')
   transferStock(
     @CurrentUser() ctx: TenantContext,
@@ -140,7 +143,7 @@ export class ProductsController {
   // Registered ahead of :id routes for the same reason as bulk-status/
   // bulk-delete below (a literal 'import' segment could otherwise be
   // captured by a :id param route matching the same method/segment count).
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post('import/preview')
   @UseInterceptors(FileInterceptor('file', tableUploadOptions))
   previewImport(
@@ -162,7 +165,7 @@ export class ProductsController {
   // The client re-submits the same file rather than a preview id — see
   // ProductsService.confirmImportProducts for why this pair is stateless.
   // `?source=shopify` runs the Shopify column mapper on the same contract.
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post('import/confirm')
   @UseInterceptors(FileInterceptor('file', tableUploadOptions))
   confirmImport(
@@ -187,7 +190,7 @@ export class ProductsController {
 
   // Same access tier as bulk-adjust above — this is its reason-coded
   // replacement, not a separate stricter surface.
-  @Roles('admin', 'branch')
+  @Roles('admin', 'manager', 'branch')
   @Post('stock/adjust')
   adjustStockWithReason(
     @CurrentUser() ctx: TenantContext,
@@ -196,7 +199,7 @@ export class ProductsController {
     return this.productsService.adjustStockWithReason(ctx, dto);
   }
 
-  @Roles('admin', 'branch')
+  @Roles('admin', 'manager', 'branch')
   @Get('stock/movements')
   listStockMovements(
     @CurrentUser() ctx: TenantContext,
@@ -208,7 +211,7 @@ export class ProductsController {
   // Same access tier as the other stock endpoints — a branch user setting
   // their own outlet's reorder point is normal day-to-day inventory
   // management, not a catalog-structure edit.
-  @Roles('admin', 'branch')
+  @Roles('admin', 'manager', 'branch')
   @Patch('stock/threshold')
   setLowStockThreshold(
     @CurrentUser() ctx: TenantContext,
@@ -217,6 +220,7 @@ export class ProductsController {
     return this.productsService.setLowStockThreshold(ctx, dto);
   }
 
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Get(':id')
   findOne(
     @CurrentUser() ctx: TenantContext,
@@ -231,14 +235,14 @@ export class ProductsController {
     );
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post()
   create(@CurrentUser() ctx: TenantContext, @Body() dto: CreateProductDto) {
     return this.productsService.create(ctx, dto);
   }
 
   // "Rename image files to match product names" (old URLs keep working).
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post(':id/rename-images')
   renameImages(
     @CurrentUser() ctx: TenantContext,
@@ -247,7 +251,7 @@ export class ProductsController {
     return this.productsService.renameImages(ctx, id);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post(':id/duplicate')
   duplicate(
     @CurrentUser() ctx: TenantContext,
@@ -260,7 +264,7 @@ export class ProductsController {
   // otherwise match the :id param route first (same HTTP method, same
   // segment count) and 400 out of ParseIntPipe before ever reaching this
   // handler. Same reasoning applies to DELETE bulk-delete below.
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Patch('bulk-status')
   bulkUpdateStatus(
     @CurrentUser() ctx: TenantContext,
@@ -269,7 +273,7 @@ export class ProductsController {
     return this.productsService.bulkUpdateStatus(ctx, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Delete('bulk-delete')
   bulkRemove(
     @CurrentUser() ctx: TenantContext,
@@ -278,7 +282,7 @@ export class ProductsController {
     return this.productsService.bulkRemove(ctx, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Patch('bulk-price')
   bulkUpdatePrice(
     @CurrentUser() ctx: TenantContext,
@@ -287,7 +291,7 @@ export class ProductsController {
     return this.productsService.bulkUpdatePrice(ctx, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Patch(':id')
   update(
     @CurrentUser() ctx: TenantContext,
@@ -299,7 +303,7 @@ export class ProductsController {
 
   // Full replace of the option/value set — see ProductsService.updateOptions
   // for the reconciliation rules that keep already-edited variants intact.
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Put(':id/options')
   updateOptions(
     @CurrentUser() ctx: TenantContext,
@@ -309,7 +313,7 @@ export class ProductsController {
     return this.productsService.updateOptions(ctx, id, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Patch(':id/variants/:variantId')
   updateVariant(
     @CurrentUser() ctx: TenantContext,
@@ -324,7 +328,7 @@ export class ProductsController {
   // PATCH /:id — that endpoint is admin-only and this one isn't, so they
   // can't share a body a branch user could pad with a name/price change.
   // 'viewer' excluded same as adjustStock above (previously unguarded).
-  @Roles('admin', 'branch')
+  @Roles('admin', 'manager', 'branch')
   @Patch(':id/availability')
   updateAvailability(
     @CurrentUser() ctx: TenantContext,
@@ -334,7 +338,7 @@ export class ProductsController {
     return this.productsService.updateAvailability(ctx, id, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Delete(':id')
   remove(
     @CurrentUser() ctx: TenantContext,

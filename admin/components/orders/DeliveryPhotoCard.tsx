@@ -15,7 +15,7 @@ import Skeleton from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 
 // Who the delivery-runs API answers. Anyone else is not shown the card at all.
-export const DELIVERY_PHOTO_ROLES = ["admin", "branch"];
+export const DELIVERY_PHOTO_ROLES = ["admin", "manager", "branch", "cashier"];
 
 function whoSeesIt(photo: OrderDeliveryPhoto) {
   if (photo.hidden) return "Hidden from the customer.";

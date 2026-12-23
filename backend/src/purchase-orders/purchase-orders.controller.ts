@@ -25,7 +25,7 @@ import type { TenantContext } from '../common/tenant-context';
 // admin (every outlet) and branch (own outlet only: the service forces and
 // re-checks it, and then the per-outlet permission layer applies on top).
 // order_manager and viewer have no purchasing access.
-@Roles('admin', 'branch')
+@Roles('admin', 'manager', 'branch')
 @Controller('purchase-orders')
 export class PurchaseOrdersController {
   constructor(private readonly purchaseOrders: PurchaseOrdersService) {}

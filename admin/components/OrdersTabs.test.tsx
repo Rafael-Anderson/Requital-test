@@ -57,12 +57,18 @@ describe("OrdersTabs — role-gated Draft Orders / Abandoned Carts tabs", () => 
     expect(screen.getByText("External Delivery")).toBeInTheDocument();
   });
 
-  it("no user (not yet loaded) sees only the unconditional tabs", () => {
-    role = null;
+  it("a cashier sees the tabs they work in and nothing else", () => {
+    role = "cashier";
     render(<OrdersTabs />);
     expect(screen.getByText("Live Orders")).toBeInTheDocument();
-    expect(screen.getByText("Branch Status")).toBeInTheDocument();
-    expect(screen.getByText("External Delivery")).toBeInTheDocument();
+    expect(screen.getByText("Draft Orders")).toBeInTheDocument();
+    for (const tab of ["Abandoned Carts", "Branch Status", "External Delivery"]) expect(screen.queryByText(tab)).not.toBeInTheDocument();
+  });
+
+  it("no user (not yet loaded) sees no tabs", () => {
+    role = null;
+    render(<OrdersTabs />);
+    expect(screen.queryByText("Live Orders")).not.toBeInTheDocument();
     expect(screen.queryByText("Draft Orders")).not.toBeInTheDocument();
     expect(screen.queryByText("Abandoned Carts")).not.toBeInTheDocument();
   });

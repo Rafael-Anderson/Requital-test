@@ -26,6 +26,8 @@ const ALLOWLIST = [
   // SHP-5: the delivery driver's magic-link page. No session and no merchant chrome
   // (RequireAuth/AppChrome bypass /driver/), phone-width by design.
   "admin/app/driver/[token]/page.tsx",
+  // The rider interface: a phone screen with its own bars and no merchant chrome.
+  "admin/app/deliveries/page.tsx",
   // Pre-auth pages: no PageShell/dashboard chrome exists to route through —
   // these render before a session exists, same reason RequireAuth doesn't
   // gate them either.

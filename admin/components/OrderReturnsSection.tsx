@@ -23,9 +23,11 @@ const RETURN_REASONS: { value: OrderReturn["reason"]; label: string }[] = [
 export default function OrderReturnsSection({
   order,
   onChanged,
+  canManage = true,
 }: {
   order: Order;
   onChanged?: () => void;
+  canManage?: boolean;
 }) {
   const [returns, setReturns] = useState<OrderReturn[] | null>(null);
   const [initiating, setInitiating] = useState(false);
@@ -111,7 +113,7 @@ export default function OrderReturnsSection({
     <section className="border border-border rounded-lg p-4 dark:border-white/10">
       <div className="flex items-center justify-between mb-3">
         <h3 className="font-medium">Returns / refunds</h3>
-        {order.status === "delivered" && !initiating && returnableItems.length > 0 && (
+        {canManage && order.status === "delivered" && !initiating && returnableItems.length > 0 && (
           <Button variant="secondary" size="sm" onClick={() => setInitiating(true)}>
             Process return
           </Button>

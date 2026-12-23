@@ -13,6 +13,7 @@ import { UpdateOutletDto } from './dto/update-outlet.dto';
 import { UpdateOutletStatusDto } from './dto/update-outlet-status.dto';
 import { computeIsOpen } from './outlet-status';
 import { geocodeAddress, reverseGeocodeAddress } from '../common/nominatim';
+import { isOutletPinned } from '../common/outlet-scope';
 import type { TenantContext } from '../common/tenant-context';
 import { BranchRolesService } from '../branch-roles/branch-roles.service';
 import { RegionsService, attachRegion } from '../regions/regions.service';
@@ -35,7 +36,7 @@ export class OutletsService {
   // is inherently an aggregate view (no single outlet in play), same
   // aggregate-ignores-overrides reasoning as Dashboard.
   async findAll(ctx: TenantContext) {
-    if (ctx.role === 'branch') {
+    if (isOutletPinned(ctx)) {
       await this.branchRolesService.assertPermission(
         ctx,
         ctx.outletId!,
@@ -44,7 +45,7 @@ export class OutletsService {
     }
     const conditions = ['shopId = ?'];
     const params: (string | number)[] = [ctx.shopId];
-    if (ctx.role === 'branch') {
+    if (isOutletPinned(ctx)) {
       conditions.push('id = ?');
       params.push(ctx.outletId!);
     }
@@ -70,7 +71,7 @@ export class OutletsService {
     // would silently overwrite the requested id with the caller's own
     // (object spread, last key wins), turning "not found" into "here's your
     // own outlet instead." Checked explicitly up front instead.
-    if (ctx.role === 'branch' && id !== ctx.outletId) {
+    if (isOutletPinned(ctx) && id !== ctx.outletId) {
       throw new NotFoundException(`Outlet ${id} not found`);
     }
     // Always checked (never skipped) — unlike findAll, this is always a
@@ -235,7 +236,7 @@ export class OutletsService {
     dto: UpdateOutletStatusDto,
   ) {
     const current = await this.assertBelongsToShop(ctx, id);
-    if (ctx.role === 'branch' && id !== ctx.outletId) {
+    if (isOutletPinned(ctx) && id !== ctx.outletId) {
       throw new NotFoundException(`Outlet ${id} not found`);
     }
 
