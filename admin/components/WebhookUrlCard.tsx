@@ -47,7 +47,7 @@ export default function WebhookUrlCard({
         </span>
         <h3 className="text-[14px] font-bold text-text-primary dark:text-zinc-50">Copy to your {provider} dashboard</h3>
       </div>
-      <div className="text-xs text-text-secondary dark:text-zinc-300">{children}</div>
+      <div className="text-xs max-md:text-sm text-text-secondary dark:text-zinc-300">{children}</div>
       {url ? (
         <div className="flex items-center gap-2">
           <code

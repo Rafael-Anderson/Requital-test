@@ -31,7 +31,7 @@ export function CardList({
   return (
     <div className={`md:hidden ${className}`}>
       {selectAll && (
-        <div className="mb-1 flex min-h-11 items-center justify-between gap-3 ps-3.5">
+        <div className="-mt-3 flex min-h-11 items-center justify-between gap-3 ps-3.5">
           {on ? <Checkbox checked={selectAll.checked} onChange={selectAll.onChange} label={selectAll.label} /> : <span />}
           <button
             type="button"
@@ -80,7 +80,7 @@ export function CardListItem({
       )}
       <div className="min-w-0 flex-1">{children}</div>
       {actions ? (
-        <div className="relative z-10 -me-2 shrink-0">{actions}</div>
+        <div className="relative z-10 shrink-0 [&_button]:-me-2">{actions}</div>
       ) : (
         (href || onOpen) && <ChevronRight className="size-5 shrink-0 text-text-faint rtl:rotate-180" aria-hidden="true" />
       )}

@@ -1,5 +1,6 @@
 "use client";
 
+import ActionBar from "@/components/phone/ActionBar";
 import { useEffect, useState } from "react";
 import { Camera, Check, Ghost, MessageCircle, Music2, Pin, Play, Send, Users, X } from "lucide-react";
 import { getShop, updateShop } from "@/lib/api";
@@ -188,10 +189,12 @@ export default function OnlinePresencePage() {
         </Card>
       )}
 
-      <Button variant="primary" onClick={handleSave} disabled={saving}>
-        <Check className="size-4 inline -mt-0.5 me-1" />
-        Save changes
-      </Button>
+      <ActionBar>
+        <Button variant="primary" onClick={handleSave} disabled={saving}>
+          <Check className="size-4 inline -mt-0.5 me-1" />
+          Save changes
+        </Button>
+      </ActionBar>
       </div>
     </PageShell>
   );

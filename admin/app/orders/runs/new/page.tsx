@@ -1,5 +1,6 @@
 "use client";
 
+import ActionBar from "@/components/phone/ActionBar";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
@@ -185,7 +186,7 @@ export default function NewDeliveryRunPage() {
                     <div className="font-medium">
                       #{o.shopOrderNumber} {o.customerName}
                     </div>
-                    <div className="truncate text-xs text-text-muted">{addressOf(o)}</div>
+                    <div className="truncate text-xs max-md:text-sm text-text-muted">{addressOf(o)}</div>
                     <div className="text-xs text-text-faint">
                       <Money amount={o.total} currency={o.currency} />
                       {o.paymentMethod === "cash_on_delivery" && " (cash on delivery)"}
@@ -215,7 +216,7 @@ export default function NewDeliveryRunPage() {
                       <div className="truncate font-medium">
                         #{o?.shopOrderNumber ?? id} {o?.customerName}
                       </div>
-                      <div className="truncate text-xs text-text-muted">{o ? addressOf(o) : ""}</div>
+                      <div className="truncate text-xs max-md:text-sm text-text-muted">{o ? addressOf(o) : ""}</div>
                     </div>
                     <button type="button" aria-label="Move up" disabled={i === 0} className="rounded p-1.5 hover:bg-black/5 disabled:opacity-30 dark:hover:bg-white/10" onClick={() => move(i, -1)}>
                       <ArrowUp className="size-4" />
@@ -235,11 +236,11 @@ export default function NewDeliveryRunPage() {
       </div>
 
       {error && <InlineErrorMessage className="mt-3">{error}</InlineErrorMessage>}
-      <div className="mt-4 flex justify-end">
+      <ActionBar desktop="mt-4 md:flex md:justify-end">
         <Button variant="primary" loading={saving} disabled={saving || driverId === "" || picked.length === 0} onClick={() => void create()}>
           Create run
         </Button>
-      </div>
+      </ActionBar>
     </PageShell>
   );
 }

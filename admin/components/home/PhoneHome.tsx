@@ -99,7 +99,7 @@ export default function PhoneHome({ greeting, published }: { greeting: string; p
               </span>
               <Amount value={sales.revenue} currency={home.currency} />
               <Sparkline values={sales.byHour} />
-              <span className="mt-3 grid grid-cols-3 gap-2 border-t border-white/15 pt-3">
+              <span className="mt-3 flex justify-between gap-3 border-t border-white/15 pt-3">
                 <Fact value={String(sales.orders)} name="Orders" />
                 <Fact value={sales.average === null ? "0" : formatAmount(sales.average, home.currency)} name="Average" />
                 <Fact value={String(sales.delivered)} name="Delivered" />

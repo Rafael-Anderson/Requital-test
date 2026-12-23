@@ -1,5 +1,7 @@
 "use client";
 
+import Money from "@/components/Money";
+import { useShopCurrency } from "@/lib/useShopCurrency";
 import { useCallback, useEffect, useState } from "react";
 import { listAbandonedCarts } from "@/lib/api";
 import type { AbandonedCart } from "@/lib/types";
@@ -23,6 +25,7 @@ function timeAgo(iso: string): string {
 }
 
 export default function AbandonedCartsPage() {
+  const currency = useShopCurrency();
   const [carts, setCarts] = useState<AbandonedCart[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -99,7 +102,12 @@ export default function AbandonedCartsPage() {
                   <p className="font-medium">{c.customerName}</p>
                   <p className="text-xs text-text-muted">{c.customerEmail ?? c.customerPhone}</p>
                 </TD>
-                <TD className="text-text-muted">{c.cartValue}</TD>
+                <TD className="text-text-muted">
+                  <span className="max-md:hidden">{c.cartValue}</span>
+                  <span className="md:hidden">
+                    <Money amount={c.cartValue} currency={currency} />
+                  </span>
+                </TD>
                 <TD className="text-text-muted" title={new Date(c.capturedAt).toLocaleString()}>
                   {timeAgo(c.capturedAt)}
                 </TD>

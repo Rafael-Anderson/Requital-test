@@ -1,5 +1,6 @@
 "use client";
 
+import ActionBar from "@/components/phone/ActionBar";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
@@ -479,14 +480,14 @@ export default function TemplateForm({ template: initial }: { template?: Templat
           )}
         </Card>
 
-        <div className="flex justify-end gap-2">
+        <ActionBar desktop="md:flex md:justify-end md:gap-2">
           <Button type="button" variant="secondary" onClick={() => router.push("/products/templates")}>
             Cancel
           </Button>
           <Button type="submit" variant="primary" disabled={saving}>
             {saving ? "Saving…" : isEdit ? "Save changes" : "Create template"}
           </Button>
-        </div>
+        </ActionBar>
       </form>
     </PageShell>
   );

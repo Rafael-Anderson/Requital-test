@@ -1,5 +1,6 @@
 "use client";
 
+import ActionBar from "@/components/phone/ActionBar";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createPurchaseOrder, listSuppliers } from "@/lib/api";
@@ -146,11 +147,11 @@ export default function NewPurchaseOrderPage() {
         </Card>
 
         {error && <InlineErrorMessage>{error}</InlineErrorMessage>}
-        <div className="flex justify-end">
+        <ActionBar desktop="md:flex md:justify-end">
           <Button type="submit" variant="primary" disabled={saving} loading={saving}>
             {saving ? "Saving…" : "Save as draft"}
           </Button>
-        </div>
+        </ActionBar>
       </form>
     </PageShell>
   );

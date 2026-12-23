@@ -1,5 +1,6 @@
 "use client";
 
+import ActionBar from "@/components/phone/ActionBar";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Check } from "lucide-react";
@@ -168,10 +169,12 @@ export default function RiderSettingsPage() {
           {row("proof", "Proof of delivery", "What a rider needs before an order is marked as delivered.")}
         </Card>
 
-        <Button variant="primary" onClick={save} disabled={saving || !Object.keys(draft).length} loading={saving} className="w-fit">
-          <Check className="-mt-0.5 me-1 inline size-4" />
-          Save changes
-        </Button>
+        <ActionBar>
+          <Button variant="primary" onClick={save} disabled={saving || !Object.keys(draft).length} loading={saving} className="w-fit">
+            <Check className="-mt-0.5 me-1 inline size-4" />
+            Save changes
+          </Button>
+        </ActionBar>
       </div>
     </PageShell>
   );

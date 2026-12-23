@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import ActionBar from "@/components/phone/ActionBar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, GripVertical, MousePointerClick, Pencil, Plus, Trash2, X } from "lucide-react";
 import {
@@ -230,12 +231,12 @@ function BioPageConfigCard() {
         </p>
       </div>
 
-      <div className="flex justify-end">
+      <ActionBar desktop="md:flex md:justify-end">
         <Button variant="primary" onClick={handleSave} disabled={saving}>
           <Check className="size-4 inline -mt-0.5 me-1" />
           {saving ? "Saving…" : "Save changes"}
         </Button>
-      </div>
+      </ActionBar>
     </Card>
   );
 }

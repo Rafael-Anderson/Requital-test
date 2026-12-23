@@ -1,5 +1,6 @@
 "use client";
 
+import ActionBar from "@/components/phone/ActionBar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2, Search } from "lucide-react";
@@ -821,14 +822,14 @@ export default function DraftOrderBuilder({
         />
       </Card>
 
-      <div className="flex gap-2">
+      <ActionBar desktop="md:flex md:gap-2">
         <Button type="button" variant="secondary" onClick={() => router.push("/orders/draft-orders")}>
           Cancel
         </Button>
         <Button type="submit" variant="primary" loading={saving} disabled={saving}>
           Save draft
         </Button>
-      </div>
+      </ActionBar>
     </PageShell>
   );
 }

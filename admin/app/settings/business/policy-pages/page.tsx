@@ -1,5 +1,6 @@
 "use client";
 
+import ActionBar from "@/components/phone/ActionBar";
 import { useEffect, useState } from "react";
 import { getPolicyPages, updatePolicyPage } from "@/lib/api";
 import { POLICY_PAGE_TYPES, POLICY_PAGE_LABELS, type PolicyPage, type PolicyPageType } from "@/lib/types";
@@ -148,11 +149,11 @@ export default function PolicyPagesSettingsPage() {
           baseUrl={storefrontBase}
           path={`/policies/${selected.toLowerCase()}`}
         />
-        <div className="flex justify-end">
+        <ActionBar desktop="md:flex md:justify-end">
           <Button variant="primary" onClick={handleSave} disabled={saving}>
             {saving ? "Saving…" : "Save"}
           </Button>
-        </div>
+        </ActionBar>
         </div>
       </div>
     </PageShell>

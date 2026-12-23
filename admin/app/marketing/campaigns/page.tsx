@@ -98,7 +98,7 @@ export default function CampaignsPage() {
               campaigns.map((c) => (
                 <TR key={c.id}>
                   <TD className="text-sm font-semibold text-text-primary dark:text-zinc-100">
-                    <Link href={`/marketing/campaigns/${c.id}`} className="hover:underline">
+                    <Link href={`/marketing/campaigns/${c.id}`} className="max-md:flex max-md:min-h-11 max-md:items-center hover:underline">
                       {c.name}
                     </Link>
                   </TD>

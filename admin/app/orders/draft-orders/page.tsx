@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import PhoneFilter from "@/components/phone/PhoneFilter";
 import CreateButton from "@/components/phone/CreateButton";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -95,6 +96,7 @@ export default function DraftOrdersPage() {
       <OrdersTabs />
 
       <div className="mb-4 flex flex-wrap items-end gap-3">
+        <PhoneFilter active={!!status}>
         <SegmentedToggle
           value={status}
           onChange={(v) => {
@@ -103,9 +105,10 @@ export default function DraftOrdersPage() {
           }}
           options={DRAFT_ORDER_FILTERS.map((f) => ({ value: f.value, label: f.label }))}
         />
+        </PhoneFilter>
         <Input
           label="Search"
-          wrapperClassName="min-w-56 flex-1 sm:flex-none"
+          wrapperClassName="min-w-56 flex-1 md:flex-none"
           placeholder="Customer name or phone"
           value={search}
           onChange={(e) => {

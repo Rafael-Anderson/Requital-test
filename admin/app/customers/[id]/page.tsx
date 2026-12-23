@@ -120,7 +120,7 @@ export default function CustomerDetailPage() {
         />
       ) : !customer ? (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 max-md:gap-2.5">
             <CardSkeleton />
             <CardSkeleton />
             <CardSkeleton />
@@ -131,7 +131,7 @@ export default function CustomerDetailPage() {
       ) : (
         <div className="space-y-6">
           {!isSimple && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 max-md:gap-2.5">
               <StatCard label="Orders" value={String(customer.orderCount)} icon={<ClipboardList className="size-4" />} />
               <StatCard
                 label="Lifetime Value"

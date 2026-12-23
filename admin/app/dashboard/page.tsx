@@ -135,7 +135,7 @@ export default function DashboardPage() {
       <TodayCard />
 
       {/* Stat cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 max-md:gap-2.5 mb-6">
         {!summary && summaryError ? (
           <div className="sm:col-span-2 lg:col-span-4">
             <LoadFailed
@@ -213,7 +213,7 @@ export default function DashboardPage() {
       </Card>
 
       {/* Outlet / Sales activity / Customer growth */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 max-md:gap-2.5 mb-6">
         <Card>
           <h2 className="text-[15px] font-bold text-text-primary dark:text-zinc-50 mb-[18px]">Outlet Distribution</h2>
           {!summary ? (

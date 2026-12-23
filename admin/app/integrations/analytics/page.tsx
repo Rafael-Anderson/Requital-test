@@ -1,5 +1,7 @@
 "use client";
 
+import Explain from "@/components/phone/Explain";
+import ActionBar from "@/components/phone/ActionBar";
 import { useEffect, useState } from "react";
 import { getAnalyticsSettings, updateAnalyticsSettings } from "@/lib/api";
 import type { AnalyticsSettings, AnalyticsSettingsUpdate, AnalyticsTokenKey } from "@/lib/types";
@@ -170,8 +172,7 @@ export default function AnalyticsIntegrationsPage() {
   return (
     <PageShell variant="wide">
       <CardGrid>
-        <Card className={CARD_SPAN_FULL}>
-          <h3 className="text-sm font-semibold">How this works</h3>
+        <Explain title="How this works" headingClass="text-sm font-semibold" className={CARD_SPAN_FULL}>
           <p className="text-xs text-text-faint mt-1">
             Add your ad and analytics ids and your storefront reports page views, add to cart, checkout and
             purchases to each platform. Nothing loads for a visitor until they accept the cookie banner,
@@ -185,7 +186,7 @@ export default function AnalyticsIntegrationsPage() {
             for TikTok and Snapchat, so check the test tool of each platform before relying on these
             numbers.
           </p>
-        </Card>
+        </Explain>
 
         <Card className="space-y-3">
           <div>
@@ -270,11 +271,11 @@ export default function AnalyticsIntegrationsPage() {
           />
         </Card>
 
-        <div className={`flex justify-end ${CARD_SPAN_FULL}`}>
+        <ActionBar desktop={`md:flex md:justify-end ${CARD_SPAN_FULL}`}>
           <Button variant="primary" onClick={() => void save()} disabled={saving} loading={saving}>
             {saving ? "Saving…" : "Save"}
           </Button>
-        </div>
+        </ActionBar>
       </CardGrid>
     </PageShell>
   );

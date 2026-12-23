@@ -76,7 +76,7 @@ export default function HeaderFooterPreview({
             {footerDescription && <p className="text-[10px] max-md:text-xs opacity-70 truncate max-w-[200px]">{footerDescription}</p>}
           </div>
         </div>
-        <div className="mt-3 pt-2 border-t border-white/10 text-[9px] max-md:text-xs opacity-60">
+        <div className="mt-3 pt-2 border-t border-white/10 text-[9px] max-md:text-sm opacity-60">
           © {new Date().getFullYear()} {shopName || "Your Shop"}. All Rights Reserved
         </div>
       </div>

@@ -531,6 +531,19 @@ input:autofill:focus {
       align-content: center;
     }
   }
+  /* A sentence is at least 14px; labels and chips keep 13px. */
+  :is(p, li, label, code).text-xs,
+  :is(ol, ul).text-xs > li,
+  :is(p, li, label, span)[class*="text-[13"],
+  :is(p, li, label, span)[class*="text-[12.5px]"] {
+    font-size: 0.875rem;
+  }
+  /* A heading row whose title and buttons all moved to the top bar takes no room. */
+  main div[class*="mb-"]:has(> *):not(:has(> :not([class*="max-md:hidden"], h1[class*="max-md:sr-only"]))),
+  main [class*="mb-"]:has(> h1[class*="max-md:sr-only"] + div > [class*="max-md:hidden"]:only-child),
+  main [class*="mb-"]:has(> [class*="max-md:hidden"]:only-child) {
+    margin-bottom: 0;
+  }
   /* What sits in the Filter sheet: full width, one per row, whatever row it came from. */
   .phone-filter > :is(div, label, button, select, a),
   .phone-filter > div > :is(div, button, select, a) {
@@ -622,14 +635,12 @@ input:autofill:focus {
   }
   [data-cards] > table > :is(tbody, tfoot) > tr:has(> td[colspan]:only-child) {
     padding: 0;
+    overflow: hidden;
   }
   [data-cards] > table > :is(tbody, tfoot) > tr > :is(td, th) {
     position: static !important;
-    display: flex;
+    display: flow-root;
     flex: 1 0 100%;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
     width: auto;
     min-width: 0;
     max-width: 100%;
@@ -640,15 +651,17 @@ input:autofill:focus {
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  [data-cards] > table > :is(tbody, tfoot) > tr > td > * {
-    min-width: 0;
+  [data-cards] > table > :is(tbody, tfoot) > tr > td:not(:first-child) > [class*="flex"] {
+    justify-content: flex-end;
   }
   [data-cards] > table > :is(tbody, tfoot) > tr > td[data-label]:not([data-label=""], :first-child)::before {
     content: attr(data-label);
-    flex-shrink: 0;
+    float: inline-start;
     max-width: 50%;
-    font-size: 0.8125rem;
+    margin-inline-end: 1rem;
+    font-size: 0.875rem;
     font-weight: 500;
+    line-height: 1.5rem;
     letter-spacing: 0;
     text-align: start;
     text-transform: none;
@@ -658,11 +671,25 @@ input:autofill:focus {
     color: var(--color-zinc-400);
   }
   [data-cards] > table > :is(tbody, tfoot) > tr > :first-child {
-    justify-content: flex-start;
     padding-top: 0;
     font-size: 1rem;
     font-weight: 700;
     text-align: start;
+  }
+  /* A picture in its own column stands beside the name (data-card-label="media", "title"). */
+  [data-cards] > table > :is(tbody, tfoot) > tr > td[data-label="media"] {
+    flex: 0 0 auto;
+    margin-inline-end: 0.625rem;
+    padding: 0;
+  }
+  [data-cards] > table > :is(tbody, tfoot) > tr > td[data-label="title"] {
+    flex: 1 1 0;
+    font-size: 1rem;
+    font-weight: 700;
+    text-align: start;
+  }
+  [data-cards] > table > :is(tbody, tfoot) > tr > td[data-label="title"]:not(:first-child)::before {
+    content: none !important;
   }
   [data-cards] > table > :is(tbody, tfoot) > tr > td[data-label=""]:not(:first-child) {
     flex: 0 0 auto;
@@ -670,6 +697,8 @@ input:autofill:focus {
   }
   [data-cards] > table > :is(tbody, tfoot) > tr > td[colspan] {
     display: block;
+    font-size: inherit;
+    font-weight: inherit;
     text-align: start;
   }
   [data-cards] > table > :is(tbody, tfoot) > tr > td:empty {

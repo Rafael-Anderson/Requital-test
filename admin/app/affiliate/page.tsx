@@ -98,8 +98,8 @@ export default function AffiliatePage() {
   return (
     <PageShell>
       <div className="flex items-center justify-end mb-6 flex-wrap gap-2">
-        <div className="flex items-center gap-2.5">
-          <div className="relative w-full sm:w-64">
+        <div className="flex items-center gap-2.5 max-md:w-full">
+          <div className="relative w-full md:w-64">
             <Search className="absolute start-3 top-1/2 -translate-y-1/2 size-3.5 text-text-faint" />
             <input
               value={searchInput}
@@ -116,7 +116,7 @@ export default function AffiliatePage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 max-md:gap-2.5 mb-4">
         {!summary && summaryError ? (
           <div className="sm:col-span-2 lg:col-span-4">
             <LoadFailed what="the summary" onRetry={refreshSummary} />

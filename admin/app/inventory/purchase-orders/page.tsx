@@ -118,7 +118,7 @@ export default function PurchaseOrdersPage() {
               actions={<PurchaseOrderStatusBadge status={po.status} />}
             >
               <div className="truncate text-sm font-semibold text-text-primary dark:text-zinc-100">{po.poNumber}</div>
-              <div className="truncate text-xs text-text-muted">
+              <div className="truncate text-xs max-md:text-sm text-text-muted">
                 {po.supplierName} · {po.outletName}
               </div>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13.5px]">

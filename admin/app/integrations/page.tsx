@@ -89,7 +89,7 @@ export default function DeliveryIntegrationsPage() {
     <PageShell variant="wide">
       <CardGrid>
         <Card className="space-y-4">
-          <div className="flex items-start justify-between gap-4">
+          <div className="flex items-start justify-between gap-4 max-md:flex-col-reverse max-md:gap-2.5">
             <div className="flex items-start gap-3">
               <span className="flex size-9 items-center justify-center rounded-lg bg-accent-tint text-accent dark:bg-accent/15 shrink-0">
                 <Truck className="size-[18px]" strokeWidth={1.8} />

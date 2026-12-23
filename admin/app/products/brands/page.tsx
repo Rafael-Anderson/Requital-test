@@ -112,8 +112,8 @@ export default function BrandsPage() {
         <Table>
           <THead>
             <TR>
-              <TH className="w-16">Logo</TH>
-              <TH>Brand Name</TH>
+              <TH className="w-16" data-card-label="media">Logo</TH>
+              <TH data-card-label="title">Brand Name</TH>
               <TH className="w-24 text-end">Actions</TH>
             </TR>
           </THead>

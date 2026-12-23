@@ -1,5 +1,6 @@
 "use client";
 
+import ActionBar from "@/components/phone/ActionBar";
 import { useEffect, useState } from "react";
 import { getShop, getTheme, resolveImageUrl, updateShop, updateTheme, uploadThemeImage } from "@/lib/api";
 import type { BannerImage, Shop, ThemeSettings } from "@/lib/types";
@@ -335,11 +336,11 @@ export default function ThemeSiteSettingsPage() {
         </div>
       </div>
 
-      <div className="flex justify-end">
+      <ActionBar desktop="md:flex md:justify-end">
         <Button variant="primary" onClick={handleSave} disabled={saving}>
           {saving ? "Saving…" : "Save"}
         </Button>
-      </div>
+      </ActionBar>
       </div>
     </PageShell>
   );

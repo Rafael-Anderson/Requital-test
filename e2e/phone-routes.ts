@@ -35,11 +35,17 @@ const ADMIN_IDS: Record<string, (s: PhoneSeed) => string> = {
   '/theme/[themeId]/builder': (s) => s.ids.theme,
 };
 
+// Pages that show something else for a query string: each is a screen of its own.
+const VIEWS: Record<string, string[]> = {
+  '/orders': ['?show=prep', '?show=out', '?show=done', '?show=later'],
+  '/settings/outlets/[outletId]/edit': ['?tab=basic', '?tab=address', '?tab=delivery', '?tab=pickup', '?tab=qr'],
+};
+
 const PUBLIC = ['/login', '/signup', '/forgot-password', '/reset-password', '/verify-email', '/accept-invite', '/impersonation-ended', '/legal/privacy', '/support', '/platform/login', '/driver/[token]'];
 
 export function adminUrl(route: string, seed: PhoneSeed): string {
   if (!route.includes('[')) return route;
-  const id = ADMIN_IDS[route];
+  const id = ADMIN_IDS[route.split('?')[0]];
   if (!id) throw new Error(`${route} has a parameter and no example id: add one to ADMIN_IDS in e2e/phone-routes.ts`);
   return route.replace(/\[[^\]]+\]/, id(seed));
 }
@@ -50,5 +56,5 @@ export function adminRoutesFor(who: Role | 'platform' | 'guest'): string[] {
   if (who === 'guest') return all.filter((r) => PUBLIC.includes(r));
   const signedIn = all.filter((r) => !PUBLIC.includes(r));
   if (who === 'platform') return signedIn.filter((r) => r.startsWith('/platform'));
-  return signedIn.filter((r) => !r.startsWith('/platform') && canOpen({ role: who }, r));
+  return signedIn.filter((r) => !r.startsWith('/platform') && canOpen({ role: who }, r)).flatMap((r) => [r, ...(VIEWS[r] ?? []).map((v) => r + v)]);
 }

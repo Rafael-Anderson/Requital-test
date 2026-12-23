@@ -81,7 +81,7 @@ export default function PurchaseOrderDetailPage() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">{po.poNumber}</PageTitle>
-                <div className="mt-1 flex items-center gap-2 text-sm text-text-secondary dark:text-zinc-300">
+                <div className="mt-1 flex items-center gap-2 max-md:flex-wrap text-sm text-text-secondary dark:text-zinc-300">
                   <PurchaseOrderStatusBadge status={po.status} />
                   <span>{po.supplier?.name}</span>
                   <span className="text-text-muted">into {po.outlet?.name}</span>

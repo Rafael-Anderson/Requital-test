@@ -76,7 +76,7 @@ export default function SitemapCard() {
           Your store is not published yet. The sitemap goes live when you publish it.
         </p>
       )}
-      <div className="text-xs text-text-secondary dark:text-zinc-300">
+      <div className="text-xs max-md:text-sm text-text-secondary dark:text-zinc-300">
         <p className="font-semibold">Submit this to Google Search Console</p>
         <ol className="mt-1 list-decimal space-y-1 ps-5">
           <li>Open Google Search Console (search.google.com/search-console) and sign in.</li>

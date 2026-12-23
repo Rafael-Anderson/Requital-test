@@ -16,7 +16,7 @@ import EmptyState from "@/components/ui/EmptyState";
 import LoadFailed from "@/components/ui/LoadFailed";
 import { Table, THead, TBody, TH, TR, TD } from "@/components/ui/Table";
 import { TableSkeleton } from "@/components/ui/Skeleton";
-import { CardList, CardListItem, CardListSkeleton } from "@/components/ui/CardList";
+import { CardList, CardListItem, CardListSkeleton, CardRowMenu } from "@/components/ui/CardList";
 import { useToast } from "@/components/ui/Toast";
 import CustomersTabs from "@/components/CustomersTabs";
 import SegmentBuilderModal from "@/components/customers/SegmentBuilderModal";
@@ -136,7 +136,17 @@ export default function CustomerSegmentsPage() {
       ) : (
         <CardList>
           {(segments ?? []).map((s) => (
-            <CardListItem key={s.id} onOpen={() => setEditing(s)} openLabel={`Edit ${s.name}`} actions={actions(s)}>
+            <CardListItem key={s.id} onOpen={() => setEditing(s)} openLabel={`Edit ${s.name}`} actions={
+              <CardRowMenu
+                label={`Actions for ${s.name}`}
+                items={[
+                  { label: "View members", icon: <Users className="size-4" />, onClick: () => router.push(`/customers?segmentId=${s.id}`) },
+                  { label: "Export", icon: <Download className="size-4" />, onClick: () => void handleExport(s) },
+                  { label: "Edit", icon: <Pencil className="size-4" />, onClick: () => setEditing(s) },
+                  { label: "Delete", icon: <Trash2 className="size-4" />, onClick: () => void handleDelete(s), danger: true },
+                ]}
+              />
+            }>
               <div className="truncate text-sm font-semibold">{s.name}</div>
               <div className="text-[13px] text-text-muted">{describe(s)}</div>
             </CardListItem>

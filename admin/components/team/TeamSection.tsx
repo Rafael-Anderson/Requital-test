@@ -1,5 +1,6 @@
 "use client";
 
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useState } from "react";
 import { Crown, KeyRound, Link2, LogOut, Pencil, Plus, Power, ShieldOff, Trash2 } from "lucide-react";
 import {
@@ -204,10 +205,12 @@ export default function TeamSection({
           <h2 className="text-lg font-bold text-text-primary dark:text-zinc-50">Team</h2>
           <p className="text-sm text-text-muted">Everyone who can log in, what they can do and where.</p>
         </div>
-        <Button variant="primary" onClick={() => setAdding(true)} disabled={!outlets?.length}>
-          <Plus className="me-1 inline size-4 -mt-0.5" />
-          Add a person
-        </Button>
+        <CreateButton label="Add a person" onClick={() => setAdding(true)}>
+          <Button variant="primary" onClick={() => setAdding(true)} disabled={!outlets?.length}>
+            <Plus className="me-1 inline size-4 -mt-0.5" />
+            Add a person
+          </Button>
+        </CreateButton>
       </div>
 
       {!!users?.length && (

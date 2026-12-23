@@ -19,9 +19,10 @@ export default function Money({
   if (code !== "AED") return <>{formatMoney(amount, currency)}</>;
   const text = formatAmount(amount, code);
   return (
-    <>
+    // One box, so a flex row never pushes the number and its symbol apart.
+    <span className="max-md:whitespace-nowrap">
       {text ? `${text} ` : ""}
       <CurrencySymbol code={code} className={className} />
-    </>
+    </span>
   );
 }

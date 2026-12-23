@@ -1,5 +1,7 @@
 "use client";
 
+import PhoneFilter from "@/components/phone/PhoneFilter";
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRightLeft, Download, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import {
@@ -198,6 +200,7 @@ export default function RedirectsPage() {
         <PageTitle className="text-2xl font-semibold">Redirects</PageTitle>
         {tab === "redirects" && (
           <div className="flex flex-wrap gap-2">
+            <PhoneFilter>
             <Button variant="secondary" onClick={exportCsv} loading={exporting} disabled={exporting}>
               <Download className="size-4 inline -mt-0.5 me-1" />
               Export CSV
@@ -206,10 +209,13 @@ export default function RedirectsPage() {
               <Upload className="size-4 inline -mt-0.5 me-1" />
               Import CSV
             </Button>
-            <Button variant="primary" onClick={() => setForm({ redirect: null })}>
-              <Plus className="size-4 inline -mt-0.5 me-1" />
-              Add redirect
-            </Button>
+            </PhoneFilter>
+            <CreateButton label="Add redirect" onClick={() => setForm({ redirect: null })}>
+              <Button variant="primary" onClick={() => setForm({ redirect: null })}>
+                <Plus className="size-4 inline -mt-0.5 me-1" />
+                Add redirect
+              </Button>
+            </CreateButton>
           </div>
         )}
       </div>

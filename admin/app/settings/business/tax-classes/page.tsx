@@ -1,5 +1,6 @@
 "use client";
 
+import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { deleteTaxClass, listTaxClasses } from "@/lib/api";
@@ -79,10 +80,12 @@ export default function TaxClassesPage() {
     <PageShell variant="wide">
       <div className="flex items-center justify-between mb-4">
         <PageTitle className="text-2xl font-semibold">Tax Classes</PageTitle>
-        <Button variant="primary" onClick={() => setCreating(true)}>
-          <Plus className="size-4 inline -mt-0.5 me-1" />
-          Add Tax Class
-        </Button>
+        <CreateButton label="Add tax class" onClick={() => setCreating(true)}>
+          <Button variant="primary" onClick={() => setCreating(true)}>
+            <Plus className="size-4 inline -mt-0.5 me-1" />
+            Add Tax Class
+          </Button>
+        </CreateButton>
       </div>
 
       <p className="text-sm text-text-muted mb-4">

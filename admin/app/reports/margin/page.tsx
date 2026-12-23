@@ -1,5 +1,6 @@
 "use client";
 
+import Explain from "@/components/phone/Explain";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { getMarginBreakdown, getMarginSummary, listOutlets } from "@/lib/api";
@@ -107,15 +108,14 @@ export default function MarginReportPage() {
 
       {error && <InlineErrorMessage className="mb-3">{error}</InlineErrorMessage>}
 
-      <Card className="mb-4">
-        <h3 className="text-sm font-semibold mb-1">How this is calculated</h3>
+      <Explain title="How this is calculated" className="mb-4">
         <p className="text-xs text-text-faint">
           Margin uses the cost recorded on each order line at the moment it was placed, not
           today&apos;s cost price. Editing a product&apos;s cost changes future orders only, so a
           past report never moves. Orders placed before 21 September 2026 have no recorded cost and
           cannot be included, since there is no way to know what they actually cost at the time.
         </p>
-      </Card>
+      </Explain>
 
       {summary && !nothingCosted && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useSyncExternalStore, type RefObject } from "react";
 import type { LucideIcon } from "lucide-react";
 import { ClipboardList, House, Menu, Motorbike, Package } from "lucide-react";
 import { canOpen } from "@/lib/access";
@@ -48,20 +48,43 @@ export function usePhoneChrome(): Chrome {
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
-export function usePhoneTitle(ref: RefObject<HTMLElement | null>, subtitle = "") {
-  // Every render: a title often fills in once the record has loaded.
-  useIsomorphicLayoutEffect(() => {
-    const title = ref.current?.dataset.phoneTitle || ref.current?.textContent?.trim() || "";
-    if (title !== state.title || subtitle !== state.subtitle) set({ title, subtitle });
-  });
-  useIsomorphicLayoutEffect(() => () => set({ title: "", subtitle: "" }), []);
+// A layout and the page inside it can both have a heading (the outlet editor does): the
+// one that appeared last names the screen.
+const titles = new Map<string, { title: string; subtitle: string }>();
+function showTitle() {
+  const top = [...titles.values()].at(-1) ?? { title: "", subtitle: "" };
+  if (top.title !== state.title || top.subtitle !== state.subtitle) set(top);
 }
 
-export function usePhoneBack(href: string) {
+export function usePhoneTitle(ref: RefObject<HTMLElement | null>, subtitle = "") {
+  const id = useId();
+  // Every render: a title often fills in once the record has loaded.
   useIsomorphicLayoutEffect(() => {
+    titles.set(id, { title: ref.current?.dataset.phoneTitle || ref.current?.textContent?.trim() || "", subtitle });
+    showTitle();
+  });
+  useIsomorphicLayoutEffect(
+    () => () => {
+      titles.delete(id);
+      showTitle();
+    },
+    [id],
+  );
+}
+
+// The same for the back arrow. `null` leaves it to whoever else names a parent.
+const backs = new Map<string, string>();
+export function usePhoneBack(href: string | null) {
+  const id = useId();
+  useIsomorphicLayoutEffect(() => {
+    if (href === null) return;
+    backs.set(id, href);
     set({ back: href });
-    return () => set({ back: null });
-  }, [href]);
+    return () => {
+      backs.delete(id);
+      set({ back: [...backs.values()].at(-1) ?? null });
+    };
+  }, [id, href]);
 }
 
 export function usePhoneTabs(tabs: PhoneTab[]) {

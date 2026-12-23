@@ -8,7 +8,6 @@ import BackButton from "@/components/ui/BackButton";
 import SettingsNav from "@/components/SettingsNav";
 import SettingsContentSkeleton from "@/components/SettingsContentSkeleton";
 import { SETTINGS_GROUPS } from "@/lib/settings-registry";
-import ScrollFade from "@/components/ui/ScrollFade";
 import PageTitle from "@/components/ui/PageTitle";
 
 // Admin and Store manager (which pages, page by page, is lib/access.ts), with ONE exception: /settings/security is the signed-in
@@ -63,12 +62,12 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
       <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-[18px]" phone={label}>Settings</PageTitle>
       {showNav ? (
         // Two columns from md up. A phone shows the page alone.
-        <ScrollFade startFade={false}>
+        <div className="md:overflow-x-auto">
           <div className="md:flex md:gap-8">
             <SettingsNav />
             <div className="min-w-0 md:flex-1">{body}</div>
           </div>
-        </ScrollFade>
+        </div>
       ) : (
         body
       )}

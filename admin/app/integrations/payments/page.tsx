@@ -418,7 +418,7 @@ export default function PaymentIntegrationsPage() {
           }}
         />
         {cardProcessor === "stripe" && stripeBlockedForCurrency(shopCurrency) && <StripeCurrencyNotice />}
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3 max-md:flex-col max-md:items-stretch">
           <div className="flex flex-wrap items-center gap-3">
             {(cardProcessor === "nomod" || cardProcessor === "stripe") && (
               <PaymentGuideModal guide={cardProcessor} webhookUrl={guideWebhookUrl(cardProcessor)} />

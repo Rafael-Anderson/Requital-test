@@ -308,16 +308,19 @@ export default function PhoneOrder({ orderId }: { orderId: number }) {
             {order.orderitem.map((item, i) => (
               <li key={item.id} className={`flex items-center gap-3 py-3 ${i ? LINE : ""}`}>
                 <PhotoTile src={item.product?.thumbnail} />
-                <div className="min-w-0 flex-1">
-                  <p className={`break-words text-base font-bold leading-snug ${TITLE}`}>{orderItemName(item)}</p>
-                  <p className={`text-sm tabular-nums ${SOFT}`}>
-                    {item.quantity} × <Money amount={item.priceAtPurchase} currency={order.currency} />
+                {/* A long name beside a long amount leaves neither room: the amount then drops below. */}
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
+                  <div className="min-w-0 flex-[1_1_9.5rem]">
+                    <p className={`break-words text-base font-bold leading-snug ${TITLE}`}>{orderItemName(item)}</p>
+                    <p className={`text-sm tabular-nums ${SOFT}`}>
+                      {item.quantity} × <Money amount={item.priceAtPurchase} currency={order.currency} />
+                    </p>
+                    {item.note && <p className="mt-0.5 break-words text-sm italic text-warning-text dark:text-amber-300">{item.note}</p>}
+                  </div>
+                  <p className={`shrink-0 text-base font-bold tabular-nums ${TITLE}`}>
+                    <Money amount={Number(item.priceAtPurchase) * item.quantity} currency={order.currency} />
                   </p>
-                  {item.note && <p className="mt-0.5 break-words text-sm italic text-warning-text dark:text-amber-300">{item.note}</p>}
                 </div>
-                <p className={`shrink-0 text-base font-bold tabular-nums ${TITLE}`}>
-                  <Money amount={Number(item.priceAtPurchase) * item.quantity} currency={order.currency} />
-                </p>
               </li>
             ))}
           </ul>

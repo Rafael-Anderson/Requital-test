@@ -1,5 +1,6 @@
 "use client";
 
+import ActionBar from "@/components/phone/ActionBar";
 import { useEffect, useState } from "react";
 import { getTheme, updateTheme } from "@/lib/api";
 import {
@@ -299,11 +300,11 @@ export default function ThemeLayoutPage() {
           </Card>
         </div>
 
-        <div className="flex justify-end">
+        <ActionBar desktop="md:flex md:justify-end">
           <Button variant="primary" onClick={handleSave} disabled={saving}>
             {saving ? "Saving…" : "Save"}
           </Button>
-        </div>
+        </ActionBar>
       </div>
     </PageShell>
   );

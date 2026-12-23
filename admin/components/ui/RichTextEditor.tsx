@@ -76,7 +76,7 @@ export default function RichTextEditor({ label, value, onChange }: RichTextEdito
     <div>
       <label className="text-sm font-medium text-zinc-600 dark:text-zinc-400 block mb-1.5">{label}</label>
       <div className="rounded-lg border border-black/15 dark:border-white/15 bg-white dark:bg-zinc-900 shadow-sm shadow-black/5 focus-within:border-accent focus-within:ring-[3px] focus-within:ring-accent/20 transition-shadow">
-        <div className="flex items-center gap-0.5 border-b border-black/10 dark:border-white/10 p-1.5">
+        <div className="flex items-center gap-0.5 max-md:grid max-md:grid-cols-4 min-[420px]:max-md:grid-cols-7 max-md:gap-0 border-b border-black/10 dark:border-white/10 p-1.5">
           {BUTTONS.map(({ command, icon: Icon, label: btnLabel, ...rest }) => (
             <button
               key={command + ("value" in rest ? rest.value : "")}
@@ -85,9 +85,9 @@ export default function RichTextEditor({ label, value, onChange }: RichTextEdito
               aria-label={btnLabel}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => exec(command, "value" in rest ? rest.value : undefined)}
-              className="p-1.5 rounded text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              className="p-1.5 max-md:flex max-md:min-w-0 max-md:items-center max-md:justify-center rounded text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
             >
-              <Icon className="size-4" />
+              <Icon className="size-4 max-md:size-5" />
             </button>
           ))}
           <button
@@ -96,9 +96,9 @@ export default function RichTextEditor({ label, value, onChange }: RichTextEdito
             aria-label="Insert link"
             onMouseDown={(e) => e.preventDefault()}
             onClick={handleLink}
-            className="p-1.5 rounded text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            className="p-1.5 max-md:flex max-md:min-w-0 max-md:items-center max-md:justify-center rounded text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
           >
-            <LinkIcon className="size-4" />
+            <LinkIcon className="size-4 max-md:size-5" />
           </button>
         </div>
         <div
@@ -106,7 +106,7 @@ export default function RichTextEditor({ label, value, onChange }: RichTextEdito
           contentEditable
           suppressContentEditableWarning
           onInput={handleInput}
-          className="px-3 py-2 text-sm min-h-32 outline-none [&_h2]:text-base [&_h2]:font-semibold [&_ul]:list-disc [&_ul]:ps-5 [&_ol]:list-decimal [&_ol]:ps-5 [&_a]:text-accent-text [&_a]:underline"
+          className="px-3 py-2 text-sm min-h-32 max-md:min-h-24 outline-none [&_h2]:text-base [&_h2]:font-semibold [&_ul]:list-disc [&_ul]:ps-5 [&_ol]:list-decimal [&_ol]:ps-5 [&_a]:text-accent-text [&_a]:underline"
         />
       </div>
     </div>

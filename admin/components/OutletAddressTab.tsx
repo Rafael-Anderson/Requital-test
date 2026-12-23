@@ -1,5 +1,6 @@
 "use client";
 
+import ActionBar from "@/components/phone/ActionBar";
 import { useState } from "react";
 import { Check } from "lucide-react";
 import { updateOutlet } from "@/lib/api";
@@ -70,10 +71,12 @@ export default function OutletAddressTab({
         <p className="text-xs text-text-faint mt-1.5">Drag the pin or search above, or enter coordinates manually.</p>
       </Card>
 
-      <Button variant="primary" onClick={handleSave} disabled={saving}>
-        <Check className="size-4 inline -mt-0.5 me-1" />
-        Save changes
-      </Button>
+      <ActionBar>
+        <Button variant="primary" onClick={handleSave} disabled={saving}>
+          <Check className="size-4 inline -mt-0.5 me-1" />
+          Save changes
+        </Button>
+      </ActionBar>
     </div>
   );
 }

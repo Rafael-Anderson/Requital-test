@@ -7,7 +7,7 @@ export function labelCells(table: HTMLTableElement) {
   if (!heads.length) return;
   const names: string[] = [];
   for (const th of heads) {
-    const own = th.dataset.cardLabel ?? (th.textContent ?? "").replace(/[▲▼]/g, "").trim();
+    const own = th.dataset.cardLabel ?? (th.textContent ?? "").replace(/[▲▼]/g, "").trim().replace(/^Actions?$/i, "");
     for (let i = 0; i < th.colSpan; i++) names.push(own);
   }
   for (const row of [...Array.from(table.tBodies).flatMap((b) => Array.from(b.rows)), ...Array.from(table.tFoot?.rows ?? [])]) {

@@ -145,7 +145,7 @@ export function SettingsCardsSkeleton({ cards = 3, fieldsPerCard = 3 }: { cards?
       {Array.from({ length: cards }).map((_, c) => (
         <div key={c} className="rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-zinc-900 p-6">
           <Skeleton className="h-3 w-32 mb-4" />
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 max-md:gap-2.5">
             {Array.from({ length: fieldsPerCard }).map((_, f) => (
               <div key={f}>
                 <Skeleton className="h-3 w-20 mb-1.5" />
@@ -165,7 +165,7 @@ export function DashboardSkeleton() {
   return (
     <div>
       <Skeleton className="h-8 w-48 mb-6" />
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 max-md:gap-2.5 mb-6">
         {Array.from({ length: 4 }).map((_, i) => (
           <CardSkeleton key={i} />
         ))}
