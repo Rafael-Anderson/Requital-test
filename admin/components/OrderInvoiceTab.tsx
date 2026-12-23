@@ -29,7 +29,7 @@ const TYPES: InvoiceType[] = ["INVOICE", "PACKING_SLIP"];
 // endpoint requires the same Authorization: Bearer header every other admin
 // request does, which a plain iframe src can't attach (see
 // lib/api.ts's apiFetchText).
-export default function OrderInvoiceTab({ orderId }: { orderId: number }) {
+export default function OrderInvoiceTab({ orderId, canManage = true }: { orderId: number; canManage?: boolean }) {
   const toast = useToast();
   const [invoices, setInvoices] = useState<Invoice[] | null>(null);
   const [generating, setGenerating] = useState<InvoiceType | null>(null);
@@ -190,6 +190,7 @@ export default function OrderInvoiceTab({ orderId }: { orderId: number }) {
               </Button>
             ))}
           </div>
+          {canManage && (
           <div className="flex flex-wrap items-end gap-2">
             <Select
               label="Issue a credit note for"
@@ -217,6 +218,7 @@ export default function OrderInvoiceTab({ orderId }: { orderId: number }) {
               Issue credit note
             </Button>
           </div>
+          )}
           <p className="text-[12px] text-text-faint">
             A credit note is a document only. It does not refund, restock or change the order.
           </p>

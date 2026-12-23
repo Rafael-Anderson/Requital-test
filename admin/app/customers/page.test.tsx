@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import CustomersPage from "./page";
 import { ToastProvider } from "@/components/ui/Toast";
-import { getShop, listCustomers } from "@/lib/api";
+import { getShopBasics, listCustomers } from "@/lib/api";
 import type { CustomerListItem } from "@/lib/types";
 
 vi.mock("@/lib/api", () => ({
-  getShop: vi.fn(),
+  getShopBasics: vi.fn(),
   listCustomers: vi.fn(),
   listCustomerTags: vi.fn().mockResolvedValue([]),
   listCustomerSegments: vi.fn().mockResolvedValue([]),
@@ -47,7 +47,7 @@ function renderPage() {
 // no CSS, so the queries below accept either.
 describe("CustomersPage — simple/advanced mode", () => {
   it("simple mode: shows an Email column and no selection checkboxes", async () => {
-    vi.mocked(getShop).mockResolvedValue({ productEditorMode: "simple" } as never);
+    vi.mocked(getShopBasics).mockResolvedValue({ productEditorMode: "simple" } as never);
     vi.mocked(listCustomers).mockResolvedValue({ data: [customer], total: 1, page: 1, pageSize: 20 } as never);
     renderPage();
 
@@ -58,7 +58,7 @@ describe("CustomersPage — simple/advanced mode", () => {
   });
 
   it("simple mode: hides the bulk action bar", async () => {
-    vi.mocked(getShop).mockResolvedValue({ productEditorMode: "simple" } as never);
+    vi.mocked(getShopBasics).mockResolvedValue({ productEditorMode: "simple" } as never);
     vi.mocked(listCustomers).mockResolvedValue({ data: [customer], total: 1, page: 1, pageSize: 20 } as never);
     renderPage();
 
@@ -67,7 +67,7 @@ describe("CustomersPage — simple/advanced mode", () => {
   });
 
   it("advanced mode: no Email column, selection checkboxes present", async () => {
-    vi.mocked(getShop).mockResolvedValue({ productEditorMode: "advanced" } as never);
+    vi.mocked(getShopBasics).mockResolvedValue({ productEditorMode: "advanced" } as never);
     vi.mocked(listCustomers).mockResolvedValue({ data: [customer], total: 1, page: 1, pageSize: 20 } as never);
     renderPage();
 
@@ -77,7 +77,7 @@ describe("CustomersPage — simple/advanced mode", () => {
   });
 
   it("advanced mode: bulk action bar appears once a row is selected", async () => {
-    vi.mocked(getShop).mockResolvedValue({ productEditorMode: "advanced" } as never);
+    vi.mocked(getShopBasics).mockResolvedValue({ productEditorMode: "advanced" } as never);
     vi.mocked(listCustomers).mockResolvedValue({ data: [customer], total: 1, page: 1, pageSize: 20 } as never);
     renderPage();
 
@@ -87,7 +87,7 @@ describe("CustomersPage — simple/advanced mode", () => {
   });
 
   it("simple mode: column header count stays 6 (5 sortable + Email)", async () => {
-    vi.mocked(getShop).mockResolvedValue({ productEditorMode: "simple" } as never);
+    vi.mocked(getShopBasics).mockResolvedValue({ productEditorMode: "simple" } as never);
     vi.mocked(listCustomers).mockResolvedValue({ data: [customer], total: 1, page: 1, pageSize: 20 } as never);
     renderPage();
 
@@ -95,7 +95,7 @@ describe("CustomersPage — simple/advanced mode", () => {
   });
 
   it("advanced mode: column header count stays 6 (1 checkbox + 5 sortable)", async () => {
-    vi.mocked(getShop).mockResolvedValue({ productEditorMode: "advanced" } as never);
+    vi.mocked(getShopBasics).mockResolvedValue({ productEditorMode: "advanced" } as never);
     vi.mocked(listCustomers).mockResolvedValue({ data: [customer], total: 1, page: 1, pageSize: 20 } as never);
     renderPage();
 

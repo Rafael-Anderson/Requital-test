@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
+import { canOpen } from "@/lib/access";
 import { listCampaigns } from "@/lib/api";
 import type { Campaign } from "@/lib/types";
 import PageShell from "@/components/ui/PageShell";
@@ -28,7 +29,7 @@ export default function CampaignsPage() {
   const [enabled, setEnabled] = useState(true);
 
   useEffect(() => {
-    if (!authLoading && user && user.role !== "admin") router.replace("/");
+    if (!authLoading && user && !canOpen(user, "/marketing")) router.replace("/");
   }, [authLoading, user, router]);
 
   const latest = useRef(0);
@@ -45,10 +46,10 @@ export default function CampaignsPage() {
   }, []);
 
   useEffect(() => {
-    if (user?.role === "admin") refresh();
+    if (canOpen(user, "/marketing")) refresh();
   }, [user, refresh]);
 
-  if (user && user.role !== "admin") return null;
+  if (user && !canOpen(user, "/marketing")) return null;
 
   return (
     <PageShell>

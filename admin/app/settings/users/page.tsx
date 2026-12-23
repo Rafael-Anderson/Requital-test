@@ -1,55 +1,37 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pencil, Plus, ShieldOff, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import {
   deleteBranchRole,
-  deleteStaffUser,
   listBranchRoleAssignments,
   listBranchRoles,
   listOutlets,
   listShopUsers,
-  resetUserTwoFactor,
   unassignBranchRole,
 } from "@/lib/api";
-import type { AuthUser, BranchRole, BranchRoleAssignment, Outlet } from "@/lib/types";
+import type { TeamMember, BranchRole, BranchRoleAssignment, Outlet } from "@/lib/types";
 import { Table, THead, TBody, TH, TR, TD } from "@/components/ui/Table";
 import { TableSkeleton } from "@/components/ui/Skeleton";
 import LoadFailed from "@/components/ui/LoadFailed";
 import { CardList, CardListItem, CardRowMenu } from "@/components/ui/CardList";
 import EmptyState from "@/components/ui/EmptyState";
 import Button from "@/components/ui/Button";
-import BranchUserFormModal from "@/components/BranchUserFormModal";
-import EditStaffUserFormModal from "@/components/EditStaffUserFormModal";
+import TeamSection from "@/components/team/TeamSection";
 import BranchRoleFormModal from "@/components/BranchRoleFormModal";
 import AssignBranchRoleModal from "@/components/AssignBranchRoleModal";
 import PageShell from "@/components/ui/PageShell";
 import Tooltip from "@/components/ui/Tooltip";
 import { useUndoableDelete } from "@/lib/useUndoableDelete";
 import { useAuth } from "@/lib/auth-context";
-import { useToast } from "@/components/ui/Toast";
-import { confirmDialog } from "@/lib/dialogs";
 
 export default function SettingsUsersPage() {
   const { user: me } = useAuth();
-  const toast = useToast();
+  // Branch-role bundles are an admin's tool; a Store manager sees the team only.
+  const isAdmin = me?.role === "admin";
 
-  // For a colleague who lost their device and recovery codes. Never offered for
-  // yourself (the API refuses it; use Turn off on the Security page).
-  async function handleResetTwoFactor(u: AuthUser) {
-    if (!(await confirmDialog({ message: `Reset two-factor for ${u.name}? They will be signed out everywhere and sign in with their password until they set it up again.`, confirmLabel: "Reset two-factor", destructive: true }))) return;
-    try {
-      await resetUserTwoFactor(u.id);
-      toast(`Two-factor reset for ${u.name}`);
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Failed to reset two-factor", "error");
-    }
-  }
   const [outlets, setOutlets] = useState<Outlet[] | null>(null);
-  const [users, setUsers] = useState<AuthUser[] | null>(null);
-  const [addingUser, setAddingUser] = useState(false);
-  const [editingUser, setEditingUser] = useState<AuthUser | null>(null);
-  const deleteUserWithUndo = useUndoableDelete();
+  const [users, setUsers] = useState<TeamMember[] | null>(null);
 
   const [branchRoles, setBranchRoles] = useState<BranchRole[] | null>(null);
   const [addingRole, setAddingRole] = useState(false);
@@ -134,22 +116,12 @@ export default function SettingsUsersPage() {
   }, [refresh]);
 
   useEffect(() => {
-    refreshBranchRoles();
-  }, [refreshBranchRoles]);
+    if (isAdmin) refreshBranchRoles();
+  }, [isAdmin, refreshBranchRoles]);
 
   useEffect(() => {
-    refreshAssignments();
-  }, [refreshAssignments]);
-
-  function handleDeleteUser(user: AuthUser) {
-    deleteUserWithUndo({
-      id: user.id,
-      label: `"${user.name}"`,
-      onRemoveLocally: () => setUsers((prev) => (prev ? prev.filter((u) => u.id !== user.id) : prev)),
-      onRestoreLocally: refresh,
-      commit: () => deleteStaffUser(user.id),
-    });
-  }
+    if (isAdmin) refreshAssignments();
+  }, [isAdmin, refreshAssignments]);
 
   function handleDeleteRole(role: BranchRole) {
     deleteRoleWithUndo({
@@ -175,113 +147,10 @@ export default function SettingsUsersPage() {
   return (
     <PageShell>
       <div className="space-y-8">
-        <div>
-          <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-            <h2 className="text-lg font-bold text-text-primary dark:text-zinc-50">Branch accounts</h2>
-            <Button
-              variant="primary"
-              onClick={() => setAddingUser(true)}
-              disabled={!outlets || outlets.length === 0}
-            >
-              <Plus className="size-4 inline -mt-0.5 me-1" />
-              New branch account
-            </Button>
-          </div>
+        <TeamSection users={users} outlets={outlets} loadError={!!usersError} onRefresh={refreshUsers} />
 
-          {users !== null && users.length > 0 && (
-            <CardList>
-              {users.map((u) => (
-                <CardListItem
-                  key={u.id}
-                  onOpen={() => setEditingUser(u)}
-                  openLabel={`Edit ${u.name}`}
-                  actions={
-                    <CardRowMenu
-                      label={`More actions for ${u.name}`}
-                      items={[
-                        { label: "Edit", icon: <Pencil className="size-3.5" />, onClick: () => setEditingUser(u) },
-                        ...(u.id !== me?.id
-                          ? [{ label: "Reset two-factor", icon: <ShieldOff className="size-3.5" />, onClick: () => handleResetTwoFactor(u) }]
-                          : []),
-                        { label: "Delete", icon: <Trash2 className="size-3.5" />, onClick: () => handleDeleteUser(u), danger: true },
-                      ]}
-                    />
-                  }
-                >
-                  <div className="truncate text-sm font-semibold text-text-primary dark:text-zinc-100">{u.name}</div>
-                  <div className="truncate text-xs text-text-muted">{u.email}</div>
-                  <div className="mt-0.5 text-xs text-text-muted">
-                    <span className="capitalize">{u.role}</span> · {u.outlet?.name ?? "All branches"}
-                  </div>
-                </CardListItem>
-              ))}
-            </CardList>
-          )}
-
-          <Table className={users !== null && users.length > 0 ? "hidden md:block" : ""}>
-            <THead>
-              <tr>
-                <TH>Name</TH>
-                <TH>Email</TH>
-                <TH>Role</TH>
-                <TH>Outlet</TH>
-                <TH></TH>
-              </tr>
-            </THead>
-            <TBody>
-              {users === null ? (
-                <tr>
-                  <td colSpan={5}>
-                    {usersError ? <LoadFailed what="staff accounts" onRetry={refreshUsers} /> : <TableSkeleton rows={2} cols={5} />}
-                  </td>
-                </tr>
-              ) : (
-                users.map((u) => (
-                  <TR key={u.id}>
-                    <TD>{u.name}</TD>
-                    <TD className="text-text-muted">{u.email}</TD>
-                    <TD className="capitalize text-text-muted">{u.role}</TD>
-                    <TD className="text-text-muted">{u.outlet?.name ?? "All branches"}</TD>
-                    <TD>
-                      <div className="flex gap-1 justify-end">
-                        <Tooltip label={`Edit ${u.name}`}>
-                          <button
-                            onClick={() => setEditingUser(u)}
-                            className="p-1.5 rounded text-text-muted hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                            aria-label={`Edit ${u.name}`}
-                          >
-                            <Pencil className="size-4" />
-                          </button>
-                        </Tooltip>
-                        {u.id !== me?.id && (
-                          <Tooltip label={`Reset two-factor for ${u.name}`}>
-                            <button
-                              onClick={() => handleResetTwoFactor(u)}
-                              className="p-1.5 rounded text-text-muted hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                              aria-label={`Reset two-factor for ${u.name}`}
-                            >
-                              <ShieldOff className="size-4" />
-                            </button>
-                          </Tooltip>
-                        )}
-                        <Tooltip label={`Delete ${u.name}. This cannot be undone.`} align="end">
-                          <button
-                            onClick={() => handleDeleteUser(u)}
-                            className="p-1.5 rounded text-text-muted hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950 transition-colors cursor-pointer"
-                            aria-label={`Delete ${u.name}`}
-                          >
-                            <Trash2 className="size-4" />
-                          </button>
-                        </Tooltip>
-                      </div>
-                    </TD>
-                  </TR>
-                ))
-              )}
-            </TBody>
-          </Table>
-        </div>
-
+        {isAdmin && (
+        <>
         <div>
           <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
             <div>
@@ -447,20 +316,9 @@ export default function SettingsUsersPage() {
             </TBody>
           </Table>
         </div>
+        </>
+        )}
       </div>
-
-      {addingUser && outlets && (
-        <BranchUserFormModal outlets={outlets} onClose={() => setAddingUser(false)} onSaved={refresh} />
-      )}
-
-      {editingUser && outlets && (
-        <EditStaffUserFormModal
-          user={editingUser}
-          outlets={outlets}
-          onClose={() => setEditingUser(null)}
-          onSaved={refresh}
-        />
-      )}
 
       {(addingRole || editingRole) && (
         <BranchRoleFormModal

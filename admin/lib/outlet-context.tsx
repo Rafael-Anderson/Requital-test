@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useAuth } from "./auth-context";
+import { isOnePlace } from "./access";
 import { listOutlets } from "./api";
 import type { Outlet } from "./types";
 
@@ -33,12 +34,18 @@ export function OutletFilterProvider({ children }: { children: React.ReactNode }
       return;
     }
     setLoading(true);
+    // A rider has no branch switcher and no access to the branch list.
+    if (user.role === "rider") {
+      setOutlets([]);
+      setLoading(false);
+      return;
+    }
     listOutlets()
       .then((result) => {
         setOutlets(result);
         // Branch users only ever get their own outlet back from the API, so
         // this also just naturally becomes their one outlet.
-        setSelectedOutletIdState(user.role === "branch" ? user.outletId : null);
+        setSelectedOutletIdState(isOnePlace(user) ? user.outletId : null);
       })
       .finally(() => setLoading(false));
   }, [user]);
@@ -49,7 +56,7 @@ export function OutletFilterProvider({ children }: { children: React.ReactNode }
       // to switch to — ignore attempts to move it. There's nothing in the
       // UI that calls this for a branch user (no switcher renders for
       // them), but this keeps the guarantee true even if something did.
-      if (user?.role === "branch") return;
+      if (isOnePlace(user)) return;
       setSelectedOutletIdState(id);
     },
     [user],

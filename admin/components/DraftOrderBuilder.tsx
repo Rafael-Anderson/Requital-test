@@ -142,7 +142,16 @@ export function draftFormProblems(form: Parameters<typeof buildDraftPayload>[0])
 // Shared by /orders/draft-orders/new and /orders/draft-orders/[id] (edit). Every
 // total on screen comes from POST /shop/draft-orders/preview: the backend prices
 // the cart with the same code as storefront checkout.
-export default function DraftOrderBuilder({ draft, customerId }: { draft?: DraftOrder; customerId?: number }) {
+export default function DraftOrderBuilder({
+  draft,
+  customerId,
+  // False for a cashier, who sells at the shop's own prices (the API refuses it too).
+  mayChangePrices = true,
+}: {
+  draft?: DraftOrder;
+  customerId?: number;
+  mayChangePrices?: boolean;
+}) {
   const router = useRouter();
   const toast = useToast();
   const isEdit = !!draft;
@@ -230,7 +239,7 @@ export default function DraftOrderBuilder({ draft, customerId }: { draft?: Draft
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Customer search (admin only server-side; staff without access type it in).
+  // Customer search (admin, manager and viewer server-side; everyone else types it in).
   useEffect(() => {
     const q = customerQuery.trim();
     if (q.length < 2) {
@@ -585,9 +594,9 @@ export default function DraftOrderBuilder({ draft, customerId }: { draft?: Draft
         {orderType === "delivery" && (
           <div className="space-y-3">
             <div className="flex items-center gap-3">
-              <Toggle checked={feeOverrideOn} onChange={setFeeOverrideOn} label="Change the delivery fee" />
+              {mayChangePrices && <Toggle checked={feeOverrideOn} onChange={setFeeOverrideOn} label="Change the delivery fee" />}
               <span className="text-sm">
-                Change the delivery fee
+                {mayChangePrices ? "Change the delivery fee" : "Delivery at your usual fee"}
                 {!feeOverrideOn && bill?.deliveryZone ? ` (zone: ${bill.deliveryZone})` : ""}
               </span>
             </div>
@@ -604,10 +613,12 @@ export default function DraftOrderBuilder({ draft, customerId }: { draft?: Draft
       <Card className="space-y-4">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold">Items</h3>
-          <Button type="button" variant="secondary" size="sm" onClick={addCustomItem}>
-            <Plus className="size-3.5" />
-            Custom item
-          </Button>
+          {mayChangePrices && (
+            <Button type="button" variant="secondary" size="sm" onClick={addCustomItem}>
+              <Plus className="size-3.5" />
+              Custom item
+            </Button>
+          )}
         </div>
         <div className="relative">
           <Input
@@ -718,13 +729,15 @@ export default function DraftOrderBuilder({ draft, customerId }: { draft?: Draft
                       <span className="text-text-muted">
                         {line ? <Money amount={line.unitPrice} currency={currency} /> : "…"} each
                       </span>
-                      <button
-                        type="button"
-                        className="text-xs text-accent-text hover:underline cursor-pointer"
-                        onClick={() => updateItem(item.key, { price: line?.unitPrice ?? "0" })}
-                      >
-                        Change price
-                      </button>
+                      {mayChangePrices && (
+                        <button
+                          type="button"
+                          className="text-xs text-accent-text hover:underline cursor-pointer"
+                          onClick={() => updateItem(item.key, { price: line?.unitPrice ?? "0" })}
+                        >
+                          Change price
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <div className="flex flex-wrap items-end gap-4">
@@ -768,7 +781,7 @@ export default function DraftOrderBuilder({ draft, customerId }: { draft?: Draft
           options={[
             { value: "none", label: "None" },
             { value: "code", label: "Discount code" },
-            { value: "manual", label: "Manual discount" },
+            ...(mayChangePrices ? [{ value: "manual" as const, label: "Manual discount" }] : []),
           ]}
         />
         {discountMode === "code" && (

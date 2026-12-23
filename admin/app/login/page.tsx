@@ -2,8 +2,10 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
+import { Store } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
-import { ApiError } from "@/lib/api";
+import { ApiError, type LoginShop } from "@/lib/api";
+import { STAFF_ROLE_LABELS } from "@/lib/types";
 import Input from "@/components/ui/Input";
 import Button from "@/components/ui/Button";
 import InlineErrorMessage from "@/components/ui/InlineErrorMessage";
@@ -25,15 +27,17 @@ function describeLoginError(err: unknown): string {
   const status = err instanceof ApiError ? err.status : undefined;
 
   if (status !== undefined) {
-    if (status === 401) return err instanceof ApiError && err.code === "mfa_invalid" ? "That code is not valid." : "Incorrect email or password.";
+    if (status === 401) return err instanceof ApiError && err.code === "mfa_invalid" ? "That code is not valid." : "Incorrect login or password.";
     if (status === 429) return err instanceof ApiError && err.code === "mfa_locked" ? err.message : "Too many attempts. Please wait a moment.";
+    // Only ever after a correct password: switched off, or the shop is suspended.
+    if (status === 403 && err instanceof ApiError && /switched off|suspended/.test(err.message)) return err.message;
     if (status === 423) return "Account locked. Please reset your password.";
     return "Something went wrong. Please try again.";
   }
 
   const message = err instanceof Error ? err.message.toLowerCase() : "";
   if (message.includes("invalid") || message.includes("incorrect")) {
-    return "Incorrect email or password.";
+    return "Incorrect login or password.";
   }
   if (message.includes("too many") || message.includes("rate")) {
     return "Too many attempts. Please wait a moment.";
@@ -50,7 +54,10 @@ export default function LoginPage() {
   // exists yet, only this short-lived pending token.
   const [mfaToken, setMfaToken] = useState<string | null>(null);
   const [code, setCode] = useState("");
-  const [email, setEmail] = useState("");
+  // An email or a phone number.
+  const [identifier, setIdentifier] = useState("");
+  // One phone can have an account at several shops: shown once the password is right.
+  const [shops, setShops] = useState<LoginShop[] | null>(null);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -60,6 +67,29 @@ export default function LoginPage() {
   // though `error` itself doesn't change value between them.
   const [shakeKey, setShakeKey] = useState(0);
 
+  async function signIn(shopId?: number) {
+    const pending = await login(identifier.trim(), password, shopId);
+    if (!pending) return;
+    if ("shops" in pending) setShops(pending.shops);
+    else {
+      setShops(null);
+      setMfaToken(pending.mfaToken);
+    }
+  }
+
+  async function pickShop(shopId: number) {
+    setError(null);
+    setSubmitting(true);
+    try {
+      await signIn(shopId);
+    } catch (err) {
+      setShops(null);
+      setError(describeLoginError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
@@ -68,8 +98,7 @@ export default function LoginPage() {
       if (mfaToken) {
         await completeMfa(mfaToken, code.trim());
       } else {
-        const pending = await login(email, password);
-        if (pending) setMfaToken(pending.mfaToken);
+        await signIn();
       }
     } catch (err) {
       // A pending token that expired (5 minutes) or went stale: start over.
@@ -133,18 +162,53 @@ export default function LoginPage() {
     );
   }
 
+  if (shops) {
+    return (
+      <AuthCard heading="Which shop?" subtitle="Your number has an account at more than one shop">
+        <ul className="space-y-2.5">
+          {shops.map((shop) => (
+            <li key={shop.shopId}>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void pickShop(shop.shopId)}
+                className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-border bg-white p-3 text-start transition-colors hover:border-accent-mid hover:bg-accent-tint disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10"
+              >
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-tint text-accent dark:bg-accent/15">
+                  <Store className="size-5" strokeWidth={1.8} />
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold text-zinc-900 dark:text-white">{shop.name}</span>
+                  <span className="block text-xs text-text-muted dark:text-zinc-400">{STAFF_ROLE_LABELS[shop.role]}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-4 text-center text-sm">
+          <button type="button" className="text-text-muted underline" onClick={() => setShops(null)}>
+            Back to sign in
+          </button>
+        </p>
+      </AuthCard>
+    );
+  }
+
   return (
     <AuthCard heading="Welcome back" subtitle="Sign in to your shop">
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div key={`email-${shakeKey}`} className={error ? "shake" : undefined}>
+        <div key={`login-${shakeKey}`} className={error ? "shake" : undefined}>
           <Input
-            label="Email"
-            type="email"
-            autoComplete="email"
+            label="Email or phone"
+            type="text"
+            inputMode="email"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
             required
-            value={email}
+            value={identifier}
             onChange={(e) => {
-              setEmail(e.target.value);
+              setIdentifier(e.target.value);
               clearErrorOnChange();
             }}
             aria-invalid={error ? true : undefined}

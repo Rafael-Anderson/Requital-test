@@ -14,7 +14,8 @@ vi.mock("@/lib/auth-context", () => ({
 vi.mock("@/lib/api", () => ({
   getOrderDeliveryPhoto: vi.fn().mockResolvedValue({ photo: null }),
   getOrder: vi.fn(),
-  getShop: vi.fn(),
+  getShopBasics: vi.fn(),
+  getSliderStatus: vi.fn().mockResolvedValue({ enabled: false }),
   cancelOrder: vi.fn(),
   createExternalDelivery: vi.fn(),
   updateExternalDelivery: vi.fn(),
@@ -37,9 +38,8 @@ vi.mock("@/lib/api", () => ({
   }),
   retryShopifyWriteback: vi.fn(),
   resolveImageUrl: (p: string) => p,
-  getSliderSettings: vi.fn().mockRejectedValue(new Error("off")),
 }));
-import { cancelOrder, getOrder, getShop, updateExternalDelivery } from "@/lib/api";
+import { cancelOrder, getOrder, getShopBasics, updateExternalDelivery } from "@/lib/api";
 
 function fakeOrder(): Order {
   return {
@@ -96,7 +96,7 @@ function fakeOrder(): Order {
 describe("OrderDetailModal — external delivery status picker", () => {
   it("renders the status picker as a Combobox, not a native select", async () => {
     vi.mocked(getOrder).mockResolvedValue(fakeOrder());
-    vi.mocked(getShop).mockResolvedValue({ taxDisplayText: null } as never);
+    vi.mocked(getShopBasics).mockResolvedValue({ taxDisplayText: null } as never);
     render(<ToastProvider><OrderDetailModal orderId={42} onClose={vi.fn()} /></ToastProvider>);
 
     await waitFor(() => expect(screen.getByRole("combobox")).toBeInTheDocument());
@@ -106,7 +106,7 @@ describe("OrderDetailModal — external delivery status picker", () => {
   it("selecting a new status calls updateExternalDelivery", async () => {
     const user = userEvent.setup();
     vi.mocked(getOrder).mockResolvedValue(fakeOrder());
-    vi.mocked(getShop).mockResolvedValue({ taxDisplayText: null } as never);
+    vi.mocked(getShopBasics).mockResolvedValue({ taxDisplayText: null } as never);
     vi.mocked(updateExternalDelivery).mockResolvedValue({} as never);
     render(<ToastProvider><OrderDetailModal orderId={42} onClose={vi.fn()} /></ToastProvider>);
 
@@ -125,7 +125,7 @@ describe("OrderDetailModal — order identifier", () => {
     const user = userEvent.setup();
     const confirmSpy = vi.spyOn(window, "confirm");
     vi.mocked(getOrder).mockResolvedValue({ ...fakeOrder(), status: "pending" } as Order);
-    vi.mocked(getShop).mockResolvedValue({ taxDisplayText: null } as never);
+    vi.mocked(getShopBasics).mockResolvedValue({ taxDisplayText: null } as never);
     render(<ToastProvider><OrderDetailModal orderId={42} onClose={vi.fn()} /></ToastProvider>);
 
     await user.click(await screen.findByRole("button", { name: /cancel order/i }));
@@ -145,7 +145,7 @@ describe("OrderDetailModal: Shopify orders", () => {
     const confirmSpy = vi.spyOn(window, "confirm");
     vi.mocked(cancelOrder).mockResolvedValue({ ...fakeOrder(), status: "cancelled" } as Order);
     vi.mocked(getOrder).mockResolvedValue({ ...fakeOrder(), channel: "shopify", status: "pending" } as unknown as Order);
-    vi.mocked(getShop).mockResolvedValue({ taxDisplayText: null } as never);
+    vi.mocked(getShopBasics).mockResolvedValue({ taxDisplayText: null } as never);
     render(<ToastProvider><OrderDetailModal orderId={42} onClose={vi.fn()} /></ToastProvider>);
 
     expect(await screen.findByTestId("shopify-order-panel")).toBeTruthy();
@@ -165,7 +165,7 @@ describe("OrderDetailModal: money summary of a marketplace order", () => {
   const line = (id: number, price: string, quantity: number) =>
     ({ id, productId: id, productName: `P${id}`, priceAtPurchase: price, quantity }) as unknown as Order["orderitem"][number];
   const show = (over: Partial<Order>) => {
-    vi.mocked(getShop).mockResolvedValue({} as never);
+    vi.mocked(getShopBasics).mockResolvedValue({} as never);
     vi.mocked(getOrder).mockResolvedValue({
       ...fakeOrder(),
       channel: "talabat",

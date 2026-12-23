@@ -6,6 +6,7 @@ import { Pencil, Plus } from "lucide-react";
 import { createReorderDrafts, listReorderLowStock, listReorderSuggestions } from "@/lib/api";
 import type { ReorderLowStockRow, ReorderNoSupplierReason, ReorderSuggestions } from "@/lib/types";
 import { useAuth } from "@/lib/auth-context";
+import { isAdminOrManager } from "@/lib/access";
 import { useOutletFilter } from "@/lib/outlet-context";
 import BackButton from "@/components/ui/BackButton";
 import Button from "@/components/ui/Button";
@@ -35,8 +36,8 @@ export default function ReorderPage() {
   const { user } = useAuth();
   const { selectedOutletId, outlets } = useOutletFilter();
   const toast = useToast();
-  const isAdmin = user?.role === "admin";
-  const canDraft = user?.role === "admin" || user?.role === "branch";
+  const isAdmin = isAdminOrManager(user);
+  const canDraft = isAdminOrManager(user) || user?.role === "branch";
   const [low, setLow] = useState<ReorderLowStockRow[] | null>(null);
   const [lowError, setLowError] = useState<string | null>(null);
   const [sugg, setSugg] = useState<ReorderSuggestions | null>(null);

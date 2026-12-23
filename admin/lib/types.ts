@@ -1279,13 +1279,29 @@ export interface ScanCommitResult {
   total: number;
 }
 
-export type UserRole = "admin" | "branch" | "order_manager" | "viewer";
+export type UserRole = "admin" | "manager" | "branch" | "order_manager" | "viewer" | "cashier" | "rider";
 
 export const STAFF_ROLE_LABELS: Record<UserRole, string> = {
-  admin: "Admin (full access)",
-  branch: "Branch (one outlet, day-to-day orders/inventory)",
-  order_manager: "Order manager (orders only, no pricing/settings)",
-  viewer: "Viewer (read-only: reports, orders, customers)",
+  admin: "Admin",
+  manager: "Store manager",
+  branch: "Branch",
+  order_manager: "Order manager",
+  viewer: "Viewer",
+  cashier: "Cashier",
+  rider: "Rider",
+};
+
+// What each account can do, in plain words (Team page).
+export const STAFF_ROLE_DESCRIPTIONS: Record<UserRole, string> = {
+  admin: "Everything, including payments, domain, billing and other admins.",
+  manager:
+    "Runs the shop day to day: orders, products, stock, discounts, customers, reports and the team. No billing, payment keys, domain, design or admin accounts.",
+  branch: "One branch only: its orders, stock, purchasing and deliveries. No prices or settings.",
+  order_manager: "Orders in every branch, and creating orders for customers. No prices, stock changes or settings.",
+  viewer: "Looks, never changes: orders, products, customers, reports and the activity log.",
+  cashier:
+    "One branch only: sees and moves its orders, creates orders at your prices and takes payment. No price changes, reports, refunds or settings.",
+  rider: "Delivers orders. Sees only the delivery screens on their phone, never the shop panel.",
 };
 
 // GET /auth/2fa (staff) and, normalised by the platform adapter, the platform tier.
@@ -1312,8 +1328,14 @@ export interface AuthUser {
   shopId: number;
   outletId: number | null;
   name: string;
-  email: string;
+  // A rider or cashier may log in with a phone alone.
+  email: string | null;
+  phone?: string | null;
   role: UserRole;
+  // The one protected admin of the shop.
+  isOwner?: boolean;
+  // Any staff member an admin lets deliver as well.
+  canDeliver?: boolean;
   emailVerified: boolean;
   createdAt: string;
   // Only populated by GET /auth/users (the outlet management page's user list).
@@ -1327,6 +1349,39 @@ export interface AuthUser {
   // user has not set it up, so the API refuses everything but the enrolment
   // endpoints until they do.
   twoFactor?: { enabled: boolean; enrollmentRequired: boolean };
+}
+
+// One row of the Team page (GET /auth/users).
+export interface TeamMember extends AuthUser {
+  phone: string | null;
+  isOwner: boolean;
+  canDeliver: boolean;
+  switchedOff: boolean;
+  invitePending: boolean;
+  twoFactorOn: boolean;
+  lastActiveAt: string | null;
+  // False for the Owner, yourself, and accounts above yours.
+  canManage: boolean;
+  rider: { driverId: number; outletIds: number[]; regionIds: number[]; zoneIds: number[] } | null;
+}
+
+// GET /shop/basics: what every staff screen may know about the shop.
+export interface ShopBasics {
+  id: number;
+  name: string;
+  displayName: string | null;
+  currency: string;
+  taxDisplayText: string | null;
+  countryCode: string | null;
+  timezone: string;
+  published: boolean;
+  productEditorMode: "simple" | "advanced" | null;
+  dynamicThemeBuilderEnabled: boolean;
+  subdomain: string;
+  domainType: Shop["domainType"];
+  customDomain: string | null;
+  customDomainStatus: Shop["customDomainStatus"];
+  riderAccounts: boolean;
 }
 
 // Fixed vocabulary — mirrors backend/src/common/permissions.ts exactly.
@@ -1392,7 +1447,7 @@ export interface BranchRoleAssignment {
   userId: number;
   outletId: number;
   branchRoleId: number;
-  user: { id: number; name: string; email: string; role: UserRole };
+  user: { id: number; name: string; email: string | null; role: UserRole };
   outlet: { id: number; name: string };
   branchrole: { id: number; name: string; permissions: Permission[] };
 }
@@ -3983,6 +4038,8 @@ export interface Driver {
   name: string;
   phone: string;
   active: boolean;
+  // Set when this driver logs in with their own account (edited on the Team page).
+  userId?: number | null;
 }
 
 export type DeliveryRunStatus = "draft" | "dispatched" | "in_progress" | "completed" | "cancelled";

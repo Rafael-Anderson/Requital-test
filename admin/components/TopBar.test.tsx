@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 
 vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ user: { id: 1, role: "admin", name: "A" } }) }));
-vi.mock("@/lib/api", () => ({ getShop: vi.fn().mockResolvedValue({ published: false }), storefrontUrlFor: () => "" }));
+vi.mock("@/lib/api", () => ({ getShopBasics: vi.fn().mockResolvedValue({ published: false }), storefrontUrlFor: () => "" }));
 vi.mock("./UserMenu", () => ({ default: () => null }));
 import TopBar from "./TopBar";
 

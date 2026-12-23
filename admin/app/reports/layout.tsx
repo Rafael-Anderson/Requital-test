@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
+import { canOpen } from "@/lib/access";
 import BackButton from "@/components/ui/BackButton";
 import ReportsTabs from "@/components/ReportsTabs";
 
@@ -14,10 +15,10 @@ export default function ReportsLayout({ children }: { children: React.ReactNode 
   const router = useRouter();
 
   useEffect(() => {
-    if (!loading && user && user.role !== "admin") router.replace("/");
+    if (!loading && user && !canOpen(user, "/reports")) router.replace("/");
   }, [loading, user, router]);
 
-  if (user && user.role !== "admin") return null;
+  if (user && !canOpen(user, "/reports")) return null;
 
   return (
     <div className="page-transition">

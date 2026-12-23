@@ -15,6 +15,7 @@ vi.mock("@/lib/api", () => ({
   markDraftPaid: vi.fn(),
   sendDraftPaymentLink: vi.fn(),
 }));
+vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ user: { role: "admin" } }) }));
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "5" }),
   useRouter: () => ({ push: vi.fn() }),

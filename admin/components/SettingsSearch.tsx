@@ -4,13 +4,17 @@ import { useState } from "react";
 import Link from "next/link";
 import { Search } from "lucide-react";
 import Card from "@/components/ui/Card";
-import { SETTINGS_GROUPS, searchSettings } from "@/lib/settings-registry";
+import { searchSettings, settingsGroupsFor } from "@/lib/settings-registry";
+import { useAuth } from "@/lib/auth-context";
+import { canOpen } from "@/lib/access";
 
 // The Settings landing page: a search box over every individual setting, and
 // below it the groups as cards (what the sidebar shows, with descriptions).
 export default function SettingsSearch() {
   const [query, setQuery] = useState("");
-  const hits = searchSettings(query);
+  const { user } = useAuth();
+  const groups = settingsGroupsFor(user);
+  const hits = searchSettings(query).filter((hit) => canOpen(user, hit.href));
   const searching = query.trim().length > 0;
 
   return (
@@ -46,7 +50,7 @@ export default function SettingsSearch() {
         </Card>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-          {SETTINGS_GROUPS.map((group) => (
+          {groups.map((group) => (
             <Card key={group.id}>
               <h2 className="text-[15px] font-bold text-text-primary dark:text-zinc-50">{group.label}</h2>
               <p className="text-xs text-text-faint mb-3">{group.question}</p>

@@ -11,7 +11,13 @@ interface AuthContextValue {
   loading: boolean;
   // Resolves to a pending token when the account has two-factor on (no session
   // exists yet: finish with completeMfa), otherwise to null once signed in.
-  login: (email: string, password: string) => Promise<{ mfaToken: string } | null>;
+  // `identifier` is an email or a phone; a phone with accounts at several shops
+  // resolves to the list to choose from (call again with the chosen shopId).
+  login: (
+    identifier: string,
+    password: string,
+    shopId?: number,
+  ) => Promise<{ mfaToken: string } | { shops: api.LoginShop[] } | null>;
   completeMfa: (mfaToken: string, code: string) => Promise<void>;
   // Re-reads GET /auth/me (for example after enrolling in two-factor).
   refreshUser: () => Promise<void>;
@@ -47,6 +53,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // shown to the next session in this tab.
   const setUser = useCallback((u: AuthUser | null) => {
     resetChannelAvailabilityCache();
+    api.forgetShopBasics();
     setUserState(u);
   }, []);
   // Starts true so RequireAuth doesn't redirect to /login before the
@@ -94,8 +101,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     else forgetImpersonatingShop();
   }, [user]);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const result = await api.login(email, password);
+  const login = useCallback(async (identifier: string, password: string, shopId?: number) => {
+    const result = await api.login(identifier, password, shopId);
+    if ("chooseShop" in result) return { shops: result.shops };
     if ("mfaRequired" in result) return { mfaToken: result.mfaToken };
     setUser(result.user);
     return null;

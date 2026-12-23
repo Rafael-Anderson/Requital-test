@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Search } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
+import { canOpen } from "@/lib/access";
 import { listNewsletterSubscribers, downloadExport } from "@/lib/api";
 import type { NewsletterSubscriber } from "@/lib/types";
 import { Table, THead, TBody, TH, TR, TD } from "@/components/ui/Table";
@@ -41,7 +42,7 @@ export default function NewsletterSubscribersPage() {
   // UX redirect only; GET /newsletter-subscribers is independently
   // @Roles('admin', 'viewer')-gated server-side.
   useEffect(() => {
-    if (!authLoading && user && user.role !== "admin" && user.role !== "viewer") router.replace("/");
+    if (!authLoading && user && !canOpen(user, "/customers/newsletter")) router.replace("/");
   }, [authLoading, user, router]);
 
   useEffect(() => {
@@ -79,7 +80,7 @@ export default function NewsletterSubscribersPage() {
     refresh();
   }, [refresh]);
 
-  if (user && user.role !== "admin" && user.role !== "viewer") return null;
+  if (user && !canOpen(user, "/customers/newsletter")) return null;
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 

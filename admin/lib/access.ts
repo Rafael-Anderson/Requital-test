@@ -1,0 +1,88 @@
+import type { AuthUser, UserRole } from "./types";
+
+// Which role opens which page: the one source for the route guard (RequireAuth),
+// the home tiles, every tab bar and the settings menu, so a screen is never
+// offered to someone who cannot use it. The backend enforces the same on its own
+// (backend/test/helpers/role-routes.ts); this only decides what is shown.
+const A: UserRole[] = ["admin"];
+const AM: UserRole[] = ["admin", "manager"];
+const AMB: UserRole[] = ["admin", "manager", "branch"];
+const AMV: UserRole[] = ["admin", "manager", "viewer"];
+const AMBO: UserRole[] = ["admin", "manager", "branch", "order_manager"];
+const AMBOV: UserRole[] = [...AMBO, "viewer"];
+const STAFF: UserRole[] = [...AMBOV, "cashier"];
+
+// The longest matching prefix wins. A page that is not listed is admin only, so
+// a new one is closed until someone adds it here.
+const PAGES: Record<string, UserRole[]> = {
+  "/dashboard": AMBOV,
+  "/orders": STAFF,
+  "/orders/branch-status": AMBOV,
+  "/orders/external-delivery": AMBOV,
+  "/orders/marketplace": [...AMBO, "cashier"],
+  "/orders/draft-orders": ["admin", "manager", "order_manager", "cashier"],
+  "/orders/abandoned-carts": AM,
+  "/orders/runs": AMB,
+  "/orders/drivers": AMB,
+  "/products": AMBOV,
+  "/products/new": AM,
+  "/products/templates": AM,
+  "/products/discounts": AM,
+  "/products/gift-cards": AM,
+  "/inventory": AMBOV,
+  "/inventory/scan": AM,
+  "/inventory/suppliers": AMB,
+  "/inventory/purchase-orders": AMB,
+  "/inventory/reorder": AMB,
+  "/inventory/movements": AMB,
+  "/customers": AMV,
+  "/customers/reviews": AM,
+  "/marketing": AM,
+  "/affiliate": AM,
+  "/reports": AMV,
+  "/activity-log": AMV,
+  "/theme": A,
+  "/bio-links": A,
+  "/integrations": A,
+  "/settings": A,
+  "/settings/fulfilment": AM,
+  "/settings/outlets": AM,
+  "/settings/users": AM,
+  "/settings/security": STAFF,
+};
+// The settings landing page only: its cards are filtered page by page.
+const EXACT: Record<string, UserRole[]> = { "/": STAFF, "/settings": AM };
+
+export const RIDER_HOME = "/deliveries";
+
+type Viewer = Pick<AuthUser, "role" | "canDeliver">;
+
+export function homeFor(user: Viewer): string {
+  return user.role === "rider" ? RIDER_HOME : "/";
+}
+
+export function delivers(user: Viewer): boolean {
+  return user.role === "rider" || user.canDeliver === true;
+}
+
+export function canOpen(user: Viewer | null | undefined, path: string): boolean {
+  if (!user) return false;
+  const clean = path.split(/[?#]/)[0].replace(/\/+$/, "") || "/";
+  if (clean === RIDER_HOME || clean.startsWith(`${RIDER_HOME}/`)) return delivers(user);
+  if (user.role === "rider") return false;
+  const exact = EXACT[clean];
+  if (exact) return exact.includes(user.role);
+  for (let prefix = clean; prefix; prefix = prefix.slice(0, prefix.lastIndexOf("/"))) {
+    const roles = PAGES[prefix];
+    if (roles) return roles.includes(user.role);
+  }
+  return user.role === "admin";
+}
+
+// Moves, notes, cash, payment links and courier bookings on an order.
+export const canWorkOrders = (user: Viewer | null | undefined) => !!user && [...AMBO, "cashier"].includes(user.role);
+// Changes what an order is worth: items, delivery fee, returns, credit notes.
+export const canChangeOrders = (user: Viewer | null | undefined) => !!user && AMBO.includes(user.role);
+export const isOnePlace = (user: Viewer | null | undefined) => user?.role === "branch" || user?.role === "cashier";
+
+export const isAdminOrManager = (user: Viewer | null | undefined) => user?.role === "admin" || user?.role === "manager";

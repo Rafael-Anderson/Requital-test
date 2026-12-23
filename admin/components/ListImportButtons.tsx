@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Upload } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
+import { isAdminOrManager } from "@/lib/access";
 import {
   confirmCollectionImport,
   confirmCustomerImport,
@@ -26,7 +27,7 @@ export function CollectionImportButton({
 }) {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
-  if (user?.role !== "admin") return null;
+  if (!isAdminOrManager(user)) return null;
   return (
     <>
       <Button variant="secondary" onClick={() => setOpen(true)}>
@@ -62,7 +63,7 @@ export function CustomerImportButton({
 }) {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
-  if (user?.role !== "admin") return null;
+  if (!isAdminOrManager(user)) return null;
   return (
     <>
       <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>

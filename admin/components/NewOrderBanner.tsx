@@ -40,7 +40,7 @@ export default function NewOrderBanner() {
     // 'viewer' has no accept action (Orders status PATCH is admin/branch/
     // order_manager only) — a persistent "go accept this" banner makes no
     // sense for a role that structurally can't act on it.
-    if (!user || user.role === "viewer") return;
+    if (!user || (user.role === "viewer" || user.role === "rider")) return;
     let cancelled = false;
 
     async function poll() {
@@ -82,7 +82,7 @@ export default function NewOrderBanner() {
     router.push(`/orders?orderId=${orderId}`);
   }
 
-  if (!user || user.role === "viewer") return null;
+  if (!user || (user.role === "viewer" || user.role === "rider")) return null;
 
   return (
     <>

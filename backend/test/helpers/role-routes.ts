@@ -71,6 +71,7 @@ export const CASHIER_ROUTES = [
   'POST /shop/draft-orders/preview',
   'GET /shopify/orders/:orderId',
   'GET /shopify/status',
+  'GET /slider-settings/status',
   'GET /udora/filter-shops',
   'GET /udora/orders/:orderId',
   'POST /udora/orders/:orderId/photo',

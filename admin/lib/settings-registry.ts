@@ -1,3 +1,6 @@
+import { canOpen } from "./access";
+import type { AuthUser } from "./types";
+
 // The Settings information architecture (docs/plans/product-capability-audit.md
 // §14.4) as data: one place that drives the sidebar (SettingsNav), the landing
 // page's grouped cards and its search. Adding a settings page means adding it
@@ -84,7 +87,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     label: "Team",
     question: "Who can do what?",
     pages: [
-      { href: "/settings/users", label: "Users", description: "Staff accounts, invitations and branch roles" },
+      { href: "/settings/users", label: "Team and roles", description: "Who can log in, what they can do, invites and riders" },
       { href: "/settings/security", label: "Security", description: "Your password, two-factor authentication and the devices you are signed in on" },
     ],
   },
@@ -108,6 +111,11 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     ],
   },
 ];
+
+// Only the pages this account can open (a Store manager sees a few of them).
+export function settingsGroupsFor(user: AuthUser | null): SettingsGroup[] {
+  return SETTINGS_GROUPS.map((g) => ({ ...g, pages: g.pages.filter((p) => canOpen(user, p.href)) })).filter((g) => g.pages.length > 0);
+}
 
 // Individual settings, so a merchant can search for "VAT" or "prep time"
 // rather than guessing which page it is on. `page` is the href of the page
@@ -186,7 +194,7 @@ const SETTINGS: SettingEntry[] = [
   { label: "URL redirects", page: "/settings/storefront/redirects", keywords: "301 302 old url migration forward seo moved" },
   { label: "404 report", page: "/settings/storefront/redirects", keywords: "missing page not found broken link" },
   // Team
-  { label: "Staff accounts", page: "/settings/users", keywords: "invite user roles permissions branch role" },
+  { label: "Staff accounts", page: "/settings/users", keywords: "invite user users roles permissions branch role cashier manager rider owner password switch off" },
   // Security
   { label: "Active sessions", page: "/settings/security", keywords: "devices sign out log out revoke" },
   { label: "Change password", page: "/settings/security", keywords: "breach" },

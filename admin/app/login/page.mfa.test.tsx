@@ -14,7 +14,7 @@ beforeEach(() => vi.clearAllMocks());
 async function passwordStep() {
   const user = userEvent.setup();
   render(<LoginPage />);
-  await user.type(screen.getByLabelText("Email"), "a@b.com");
+  await user.type(screen.getByLabelText("Email or phone"), "a@b.com");
   await user.type(screen.getByLabelText("Password"), "pw-123456");
   await user.click(screen.getByRole("button", { name: /sign in/i }));
   return user;

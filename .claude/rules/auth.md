@@ -3,11 +3,13 @@ paths:
   - "backend/src/{auth,customer-auth,customer-account,platform-auth,platform-admin,two-factor,branch-roles}/**"
   - "backend/src/common/{cookies,csrf,trust-proxy,permissions,outlet-scope,tenant-context}*.ts"
   - "backend/src/app.module.ts"
-  - "admin/lib/{api,auth-context,platform-api,platform-auth-context,impersonation}.{ts,tsx}"
+  - "backend/test/helpers/role-routes.ts"
+  - "admin/components/team/**"
+  - "admin/lib/{access,api,auth-context,platform-api,platform-auth-context,impersonation}.{ts,tsx}"
 ---
 # Auth, sessions and roles
 
-Background: `docs/reference/auth-and-platform-admin.md`.
+Background: `docs/reference/auth-and-platform-admin.md`, `docs/reference/staff-accounts.md`.
 
 **Tiers.** Staff, customer and platform admin each have their own JWT secret and cookie names. Never add a fallback that lets one tier's token through another's guard, and never support two auth shapes in production.
 
@@ -15,7 +17,7 @@ Background: `docs/reference/auth-and-platform-admin.md`.
 
 **CSRF is required on top of SameSite**: any merchant can host HTML on a same-site `{shop}.requital.io`. The token travels in the `X-CSRF-Token` response header and lives in memory, never in storage. Matching uses `req.originalUrl` (`req.path` is `/` under `forRoutes('*')`). `customerSlugFromUrl` is the only slug extractor, shared by the middleware and `CustomerAuthGuard`. Only pre-session routes are exempt.
 
-**Roles.** `admin`, `branch` (one outlet), `order_manager` (orders, shop-wide), `viewer` (read-only). A branch role only narrows, by intersection. Call `BranchRolesService.assertPermission` against the fetched row's own outlet. A list with a resolved outlet checks it too; only an unresolved outlet skips.
+**Roles.** `admin` (one is the protected Owner), `manager`, `branch` (one outlet), `order_manager` (orders, shop-wide), `viewer` (read-only), `cashier` (one outlet), `rider`. `manager`, `cashier` and `rider` are refused on every route that does not name them; a rider gets in only through `@RiderRoute()` or `@AnyStaff()`. Opening a route to one of them means editing the pinned lists in `backend/test/helpers/role-routes.ts` on purpose. `admin/lib/access.ts` maps roles to pages; add every new page there. A branch role only narrows, by intersection. Call `BranchRolesService.assertPermission` against the fetched row's own outlet. A list with a resolved outlet checks it too; only an unresolved outlet skips.
 
 **Staff sessions.** A session is a refresh-token family; `AuthGuard` checks it is alive on every request, so a revoke is immediate. While 2FA enrolment is required, only `@AllowPendingMfa` routes work. An impersonation token cannot refresh, revoke sessions or change 2FA. Never `SELECT` token or hash columns into a response.
 
@@ -25,6 +27,8 @@ Background: `docs/reference/auth-and-platform-admin.md`.
 - Checkout never edits a matched customer row: matching is by phone alone, and overwriting the email was an account takeover.
 - Password reset mails `verifiedEmail` only; `CustomerEmailVerificationService.confirm` is its only writer. Verified, unverified and unknown addresses answer alike.
 - Deleting an account anonymises the row. Clearing `passwordHash` is what ends its sessions.
+
+**Login.** Email or phone. Check the password before revealing anything, including which shops a phone belongs to. An admin's password reset goes by email only, never as a link another admin could open.
 
 **Passwords and email.** `common/password-policy` runs wherever a password is chosen, never at login, and fails open if the breach API is down. `@RequiresVerifiedEmail` gates a few actions (publish, password change, gateways, invites, custom domain) and never login.
 

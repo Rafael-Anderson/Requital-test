@@ -7,6 +7,9 @@ vi.mock("next/navigation", () => ({
   usePathname: () => pathname,
 }));
 
+let role = "admin";
+vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ user: { role } }) }));
+
 describe("ProductsTabs", () => {
   it("renders every tab with the correct href", () => {
     render(<ProductsTabs />);
@@ -23,5 +26,12 @@ describe("ProductsTabs", () => {
     render(<ProductsTabs />);
     expect(screen.getByText("Discounts").closest("a")).toHaveClass("text-accent-text");
     expect(screen.getByText("Products").closest("a")).not.toHaveClass("text-accent-text");
+  });
+
+  it("shows a viewer only the lists they can read", () => {
+    role = "viewer";
+    render(<ProductsTabs />);
+    expect(screen.getByText("Collections")).toBeInTheDocument();
+    for (const tab of ["Templates", "Discounts", "Gift Cards"]) expect(screen.queryByText(tab)).not.toBeInTheDocument();
   });
 });

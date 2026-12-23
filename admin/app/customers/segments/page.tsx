@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Pencil, Trash2, Users } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
+import { canOpen } from "@/lib/access";
 import { deleteCustomerSegment, downloadExport, listCustomerSegments, listCustomerTags } from "@/lib/api";
 import type { CustomerSegment, CustomerTagWithCount } from "@/lib/types";
 import { describeNode, fromPayload } from "@/lib/segment-rules";
@@ -33,11 +34,11 @@ export default function CustomerSegmentsPage() {
   const [editing, setEditing] = useState<CustomerSegment | null | "new">(null);
 
   useEffect(() => {
-    if (!authLoading && user && user.role !== "admin") router.replace("/");
+    if (!authLoading && user && !canOpen(user, "/customers/segments")) router.replace("/");
   }, [authLoading, user, router]);
 
   useEffect(() => {
-    if (user?.role !== "admin") return;
+    if (!canOpen(user, "/customers/segments")) return;
     let live = true;
     listCustomerSegments()
       .then((d) => live && setSegments(d))
@@ -49,7 +50,7 @@ export default function CustomerSegmentsPage() {
 
   // Only used to name tags inside a rule's description and to fill the builder.
   useEffect(() => {
-    if (user?.role !== "admin") return;
+    if (!canOpen(user, "/customers/segments")) return;
     let live = true;
     listCustomerTags()
       .then((d) => live && setTags(d))
@@ -59,7 +60,7 @@ export default function CustomerSegmentsPage() {
     };
   }, [user]);
 
-  if (user && user.role !== "admin") return null;
+  if (user && !canOpen(user, "/customers/segments")) return null;
 
   const tagName = (id: number) => tags.find((t) => t.id === id)?.name ?? `tag ${id}`;
   const describe = (s: CustomerSegment) => describeNode(fromPayload(s.rules), tagName);

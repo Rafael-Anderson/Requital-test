@@ -6,6 +6,7 @@ import { Plus } from "lucide-react";
 import { listPurchaseOrders } from "@/lib/api";
 import { PURCHASE_ORDER_STATUS_LABELS, type PurchaseOrderListItem, type PurchaseOrderStatus } from "@/lib/types";
 import { useAuth } from "@/lib/auth-context";
+import { isAdminOrManager } from "@/lib/access";
 import { useOutletFilter } from "@/lib/outlet-context";
 import BackButton from "@/components/ui/BackButton";
 import Button from "@/components/ui/Button";
@@ -58,7 +59,7 @@ export default function PurchaseOrdersPage() {
   }, [page, status, selectedOutletId, reloadKey]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const canCreate = user?.role === "admin" || user?.role === "branch";
+  const canCreate = isAdminOrManager(user) || user?.role === "branch";
 
   return (
     <PageShell variant="wide">

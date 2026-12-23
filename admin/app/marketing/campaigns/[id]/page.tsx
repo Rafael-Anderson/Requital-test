@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
+import { canOpen } from "@/lib/access";
 import {
   cancelCampaign,
   getCampaign,
@@ -45,7 +46,7 @@ export default function CampaignDetailPage() {
   const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!authLoading && user && user.role !== "admin") router.replace("/");
+    if (!authLoading && user && !canOpen(user, "/marketing")) router.replace("/");
   }, [authLoading, user, router]);
 
   const latest = useRef(0);
@@ -61,11 +62,11 @@ export default function CampaignDetailPage() {
   }, [id]);
 
   useEffect(() => {
-    if (user?.role === "admin") refresh();
+    if (canOpen(user, "/marketing")) refresh();
   }, [user, refresh]);
 
   useEffect(() => {
-    if (user?.role !== "admin") return;
+    if (!canOpen(user, "/marketing")) return;
     let live = true;
     getCampaignStatus()
       .then((s) => live && setStatus(s))
@@ -83,7 +84,7 @@ export default function CampaignDetailPage() {
     return () => clearInterval(t);
   }, [sending, refresh]);
 
-  if (user && user.role !== "admin") return null;
+  if (user && !canOpen(user, "/marketing")) return null;
 
   async function run(kind: NonNullable<typeof busy>, fn: () => Promise<void>) {
     setBusy(kind);

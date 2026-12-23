@@ -2,6 +2,7 @@
 
 import { Store } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
+import { isAdminOrManager } from "@/lib/access";
 import { useOutletFilter } from "@/lib/outlet-context";
 import Combobox from "@/components/ui/Combobox";
 
@@ -12,7 +13,7 @@ export default function OutletSwitcher() {
   const { user } = useAuth();
   const { outlets, selectedOutletId, setSelectedOutletId, loading } = useOutletFilter();
 
-  if (!user || user.role !== "admin") return null;
+  if (!isAdminOrManager(user)) return null;
 
   return (
     <div className="flex items-center gap-1.5">

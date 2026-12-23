@@ -3,15 +3,16 @@
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
+import { isAdminOrManager } from "@/lib/access";
 import BackButton from "@/components/ui/BackButton";
 import SettingsNav from "@/components/SettingsNav";
 import SettingsContentSkeleton from "@/components/SettingsContentSkeleton";
 import ScrollFade from "@/components/ui/ScrollFade";
 
-// Admin-only section, with ONE exception: /settings/security is the signed-in
+// Admin and Store manager (which pages, page by page, is lib/access.ts), with ONE exception: /settings/security is the signed-in
 // user's own account security (password, sessions, two-factor), so every staff
 // role reaches it. Its endpoints are scoped to the caller server-side.
-// A non-admin gets bounced home from anything else, and (unlike the
+// Anyone else gets bounced home from anything else, and (unlike the
 // original gate, which only hid the page for a user it already knew was
 // not an admin) nothing under here renders until the user is known to be an
 // admin, so a new settings page can never mount and fetch for the wrong
@@ -26,7 +27,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
   const ownSecurityPage = pathname === "/settings/security";
 
   useEffect(() => {
-    if (!loading && user && user.role !== "admin" && !ownSecurityPage) router.replace("/");
+    if (!loading && user && !isAdminOrManager(user) && !ownSecurityPage) router.replace("/");
   }, [loading, user, ownSecurityPage, router]);
 
   // While the session resolves, render the chrome and a skeleton instead of
@@ -34,7 +35,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
   // before the user is known to be an admin.
   const resolving = loading && !user;
 
-  if (user?.role !== "admin" && !resolving) {
+  if (!isAdminOrManager(user) && !resolving) {
     if (!(user && ownSecurityPage)) return null;
     return (
       <div className="page-transition">

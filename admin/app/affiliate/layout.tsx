@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
+import { canOpen } from "@/lib/access";
 import BackButton from "@/components/ui/BackButton";
 import AffiliateTabs from "@/components/AffiliateTabs";
 
@@ -14,10 +15,10 @@ export default function AffiliateLayout({ children }: { children: React.ReactNod
   const router = useRouter();
 
   useEffect(() => {
-    if (!loading && user && user.role !== "admin") router.replace("/");
+    if (!loading && user && !canOpen(user, "/affiliate")) router.replace("/");
   }, [loading, user, router]);
 
-  if (user && user.role !== "admin") return null;
+  if (user && !canOpen(user, "/affiliate")) return null;
 
   return (
     <div className="page-transition">

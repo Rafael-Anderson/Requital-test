@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import DashboardPage from "./page";
-import { getDashboardSummary, getDailyRevenue, getTopProducts, getShop } from "@/lib/api";
+import { getDashboardSummary, getDailyRevenue, getTopProducts, getShopBasics } from "@/lib/api";
 import type { DashboardSummary, TopProduct } from "@/lib/types";
 
 vi.mock("@/lib/api", () => ({
   getDashboardSummary: vi.fn(),
   getDailyRevenue: vi.fn(),
   getTopProducts: vi.fn(),
-  getShop: vi.fn(),
+  getShopBasics: vi.fn(),
   resolveImageUrl: (path: string | null | undefined) => path || null,
 }));
 
@@ -54,7 +54,7 @@ function renderPage() {
 // the simple-mode counterpart.
 describe("DashboardPage", () => {
   it("shows the full stat/chart/breakdown layout", async () => {
-    vi.mocked(getShop).mockResolvedValue({ productEditorMode: "advanced" } as never);
+    vi.mocked(getShopBasics).mockResolvedValue({ productEditorMode: "advanced" } as never);
     vi.mocked(getDashboardSummary).mockResolvedValue(summary);
     vi.mocked(getDailyRevenue).mockResolvedValue([{ date: "2026-08-04", revenue: 500 }]);
     vi.mocked(getTopProducts).mockResolvedValue(topProducts);
@@ -67,7 +67,7 @@ describe("DashboardPage", () => {
   });
 
   it("fetches summary, daily revenue, and top products on mount", async () => {
-    vi.mocked(getShop).mockResolvedValue({ productEditorMode: "advanced" } as never);
+    vi.mocked(getShopBasics).mockResolvedValue({ productEditorMode: "advanced" } as never);
     vi.mocked(getDashboardSummary).mockResolvedValue(summary);
     vi.mocked(getDailyRevenue).mockResolvedValue([{ date: "2026-08-04", revenue: 500 }]);
     vi.mocked(getTopProducts).mockResolvedValue(topProducts);
@@ -80,7 +80,7 @@ describe("DashboardPage", () => {
   });
 
   async function renderWith(experienceRating: DashboardSummary["experienceRating"]) {
-    vi.mocked(getShop).mockResolvedValue({ productEditorMode: "advanced" } as never);
+    vi.mocked(getShopBasics).mockResolvedValue({ productEditorMode: "advanced" } as never);
     vi.mocked(getDashboardSummary).mockResolvedValue({ ...summary, experienceRating });
     vi.mocked(getDailyRevenue).mockResolvedValue([{ date: "2026-08-04", revenue: 500 }]);
     vi.mocked(getTopProducts).mockResolvedValue(topProducts);

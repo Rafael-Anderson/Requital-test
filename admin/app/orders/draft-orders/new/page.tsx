@@ -2,14 +2,16 @@
 
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
+import { useAuth } from "@/lib/auth-context";
 import BackButton from "@/components/ui/BackButton";
 import DraftOrderBuilder from "@/components/DraftOrderBuilder";
 
 // Orders > Create order. `?customerId=` (from a customer's page) prefills them.
 function NewDraftOrder() {
+  const { user } = useAuth();
   const params = useSearchParams();
   const customerId = Number(params.get("customerId")) || undefined;
-  return <DraftOrderBuilder customerId={customerId} />;
+  return <DraftOrderBuilder customerId={customerId} mayChangePrices={user?.role !== "cashier"} />;
 }
 
 export default function NewDraftOrderPage() {

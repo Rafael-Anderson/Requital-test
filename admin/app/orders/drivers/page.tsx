@@ -6,6 +6,7 @@ import { createDriver, deleteDriver, listDrivers, updateDriver } from "@/lib/api
 import type { Driver } from "@/lib/types";
 import { useOutletFilter } from "@/lib/outlet-context";
 import { useAuth } from "@/lib/auth-context";
+import { isAdminOrManager } from "@/lib/access";
 import { Table, THead, TBody, TH, TR, TD } from "@/components/ui/Table";
 import { TableSkeleton } from "@/components/ui/Skeleton";
 import EmptyState from "@/components/ui/EmptyState";
@@ -51,7 +52,7 @@ function DriverModal({
       if (driver) {
         await updateDriver(driver.id, { name, phone, active });
       } else {
-        await createDriver({ name, phone, ...(user?.role === "admin" && outletId ? { outletId } : {}) });
+        await createDriver({ name, phone, ...(isAdminOrManager(user) && outletId ? { outletId } : {}) });
       }
       toast(driver ? "Driver saved" : "Driver added");
       onSaved();
@@ -75,7 +76,7 @@ function DriverModal({
         >
           <Input label="Name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} />
           <Input label="Phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} required />
-          {!driver && user?.role === "admin" && (
+          {!driver && isAdminOrManager(user) && (
             <Select label="Outlet" value={outletId} onChange={(e) => setOutletId(Number(e.target.value))}>
               {outlets.map((o) => (
                 <option key={o.id} value={o.id}>
@@ -168,12 +169,13 @@ export default function DriversPage() {
       ) : (
         <CardList>
           {(drivers ?? []).map((d) => (
-            <CardListItem key={d.id} onOpen={() => setEditing(d)} openLabel={`Edit ${d.name}`}>
+            <CardListItem key={d.id} onOpen={d.userId ? undefined : () => setEditing(d)} openLabel={`Edit ${d.name}`}>
               <div className="truncate text-sm font-semibold">{d.name}</div>
               <div className="truncate text-xs text-text-muted">{d.phone}</div>
               <div className="text-xs text-text-faint">
                 {outletName(d.outletId)}
                 {!d.active && " (inactive)"}
+                {d.userId ? " · Has their own login" : ""}
               </div>
             </CardListItem>
           ))}
@@ -204,11 +206,16 @@ export default function DriversPage() {
           ) : (
             (drivers ?? []).map((d) => (
               <TR key={d.id}>
-                <TD className="font-medium">{d.name}</TD>
+                <TD className="font-medium">
+                  {d.name}
+                  {d.userId ? <span className="block text-xs font-normal text-text-muted">Has their own login</span> : null}
+                </TD>
                 <TD>{d.phone}</TD>
                 <TD className="text-text-muted">{outletName(d.outletId)}</TD>
                 <TD className={d.active ? "text-green-600 dark:text-green-400" : "text-text-faint"}>{d.active ? "Active" : "Inactive"}</TD>
                 <TD>
+                  {/* A driver with an account is managed on Settings > Team and roles. */}
+                  {!d.userId && (
                   <div className="flex justify-end gap-1">
                     <button type="button" aria-label={`Edit ${d.name}`} className="rounded p-1.5 hover:bg-black/5 dark:hover:bg-white/10" onClick={() => setEditing(d)}>
                       <Pencil className="size-4" />
@@ -217,6 +224,7 @@ export default function DriversPage() {
                       <UserX className="size-4" />
                     </button>
                   </div>
+                  )}
                 </TD>
               </TR>
             ))

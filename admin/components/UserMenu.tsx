@@ -35,7 +35,7 @@ export default function UserMenu() {
   }, [open]);
 
   if (!user) return null;
-  const initial = (user.name || user.email).charAt(0).toUpperCase();
+  const initial = (user.name || user.email || "?").charAt(0).toUpperCase();
 
   return (
     <div className="relative" ref={ref}>

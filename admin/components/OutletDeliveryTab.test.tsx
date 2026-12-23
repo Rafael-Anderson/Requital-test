@@ -8,6 +8,7 @@ afterEach(cleanup);
 
 vi.mock("@/lib/api", () => ({
   getShop: vi.fn(),
+  getShopBasics: vi.fn().mockResolvedValue({ currency: "AED" }),
   updateOutlet: vi.fn(),
   updateShop: vi.fn(),
   // OutletDeliveryTab embeds OutletDeliveryAreaTab (the merged

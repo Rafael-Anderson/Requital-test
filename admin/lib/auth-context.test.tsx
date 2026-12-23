@@ -7,6 +7,7 @@ const api = vi.hoisted(() => ({
   login: vi.fn(),
   logout: vi.fn(),
   onUnauthorized: vi.fn(() => () => {}),
+  forgetShopBasics: vi.fn(),
 }));
 vi.mock("./api", () => api);
 const reset = vi.hoisted(() => vi.fn());

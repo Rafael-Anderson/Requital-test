@@ -1,6 +1,8 @@
 "use client";
 
 import Tabs from "@/components/ui/Tabs";
+import { useAuth } from "@/lib/auth-context";
+import { canOpen } from "@/lib/access";
 
 const TABS = [
   { href: "/products", label: "Products" },
@@ -12,5 +14,6 @@ const TABS = [
 ];
 
 export default function ProductsTabs() {
-  return <Tabs tabs={TABS} />;
+  const { user } = useAuth();
+  return <Tabs tabs={TABS.filter((tab) => canOpen(user, tab.href))} />;
 }

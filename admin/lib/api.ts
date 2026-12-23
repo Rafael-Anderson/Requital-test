@@ -218,6 +218,8 @@ import type {
   ShopifyStatus,
   ShopifyStore,
   PaginatedCustomerDataAccess,
+  ShopBasics,
+  TeamMember,
 } from "./types";
 
 // Exported so pages can build backend-hosted URLs the merchant needs to see
@@ -520,10 +522,20 @@ export async function downloadExport(
 
 // Password step. When the account has two-factor on, there is NO session yet:
 // the response is a short-lived pending token for loginMfa() instead.
-export function login(email: string, password: string) {
-  return apiFetch<{ user: AuthUser } | { mfaRequired: true; mfaToken: string }>("/auth/login", {
+export interface LoginShop {
+  shopId: number;
+  name: string;
+  role: UserRole;
+}
+
+// `identifier` is an email or a phone. A phone with accounts at several shops
+// answers `chooseShop`; send the same details again with the chosen shopId.
+export function login(identifier: string, password: string, shopId?: number) {
+  return apiFetch<
+    { user: AuthUser } | { mfaRequired: true; mfaToken: string } | { chooseShop: true; shops: LoginShop[] }
+  >("/auth/login", {
     method: "POST",
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ identifier, password, ...(shopId ? { shopId } : {}) }),
   });
 }
 
@@ -617,19 +629,28 @@ export function me() {
 }
 
 export function listShopUsers() {
-  return apiFetch<AuthUser[]>("/auth/users");
+  return apiFetch<TeamMember[]>("/auth/users");
+}
+
+export interface RiderFields {
+  outletIds?: number[];
+  regionIds?: number[];
+  zoneIds?: number[];
 }
 
 export function createBranchUser(data: {
   name: string;
-  email: string;
-  // Omitted means "email a real invite link and let the staff member set
-  // their own password" — see AuthService.createBranchUser.
-  password?: string;
+  email?: string;
+  phone?: string;
   role: UserRole;
   outletId?: number;
-}) {
-  return apiFetch<AuthUser & { devVerificationLink?: string; devInviteLink?: string }>(
+  // "link" returns inviteLink to copy or send by WhatsApp instead of emailing.
+  delivery?: "email" | "link";
+  canDeliver?: boolean;
+  // An existing driver this person is: keeps their history.
+  driverId?: number;
+} & RiderFields) {
+  return apiFetch<AuthUser & { devInviteLink?: string; inviteLink?: string }>(
     "/auth/branch-users",
     { method: "POST", body: JSON.stringify(data) },
   );
@@ -667,10 +688,10 @@ export function revokeOtherSessions() {
   return apiFetch<{ success: boolean; revoked: number }>("/auth/sessions", { method: "DELETE" });
 }
 
-export function forgotPassword(email: string) {
+export function forgotPassword(identifier: string) {
   return apiFetch<{ success: boolean; devResetLink?: string }>("/auth/forgot-password", {
     method: "POST",
-    body: JSON.stringify({ email }),
+    body: JSON.stringify({ identifier }),
   });
 }
 
@@ -695,11 +716,44 @@ export function resendVerification() {
   );
 }
 
-export function updateStaffUser(id: number, data: { name?: string; role?: UserRole; outletId?: number }) {
+export function updateStaffUser(
+  id: number,
+  data: {
+    name?: string;
+    email?: string;
+    phone?: string | null;
+    role?: UserRole;
+    outletId?: number;
+    canDeliver?: boolean;
+  } & RiderFields,
+) {
   return apiFetch<AuthUser>(`/auth/users/${id}`, {
     method: "PATCH",
     body: JSON.stringify(data),
   });
+}
+
+const teamPost = <T>(path: string, body: object = {}) =>
+  apiFetch<T>(path, { method: "POST", body: JSON.stringify(body) });
+
+export function switchStaffUser(id: number, on: boolean) {
+  return teamPost<{ success: boolean }>(`/auth/users/${id}/switch-${on ? "on" : "off"}`);
+}
+
+export function signOutStaffUser(id: number) {
+  return teamPost<{ success: boolean }>(`/auth/users/${id}/sign-out`);
+}
+
+export function inviteStaffUser(id: number, delivery: "email" | "link") {
+  return teamPost<{ success: boolean; inviteLink?: string; devInviteLink?: string }>(`/auth/users/${id}/invite`, { delivery });
+}
+
+export function resetStaffPassword(id: number, delivery: "email" | "link") {
+  return teamPost<{ success: boolean; link?: string }>(`/auth/users/${id}/reset-password`, { delivery });
+}
+
+export function transferOwnership(userId: number, currentPassword: string) {
+  return teamPost<{ success: boolean }>("/auth/ownership", { userId, currentPassword });
 }
 
 export function deleteStaffUser(id: number) {
@@ -863,6 +917,27 @@ export function getShop() {
   return apiFetch<Shop>("/shop");
 }
 
+// Open to every staff role (the full row above is admin and Store manager only).
+// One page asks for this from several places at once (top bar, currency, shop
+// mode), and everyone at a counter shares one IP limit, so callers within a few
+// seconds share one answer. Dropped on a failure, a settings save or a new login.
+const BASICS_SHARED_MS = 5_000;
+let basics: { at: number; answer: Promise<ShopBasics> } | null = null;
+
+export function forgetShopBasics() {
+  basics = null;
+}
+
+export function getShopBasics(): Promise<ShopBasics> {
+  if (basics && Date.now() - basics.at < BASICS_SHARED_MS) return basics.answer;
+  const entry = { at: Date.now(), answer: apiFetch<ShopBasics>("/shop/basics") };
+  basics = entry;
+  entry.answer.catch(() => {
+    if (basics === entry) basics = null;
+  });
+  return entry.answer;
+}
+
 export function getPublishReadiness() {
   return apiFetch<PublishReadiness>("/shop/publish-readiness");
 }
@@ -873,7 +948,7 @@ export function updateShop(
     taxRate?: number;
   },
 ) {
-  return apiFetch<Shop>("/shop", { method: "PATCH", body: JSON.stringify(data) });
+  return apiFetch<Shop>("/shop", { method: "PATCH", body: JSON.stringify(data) }).finally(forgetShopBasics);
 }
 
 // F9: Google Maps errors reported by this shop's own storefront visitors (a
@@ -2295,6 +2370,11 @@ export function updateExternalDelivery(
 // delivery-providers/. Settings are admin-only; quote/dispatch/cancel are
 // reachable by the same roles as every other order-mutation route
 // (admin/branch/order_manager). ---
+
+// "Is Slider usable here": open to everyone who may book a rider.
+export function getSliderStatus() {
+  return apiFetch<Pick<SliderSettings, "status">>("/slider-settings/status");
+}
 
 export function getSliderSettings() {
   return apiFetch<SliderSettings>("/slider-settings");

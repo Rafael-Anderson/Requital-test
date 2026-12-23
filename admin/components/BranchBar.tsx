@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useAuth } from "@/lib/auth-context";
+import { isAdminOrManager } from "@/lib/access";
 import OutletSwitcher from "./OutletSwitcher";
 
 // Branch context control for outlet-scoped pages — moved out of the global
@@ -19,7 +20,7 @@ import OutletSwitcher from "./OutletSwitcher";
 // return renders those alone rather than dropping the row entirely.
 export default function BranchBar({ left, right }: { left?: ReactNode; right?: ReactNode } = {}) {
   const { user } = useAuth();
-  if (!user || user.role !== "admin") {
+  if (!isAdminOrManager(user)) {
     return left || right ? (
       <div className="mb-5 flex items-center justify-between gap-3 flex-wrap">
         {left}
