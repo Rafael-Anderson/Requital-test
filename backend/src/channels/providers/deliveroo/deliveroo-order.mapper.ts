@@ -238,6 +238,14 @@ function chargedTotal(o: Obj): Money | null {
 // "quantity ... 0 if removed").
 const isLive = (i: unknown) => !(isObj(i) && i.quantity === 0);
 
+// Whether every item says which line it is. The Orders API sends the same order
+// without item ids (seen live, 2026-12-23): such a list cannot be compared line by
+// line with the stored one, so it never changes items.
+export function hasItemIds(order: unknown): boolean {
+  const items = isObj(order) && Array.isArray(order.items) ? order.items : [];
+  return items.filter(isLive).every((i) => isObj(i) && !!str(i.id));
+}
+
 // The lines and money of a Picking order, to compare with what the Requital
 // order holds. No customer data. Null when the payload does not carry them.
 export type SnapshotLine = CanonicalChannelLine & {

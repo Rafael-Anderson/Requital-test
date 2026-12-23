@@ -13,6 +13,7 @@ import {
   aed,
   deliverooHeaders,
   fakeOrder,
+  webhookBody,
 } from './helpers/deliveroo-fixtures';
 import { DatabaseService } from '../src/database/database.service';
 import { ChannelConnectionsService } from '../src/channels/channel-connections.service';
@@ -349,6 +350,30 @@ describe('Deliveroo Retail Platform Suite', () => {
     return res;
   }
 
+  // One poll of connection `ca` only.
+  async function poll() {
+    const sweep = app.get(ChannelSweepService);
+    // Only this connection is due: the database is shared with other specs
+    // running at the same time, whose connections must not be polled here.
+    const real = db.query.bind(db) as (
+      sql: string,
+      params?: unknown[],
+    ) => Promise<RowDataPacket[]>;
+    const spy = jest
+      .spyOn(db, 'query')
+      .mockImplementation((sql: string, params?: unknown[]) =>
+        sql.includes('FROM channelconnection') &&
+        sql.includes('ORDER BY lastSyncAt')
+          ? real(`SELECT * FROM channelconnection WHERE id = ?`, [ca.id])
+          : real(sql, params),
+      );
+    try {
+      expect(await sweep.pollConnections()).toBe(1);
+    } finally {
+      spy.mockRestore();
+    }
+  }
+
   // Applies every received rider / menu / catalogue event now.
   async function drainEvents() {
     const rows = await db.query<RowDataPacket[]>(
@@ -488,28 +513,6 @@ describe('Deliveroo Retail Platform Suite', () => {
     });
 
     it('an order found by polling starts picking exactly once, like one that came by webhook', async () => {
-      const sweep = app.get(ChannelSweepService);
-      const poll = async () => {
-        // Only this connection is due: the database is shared with other specs
-        // running at the same time, whose connections must not be polled here.
-        const real = db.query.bind(db) as (
-          sql: string,
-          params?: unknown[],
-        ) => Promise<RowDataPacket[]>;
-        const spy = jest
-          .spyOn(db, 'query')
-          .mockImplementation((sql: string, params?: unknown[]) =>
-            sql.includes('FROM channelconnection') &&
-            sql.includes('ORDER BY lastSyncAt')
-              ? real(`SELECT * FROM channelconnection WHERE id = ?`, [ca.id])
-              : real(sql, params),
-          );
-        try {
-          expect(await sweep.pollConnections()).toBe(1);
-        } finally {
-          spy.mockRestore();
-        }
-      };
       const startsFor = (id: string) =>
         callsTo(`/orders/${encodeURIComponent(id)}/start_picking`).length;
 
@@ -1568,6 +1571,181 @@ describe('Deliveroo Retail Platform Suite', () => {
         [t.roses.id, 3, 25],
         [t.tulips.id, 2, 10.5],
       ]);
+    });
+
+    // The Orders API sends the same order without item ids, under body.order.
+    // `keep`: how many items keep their id.
+    const viaOrders = async (
+      o: Record<string, unknown> & { id: string; items: Item[] },
+      status = 'placed',
+      keep = 0,
+    ) => {
+      const raw = webhookBody(
+        status === 'placed' ? 'order.new' : 'order.status_update',
+        {
+          ...o,
+          status,
+          archived_items: undefined,
+          updated_at_epoch_ms: undefined,
+          items: o.items.map((i, k) => {
+            const { id, total_unit_price, ...rest } = i;
+            return {
+              ...(k < keep ? { id } : {}),
+              ...rest,
+              total_price: total_unit_price,
+            };
+          }),
+        },
+      );
+      const res = await post(
+        '/channels/deliveroo/sandbox/orders',
+        raw,
+        deliverooHeaders(SANDBOX_SECRET, `g-o-${f.runId}-${++gseq}`, raw),
+      );
+      expect(res.status).toBe(200);
+      const co = await waitFor(async () => {
+        const row = await channelOrder(ca.id, o.id);
+        return row?.orderId ? row : null;
+      });
+      await waitFor(() => deliverooOrder(ca.id, o.id));
+      return co;
+    };
+    // Every stored webhook is processed and what follows it is done.
+    const quiet = async () => {
+      await waitFor(async () => {
+        const rows = await db.query<RowDataPacket[]>(
+          `SELECT COUNT(*) AS n FROM channelinboundevent WHERE connectionId = ? AND status NOT IN ('processed', 'ignored', 'dead')`,
+          [ca.id],
+        );
+        return Number(rows[0].n) === 0 ? true : null;
+      });
+      await new Promise((res) => setTimeout(res, 200));
+    };
+    // 3 roses, 2 tulips and 1 more rose on its own line.
+    async function threeLines() {
+      const t = await twoLines();
+      const o = fakeOrder({
+        ...t.o,
+        id: `${t.o.id}-3`,
+        display_id: `D${++gseq}`,
+        items: [
+          { ...t.o.items[0], id: `it-${f.uniq()}` },
+          { ...t.o.items[1], id: `it-${f.uniq()}` },
+          { ...t.o.items[0], id: `it-${f.uniq()}`, quantity: 1 },
+        ],
+        subtotal: aed(12100),
+        total_price: aed(12100),
+        updated_at_epoch_ms: 1_000,
+      }) as unknown as typeof t.o;
+      // twoLines already holds 3 roses and 2 tulips.
+      const want = {
+        total: 121,
+        items: [
+          [t.roses.id, 3, 25],
+          [t.tulips.id, 2, 10.5],
+          [t.roses.id, 1, 25],
+        ],
+      };
+      const check = async (orderId: number) => {
+        await quiet();
+        expect(await state(orderId)).toMatchObject(want);
+        expect(await stock(t.roses)).toBe(3);
+        expect(await stock(t.tulips)).toBe(6);
+        expect(await timeline(orderId)).toEqual([]);
+      };
+      return { ...t, o, check };
+    }
+
+    it('order.new on /orders, picking, accept, order.status_update on /orders, picking: nothing changes', async () => {
+      const t = await threeLines();
+      const co = await viaOrders(t.o);
+      const orderId = Number(co.orderId);
+      await t.check(orderId);
+      await deliverPicking(ca, t.o);
+      await t.check(orderId);
+      await r().post(`/channels/orders/${co.id}/accept`).set(h(a)).expect(201);
+      await t.check(orderId);
+      await viaOrders(t.o, 'accepted');
+      await t.check(orderId);
+      await deliverPicking(ca, {
+        ...t.o,
+        status: 'accepted',
+        updated_at_epoch_ms: 2_000,
+      });
+      await t.check(orderId);
+      const panel = await r()
+        .get(`/deliveroo/orders/${orderId}`)
+        .set(h(a))
+        .expect(200);
+      expect(panel.body).toMatchObject({
+        status: 'accepted',
+        itemsPending: false,
+        items: t.o.items.map((i) => ({ id: i.id, quantity: i.quantity })),
+      });
+    });
+
+    // o: /orders, p: picking, O and P: the same once accepted, l: polling,
+    // m: /orders with ids on some items only (M once accepted).
+    it.each([
+      'poOPl',
+      'oOpP',
+      'oO',
+      'lolO',
+      'pOol',
+      'mpMP',
+      'pmMl',
+      'ompO',
+      'ooOO',
+    ])(
+      'webhooks and polling in the order %s never change the items',
+      async (steps) => {
+        const t = await threeLines();
+        for (const s of steps) {
+          const accepted = s === 'O' || s === 'P' || s === 'M';
+          const status = accepted ? 'accepted' : 'placed';
+          if (s === 'l') {
+            activeOrders = { orders: [t.o], meta: { page_count: 1 } };
+            await poll();
+          } else if (s.toLowerCase() === 'p')
+            await deliverPicking(ca, {
+              ...t.o,
+              status,
+              updated_at_epoch_ms: accepted ? 2_000 : 1_000,
+            });
+          else await viaOrders(t.o, status, s.toLowerCase() === 'm' ? 2 : 0);
+          const co = await waitFor(async () => {
+            const row = await channelOrder(ca.id, t.o.id);
+            return row?.orderId ? row : null;
+          });
+          await t.check(Number(co.orderId));
+        }
+      },
+    );
+
+    it('a real change still arrives, and a later /orders webhook does not undo it', async () => {
+      const t = await threeLines();
+      const co = await viaOrders(t.o);
+      await deliverPicking(ca, t.o);
+      await quiet();
+      const next = after(t.o, (i) =>
+        i.name === 'Tulips' ? { ...i, quantity: 1 } : i,
+      );
+      await deliverPicking(ca, next);
+      await quiet();
+      const want = {
+        total: 110.5,
+        items: [
+          [t.roses.id, 3, 25],
+          [t.tulips.id, 1, 10.5],
+          [t.roses.id, 1, 25],
+        ],
+      };
+      expect(await state(Number(co.orderId))).toMatchObject(want);
+      // Lists the order as it was before the change.
+      await viaOrders(t.o, 'accepted');
+      await quiet();
+      expect(await state(Number(co.orderId))).toMatchObject(want);
+      expect(await stock(t.tulips)).toBe(7);
     });
 
     it('an order that was already cancelled here shows no error when Deliveroo cancels it too', async () => {
