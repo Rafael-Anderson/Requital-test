@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { rider } from "@/lib/api";
 import { isNoAnswer, keepTrying, type RiderMe, type RiderOffer, type RiderOrder } from "@/lib/rider";
-import { clearNotifications, readPush, type PushState } from "@/lib/push";
+import { clearNotifications, readPush, registerWorker, type PushState } from "@/lib/push";
 import { soundReady, startRinging, stopRinging, unlockSound } from "@/lib/ring";
 
 const POLL_MS = 4_000;
@@ -146,6 +146,10 @@ export function RiderProvider({ children }: { children: React.ReactNode }) {
       document.removeEventListener("visibilitychange", back);
     };
   }, []);
+
+  // Also without notifications: it is what shows a plain page when the app is
+  // opened with no connection.
+  useEffect(() => void registerWorker(), []);
 
   const pushKey = me?.pushKey;
   useEffect(() => {
