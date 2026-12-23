@@ -1,7 +1,6 @@
 "use client";
 
 import { track } from "@/lib/analytics";
-import { useState } from "react";
 import Link from "next/link";
 import { useShop } from "@/lib/shop-context";
 import { stripHtmlToText } from "@/lib/sanitize-html";
@@ -104,12 +103,10 @@ export default function ProductCard({
     themeConfig?.globalSettings.colorSchemes,
   );
   const images = product.images.length > 0 ? product.images.map((i) => i.url) : [product.thumbnail];
-  // Post-G0 batch — animations.imageLoad: 'fade'. Each image starts invisible
-  // and crossfades in once its own onLoad fires; unset (the default) skips
-  // this entirely so an image renders exactly as before (visible as soon as
-  // decoded, opacity governed only by the carousel/swap activeIndex below).
+  // Post-G0 batch — animations.imageLoad: 'fade'. StoreImage fades each image in as it
+  // arrives; unset (the default) shows it as soon as it is decoded. Which image of the
+  // card is on top is the carousel/swap activeIndex below either way.
   const imageLoadFade = themeConfig?.globalSettings.animations.imageLoad === "fade";
-  const [loadedImages, setLoadedImages] = useState<Set<number>>(new Set());
   const { activeIndex, handlers } = useProductCardImageIndex(images.length, {
     cycle: !!productCards?.showCarousel,
     swapOnHover: cardHoverEffect === "swap",
@@ -178,10 +175,10 @@ export default function ProductCard({
             key={url}
             src={url}
             alt={product.name}
-            onLoad={imageLoadFade ? () => setLoadedImages((s) => (s.has(i) ? s : new Set(s).add(i))) : undefined}
+            fadeIn={imageLoadFade}
             className="theme-product-image absolute inset-0 w-full h-full object-cover transition-opacity"
             style={{
-              opacity: imageLoadFade && !loadedImages.has(i) ? 0 : i === activeIndex ? 1 : 0,
+              opacity: i === activeIndex ? 1 : 0,
               transitionDuration: imageLoadFade ? "var(--motion-duration-base, 300ms)" : "var(--motion-duration-fast, 150ms)",
             }}
           />

@@ -185,7 +185,7 @@ for (const who of ['guest', ...ROLES, 'platform'] as const) {
 // The shop front. A shopper with a full basket and an account: every page in the classic
 // layout, and in each template the pages whose look the template changes.
 const SIGNED_OUT = /^\/account\/(login|register|forgot-password|reset-password|verify-email)/;
-const STORE_OPENS = ['Open menu', 'Search', 'Cart', 'Filters', 'Filter', 'Sort'];
+const STORE_OPENS = ['Open menu', 'Search', 'Cart', 'Open cart', 'Filters', 'Filter', 'Sort', 'Gifts', 'Occasions', 'Show all menu'];
 
 // The theme builder is one address with many screens: every section and every setting is opened.
 async function checkBuilder(browser: Browser, found: Found[]) {
