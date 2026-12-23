@@ -14,9 +14,9 @@ import type { PaymentMethod } from "@/lib/types";
 // `--background`/`--color-accent` tokens lib/form-styles.ts's own FIELD_CLASS
 // already used correctly.
 export const FIELD_CLASS =
-  "sf-field w-full h-10 rounded-lg border-none bg-[color-mix(in_srgb,var(--color-accent)_6%,var(--background))] px-3 text-sm outline-none transition-shadow focus:ring-[3px] focus:ring-accent/25";
+  "sf-field w-full h-10 max-md:h-11 rounded-lg border-none bg-[color-mix(in_srgb,var(--color-accent)_6%,var(--background))] px-3 text-sm outline-none transition-shadow focus:ring-[3px] focus:ring-accent/25";
 export const COMPACT_FIELD_CLASS =
-  "sf-field flex-1 h-9 rounded-lg border-none bg-[color-mix(in_srgb,var(--color-accent)_6%,var(--background))] px-3 text-sm outline-none transition-shadow focus:ring-[3px] focus:ring-accent/25";
+  "sf-field flex-1 min-w-0 h-9 max-md:h-11 rounded-lg border-none bg-[color-mix(in_srgb,var(--color-accent)_6%,var(--background))] px-3 text-sm outline-none transition-shadow focus:ring-[3px] focus:ring-accent/25";
 export const TEXTAREA_CLASS =
   "sf-field w-full rounded-lg border-none bg-[color-mix(in_srgb,var(--color-accent)_6%,var(--background))] px-3 py-2 text-sm outline-none transition-shadow focus:ring-[3px] focus:ring-accent/25";
 export const BUTTON_OUTLINE_CLASS =

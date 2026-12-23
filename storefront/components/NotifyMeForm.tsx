@@ -47,12 +47,12 @@ export default function NotifyMeForm({
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="you@example.com"
-          className="flex-1 h-10 rounded-lg border border-stroke bg-white px-3 text-sm outline-none focus:border-accent transition-colors"
+          className="flex-1 min-w-0 h-10 max-md:h-11 rounded-lg border border-stroke bg-white px-3 text-sm outline-none focus:border-accent transition-colors"
         />
         <button
           type="submit"
           disabled={status === "loading"}
-          className="h-10 px-4 rounded-lg border border-stroke text-sm font-medium hover:border-black/30 disabled:opacity-50 cursor-pointer"
+          className="h-10 max-md:h-11 px-4 rounded-lg border border-stroke text-sm font-medium hover:border-black/30 disabled:opacity-50 cursor-pointer"
         >
           {status === "loading" ? "Sending…" : "Notify me"}
         </button>

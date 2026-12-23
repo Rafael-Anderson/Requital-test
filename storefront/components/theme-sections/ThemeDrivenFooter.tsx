@@ -38,7 +38,7 @@ function FooterColumn({ block, sectionId, previewMode }: { block: ThemeBlock; se
           {settings.title}
         </p>
       )}
-      <ul className="space-y-1.5 text-sm opacity-80">
+      <ul className="tap-list space-y-1.5 text-sm opacity-80">
         {links.map((link, i) => (
           <li key={i}>
             {/* Individual links are plain array entries on this column's
@@ -65,7 +65,7 @@ function FooterSocial({ shop }: { shop: Shop }) {
   const socialEntries = Object.entries(shop.socialLinks ?? {}).filter(([, url]) => !!url) as [string, string][];
   if (socialEntries.length === 0) return null;
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-3">
       {socialEntries.map(([platform, url]) => {
         const Icon = SOCIAL_ICONS[platform];
         return (
@@ -75,7 +75,7 @@ function FooterSocial({ shop }: { shop: Shop }) {
             target="_blank"
             rel="noopener noreferrer"
             aria-label={platform}
-            className="flex items-center justify-center size-8 rounded-full bg-white/10 hover:bg-white/20 transition-colors"
+            className="tap flex items-center justify-center size-8 rounded-full bg-white/10 hover:bg-white/20 transition-colors"
           >
             {Icon && <Icon className="size-4" />}
           </a>
@@ -120,7 +120,7 @@ export default function ThemeDrivenFooter({ shop, config }: { shop: Shop; config
   // preset lays out as intentional columns rather than however-many-fit-
   // on-a-line. Absent ⇒ today's flex-wrap-justify-between, unchanged.
   const columnCount = typeof config.settings.columns === "number" ? (config.settings.columns as number) : undefined;
-  const topRowClass = columnCount ? "grid gap-8 pb-8 mb-6 border-b border-white/10" : "flex flex-wrap justify-between gap-8 pb-8 mb-6 border-b border-white/10";
+  const topRowClass = columnCount ? `grid gap-8 ${columnCount > 2 ? "max-md:grid-cols-2!" : ""} pb-8 mb-6 border-b border-white/10` : "flex flex-wrap justify-between gap-8 pb-8 mb-6 border-b border-white/10";
   const topRowStyle = columnCount ? { gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))` } : undefined;
 
   const showPaymentIcons = config.settings.showPaymentIcons === true;
@@ -143,7 +143,7 @@ export default function ThemeDrivenFooter({ shop, config }: { shop: Shop; config
   const bottomRow = (
     <div className={`flex flex-wrap items-center justify-center gap-4 ${badges.length > 0 ? "sm:justify-between" : ""}`}>
       <p
-        className="text-center text-xs opacity-80"
+        className="text-center text-xs max-md:text-sm opacity-80"
         {...(copyrightBlock
           ? editableAttrs(previewMode, { id: copyrightBlock.id, sectionId: FOOTER_CHROME_ID, type: "copyright_text" })
           : {})}

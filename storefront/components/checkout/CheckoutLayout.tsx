@@ -304,7 +304,7 @@ export default function CheckoutLayout(state: CheckoutFormState) {
                 {missing.map((m, i) => (
                   <span key={m.id}>
                     {i > 0 && ", "}
-                    <button type="button" onClick={() => focusField(m.id)} className="underline cursor-pointer text-accent-text">
+                    <button type="button" onClick={() => focusField(m.id)} className="tap underline cursor-pointer text-accent-text">
                       {m.label.toLowerCase()}
                     </button>
                   </span>

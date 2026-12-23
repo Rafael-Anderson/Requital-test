@@ -66,7 +66,7 @@ function PaySuccessContent() {
           <div role="alert" className="space-y-3">
             <p className="text-sm text-red-600">{shownError}</p>
             {token && !summary && (
-              <button type="button" onClick={retry} className="text-sm font-medium text-accent-text hover:underline cursor-pointer">
+              <button type="button" onClick={retry} className="tap text-sm font-medium text-accent-text hover:underline cursor-pointer">
                 Try again
               </button>
             )}
@@ -99,7 +99,7 @@ function PaySuccessContent() {
         )}
 
         {!loading && (
-          <Link href={shopBasePath || "/"} className="mt-6 inline-block text-sm font-medium text-accent-text hover:underline">
+          <Link href={shopBasePath || "/"} className="tap mt-6 inline-block text-sm font-medium text-accent-text hover:underline">
             Continue shopping
           </Link>
         )}

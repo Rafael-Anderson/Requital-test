@@ -108,13 +108,13 @@ export default function AddressesPage() {
 
   return (
     <StorefrontPageShell variant="medium">
-      <Link href={`${shopBasePath}/account`} className="text-sm text-zinc-500 hover:text-accent-text mb-3 inline-block">
+      <Link href={`${shopBasePath}/account`} className="tap text-sm text-zinc-500 hover:text-accent-text mb-3 inline-block">
         ← Back to account
       </Link>
       <div className="flex items-center justify-between mb-4">
         <h1 className="text-2xl font-semibold">Saved addresses</h1>
         {editingId === null && (
-          <button onClick={startNew} className={`h-9 px-3 rounded-lg text-sm cursor-pointer ${BUTTON_OUTLINE_CLASS}`}>
+          <button onClick={startNew} className={`h-9 max-md:h-11 px-3 rounded-lg text-sm cursor-pointer ${BUTTON_OUTLINE_CLASS}`}>
             + Add address
           </button>
         )}
@@ -171,7 +171,7 @@ export default function AddressesPage() {
             <button
               type="button"
               onClick={() => setEditingId(null)}
-              className={`h-10 px-4 rounded-lg text-sm cursor-pointer ${BUTTON_OUTLINE_CLASS}`}
+              className={`h-10 max-md:h-11 px-4 rounded-lg text-sm cursor-pointer ${BUTTON_OUTLINE_CLASS}`}
             >
               Cancel
             </button>

@@ -501,14 +501,14 @@ export default function ProductGridSection({ sectionId, settings, blocks }: { se
             (viewAllAsButton ? (
               <Link
                 href={`${shopBasePath}/collections/${collectionSlug}`}
-                className={`inline-block px-5 py-2.5 text-sm font-medium ${viewAllHover.className}`}
+                className={`inline-block px-5 py-2.5 max-md:py-3 text-sm font-medium ${viewAllHover.className}`}
                 style={resolveSecondaryButtonStyle(secondaryBtn)}
               >
                 {viewAllLabel}
                 {viewAllHover.showIcon && <ArrowRight className="theme-btn-icon inline-block ms-1.5 size-4 align-[-3px]" aria-hidden="true" />}
               </Link>
             ) : (
-              <Link href={`${shopBasePath}/collections/${collectionSlug}`} className="text-sm font-medium text-accent-text hover:underline">
+              <Link href={`${shopBasePath}/collections/${collectionSlug}`} className="tap text-sm font-medium text-accent-text hover:underline">
                 {viewAllLabel}
               </Link>
             ))}
@@ -605,7 +605,7 @@ export default function ProductGridSection({ sectionId, settings, blocks }: { se
                   label={quickAddLabel}
                   previewMode={previewMode}
                   tagProps={editableAttrs(previewMode, { id: PRODUCT_CARDS_SENTINEL_ID, sectionId, type: "add_to_cart_button" })}
-                  className="relative sm:hidden mt-2 w-full h-8 text-xs font-medium rounded-full border border-stroke"
+                  className="relative tap sm:hidden mt-2 w-full h-8 text-xs font-medium rounded-full border border-stroke"
                 />
               ) : null
             }

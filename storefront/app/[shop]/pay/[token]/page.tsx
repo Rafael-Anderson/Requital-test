@@ -91,7 +91,7 @@ export default function CustomOrderPayPage() {
           {error ? (
             <div role="alert" className="space-y-3">
               <p className="text-sm text-red-600">{error}</p>
-              <button type="button" onClick={() => setReload((k) => k + 1)} className="text-sm font-medium text-accent-text hover:underline cursor-pointer">
+              <button type="button" onClick={() => setReload((k) => k + 1)} className="tap text-sm font-medium text-accent-text hover:underline cursor-pointer">
                 Try again
               </button>
             </div>
@@ -206,7 +206,7 @@ export default function CustomOrderPayPage() {
               Paid. Thank you{data.order ? `: your order is #${data.order.shopOrderNumber}` : ""}.
             </p>
             {data.order && (
-              <Link href={`${shopBasePath}/orders/${data.order.trackingToken}`} className="text-sm font-medium text-accent-text hover:underline">
+              <Link href={`${shopBasePath}/orders/${data.order.trackingToken}`} className="tap text-sm font-medium text-accent-text hover:underline">
                 Track your order
               </Link>
             )}

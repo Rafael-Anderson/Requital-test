@@ -24,7 +24,7 @@ export default function NoticeLine() {
       {offline && (
         <p role="status" className="flex min-h-11 items-center gap-2.5 bg-brand-ink px-5 text-sm font-medium text-white md:hidden">
           <WifiOff className="size-4 shrink-0 text-brand-mint" aria-hidden="true" />
-          You are offline. This is the last update we have.
+          You are offline. Showing the last update.
         </p>
       )}
       {notices.length > 0 && (

@@ -42,7 +42,7 @@ function FollowUs({ socialEntries }: { socialEntries: [string, string][] }) {
             target="_blank"
             rel="noopener noreferrer"
             aria-label={platform}
-            className="flex items-center justify-center size-8 rounded-full bg-white/10 hover:bg-white/20 transition-colors"
+            className="tap flex items-center justify-center size-8 rounded-full bg-white/10 hover:bg-white/20 transition-colors"
           >
             {Icon && <Icon className="size-4" />}
           </a>
@@ -60,7 +60,7 @@ function ContactList({ shop, center = false }: { shop: Shop; center?: boolean })
   // .map method).
   const contactNumbers = parseJsonField<string[]>(shop.contactNumbers, []);
   return (
-    <ul className={`space-y-2 text-sm opacity-80 ${center ? "flex flex-wrap items-center justify-center gap-x-5 gap-y-1 space-y-0" : ""}`}>
+    <ul className={`tap-list space-y-2 text-sm opacity-80 ${center ? "flex flex-wrap items-center justify-center gap-x-5 gap-y-1 space-y-0" : ""}`}>
       {contactNumbers.map((number) => (
         <li key={number} className="flex items-center gap-2">
           <Phone className="size-3.5 shrink-0" />
@@ -114,7 +114,7 @@ export default function Footer() {
   const bottomBar = (
     <div className="border-t border-white/10">
       <div className={`max-w-7xl mx-auto px-4 sm:px-6 ${padding.bottom} flex flex-col sm:flex-row items-center justify-between gap-3 text-xs opacity-70`}>
-        <p>
+        <p className="max-md:text-sm">
           © {new Date().getFullYear()} {copyrightName}. All Rights Reserved
         </p>
         {badges.length > 0 && (
@@ -143,7 +143,7 @@ export default function Footer() {
           {shop.footerDescription && <p className="text-sm opacity-75 max-w-md break-words">{shop.footerDescription}</p>}
 
           {usefulLinks.length > 0 && (
-            <ul className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-sm opacity-80">
+            <ul className="tap-list flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-sm opacity-80">
               {usefulLinks.map((type) => (
                 <li key={type}>
                   <Link href={`${shopBasePath}/policies/${POLICY_URL_SLUGS[type]}`} className="hover:underline hover:opacity-100 transition-opacity">
@@ -190,7 +190,7 @@ export default function Footer() {
         {usefulLinks.length > 0 && (
           <div className="min-w-0">
             <h2 className="text-sm font-semibold mb-3">Useful Links</h2>
-            <ul className="space-y-2 text-sm opacity-80">
+            <ul className="tap-list space-y-2 text-sm opacity-80">
               {usefulLinks.map((type) => (
                 <li key={type}>
                   <Link href={`${shopBasePath}/policies/${POLICY_URL_SLUGS[type]}`} className="hover:underline hover:opacity-100 transition-opacity">

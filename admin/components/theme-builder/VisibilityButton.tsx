@@ -27,7 +27,7 @@ export default function VisibilityButton({
       aria-label={visible ? `Hide ${name}` : `Show ${name}`}
       aria-pressed={!visible}
       title={visible ? "Hide" : "Show"}
-      className={`flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-black/5 hover:text-text-primary dark:hover:bg-white/10 ${
+      className={`flex size-7 max-md:size-11 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-black/5 hover:text-text-primary dark:hover:bg-white/10 ${
         visible ? "text-text-faint" : "text-text-muted"
       } ${className}`}
     >

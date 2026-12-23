@@ -14,6 +14,7 @@ import {
   type DevicePreview,
 } from "@/lib/useThemeEditor";
 import { SECTION_TYPE_LABELS, type ThemeConfig } from "@/lib/types";
+import { usePhone } from "@/lib/usePhone";
 
 // Fixed device widths in CSS pixels; desktop fills the stage (divided by the zoom, so zooming out
 // shows a wider desktop viewport).
@@ -36,9 +37,10 @@ export function previewGeometry(
   stage: { width: number; height: number },
   device: DevicePreview,
   zoom: number | "fit",
+  pad = STAGE_PAD,
 ): { scale: number; frameWidth: number; frameHeight: number; cardWidth: number; cardHeight: number } {
-  const availW = Math.max(0, stage.width - STAGE_PAD * 2);
-  const availH = Math.max(0, stage.height - STAGE_PAD * 2);
+  const availW = Math.max(0, stage.width - pad * 2);
+  const availH = Math.max(0, stage.height - pad * 2);
   const deviceW = device === "desktop" ? null : DEVICE_WIDTH_PX[device];
   const fit = deviceW ? Math.min(1, availW / deviceW) : 1;
   const scale = zoom === "fit" ? fit : zoom / 100;
@@ -237,7 +239,7 @@ export function PreviewPageSelector({
             type="button"
             onClick={toggle}
             aria-label={`Preview page: ${currentLabel}`}
-            className="flex h-8 max-w-56 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-[13px] dark:border-white/15 dark:bg-zinc-900"
+            className="flex h-8 max-w-56 max-md:h-11 max-md:max-w-[calc(100vw-1rem)] max-md:rounded-xl max-md:text-[15px] cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-[13px] dark:border-white/15 dark:bg-zinc-900"
           >
             <span className="shrink-0 text-text-muted">Page:</span>
             <span className="truncate font-medium">{currentLabel}</span>
@@ -302,6 +304,7 @@ export default function PreviewFrame({
   editor: ThemeEditorState;
   shop: Shop;
 }) {
+  const phone = usePhone();
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const legacyDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -702,7 +705,8 @@ export default function PreviewFrame({
 
   if (!theme) return null;
 
-  const geo = previewGeometry(stage, device, zoom);
+  // A phone shows the shop as a phone does; the other widths and the zoom are for wide screens.
+  const geo = previewGeometry(stage, phone ? "mobile" : device, phone ? "fit" : zoom, phone ? 0 : STAGE_PAD);
   const percent = Math.round(geo.scale * 100);
   const selectedSection = editor.selection?.kind === "section" ? editor.selection.section : null;
   const orderedIds = config ? [...config.sections].sort((a, b) => a.order - b.order).map((sec) => sec.id) : [];
@@ -728,13 +732,13 @@ export default function PreviewFrame({
         ref={stageRef}
         data-testid="preview-stage"
         className={`flex min-h-0 flex-1 justify-center overflow-y-hidden ${geo.cardWidth > stage.width ? "overflow-x-auto" : "overflow-x-hidden"}`}
-        style={{ padding: STAGE_PAD }}
+        style={{ padding: phone ? 0 : STAGE_PAD }}
       >
         {src ? (
           <div
             dir="ltr"
             data-testid="preview-card"
-            className="relative shrink-0 overflow-hidden rounded-xl border border-black/10 bg-white shadow-sm dark:border-white/10"
+            className="relative shrink-0 overflow-hidden rounded-xl max-md:rounded-none max-md:border-0 border border-black/10 bg-white shadow-sm dark:border-white/10"
             style={{ width: geo.cardWidth || undefined, height: geo.cardHeight || undefined }}
           >
             <iframe
@@ -798,7 +802,7 @@ export default function PreviewFrame({
       <div
         role="group"
         aria-label="Preview zoom"
-        className="absolute bottom-4 end-4 z-20 flex items-center gap-0.5 rounded-full border border-black/10 bg-surface p-1 text-[12px] shadow-md dark:border-white/15 dark:bg-zinc-900"
+        className="absolute bottom-4 end-4 z-20 flex max-md:hidden items-center gap-0.5 rounded-full border border-black/10 bg-surface p-1 text-[12px] shadow-md dark:border-white/15 dark:bg-zinc-900"
       >
         <ToolbarButton label="Zoom out" round disabled={percent <= ZOOM_STEPS[0]} onClick={() => stepZoom(-1)}>
           <Minus className="size-3.5" />
@@ -842,7 +846,7 @@ function ToolbarButton({
       disabled={disabled}
       aria-label={label}
       title={label}
-      className={`flex size-7 cursor-pointer items-center justify-center text-text-muted hover:bg-black/5 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-30 dark:hover:bg-white/10 ${
+      className={`flex size-7 max-md:size-11 cursor-pointer items-center justify-center text-text-muted hover:bg-black/5 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-30 dark:hover:bg-white/10 ${
         round ? "rounded-full" : "rounded-md"
       }`}
     >

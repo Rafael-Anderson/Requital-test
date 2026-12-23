@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
-import { ArrowLeft, ChevronRight, Copy, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, ChevronRight, Copy, Trash2 } from "lucide-react";
 import SectionTree from "./SectionTree";
 import VisibilityButton from "./VisibilityButton";
 import { EntrySettingsBody, NodeSettingsBody } from "./SettingsPanel";
@@ -17,6 +17,9 @@ import {
 } from "@/lib/theme-builder-panel";
 import { BLOCK_TYPE_LABELS, SECTION_TYPE_LABELS, type AnnouncementBarConfig } from "@/lib/types";
 import type { Selection, ThemeEditorState } from "@/lib/useThemeEditor";
+
+export const PHONE_NOTE =
+  "Text, images, colours and the order of sections are easy to change here. Use a computer to drag items inside the preview, check the desktop layout or write custom CSS.";
 
 export const APPLICABLE_NOTE = "Only settings that apply to your theme are shown";
 
@@ -63,7 +66,7 @@ function EntryList({ editor, tab }: { editor: ThemeEditorState; tab: "design" | 
                 key={entryKey(entry)}
                 type="button"
                 onClick={() => editor.openPanelEntry(entry)}
-                className="flex h-[34px] w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 text-start text-[13px] font-medium hover:bg-black/5 dark:hover:bg-white/10"
+                className="flex h-[34px] max-md:h-12 w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 text-start text-[13px] max-md:text-[15px] font-medium hover:bg-black/5 dark:hover:bg-white/10"
               >
                 <span className="truncate">{entryLabel(entry)}</span>
                 <ChevronRight className="size-3.5 shrink-0 text-text-faint rtl:rotate-180" aria-hidden />
@@ -82,6 +85,7 @@ interface DrillMeta {
   context: string;
   visibility?: { visible: boolean; toggle: () => void };
   duplicate?: () => void;
+  move?: { up?: () => void; down?: () => void };
   remove?: { label: string; run: () => void };
 }
 
@@ -102,6 +106,10 @@ function nodeMeta(editor: ThemeEditorState, selection: Selection): DrillMeta {
       context: `Template · Section ${index + 1} of ${ordered.length}`,
       visibility: { visible: section.visible, toggle: () => editor.toggleSectionVisibility(section.id) },
       duplicate: () => editor.duplicateSection(section.id),
+      move: {
+        up: index > 0 ? () => editor.moveSection(section.id, -1) : undefined,
+        down: index < ordered.length - 1 ? () => editor.moveSection(section.id, 1) : undefined,
+      },
       remove: { label: "Remove section", run: () => editor.removeSection(section.id) },
     };
   }
@@ -151,7 +159,7 @@ function ContentBlocks({ editor, selection }: { editor: ThemeEditorState; select
             key={b.id}
             type="button"
             onClick={() => editor.selectNode(b.id)}
-            className={`flex h-[34px] w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 text-start text-[13px] hover:bg-black/5 dark:hover:bg-white/10 ${
+            className={`flex h-[34px] max-md:h-12 w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 text-start text-[13px] max-md:text-[15px] hover:bg-black/5 dark:hover:bg-white/10 ${
               b.visible ? "" : "opacity-60"
             }`}
           >
@@ -172,7 +180,7 @@ function DrillIn({ editor, meta, onBack, children }: { editor: ThemeEditorState;
           type="button"
           onClick={onBack}
           aria-label="Back"
-          className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-muted hover:bg-black/5 hover:text-text-primary dark:hover:bg-white/10"
+          className="flex size-8 max-md:size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-muted hover:bg-black/5 hover:text-text-primary dark:hover:bg-white/10"
         >
           <ArrowLeft className="size-4 rtl:rotate-180" />
         </button>
@@ -182,7 +190,7 @@ function DrillIn({ editor, meta, onBack, children }: { editor: ThemeEditorState;
         </div>
         <div className="flex shrink-0 items-center">
           {meta.visibility && (
-            <VisibilityButton visible={meta.visibility.visible} name={meta.title} onToggle={meta.visibility.toggle} className="size-8" />
+            <VisibilityButton visible={meta.visibility.visible} name={meta.title} onToggle={meta.visibility.toggle} className="size-8 max-md:size-11" />
           )}
           {meta.duplicate && (
             <button
@@ -190,13 +198,30 @@ function DrillIn({ editor, meta, onBack, children }: { editor: ThemeEditorState;
               onClick={meta.duplicate}
               aria-label={`Duplicate ${meta.title}`}
               title="Duplicate"
-              className="flex size-8 cursor-pointer items-center justify-center rounded-md text-text-muted hover:bg-black/5 hover:text-text-primary dark:hover:bg-white/10"
+              className="flex size-8 max-md:size-11 cursor-pointer items-center justify-center rounded-md text-text-muted hover:bg-black/5 hover:text-text-primary dark:hover:bg-white/10"
             >
               <Copy className="size-4" />
             </button>
           )}
         </div>
       </div>
+      {/* On a wide screen the preview's own toolbar and the tree's drag handle do this. */}
+      {meta.move && (
+        <div className="flex shrink-0 gap-2 border-b border-border px-3 py-2 dark:border-white/10 md:hidden">
+          {([["Move up", ArrowUp, meta.move.up], ["Move down", ArrowDown, meta.move.down]] as const).map(([label, Icon, run]) => (
+            <button
+              key={label}
+              type="button"
+              disabled={!run}
+              onClick={run}
+              className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-border text-sm font-semibold active:bg-black/5 disabled:opacity-40 dark:border-white/15 dark:active:bg-white/10"
+            >
+              <Icon className="size-4" aria-hidden />
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="builder-drill-body min-h-0 flex-1 overflow-y-auto px-3 pb-4 pt-1" data-editor-key={editor.selectedId ?? ""}>
         {children}
       </div>
@@ -205,7 +230,7 @@ function DrillIn({ editor, meta, onBack, children }: { editor: ThemeEditorState;
           <button
             type="button"
             onClick={meta.remove.run}
-            className="flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 text-[13px] font-medium text-danger-text hover:bg-danger-bg"
+            className="flex h-8 max-md:h-11 cursor-pointer items-center gap-1.5 rounded-md px-2 text-[13px] font-medium text-danger-text hover:bg-danger-bg"
           >
             <Trash2 className="size-4" aria-hidden />
             {meta.remove.label}
@@ -267,7 +292,7 @@ export default function BuilderPanel({ editor }: { editor: ThemeEditorState }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-surface dark:bg-zinc-900">
-      <div className="shrink-0 border-b border-border p-2 dark:border-white/10">
+      <div className="shrink-0 border-b border-border p-2 dark:border-white/10 max-md:hidden">
         <TabSwitcher
           tab={panelTab}
           onChange={(tab) => {
@@ -293,6 +318,9 @@ export default function BuilderPanel({ editor }: { editor: ThemeEditorState }) {
           className="min-h-0 flex-1 overflow-y-auto"
           data-testid={`builder-list-${key}`}
         >
+          {key === "sections" && (
+            <p className="mx-3 mt-3 rounded-xl bg-accent-tint px-3 py-2.5 text-sm text-text-secondary md:hidden">{PHONE_NOTE}</p>
+          )}
           {key === "sections" ? <SectionTree editor={editor} /> : <EntryList editor={editor} tab={key} />}
         </div>
       ))}

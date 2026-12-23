@@ -574,6 +574,12 @@ input:autofill:focus {
       align-content: center;
     }
   }
+  .builder-drill-body :is(input[type="range"], .ProseMirror) {
+    min-height: 2.75rem;
+  }
+  .builder-drill-body span.block.text-xs {
+    font-size: 0.875rem;
+  }
   /* A sentence is at least 14px; labels and chips keep 13px. */
   :is(p, li, label, code).text-xs,
   :is(ol, ul):is(.text-xs, [class*="text-[13"]) > li,

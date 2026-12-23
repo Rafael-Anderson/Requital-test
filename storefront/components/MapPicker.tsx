@@ -156,7 +156,7 @@ export default function MapPicker({
                 type="button"
                 onClick={findOnMap}
                 disabled={finding || addressQuery.trim().length < 5}
-                className={`h-9 px-3 rounded-lg text-sm cursor-pointer disabled:opacity-50 ${BUTTON_OUTLINE_CLASS}`}
+                className={`h-9 max-md:h-11 px-3 rounded-lg text-sm cursor-pointer disabled:opacity-50 ${BUTTON_OUTLINE_CLASS}`}
               >
                 {finding ? "Searching…" : "Find on map"}
               </button>
@@ -182,7 +182,7 @@ export default function MapPicker({
       <input
         ref={inputRef}
         placeholder="Search an address"
-        className="w-full h-9 rounded-lg border border-black/15 bg-white px-3 text-sm shadow-sm shadow-black/5 outline-none transition-shadow focus:border-accent focus:ring-[3px] focus:ring-accent/20 mb-2"
+        className="w-full h-9 max-md:h-11 rounded-lg border border-black/15 bg-white px-3 text-sm shadow-sm shadow-black/5 outline-none transition-shadow focus:border-accent focus:ring-[3px] focus:ring-accent/20 mb-2"
       />
       <div
         ref={mapDivRef}

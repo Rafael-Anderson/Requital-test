@@ -82,7 +82,7 @@ export default function BioPage() {
                   key={link.id}
                   href={bioLinkClickUrl(link.id)}
                   title={link.label}
-                  className="flex items-center justify-center size-10 rounded-full bg-accent/10 text-accent-text hover:bg-accent/20 transition-colors"
+                  className="tap flex items-center justify-center size-10 rounded-full bg-accent/10 text-accent-text hover:bg-accent/20 transition-colors"
                 >
                   {Icon && <Icon className="size-5" strokeWidth={1.75} />}
                 </a>

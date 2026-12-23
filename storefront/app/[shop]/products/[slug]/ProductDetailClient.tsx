@@ -337,7 +337,7 @@ export default function ProductDetailClient({
     if (cartMode === "cart") {
       const disabled = defaultOutletId === undefined || outOfStock || !giftCardAmountValid;
       return (
-        <div className="flex-1 flex gap-2">
+        <div className="flex-1 flex gap-2 max-sm:min-w-44">
           <button
             type="button"
             onClick={handleAddToCart}
@@ -452,7 +452,7 @@ export default function ProductDetailClient({
                           type="button"
                           aria-pressed={active}
                           onClick={() => setSelection((s) => s.map((v, idx) => (idx === i ? value.id : v)))}
-                          className={`min-w-11 px-3.5 py-2 rounded-lg border text-sm font-medium transition-colors cursor-pointer ${
+                          className={`min-w-11 px-3.5 py-2 max-md:min-h-11 rounded-lg border text-sm font-medium transition-colors cursor-pointer ${
                             active
                               ? "border-accent bg-accent/10 text-accent-text"
                               : "border-stroke hover:border-black/30"
@@ -489,7 +489,7 @@ export default function ProductDetailClient({
                             setGiftCardAmount(amount);
                             setCustomGiftCardAmount("");
                           }}
-                          className={`min-w-16 px-3.5 py-2 rounded-lg border text-sm font-medium transition-colors cursor-pointer ${
+                          className={`min-w-16 px-3.5 py-2 max-md:min-h-11 rounded-lg border text-sm font-medium transition-colors cursor-pointer ${
                             active ? "border-accent bg-accent/10 text-accent-text" : "border-stroke hover:border-black/30"
                           }`}
                         >
@@ -517,7 +517,7 @@ export default function ProductDetailClient({
                       setGiftCardAmount(raw && !Number.isNaN(parsed) ? parsed : null);
                     }}
                     placeholder="Custom amount"
-                    className="h-10 w-full max-w-40 rounded-lg border border-stroke bg-white px-3 text-sm outline-none focus:border-accent transition-colors"
+                    className="h-10 max-md:h-11 w-full max-w-40 rounded-lg border border-stroke bg-white px-3 text-sm outline-none focus:border-accent transition-colors"
                   />
                 </div>
               )}
@@ -566,14 +566,14 @@ export default function ProductDetailClient({
             </p>
           )}
 
-          <div ref={ctaRef} className="mt-5 flex items-center gap-3">
+          <div ref={ctaRef} className="mt-5 flex items-center gap-3 max-md:flex-wrap">
             {cartMode !== "contact" && (
               <div className="flex items-center border border-stroke rounded-lg shrink-0">
                 <button
                   type="button"
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                   disabled={outOfStock}
-                  className="px-3 py-2.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="px-3 py-2.5 max-md:min-h-11 max-md:min-w-11 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   aria-label="Decrease quantity"
                 >
                   −
@@ -583,7 +583,7 @@ export default function ProductDetailClient({
                   type="button"
                   onClick={() => setQuantity((q) => Math.min(maxQty, q + 1))}
                   disabled={outOfStock}
-                  className="px-3 py-2.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="px-3 py-2.5 max-md:min-h-11 max-md:min-w-11 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   aria-label="Increase quantity"
                 >
                   +
@@ -613,7 +613,7 @@ export default function ProductDetailClient({
               onChange={(e) => setNote(e.target.value)}
               maxLength={200}
               placeholder="Add a note for this item (optional)"
-              className="mt-3 w-full rounded-lg border border-stroke px-3 py-2 text-sm placeholder:text-zinc-400"
+              className="mt-3 w-full rounded-lg border border-stroke px-3 py-2 max-md:min-h-11 text-sm placeholder:text-zinc-400"
             />
           )}
 
@@ -661,7 +661,7 @@ export default function ProductDetailClient({
                           )
                         }
                         disabled={defaultOutletId === undefined}
-                        className={`shrink-0 h-8 px-3 text-xs font-medium rounded-full ${storeButtonClassName(shop, "add-to-cart")}`}
+                        className={`shrink-0 h-8 max-md:h-11 px-3 text-xs font-medium rounded-full ${storeButtonClassName(shop, "add-to-cart")}`}
                       >
                         Add
                       </button>
@@ -740,8 +740,8 @@ export default function ProductDetailClient({
               <h2 className="text-base font-semibold text-product-name mb-2">FAQs</h2>
               <div className="space-y-1">
                 {product.faqs.map((faq) => (
-                  <details key={faq.id} className="text-sm py-1.5">
-                    <summary className="font-medium cursor-pointer select-none">{faq.question}</summary>
+                  <details key={faq.id} className="text-sm py-1.5 max-md:py-0">
+                    <summary className="font-medium max-md:py-3 cursor-pointer select-none">{faq.question}</summary>
                     <p className="mt-1.5 text-zinc-600">{faq.answer}</p>
                   </details>
                 ))}
@@ -759,7 +759,7 @@ export default function ProductDetailClient({
 
   return (
     <StorefrontPageShell variant="wide">
-      <nav aria-label="Breadcrumb" className="text-xs text-zinc-500 mb-4">
+      <nav aria-label="Breadcrumb" className="text-xs max-md:text-sm text-zinc-500 mb-4">
         <Link href={shopBasePath || "/"} className="hover:underline">
           Home
         </Link>
@@ -796,8 +796,8 @@ export default function ProductDetailClient({
           that one has scrolled out of view. */}
       {!ctaVisible && (
         <div ref={stickyBarRef} className="sm:hidden fixed bottom-[calc(var(--bottom-nav-h,0px)+var(--cookie-banner-h,0px))] inset-x-0 z-40 bg-header border-t border-stroke px-4 py-3 flex items-center gap-3 shadow-[0_-4px_16px_rgba(0,0,0,0.08)]">
-          <div className="min-w-0">
-            <p className="text-xs text-zinc-500 truncate">{product.name}</p>
+          <div className="min-w-0 shrink-0 max-w-[36%]">
+            <p className="text-sm text-zinc-500 truncate">{product.name}</p>
             <p className="font-semibold text-product-name">
               {autoDiscounted ? (
                 <span className="text-red-600">
@@ -810,7 +810,7 @@ export default function ProductDetailClient({
               )}
             </p>
           </div>
-          {primaryCtaElement("flex-1 h-11 font-semibold text-sm")}
+          {primaryCtaElement("flex-1 h-11 px-1 font-semibold text-sm")}
         </div>
       )}
     </StorefrontPageShell>

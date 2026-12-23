@@ -27,7 +27,7 @@ export default function NineZoneGridPicker({
       <span className="mb-1.5 block text-sm font-medium text-zinc-600 dark:text-zinc-400">
         Content position
       </span>
-      <div className="grid w-24 grid-cols-3 gap-1">
+      <div className="grid w-24 max-md:w-36 grid-cols-3 gap-1">
         {ZONES.map((zone) => (
           <button
             key={zone}
@@ -35,7 +35,7 @@ export default function NineZoneGridPicker({
             aria-label={zone}
             aria-pressed={value === zone}
             onClick={() => onChange(zone)}
-            className={`size-7 cursor-pointer rounded border transition-colors ${
+            className={`size-7 max-md:size-11 cursor-pointer rounded border transition-colors ${
               value === zone
                 ? "border-accent bg-accent"
                 : "border-black/15 hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10"

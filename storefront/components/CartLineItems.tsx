@@ -30,11 +30,11 @@ export default function CartLineItems() {
       {items.map((item, idx) => (
         <div
           key={`${item.productId}:${item.variantId ?? ""}`}
-          className={`flex items-center gap-3 py-4${animateItems ? " theme-cart-item-in" : ""}`}
+          className={`flex items-center gap-3 max-md:flex-wrap max-md:gap-y-1 py-4${animateItems ? " theme-cart-item-in" : ""}`}
         >
           <StoreImage sizes="56px" maxWidth={56} src={item.thumbnail} alt={item.name} className="size-14 rounded-lg object-cover bg-black/5 shrink-0" />
-          <div className="flex-1 min-w-0">
-            <p className="font-medium truncate text-sm text-product-name">{item.name}</p>
+          <div className="flex-1 min-w-0 max-md:basis-[calc(100%-5rem)]">
+            <p className="font-medium truncate max-md:line-clamp-2 max-md:whitespace-normal text-sm text-product-name">{item.name}</p>
             {item.variantLabel && <p className="text-xs text-zinc-500">{item.variantLabel}</p>}
             {item.maxStock !== null && item.quantity >= item.maxStock && (
               <p className="text-xs text-zinc-500">Only {item.maxStock} available</p>
@@ -46,12 +46,12 @@ export default function CartLineItems() {
               {formatPriceAmount(item.price, shop?.currency)} <CurrencySymbol code={shop?.currency} />
             </p>
           </div>
-          <div className="flex items-center border border-stroke rounded-lg shrink-0">
+          <div className={`flex items-center border border-stroke rounded-lg shrink-0 ${item.thumbnail ? "max-md:ms-17" : ""}`}>
             <button
               type="button"
               onClick={() => setQuantity(item.productId, item.quantity - 1, item.variantId)}
               aria-label={`Decrease quantity of ${item.name}`}
-              className="min-h-9 min-w-9 cursor-pointer"
+              className="min-h-9 min-w-9 max-md:min-h-11 max-md:min-w-11 cursor-pointer"
             >
               −
             </button>
@@ -61,7 +61,7 @@ export default function CartLineItems() {
               onClick={() => setQuantity(item.productId, item.quantity + 1, item.variantId)}
               disabled={item.quantity >= allowances[idx].max}
               aria-label={`Increase quantity of ${item.name}`}
-              className="min-h-9 min-w-9 cursor-pointer disabled:opacity-30"
+              className="min-h-9 min-w-9 max-md:min-h-11 max-md:min-w-11 cursor-pointer disabled:opacity-30"
             >
               +
             </button>
@@ -70,7 +70,7 @@ export default function CartLineItems() {
             type="button"
             onClick={() => removeItem(item.productId, item.variantId)}
             aria-label={`Remove ${item.name} from cart`}
-            className="text-xs text-zinc-500 hover:text-red-600 cursor-pointer shrink-0">
+            className="tap max-md:min-h-11 max-md:ms-auto text-xs text-zinc-500 hover:text-red-600 cursor-pointer shrink-0">
             Remove
           </button>
         </div>

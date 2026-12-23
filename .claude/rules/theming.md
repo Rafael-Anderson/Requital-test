@@ -25,3 +25,4 @@ Background: `docs/reference/theming.md`, `docs/plans/theme-templates-and-motion.
 - A collection's `image` is its banner and `icon` its thumbnail (`lib/collection-thumb.ts`).
 - One announcement bar: `header.settings.announcementBar`. The homepage "strip" is a separate section.
 - Rich text allows only `color`, `font-size`, `font-family` and `text-align` styles.
+- On a phone the builder is four full screens behind its own bottom bar (Preview, Sections, Design, Settings); the preview stays mounted under the panel. A new setting is opened by the phone check by itself, so its controls need 44 px and its inputs 16 px there.

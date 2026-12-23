@@ -114,14 +114,14 @@ export default function NewsletterSection({ sectionId, settings, blocks }: { sec
       ) : (
         <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2">
           {floatLabel ? (
-            <label className="theme-float-label flex-1 text-start">
+            <label className="theme-float-label sm:flex-1 text-start">
               <input
                 type="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder=" "
-                className="w-full h-10 px-3 text-sm border border-stroke bg-transparent"
+                className="w-full h-10 max-md:h-11 px-3 text-sm border border-stroke bg-transparent"
                 style={{ borderRadius: "var(--theme-radius, 8px)" }}
               />
               <span>Email address</span>
@@ -133,7 +133,7 @@ export default function NewsletterSection({ sectionId, settings, blocks }: { sec
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="flex-1 h-10 px-3 text-sm border border-stroke bg-transparent"
+              className="sm:flex-1 min-w-0 h-10 max-md:h-11 px-3 text-sm border border-stroke bg-transparent"
               style={{ borderRadius: "var(--theme-radius, 8px)" }}
             />
           )}
@@ -141,7 +141,7 @@ export default function NewsletterSection({ sectionId, settings, blocks }: { sec
             type="submit"
             disabled={status === "submitting"}
             {...editableAttrs(previewMode, { id: formBlock.id, sectionId, type: "cta_button", reorderable: true })}
-            className={`h-10 px-5 text-sm font-medium text-accent-foreground bg-accent disabled:opacity-60 ${buttonHover.className}`}
+            className={`h-10 max-md:h-11 px-5 text-sm font-medium text-accent-foreground bg-accent disabled:opacity-60 ${buttonHover.className}`}
             style={{ ...themeButtonBaseStyle(), ...resolveButtonFillStyle(shop?.buttonFill), ...resolveButtonElementStyle(formBlock.settings) }}
           >
             {status === "submitting" ? "Submitting…" : buttonLabel}

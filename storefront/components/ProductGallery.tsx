@@ -90,7 +90,7 @@ export default function ProductGallery({
           <button
             type="button"
             onClick={() => setZoomed(false)}
-            className="absolute top-4 end-4 text-white cursor-pointer"
+            className="tap absolute top-4 end-4 text-white cursor-pointer"
             aria-label="Close"
           >
             <X className="size-6" {...iconStyleProps(shop?.iconStyle, 2)} />

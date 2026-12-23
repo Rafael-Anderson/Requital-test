@@ -35,7 +35,7 @@ export default function CheckoutSummary({ state }: { state: CheckoutFormState })
     delivery = (
       <span className="text-red-600">
         Could not calculate.{" "}
-        <button type="button" onClick={retryDeliveryQuote} className="underline cursor-pointer">
+        <button type="button" onClick={retryDeliveryQuote} className="tap underline cursor-pointer">
           Retry
         </button>
       </span>

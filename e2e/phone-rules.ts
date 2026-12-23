@@ -5,9 +5,10 @@ import type { Page } from '@playwright/test';
 // text is at least 16 px (iPhones zoom in below that), nothing is under 12 px and a
 // paragraph is at least 14 px.
 //
-// Three things are allowed on purpose: a link inside a sentence, a small checkbox or
+// Four things are allowed on purpose: a link inside a sentence, a small checkbox or
 // switch whose label (or invisible ::before / ::after) makes the tap area big enough,
-// and an element marked data-side-scroll (an image gallery or the theme preview).
+// an element marked data-side-scroll (an image gallery or the theme preview), and a
+// strip that moves by itself (.marquee-track).
 export interface PhoneProblem {
   rule: 'page-scrolls-sideways' | 'part-scrolls-sideways' | 'runs-off-screen' | 'small-control' | 'small-input-text' | 'tiny-text' | 'small-body-text';
   what: string;
@@ -68,7 +69,7 @@ export async function phoneProblems(page: Page): Promise<PhoneProblem[]> {
 
       // Cut off by the edge of the screen: text or a control that starts or ends outside it.
       // A box that is entirely off screen is a closed drawer, not a mistake.
-      if ((isControl || ownText) && !allowed(el) && r.left < vw && r.right > 0 && (r.right > vw + 1 || r.left < -1)) {
+      if ((isControl || ownText) && !allowed(el) && r.left < vw && r.right > 0 && (r.right > vw + 1 || r.left < -1) && !el.closest('.marquee-track')) {
         const ellipsis = el.closest('.truncate, [class*="line-clamp"]');
         if (!ellipsis || ellipsis.getBoundingClientRect().right > vw + 1) add('runs-off-screen', el, `${Math.round(r.left)} to ${Math.round(r.right)}px in ${vw}px`);
       }

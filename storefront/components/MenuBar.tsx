@@ -263,7 +263,7 @@ function CompactMegaMenuPanel({
         {item.columns.map((column) => (
           <div key={column.id} className="w-48 shrink-0">
             <p className="text-xs font-semibold uppercase tracking-wide text-popover-fg/60 mb-2">{column.title}</p>
-            <ul className="space-y-1.5">
+            <ul>
               {column.links.map((link) => {
                 const href =
                   link.linkType === "COLLECTION" && link.collection
@@ -275,7 +275,7 @@ function CompactMegaMenuPanel({
                   <li key={link.id}>
                     <Link
                       href={href}
-                      className={`block text-sm transition-colors hover:underline ${
+                      className={`block py-3 text-sm transition-colors hover:underline ${
                         link.featured ? "text-accent-text font-medium" : "text-popover-fg"
                       }`}
                     >
@@ -637,7 +637,7 @@ function MenuBarItem({
                 <li key={c.collectionId}>
                   <Link
                     href={`${shopBasePath}/collections/${c.collection.slug}`}
-                    className="block px-3 py-1.5 text-sm text-popover-fg hover:bg-mouse-over/10 transition-colors"
+                    className="block px-3 py-1.5 max-md:py-3 text-sm text-popover-fg hover:bg-mouse-over/10 transition-colors"
                   >
                     {c.collection.name}
                   </Link>

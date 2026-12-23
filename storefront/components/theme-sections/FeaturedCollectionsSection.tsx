@@ -219,7 +219,7 @@ function ViewAll({
       <a
         href={href}
         {...attrs}
-        className={`inline-block px-5 py-2.5 text-sm font-medium ${hover.className}`}
+        className={`inline-block px-5 py-2.5 max-md:py-3 text-sm font-medium ${hover.className}`}
         style={{ ...resolveSecondaryButtonStyle(secondary), ...resolveButtonElementStyle(block.settings) }}
       >
         {label}
@@ -231,7 +231,7 @@ function ViewAll({
     <Link
       href={href}
       {...attrs}
-      className="text-sm font-medium text-accent-text hover:underline"
+      className="tap text-sm font-medium text-accent-text hover:underline"
       style={{
         textTransform: "var(--theme-button-text-transform, none)" as CSSProperties["textTransform"],
         ...resolveButtonElementStyle(block.settings),

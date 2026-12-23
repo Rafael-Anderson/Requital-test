@@ -122,7 +122,7 @@ export default function AccountDashboardPage() {
     <StorefrontPageShell variant="medium" className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">My account</h1>
-        <button onClick={handleLogout} className={`h-9 px-3 rounded-lg text-sm cursor-pointer ${BUTTON_OUTLINE_CLASS}`}>
+        <button onClick={handleLogout} className={`h-9 max-md:h-11 px-3 rounded-lg text-sm cursor-pointer ${BUTTON_OUTLINE_CLASS}`}>
           Sign out
         </button>
       </div>
@@ -138,9 +138,9 @@ export default function AccountDashboardPage() {
               <span className="text-zinc-500">Phone</span>
               <span>{customer.phone}</span>
             </div>
-            <div className="flex justify-between text-sm">
+            <div className="flex justify-between text-sm max-md:gap-4">
               <span className="text-zinc-500">Email</span>
-              <span>{customer.email ?? "-"}</span>
+              <span className="max-md:min-w-0 max-md:break-words max-md:text-end">{customer.email ?? "-"}</span>
             </div>
             {customer.email && (
               <div className="text-sm">
@@ -157,7 +157,7 @@ export default function AccountDashboardPage() {
                       <button
                         type="button"
                         onClick={handleSendVerification}
-                        className="text-accent-text hover:underline cursor-pointer"
+                        className="tap text-accent-text hover:underline cursor-pointer"
                       >
                         Send verification link
                       </button>
@@ -170,7 +170,7 @@ export default function AccountDashboardPage() {
             <button
               type="button"
               onClick={startEditing}
-              className={`mt-2 h-9 px-3 rounded-lg text-sm cursor-pointer ${BUTTON_OUTLINE_CLASS}`}
+              className={`mt-2 h-9 max-md:h-11 px-3 rounded-lg text-sm cursor-pointer ${BUTTON_OUTLINE_CLASS}`}
             >
               Edit profile
             </button>
@@ -209,7 +209,7 @@ export default function AccountDashboardPage() {
                   onChange={(e) => setCurrentPassword(e.target.value)}
                   className={FIELD_CLASS}
                 />
-                <p className="text-xs text-zinc-500 mt-1">Needed to change a verified email address.</p>
+                <p className="text-xs text-zinc-500 mt-1 max-md:text-sm">Needed to change a verified email address.</p>
               </div>
             )}
             {error && <p className="text-sm text-red-600">{error}</p>}
@@ -220,7 +220,7 @@ export default function AccountDashboardPage() {
               <button
                 type="button"
                 onClick={() => setEditing(false)}
-                className={`h-10 px-4 rounded-lg text-sm cursor-pointer ${BUTTON_OUTLINE_CLASS}`}
+                className={`h-10 max-md:h-11 px-4 rounded-lg text-sm cursor-pointer ${BUTTON_OUTLINE_CLASS}`}
               >
                 Cancel
               </button>
@@ -270,14 +270,14 @@ export default function AccountDashboardPage() {
             type="button"
             onClick={handleDownloadData}
             disabled={exporting}
-            className={`h-9 px-3 rounded-lg text-sm cursor-pointer disabled:opacity-50 ${BUTTON_OUTLINE_CLASS}`}
+            className={`h-9 max-md:h-11 px-3 rounded-lg text-sm cursor-pointer disabled:opacity-50 ${BUTTON_OUTLINE_CLASS}`}
           >
             {exporting ? "Preparing…" : "Download my data"}
           </button>
           <button
             type="button"
             onClick={() => setShowDeleteModal(true)}
-            className="h-9 px-3 rounded-lg text-sm cursor-pointer text-red-600 border border-red-300 hover:bg-red-50"
+            className="h-9 max-md:h-11 px-3 rounded-lg text-sm cursor-pointer text-red-600 border border-red-300 hover:bg-red-50"
           >
             Delete my account
           </button>

@@ -39,7 +39,7 @@ export default function FulfilmentSection({ state }: { state: CheckoutFormState 
                 type="button"
                 aria-pressed={orderType === type}
                 onClick={() => setOrderType(type)}
-                className={`flex-1 h-10 rounded-lg border font-medium cursor-pointer transition-colors ${
+                className={`flex-1 h-10 max-md:h-11 rounded-lg border font-medium cursor-pointer transition-colors ${
                   orderType === type ? "border-accent bg-accent/10 text-accent-text" : "border-black/15 bg-white text-zinc-600"
                 }`}
               >

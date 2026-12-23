@@ -58,7 +58,7 @@ export default function DeleteAccountModal({
             type="button"
             onClick={onClose}
             disabled={deleting}
-            className={`h-10 px-4 rounded-lg text-sm cursor-pointer disabled:opacity-50 ${BUTTON_OUTLINE_CLASS}`}
+            className={`h-10 max-md:h-11 px-4 rounded-lg text-sm cursor-pointer disabled:opacity-50 ${BUTTON_OUTLINE_CLASS}`}
           >
             Cancel
           </button>
@@ -66,7 +66,7 @@ export default function DeleteAccountModal({
             type="button"
             onClick={handleConfirm}
             disabled={deleting}
-            className="h-10 px-4 rounded-lg text-sm font-medium bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+            className="h-10 max-md:h-11 px-4 rounded-lg text-sm font-medium bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
           >
             {deleting ? "Deleting…" : "Yes, delete my account"}
           </button>

@@ -57,7 +57,7 @@ const THREE_ZONE_COLUMNS = "grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_mi
 // The most room a logo or the business-name text may take: a share of the phone's width so the icons
 // beside it always fit (36vw is 115px at 320, 140px at 390), the old 10rem cap from sm up.
 const LOGO_MAX_W = "max-w-[36vw] sm:max-w-40";
-const NAME_MAX_W = "max-w-[36vw] sm:max-w-xs";
+const NAME_MAX_W = "max-w-[36vw] max-[374px]:max-w-[32vw] sm:max-w-xs";
 
 // C1 — header.settings.height. Each render path keeps its own current
 // padding as the 'default'/absent case (the rows path and the classic
@@ -188,7 +188,7 @@ export default function ThemeDrivenHeader({
   const logoUrl = resolveImageUrl(themeConfig?.globalSettings.logo.defaultLogoUrl || shop?.logoUrl || null);
 
   const cartButtonClass =
-    "relative flex items-center justify-center size-9 rounded-full hover:bg-mouse-over/10 transition-colors";
+    "relative tap flex items-center justify-center size-9 rounded-full hover:bg-mouse-over/10 transition-colors";
 
   function renderBlock(block: ThemeBlock): ReactNode {
     switch (block.type) {
@@ -198,7 +198,7 @@ export default function ThemeDrivenHeader({
             key="logo"
             href={shopBasePath || "/"}
             {...editableAttrs(previewMode, { id: block.id, sectionId: HEADER_CHROME_ID, type: "logo" })}
-            className="flex items-center gap-2 min-w-0"
+            className="tap flex items-center gap-2 min-w-0"
           >
             {logoUrl ? (
               <StoreImage sizes="160px" maxWidth={160} eager
@@ -235,7 +235,7 @@ export default function ThemeDrivenHeader({
         if (shop?.disableStoreCart) return null;
         const cartShowLabel = block.settings.showLabel === true;
         const cartClass = cartShowLabel
-          ? "relative flex items-center gap-1.5 h-9 px-3 rounded-full hover:bg-mouse-over/10 transition-colors"
+          ? "relative flex items-center gap-1.5 h-9 tap px-3 rounded-full hover:bg-mouse-over/10 transition-colors"
           : cartButtonClass;
         const cartContent = (
           <>
@@ -271,8 +271,8 @@ export default function ThemeDrivenHeader({
             {...editableAttrs(previewMode, { id: block.id, sectionId: HEADER_CHROME_ID, type: "account_icon" })}
             className={
               accountShowLabel
-                ? "flex items-center gap-1.5 h-9 px-3 rounded-full hover:bg-mouse-over/10 transition-colors"
-                : "flex items-center justify-center size-9 rounded-full hover:bg-mouse-over/10 transition-colors"
+                ? "flex items-center gap-1.5 h-9 tap px-3 rounded-full hover:bg-mouse-over/10 transition-colors"
+                : "tap flex items-center justify-center size-9 rounded-full hover:bg-mouse-over/10 transition-colors"
             }
           >
             <User className="size-5" {...iconProps} style={resolveIconElementStyle(block.settings)} />
@@ -326,7 +326,7 @@ export default function ThemeDrivenHeader({
         const value = (block.settings.value as string) ?? "";
         const label = (block.settings.label as string) || value;
         if (!value) return null;
-        const cls = "inline-flex items-center gap-1.5 text-sm hover:opacity-70 transition-opacity";
+        const cls = "tap inline-flex items-center gap-1.5 text-sm hover:opacity-70 transition-opacity";
         const tagProps = editableAttrs(previewMode, { id: block.id, sectionId: HEADER_CHROME_ID, type: "contact_bar_item" });
         if (kind === "phone") {
           return (
@@ -374,7 +374,7 @@ export default function ThemeDrivenHeader({
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={SOCIAL_LABEL[(l.platform ?? "").toLowerCase()] ?? l.platform ?? "Social link"}
-                className="text-sm hover:opacity-70 transition-opacity"
+                className="tap text-sm hover:opacity-70 transition-opacity"
               >
                 {SOCIAL_LABEL[(l.platform ?? "").toLowerCase()] ?? l.platform ?? "Link"}
               </a>
@@ -443,7 +443,7 @@ export default function ThemeDrivenHeader({
               // / icons-right actually group instead of `justify-between`
               // spreading every block edge to edge.
               <div
-                className={`mx-auto px-4 ${rowsPy} grid ${THREE_ZONE_COLUMNS} items-center gap-4 ${shrinkTransitionClass}`}
+                className={`mx-auto px-4 ${rowsPy} grid ${THREE_ZONE_COLUMNS} items-center gap-4 max-[374px]:gap-1 ${shrinkTransitionClass}`}
                 style={contentStyle}
               >
                 {ZONES.map((zone) => (
@@ -480,7 +480,7 @@ export default function ThemeDrivenHeader({
   return (
     <div className={outerClass} style={style}>
       <div
-        className={`mx-auto px-4 ${HEADER_CLASSIC_PY[heightKey] ?? HEADER_CLASSIC_PY.default} grid ${THREE_ZONE_COLUMNS} items-center gap-4 ${shrinkTransitionClass}`}
+        className={`mx-auto px-4 ${HEADER_CLASSIC_PY[heightKey] ?? HEADER_CLASSIC_PY.default} grid ${THREE_ZONE_COLUMNS} items-center gap-4 max-[374px]:gap-1 ${shrinkTransitionClass}`}
         style={contentStyle}
       >
         {ZONES.map((zone) => (

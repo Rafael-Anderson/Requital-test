@@ -23,6 +23,7 @@ export interface PhoneSeed extends SeedState {
 }
 
 const STAFF_PASSWORD = 'phone-check-lantern-77';
+export const SHOPPER = { phone: '0501234515', password: STAFF_PASSWORD };
 const LONG = 'Everlasting garden roses with eucalyptus in a hand painted ceramic vase, extra large';
 const PEOPLE = ['Sheikha Fatima Al Mansoori Al Maktoum', 'Layla Hassan', 'Mohammed Abdulrahman Al Suwaidi', 'Omar Rashid', 'Alexandrina Featherstonehaugh', 'Noura S.'];
 const PRODUCTS: [string, number][] = [
@@ -95,6 +96,7 @@ export async function seedPhoneShop(): Promise<PhoneSeed> {
       const p = await call('/products', 'POST', {
         name, price, sku: `PHONE-LONG-REFERENCE-${seed.runId}-${i}`, status: 'Available', thumbnail: `${API_URL}/uploads/phone-flower-${i}.svg`,
         collectionIds: [seed.collectionId], trackInventory: true,
+        description: '<p>Hand tied on the morning of delivery and sent in water. Recut the stems every second day and keep them out of direct sun.</p><ul><li>About 45 cm tall</li><li>Vase included</li></ul>',
       });
       products.push(p.id);
     }
@@ -121,6 +123,9 @@ export async function seedPhoneShop(): Promise<PhoneSeed> {
       for (const status of flow.slice(0, i % 5)) await call(`/orders/${order.id}/status`, 'PATCH', { status });
     }
 
+    for (const name of ['Anniversary and wedding flowers', 'Get well soon', 'Same day delivery bouquets under 200']) await call('/collections', 'POST', { name });
+    await call('/shop/policy-pages/REFUND', 'PATCH', { content: '<h2>Refunds</h2><p>Tell us within 24 hours of delivery and send a photo. We replace the flowers or pay you back.</p>' });
+
     const supplier = await call('/suppliers', 'POST', { name: 'Royal Flora Holland Middle East Trading and Cold Storage LLC', paymentTerms: 'Net 30 days from invoice', leadTimeDays: 14, currency: 'AED' });
     const ingredient = await call('/shop/ingredients', 'POST', { name: 'Long stem Ecuadorian premium red roses 70 cm', unit: 'stem', costPerUnit: 4.255, trackInventory: true });
     await call('/shop/ingredients', 'POST', { name: 'Satin ribbon', unit: 'metre', costPerUnit: 1.1, trackInventory: true });
@@ -130,7 +135,8 @@ export async function seedPhoneShop(): Promise<PhoneSeed> {
     await call('/customer-segments', 'POST', { name: 'Ordered at least once in the last ninety days', rules: { field: 'orderCount', cmp: 'gte', value: 1 } });
     await call('/shop/discounts', 'POST', { code: `RAMADAN-KAREEM-${seed.runId.slice(-6)}`, type: 'PERCENTAGE', value: 15 });
     await call('/gift-cards', 'POST', { initialValue: 10_000 });
-    await call('/brands', 'POST', { name: 'Maison des Fleurs de Provence et Fils' });
+    const brand = await call('/brands', 'POST', { name: 'Maison des Fleurs de Provence et Fils' });
+    await call(`/products/${products[2]}`, 'PATCH', { brandId: brand.id });
     const template = await call('/templates', 'POST', { title: 'Mother’s Day pre order page with two delivery dates', type: 'MANUAL' });
     const affiliate = await call('/affiliates', 'POST', { name: 'Desert Bloom Lifestyle Photography', mobile: '+971501112233' });
     await call('/affiliates/codes', 'POST', { affiliateId: affiliate.id, code: 'DESERTBLOOM-LIFESTYLE', commissionType: 'percentage', commissionValue: 12.5 });
@@ -145,6 +151,11 @@ export async function seedPhoneShop(): Promise<PhoneSeed> {
     await db.query('UPDATE surveyresponse SET rating = 4, comment = ?, respondedAt = NOW(3) WHERE orderId = ? AND shopId = ?', ['Lovely flowers, though the vase had a small chip on the rim. The driver was very polite and called ahead.', orders[4], shopId]);
     await db.query('INSERT INTO newslettersubscriber (shopId, email, source, createdAt, confirmedAt) VALUES (?, ?, ?, NOW(3), NOW(3))', [shopId, 'a.very.long.newsletter.address@example-customer.com', 'footer']);
     const [[customer]] = await db.query('SELECT id FROM customer WHERE shopId = ? ORDER BY id LIMIT 1', [shopId]);
+
+    const [[tracked]] = await db.query('SELECT trackingToken FROM `order` WHERE id = ?', [orders[2]]);
+    const [[survey]] = await db.query('SELECT token FROM surveyresponse WHERE shopId = ? AND respondedAt IS NULL LIMIT 1', [shopId]);
+    const [[longProduct]] = await db.query('SELECT slug FROM product WHERE id = ?', [products[2]]);
+    const [[collection]] = await db.query('SELECT slug FROM collection WHERE id = ?', [seed.collectionId]);
 
     // One login per role, taken from the invitation so no password login is spent.
     const logins = { admin: stateOf(session) } as Record<Role | 'platform', StorageState>;
@@ -167,6 +178,8 @@ export async function seedPhoneShop(): Promise<PhoneSeed> {
       logins[role] = stateOf(await sessionFrom('/auth/accept-invite', { token, password: STAFF_PASSWORD }));
     }
     const bcrypt = backendModule<{ hash(p: string, r: number): Promise<string> }>('bcryptjs');
+    // Registering would need a phone code (every feature is on), so the shopper who placed ids.order gets a password here.
+    await db.query('UPDATE customer SET passwordHash = ?, registeredAt = NOW(3) WHERE shopId = ? AND phone = ?', [await bcrypt.hash(STAFF_PASSWORD, 4), shopId, SHOPPER.phone]);
     const email = `platform-${seed.runId}@example.com`;
     await db.query('INSERT INTO platformadmin (email, passwordHash, name, failedLoginAttempts, createdAt) VALUES (?, ?, ?, 0, NOW(3))', [email, await bcrypt.hash(STAFF_PASSWORD, 4), 'Platform Operations Administrator']);
     logins.platform = stateOf(await sessionFrom('/platform-auth/login', { email, password: STAFF_PASSWORD }));
@@ -176,6 +189,7 @@ export async function seedPhoneShop(): Promise<PhoneSeed> {
       ids: {
         product: String(products[2]), order: String(orders[5]), orderConfirmed: String(orders[1]), supplier: String(supplier.id), purchaseOrder: String(po.id),
         draftOrder: String(draft.id), campaign: String(campaign.id), template: String(template.id), run: String(run.id), theme: String(theme.id),
+        brand: String(brand.id), collectionSlug: String(collection.slug), trackingToken: String(tracked.trackingToken), surveyToken: String(survey?.token ?? 'none'), productSlug: String(longProduct.slug),
         customer: String(customer.id), outlet: String(seed.outletId), secondOutlet: String(second.id),
       },
     };
@@ -186,11 +200,28 @@ export async function seedPhoneShop(): Promise<PhoneSeed> {
 
 // A session's access lasts 15 minutes and several pages renewing it at the same moment
 // would trip the reuse protection, so each role renews once before its pages open.
-export async function renewLogin(seed: PhoneSeed, who: Role): Promise<StorageState> {
+export async function renewLogin(seed: PhoneSeed, who: Role): Promise<AdminSession> {
   // Only the refresh cookie: with an access cookie beside it the API also wants a CSRF token.
   const cookie = seed.logins[who].cookies.filter((c) => c.name.endsWith('-rt')).map((c) => `${c.name}=${c.value}`).join('; ');
   const res = await retryOn429(() => fetch(`${API_URL}/auth/refresh`, { method: 'POST', headers: { Cookie: cookie } }));
   if (!res.ok) throw new Error(`phone seed: could not renew the ${who} session: ${res.status}`);
-  seed.logins[who] = stateOf(sessionFromResponse(res));
-  return seed.logins[who];
+  const session = sessionFromResponse(res);
+  seed.logins[who] = stateOf(session);
+  return session;
+}
+
+// The looks a shop can have: no theme (the classic layout) and the four starter templates.
+export const LOOKS = ['classic', 'atelier', 'market', 'bloom', 'heritage'] as const;
+export type Look = (typeof LOOKS)[number];
+
+export async function wearLook(seed: PhoneSeed, look: Look): Promise<void> {
+  if (look === 'classic') {
+    // Only a shop kept between runs (PHONE_SEED) has a theme to take off.
+    const db = await localDb();
+    await db.query('UPDATE theme SET isPublished = 0 WHERE shopId = ?', [seed.shopId]).finally(() => db.end());
+    return;
+  }
+  const session = await renewLogin(seed, 'admin');
+  const { id } = await api<{ id: number }>('/themes', { method: 'POST', body: JSON.stringify({ name: `Phone ${look}`, fromTemplate: look }) }, session);
+  await api(`/themes/${id}/publish`, { method: 'POST', body: '{}' }, session);
 }

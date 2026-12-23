@@ -79,7 +79,7 @@ export default function TimeSlotPicker({
                 onChange(s);
                 setOpen(false);
               }}
-              className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-start text-sm text-foreground hover:bg-black/5 transition-colors cursor-pointer"
+              className="flex w-full items-center justify-between gap-2 px-3 py-1.5 max-md:min-h-11 text-start text-sm text-foreground hover:bg-black/5 transition-colors cursor-pointer"
             >
               <span>{s}</span>
               {s === value && <Check className="size-3.5 shrink-0 text-accent-text" />}
