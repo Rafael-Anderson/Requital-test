@@ -232,6 +232,29 @@ describe('Order offers to riders', () => {
     expect(after[2]).toMatchObject({ deliveredToday: 1, toDo: 0 });
     expect(after[2].cashHeld[0].amount).toBe('100.00');
 
+    // The Riders page says the same, and only to this shop and branch.
+    const board = await get(
+      a.adminToken,
+      `/drivers/board?outletId=${outletId}`,
+    ).expect(200);
+    expect(
+      board.body.riders.find(
+        (r: { id: number }) => r.id === riders[0].driverId,
+      ),
+    ).toMatchObject({
+      isOnline: true,
+      activeOrders: 0,
+      deliveredToday: 1,
+      outletIds: [outletId],
+      cashHeld: [{ amount: '100.00', deliveries: 1 }],
+    });
+    expect(
+      (await get(b.adminToken, '/drivers/board').expect(200)).body.riders.some(
+        (r: { id: number }) => r.id === riders[0].driverId,
+      ),
+    ).toBe(false);
+    await get(riders[0].token, '/drivers/board').expect(403);
+
     // The shop takes the cash: a difference needs a note, and it counts once.
     const cash = {
       driverId: riders[0].driverId,

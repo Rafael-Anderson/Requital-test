@@ -8,7 +8,6 @@ import type { BusinessHours, Shop, ShopLanguage } from "@/lib/types";
 import { defaultBusinessHours, mergeBusinessHours } from "@/lib/business-hours";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
-import Checkbox from "@/components/ui/Checkbox";
 import Card from "@/components/ui/Card";
 import SegmentedToggle from "@/components/ui/SegmentedToggle";
 import Toggle from "@/components/ui/Toggle";
@@ -16,8 +15,6 @@ import BusinessHoursEditor from "@/components/BusinessHoursEditor";
 import { useToast } from "@/components/ui/Toast";
 import PageShell from "@/components/ui/PageShell";
 import SettingsContentSkeleton, { SettingsLoadFailed } from "@/components/SettingsContentSkeleton";
-
-const BUSINESS_TYPES = ["Florist", "Gift Shop", "Bakery", "Restaurant", "Grocery", "Retail", "Other"];
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -39,22 +36,10 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 export default function StoreConfigurationPage() {
   const [shop, setShop] = useState<Shop | null>(null);
-  const [businessType, setBusinessType] = useState(BUSINESS_TYPES[0]);
   const [defaultLanguage, setDefaultLanguage] = useState<ShopLanguage>("en");
   const [defaultDeliveryFee, setDefaultDeliveryFee] = useState("0");
-  const [allowPreOrders, setAllowPreOrders] = useState(false);
-  const [customerConfirmationRequired, setCustomerConfirmationRequired] = useState(false);
-  const [externalDeliveryEnabled, setExternalDeliveryEnabled] = useState(false);
-  const [asapDeliveryEnabled, setAsapDeliveryEnabled] = useState(false);
-  const [deliveryCalendarEnabled, setDeliveryCalendarEnabled] = useState(false);
   const [businessHours, setBusinessHours] = useState<BusinessHours>(defaultBusinessHours());
-  const [birthdayDiscountEnabled, setBirthdayDiscountEnabled] = useState(false);
   const [customerSurveyEnabled, setCustomerSurveyEnabled] = useState(false);
-  const [dynamicThemeBuilderEnabled, setDynamicThemeBuilderEnabled] = useState(false);
-  // Moved here from Business Information: it is read by nothing, so it
-  // belongs with the other Coming Soon preferences rather than beside the
-  // real email-notification toggle that does send mail.
-  const [notifyWhatsapp, setNotifyWhatsapp] = useState(false);
   const [disableStoreCart, setDisableStoreCart] = useState(false);
   const [cartDisabledMode, setCartDisabledMode] = useState<"buy_now" | "contact_to_order">("buy_now");
   const [saving, setSaving] = useState(false);
@@ -71,19 +56,10 @@ export default function StoreConfigurationPage() {
         if (!live) return;
         setLoadError(null);
         setShop(s);
-        setBusinessType(s.businessType || BUSINESS_TYPES[0]);
         setDefaultLanguage(s.defaultLanguage);
         setDefaultDeliveryFee(s.defaultDeliveryFee);
-        setAllowPreOrders(s.allowPreOrders);
-        setCustomerConfirmationRequired(s.customerConfirmationRequired);
-        setExternalDeliveryEnabled(s.externalDeliveryEnabled);
-        setAsapDeliveryEnabled(s.asapDeliveryEnabled);
-        setDeliveryCalendarEnabled(s.deliveryCalendarEnabled);
         setBusinessHours(mergeBusinessHours(s.businessHours));
-        setBirthdayDiscountEnabled(s.birthdayDiscountEnabled);
         setCustomerSurveyEnabled(s.customerSurveyEnabled);
-        setDynamicThemeBuilderEnabled(s.dynamicThemeBuilderEnabled);
-        setNotifyWhatsapp(s.notifyWhatsapp);
         setDisableStoreCart(s.disableStoreCart);
         setCartDisabledMode(s.cartDisabledMode);
       })
@@ -99,19 +75,10 @@ export default function StoreConfigurationPage() {
     setSaving(true);
     try {
       await updateShop({
-        businessType,
         defaultLanguage,
         defaultDeliveryFee: Number(defaultDeliveryFee) || 0,
-        allowPreOrders,
-        customerConfirmationRequired,
-        externalDeliveryEnabled,
-        asapDeliveryEnabled,
-        deliveryCalendarEnabled,
         businessHours: JSON.stringify(businessHours),
-        birthdayDiscountEnabled,
         customerSurveyEnabled,
-        dynamicThemeBuilderEnabled,
-        notifyWhatsapp,
         disableStoreCart,
         cartDisabledMode,
       });
@@ -140,20 +107,6 @@ export default function StoreConfigurationPage() {
     <PageShell>
       <div className="space-y-4">
         <Section title="General">
-          <Field label="Business Type">
-            <select
-              value={businessType}
-              onChange={(e) => setBusinessType(e.target.value)}
-              className="flex h-9 w-full rounded-[10px] border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 px-3 py-2 text-sm shadow-sm shadow-black/5 outline-none cursor-pointer transition-shadow focus:border-accent focus:ring-[3px] focus:ring-accent/20"
-            >
-              {BUSINESS_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          </Field>
-
           <Field label="Default Language">
             <SegmentedToggle
               value={defaultLanguage}
@@ -163,6 +116,9 @@ export default function StoreConfigurationPage() {
                 { value: "ar", label: "Arabic" },
               ]}
             />
+            <p className="text-xs text-text-faint mt-1.5">
+              Arabic makes order emails read right to left and picks your Arabic WhatsApp template. The store and the email wording stay in English.
+            </p>
           </Field>
 
           <div>
@@ -175,7 +131,11 @@ export default function StoreConfigurationPage() {
               onChange={(e) => setDefaultDeliveryFee(e.target.value)}
             />
             <p className="text-xs text-text-faint mt-1.5">
-              Added to every order&apos;s total automatically. Orders don&apos;t set their own fee yet.
+              Charged when no delivery zone matches the address. Set fees by area in{" "}
+              <Link href="/settings/outlets" className="text-accent-text dark:text-accent hover:underline">
+                Outlets &gt; Delivery zones
+              </Link>
+              .
             </p>
           </div>
 
@@ -203,6 +163,13 @@ export default function StoreConfigurationPage() {
 
             <Card>
               <p className="text-sm font-medium text-text-secondary dark:text-zinc-400 mb-2">Business Hours</p>
+              <p className="text-xs text-text-faint mb-3">
+                Only used to time your daily sales summary email. The hours customers can choose are under{" "}
+                <Link href="/settings/fulfilment/delivery" className="text-accent-text dark:text-accent hover:underline">
+                  Fulfilment
+                </Link>
+                .
+              </p>
               <BusinessHoursEditor value={businessHours} onChange={setBusinessHours} />
             </Card>
 
@@ -273,56 +240,6 @@ export default function StoreConfigurationPage() {
               <p className="text-xs text-text-faint mt-3">
                 Emails the customer a short rating + comment survey once their order is marked delivered. Customers can agree to show their feedback on your store; you choose which to show under Customers &gt; Reviews.
               </p>
-            </Card>
-
-            <Card>
-              <h3 className="text-[15px] font-bold text-text-primary dark:text-zinc-50 mb-1">Coming Soon</h3>
-              <p className="text-xs text-text-faint mb-3">
-                Saves a preference now, but the feature behind it doesn&apos;t exist yet. Toggling has no effect
-                until it&apos;s built.
-              </p>
-              <div className="space-y-2">
-                <Checkbox
-                  label="External delivery enabled"
-                  checked={externalDeliveryEnabled}
-                  onChange={(e) => setExternalDeliveryEnabled(e.target.checked)}
-                />
-                <Checkbox
-                  label="Allow pre-orders"
-                  checked={allowPreOrders}
-                  onChange={(e) => setAllowPreOrders(e.target.checked)}
-                />
-                <Checkbox
-                  label="Allow WhatsApp Notifications"
-                  checked={notifyWhatsapp}
-                  onChange={(e) => setNotifyWhatsapp(e.target.checked)}
-                />
-                <Checkbox
-                  label='"As soon as possible" delivery option enabled'
-                  checked={asapDeliveryEnabled}
-                  onChange={(e) => setAsapDeliveryEnabled(e.target.checked)}
-                />
-                <Checkbox
-                  label="Birthday discount enabled"
-                  checked={birthdayDiscountEnabled}
-                  onChange={(e) => setBirthdayDiscountEnabled(e.target.checked)}
-                />
-                <Checkbox
-                  label="Customer confirmation required for order"
-                  checked={customerConfirmationRequired}
-                  onChange={(e) => setCustomerConfirmationRequired(e.target.checked)}
-                />
-                <Checkbox
-                  label="Dynamic theme builder enabled"
-                  checked={dynamicThemeBuilderEnabled}
-                  onChange={(e) => setDynamicThemeBuilderEnabled(e.target.checked)}
-                />
-                <Checkbox
-                  label="Enable delivery calendar / timeslots"
-                  checked={deliveryCalendarEnabled}
-                  onChange={(e) => setDeliveryCalendarEnabled(e.target.checked)}
-                />
-              </div>
             </Card>
           </div>
         </div>

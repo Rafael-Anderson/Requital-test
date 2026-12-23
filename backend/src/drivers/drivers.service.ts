@@ -13,6 +13,9 @@ import type { TenantContext } from '../common/tenant-context';
 import { resolveOutletFilter } from '../common/outlet-scope';
 import { BranchRolesService } from '../branch-roles/branch-roles.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
+import { RIDER_ONLINE } from '../riders/rider-candidates';
+import { startOfDay } from '../riders/slot-time';
+import { DriverCashService } from './driver-cash.service';
 import {
   CreateDriverDto,
   ListDriversQueryDto,
@@ -35,6 +38,7 @@ export class DriversService {
     private readonly db: DatabaseService,
     private readonly branchRoles: BranchRolesService,
     private readonly audit: AuditLogService,
+    private readonly cash: DriverCashService,
   ) {}
 
   async findAll(
@@ -61,6 +65,85 @@ export class DriversService {
       `SELECT * FROM driver WHERE ${conditions.join(' AND ')} ORDER BY active DESC, name ASC`,
       params,
     );
+  }
+
+  // The Riders page: who is online, what each has to do, and the cash they hold.
+  // For one branch, its own deliveries and cash only, plus anyone who still
+  // holds that branch's cash but no longer works there.
+  async board(ctx: TenantContext, requestedOutletId?: number) {
+    const outletId = resolveOutletFilter(ctx, requestedOutletId);
+    const cash = await this.cash.held(ctx, outletId);
+    const at = outletId === undefined ? '' : ' AND r.outletId = ?';
+    const atParams = outletId === undefined ? [] : [outletId];
+    const holding = cash.drivers.map((d) => d.driverId);
+    const [shop] = await this.db.query<RowDataPacket[]>(
+      `SELECT timezone FROM shop WHERE id = ?`,
+      [ctx.shopId],
+    );
+    const drivers = await this.db.query<RowDataPacket[]>(
+      `SELECT d.id, d.name, d.phone, d.active, d.userId, d.lastSeenAt,
+              ${RIDER_ONLINE} AS isOnline,
+              (SELECT u.invitePending FROM user u WHERE u.id = d.userId AND u.shopId = d.shopId) AS invitePending
+         FROM driver d
+        WHERE d.shopId = ?${
+          outletId === undefined
+            ? ''
+            : ` AND (d.${AT_OUTLET}${holding.length ? ` OR d.id IN (${holding.map(() => '?').join(', ')})` : ''})`
+        }
+        ORDER BY d.active DESC, d.name, d.id`,
+      [ctx.shopId, ...atParams, ...(outletId === undefined ? [] : holding)],
+    );
+    if (drivers.length === 0) return { riders: [], handovers: cash.handovers };
+    const ids = drivers.map((d) => d.id as number);
+    const list = `(${ids.map(() => '?').join(', ')})`;
+    const [counts, outlets, areas] = await Promise.all([
+      this.db.query<RowDataPacket[]>(
+        `SELECT r.driverId,
+                SUM(s.activeOrderId IS NOT NULL AND r.status IN ('draft', 'dispatched', 'in_progress')) AS activeOrders,
+                SUM(s.status = 'delivered' AND s.deliveredAt >= ?) AS deliveredToday
+           FROM deliveryrunstop s JOIN deliveryrun r ON r.id = s.runId AND r.shopId = s.shopId
+          WHERE s.shopId = ? AND r.driverId IN ${list}${at}
+          GROUP BY r.driverId`,
+        [startOfDay(shop.timezone as string), ctx.shopId, ...ids, ...atParams],
+      ),
+      this.db.query<RowDataPacket[]>(
+        `SELECT driverId, outletId FROM driveroutlet WHERE driverId IN ${list} ORDER BY outletId`,
+        ids,
+      ),
+      this.db.query<RowDataPacket[]>(
+        `SELECT x.driverId, g.nameEn AS name FROM driverregion x JOIN region g ON g.id = x.regionId WHERE x.driverId IN ${list}
+         UNION ALL
+         SELECT x.driverId, z.name FROM driverzone x JOIN deliveryzone z ON z.id = x.zoneId WHERE x.driverId IN ${list}
+         ORDER BY name`,
+        [...ids, ...ids],
+      ),
+    ]);
+    const count = new Map(counts.map((c) => [c.driverId as number, c]));
+    const held = new Map(cash.drivers.map((d) => [d.driverId, d.held]));
+    const of = (rows: RowDataPacket[], id: number) =>
+      rows.filter((x) => x.driverId === id);
+    return {
+      riders: drivers.map((d) => {
+        const id = d.id as number;
+        return {
+          id,
+          name: d.name as string,
+          phone: d.phone as string,
+          active: Boolean(d.active),
+          userId: d.userId as number | null,
+          invitePending: Boolean(d.invitePending),
+          isOnline: Boolean(d.active) && Number(d.isOnline) === 1,
+          lastSeenAt: d.lastSeenAt as Date | null,
+          outletIds: of(outlets, id).map((o) => o.outletId as number),
+          // Empty = every area.
+          areas: of(areas, id).map((a) => a.name as string),
+          activeOrders: Number(count.get(id)?.activeOrders ?? 0),
+          deliveredToday: Number(count.get(id)?.deliveredToday ?? 0),
+          cashHeld: held.get(id) ?? [],
+        };
+      }),
+      handovers: cash.handovers,
+    };
   }
 
   // The one scoped lookup every by-id operation goes through. `permission` is

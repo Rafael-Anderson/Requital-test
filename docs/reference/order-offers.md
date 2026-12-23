@@ -32,6 +32,12 @@ Online means the switch is on **and** the account has a live session, so a rider
 
 A 3 second tick closes offers whose time is up (`nobodyTook()`): alert staff, ask again up to `maxRounds`, or widen from an area to every rider and then alert. The alert (`attention`) stays on every staff page until the order is sent again or put away. The same tick sends the scheduled ones and closes stops of orders staff finished by hand.
 
+## The Riders page
+
+`GET /drivers/board` (admin, manager, branch) feeds Orders > Riders at `/orders/drivers`: who is online, orders in hand, delivered today (the shop's day), areas, cash held and the last 50 handovers. A branch user sees their own branch. A rider who moved away but still holds this branch's cash stays listed. Without `rider_accounts` the same address shows the plain Drivers list.
+
+"Cash received" is `POST /delivery-runs/cash-received`. The screen sends the amount it showed: if a delivery closed meanwhile the answer is 409 `cash_changed` and nothing is settled. A different amount needs a note. Both amounts are kept in `drivercashhandover`.
+
 ## Taking back
 
 Staff can cancel an offer, take an order back or send it to somebody else at any time; a rider can hand it back before pickup if the setting allows. The stop is closed, the history row stays.

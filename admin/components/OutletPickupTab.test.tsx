@@ -35,10 +35,9 @@ describe("OutletPickupTab shop-wide summary", () => {
       </ToastProvider>,
     );
 
-    await screen.findByText("Preparation + pickup time");
+    await screen.findByText("Preparation time");
     expect(screen.getByText("Card (online), Cash on Pickup")).toBeInTheDocument();
     expect(screen.getByText("15 min")).toBeInTheDocument();
-    expect(screen.getByText("20 min")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Change for all outlets/ })).toHaveAttribute(
       "href",
       "/settings/fulfilment/pickup",
@@ -52,7 +51,7 @@ describe("OutletPickupTab shop-wide summary", () => {
         <OutletPickupTab outlet={outlet} onSaved={vi.fn()} />
       </ToastProvider>,
     );
-    await screen.findByText("Preparation + pickup time");
+    await screen.findByText("Preparation time");
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(updateShop).not.toHaveBeenCalled();

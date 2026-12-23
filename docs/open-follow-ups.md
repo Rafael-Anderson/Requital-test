@@ -62,8 +62,9 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 
 ## Settings and routes that lead nowhere (audit, 2026-12-23)
 
-- "Preparation + Delivery Time" and "Preparation + Pickup Time" are saved and read by nothing.
-- Store Configuration shows "Coming Soon" switches that do nothing: pre-orders, WhatsApp notifications (`notifyWhatsapp`), birthday discount, customer confirmation, dynamic theme builder, delivery calendar. Build or remove each. `asapDeliveryEnabled` and `externalDeliveryEnabled` are unused too.
+- The settings nobody read were taken off the screens on 2026-12-23. Values are kept. Full list, and settings worth building: `docs/reference/settings-audit.md`.
+- The TRN is asked for at signup, has no edit screen and is printed on no invoice.
+- A return can stay `retrying` for good if the process dies during a refund retry; set it back to `failed` by hand after checking the gateway. A failed refund that staff settled in the gateway's own dashboard keeps showing as failed: there is no "mark as refunded".
 - No merchant screen: `GET /audit-log`, `/channels/stats`, channel prep time (no provider implements it), replaying a channel event, deleting a channel mapping.
 - No staff screen: the currency-rates editor, `zone-mapping-status`, shops without a subscription.
 - The draft-order routes `/complete` and `/send-invoice` have no caller.

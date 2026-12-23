@@ -35,6 +35,14 @@ export class DriversController {
     return this.drivers.findAll(ctx, query);
   }
 
+  @Get('board')
+  board(
+    @CurrentUser() ctx: TenantContext,
+    @Query() query: ListDriversQueryDto,
+  ) {
+    return this.drivers.board(ctx, query.outletId);
+  }
+
   @Get(':id')
   findOne(
     @CurrentUser() ctx: TenantContext,

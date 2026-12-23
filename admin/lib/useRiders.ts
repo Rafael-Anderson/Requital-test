@@ -10,20 +10,26 @@ const LIVE_POLL_MS = 5_000;
 
 // Does this shop use rider accounts, and may this person send orders to them?
 export function useRidersOn(): boolean {
+  return useRiderAccounts() === true;
+}
+
+// The same, but null until the shop has answered, for a page that looks
+// different with and without rider accounts.
+export function useRiderAccounts(): boolean | null {
   const { user } = useAuth();
-  const [on, setOn] = useState(false);
+  const [on, setOn] = useState<boolean | null>(null);
   const allowed = canWorkOrders(user);
   useEffect(() => {
     if (!allowed) return;
     let live = true;
     getShopBasics()
       .then((s) => live && setOn(s.riderAccounts === true))
-      .catch(() => {});
+      .catch(() => live && setOn(false));
     return () => {
       live = false;
     };
   }, [allowed]);
-  return allowed && on;
+  return allowed ? on : false;
 }
 
 // Offers running now and orders that need somebody to look, by order.

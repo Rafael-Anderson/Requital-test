@@ -1,5 +1,5 @@
 import type { RiderCash, RiderHistoryItem, RiderMe, RiderOffers, RiderOrder } from "./rider";
-import type { LiveOffer, RiderSettings, RiderSettingsAnswer, RiderState, SendMode } from "./riders";
+import type { RiderBoard, LiveOffer, RiderSettings, RiderSettingsAnswer, RiderState, SendMode } from "./riders";
 import type { OrderListSort, OrderSource } from "./order-sources";
 import type {
   UdoraFilterShop,
@@ -1457,6 +1457,11 @@ export function updateOrderDeliveryFee(id: number, deliveryFee: number) {
 
 export function getOrderReturns(orderId: number) {
   return apiFetch<OrderReturn[]>(`/orders/${orderId}/returns`);
+}
+
+// Sends a refund the gateway refused again, with the key it was first sent with.
+export function retryProviderRefund(orderId: number, returnId: number) {
+  return apiFetch<OrderReturn>(`/orders/${orderId}/returns/${returnId}/retry-provider-refund`, { method: "POST" });
 }
 
 export function createOrderReturn(
@@ -2991,6 +2996,15 @@ export function listDrivers(params: { outletId?: number | null; active?: boolean
   if (params.active !== undefined) qs.set("active", String(params.active));
   const q = qs.toString();
   return apiFetch<Driver[]>(`/drivers${q ? `?${q}` : ""}`);
+}
+
+// The Riders page: who is online, what each has, and the cash each holds.
+export function getRiderBoard(outletId?: number | null) {
+  return apiFetch<RiderBoard>(`/drivers/board${outletId ? `?outletId=${outletId}` : ""}`);
+}
+
+export function receiveRiderCash(data: { driverId: number; outletId?: number; currency: string; expected: string; received: string; note?: string }) {
+  return apiFetch<unknown>("/delivery-runs/cash-received", { method: "POST", body: JSON.stringify(data) });
 }
 
 export function createDriver(data: { name: string; phone: string; outletId?: number }) {

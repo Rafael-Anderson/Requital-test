@@ -30,7 +30,6 @@ export default function ShopDeliverySettingsForm() {
   const [hours, setHours] = useState(defaultBusinessHours());
   const [timeSlotGapMinutes, setTimeSlotGapMinutes] = useState(60);
   const [preparationTimeMinutes, setPreparationTimeMinutes] = useState(15);
-  const [preparationPlusDeliveryTimeMinutes, setPreparationPlusDeliveryTimeMinutes] = useState(45);
   const [estimatedFrom, setEstimatedFrom] = useState(30);
   const [estimatedTo, setEstimatedTo] = useState(60);
   const [estimatedUnit, setEstimatedUnit] = useState<"minutes" | "hours" | "days">("minutes");
@@ -58,7 +57,6 @@ export default function ShopDeliverySettingsForm() {
         setHours(mergeBusinessHours(s.deliveryHours));
         setTimeSlotGapMinutes(s.deliveryTimeSlotGapMinutes);
         setPreparationTimeMinutes(s.deliveryPreparationTimeMinutes);
-        setPreparationPlusDeliveryTimeMinutes(s.deliveryPreparationPlusDeliveryTimeMinutes);
         setEstimatedFrom(s.estimatedDeliveryTimeFrom);
         setEstimatedTo(s.estimatedDeliveryTimeTo);
         setEstimatedUnit(s.estimatedDeliveryTimeUnit);
@@ -84,7 +82,6 @@ export default function ShopDeliverySettingsForm() {
         deliveryHours: hours,
         deliveryTimeSlotGapMinutes: timeSlotGapMinutes,
         deliveryPreparationTimeMinutes: preparationTimeMinutes,
-        deliveryPreparationPlusDeliveryTimeMinutes: preparationPlusDeliveryTimeMinutes,
         estimatedDeliveryTimeFrom: estimatedFrom,
         estimatedDeliveryTimeTo: estimatedTo,
         estimatedDeliveryTimeUnit: estimatedUnit,
@@ -150,20 +147,16 @@ export default function ShopDeliverySettingsForm() {
               onChange={(value) => setTimeSlotGapMinutes(Number(value))}
               options={TIME_SLOT_PRESETS.map((p) => ({ value: String(p.minutes), label: p.label }))}
             />
-            <Input
-              label="Preparation Time (minutes)"
-              type="number"
-              min="0"
-              value={preparationTimeMinutes}
-              onChange={(e) => setPreparationTimeMinutes(Number(e.target.value))}
-            />
-            <Input
-              label="Preparation + Delivery Time (minutes)"
-              type="number"
-              min="0"
-              value={preparationPlusDeliveryTimeMinutes}
-              onChange={(e) => setPreparationPlusDeliveryTimeMinutes(Number(e.target.value))}
-            />
+            <div>
+              <Input
+                label="Preparation Time (minutes)"
+                type="number"
+                min="0"
+                value={preparationTimeMinutes}
+                onChange={(e) => setPreparationTimeMinutes(Number(e.target.value))}
+              />
+              <p className="mt-1.5 text-xs text-text-faint">Your target for the preparation time report. It does not change the times customers can choose.</p>
+            </div>
           </div>
 
           <div>

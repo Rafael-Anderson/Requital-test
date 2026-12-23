@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createOrderReturn, getOrderReturns } from "@/lib/api";
+import { createOrderReturn, getOrderReturns, retryProviderRefund } from "@/lib/api";
 import type { Order, OrderReturn } from "@/lib/types";
+import { TriangleAlert } from "lucide-react";
 import Button from "@/components/ui/Button";
 import Checkbox from "@/components/ui/Checkbox";
 import Combobox from "@/components/ui/Combobox";
@@ -11,6 +12,7 @@ import { useToast } from "@/components/ui/Toast";
 import { formatAmount } from "@/lib/money";
 import Money from "@/components/Money";
 import CurrencySymbol from "@/components/CurrencySymbol";
+import { confirmDialog } from "@/lib/dialogs";
 import { orderItemName } from "@/lib/variant-label";
 
 const RETURN_REASONS: { value: OrderReturn["reason"]; label: string }[] = [
@@ -19,6 +21,15 @@ const RETURN_REASONS: { value: OrderReturn["reason"]; label: string }[] = [
   { value: "changed_mind", label: "Customer changed mind" },
   { value: "other", label: "Other" },
 ];
+
+const unpaid = (r: OrderReturn) => r.providerRefundStatus === "failed" || r.providerRefundStatus === "retrying";
+
+function howRefunded(r: OrderReturn): string {
+  if (r.providerRefundStatus === "failed") return "card refund failed";
+  if (r.providerRefundStatus === "retrying") return "card refund being tried again";
+  if (r.refundMethod === "provider") return r.providerRefundStatus === "pending" ? "refund sent to the gateway, not confirmed yet" : "refunded via gateway";
+  return r.refundMethod === "store_credit" ? "refunded to store credit" : "manual refund";
+}
 
 export default function OrderReturnsSection({
   order,
@@ -38,6 +49,7 @@ export default function OrderReturnsSection({
   const [amountTouched, setAmountTouched] = useState(false);
   const [refundTo, setRefundTo] = useState<"original" | "store_credit">("original");
   const [saving, setSaving] = useState(false);
+  const [retrying, setRetrying] = useState<number | null>(null);
   const toast = useToast();
 
   useEffect(() => {
@@ -45,6 +57,26 @@ export default function OrderReturnsSection({
       .then(setReturns)
       .catch(() => setReturns([]));
   }, [order.id]);
+
+  async function retry(r: OrderReturn) {
+    const yes = await confirmDialog({
+      message: "Send this refund to the payment gateway again? If you already refunded it in the gateway's own dashboard, do not try again: the customer could be paid twice.",
+      confirmLabel: "Try the refund again",
+    });
+    if (!yes) return;
+    setRetrying(r.id);
+    try {
+      const now = await retryProviderRefund(order.id, r.id);
+      toast(now.providerRefundStatus === "pending" ? "Refund sent. The gateway will confirm it" : "Refund sent to the customer");
+      onChanged?.();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "The refund did not go through", "error");
+    } finally {
+      setRetrying(null);
+      // Read it back either way: another person may have retried it meanwhile.
+      getOrderReturns(order.id).then(setReturns).catch(() => {});
+    }
+  }
 
   if (order.status !== "delivered" && !returns?.length) return null;
 
@@ -89,14 +121,15 @@ export default function OrderReturnsSection({
     }
     setSaving(true);
     try {
-      await createOrderReturn(order.id, {
+      const saved = await createOrderReturn(order.id, {
         items,
         reason,
         restock,
         refundAmount: amountTouched ? Number(refundAmount) : undefined,
         refundTo,
       });
-      toast("Return processed");
+      if (saved.providerRefundStatus === "failed") toast("The return is saved, but the card refund failed. Try the refund again below", "error");
+      else toast("Return processed");
       setInitiating(false);
       setSelected({});
       setAmountTouched(false);
@@ -128,14 +161,27 @@ export default function OrderReturnsSection({
             <div key={r.id} className="text-sm border border-border rounded-md p-2.5 dark:border-white/10">
               <div className="flex justify-between">
                 <span className="font-medium">
-                  <Money amount={r.refundAmount} currency={order.currency} /> refunded
+                  <Money amount={r.refundAmount} currency={order.currency} /> {unpaid(r) ? "to refund" : "refunded"}
                 </span>
                 <span className="text-xs text-text-muted">{new Date(r.createdAt).toLocaleDateString()}</span>
               </div>
               <div className="text-xs text-text-muted mt-0.5 capitalize">
-                {r.reason.replace(/_/g, " ")} · {r.refundMethod === "provider" ? "refunded via gateway" : r.refundMethod === "store_credit" ? "refunded to store credit" : "manual refund"} ·{" "}
+                {r.reason.replace(/_/g, " ")} · {howRefunded(r)} ·{" "}
                 {r.restocked ? "restocked" : "not restocked"} · by {r.staff.name}
               </div>
+              {r.providerRefundStatus === "failed" && (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md bg-danger-bg p-2.5 text-danger-text dark:bg-red-500/15 dark:text-red-300">
+                  <span className="flex min-w-0 items-start gap-1.5">
+                    <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    This card refund failed. The customer has most likely not been paid back.
+                  </span>
+                  {canManage && (
+                    <Button variant="secondary" size="sm" onClick={() => void retry(r)} loading={retrying === r.id} disabled={retrying !== null}>
+                      Try the refund again
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
           ))}
         </div>

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { ChannelOrder } from "@/lib/types";
 
 const api = vi.hoisted(() => ({
+  getShopBasics: vi.fn(async () => ({})),
   getChannelAvailability: vi.fn(),
   listChannelOrders: vi.fn(),
   acceptChannelOrder: vi.fn(),

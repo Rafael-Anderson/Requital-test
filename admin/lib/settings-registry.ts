@@ -37,7 +37,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { href: "/settings/business/information", label: "Business Information", description: "Name, logo, legal details, contact and notifications" },
       { href: "/settings/business/domain", label: "Domain", description: "Your store address and custom domain" },
       { href: "/settings/business/sending-domain", label: "Sending domain", description: "Send customer emails from your own domain" },
-      { href: "/settings/business/store-configuration", label: "Store Configuration", description: "Business type, language, cart and checkout behaviour" },
+      { href: "/settings/business/store-configuration", label: "Store Configuration", description: "Language, default delivery fee, cart and checkout behaviour" },
       { href: "/settings/business/custom-fields", label: "Custom fields", description: "Extra fields on products and other records" },
       { href: "/settings/business/plan-billing", label: "Plan & Billing", description: "Your plan, this month's order usage and what the plan includes" },
     ],
@@ -142,9 +142,6 @@ const SETTINGS: SettingEntry[] = [
   { label: "Description", page: "/settings/business/information" },
   { label: "Country", page: "/settings/business/information" },
   { label: "Address", page: "/settings/business/information" },
-  { label: "TRN", page: "/settings/business/information", keywords: "tax registration number vat" },
-  { label: "Website URL", page: "/settings/business/information" },
-  { label: "Operating model", page: "/settings/business/information", keywords: "branch count" },
   { label: "Email notifications", page: "/settings/business/information", keywords: "notify" },
   { label: "Abandoned cart recovery emails", page: "/settings/business/information", keywords: "abandoned cart reminder" },
   { label: "Low-stock summary email", page: "/settings/business/information", keywords: "digest inventory" },
@@ -155,11 +152,9 @@ const SETTINGS: SettingEntry[] = [
   // Sending domain
   { label: "Sending domain", page: "/settings/business/sending-domain", keywords: "email from address dns spf dkim customer emails" },
   // Store Configuration (the settings that stayed)
-  { label: "Business type", page: "/settings/business/store-configuration" },
   { label: "Default language", page: "/settings/business/store-configuration", keywords: "arabic english" },
   { label: "Default delivery fee", page: "/settings/business/store-configuration", keywords: "shipping" },
   { label: "Business hours", page: "/settings/business/store-configuration", keywords: "opening" },
-  { label: "External delivery", page: "/settings/business/store-configuration", keywords: "courier" },
   { label: "Disable store cart", page: "/settings/business/store-configuration", keywords: "buy now contact to order" },
   { label: "Customer survey", page: "/settings/business/store-configuration", keywords: "post-purchase feedback rating" },
   // Money & Tax
