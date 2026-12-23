@@ -16,9 +16,16 @@ Background: `docs/reference/admin-ui.md`.
 - Every page's outer wrapper is `PageShell` with the variant that fits the content. No hand-rolled `max-w-*`.
 - A new settings page must be in `lib/settings-registry.ts`, and a new theme setting in `theme-builder-registry.ts` and `theme-builder-panel.ts`, or nobody can reach it.
 - Settings: sections in `Card`; short fields in a 1/2/3-column grid that collapses to one; `Toggle` for on/off (grey when off, not red), `Checkbox` for multi-select.
-- Below `md`, a list with a primary action renders `CardList`; other wide tables scroll in `ScrollFade`. Never hide overflow on `html` or `body`.
+- Never hide overflow on `html` or `body`.
 - Put a switch for an unbuilt feature under Coming Soon, and move it out when it works.
 - Simple mode trims Customers, Dashboard and the product form, never the order screens, and never removes a capability.
+
+**Phones (below `md`; desktop never changes)**
+- `e2e/tests/phone-pages.spec.ts` opens every route for every role at 320, 375 and 430 px and fails on sideways scrolling, a control under 44 px or an input under 16 px. It reads the routes from `app/`; a page with a parameter needs an entry in `e2e/phone-routes.ts`. Run it before you push, then look at the page: passing is not enough.
+- Nothing scrolls sideways except image galleries and the theme preview. A table becomes `CardList` (sort and bulk actions kept), a row of tabs becomes the title menu or equal-width tabs, filters go in `PhoneFilter`.
+- Use `components/phone/`: `PhoneTopBar` and `StaffBar` (drawn once by `AppChrome`), `FilterButton`, `ActionBar` (the one main action, fixed above the safe area), `NoticeLine` (all banners), `MenuCard`, `PhotoTile`, `TouchGrip` (dragging by touch). `lib/phone-chrome.ts` says which paths are main screens.
+- A page title comes from `ui/PageTitle` and its main action from `phone/CreateButton`; both know where to go on a phone. Move a capability, never remove it.
+- Touch sizes and phone colours live in one block at the end of `globals.css`. Text is at least 14 px, 12 px only for a badge.
 
 **Components**
 - Use `components/ui/` before writing a new one. `useToast()`, `confirmDialog()`, `promptDialog()` instead of browser dialogs. Cancelling an order always uses `CancelOrderDialog`.

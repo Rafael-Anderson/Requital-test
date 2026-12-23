@@ -44,7 +44,7 @@ interface Found extends PhoneProblem { at: string }
 
 // The buttons that open something: a sheet, a menu or a form. Never one that saves,
 // sends, accepts or deletes.
-const OPENS = /^(filter|new |add|create|edit|import|more|options|actions|set up|how |invite|merge|issue|adjust|change|choose|account|alerts|notifications|sections|order type|enter|receive|log |see |view )/i;
+const OPENS = /^(filter|new |add|create|edit|import|more|options|actions|set up|how |invite|merge|issue|adjust|change|choose|account|alerts|notifications|sections|order type|enter|receive|log (?!out)|see |view )/i;
 const OPENED = '[role="dialog"], [role="menu"]';
 
 const opened = new Set<string>();

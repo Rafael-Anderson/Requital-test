@@ -508,6 +508,11 @@ input:autofill:focus {
    on every page. In the base layer where a page may ask for more (min-h-[52px]),
    unlayered where nothing may ask for less. Desktop never matches this block. */
 @media (max-width: 767.98px) {
+  /* The raw server message above a list that already says it could not load. */
+  .inline-error:has(~ .load-failed, ~ * .load-failed) {
+    display: none;
+  }
+
   :root {
     --text-xs: 0.8125rem;
     --text-sm: 0.9375rem;

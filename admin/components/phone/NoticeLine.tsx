@@ -1,16 +1,32 @@
 "use client";
 
-import { useState } from "react";
-import { ChevronRight, TriangleAlert } from "lucide-react";
+import { useState, useSyncExternalStore } from "react";
+import { ChevronRight, TriangleAlert, WifiOff } from "lucide-react";
 import NoticeSheet from "@/components/phone/NoticeSheet";
 import { useNotices } from "@/lib/notices";
+
+function watchNetwork(changed: () => void) {
+  window.addEventListener("online", changed);
+  window.addEventListener("offline", changed);
+  return () => {
+    window.removeEventListener("online", changed);
+    window.removeEventListener("offline", changed);
+  };
+}
 
 // The strips a desktop stacks above the page, as one line.
 export default function NoticeLine() {
   const notices = useNotices();
   const [open, setOpen] = useState(false);
+  const offline = useSyncExternalStore(watchNetwork, () => !navigator.onLine, () => false);
   return (
     <>
+      {offline && (
+        <p role="status" className="flex min-h-11 items-center gap-2.5 bg-brand-ink px-5 text-sm font-medium text-white md:hidden">
+          <WifiOff className="size-4 shrink-0 text-brand-mint" aria-hidden="true" />
+          You are offline. This is the last update we have.
+        </p>
+      )}
       {notices.length > 0 && (
         <button
           type="button"
