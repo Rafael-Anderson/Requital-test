@@ -15,6 +15,7 @@ import {
 import { DatabaseService } from '../database/database.service';
 import { trimDecimal } from '../database/decimal.util';
 import type { DraftorderRow, DraftorderitemRow } from '../db/types';
+import { isOutletPinned, resolveOutletFilter } from '../common/outlet-scope';
 import type { TenantContext } from '../common/tenant-context';
 import { ProductsService } from '../products/products.service';
 import { DiscountsService } from '../discounts/discounts.service';
@@ -130,6 +131,11 @@ export class DraftOrdersService {
     const pageSize = query.pageSize ?? 20;
     const where = ['d.shopId = ?'];
     const params: (string | number)[] = [ctx.shopId];
+    const outletId = resolveOutletFilter(ctx);
+    if (outletId !== undefined) {
+      where.push('d.outletId = ?');
+      params.push(outletId);
+    }
     if (query.status) {
       const statuses = DRAFT_ORDER_FILTERS[query.status];
       where.push(`d.status IN (${statuses.map(() => '?').join(', ')})`);
@@ -164,12 +170,13 @@ export class DraftOrdersService {
 
   async findOne(ctx: TenantContext, id: number) {
     await this.syncStatuses(ctx.shopId, id);
-    const draft = await this.loadOne(ctx.shopId, id);
+    const draft = await this.loadFor(ctx, id);
     return this.toDetail(ctx, draft);
   }
 
   // The builder's live bill split for an unsaved form.
   async preview(ctx: TenantContext, dto: DraftOrderFieldsDto) {
+    this.assertMaySetPrices(ctx, dto);
     if (!dto.outletId) throw new BadRequestException('outletId is required');
     await this.assertOutlet(ctx, dto.outletId);
     const items = await this.pricing.normaliseItems(
@@ -186,6 +193,7 @@ export class DraftOrdersService {
   // ---------------------------------------------------------------- writes
 
   async create(ctx: TenantContext, dto: DraftOrderFieldsDto) {
+    this.assertMaySetPrices(ctx, dto);
     if (!dto.outletId) throw new BadRequestException('outletId is required');
     if (!dto.customerName?.trim())
       throw new BadRequestException('customerName is required');
@@ -279,8 +287,9 @@ export class DraftOrdersService {
   // first, which ends its gateway session: a payment that still lands on it is
   // recorded and flagged for a refund, never applied (F8).
   async update(ctx: TenantContext, id: number, dto: DraftOrderFieldsDto) {
+    this.assertMaySetPrices(ctx, dto);
     await this.syncStatuses(ctx.shopId, id);
-    const draft = await this.loadOne(ctx.shopId, id);
+    const draft = await this.loadFor(ctx, id);
     if (draft.status === 'COMPLETED' || draft.status === 'CANCELLED') {
       throw new BadRequestException(
         `Cannot edit a draft order that is already '${draft.status}'`,
@@ -439,7 +448,7 @@ export class DraftOrdersService {
 
   async cancel(ctx: TenantContext, id: number) {
     await this.syncStatuses(ctx.shopId, id);
-    const draft = await this.loadOne(ctx.shopId, id);
+    const draft = await this.loadFor(ctx, id);
     if (draft.status === 'COMPLETED' || draft.status === 'CANCELLED') {
       throw new BadRequestException(
         `Cannot cancel a draft order that is already '${draft.status}'`,
@@ -469,7 +478,7 @@ export class DraftOrdersService {
   // priced snapshot. The draft stays a draft: no order, no stock held.
   async sendLink(ctx: TenantContext, id: number) {
     await this.syncStatuses(ctx.shopId, id);
-    const draft = await this.loadOne(ctx.shopId, id);
+    const draft = await this.loadFor(ctx, id);
     if (
       draft.status !== 'OPEN' &&
       draft.status !== 'INVOICE_SENT' &&
@@ -540,7 +549,7 @@ export class DraftOrdersService {
   // The link stops working; the draft goes back to OPEN.
   async cancelLink(ctx: TenantContext, id: number) {
     await this.syncStatuses(ctx.shopId, id);
-    const draft = await this.loadOne(ctx.shopId, id);
+    const draft = await this.loadFor(ctx, id);
     if (
       draft.status !== 'INVOICE_SENT' &&
       draft.status !== 'AWAITING_PAYMENT'
@@ -569,7 +578,7 @@ export class DraftOrdersService {
   // path). Needs a live link and a customer email.
   async sendEmail(ctx: TenantContext, id: number) {
     await this.syncStatuses(ctx.shopId, id);
-    const draft = await this.loadOne(ctx.shopId, id);
+    const draft = await this.loadFor(ctx, id);
     if (
       (draft.status !== 'INVOICE_SENT' &&
         draft.status !== 'AWAITING_PAYMENT') ||
@@ -807,7 +816,7 @@ export class DraftOrdersService {
 
   private async prepareStaffConversion(ctx: TenantContext, id: number) {
     await this.syncStatuses(ctx.shopId, id);
-    const draft = await this.loadOne(ctx.shopId, id);
+    const draft = await this.loadFor(ctx, id);
     if (draft.status === 'AWAITING_PAYMENT') {
       throw new ConflictException(
         'The customer is paying by card right now. Cancel the payment link first.',
@@ -1077,6 +1086,8 @@ export class DraftOrdersService {
   }
 
   private async assertOutlet(ctx: TenantContext, outletId: number) {
+    if (isOutletPinned(ctx) && outletId !== ctx.outletId)
+      throw new BadRequestException('outletId is invalid for this shop');
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT id FROM outlet WHERE id = ? AND shopId = ?`,
       [outletId, ctx.shopId],
@@ -1122,7 +1133,7 @@ export class DraftOrdersService {
     let id = userId;
     if (!id) {
       const rows = await this.db.query<RowDataPacket[]>(
-        `SELECT id FROM user WHERE shopId = ? AND role = 'admin' ORDER BY id ASC LIMIT 1`,
+        `SELECT id FROM user WHERE shopId = ? AND role = 'admin' ORDER BY isOwner DESC, id ASC LIMIT 1`,
         [shopId],
       );
       id = (rows[0]?.id as number | undefined) ?? null;
@@ -1329,6 +1340,32 @@ export class DraftOrdersService {
         outletName: (outlet[0]?.name as string | undefined) ?? '',
       },
     };
+  }
+
+  // A one-branch role (cashier) sees its own branch's drafts; another branch's is
+  // the same 404 as a missing one.
+  private async loadFor(
+    ctx: TenantContext,
+    id: number,
+  ): Promise<AssembledDraft> {
+    const draft = await this.loadOne(ctx.shopId, id);
+    if (isOutletPinned(ctx) && draft.outletId !== ctx.outletId) {
+      throw new NotFoundException(`Draft order ${id} not found`);
+    }
+    return draft;
+  }
+
+  // A cashier sells at the shop's own prices: no custom items, changed prices,
+  // staff discounts or changed delivery fees. A discount code is fine.
+  private assertMaySetPrices(ctx: TenantContext, dto: DraftOrderFieldsDto) {
+    if (ctx.role !== 'cashier') return;
+    const changesPrice =
+      dto.orderDiscountType != null ||
+      dto.deliveryFeeOverride != null ||
+      (dto.items ?? []).some((i) => i.price !== undefined || !i.productId);
+    if (changesPrice) {
+      throw new ForbiddenException('Your account cannot change prices');
+    }
   }
 
   private async loadOne(shopId: number, id: number): Promise<AssembledDraft> {

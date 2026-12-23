@@ -141,7 +141,7 @@ export class TwoFactorService {
       secret,
       otpauthUri: otpauthUri({
         issuer: ISSUER,
-        account: user.email as string,
+        account: (user.email ?? user.phone) as string,
         secret,
       }),
     };
@@ -224,10 +224,15 @@ export class TwoFactorService {
       );
     }
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT id FROM user WHERE id = ? AND shopId = ?`,
+      `SELECT id, isOwner FROM user WHERE id = ? AND shopId = ?`,
       [targetUserId, ctx.shopId],
     );
     if (rows.length === 0) throw new NotFoundException('User not found');
+    if (rows[0].isOwner) {
+      throw new ForbiddenException(
+        'The Owner account can only be changed by the Owner',
+      );
+    }
     await this.store.disable(targetUserId);
     await this.db.execute(
       `UPDATE refreshtoken SET revokedAt = ? WHERE userId = ? AND revokedAt IS NULL`,

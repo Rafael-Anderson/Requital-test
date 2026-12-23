@@ -24,12 +24,13 @@ export class IngredientCategoriesController {
     private readonly ingredientCategoriesService: IngredientCategoriesService,
   ) {}
 
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer')
   @Get()
   findAll(@CurrentUser() ctx: TenantContext) {
     return this.ingredientCategoriesService.findAll(ctx);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post()
   create(
     @CurrentUser() ctx: TenantContext,
@@ -38,7 +39,7 @@ export class IngredientCategoriesController {
     return this.ingredientCategoriesService.create(ctx, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Patch(':id')
   update(
     @CurrentUser() ctx: TenantContext,
@@ -48,7 +49,7 @@ export class IngredientCategoriesController {
     return this.ingredientCategoriesService.update(ctx, id, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Delete(':id')
   remove(
     @CurrentUser() ctx: TenantContext,

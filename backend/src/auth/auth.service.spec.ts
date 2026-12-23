@@ -161,7 +161,7 @@ describe('AuthService.login — progressive lockout', () => {
     );
   });
 
-  it('a nonexistent email is rejected without ever touching bcrypt or the user table', async () => {
+  it('a nonexistent email is rejected after one throwaway bcrypt compare, without touching the user table', async () => {
     const db = createMockDb();
     db.query.mockResolvedValue([]);
     const compareSpy = mockCompare;
@@ -179,11 +179,12 @@ describe('AuthService.login — progressive lockout', () => {
       service.login({ email: 'nobody@nowhere.test', password: 'whatever' }),
     ).rejects.toThrow(UnauthorizedException);
 
-    expect(compareSpy).not.toHaveBeenCalled();
+    // The compare keeps the response time the same as for a real account.
+    expect(compareSpy).toHaveBeenCalledTimes(1);
     expect(db.execute).not.toHaveBeenCalled();
   });
 
-  it('is rejected during the cooldown window WITHOUT running bcrypt, even with the correct password', async () => {
+  it('is rejected during the cooldown window WITHOUT checking the password, even with the correct password', async () => {
     // At the lockout threshold (5), the first cooldown window is 2s.
     const user = fakeUserRow({
       failedLoginAttempts: 5,
@@ -207,11 +208,14 @@ describe('AuthService.login — progressive lockout', () => {
       service.login({ email: user.email, password: 'correct' }),
     ).rejects.toThrow(UnauthorizedException);
 
-    // The whole point of a progressive delay, not a hard lockout: this must
-    // be a fast rejection (no bcrypt work spent), not a security decision
-    // that depends on secret material — and it must not ratchet the
-    // cooldown further, since the caller never actually got a real attempt.
-    expect(compareSpy).not.toHaveBeenCalled();
+    // Never a decision that depends on the account's own hash (only the
+    // throwaway one is compared), and it must not ratchet the cooldown further,
+    // since the caller never actually got a real attempt.
+    expect(compareSpy).toHaveBeenCalledTimes(1);
+    expect(compareSpy).not.toHaveBeenCalledWith(
+      expect.anything(),
+      user.passwordHash,
+    );
     expect(db.execute).not.toHaveBeenCalled();
   });
 

@@ -8,7 +8,7 @@ import { ListAuditLogQueryDto } from './dto/list-audit-log-query.dto';
 // Admin + viewer (reporting role) — same tier as Reports/Dashboard. Never
 // 'branch'/'order_manager': the log includes things outside their own
 // domain (staff logins, other outlets' bulk actions) that aren't theirs to see.
-@Roles('admin', 'viewer')
+@Roles('admin', 'manager', 'viewer')
 @Controller('audit-log')
 export class AuditLogController {
   constructor(private readonly auditLogService: AuditLogService) {}

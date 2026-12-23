@@ -16,7 +16,7 @@ import type { TenantContext } from '../common/tenant-context';
 export class ReturnsController {
   constructor(private readonly returnsService: ReturnsService) {}
 
-  @Roles('admin', 'branch', 'order_manager', 'viewer')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Get()
   findAll(
     @CurrentUser() ctx: TenantContext,
@@ -26,7 +26,7 @@ export class ReturnsController {
   }
 
   // Retries a provider refund that failed, with the same idempotency key.
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager')
   @Post(':returnId/retry-provider-refund')
   retryProviderRefund(
     @CurrentUser() ctx: TenantContext,
@@ -36,7 +36,7 @@ export class ReturnsController {
     return this.returnsService.retryProviderRefund(ctx, orderId, returnId);
   }
 
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager')
   @Post()
   create(
     @CurrentUser() ctx: TenantContext,

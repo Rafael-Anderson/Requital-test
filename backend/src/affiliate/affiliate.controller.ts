@@ -22,7 +22,7 @@ import type { TenantContext } from '../common/tenant-context';
 // Admin-only, entirely — same access level as Reports/Customers (business
 // analytics + a merchant-facing payout workflow, not something branch staff
 // need).
-@Roles('admin')
+@Roles('admin', 'manager')
 @Controller('affiliates')
 export class AffiliateController {
   constructor(private readonly affiliateService: AffiliateService) {}

@@ -49,7 +49,7 @@ export class ExportsController {
   // definition then declares its own narrower role list, checked below. The
   // kind is looked up in a closed record, never interpolated into SQL.
   @Get(':kind')
-  @Roles('admin', 'viewer', 'order_manager', 'branch')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer')
   async export(
     @CurrentUser() ctx: TenantContext,
     @Param('kind') kind: string,

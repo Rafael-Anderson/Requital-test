@@ -107,7 +107,7 @@ describe('Auth lifecycle: progressive lockout, token supersession, adversarial c
         .post('/auth/login')
         .send({ email: signup.email, password: 'password123' })
         .expect(401);
-      expect(messageOf(res)).toBe('Invalid email or password');
+      expect(messageOf(res)).toBe('Invalid login or password');
     });
 
     it('once the cooldown window has elapsed, the correct password succeeds and the counter resets — this is a delay, not a lockout', async () => {

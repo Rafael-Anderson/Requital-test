@@ -10,7 +10,7 @@ import { DatabaseService, type QueryParam } from '../database/database.service';
 import { isDuplicateKeyError } from '../database/mysql-errors';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { BranchRolesService } from '../branch-roles/branch-roles.service';
-import { resolveOutletFilter } from '../common/outlet-scope';
+import { isOutletPinned, resolveOutletFilter } from '../common/outlet-scope';
 import type { TenantContext, UserRole } from '../common/tenant-context';
 import type { CreateMetafieldDefinitionDto } from './dto/create-metafield-definition.dto';
 import type { UpdateMetafieldDefinitionDto } from './dto/update-metafield-definition.dto';
@@ -39,7 +39,14 @@ interface DefinitionRow extends RowDataPacket {
   visibleOnStorefront: boolean;
 }
 
-const ALL_ROLES: UserRole[] = ['admin', 'branch', 'order_manager', 'viewer'];
+const ALL_ROLES: UserRole[] = [
+  'admin',
+  'manager',
+  'branch',
+  'order_manager',
+  'viewer',
+  'cashier',
+];
 
 // Who may read / write the values hanging off each owner type. Mirrors, one
 // for one, the role lists on the owner's own controller (products/collections:
@@ -51,15 +58,15 @@ const ACCESS: Record<
   MetafieldOwnerType,
   { read: UserRole[]; write: UserRole[] }
 > = {
-  product: { read: ALL_ROLES, write: ['admin'] },
-  variant: { read: ALL_ROLES, write: ['admin'] },
-  collection: { read: ALL_ROLES, write: ['admin'] },
-  customer: { read: ['admin', 'viewer'], write: ['admin'] },
+  product: { read: ALL_ROLES, write: ['admin', 'manager'] },
+  variant: { read: ALL_ROLES, write: ['admin', 'manager'] },
+  collection: { read: ALL_ROLES, write: ['admin', 'manager'] },
+  customer: { read: ['admin', 'manager', 'viewer'], write: ['admin', 'manager'] },
   order: {
     read: ALL_ROLES,
-    write: ['admin', 'branch', 'order_manager'],
+    write: ['admin', 'manager', 'branch', 'order_manager', 'cashier'],
   },
-  outlet: { read: ALL_ROLES, write: ['admin'] },
+  outlet: { read: ALL_ROLES, write: ['admin', 'manager'] },
 };
 
 // Plain read of "does this owner exist in THIS shop". The shopId predicate is
@@ -368,7 +375,7 @@ export class MetafieldsService {
       if (pinned !== undefined && outletId !== pinned) {
         throw new NotFoundException(`${ownerType} ${ownerId} not found`);
       }
-      if (ctx.role === 'branch') {
+      if (isOutletPinned(ctx)) {
         const permission =
           ownerType === 'outlet'
             ? 'outlets.view_own'

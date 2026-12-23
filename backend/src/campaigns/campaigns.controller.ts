@@ -19,7 +19,7 @@ import { CreateCampaignDto, UpdateCampaignDto } from './dto/campaign.dto';
 
 // Admin only. The shop is always ctx.shopId; an id in the path is only ever looked
 // up inside it (another shop's campaign is a 404).
-@Roles('admin')
+@Roles('admin', 'manager')
 @Controller('campaigns')
 export class CampaignsController {
   constructor(private readonly service: CampaignsService) {}

@@ -51,7 +51,7 @@ export class ChannelsController {
 
   // Names, labels and capabilities only (no secret): the orders desk needs the
   // capabilities to know which buttons to offer, so desk roles may read it too.
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
   @Get('providers')
   providers() {
     return this.registry.names().map((n) => {
@@ -68,7 +68,7 @@ export class ChannelsController {
   // Is the feature on for this shop, and does the shop already have any
   // connection (flag off does not stop orders from a connection that exists).
   // Any role that can reach the orders desk may ask: it is two booleans.
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
   @Get('availability')
   availability(@CurrentUser() ctx: TenantContext) {
     return this.connections.availability(ctx);
@@ -189,7 +189,7 @@ export class ChannelsController {
     return this.mappings.resolveUnmapped(ctx, id, dto);
   }
 
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
   @Get('orders')
   listOrders(
     @CurrentUser() ctx: TenantContext,
@@ -198,7 +198,7 @@ export class ChannelsController {
     return this.orders.list(ctx, q);
   }
 
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
   @Post('orders/:id/accept')
   accept(
     @CurrentUser() ctx: TenantContext,
@@ -207,7 +207,7 @@ export class ChannelsController {
     return this.orders.accept(ctx, id);
   }
 
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
   @Post('orders/:id/ready')
   ready(
     @CurrentUser() ctx: TenantContext,
@@ -216,7 +216,7 @@ export class ChannelsController {
     return this.orders.markReady(ctx, id);
   }
 
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
   @Post('orders/:id/confirm-scheduled')
   confirmScheduled(
     @CurrentUser() ctx: TenantContext,
@@ -225,7 +225,7 @@ export class ChannelsController {
     return this.orders.confirmScheduled(ctx, id);
   }
 
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
   @Post('orders/:id/reject')
   reject(
     @CurrentUser() ctx: TenantContext,

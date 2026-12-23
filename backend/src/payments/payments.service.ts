@@ -771,7 +771,7 @@ export class PaymentsService {
       return;
     }
     const adminRows = await this.db.query<RowDataPacket[]>(
-      `SELECT id FROM user WHERE shopId = ? AND role = 'admin' ORDER BY id ASC LIMIT 1`,
+      `SELECT id FROM user WHERE shopId = ? AND role = 'admin' ORDER BY isOwner DESC, id ASC LIMIT 1`,
       [shopId],
     );
     const admin = adminRows[0];

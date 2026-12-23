@@ -21,7 +21,7 @@ import { AdjustLoyaltyDto, SaveLoyaltyProgramDto } from './dto/loyalty.dto';
 export class LoyaltyController {
   constructor(private readonly loyalty: LoyaltyService) {}
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Get('program')
   getProgram(@CurrentUser() ctx: TenantContext) {
     return this.loyalty.getProgram(ctx.shopId);
@@ -41,7 +41,7 @@ export class LoyaltyController {
 export class CustomerLoyaltyController {
   constructor(private readonly loyalty: LoyaltyService) {}
 
-  @Roles('admin', 'viewer')
+  @Roles('admin', 'manager', 'viewer')
   @Get()
   overview(
     @CurrentUser() ctx: TenantContext,
@@ -50,7 +50,7 @@ export class CustomerLoyaltyController {
     return this.loyalty.customerOverview(ctx.shopId, id);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post('adjustments')
   adjust(
     @CurrentUser() ctx: TenantContext,

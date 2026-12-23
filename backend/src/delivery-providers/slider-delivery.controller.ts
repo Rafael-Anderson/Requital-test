@@ -22,7 +22,7 @@ import type { TenantContext } from '../common/tenant-context';
 
 // Same role allow-list as every other order-mutation route (PaymentLinkController,
 // OrdersController's own status/cancel) — 'viewer' excluded.
-@Roles('admin', 'branch', 'order_manager')
+@Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
 @Controller('orders/:orderId/slider-delivery')
 export class SliderDeliveryController {
   constructor(
@@ -35,7 +35,7 @@ export class SliderDeliveryController {
   // per delivery); open=1 marks the popup's first load, the one that is
   // recorded in the customer data access log (it shows the drop-off address and
   // the recipient's phone), so the popup's auto-refresh does not flood it.
-  @Roles('admin', 'branch', 'order_manager', 'viewer')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Get('tracking')
   async tracking(
     @CurrentUser() ctx: TenantContext,

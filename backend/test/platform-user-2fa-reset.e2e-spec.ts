@@ -411,12 +411,14 @@ describe('Platform-admin reset of a shop user two-factor (S1a, e2e)', () => {
       [
         'email',
         'id',
+        'isOwner',
         'lastSignInAt',
         'mfaEnrolled',
         'mustEnrol2fa',
         'name',
         'outletId',
         'outletName',
+        'phone',
         'role',
       ].sort(),
     );

@@ -21,20 +21,20 @@ import { PreviewSegmentDto, SaveSegmentDto } from './dto/segment.dto';
 export class CustomerSegmentsController {
   constructor(private readonly segments: CustomerSegmentsService) {}
 
-  @Roles('admin', 'viewer')
+  @Roles('admin', 'manager', 'viewer')
   @Get()
   list(@CurrentUser() ctx: TenantContext) {
     return this.segments.list(ctx);
   }
 
   // Declared before ':id' so the literal path wins.
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post('preview')
   preview(@CurrentUser() ctx: TenantContext, @Body() dto: PreviewSegmentDto) {
     return this.segments.preview(ctx, dto);
   }
 
-  @Roles('admin', 'viewer')
+  @Roles('admin', 'manager', 'viewer')
   @Get(':id')
   get(
     @CurrentUser() ctx: TenantContext,
@@ -43,13 +43,13 @@ export class CustomerSegmentsController {
     return this.segments.get(ctx, id);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post()
   create(@CurrentUser() ctx: TenantContext, @Body() dto: SaveSegmentDto) {
     return this.segments.create(ctx, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Put(':id')
   update(
     @CurrentUser() ctx: TenantContext,
@@ -59,7 +59,7 @@ export class CustomerSegmentsController {
     return this.segments.update(ctx, id, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Delete(':id')
   remove(
     @CurrentUser() ctx: TenantContext,

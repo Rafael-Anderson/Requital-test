@@ -1,9 +1,10 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { RowDataPacket } from 'mysql2/promise';
+import type { ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { DatabaseService } from '../database/database.service';
 import type { QueryParam } from '../database/database.service';
 import { buildSetClause } from '../database/update.util';
@@ -18,9 +19,14 @@ import {
   UpdateDriverDto,
 } from './dto/driver.dto';
 
+// A driver works at every branch in driveroutlet.
+const AT_OUTLET =
+  'id IN (SELECT driverId FROM driveroutlet WHERE outletId = ?)';
+
 type DriverResponse = Omit<DriverRow, 'active'> & { active: boolean };
 
-// A merchant's OWN drivers. Not users: no login, no role. Every query is scoped
+// A merchant's OWN drivers. A driver may be linked to a staff account
+// (driver.userId, see auth/staff-accounts.service.ts) or work by run links only. Every query is scoped
 // by shopId, and a branch user is pinned to its outlet through
 // resolveOutletFilter (a driver at another outlet is a 404, never a 403).
 @Injectable()
@@ -44,7 +50,7 @@ export class DriversService {
     const conditions = ['shopId = ?'];
     const params: QueryParam[] = [ctx.shopId];
     if (outletId !== undefined) {
-      conditions.push('outletId = ?');
+      conditions.push(AT_OUTLET);
       params.push(outletId);
     }
     if (query.active !== undefined) {
@@ -68,7 +74,7 @@ export class DriversService {
     const conditions = ['id = ?', 'shopId = ?'];
     const params: QueryParam[] = [id, ctx.shopId];
     if (outletId !== undefined) {
-      conditions.push('outletId = ?');
+      conditions.push(AT_OUTLET);
       params.push(outletId);
     }
     const rows = await this.db.query<(DriverRow & RowDataPacket)[]>(
@@ -77,8 +83,22 @@ export class DriversService {
     );
     if (rows.length === 0)
       throw new NotFoundException(`Driver ${id} not found`);
-    await this.branchRoles.assertPermission(ctx, rows[0].outletId, permission);
+    await this.branchRoles.assertPermission(
+      ctx,
+      outletId ?? rows[0].outletId,
+      permission,
+    );
     return rows[0];
+  }
+
+  // A driver with a login is changed on the Team page, so the name, phone and
+  // on/off of the account and of the driver can never disagree.
+  private assertNoAccount(driver: DriverRow) {
+    if (driver.userId !== null) {
+      throw new ConflictException(
+        'This driver has an account. Change it in Settings > Team.',
+      );
+    }
   }
 
   findOne(ctx: TenantContext, id: number) {
@@ -98,10 +118,17 @@ export class DriversService {
       throw new BadRequestException('outletId is invalid for this shop');
     }
     await this.branchRoles.assertPermission(ctx, outletId, 'deliveries.manage');
-    const result = await this.db.execute(
-      `INSERT INTO driver (shopId, outletId, name, phone) VALUES (?, ?, ?, ?)`,
-      [ctx.shopId, outletId, dto.name, dto.phone],
-    );
+    const result = await this.db.transaction(async (conn) => {
+      const [created] = await conn.query<ResultSetHeader>(
+        `INSERT INTO driver (shopId, outletId, name, phone) VALUES (?, ?, ?, ?)`,
+        [ctx.shopId, outletId, dto.name, dto.phone],
+      );
+      await conn.query(
+        `INSERT INTO driveroutlet (driverId, outletId) VALUES (?, ?)`,
+        [created.insertId, outletId],
+      );
+      return created;
+    });
     await this.audit.logCtx(ctx, {
       action: 'driver.created',
       entityType: 'driver',
@@ -113,6 +140,7 @@ export class DriversService {
 
   async update(ctx: TenantContext, id: number, dto: UpdateDriverDto) {
     const before = await this.load(ctx, id, 'deliveries.manage');
+    this.assertNoAccount(before);
     const set = buildSetClause({
       name: dto.name,
       phone: dto.phone,
@@ -154,6 +182,7 @@ export class DriversService {
   // links), because runs and cash records keep pointing at the row.
   async remove(ctx: TenantContext, id: number) {
     const driver = await this.load(ctx, id, 'deliveries.manage');
+    this.assertNoAccount(driver);
     const result = await this.db.transaction(async (conn) => {
       // Driver row first, the same order DriverLinksService.issue takes.
       await conn.query(

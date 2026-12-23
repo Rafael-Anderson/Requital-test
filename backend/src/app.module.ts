@@ -5,7 +5,8 @@ import {
   OnModuleInit,
   RequestMethod,
 } from '@nestjs/common';
-import { APP_FILTER, HttpAdapterHost } from '@nestjs/core';
+import { HideCostsInterceptor } from './common/hide-costs.interceptor';
+import { APP_FILTER, APP_INTERCEPTOR, HttpAdapterHost } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule } from '@nestjs/throttler';
 import type { ExecutionContext } from '@nestjs/common';
@@ -234,6 +235,7 @@ function isSignupRequest(context: ExecutionContext): boolean {
   controllers: [AppController],
   providers: [
     AppService,
+    { provide: APP_INTERCEPTOR, useClass: HideCostsInterceptor },
     // APP_FILTER, not app.useGlobalFilters() in main.ts — same reason
     // AuthGuard/RolesGuard are APP_GUARD providers instead: main.ts's
     // bootstrap() never runs under Jest, so a filter only wired there would

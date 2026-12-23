@@ -20,7 +20,7 @@ import type { TenantContext } from '../common/tenant-context';
 // (POST /public/:shopSlug/discounts/validate) instead. The admin draft-order
 // builder's POST /shop/discounts/validate is served by DraftOrders'
 // DiscountValidationController (it needs the product resolver).
-@Roles('admin')
+@Roles('admin', 'manager')
 @Controller('shop/discounts')
 export class DiscountsController {
   constructor(private readonly discountsService: DiscountsService) {}

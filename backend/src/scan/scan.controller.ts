@@ -36,11 +36,13 @@ export class ScanController {
   ) {}
 
   // This shop's AI scans used and its limit this month (UTC calendar month).
+  @Roles('admin', 'manager')
   @Get('ai-usage')
   getAiUsage(@CurrentUser() ctx: TenantContext) {
     return this.scanAiUsage.shopUsage(ctx.shopId);
   }
 
+  @Roles('admin', 'manager')
   @Get('settings')
   getSettings(@CurrentUser() ctx: TenantContext) {
     return this.scanSettingsService.findOne(ctx);
@@ -58,6 +60,7 @@ export class ScanController {
   // sniffing/size guard/shop-scoping as products/collections/seo) — the file
   // is kept either way since POST /scan/commit needs its URL for the
   // scanbatch audit row if the merchant confirms.
+  @Roles('admin', 'manager')
   @Post('preview')
   @UseInterceptors(FileInterceptor('file', createImageUploadOptions()))
   preview(
@@ -70,6 +73,7 @@ export class ScanController {
     return this.scanService.preview(ctx, file);
   }
 
+  @Roles('admin', 'manager')
   @Post('commit')
   commit(@CurrentUser() ctx: TenantContext, @Body() dto: CommitScanDto) {
     return this.scanService.commit(ctx, dto);

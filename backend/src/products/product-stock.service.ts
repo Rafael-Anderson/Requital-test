@@ -7,6 +7,7 @@ import {
 import { type QueryParam, DatabaseService } from '../database/database.service';
 import { upsert } from '../database/upsert.util';
 import type { PoolConnection, Pool, RowDataPacket } from 'mysql2/promise';
+import { isOutletPinned } from '../common/outlet-scope';
 import type { TenantContext } from '../common/tenant-context';
 import { AdjustStockDto } from './dto/adjust-stock.dto';
 import { TransferStockDto } from './dto/transfer-stock.dto';
@@ -34,7 +35,7 @@ export class ProductStockService {
     // Same outlet-override rule as order creation: a branch user's request
     // is always forced onto their own outlet, no matter what outletId (if
     // any) they send.
-    const outletId = ctx.role === 'branch' ? ctx.outletId! : dto.outletId;
+    const outletId = isOutletPinned(ctx) ? ctx.outletId! : dto.outletId;
     if (outletId === undefined) {
       throw new BadRequestException('outletId is required');
     }
@@ -264,7 +265,7 @@ export class ProductStockService {
     ctx: TenantContext,
     dto: AdjustStockWithReasonDto,
   ) {
-    const outletId = ctx.role === 'branch' ? ctx.outletId! : dto.outletId;
+    const outletId = isOutletPinned(ctx) ? ctx.outletId! : dto.outletId;
     if (outletId === undefined) {
       throw new BadRequestException('outletId is required');
     }
@@ -430,7 +431,7 @@ export class ProductStockService {
   ) {
     const page = query.page ?? 1;
     const pageSize = Math.min(query.pageSize ?? 20, 100);
-    const outletScope = ctx.role === 'branch' ? ctx.outletId! : query.outletId;
+    const outletScope = isOutletPinned(ctx) ? ctx.outletId! : query.outletId;
     // List/aggregate endpoint — skipped when undefined (admin viewing
     // movements across every outlet), same as every other aggregate view.
     if (outletScope !== undefined) {
@@ -577,7 +578,7 @@ export class ProductStockService {
   // so a merchant can set a threshold before ever adjusting quantity at a
   // given outlet.
   async setLowStockThreshold(ctx: TenantContext, dto: SetLowStockThresholdDto) {
-    const outletId = ctx.role === 'branch' ? ctx.outletId! : dto.outletId;
+    const outletId = isOutletPinned(ctx) ? ctx.outletId! : dto.outletId;
     if (outletId === undefined) {
       throw new BadRequestException('outletId is required');
     }

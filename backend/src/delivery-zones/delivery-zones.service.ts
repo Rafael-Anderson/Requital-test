@@ -11,6 +11,7 @@ import { UpdateDeliveryZoneDto } from './dto/update-delivery-zone.dto';
 import { SetZoneMappingDto } from './dto/set-zone-mapping.dto';
 import type { RowDataPacket } from 'mysql2/promise';
 import type { DeliveryzoneRow } from '../db/types';
+import { isOutletPinned } from '../common/outlet-scope';
 import type { TenantContext } from '../common/tenant-context';
 import { BranchRolesService } from '../branch-roles/branch-roles.service';
 import { RegionsService, type RegionSummary } from '../regions/regions.service';
@@ -343,7 +344,7 @@ export class DeliveryZonesService {
   // itself — a branch account can view its own outlet's zones, never a
   // sibling's. Write access is @Roles('admin') at the controller.
   private async assertOutletAccessible(ctx: TenantContext, outletId: number) {
-    if (ctx.role === 'branch' && outletId !== ctx.outletId) {
+    if (isOutletPinned(ctx) && outletId !== ctx.outletId) {
       throw new NotFoundException(`Outlet ${outletId} not found`);
     }
     await this.assertOutletBelongsToShop(ctx, outletId);

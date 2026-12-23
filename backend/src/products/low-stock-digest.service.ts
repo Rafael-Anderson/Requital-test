@@ -214,7 +214,7 @@ ${requitalEmailHeaderRow()}
 
   private async resolveAdminEmail(shopId: number): Promise<string | null> {
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT email FROM user WHERE shopId = ? AND role = ? ORDER BY id ASC LIMIT 1`,
+      `SELECT email FROM user WHERE shopId = ? AND role = ? ORDER BY isOwner DESC, id ASC LIMIT 1`,
       [shopId, 'admin'],
     );
     return (rows[0]?.email as string | undefined) ?? null;

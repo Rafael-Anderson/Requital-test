@@ -628,7 +628,8 @@ export class DeliveryRunsService {
     driverId: number,
   ) {
     const [rows] = await conn.query<RowDataPacket[]>(
-      `SELECT id FROM driver WHERE id = ? AND shopId = ? AND outletId = ? AND active = 1`,
+      `SELECT d.id FROM driver d JOIN driveroutlet x ON x.driverId = d.id
+        WHERE d.id = ? AND d.shopId = ? AND x.outletId = ? AND d.active = 1`,
       [driverId, shopId, outletId],
     );
     if (rows.length === 0) {
@@ -965,7 +966,8 @@ export class DeliveryRunsService {
       throw new ConflictException(`A ${run.status} run cannot be dispatched`);
     }
     const driver = await this.db.query<RowDataPacket[]>(
-      `SELECT id FROM driver WHERE id = ? AND shopId = ? AND outletId = ? AND active = 1`,
+      `SELECT d.id FROM driver d JOIN driveroutlet x ON x.driverId = d.id
+        WHERE d.id = ? AND d.shopId = ? AND x.outletId = ? AND d.active = 1`,
       [run.driverId, ctx.shopId, run.outletId],
     );
     if (driver.length === 0) {

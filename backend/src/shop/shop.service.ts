@@ -24,6 +24,7 @@ import {
 import { generateOpaqueToken } from '../common/token-hash';
 import { normalizeCustomDomain } from '../common/normalize';
 import { DomainsService } from '../domains/domains.service';
+import { FeaturesService } from '../features/features.service';
 import type { TenantContext } from '../common/tenant-context';
 
 // The root domain a shop's own subdomain hangs off of — NOT a full base URL,
@@ -42,6 +43,7 @@ export class ShopService {
   constructor(
     private readonly db: DatabaseService,
     private readonly domains: DomainsService,
+    private readonly features: FeaturesService,
   ) {}
 
   async findOne(ctx: TenantContext) {
@@ -72,6 +74,26 @@ export class ShopService {
       defaultDeliveryFee: trimDecimal(shop.defaultDeliveryFee),
       taxRate: trimDecimal(shop.taxRate),
       socialLinks: readSocialLinks(shop.socialLinks),
+    };
+  }
+
+  async basics(ctx: TenantContext) {
+    const shop = await this.findById(ctx.shopId);
+    if (!shop) throw new NotFoundException(`Shop ${ctx.shopId} not found`);
+    return {
+      id: shop.id,
+      name: shop.name,
+      displayName: shop.displayName,
+      currency: shop.currency,
+      countryCode: shop.countryCode,
+      timezone: shop.timezone,
+      published: Boolean(shop.published),
+      productEditorMode: shop.productEditorMode,
+      subdomain: shop.subdomain,
+      customDomain: shop.customDomain,
+      customDomainStatus: shop.customDomainStatus,
+      dynamicThemeBuilderEnabled: Boolean(shop.dynamicThemeBuilderEnabled),
+      riderAccounts: await this.features.isEnabled(ctx.shopId, 'rider_accounts'),
     };
   }
 

@@ -219,7 +219,7 @@ export class NoonController {
   }
 
   // The order modal's noon panel and its shipment actions.
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
   @Get('order/:orderId')
   orderPanel(
     @CurrentUser() ctx: TenantContext,
@@ -228,7 +228,7 @@ export class NoonController {
     return this.orders.orderPanel(ctx, orderId);
   }
 
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
   @Post('order/:orderId/shipment')
   createShipment(
     @CurrentUser() ctx: TenantContext,
@@ -238,7 +238,7 @@ export class NoonController {
     return this.orders.createShipment(ctx, orderId, dto);
   }
 
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager')
   @Delete('order/:orderId/shipment')
   cancelShipment(
     @CurrentUser() ctx: TenantContext,
@@ -247,7 +247,7 @@ export class NoonController {
     return this.orders.cancelShipment(ctx, orderId);
   }
 
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
   @Post('order/:orderId/invoice')
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   uploadInvoice(

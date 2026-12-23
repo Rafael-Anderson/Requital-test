@@ -40,12 +40,13 @@ export class CollectionsController {
     private readonly collectionImport: CollectionImportService,
   ) {}
 
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Get()
   findAll(@CurrentUser() ctx: TenantContext) {
     return this.collectionsService.findAll(ctx);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post('upload')
   @UseInterceptors(FileInterceptor('file', createImageUploadOptions()))
   uploadImage(
@@ -60,7 +61,7 @@ export class CollectionsController {
 
   // Import (ONB-1). POST, so no clash with the :id routes below; preview writes
   // nothing, confirm re-reads the same file (stateless pair).
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post('import/preview')
   @UseInterceptors(FileInterceptor('file', tableUploadOptions))
   previewImport(
@@ -72,7 +73,7 @@ export class CollectionsController {
     return this.collectionImport.preview(ctx, file, query.onExisting);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post('import/confirm')
   @UseInterceptors(FileInterceptor('file', tableUploadOptions))
   confirmImport(
@@ -86,7 +87,7 @@ export class CollectionsController {
 
   // Live "N products match" for the editor. Read-only; POST because the
   // conditions are a body, not a URL.
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post('rules/preview')
   previewRules(
     @CurrentUser() ctx: TenantContext,
@@ -98,7 +99,7 @@ export class CollectionsController {
   // Placed before the :id route, same reason bio-links documents: a numeric
   // ParseIntPipe route would otherwise try (and fail) to parse the literal
   // 'reorder' segment as an id.
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Patch('reorder')
   reorder(
     @CurrentUser() ctx: TenantContext,
@@ -107,6 +108,7 @@ export class CollectionsController {
     return this.collectionsService.reorder(ctx, dto);
   }
 
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer')
   @Get(':id')
   findOne(
     @CurrentUser() ctx: TenantContext,
@@ -115,13 +117,13 @@ export class CollectionsController {
     return this.collectionsService.findOne(ctx, id);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Post()
   create(@CurrentUser() ctx: TenantContext, @Body() dto: CreateCollectionDto) {
     return this.collectionsService.create(ctx, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Patch(':id')
   update(
     @CurrentUser() ctx: TenantContext,
@@ -131,7 +133,7 @@ export class CollectionsController {
     return this.collectionsService.update(ctx, id, dto);
   }
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Delete(':id')
   remove(
     @CurrentUser() ctx: TenantContext,

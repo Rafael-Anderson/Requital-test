@@ -20,13 +20,13 @@ export class CreditNotesController {
 
   // Same roles as POST /invoices; the service additionally requires
   // orders.manage at the order's outlet (branch-role override).
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager')
   @Post()
   issue(@CurrentUser() ctx: TenantContext, @Body() dto: IssueCreditNoteDto) {
     return this.creditNotesService.issue(ctx, dto);
   }
 
-  @Roles('admin', 'branch', 'order_manager', 'viewer')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Get()
   findAllForOrder(
     @CurrentUser() ctx: TenantContext,
@@ -35,7 +35,7 @@ export class CreditNotesController {
     return this.creditNotesService.findAllForOrder(ctx, orderId);
   }
 
-  @Roles('admin', 'branch', 'order_manager', 'viewer')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Get(':id/pdf')
   @Header('Content-Type', 'text/html')
   renderHtml(

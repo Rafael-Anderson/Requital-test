@@ -2,6 +2,7 @@ import { Controller, Get, Query } from '@nestjs/common';
 import { DashboardService } from './dashboard.service';
 import { DashboardQueryDto } from './dto/dashboard-query.dto';
 import { TopProductsQueryDto } from './dto/top-products-query.dto';
+import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { TenantContext } from '../common/tenant-context';
 
@@ -9,6 +10,7 @@ import type { TenantContext } from '../common/tenant-context';
 export class DashboardController {
   constructor(private readonly dashboardService: DashboardService) {}
 
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer')
   @Get('summary')
   getSummary(
     @CurrentUser() ctx: TenantContext,
@@ -26,6 +28,7 @@ export class DashboardController {
   // been rolled up yet (the nightly job runs at 01:00 for YESTERDAY), so a
   // rollup-backed "today" would show an empty or stale card all day. This
   // queries `order` live, the same way the rest of this controller does.
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer')
   @Get('today')
   getToday(
     @CurrentUser() ctx: TenantContext,
@@ -34,6 +37,7 @@ export class DashboardController {
     return this.dashboardService.getToday(ctx, query.outletId);
   }
 
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer')
   @Get('revenue-daily')
   getDailyRevenue(
     @CurrentUser() ctx: TenantContext,
@@ -47,6 +51,7 @@ export class DashboardController {
     );
   }
 
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer')
   @Get('top-products')
   getTopProducts(
     @CurrentUser() ctx: TenantContext,

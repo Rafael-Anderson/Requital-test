@@ -26,7 +26,7 @@ import type { TenantContext } from '../common/tenant-context';
 
 // Admin-only end to end — same tier as Collections (catalog structure, not a
 // day-to-day operational surface).
-@Roles('admin')
+@Roles('admin', 'manager')
 @Controller('templates')
 export class TemplatesController {
   constructor(

@@ -1,7 +1,23 @@
-import { IsEmail, MaxLength } from 'class-validator';
+import {
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+  ValidateIf,
+} from 'class-validator';
 
 export class ForgotPasswordDto {
-  @IsEmail()
+  // An email or a phone number.
+  @ValidateIf((dto: ForgotPasswordDto) => dto.email === undefined)
+  @IsString()
+  @IsNotEmpty()
   @MaxLength(255)
-  email: string;
+  identifier?: string;
+
+  // The older name of the same field; still accepted.
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(255)
+  email?: string;
 }

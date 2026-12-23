@@ -85,7 +85,7 @@ export class ReturnsService {
     }
     // Store credit is spendable money at every outlet, so minting it is an
     // admin action even though recording a return is not.
-    if (dto.refundTo === 'store_credit' && ctx.role !== 'admin') {
+    if (dto.refundTo === 'store_credit' && !['admin', 'manager'].includes(ctx.role)) {
       throw new ForbiddenException(
         'Only an admin can refund a return to store credit',
       );

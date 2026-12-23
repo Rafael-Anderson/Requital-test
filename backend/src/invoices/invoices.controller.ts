@@ -18,13 +18,13 @@ import type { TenantContext } from '../common/tenant-context';
 export class InvoicesController {
   constructor(private readonly invoicesService: InvoicesService) {}
 
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
   @Post()
   generate(@CurrentUser() ctx: TenantContext, @Body() dto: CreateInvoiceDto) {
     return this.invoicesService.generateForOrder(ctx, dto);
   }
 
-  @Roles('admin', 'branch', 'order_manager', 'viewer')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Get()
   findAllForOrder(
     @CurrentUser() ctx: TenantContext,
@@ -33,7 +33,7 @@ export class InvoicesController {
     return this.invoicesService.findAllForOrder(ctx, orderId);
   }
 
-  @Roles('admin', 'branch', 'order_manager', 'viewer')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Get(':id')
   findOne(
     @CurrentUser() ctx: TenantContext,
@@ -47,7 +47,7 @@ export class InvoicesController {
   // styled, self-contained, printable HTML document instead. The browser's
   // own "Print > Save as PDF" covers the "Download PDF" affordance without
   // adding a new dependency; see invoice-html.ts's own comment.
-  @Roles('admin', 'branch', 'order_manager', 'viewer')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Get(':id/pdf')
   @Header('Content-Type', 'text/html')
   async renderHtml(

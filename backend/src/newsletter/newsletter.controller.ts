@@ -15,7 +15,7 @@ import type { TenantContext } from '../common/tenant-context';
 export class NewsletterController {
   constructor(private readonly newsletterService: NewsletterService) {}
 
-  @Roles('admin', 'viewer')
+  @Roles('admin', 'manager', 'viewer')
   @Get()
   findAll(
     @CurrentUser() ctx: TenantContext,

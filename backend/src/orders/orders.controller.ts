@@ -36,7 +36,7 @@ export class OrdersController {
     private readonly dataAccess: CustomerDataAccessService,
   ) {}
 
-  @Roles('admin', 'branch', 'order_manager', 'viewer')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Get()
   findAll(
     @CurrentUser() ctx: TenantContext,
@@ -45,7 +45,7 @@ export class OrdersController {
     return this.ordersService.findAll(ctx, query);
   }
 
-  @Roles('admin', 'branch', 'order_manager', 'viewer')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Get(':id')
   async findOne(
     @CurrentUser() ctx: TenantContext,
@@ -60,7 +60,7 @@ export class OrdersController {
 
   // Same read access as the detail fetch above — the timeline is part of
   // viewing an order, not a separate permission tier.
-  @Roles('admin', 'branch', 'order_manager', 'viewer')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Get(':id/history')
   getHistory(
     @CurrentUser() ctx: TenantContext,
@@ -69,13 +69,13 @@ export class OrdersController {
     return this.ordersService.getHistory(ctx, id);
   }
 
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
   @Post()
   create(@CurrentUser() ctx: TenantContext, @Body() dto: CreateOrderDto) {
     return this.ordersService.create(ctx, dto);
   }
 
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
   @Patch(':id/status')
   updateStatus(
     @CurrentUser() ctx: TenantContext,
@@ -85,7 +85,7 @@ export class OrdersController {
     return this.ordersService.updateStatus(ctx, id, dto);
   }
 
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
   @Patch('bulk-status')
   bulkUpdateStatus(
     @CurrentUser() ctx: TenantContext,
@@ -94,7 +94,7 @@ export class OrdersController {
     return this.ordersService.bulkUpdateStatus(ctx, dto);
   }
 
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager')
   @Patch(':id/items')
   updateItems(
     @CurrentUser() ctx: TenantContext,
@@ -104,7 +104,7 @@ export class OrdersController {
     return this.ordersService.updateItems(ctx, id, dto);
   }
 
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager')
   @Patch(':id/delivery-fee')
   updateDeliveryFee(
     @CurrentUser() ctx: TenantContext,
@@ -114,7 +114,7 @@ export class OrdersController {
     return this.ordersService.updateDeliveryFee(ctx, id, dto);
   }
 
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
   @Post(':id/cancel')
   cancel(
     @CurrentUser() ctx: TenantContext,
@@ -134,7 +134,7 @@ export class OrdersController {
     });
   }
 
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
   @Post(':id/collect-cash')
   collectCash(
     @CurrentUser() ctx: TenantContext,
@@ -145,7 +145,7 @@ export class OrdersController {
 
   // Staff-only — 'viewer' can still read notes (they come back as part of
   // GET :id, which viewer already has access to), just can't add one.
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
   @Post(':id/notes')
   addNote(
     @CurrentUser() ctx: TenantContext,

@@ -11,7 +11,6 @@ import { randomUUID } from 'crypto';
 import * as bcrypt from 'bcryptjs';
 import { DatabaseService } from '../database/database.service';
 import { isDuplicateKeyError } from '../database/mysql-errors';
-import { buildSetClause } from '../database/update.util';
 import type {
   PoolConnection,
   ResultSetHeader,
@@ -24,18 +23,17 @@ import { JobsService } from '../jobs/jobs.service';
 import { SignupDto } from './dto/signup.dto';
 import { RESERVED_SUBDOMAINS, countryCodeFor } from '../shop/constants';
 import { LoginDto } from './dto/login.dto';
-import { CreateBranchUserDto } from './dto/create-branch-user.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { VerifyEmailDto } from './dto/verify-email.dto';
 import { AcceptInviteDto } from './dto/accept-invite.dto';
-import { UpdateStaffUserDto } from './dto/update-staff-user.dto';
-import type { TenantContext, UserRole } from '../common/tenant-context';
+import type { TenantContext } from '../common/tenant-context';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { PasswordPolicyService } from '../common/password-policy/password-policy.service';
 import { TwoFactorService } from '../two-factor/two-factor.service';
 import { NO_SESSION_META, type SessionMeta } from './session-meta';
+import { DIAL_CODES, normalizePhoneToE164 } from '../common/phone';
 import { requitalEmailHeaderRow } from '../common/brand-email';
 
 const BCRYPT_ROUNDS = 10;
@@ -49,6 +47,8 @@ const IMPERSONATION_TOKEN_LIFETIME_SECONDS = 60 * 60;
 const RESET_TOKEN_LIFETIME_MINUTES = 30;
 const VERIFICATION_TOKEN_LIFETIME_HOURS = 24;
 const INVITE_TOKEN_LIFETIME_DAYS = 7;
+// Bounds the bcrypt work of one phone login.
+const MAX_LOGIN_CANDIDATES = 10;
 // Progressive login delay, not a hard lockout — see login()'s own comment
 // for the reasoning. No friction for the first few genuine typos; only
 // consecutive failures at/above this count start requiring a wait.
@@ -66,6 +66,14 @@ const ADMIN_URL = process.env.ADMIN_URL ?? 'http://localhost:3001';
 // in production: it would let anyone reset anyone else's password by just
 // knowing their email address.
 const isDev = process.env.NODE_ENV !== 'production';
+// A bcrypt hash (cost 10) of a random value nobody holds: compared against when
+// there is no account, so an unknown login takes as long as a wrong password.
+const UNUSABLE_HASH =
+  '$2b$10$Atefw6jvc2VB1VcMXAKegOWDCZ.s0KvWG9gzCdbVd8B5aqnyhE5Sa';
+// The two ways a staff invite or a reset link travels. A link the shop hands
+// over itself proves nothing about the inbox, so it never verifies the email.
+export const INVITE_EMAILED = 'staff_invite';
+export const INVITE_HANDED = 'staff_invite_link';
 
 type UserWithRelations = UserRow & {
   outlet?: { id: number; name: string } | null;
@@ -150,8 +158,8 @@ export class AuthService {
           [shopId, shopId, new Date(), shopId, new Date()],
         );
         const [userResult] = await conn.query(
-          `INSERT INTO user (shopId, name, email, phone, passwordHash, role)
-           VALUES (?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO user (shopId, name, email, phone, passwordHash, role, isOwner)
+           VALUES (?, ?, ?, ?, ?, ?, 1)`,
           [
             shopId,
             dto.name,
@@ -187,34 +195,72 @@ export class AuthService {
   // email address indefinitely deny them access to their own shop, which is
   // a worse outcome than the brute-force risk it would prevent.
   //
-  // The response is identical (401 "Invalid email or password") whether the
-  // email doesn't exist, the password is wrong, or the account is within its
+  // The response is identical (401 "Invalid login or password") whether the
+  // account doesn't exist, the password is wrong, or the account is within its
   // cooldown window — bcrypt.compare is skipped in the cooldown case (same
   // as the already-existing no-such-user fast path), so this doesn't add a
   // new distinguishable timing/response class beyond what already existed.
+  // The identifier is an email or a phone. An email names one account; a phone
+  // may belong to accounts at several shops, so the password is checked against
+  // each and only then are the matching shops offered (by name, to someone who
+  // has just proved the password). Unknown identifier, wrong password, cooldown
+  // and an account that was never activated all answer the same 401.
   async login(dto: LoginDto, meta: SessionMeta = NO_SESSION_META) {
-    const user = await this.findByEmail(dto.email);
-
-    if (user && this.isWithinLoginCooldown(user)) {
-      throw new UnauthorizedException('Invalid email or password');
+    const identifier = (dto.identifier ?? dto.email ?? '').trim();
+    const candidates = await this.findLoginCandidates(identifier);
+    const matched: UserWithRelations[] = [];
+    const failed: UserWithRelations[] = [];
+    let compared = 0;
+    for (const user of candidates) {
+      if (this.isWithinLoginCooldown(user)) continue;
+      compared += 1;
+      if (await bcrypt.compare(dto.password, user.passwordHash)) {
+        matched.push(user);
+      } else failed.push(user);
+    }
+    // Same work whether or not anyone matched the identifier, so the response
+    // time does not say that an account exists.
+    const floor = identifier.includes('@') ? 1 : 2;
+    for (; compared < floor; compared += 1) {
+      await bcrypt.compare(dto.password, UNUSABLE_HASH);
     }
 
-    if (!user || !(await bcrypt.compare(dto.password, user.passwordHash))) {
-      if (user) {
+    if (matched.length === 0) {
+      if (failed.length) {
         await this.db.execute(
-          `UPDATE user SET failedLoginAttempts = failedLoginAttempts + 1, lastFailedLoginAt = ? WHERE id = ?`,
-          [new Date(), user.id],
+          `UPDATE user SET failedLoginAttempts = failedLoginAttempts + 1, lastFailedLoginAt = ? WHERE id IN (${failed.map(() => '?').join(', ')})`,
+          [new Date(), ...failed.map((u) => u.id)],
         );
       }
-      throw new UnauthorizedException('Invalid email or password');
+      throw new UnauthorizedException('Invalid login or password');
     }
 
     // Checked only after a correct password, deliberately — this is the
     // real "shop offline" enforcement point for merchant login (see
     // AuthGuard's matching per-request check for an already-issued token,
     // and PublicService.resolveShop for the storefront half).
-    if (user.shop?.suspendedAt) {
-      throw new ForbiddenException('This shop has been suspended');
+    const usable = matched.filter((u) => !u.shop?.suspendedAt && !u.disabledAt);
+    if (usable.length === 0) {
+      throw new ForbiddenException(
+        matched.some((u) => u.disabledAt)
+          ? 'This account is switched off. Ask your shop to switch it on.'
+          : 'This shop has been suspended',
+      );
+    }
+    const user =
+      dto.shopId !== undefined
+        ? usable.find((u) => u.shopId === dto.shopId)
+        : usable[0];
+    if (!user) throw new UnauthorizedException('Invalid login or password');
+    if (usable.length > 1 && dto.shopId === undefined) {
+      return {
+        chooseShop: true as const,
+        shops: usable.map((u) => ({
+          shopId: u.shopId,
+          name: u.shop?.name ?? '',
+          role: u.role,
+        })),
+      };
     }
 
     if (user.failedLoginAttempts > 0) {
@@ -253,6 +299,9 @@ export class AuthService {
     // The pending token is bound to the password it was minted for.
     if (!user || !this.twoFactor.matchesPassword(pwf, user.passwordHash)) {
       throw new UnauthorizedException('Your sign-in expired. Start again.');
+    }
+    if (user.disabledAt) {
+      throw new ForbiddenException('This account is switched off');
     }
     if (user.shop?.suspendedAt) {
       throw new ForbiddenException('This shop has been suspended');
@@ -312,7 +361,7 @@ export class AuthService {
     }
     // Read before the transaction below: nothing inside it may touch the pool.
     const user = await this.findById(stored.userId as number);
-    if (!user) {
+    if (!user || user.disabledAt) {
       throw new UnauthorizedException('User no longer exists');
     }
 
@@ -386,63 +435,6 @@ export class AuthService {
     };
   }
 
-  async createBranchUser(ctx: TenantContext, dto: CreateBranchUserDto) {
-    const role = dto.role ?? 'branch';
-    let outletId: number | null = null;
-    if (role === 'branch') {
-      const outletRows = await this.db.query<RowDataPacket[]>(
-        `SELECT id FROM outlet WHERE id = ? AND shopId = ?`,
-        [dto.outletId ?? null, ctx.shopId],
-      );
-      if (outletRows.length === 0) {
-        throw new BadRequestException('Outlet does not belong to this shop');
-      }
-      outletId = outletRows[0].id as number;
-    }
-
-    if (dto.password) {
-      await this.passwordPolicy.assertAcceptable(dto.password, {
-        email: dto.email,
-        name: dto.name,
-        shopName: await this.shopNameOf(ctx.shopId),
-      });
-    }
-    // No password supplied (the normal admin-UI path) — the account is
-    // created locked with an unguessable random hash and can only become
-    // usable via the emailed invite link (see acceptInvite below). A caller
-    // that does supply a password (existing scripted/test callers) still
-    // gets the old immediately-usable behavior, unchanged.
-    const passwordHash = await bcrypt.hash(
-      dto.password ?? randomUUID() + randomUUID(),
-      BCRYPT_ROUNDS,
-    );
-    let userId: number;
-    try {
-      const result = await this.db.execute(
-        `INSERT INTO user (shopId, outletId, name, email, passwordHash, role)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [ctx.shopId, outletId, dto.name, dto.email, passwordHash, role],
-      );
-      userId = result.insertId;
-    } catch (error) {
-      this.handleUserCreateError(error);
-    }
-    const user = await this.findByIdOrThrow(userId);
-
-    if (!dto.password) {
-      const devInviteLink = await this.sendInviteEmail(user);
-      return {
-        ...this.toUserResponse(user),
-        ...(devInviteLink ? { devInviteLink } : {}),
-      };
-    }
-    const devVerificationLink = await this.sendVerificationEmail(user);
-    return {
-      ...this.toUserResponse(user),
-      ...(devVerificationLink ? { devVerificationLink } : {}),
-    };
-  }
-
   // Staff member follows the emailed link and sets their own password —
   // also marks the account verified (clicking a link only they could have
   // received from their own inbox is itself a verification) and logs them
@@ -458,7 +450,7 @@ export class AuthService {
     const stored = storedRows[0];
     if (
       !stored ||
-      stored.purpose !== 'staff_invite' ||
+      (stored.purpose !== INVITE_EMAILED && stored.purpose !== INVITE_HANDED) ||
       (stored.expiresAt as Date) < new Date()
     ) {
       throw new BadRequestException(
@@ -478,155 +470,20 @@ export class AuthService {
 
     const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
     await this.db.execute(
-      `UPDATE user SET passwordHash = ?, emailVerified = true WHERE id = ?`,
-      [passwordHash, stored.userId],
+      `UPDATE user SET passwordHash = ?, invitePending = false,
+              emailVerified = IF(? = 1, true, emailVerified) WHERE id = ?`,
+      [passwordHash, stored.purpose === INVITE_EMAILED ? 1 : 0, stored.userId],
     );
     const user = await this.findByIdOrThrow(stored.userId as number);
+    if (user.disabledAt || user.shop?.suspendedAt) {
+      throw new ForbiddenException('This account is switched off');
+    }
     return this.issueTokenPair(user, { meta });
-  }
-
-  async listUsers(ctx: TenantContext) {
-    const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT u.*, o.id AS outletJoinId, o.name AS outletName, s.name AS shopName
-       FROM user u
-       LEFT JOIN outlet o ON o.id = u.outletId
-       JOIN shop s ON s.id = u.shopId
-       WHERE u.shopId = ?
-       ORDER BY u.id ASC`,
-      [ctx.shopId],
-    );
-    return rows.map((r) => this.toUserResponse(this.rowToUser(r)));
-  }
-
-  // The first place an existing staff member's role/outlet becomes
-  // editable at all — until now, /auth/branch-users only ever supported
-  // create. Self-edit is deliberately refused: use profile settings
-  // (changePassword/me) instead, which also sidesteps an admin locking
-  // themselves out of their own account through this endpoint.
-  async updateStaffUser(
-    ctx: TenantContext,
-    id: number,
-    dto: UpdateStaffUserDto,
-  ) {
-    if (id === ctx.userId) {
-      throw new BadRequestException(
-        'Use your profile settings to change your own account',
-      );
-    }
-    const existing = await this.findOne(ctx, id);
-    if (!existing) {
-      throw new NotFoundException(`User ${id} not found`);
-    }
-
-    const effectiveRole: UserRole = dto.role ?? (existing.role as UserRole);
-    if (existing.role === 'admin' && effectiveRole !== 'admin') {
-      await this.assertNotLastAdmin(ctx, id);
-    }
-
-    // Same outlet-required-for-branch-only rule as createBranchUser: an
-    // outletId carried over from the existing row (if this request doesn't
-    // touch role/outletId) is re-validated too, not just a fresh one.
-    let outletId: number | null = null;
-    if (effectiveRole === 'branch') {
-      const requestedOutletId = dto.outletId ?? existing.outletId ?? undefined;
-      const outletRows = requestedOutletId
-        ? await this.db.query<RowDataPacket[]>(
-            `SELECT id FROM outlet WHERE id = ? AND shopId = ?`,
-            [requestedOutletId, ctx.shopId],
-          )
-        : [];
-      if (outletRows.length === 0) {
-        throw new BadRequestException(
-          'A valid outletId is required for the branch role',
-        );
-      }
-      outletId = outletRows[0].id as number;
-    }
-
-    const set = buildSetClause({
-      name: dto.name,
-      role: dto.role,
-      outletId,
-    });
-    if (set) {
-      await this.db.execute(`UPDATE user SET ${set.setClause} WHERE id = ?`, [
-        ...set.params,
-        id,
-      ]);
-    }
-    const user = await this.findByIdOrThrow(id);
-    return this.toUserResponse(user);
-  }
-
-  // Historical records (audit log, order notes, returns, stock movements,
-  // scan batches) reference this user's id without ON DELETE CASCADE —
-  // deliberately, so a staff departure never silently rewrites who did
-  // what. Pre-checking here turns that into a clear, actionable error
-  // instead of a raw FK constraint failure surfacing from the DB.
-  async deleteStaffUser(ctx: TenantContext, id: number) {
-    if (id === ctx.userId) {
-      throw new BadRequestException(
-        'Use your profile settings to manage your own account',
-      );
-    }
-    const existing = await this.findOne(ctx, id);
-    if (!existing) {
-      throw new NotFoundException(`User ${id} not found`);
-    }
-    if (existing.role === 'admin') {
-      await this.assertNotLastAdmin(ctx, id);
-    }
-
-    // Pure independent-read counts (no write involved) — a real transaction
-    // buys no meaningful extra consistency for a pre-delete existence check,
-    // so a plain Promise.all replaces the old array-form $transaction.
-    const [notes, logs, batches, movements, returns] = await Promise.all([
-      this.countWhere('ordernote', 'authorUserId', id),
-      this.countWhere('auditlog', 'actorUserId', id),
-      this.countWhere('scanbatch', 'actorUserId', id),
-      this.countWhere('stockmovement', 'actorUserId', id),
-      this.countWhere('orderreturn', 'staffUserId', id),
-    ]);
-    if (notes + logs + batches + movements + returns > 0) {
-      throw new ConflictException(
-        'Cannot delete this account: it has existing activity history (notes, audit log, stock movements, or returns). Reassign is not currently supported.',
-      );
-    }
-
-    await this.db.execute(`DELETE FROM user WHERE id = ?`, [id]);
-    return { id, deleted: true };
-  }
-
-  private async countWhere(
-    table: string,
-    column: string,
-    value: number,
-  ): Promise<number> {
-    const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT COUNT(*) AS c FROM \`${table}\` WHERE \`${column}\` = ?`,
-      [value],
-    );
-    return Number(rows[0].c);
-  }
-
-  private async assertNotLastAdmin(
-    ctx: TenantContext,
-    excludingUserId: number,
-  ) {
-    const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT COUNT(*) AS c FROM user WHERE shopId = ? AND role = 'admin' AND id != ?`,
-      [ctx.shopId, excludingUserId],
-    );
-    if (Number(rows[0].c) === 0) {
-      throw new BadRequestException(
-        "Cannot remove the shop's only remaining admin",
-      );
-    }
   }
 
   async changePassword(ctx: TenantContext, dto: ChangePasswordDto) {
     const user = await this.findByIdOrThrow(ctx.userId);
-    if (!user.emailVerified) {
+    if (user.email && !user.emailVerified) {
       throw new ForbiddenException(
         'Verify your email before changing your password',
       );
@@ -664,30 +521,31 @@ export class AuthService {
   }
 
   async forgotPassword(dto: ForgotPasswordDto) {
-    const user = await this.findByEmail(dto.email);
+    const identifier = (dto.identifier ?? dto.email ?? '').trim();
+    const candidates = (await this.findLoginCandidates(identifier)).filter(
+      (u) => u.email && !u.disabledAt && !u.invitePending,
+    );
+    // A phone at several shops gets one email per account.
+    let last: { success: boolean; devResetLink?: string } = { success: true };
+    for (const user of candidates) last = await this.sendResetEmail(user);
     // Same response shape whether or not the email exists — don't let this
     // endpoint be used to enumerate registered accounts.
-    if (!user) {
-      return { success: true };
-    }
+    return last;
+  }
 
+  // Emails a password-reset link to an account that has an email.
+  async sendResetEmail(user: {
+    id: number;
+    shopId: number;
+    name: string;
+    email: string | null;
+  }) {
+    if (!user.email) return { success: true };
     // A new request supersedes any still-outstanding one — otherwise
     // multiple valid reset links for the same account could be alive at
     // once (e.g. an old, forgotten email sitting in an inbox next to a
     // freshly requested one).
-    await this.invalidateOutstandingTokens(user.id, 'password_reset');
-
-    const raw = generateOpaqueToken();
-    await this.db.execute(
-      `INSERT INTO authtoken (userId, purpose, tokenHash, expiresAt) VALUES (?, ?, ?, ?)`,
-      [
-        user.id,
-        'password_reset',
-        hashToken(raw),
-        new Date(Date.now() + RESET_TOKEN_LIFETIME_MINUTES * 60 * 1000),
-      ],
-    );
-    const resetLink = `${ADMIN_URL}/reset-password?token=${raw}`;
+    const resetLink = await this.issueResetLink(user.id);
     const resetHtml = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f4;padding:32px 16px;"><tr><td align="center">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background-color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
 ${requitalEmailHeaderRow()}
@@ -714,7 +572,7 @@ ${requitalEmailHeaderRow()}
         bodyText: `Reset your password: ${resetLink}\nThis link expires in ${RESET_TOKEN_LIFETIME_MINUTES} minutes.`,
         html: resetHtml,
       },
-      `staff-password-reset-email:${user.id}:${raw}`,
+      `staff-password-reset-email:${user.id}:${hashToken(resetLink)}`,
     );
     return { success: true, ...(isDev ? { devResetLink: resetLink } : {}) };
   }
@@ -750,10 +608,10 @@ ${requitalEmailHeaderRow()}
     const passwordHash = await bcrypt.hash(dto.newPassword, BCRYPT_ROUNDS);
     const userId = stored.userId as number;
     await this.db.transaction(async (conn) => {
-      await conn.query(`UPDATE user SET passwordHash = ? WHERE id = ?`, [
-        passwordHash,
-        userId,
-      ]);
+      await conn.query(
+        `UPDATE user SET passwordHash = ?, invitePending = false WHERE id = ?`,
+        [passwordHash, userId],
+      );
       await conn.query(
         `UPDATE refreshtoken SET revokedAt = ? WHERE userId = ? AND revokedAt IS NULL`,
         [new Date(), userId],
@@ -892,7 +750,11 @@ ${requitalEmailHeaderRow()}
   // is needed to represent it.
   private async invalidateOutstandingTokens(
     userId: number,
-    purpose: 'password_reset' | 'email_verification',
+    purpose:
+      | 'password_reset'
+      | 'email_verification'
+      | typeof INVITE_EMAILED
+      | typeof INVITE_HANDED,
   ) {
     await this.db.execute(
       `UPDATE authtoken SET usedAt = ? WHERE userId = ? AND purpose = ? AND usedAt IS NULL`,
@@ -900,12 +762,55 @@ ${requitalEmailHeaderRow()}
     );
   }
 
-  private async sendVerificationEmail(user: {
+  // A single-use reset link, superseding any older one. The caller decides how
+  // it travels; it is never logged.
+  async issueResetLink(userId: number): Promise<string> {
+    await this.invalidateOutstandingTokens(userId, 'password_reset');
+    const raw = generateOpaqueToken();
+    await this.db.execute(
+      `INSERT INTO authtoken (userId, purpose, tokenHash, expiresAt) VALUES (?, ?, ?, ?)`,
+      [
+        userId,
+        'password_reset',
+        hashToken(raw),
+        new Date(Date.now() + RESET_TOKEN_LIFETIME_MINUTES * 60 * 1000),
+      ],
+    );
+    return `${ADMIN_URL}/reset-password?token=${raw}`;
+  }
+
+  // A single-use invite link. A new one kills every older one, so only the last
+  // link sent to a person works.
+  async issueInviteLink(
+    userId: number,
+    purpose: typeof INVITE_EMAILED | typeof INVITE_HANDED,
+  ): Promise<string> {
+    await this.revokeInvites(userId);
+    const raw = generateOpaqueToken();
+    await this.db.execute(
+      `INSERT INTO authtoken (userId, purpose, tokenHash, expiresAt) VALUES (?, ?, ?, ?)`,
+      [
+        userId,
+        purpose,
+        hashToken(raw),
+        new Date(Date.now() + INVITE_TOKEN_LIFETIME_DAYS * 24 * 60 * 60 * 1000),
+      ],
+    );
+    return `${ADMIN_URL}/accept-invite?token=${raw}`;
+  }
+
+  async revokeInvites(userId: number) {
+    await this.invalidateOutstandingTokens(userId, INVITE_EMAILED);
+    await this.invalidateOutstandingTokens(userId, INVITE_HANDED);
+  }
+
+  async sendVerificationEmail(user: {
     id: number;
-    email: string;
+    email: string | null;
     shopId: number;
     name: string;
   }): Promise<string | undefined> {
+    if (!user.email) return undefined;
     // Same supersession rule as forgotPassword above — a resend must kill
     // any still-outstanding verification token rather than leaving multiple
     // valid links alive at once. A no-op on the signup call site (nothing to
@@ -956,23 +861,14 @@ ${requitalEmailHeaderRow()}
     return isDev ? link : undefined;
   }
 
-  private async sendInviteEmail(user: {
+  async sendInviteEmail(user: {
     id: number;
-    email: string;
+    email: string | null;
     shopId: number;
     name: string;
   }): Promise<string | undefined> {
-    const raw = generateOpaqueToken();
-    await this.db.execute(
-      `INSERT INTO authtoken (userId, purpose, tokenHash, expiresAt) VALUES (?, ?, ?, ?)`,
-      [
-        user.id,
-        'staff_invite',
-        hashToken(raw),
-        new Date(Date.now() + INVITE_TOKEN_LIFETIME_DAYS * 24 * 60 * 60 * 1000),
-      ],
-    );
-    const link = `${ADMIN_URL}/accept-invite?token=${raw}`;
+    if (!user.email) return undefined;
+    const link = await this.issueInviteLink(user.id, INVITE_EMAILED);
     const inviteHtml = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f4;padding:32px 16px;"><tr><td align="center">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background-color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
 ${requitalEmailHeaderRow()}
@@ -999,19 +895,22 @@ ${requitalEmailHeaderRow()}
         bodyText: `Set your password to activate your account: ${link}\nThis link expires in ${INVITE_TOKEN_LIFETIME_DAYS} days.`,
         html: inviteHtml,
       },
-      `staff-invite-email:${user.id}:${raw}`,
+      `staff-invite-email:${user.id}:${hashToken(link)}`,
     );
     return isDev ? link : undefined;
   }
 
-  private toUserResponse(user: UserWithRelations) {
+  toUserResponse(user: UserWithRelations) {
     const {
       id,
       shopId,
       outletId,
       name,
       email,
+      phone,
       role,
+      isOwner,
+      canDeliver,
       emailVerified,
       createdAt,
       outlet,
@@ -1023,7 +922,10 @@ ${requitalEmailHeaderRow()}
       outletId,
       name,
       email,
+      phone: phone ?? null,
       role,
+      isOwner: Boolean(isOwner),
+      canDeliver: role === 'rider' || Boolean(canDeliver),
       emailVerified,
       createdAt,
       outlet,
@@ -1058,7 +960,7 @@ ${requitalEmailHeaderRow()}
     return user;
   }
 
-  private async findById(id: number): Promise<UserWithRelations | null> {
+  async findById(id: number): Promise<UserWithRelations | null> {
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT u.*, o.id AS outletJoinId, o.name AS outletName, s.name AS shopName, s.suspendedAt AS shopSuspendedAt
        FROM user u
@@ -1070,7 +972,7 @@ ${requitalEmailHeaderRow()}
     return rows[0] ? this.rowToUser(rows[0]) : null;
   }
 
-  private async shopNameOf(shopId: number): Promise<string | null> {
+  async shopNameOf(shopId: number): Promise<string | null> {
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT name FROM shop WHERE id = ?`,
       [shopId],
@@ -1087,7 +989,7 @@ ${requitalEmailHeaderRow()}
     });
   }
 
-  private async findByIdOrThrow(id: number): Promise<UserWithRelations> {
+  async findByIdOrThrow(id: number): Promise<UserWithRelations> {
     const user = await this.findById(id);
     if (!user) throw new NotFoundException(`User ${id} not found`);
     return user;
@@ -1104,33 +1006,41 @@ ${requitalEmailHeaderRow()}
        LEFT JOIN outlet o ON o.id = u.outletId
        JOIN shop s ON s.id = u.shopId
        WHERE u.shopId = ? AND u.role = 'admin'
-       ORDER BY u.id ASC
+       ORDER BY u.isOwner DESC, u.id ASC
        LIMIT 1`,
       [shopId],
     );
     return rows[0] ? this.rowToUser(rows[0]) : null;
   }
 
-  private async findByEmail(email: string): Promise<UserWithRelations | null> {
+  // The accounts a login identifier could mean. An email is globally unique. A
+  // phone is unique per shop, and a local number ("050 123 4567") is read in the
+  // dial code of each country a shop can be in.
+  private async findLoginCandidates(
+    identifier: string,
+  ): Promise<UserWithRelations[]> {
+    if (!identifier) return [];
+    const byEmail = identifier.includes('@');
+    const values = byEmail
+      ? [identifier]
+      : [
+          ...new Set(
+            Object.keys(DIAL_CODES)
+              .map((country) => normalizePhoneToE164(identifier, country))
+              .filter((v): v is string => v !== null),
+          ),
+        ];
+    if (!values.length) return [];
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT u.*, o.id AS outletJoinId, o.name AS outletName, s.name AS shopName, s.suspendedAt AS shopSuspendedAt
        FROM user u
        LEFT JOIN outlet o ON o.id = u.outletId
        JOIN shop s ON s.id = u.shopId
-       WHERE u.email = ?`,
-      [email],
+       WHERE ${byEmail ? 'u.email' : 'u.phone'} IN (${values.map(() => '?').join(', ')})
+       ORDER BY u.id ASC
+       LIMIT ${MAX_LOGIN_CANDIDATES}`,
+      values,
     );
-    return rows[0] ? this.rowToUser(rows[0]) : null;
-  }
-
-  private async findOne(
-    ctx: TenantContext,
-    id: number,
-  ): Promise<UserRow | undefined> {
-    const rows = await this.db.query<(UserRow & RowDataPacket)[]>(
-      `SELECT * FROM user WHERE id = ? AND shopId = ?`,
-      [id, ctx.shopId],
-    );
-    return rows[0];
+    return rows.map((r) => this.rowToUser(r));
   }
 }

@@ -55,7 +55,7 @@ export class JobsWorkerService {
   // The shop owner for an emailed merchant alert: the shop's first admin.
   private async shopOwnerEmail(shopId: number): Promise<string | null> {
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT email FROM user WHERE shopId = ? AND role = 'admin' ORDER BY id ASC LIMIT 1`,
+      `SELECT email FROM user WHERE shopId = ? AND role = 'admin' ORDER BY isOwner DESC, id ASC LIMIT 1`,
       [shopId],
     );
     const email = rows[0]?.email as string | undefined;

@@ -16,7 +16,7 @@ import { SetReviewFeaturedDto } from './dto/set-featured.dto';
 
 // Admin-only: choosing what appears on the storefront is a shop-owner call, and
 // the list shows customer names against their feedback. Scoped by ctx.shopId.
-@Roles('admin')
+@Roles('admin', 'manager')
 @Controller('reviews')
 export class ReviewsController {
   constructor(private readonly service: ReviewsService) {}

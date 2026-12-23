@@ -736,13 +736,16 @@ describe('Branch roles: bundle/assignment CRUD, restrict-only enforcement, tenan
       expect(body<UserRow>(updated).outletId).toBe(outletB);
     });
 
-    it('an admin editing their own account via this endpoint is rejected — use profile settings instead', async () => {
+    it('an admin can rename themselves here but not change their own role or email', async () => {
       const { adminToken, adminId } = await setupShop('staff-update-self');
-      await request(app.getHttpServer())
-        .patch(`/auth/users/${adminId}`)
-        .set('Authorization', `Bearer ${adminToken}`)
-        .send({ name: 'Self Rename' })
-        .expect(400);
+      const patch = (dto: object) =>
+        request(app.getHttpServer())
+          .patch(`/auth/users/${adminId}`)
+          .set('Authorization', `Bearer ${adminToken}`)
+          .send(dto);
+      await patch({ name: 'Self Rename' }).expect(200);
+      await patch({ role: 'manager' }).expect(400);
+      await patch({ email: `self-${runId}@test.com` }).expect(400);
     });
 
     it("adversarial: cannot update another shop's staff member by spoofing their id", async () => {
@@ -768,7 +771,7 @@ describe('Branch roles: bundle/assignment CRUD, restrict-only enforcement, tenan
         .expect(404);
     });
 
-    it("blocks demoting the shop's only remaining admin, but allows it once a second admin exists", async () => {
+    it('the first admin is the Owner: nobody demotes them, and they can demote a second admin', async () => {
       const { adminToken, adminId } = await setupShop(
         'staff-demote-last-admin',
       );
@@ -795,10 +798,16 @@ describe('Branch roles: bundle/assignment CRUD, restrict-only enforcement, tenan
         .expect(201);
       const secondAdminToken = body<AuthResponse>(secondAdminLogin).accessToken;
 
-      // Now the original admin can safely be demoted by the second admin.
       await request(app.getHttpServer())
         .patch(`/auth/users/${adminId}`)
         .set('Authorization', `Bearer ${secondAdminToken}`)
+        .send({ role: 'viewer' })
+        .expect(403);
+      await request(app.getHttpServer())
+        .patch(
+          `/auth/users/${body<AuthResponse & { user: { id: number } }>(secondAdminLogin).user.id}`,
+        )
+        .set('Authorization', `Bearer ${adminToken}`)
         .send({ role: 'viewer' })
         .expect(200);
     });

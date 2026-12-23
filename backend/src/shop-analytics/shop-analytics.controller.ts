@@ -7,7 +7,7 @@ import { UpdateAnalyticsSettingsDto } from './dto/update-analytics-settings.dto'
 
 // Same access tier as Payments / Messaging settings: admin only. The shop is
 // always ctx.shopId; there is no id in the path to spoof.
-@Roles('admin')
+@Roles('admin', 'manager')
 @Controller('analytics-settings')
 export class ShopAnalyticsController {
   constructor(private readonly service: ShopAnalyticsService) {}

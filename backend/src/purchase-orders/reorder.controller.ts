@@ -16,25 +16,25 @@ import type { TenantContext } from '../common/tenant-context';
 export class ReorderController {
   constructor(private readonly reorder: ReorderService) {}
 
-  @Roles('admin')
+  @Roles('admin', 'manager')
   @Put('points')
   setPoint(@CurrentUser() ctx: TenantContext, @Body() dto: SetReorderPointDto) {
     return this.reorder.setPoint(ctx, dto);
   }
 
-  @Roles('admin', 'branch')
+  @Roles('admin', 'manager', 'branch')
   @Get('low-stock')
   lowStock(@CurrentUser() ctx: TenantContext, @Query() q: ReorderQueryDto) {
     return this.reorder.lowStock(ctx, q.outletId);
   }
 
-  @Roles('admin', 'branch')
+  @Roles('admin', 'manager', 'branch')
   @Get('suggestions')
   suggestions(@CurrentUser() ctx: TenantContext, @Query() q: ReorderQueryDto) {
     return this.reorder.suggestions(ctx, q.outletId);
   }
 
-  @Roles('admin', 'branch')
+  @Roles('admin', 'manager', 'branch')
   @Post('suggestions/draft-pos')
   createDrafts(@CurrentUser() ctx: TenantContext, @Body() dto: CreateDraftPosDto) {
     return this.reorder.createDrafts(ctx, dto);

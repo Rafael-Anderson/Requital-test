@@ -46,7 +46,7 @@ function baseShop(overrides: Record<string, unknown> = {}) {
 describe('ShopService — payment methods require at least one enabled', () => {
   it('rejects turning off the only enabled delivery payment method', async () => {
     const db = createMockDb(baseShop());
-    const service = new ShopService(db, domainsMock);
+    const service = new ShopService(db, domainsMock, {} as never);
 
     await expect(
       service.update(adminCtx, { deliveryPaymentCardOnline: false } as any),
@@ -56,7 +56,7 @@ describe('ShopService — payment methods require at least one enabled', () => {
 
   it('rejects turning off the only enabled pickup payment method', async () => {
     const db = createMockDb(baseShop());
-    const service = new ShopService(db, domainsMock);
+    const service = new ShopService(db, domainsMock, {} as never);
 
     await expect(
       service.update(adminCtx, { pickupPaymentCardOnline: false } as any),
@@ -70,7 +70,7 @@ describe('ShopService — payment methods require at least one enabled', () => {
         deliveryPaymentCashOnDelivery: true,
       }),
     );
-    const service = new ShopService(db, domainsMock);
+    const service = new ShopService(db, domainsMock, {} as never);
 
     await expect(
       service.update(adminCtx, {
@@ -82,7 +82,7 @@ describe('ShopService — payment methods require at least one enabled', () => {
 
   it('allows switching which delivery method is enabled (one off, another on, in the same request)', async () => {
     const db = createMockDb(baseShop()); // cardOnline: true, others false
-    const service = new ShopService(db, domainsMock);
+    const service = new ShopService(db, domainsMock, {} as never);
 
     await service.update(adminCtx, {
       deliveryPaymentCardOnline: false,
@@ -94,7 +94,7 @@ describe('ShopService — payment methods require at least one enabled', () => {
 
   it('does not run the payment-method check (or the extra read) for unrelated updates', async () => {
     const db = createMockDb(baseShop());
-    const service = new ShopService(db, domainsMock);
+    const service = new ShopService(db, domainsMock, {} as never);
 
     await service.update(adminCtx, { name: 'Renamed Shop' });
 
@@ -112,7 +112,7 @@ describe('ShopService — payment methods require at least one enabled', () => {
         deliveryPaymentCardOnDelivery: false,
       }),
     );
-    const service = new ShopService(db, domainsMock);
+    const service = new ShopService(db, domainsMock, {} as never);
 
     // Delivery is already all-false in the stored row (pre-existing/legacy
     // state) — a request that only touches pickup must still succeed.
@@ -131,7 +131,7 @@ describe('ShopService — domain configuration', () => {
         customDomain: null,
       }),
     );
-    const service = new ShopService(db, domainsMock);
+    const service = new ShopService(db, domainsMock, {} as never);
 
     await expect(
       service.updateDomain(adminCtx, {
@@ -155,7 +155,7 @@ describe('ShopService — domain configuration', () => {
     db.query
       .mockResolvedValueOnce([{ customDomain: null }])
       .mockResolvedValueOnce([]);
-    const service = new ShopService(db, domainsMock);
+    const service = new ShopService(db, domainsMock, {} as never);
 
     await service.updateDomain(adminCtx, {
       type: 'custom',
@@ -180,7 +180,7 @@ describe('ShopService — domain configuration', () => {
     db.query
       .mockResolvedValueOnce([{ customDomain: null }])
       .mockResolvedValueOnce([{ id: 2 }]);
-    const service = new ShopService(db, domainsMock);
+    const service = new ShopService(db, domainsMock, {} as never);
 
     await expect(
       service.updateDomain(adminCtx, {
@@ -199,7 +199,7 @@ describe('ShopService — domain configuration', () => {
         customDomain: 'shop.acme.com',
       }),
     );
-    const service = new ShopService(db, domainsMock);
+    const service = new ShopService(db, domainsMock, {} as never);
 
     await service.updateDomain(adminCtx, { type: 'subdomain' });
 
@@ -216,7 +216,7 @@ describe('ShopService — domain configuration', () => {
         customDomain: null,
       }),
     );
-    const service = new ShopService(db, domainsMock);
+    const service = new ShopService(db, domainsMock, {} as never);
 
     const result = await service.getDomainConfig(adminCtx);
     expect(result.storefrontUrl).toBe('https://acme.requital.io');
@@ -230,7 +230,7 @@ describe('ShopService — domain configuration', () => {
         customDomain: 'shop.acme.com',
       }),
     );
-    const service = new ShopService(db, domainsMock);
+    const service = new ShopService(db, domainsMock, {} as never);
 
     const result = await service.getDomainConfig(adminCtx);
     expect(result.storefrontUrl).toBe('https://shop.acme.com');
@@ -240,7 +240,7 @@ describe('ShopService — domain configuration', () => {
 describe('ShopService — store/delivery/pickup hours are independent records', () => {
   it('updating deliveryHours does not touch businessHours or pickupHours in the write', async () => {
     const db = createMockDb(baseShop());
-    const service = new ShopService(db, domainsMock);
+    const service = new ShopService(db, domainsMock, {} as never);
     const newHours = { mon: { open: '10:00', close: '20:00', closed: false } };
 
     await service.update(adminCtx, { deliveryHours: newHours });
@@ -254,7 +254,7 @@ describe('ShopService — store/delivery/pickup hours are independent records', 
 
   it('updating pickupHours does not touch businessHours or deliveryHours in the write', async () => {
     const db = createMockDb(baseShop());
-    const service = new ShopService(db, domainsMock);
+    const service = new ShopService(db, domainsMock, {} as never);
     const newHours = { tue: { open: '11:00', close: '15:00', closed: false } };
 
     await service.update(adminCtx, { pickupHours: newHours });
@@ -268,7 +268,7 @@ describe('ShopService — store/delivery/pickup hours are independent records', 
 
   it('updating businessHours (store hours) does not touch deliveryHours or pickupHours in the write', async () => {
     const db = createMockDb(baseShop());
-    const service = new ShopService(db, domainsMock);
+    const service = new ShopService(db, domainsMock, {} as never);
     const newHours = JSON.stringify({
       wed: { open: '08:00', close: '22:00', closed: false },
     });

@@ -1,40 +1,71 @@
 import { Type } from 'class-transformer';
 import {
+  IsBoolean,
+  IsEmail,
   IsIn,
   IsInt,
+  IsNotEmpty,
   IsOptional,
   IsPositive,
   IsString,
   MaxLength,
-  MinLength,
+  ValidateIf,
 } from 'class-validator';
-import type { UserRole } from '../../common/tenant-context';
+import { ALL_STAFF_ROLES, type UserRole } from '../../common/tenant-context';
+import { RiderFieldsDto } from './create-branch-user.dto';
 
-const UPDATABLE_ROLES: UserRole[] = [
-  'admin',
-  'branch',
-  'order_manager',
-  'viewer',
-];
+const ROLES = [...ALL_STAFF_ROLES];
 
-export class UpdateStaffUserDto {
+export class UpdateStaffUserDto extends RiderFieldsDto {
   @IsOptional()
   @IsString()
-  @MinLength(1)
+  @IsNotEmpty()
   @MaxLength(191)
   name?: string;
 
+  // Only while the invite is still open, or to add one to a phone-only account:
+  // changing a used email would hand the account to another inbox.
   @IsOptional()
-  @IsIn(UPDATABLE_ROLES)
+  @IsEmail()
+  @MaxLength(255)
+  email?: string;
+
+  // null clears it.
+  @ValidateIf((_, value) => value !== undefined && value !== null)
+  @IsString()
+  @MaxLength(32)
+  phone?: string | null;
+
+  @IsOptional()
+  @IsIn(ROLES)
   role?: UserRole;
 
-  // Only meaningful when the resulting role (this field, or the user's
-  // existing role if this request doesn't change it) is 'branch' — see
-  // AuthService.updateStaffUser. Required in that case, ignored/cleared
-  // otherwise, same as create.
+  // Required when the resulting role works at one outlet; see
+  // StaffAccountsService.update.
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @IsPositive()
   outletId?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  canDeliver?: boolean;
+}
+
+export class DeliveryDto {
+  @IsIn(['email', 'link'])
+  delivery: 'email' | 'link';
+}
+
+export class TransferOwnershipDto {
+  @Type(() => Number)
+  @IsInt()
+  @IsPositive()
+  userId: number;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(72)
+  currentPassword: string;
 }

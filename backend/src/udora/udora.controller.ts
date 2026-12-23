@@ -183,14 +183,14 @@ export class UdoraController {
 
   // The linked Udora shops, for the orders Source filter (every role that sees
   // orders; names and Udora ids only).
-  @Roles('admin', 'branch', 'order_manager', 'viewer')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Get('filter-shops')
   filterShops(@CurrentUser() ctx: TenantContext) {
     return this.connections.filterShops(ctx.shopId);
   }
 
   // ---- order detail (scoped through OrdersService.findOne) ----------------
-  @Roles('admin', 'branch', 'order_manager', 'viewer')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer', 'cashier')
   @Get('orders/:orderId')
   panel(
     @CurrentUser() ctx: TenantContext,
@@ -199,7 +199,7 @@ export class UdoraController {
     return this.orders.panel(ctx, orderId);
   }
 
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
   @Post('orders/:orderId/photo')
   @Throttle({ default: { limit: 12, ttl: 60_000 } })
   @UseInterceptors(
@@ -223,7 +223,7 @@ export class UdoraController {
     );
   }
 
-  @Roles('admin', 'branch', 'order_manager')
+  @Roles('admin', 'manager', 'branch', 'order_manager')
   @Post('orders/:orderId/writeback/:kind/retry')
   @HttpCode(200)
   retry(
