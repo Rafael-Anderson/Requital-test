@@ -39,8 +39,19 @@ export async function phoneProblems(page: Page): Promise<PhoneProblem[]> {
     };
     const allowed = (el: Element) => !!el.closest('[data-side-scroll]');
 
+    // A long word can stick out of a box that itself fits, so name the text that does.
+    const stickingOut = () => {
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      while (walk.nextNode()) {
+        range.selectNodeContents(walk.currentNode);
+        const r = range.getBoundingClientRect();
+        if (r.width > 1 && r.left < vw && r.right > vw + 1 && walk.currentNode.parentElement?.checkVisibility()) return `, first "${walk.currentNode.textContent!.trim().slice(0, 60)}"`;
+      }
+      return '';
+    };
     if (document.documentElement.scrollWidth > vw + 1)
-      out.push({ rule: 'page-scrolls-sideways', what: 'the page', size: `${document.documentElement.scrollWidth}px in ${vw}px` });
+      out.push({ rule: 'page-scrolls-sideways', what: `the page${stickingOut()}`, size: `${document.documentElement.scrollWidth}px in ${vw}px` });
 
     const all = [...document.body.querySelectorAll<HTMLElement>('*')].filter((el) => !(el instanceof SVGElement));
     const CONTROL = 'button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab], [role=switch], [role=checkbox], [role=radio], [role=menuitem], [role=option], [role=combobox], [contenteditable=true]';
