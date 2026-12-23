@@ -35,6 +35,7 @@ import {
   liveEnvironment,
   platformCredentialsFor,
   webhookSecretFor,
+  webhookSecretsFor,
   type DeliverooEnv,
 } from './deliveroo-environment';
 import {
@@ -46,6 +47,7 @@ import {
   stableHash,
   summarizeEvent,
   unavailabilitiesBody,
+  signingHeaderProblem,
   verifyDeliverooSignature,
   webhookPaths,
   type CatalogueItemInput,
@@ -80,6 +82,7 @@ import {
 import { orderOf, orderSnapshot } from './deliveroo-order.mapper';
 import type { ProviderCallResult } from '../../channel.types';
 
+import { DeliverooWebhookLogService } from './deliveroo-webhook-log.service';
 const logger = createLogger('DeliverooRetail');
 
 // Catalogue sync pacing. Listings: Deliveroo allows 3 calls per site per 24 h
@@ -131,6 +134,7 @@ export class DeliverooRetailService implements OnModuleInit {
     private readonly images: DeliverooImagesService,
     private readonly ingestion: ChannelIngestionService,
     private readonly orderSync: DeliverooOrderSyncService,
+    private readonly webhookLog: DeliverooWebhookLogService,
   ) {}
 
   onModuleInit(): void {
@@ -428,18 +432,24 @@ export class DeliverooRetailService implements OnModuleInit {
     kind: DeliverooEventKind,
     rawBody: Buffer,
     headers: Record<string, string | string[] | undefined>,
-  ): Promise<{ duplicate: boolean; id: number | null }> {
-    const eventId = verifyDeliverooSignature(
-      rawBody,
-      headers,
-      webhookSecretFor(env),
-    );
-    if (!eventId) throw new ChannelWebhookRejectedException();
+  ): Promise<{ duplicate: boolean; id: number | null; secretLabel: string }> {
+    const secrets = webhookSecretsFor(env);
+    let eventId: string | null = null;
+    let secretLabel = '';
+    for (const s of secrets) {
+      const id = verifyDeliverooSignature(rawBody, headers, s.secret);
+      if (id && !eventId) [eventId, secretLabel] = [id, s.label];
+    }
+    if (!eventId)
+      throw new ChannelWebhookRejectedException(
+        signingHeaderProblem(headers) ??
+          (secrets.length ? 'signature_mismatch' : 'no_secret'),
+      );
     let payload: unknown;
     try {
       payload = JSON.parse(rawBody.toString('utf8'));
     } catch {
-      throw new BadRequestException('Body is not valid JSON');
+      throw new ChannelWebhookRejectedException('bad_json');
     }
     const summary = summarizeEvent(kind, payload);
     const res = await this.db.execute(
@@ -454,8 +464,9 @@ export class DeliverooRetailService implements OnModuleInit {
         new Date(),
       ],
     );
-    if (res.affectedRows !== 1) return { duplicate: true, id: null };
-    return { duplicate: false, id: res.insertId };
+    if (res.affectedRows !== 1)
+      return { duplicate: true, id: null, secretLabel };
+    return { duplicate: false, id: res.insertId, secretLabel };
   }
 
   async processEvent(id: number): Promise<void> {
@@ -1174,6 +1185,9 @@ export class DeliverooRetailService implements OnModuleInit {
   }
 
   async runOnce(now = Date.now()): Promise<void> {
+    // Hourly: the age limit of the webhook call record.
+    if (new Date(now).getUTCMinutes() === 0)
+      await this.webhookLog.prune().catch(() => undefined);
     const due = await this.db.query<RowDataPacket[]>(
       `SELECT id FROM deliverooevent WHERE status = 'received' AND receivedAt < ? ORDER BY id LIMIT 50`,
       [new Date(now - EVENT_RETRY_AFTER_MS)],

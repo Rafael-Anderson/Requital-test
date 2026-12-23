@@ -94,6 +94,7 @@ import { PlatformAuthModule } from './platform-auth/platform-auth.module';
 import { PlatformAdminModule } from './platform-admin/platform-admin.module';
 import { PlatformConfigModule } from './platform-config/platform-config.module';
 import { ChannelsModule } from './channels/channels.module';
+import { DeliverooWebhookLogService } from './channels/providers/deliveroo/deliveroo-webhook-log.service';
 import { ShopifyModule } from './shopify/shopify.module';
 import { UdoraModule } from './udora/udora.module';
 import { NoonModule } from './noon/noon.module';
@@ -239,7 +240,11 @@ function isSignupRequest(context: ExecutionContext): boolean {
     // be inactive (and untested) in every e2e spec.
     {
       provide: APP_FILTER,
-      useFactory: () => new AllExceptionsFilter(resolveErrorTrackingProvider()),
+      inject: [DeliverooWebhookLogService],
+      useFactory: (calls: DeliverooWebhookLogService) =>
+        new AllExceptionsFilter(resolveErrorTrackingProvider(), (e, req) =>
+          calls.refused(e, req),
+        ),
     },
   ],
 })

@@ -64,6 +64,23 @@ export function platformCredentialsFor(
   return clientId && clientSecret ? { clientId, clientSecret } : null;
 }
 
+// Every secret accepted on that environment's webhook addresses, by the name the
+// Developer Portal gives it. Its "test" secret counts for sandbox addresses only
+// and is optional.
+export function webhookSecretsFor(
+  env: DeliverooEnv,
+): { label: 'sandbox' | 'test' | 'production'; secret: string }[] {
+  const main = webhookSecretFor(env);
+  const test =
+    env === 'sandbox'
+      ? platformEnv('DELIVEROO_SANDBOX_TEST_WEBHOOK_SECRET')
+      : undefined;
+  return [
+    ...(main ? [{ label: env, secret: main }] : []),
+    ...(test ? [{ label: 'test' as const, secret: test }] : []),
+  ];
+}
+
 // The webhook secret the Developer Portal shows for that environment's webhooks.
 export function webhookSecretFor(env: DeliverooEnv): string | null {
   return (

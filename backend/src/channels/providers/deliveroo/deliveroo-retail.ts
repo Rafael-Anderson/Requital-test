@@ -32,6 +32,19 @@ function header(
   return typeof v === 'string' && v.length > 0 ? v : null;
 }
 
+// What is wrong with a call's two signing headers, for our own records. Null when
+// they are there and well formed. Must agree with the checks that refuse.
+export function signingHeaderProblem(
+  headers: Record<string, string | string[] | undefined>,
+  guidRe: RegExp = GUID_RE,
+): 'missing_signature' | 'missing_sequence' | 'bad_signature_format' | null {
+  const guid = header(headers, 'x-deliveroo-sequence-guid');
+  const sig = header(headers, 'x-deliveroo-hmac-sha256');
+  if (!sig) return 'missing_signature';
+  if (!guid) return 'missing_sequence';
+  return guidRe.test(guid) && SIG_RE.test(sig) ? null : 'bad_signature_format';
+}
+
 // Securing Webhooks (VERIFIED): HMAC-SHA256, hex, keyed by the webhook secret,
 // over `<X-Deliveroo-Sequence-Guid> + " " + <raw body bytes>` (a single space for
 // every webhook but the legacy POS new_order / cancel_order). Constant time.

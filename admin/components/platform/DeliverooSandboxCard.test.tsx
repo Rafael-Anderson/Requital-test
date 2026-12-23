@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 const api = vi.hoisted(() => ({ getDeliverooSandbox: vi.fn(), runDeliverooSandbox: vi.fn() }));
 vi.mock("@/lib/platform-api", () => api);
 
+vi.mock("./DeliverooWebhookCallsCard", () => ({ default: () => null }));
+
 import DeliverooSandboxCard from "./DeliverooSandboxCard";
 
 const state = {

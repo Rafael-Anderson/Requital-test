@@ -22,6 +22,11 @@ import {
 } from '../src/channels/providers/deliveroo/deliveroo-channel.provider';
 import { ChannelSweepService } from '../src/channels/channel-sweep.service';
 import { DeliverooOrderSyncService } from '../src/channels/providers/deliveroo/deliveroo-order-sync.service';
+import {
+  DeliverooWebhookLogService,
+  KEPT_ROWS,
+  REFUSED_ROWS_PER_MINUTE,
+} from '../src/channels/providers/deliveroo/deliveroo-webhook-log.service';
 import { DeliverooRetailService } from '../src/channels/providers/deliveroo/deliveroo-retail.service';
 
 jest.setTimeout(300000);
@@ -34,8 +39,10 @@ const SANDBOX_CLIENT_SECRET = 'fake-retail-sandbox-client-secret-0303';
 const PRODUCTION_CLIENT_ID = 'fake-retail-production-client-id';
 const PRODUCTION_CLIENT_SECRET = 'fake-retail-production-client-secret-0404';
 const ACCESS_TOKEN = 'tok-retail-fake-0505';
+const TEST_SECRET = 'fake-retail-portal-test-webhook-secret-0606';
 const SECRETS = [
   SANDBOX_SECRET,
+  TEST_SECRET,
   PRODUCTION_SECRET,
   SANDBOX_CLIENT_SECRET,
   PRODUCTION_CLIENT_SECRET,
@@ -47,6 +54,7 @@ const ENV_KEYS = [
   'DELIVEROO_SANDBOX_CLIENT_ID',
   'DELIVEROO_SANDBOX_CLIENT_SECRET',
   'DELIVEROO_SANDBOX_WEBHOOK_SECRET',
+  'DELIVEROO_SANDBOX_TEST_WEBHOOK_SECRET',
   'DELIVEROO_PRODUCTION_CLIENT_ID',
   'DELIVEROO_PRODUCTION_CLIENT_SECRET',
   'DELIVEROO_PRODUCTION_WEBHOOK_SECRET',
@@ -352,6 +360,7 @@ describe('Deliveroo Retail Platform Suite', () => {
   beforeAll(async () => {
     for (const k of ENV_KEYS) savedEnv[k] = process.env[k];
     delete process.env.DELIVEROO_ENVIRONMENT;
+    delete process.env.DELIVEROO_SANDBOX_TEST_WEBHOOK_SECRET;
     process.env.DELIVEROO_SANDBOX_CLIENT_ID = SANDBOX_CLIENT_ID;
     process.env.DELIVEROO_SANDBOX_CLIENT_SECRET = SANDBOX_CLIENT_SECRET;
     process.env.DELIVEROO_SANDBOX_WEBHOOK_SECRET = SANDBOX_SECRET;
@@ -2716,6 +2725,404 @@ describe('Deliveroo Retail Platform Suite', () => {
         /\/(order|menu)\/v\d\//.test(new URL(c.url).pathname),
       );
       expect(partner).toEqual([]);
+    });
+  });
+
+  // ===========================================================================
+  describe('the record of webhook calls', () => {
+    const PLAIN_401 = { message: 'Unauthorized', statusCode: 401 };
+    let log: DeliverooWebhookLogService;
+    let type = ''; // marks this test's own calls in the shared table
+    let n = 0;
+    beforeEach(() => {
+      log = app.get(DeliverooWebhookLogService);
+      (log as unknown as { slots: Map<string, unknown> }).slots.clear();
+      type = `event/t-${f.runId}-${++n}`;
+    });
+    afterEach(() => {
+      delete process.env.DELIVEROO_SANDBOX_TEST_WEBHOOK_SECRET;
+      log.now = () => Date.now();
+    });
+
+    const rows = async (t = type) => {
+      await log.settled();
+      return db.query<RowDataPacket[]>(
+        `SELECT * FROM deliveroowebhookcall WHERE payloadType = ? ORDER BY id`,
+        [t],
+      );
+    };
+    const signed = (
+      raw: string,
+      secret = SANDBOX_SECRET,
+      guid = `g-c-${f.runId}-${++gseq}`,
+    ): Record<string, string> => ({
+      ...deliverooHeaders(secret, guid, raw),
+      'x-deliveroo-payload-type': type,
+    });
+    const without = (h: Record<string, string>, k: string) => {
+      const { [k]: _gone, ...rest } = h;
+      void _gone;
+      return rest;
+    };
+    const RIDER = '{"note":"PRIVATE-CUSTOMER-TEXT"}';
+    const order = (location: string) =>
+      JSON.stringify({ event: 'order.new', order: { location_id: location } });
+
+    const cases: [string, string, () => Promise<request.Response>][] = [
+      [
+        'missing_signature',
+        'riders',
+        () =>
+          post(
+            '/channels/deliveroo/sandbox/riders',
+            RIDER,
+            without(signed(RIDER), 'x-deliveroo-hmac-sha256'),
+          ),
+      ],
+      [
+        'missing_sequence',
+        'picking',
+        () =>
+          post(
+            '/channels/deliveroo/sandbox/picking',
+            RIDER,
+            without(signed(RIDER), 'x-deliveroo-sequence-guid'),
+          ),
+      ],
+      [
+        'bad_signature_format',
+        'menu',
+        () =>
+          post('/channels/deliveroo/sandbox/menu', RIDER, {
+            ...signed(RIDER),
+            'x-deliveroo-hmac-sha256': 'not-hex',
+          }),
+      ],
+      [
+        'signature_mismatch',
+        'riders',
+        () =>
+          post(
+            '/channels/deliveroo/sandbox/riders',
+            RIDER,
+            signed(RIDER, 'some-other-secret'),
+          ),
+      ],
+      [
+        'signature_mismatch',
+        'orders',
+        () => {
+          const raw = order(ca.locationId);
+          return post(
+            '/channels/deliveroo/sandbox/orders',
+            raw,
+            signed(raw, 'some-other-secret'),
+          );
+        },
+      ],
+      [
+        'no_secret',
+        'catalogue',
+        async () => {
+          delete process.env.DELIVEROO_SANDBOX_WEBHOOK_SECRET;
+          try {
+            return await post(
+              '/channels/deliveroo/sandbox/catalogue',
+              RIDER,
+              signed(RIDER),
+            );
+          } finally {
+            process.env.DELIVEROO_SANDBOX_WEBHOOK_SECRET = SANDBOX_SECRET;
+          }
+        },
+      ],
+      [
+        'bad_json',
+        'riders',
+        () => {
+          const raw = '{"note": PRIVATE-CUSTOMER-TEXT';
+          return post('/channels/deliveroo/sandbox/riders', raw, signed(raw));
+        },
+      ],
+      [
+        'too_big',
+        'picking',
+        () => {
+          const raw = JSON.stringify({ x: 'y'.repeat(2_000_000) });
+          return post('/channels/deliveroo/sandbox/picking', raw, signed(raw));
+        },
+      ],
+      [
+        'empty_body',
+        'riders',
+        () =>
+          post('/channels/deliveroo/sandbox/riders', RIDER, {
+            ...signed(RIDER),
+            'content-type': 'text/plain',
+          }),
+      ],
+      [
+        'unknown_environment',
+        'riders',
+        () => post('/channels/deliveroo/staging/riders', RIDER, signed(RIDER)),
+      ],
+      [
+        'no_location',
+        'orders',
+        () => post('/channels/deliveroo/sandbox/orders', RIDER, signed(RIDER)),
+      ],
+      [
+        'unknown_location',
+        'orders',
+        () => {
+          const raw = order('NOBODY-HAS-THIS');
+          return post('/channels/deliveroo/sandbox/orders', raw, signed(raw));
+        },
+      ],
+      [
+        'wrong_environment',
+        'orders',
+        () => {
+          const raw = order(ca.locationId);
+          return post(
+            '/channels/deliveroo/production/orders',
+            raw,
+            signed(raw, PRODUCTION_SECRET),
+          );
+        },
+      ],
+    ];
+    it.each(cases)(
+      'refused, %s on %s: recorded without its content, and answered with the plain 401',
+      async (reason, address, call) => {
+        const res = await call();
+        expect(res.status).toBe(401);
+        expect(res.body).toEqual(PLAIN_401);
+        expect(res.headers['retry-after']).toBeUndefined();
+        const [row, ...more] = await rows();
+        expect(more).toEqual([]);
+        expect(row).toMatchObject({
+          address,
+          reason,
+          statusCode: 401,
+          payloadType: type,
+          secretLabel: null,
+          repeats: 0,
+        });
+        expect(Boolean(row.accepted)).toBe(false);
+        expect(Number(row.bodyBytes)).toBeGreaterThan(0);
+        const stored = JSON.stringify(row);
+        expect(stored).not.toMatch(/PRIVATE|g-c-|NOBODY|not-hex/);
+        expect(stored).not.toContain(ca.locationId);
+        for (const s of SECRETS) expect(stored).not.toContain(s);
+      },
+    );
+
+    it('rate limited: the same plain 401, recorded', async () => {
+      process.env.THROTTLE_IN_TESTS = '1';
+      try {
+        const answers: request.Response[] = [];
+        for (let i = 0; i < 10; i++)
+          answers.push(
+            ...(await Promise.all(
+              Array.from({ length: 25 }, () =>
+                post('/channels/deliveroo/production/menu', RIDER, {
+                  'content-type': 'application/json',
+                  'x-deliveroo-payload-type': type,
+                }),
+              ),
+            )),
+          );
+        for (const res of answers) {
+          expect(res.status).toBe(401);
+          expect(res.body).toEqual(PLAIN_401);
+          expect(res.headers['retry-after']).toBeUndefined();
+        }
+      } finally {
+        delete process.env.THROTTLE_IN_TESTS;
+      }
+      expect((await rows()).map((x) => String(x.reason))).toContain(
+        'rate_limited',
+      );
+    });
+
+    it('a server error keeps its 500 and is recorded as such', async () => {
+      const spy = jest
+        .spyOn(retail, 'receiveEvent')
+        .mockRejectedValueOnce(new Error('PRIVATE-CUSTOMER-TEXT'));
+      const res = await post(
+        '/channels/deliveroo/sandbox/riders',
+        RIDER,
+        signed(RIDER),
+      );
+      spy.mockRestore();
+      expect(res.status).toBe(500);
+      const [row] = await rows();
+      expect(row).toMatchObject({ reason: 'server_error', statusCode: 500 });
+      expect(JSON.stringify(row)).not.toContain('PRIVATE');
+    });
+
+    it('a payload type that is not a plain name is not stored', async () => {
+      const before = await rows('(not readable)');
+      await post('/channels/deliveroo/sandbox/riders', RIDER, {
+        ...signed(RIDER, 'some-other-secret'),
+        'x-deliveroo-payload-type': 'jane@example.com +971500000000',
+      });
+      const after = await rows('(not readable)');
+      expect(after.length).toBe(before.length + 1);
+    });
+
+    it('an accepted call records its address and the secret, orders and picking apart', async () => {
+      for (const address of ['orders', 'picking']) {
+        const raw = JSON.stringify({
+          event: 'order.status_update',
+          order: await pickingOrder(a, ca),
+        });
+        const res = await post(
+          `/channels/deliveroo/sandbox/${address}`,
+          raw,
+          signed(raw),
+        );
+        expect(res.status).toBe(200);
+      }
+      const got = await rows();
+      expect(got.map((x) => [x.address, x.secretLabel, x.reason])).toEqual([
+        ['orders', 'sandbox', null],
+        ['picking', 'sandbox', null],
+      ]);
+      expect(
+        got.every((x) => Boolean(x.accepted) && x.statusCode === 200),
+      ).toBe(true);
+    });
+
+    it('the test secret counts on sandbox addresses once it is set, never on production ones', async () => {
+      const raw = JSON.stringify({
+        event: 'order.status_update',
+        order: await pickingOrder(a, ca),
+      });
+      const send = async () => [
+        (
+          await post(
+            '/channels/deliveroo/sandbox/riders',
+            RIDER,
+            signed(RIDER, TEST_SECRET),
+          )
+        ).status,
+        (
+          await post(
+            '/channels/deliveroo/sandbox/picking',
+            raw,
+            signed(raw, TEST_SECRET),
+          )
+        ).status,
+      ];
+      expect(await send()).toEqual([401, 401]);
+      process.env.DELIVEROO_SANDBOX_TEST_WEBHOOK_SECRET = TEST_SECRET;
+      expect(await send()).toEqual([200, 200]);
+      for (const kind of ['riders', 'menu', 'catalogue', 'orders', 'picking'])
+        expect(
+          (
+            await post(
+              `/channels/deliveroo/production/${kind}`,
+              raw,
+              signed(raw, TEST_SECRET),
+            )
+          ).status,
+        ).toBe(401);
+      // The sandbox secret still works beside it.
+      expect(
+        (await post('/channels/deliveroo/sandbox/riders', RIDER, signed(RIDER)))
+          .status,
+      ).toBe(200);
+      const got = await rows();
+      expect(
+        got
+          .filter((x) => Boolean(x.accepted))
+          .map((x) => [x.environment, x.address, x.secretLabel]),
+      ).toEqual([
+        ['sandbox', 'riders', 'test'],
+        ['sandbox', 'picking', 'test'],
+        ['sandbox', 'riders', 'sandbox'],
+      ]);
+      expect(
+        got.filter((x) => x.environment === 'production' && x.accepted),
+      ).toEqual([]);
+    });
+
+    it('a flood stores a few rows a minute and counts the rest', async () => {
+      const flood = () =>
+        Promise.all(
+          Array.from({ length: 40 }, () =>
+            post(
+              '/channels/deliveroo/sandbox/catalogue',
+              RIDER,
+              signed(RIDER, 'some-other-secret'),
+            ),
+          ),
+        );
+      const t = Date.now();
+      log.now = () => t;
+      await flood();
+      await log.settled();
+      await log.flushAll();
+      let got = await rows();
+      expect(got).toHaveLength(REFUSED_ROWS_PER_MINUTE);
+      expect(got.reduce((x, g) => x + Number(g.repeats), 0)).toBe(
+        40 - REFUSED_ROWS_PER_MINUTE,
+      );
+      // The next minute's first calls arrive together: still the same cap.
+      log.now = () => t + 61_000;
+      await flood();
+      got = await rows();
+      expect(got).toHaveLength(2 * REFUSED_ROWS_PER_MINUTE);
+    });
+
+    it('keeps the newest rows of each kind, so refusals never push out accepted calls', async () => {
+      const add = (accepted: number, count: number, at: Date) =>
+        db.execute(
+          `INSERT INTO deliveroowebhookcall (accepted, environment, address, statusCode, payloadType, receivedAt)
+           VALUES ${Array(count).fill("(?, 'sandbox', 'riders', 200, ?, ?)").join(',')}`,
+          Array.from({ length: count }).flatMap(() => [accepted, type, at]),
+        );
+      await add(1, 3, new Date());
+      await add(1, 1, new Date(Date.now() - 15 * 24 * 60 * 60_000));
+      await add(0, KEPT_ROWS + 20, new Date());
+      await log.prune();
+      const got = await rows();
+      expect(got.filter((x) => Boolean(x.accepted))).toHaveLength(3);
+      expect(got.filter((x) => !x.accepted).length).toBeLessThanOrEqual(
+        KEPT_ROWS,
+      );
+    });
+
+    it('the list: platform staff only, the newest 50', async () => {
+      // PlatformAdminGuard answers 404, so the page does not reveal itself.
+      await r().get('/platform-admin/deliveroo-webhook-calls').expect(404);
+      await r()
+        .get('/platform-admin/deliveroo-webhook-calls')
+        .set(h(a))
+        .expect(404);
+      await post(
+        '/channels/deliveroo/sandbox/riders',
+        RIDER,
+        signed(RIDER, 'some-other-secret'),
+      );
+      await log.settled();
+      const res = await r()
+        .get('/platform-admin/deliveroo-webhook-calls')
+        .set('Cookie', platform.cookie)
+        .expect(200);
+      expect(res.body.length).toBeLessThanOrEqual(50);
+      const mine = res.body.find(
+        (x: { payloadType: string }) => x.payloadType === type,
+      );
+      expect(mine).toMatchObject({
+        accepted: false,
+        environment: 'sandbox',
+        address: 'riders',
+        reason: 'signature_mismatch',
+      });
+      seen.push(JSON.stringify(res.body));
     });
   });
 

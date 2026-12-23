@@ -2453,3 +2453,20 @@ export interface UdorawritebackRow {
   createdAt: Date;
   updatedAt: Date;
 }
+
+export interface DeliveroowebhookcallRow {
+  id: number;
+  accepted: boolean;
+  // 'sandbox' | 'production' | 'unknown'
+  environment: string;
+  // 'orders' | 'picking' | 'riders' | 'menu' | 'catalogue' | 'webhook'
+  address: string;
+  statusCode: number;
+  reason: string | null;
+  payloadType: string | null;
+  bodyBytes: number | null;
+  // 'sandbox' | 'test' | 'production' | 'location'
+  secretLabel: string | null;
+  repeats: number;
+  receivedAt: Date;
+}

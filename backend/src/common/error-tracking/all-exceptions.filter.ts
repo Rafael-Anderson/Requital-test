@@ -4,6 +4,7 @@ import {
   ExceptionFilter,
   HttpException,
   HttpStatus,
+  UnauthorizedException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { getLogContext } from '../logging/log-context';
@@ -53,13 +54,28 @@ function asClientHttpError(
 // traffic, not an incident.
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
-  constructor(private readonly errorTracking: ErrorTrackingProvider) {}
+  // `webhookRefused`: records a refused call to a public webhook. True = the
+  // sender gets one plain 401, whatever the reason.
+  constructor(
+    private readonly errorTracking: ErrorTrackingProvider,
+    private readonly webhookRefused: (
+      exception: unknown,
+      request: Request,
+    ) => boolean = () => false,
+  ) {}
 
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
     const logContext = getLogContext();
+
+    if (this.webhookRefused(exception, request)) {
+      response.removeHeader('Retry-After');
+      const plain = new UnauthorizedException();
+      response.status(plain.getStatus()).json(plain.getResponse());
+      return;
+    }
 
     const isHttpException = exception instanceof HttpException;
     const clientHttpError = isHttpException

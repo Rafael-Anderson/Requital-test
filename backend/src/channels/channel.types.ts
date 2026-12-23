@@ -191,6 +191,10 @@ export interface VerifyWebhookResult {
   // The delivery's unique id (Deliveroo sequence GUID, a Talabat delivery id).
   // NULL = derive from the body hash.
   eventId: string | null;
+  // Which of the candidate secrets matched.
+  secretIndex?: number;
+  // Why not, when it is not the signature. For our own records only.
+  reason?: string;
 }
 
 export interface ProviderCallResult {

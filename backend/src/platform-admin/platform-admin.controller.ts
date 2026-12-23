@@ -29,6 +29,7 @@ import { SetFeatureOverrideDto } from './dto/set-feature-override.dto';
 import { ListWebhookLogQueryDto } from './dto/list-webhook-log-query.dto';
 import { ChannelConnectionsService } from '../channels/channel-connections.service';
 import { DeliverooPickingService } from '../channels/providers/deliveroo/deliveroo-picking.service';
+import { DeliverooWebhookLogService } from '../channels/providers/deliveroo/deliveroo-webhook-log.service';
 import { RunDeliverooSandboxDto } from './dto/deliveroo-sandbox.dto';
 import { VerifyChannelLocationDto } from '../channels/dto/channels.dto';
 import { CurrencyRatesService } from '../currency-rates/currency-rates.service';
@@ -75,6 +76,7 @@ export class PlatformAdminController {
     private readonly scanAiUsage: ScanAiUsageService,
     private readonly integrationReadiness: IntegrationReadinessService,
     private readonly deliverooPicking: DeliverooPickingService,
+    private readonly deliverooCalls: DeliverooWebhookLogService,
   ) {}
 
   // Scan to Stock AI reader: scans and estimated cost per shop for a month
@@ -330,6 +332,13 @@ export class PlatformAdminController {
   @Get('shops/:shopId/deliveroo-sandbox')
   deliverooSandbox(@Param('shopId', ParseIntPipe) shopId: number) {
     return this.deliverooPicking.sandboxState(shopId);
+  }
+
+  // The newest 50 calls to the Deliveroo webhook addresses, accepted and refused,
+  // for every shop: a refused call does not say which shop it was for.
+  @Get('deliveroo-webhook-calls')
+  deliverooWebhookCalls() {
+    return this.deliverooCalls.latest();
   }
 
   @Post('shops/:shopId/deliveroo-sandbox')

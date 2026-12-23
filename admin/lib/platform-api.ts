@@ -568,6 +568,26 @@ export function runDeliverooSandbox(
   });
 }
 
+// The latest calls to the Deliveroo webhook addresses, for every shop.
+export interface DeliverooWebhookCall {
+  id: number;
+  accepted: boolean;
+  environment: string;
+  address: string;
+  statusCode: number;
+  reason: string | null;
+  payloadType: string | null;
+  bodyBytes: number | null;
+  secretLabel: string | null;
+  // How many more calls like this one came within a minute.
+  repeats: number;
+  receivedAt: string;
+}
+
+export function getDeliverooWebhookCalls() {
+  return platformFetch<DeliverooWebhookCall[]>("/platform-admin/deliveroo-webhook-calls");
+}
+
 export function getShopScanAiLimit(shopId: number) {
   return platformFetch<ShopScanAiLimit>(`/platform-admin/shops/${shopId}/scan-ai-limit`);
 }

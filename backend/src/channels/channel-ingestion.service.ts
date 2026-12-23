@@ -60,7 +60,12 @@ export function inboxBackoffSeconds(attempts: number): number {
 // provider, unparseable routing key, unknown location, disabled connection, no
 // usable secret, bad signature. Same class, same body, so the sender learns
 // nothing about which tenants or locations exist.
-export class ChannelWebhookRejectedException extends UnauthorizedException {}
+export class ChannelWebhookRejectedException extends UnauthorizedException {
+  // For Requital's own records; never part of the answer.
+  constructor(readonly reason: string = 'other') {
+    super();
+  }
+}
 
 export interface ReceiveInput {
   provider: string;
@@ -78,6 +83,9 @@ export interface ReceiveResult {
   inboxId: number;
   duplicate: boolean;
   connectionId: number;
+  // Which platform secret matched, by its place in admitWebhook's list. NULL =
+  // the connection's own secret.
+  platformSecretIndex: number | null;
 }
 
 // A provider whose inbox rows are applied by its own module instead of the
@@ -173,11 +181,12 @@ export class ChannelIngestionService {
   //    verify, and write the delivery to the DURABLE inbox. Processing is after.
   // ---------------------------------------------------------------------------
   async receive(input: ReceiveInput): Promise<ReceiveResult> {
-    const reject = (): never => {
-      throw new ChannelWebhookRejectedException();
+    const reject = (reason: string): never => {
+      throw new ChannelWebhookRejectedException(reason);
     };
     const provider = this.registry.find(input.provider);
-    if (!provider || input.rawBody.length > MAX_BODY_BYTES) return reject();
+    if (!provider) return reject('other');
+    if (input.rawBody.length > MAX_BODY_BYTES) return reject('too_big');
 
     let routingKey: string | null = null;
     try {
@@ -185,7 +194,7 @@ export class ChannelIngestionService {
     } catch {
       routingKey = null;
     }
-    if (!routingKey || routingKey.length > 191) return reject();
+    if (!routingKey || routingKey.length > 191) return reject('no_location');
 
     // routingKey is non-NULL only for an ENABLED connection and UNIQUE, so this
     // finds at most one row, and never a disabled or foreign-provider one.
@@ -196,7 +205,7 @@ export class ChannelIngestionService {
     const conn = rows[0];
     // Best-effort timing equaliser: an unknown or disabled location does the same
     // HMAC work a known one does, so the response time does not say which exist.
-    const burn = (): never => {
+    const burn = (reason: string): never => {
       try {
         provider.verifyWebhook({
           rawBody: input.rawBody,
@@ -206,9 +215,9 @@ export class ChannelIngestionService {
       } catch {
         /* nothing to learn from it */
       }
-      return reject();
+      return reject(reason);
     };
-    if (!conn) return burn();
+    if (!conn) return burn('unknown_location');
     // (Ownership was proven when the connection was ENABLED, and its ids cannot
     // change while enabled, so nothing here may reject an enabled connection
     // for a later verification change: that would drop accepted orders.)
@@ -224,7 +233,7 @@ export class ChannelIngestionService {
     let admitted: string[] | null = null;
     if (provider.admitWebhook) {
       admitted = await provider.admitWebhook(conn, input.context);
-      if (admitted === null) return burn();
+      if (admitted === null) return burn('wrong_environment');
     }
     const secrets: string[] = [];
     if (conn.webhookSecret) {
@@ -240,14 +249,14 @@ export class ChannelIngestionService {
         ...(provider.platformWebhookSecrets?.() ?? []).filter(Boolean),
       );
     }
-    if (secrets.length === 0) return burn();
+    if (secrets.length === 0) return burn('no_secret');
 
     const verified = provider.verifyWebhook({
       rawBody: input.rawBody,
       headers: input.headers,
       secrets,
     });
-    if (!verified.valid) return reject();
+    if (!verified.valid) return reject(verified.reason ?? 'signature_mismatch');
 
     // The sender is authenticated from here on, so a precise error is fine.
     let payload: unknown;
@@ -279,7 +288,13 @@ export class ChannelIngestionService {
         );
       });
     }
-    return { ...result, connectionId: conn.id };
+    return {
+      ...result,
+      connectionId: conn.id,
+      platformSecretIndex: conn.webhookSecret
+        ? null
+        : (verified.secretIndex ?? null),
+    };
   }
 
   // Shared by the webhook path and the polling fallback. UNIQUE (connectionId,

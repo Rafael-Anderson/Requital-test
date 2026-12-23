@@ -373,6 +373,14 @@ export const EDITABLE_PLATFORM_KEYS: readonly EditablePlatformKey[] = [
     validate: secret(),
   },
   {
+    name: 'DELIVEROO_SANDBOX_TEST_WEBHOOK_SECRET',
+    group: 'Deliveroo',
+    description:
+      'Sandbox test webhook secret (optional). The "test" secret on the Deliveroo Developer Portal\'s Webhook secrets page. Also accepted on the sandbox webhook addresses, never on production ones.',
+    secret: true,
+    validate: secret(),
+  },
+  {
     name: 'DELIVEROO_PRODUCTION_CLIENT_ID',
     group: 'Deliveroo',
     description:
