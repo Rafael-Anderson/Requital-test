@@ -32,6 +32,7 @@ import LoyaltyCard from "@/components/customers/LoyaltyCard";
 import MergeCustomersModal from "@/components/customers/MergeCustomersModal";
 import MergeHistoryCard from "@/components/customers/MergeHistoryCard";
 import Money from "@/components/Money";
+import PageTitle from "@/components/ui/PageTitle";
 
 // Admin-only, same as the list page — see app/customers/page.tsx.
 export default function CustomerDetailPage() {
@@ -99,7 +100,7 @@ export default function CustomerDetailPage() {
     <PageShell>
       <BackButton href="/customers" />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold">{customer?.name ?? "Customer"}</h1>
+        <PageTitle className="text-2xl font-semibold">{customer?.name ?? "Customer"}</PageTitle>
         {customer && (
           <Link href={`/orders/draft-orders/new?customerId=${customer.id}`}>
             <Button variant="primary">Create order</Button>

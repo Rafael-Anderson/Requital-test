@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { listOrders } from "@/lib/api";
+import { setWaitingOrders } from "@/lib/phone-chrome";
 import { diffNewOrderIds, playOrderSound } from "@/lib/notification-sound";
 
 // Matches the Orders kanban's own polling cadence (admin/app/orders/page.tsx)
@@ -48,6 +49,7 @@ export default function NewOrderBanner() {
         const res = await listOrders({ status: "pending", pageSize: FETCH_PAGE_SIZE });
         if (cancelled) return;
         setPendingCount(res.total);
+        setWaitingOrders(res.total);
 
         const fetchedIds = res.data.map((o) => o.id);
         if (seenIdsRef.current === null) {
@@ -70,6 +72,7 @@ export default function NewOrderBanner() {
     return () => {
       cancelled = true;
       clearInterval(id);
+      setWaitingOrders(0);
     };
   }, [user]);
 
@@ -87,7 +90,8 @@ export default function NewOrderBanner() {
   return (
     <>
       {pendingCount > 0 && (
-        <div className="flex items-center justify-between gap-4 border-b border-accent/30 dark:border-accent/40 bg-accent/10 dark:bg-accent/15 px-6 py-2.5 text-sm text-accent-text dark:text-accent">
+        // A phone shows this number on the Orders button of its bottom bar.
+        <div className="flex max-md:hidden items-center justify-between gap-4 border-b border-accent/30 dark:border-accent/40 bg-accent/10 dark:bg-accent/15 px-6 py-2.5 text-sm text-accent-text dark:text-accent">
           <span>
             {pendingCount} new order{pendingCount === 1 ? "" : "s"} waiting to be accepted.
           </span>

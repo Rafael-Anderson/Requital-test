@@ -5,6 +5,7 @@ import Link from "next/link";
 import { X } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import Tooltip from "@/components/ui/Tooltip";
+import { useNoticeSource } from "@/lib/notices";
 import * as api from "@/lib/api";
 
 // A shop's country decides which regions (emirates, provinces, governorates) its
@@ -31,15 +32,17 @@ export default function CountryBanner() {
       .catch(() => setMissing(false));
   }, [isAdmin]);
 
-  if (!isAdmin || !missing || dismissed) return null;
-
   function dismiss() {
     sessionStorage.setItem(DISMISS_KEY, "1");
     setDismissed(true);
   }
+  const show = isAdmin && missing && !dismissed;
+  useNoticeSource("country", show ? [{ id: "set", text: "Set your shop's country so your address forms offer the right regions. You can only set it once.", action: { label: "Set country", href: "/settings/business/information" }, dismiss }] : []);
+
+  if (!show) return null;
 
   return (
-    <div className="flex items-center justify-between gap-4 border-b border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 px-6 py-2.5 text-sm text-amber-800 dark:text-amber-300">
+    <div className="flex max-md:hidden items-center justify-between gap-4 border-b border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 px-6 py-2.5 text-sm text-amber-800 dark:text-amber-300">
       <span>
         Set your shop&apos;s country so your address forms offer the right regions. You can only set it once.
       </span>

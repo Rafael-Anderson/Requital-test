@@ -33,6 +33,7 @@ import AdjustStockModal from "@/components/AdjustStockModal";
 import CsvImportModal from "@/components/CsvImportModal";
 import DropdownMenu from "@/components/ui/DropdownMenu";
 import Tooltip from "@/components/ui/Tooltip";
+import PageTitle from "@/components/ui/PageTitle";
 
 export default function IngredientsPage() {
   const [ingredients, setIngredients] = useState<Ingredient[] | null>(null);
@@ -111,7 +112,7 @@ export default function IngredientsPage() {
       <BranchBar left={<BackButton href="/" />} />
       <InventoryTabs />
       <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
-        <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Ingredients</h1>
+        <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Ingredients</PageTitle>
         <div className="flex max-w-full flex-wrap items-center gap-2">
           <select
             value={categoryFilter}
@@ -290,7 +291,7 @@ export default function IngredientsPage() {
                   <TD>
                     {ingredient.stockQuantity !== null ? (
                       lowStock ? (
-                        <span className="inline-flex w-fit items-center rounded-full bg-danger-bg px-2.5 py-1 text-[11.5px] font-bold text-danger-text dark:bg-red-900 dark:text-red-200">
+                        <span className="inline-flex w-fit items-center rounded-full bg-danger-bg px-2.5 py-1 text-[11.5px] max-md:text-xs font-bold text-danger-text dark:bg-red-900 dark:text-red-200">
                           {ingredient.stockQuantity} {ingredient.unit} (low)
                         </span>
                       ) : (

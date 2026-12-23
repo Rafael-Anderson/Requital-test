@@ -17,6 +17,7 @@ import { Table, THead, TBody, TH, TR, TD } from "@/components/ui/Table";
 import { TableSkeleton } from "@/components/ui/Skeleton";
 import CampaignStatusBadge from "@/components/CampaignStatusBadge";
 import CampaignReadiness from "@/components/CampaignReadiness";
+import PageTitle from "@/components/ui/PageTitle";
 
 // Marketing > Campaigns. Admin only in the UI; every endpoint is independently
 // admin-gated server-side. A request that fails ends in LoadFailed, never a
@@ -55,7 +56,7 @@ export default function CampaignsPage() {
     <PageShell>
       <BackButton href="/" />
       <div className="flex items-center justify-between flex-wrap gap-2 mb-[18px]">
-        <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Campaigns</h1>
+        <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Campaigns</PageTitle>
         {enabled && (
           <Link href="/marketing/campaigns/new">
             <Button size="sm">

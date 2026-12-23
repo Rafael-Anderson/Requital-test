@@ -111,7 +111,7 @@ export default function PlatformShopsPage() {
 
       <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-platform-surface">
         <table className="w-full text-sm">
-          <thead className="border-b border-slate-800 text-start text-[11.5px] font-bold uppercase tracking-wide text-slate-500">
+          <thead className="border-b border-slate-800 text-start text-[11.5px] max-md:text-xs font-bold uppercase tracking-wide text-slate-500">
             <tr>
               <th className="p-3">Shop</th>
               <th className="p-3">Status</th>

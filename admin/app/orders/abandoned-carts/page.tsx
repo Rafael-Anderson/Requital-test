@@ -12,6 +12,7 @@ import LoadFailed from "@/components/ui/LoadFailed";
 import { Table, THead, TBody, TH, TR, TD } from "@/components/ui/Table";
 import OrdersTabs from "@/components/OrdersTabs";
 import PageShell from "@/components/ui/PageShell";
+import PageTitle from "@/components/ui/PageTitle";
 
 function timeAgo(iso: string): string {
   const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -48,7 +49,7 @@ export default function AbandonedCartsPage() {
   return (
     <PageShell>
       <BranchBar left={<BackButton href="/orders" />} />
-      <h1 className="text-2xl font-semibold mb-1">Abandoned Carts</h1>
+      <PageTitle className="text-2xl font-semibold mb-1">Abandoned Carts</PageTitle>
       <OrdersTabs />
       <p className="text-sm text-text-muted mb-4">
         Shoppers who started checkout but didn&apos;t complete an order. Turn on recovery emails in Settings &gt;

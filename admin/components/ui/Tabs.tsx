@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import ScrollFade from "@/components/ui/ScrollFade";
+import { usePhoneTabs } from "@/lib/phone-chrome";
 
 export interface TabItem {
   href: string;
@@ -22,12 +23,16 @@ export interface TabItem {
 // which resolves to `currentColor` — i.e. black — under Tailwind v4, see
 // "Styling" in .claude/rules/admin-ui.md) is the shared baseline every tab's
 // bottom border sits on.
+//
+// On a phone the row ran up to 1,000px past the screen, so it is not drawn there: the page's
+// title opens the same pages as a list (components/phone/SectionSheet.tsx).
 export default function Tabs({ tabs, className = "mb-4" }: { tabs: TabItem[]; className?: string }) {
   const pathname = usePathname();
+  usePhoneTabs(tabs);
   return (
     <ScrollFade
       activeSelector='[aria-current="page"]'
-      className={`flex gap-7 border-b border-gray-200 dark:border-white/10 ${className}`}
+      className={`flex gap-7 max-md:hidden border-b border-gray-200 dark:border-white/10 ${className}`}
     >
       {tabs.map((tab) => {
         const active = tab.exact === false ? pathname.startsWith(tab.href) : pathname === tab.href;

@@ -27,6 +27,7 @@ import { Table, THead, TBody, TH, TR, TD } from "@/components/ui/Table";
 import Tooltip from "@/components/ui/Tooltip";
 import { useToast } from "@/components/ui/Toast";
 import MetafieldDefinitionFormModal from "@/components/MetafieldDefinitionFormModal";
+import PageTitle from "@/components/ui/PageTitle";
 
 export default function CustomFieldsPage() {
   const [defs, setDefs] = useState<MetafieldDefinition[] | null>(null);
@@ -112,7 +113,7 @@ export default function CustomFieldsPage() {
   return (
     <PageShell variant="wide">
       <div className="flex items-center justify-between mb-4">
-        <h1 className="text-2xl font-semibold">Custom fields</h1>
+        <PageTitle className="text-2xl font-semibold">Custom fields</PageTitle>
         <Button variant="primary" onClick={() => setCreating(true)}>
           <Plus className="size-4 inline -mt-0.5 me-1" />
           Add custom field

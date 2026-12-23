@@ -92,7 +92,7 @@ export default function DeliverooWebhookCallsCard() {
       ) : (
         <div className="max-h-[32rem] overflow-auto">
           <table className="w-full text-sm">
-            <thead className="border-b border-slate-800 text-[11.5px] font-bold uppercase tracking-wide text-slate-500">
+            <thead className="border-b border-slate-800 text-[11.5px] max-md:text-xs font-bold uppercase tracking-wide text-slate-500">
               <tr>
                 {["Time", "Address", "Answer", "Detail", "Payload type", "Size"].map((t) => (
                   <th key={t} className="p-2 text-start">{t}</th>

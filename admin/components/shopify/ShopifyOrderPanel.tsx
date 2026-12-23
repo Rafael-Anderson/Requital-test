@@ -73,12 +73,12 @@ export default function ShopifyOrderPanel({ orderId, canRetry }: { orderId: numb
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <h3 className="font-medium">Shopify</h3>
         {info.updatedInShopifyAt && (
-          <span data-testid="shopify-updated-badge" className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${CHIP.warning}`}>
+          <span data-testid="shopify-updated-badge" className={`rounded-full px-2 py-0.5 text-[11px] max-md:text-xs font-bold ${CHIP.warning}`}>
             Updated in Shopify {relativeTime(info.updatedInShopifyAt)}
           </span>
         )}
         {info.cancelledInShopifyAt && (
-          <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${CHIP.danger}`}>Cancelled in Shopify</span>
+          <span className={`rounded-full px-2 py-0.5 text-[11px] max-md:text-xs font-bold ${CHIP.danger}`}>Cancelled in Shopify</span>
         )}
       </div>
       {info.customerDataRemovedAt && (
@@ -136,7 +136,7 @@ export default function ShopifyOrderPanel({ orderId, canRetry }: { orderId: numb
             const line = syncLine(w);
             return (
               <li key={w.kind} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                <span data-testid={`shopify-sync-${w.kind}`} className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${CHIP[line.tone]}`}>
+                <span data-testid={`shopify-sync-${w.kind}`} className={`rounded-full px-2 py-0.5 text-[11px] max-md:text-xs font-bold ${CHIP[line.tone]}`}>
                   {line.text}
                 </span>
                 {w.status === "failed" && canRetry && (

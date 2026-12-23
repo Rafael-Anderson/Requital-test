@@ -14,6 +14,7 @@ import PageShell from "@/components/ui/PageShell";
 import { formatAmount } from "@/lib/money";
 import Money from "@/components/Money";
 import { useShopCurrency } from "@/lib/useShopCurrency";
+import PageTitle from "@/components/ui/PageTitle";
 
 const PAGE_SIZE = 25;
 
@@ -123,7 +124,7 @@ export default function ActivityLogPage() {
     <PageShell>
       <BackButton href="/" />
       <div className="flex items-center justify-between mb-6 flex-wrap gap-2">
-        <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Activity Log</h1>
+        <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Activity Log</PageTitle>
         <div className="flex items-center gap-2.5">
           <select
             value={entityType}

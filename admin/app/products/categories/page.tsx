@@ -17,6 +17,7 @@ import ProductsTabs from "@/components/ProductsTabs";
 import PageShell from "@/components/ui/PageShell";
 import { useToast } from "@/components/ui/Toast";
 import Tooltip from "@/components/ui/Tooltip";
+import PageTitle from "@/components/ui/PageTitle";
 
 export default function CollectionsPage() {
   const [collections, setCollections] = useState<Collection[] | null>(null);
@@ -94,7 +95,7 @@ export default function CollectionsPage() {
       <ProductsTabs />
 
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-        <h1 className="text-2xl font-semibold">Collections</h1>
+        <PageTitle className="text-2xl font-semibold">Collections</PageTitle>
         <div className="flex flex-wrap items-center gap-2">
           <CollectionImportButton onImported={refresh} />
           <Button variant="primary" onClick={() => setCreating(true)}>
@@ -152,7 +153,7 @@ export default function CollectionsPage() {
                     <span className="font-medium">{c.name}</span>
                     <span className="text-text-faint ms-2 text-xs">{c.slug}</span>
                     {c.collectionType === "automated" && (
-                      <span className="ms-2 rounded-md bg-black/5 px-1.5 py-0.5 text-[11px] font-medium text-text-muted dark:bg-white/10">Automated</span>
+                      <span className="ms-2 rounded-md bg-black/5 px-1.5 py-0.5 text-[11px] max-md:text-xs font-medium text-text-muted dark:bg-white/10">Automated</span>
                     )}
                   </div>
                 </div>

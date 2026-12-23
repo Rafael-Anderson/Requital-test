@@ -30,6 +30,7 @@ import PageShell from "@/components/ui/PageShell";
 import { useToast } from "@/components/ui/Toast";
 import Money from "@/components/Money";
 import { confirmDialog } from "@/lib/dialogs";
+import PageTitle from "@/components/ui/PageTitle";
 
 const STOP_LABEL: Record<DeliveryRunStop["status"], string> = {
   pending: "Pending",
@@ -165,7 +166,7 @@ export default function DeliveryRunDetailPage() {
       <BackButton href="/orders/runs" />
       <div className="mb-4 mt-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-semibold">Run #{run.id}</h1>
+          <PageTitle className="text-2xl font-semibold">Run #{run.id}</PageTitle>
           <p className="text-sm text-text-muted">
             {run.driver?.name} ({run.driver?.phone}) &middot; {RUN_STATUS_LABELS[run.status]} &middot;{" "}
             {PROOF_REQUIREMENT_LABELS[run.proofRequirement]}

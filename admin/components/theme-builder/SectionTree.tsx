@@ -64,7 +64,7 @@ function GroupLabel({ label, collapsed, onToggle }: { label: string; collapsed: 
       onClick={onToggle}
       aria-expanded={!collapsed}
       aria-label={`${label} group`}
-      className="flex h-8 w-full cursor-pointer items-center gap-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-text-faint hover:text-text-muted"
+      className="flex h-8 w-full cursor-pointer items-center gap-1 px-1 text-[11px] max-md:text-xs font-semibold uppercase tracking-wide text-text-faint hover:text-text-muted"
     >
       <ChevronRight className={`size-3 transition-transform ${collapsed ? "" : "rotate-90"}`} aria-hidden />
       {label}

@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth-context";
 import { canOpen } from "@/lib/access";
 import BackButton from "@/components/ui/BackButton";
 import ReportsTabs from "@/components/ReportsTabs";
+import PageTitle from "@/components/ui/PageTitle";
 
 // Admin-only section — same access level as Dashboard/Customers (business
 // analytics). UX redirect only; every /reports endpoint is independently
@@ -23,7 +24,7 @@ export default function ReportsLayout({ children }: { children: React.ReactNode 
   return (
     <div className="page-transition">
       <BackButton href="/" />
-      <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-5">Reports</h1>
+      <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-5">Reports</PageTitle>
       <ReportsTabs />
       {children}
     </div>

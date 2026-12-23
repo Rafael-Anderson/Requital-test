@@ -215,7 +215,7 @@ export default function SendingDomainSettingsPage() {
               <h3 className="text-[15px] font-bold text-text-primary dark:text-zinc-50 min-w-0 break-all">
                 {current.domain}
               </h3>
-              <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11.5px] font-bold ${BADGE[current.status].cls}`}>
+              <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11.5px] max-md:text-xs font-bold ${BADGE[current.status].cls}`}>
                 {BADGE[current.status].label}
               </span>
             </div>

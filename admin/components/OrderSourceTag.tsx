@@ -45,7 +45,7 @@ export default function OrderSourceTag({
       data-testid="order-source-tag"
       data-source={entry.key}
       title={text === entry.tag ? entry.label : text}
-      className={`inline-flex w-fit min-w-0 max-w-[14rem] shrink items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold leading-4 ${TONE[entry.tone]} ${className}`}
+      className={`inline-flex w-fit min-w-0 max-w-[14rem] shrink items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] max-md:text-xs font-bold leading-4 ${TONE[entry.tone]} ${className}`}
     >
       <Icon className="size-3 shrink-0" aria-hidden="true" />
       <span className="min-w-0 truncate">{text}</span>

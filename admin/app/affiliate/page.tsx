@@ -183,7 +183,7 @@ export default function AffiliatePage() {
               openLabel={`Edit ${a.name}`}
               actions={
                 <span
-                  className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] font-bold capitalize ${STATUS_CLASS[a.status] ?? "bg-neutral-chip-bg text-neutral-chip-text"}`}
+                  className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] max-md:text-xs font-bold capitalize ${STATUS_CLASS[a.status] ?? "bg-neutral-chip-bg text-neutral-chip-text"}`}
                 >
                   {a.status}
                 </span>
@@ -235,7 +235,7 @@ export default function AffiliatePage() {
                 <TD className="text-text-muted text-[13.5px]">{a.mobile}</TD>
                 <TD>
                   <span
-                    className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] font-bold capitalize ${STATUS_CLASS[a.status] ?? "bg-neutral-chip-bg text-neutral-chip-text"}`}
+                    className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] max-md:text-xs font-bold capitalize ${STATUS_CLASS[a.status] ?? "bg-neutral-chip-bg text-neutral-chip-text"}`}
                   >
                     {a.status}
                   </span>

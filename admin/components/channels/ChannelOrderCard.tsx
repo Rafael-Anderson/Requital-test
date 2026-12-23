@@ -187,7 +187,7 @@ export default function ChannelOrderCard({
           </Link>
         )}
       </div>
-      <p className="mt-2 text-[11.5px] text-text-faint">
+      <p className="mt-2 text-[11.5px] max-md:text-xs text-text-faint">
         Marketplace status: {externalStatusLabel(order.externalStatus)}
         {order.alerted ? ". WhatsApp alert queued for the outlet." : ""}
       </p>

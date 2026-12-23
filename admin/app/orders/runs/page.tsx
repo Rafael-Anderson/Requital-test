@@ -18,6 +18,7 @@ import InlineErrorMessage from "@/components/ui/InlineErrorMessage";
 import BranchBar from "@/components/BranchBar";
 import OrdersTabs from "@/components/OrdersTabs";
 import PageShell from "@/components/ui/PageShell";
+import PageTitle from "@/components/ui/PageTitle";
 
 const STATUS_CLASS: Record<DeliveryRunStatus, string> = {
   draft: "text-text-secondary dark:text-zinc-400",
@@ -65,7 +66,7 @@ export default function DeliveryRunsPage() {
     <PageShell>
       <BranchBar left={<BackButton href="/orders" />} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold">Delivery Runs</h1>
+        <PageTitle className="text-2xl font-semibold">Delivery Runs</PageTitle>
         <div className="flex gap-2">
           <Link href="/orders/drivers">
             <Button variant="secondary">

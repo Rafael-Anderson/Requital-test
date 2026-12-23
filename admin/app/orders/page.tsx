@@ -38,6 +38,7 @@ import SendToRiderSheet from "@/components/riders/SendToRiderSheet";
 import ManageDeliveryModal from "@/components/ManageDeliveryModal";
 import { canGoToRider } from "@/lib/riders";
 import { useLiveOffers, useRidersOn } from "@/lib/useRiders";
+import PageTitle from "@/components/ui/PageTitle";
 
 // Card action row (see the row itself): one height for everything, the primary
 // fills the rest of the row, never wraps; secondary actions are 32px squares.
@@ -192,7 +193,7 @@ function OrdersPageContent() {
     <PageShell>
       <BranchBar left={<BackButton href="/" />} />
       <div className="mb-[18px] flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Orders</h1>
+        <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Orders</PageTitle>
         {user && canOpen(user, "/orders/draft-orders") && (
           <Link href="/orders/draft-orders/new">
             <Button variant="primary">Create order</Button>
@@ -241,7 +242,7 @@ function OrdersPageContent() {
               >
                 <div className="flex items-center justify-between mb-3.5">
                   <h2 className="text-[13.5px] font-bold text-text-primary dark:text-zinc-50">{col.title}</h2>
-                  <span className="text-[11.5px] font-bold bg-text-primary text-white dark:bg-white dark:text-black rounded-full px-2 py-0.5 min-w-5 text-center">
+                  <span className="text-[11.5px] max-md:text-xs font-bold bg-text-primary text-white dark:bg-white dark:text-black rounded-full px-2 py-0.5 min-w-5 text-center">
                     {col.orders.length}
                   </span>
                 </div>
@@ -305,7 +306,7 @@ function OrdersPageContent() {
 
                         {isCod && order.cashCollectedAt && (
                           <div className="mt-1.5">
-                            <span className="text-[11px] font-medium text-green-700 dark:text-green-400">
+                            <span className="text-[11px] max-md:text-xs font-medium text-green-700 dark:text-green-400">
                               {sliderCashLine(order.deliveryAssignment) ? (
                                 <>
                                   Cash collected by Slider rider

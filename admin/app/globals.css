@@ -501,3 +501,107 @@ input:-webkit-autofill:focus {
 input:autofill:focus {
   box-shadow: 0 0 0 1000px var(--field-bg) inset, 0 0 0 3px color-mix(in srgb, var(--color-accent) 25%, transparent);
 }
+
+/* ── Phones (below md) ───────────────────────────────────────────────────
+   The floor every merchant screen stands on: a thumb-sized control, text an
+   iPhone does not zoom into, nothing under 12px. e2e/phone-rules.ts measures it
+   on every page. In the base layer where a page may ask for more (min-h-[52px]),
+   unlayered where nothing may ask for less. Desktop never matches this block. */
+@media (max-width: 767.98px) {
+  :root {
+    --text-xs: 0.8125rem;
+    --text-sm: 0.9375rem;
+  }
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select, textarea, [contenteditable="true"]) {
+    font-size: 1rem !important;
+  }
+  @layer base {
+    :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
+      min-height: 2.75rem;
+    }
+    button:not([role="switch"], [role="checkbox"], [role="radio"]),
+    [role="button"],
+    [role="tab"],
+    summary,
+    a:is([class*="flex"], [class*="rounded"], [class*="block"]) {
+      min-height: 2.75rem;
+      min-width: 2.75rem;
+    }
+    summary {
+      align-content: center;
+    }
+  }
+  /* What sits in the Filter sheet: full width, one per row, whatever row it came from. */
+  .phone-filter > :is(div, label, button, select, a),
+  .phone-filter > div > :is(div, button, select, a) {
+    width: 100% !important;
+    max-width: none;
+  }
+  .phone-filter :is(button, select) {
+    min-height: 3rem;
+  }
+  .phone-filter > * + * {
+    margin-top: 0.75rem;
+  }
+  /* A search box above a list, as in the approved design. */
+  main div.relative:has(> svg:first-child + input) > input {
+    height: 3.125rem;
+    border-radius: 18px;
+    padding-inline-start: 2.875rem;
+    box-shadow: none;
+  }
+  main div.relative:has(> svg:first-child + input) > svg:first-child {
+    inset-inline-start: 1rem;
+    width: 1.25rem;
+    height: 1.25rem;
+    color: var(--color-text-muted);
+  }
+  /* A switch and a checkbox keep their size; the space around them is tappable. */
+  button[role="switch"]:not([class*="min-h-"])::after {
+    content: "";
+    position: absolute;
+    inset-inline: -4px;
+    top: 50%;
+    height: 44px;
+    transform: translateY(-50%);
+  }
+  label:has(> :is(input[type="checkbox"], input[type="radio"])),
+  label:has(> span > input[type="checkbox"]) {
+    min-height: 2.75rem;
+  }
+  /* Room is short while typing: the menu bar steps aside for the keyboard. */
+  body:has(:is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea):focus) .phone-bar {
+    display: none;
+  }
+  .modal-footer > button {
+    flex: 1;
+    min-height: 3.125rem;
+    border-radius: 14px;
+    font-size: 1rem;
+  }
+  .menu-sheet > * {
+    min-height: 3.25rem;
+    border-radius: 12px;
+    font-size: 1rem;
+  }
+  .menu-sheet svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+}
+@media (max-width: 767.98px) and (prefers-reduced-motion: no-preference) {
+  .modal-in {
+    animation: sheet-in 260ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .modal-out {
+    animation: sheet-out 180ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+  }
+}
+@keyframes sheet-out {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(100%);
+  }
+}

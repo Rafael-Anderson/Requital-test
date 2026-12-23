@@ -58,6 +58,7 @@ import Tooltip from "@/components/ui/Tooltip";
 import { useShopCurrency } from "@/lib/useShopCurrency";
 import Money from "@/components/Money";
 import { confirmDialog } from "@/lib/dialogs";
+import PageTitle from "@/components/ui/PageTitle";
 
 export default function InventoryPage() {
   return (
@@ -407,7 +408,7 @@ function InventoryPageContent() {
           and the filters wrap beneath it (order-*), so nothing is ever wider
           than the container; from sm up it is the single row it always was. */}
       <div className="mb-5 flex flex-wrap items-center gap-2">
-        <h1 className="me-auto order-1 text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Products</h1>
+        <PageTitle className="me-auto order-1 text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Products</PageTitle>
         <div className="order-3 sm:order-2">
           <Button size="sm" variant="secondary" onClick={handleExportAll}>
             Export all
@@ -608,7 +609,7 @@ function InventoryPageContent() {
                       type="button"
                       onClick={() => handleToggleStatus(p)}
                       aria-label={`${active ? "Disable" : "Activate"} ${p.name}`}
-                      className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11.5px] font-bold transition-colors cursor-pointer ${
+                      className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11.5px] max-md:text-xs font-bold transition-colors cursor-pointer ${
                         active
                           ? "bg-accent-tint text-accent-text dark:bg-accent/15 dark:text-accent"
                           : "bg-neutral-chip-bg text-neutral-chip-text dark:bg-zinc-800 dark:text-zinc-400"
@@ -695,7 +696,7 @@ function InventoryPageContent() {
                     <div className="flex items-center gap-2">
                       <span className="truncate text-sm font-semibold text-text-primary dark:text-zinc-100">{p.name}</span>
                       {p.isGiftCard && (
-                        <span className="inline-flex shrink-0 items-center rounded-full bg-neutral-chip-bg px-2 py-0.5 text-[11px] font-bold text-neutral-chip-text dark:bg-zinc-800 dark:text-zinc-400">
+                        <span className="inline-flex shrink-0 items-center rounded-full bg-neutral-chip-bg px-2 py-0.5 text-[11px] max-md:text-xs font-bold text-neutral-chip-text dark:bg-zinc-800 dark:text-zinc-400">
                           Gift card
                         </span>
                       )}
@@ -772,7 +773,7 @@ function InventoryPageContent() {
                       <Thumbnail src={p.thumbnail} size="size-10" />
                       <span className="text-sm font-semibold text-text-primary dark:text-zinc-100">{p.name}</span>
                       {p.isGiftCard && (
-                        <span className="inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] font-bold bg-neutral-chip-bg text-neutral-chip-text dark:bg-zinc-800 dark:text-zinc-400">
+                        <span className="inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] max-md:text-xs font-bold bg-neutral-chip-bg text-neutral-chip-text dark:bg-zinc-800 dark:text-zinc-400">
                           Gift card
                         </span>
                       )}
@@ -787,7 +788,7 @@ function InventoryPageContent() {
                   <TD>
                     <button
                       onClick={() => handleToggleStatus(p)}
-                      className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] font-bold transition-colors cursor-pointer ${
+                      className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] max-md:text-xs font-bold transition-colors cursor-pointer ${
                         active
                           ? "bg-accent-tint text-accent-text hover:bg-accent-mid/40 dark:bg-accent/15 dark:text-accent"
                           : "bg-neutral-chip-bg text-neutral-chip-text hover:bg-border dark:bg-zinc-800 dark:text-zinc-400"
@@ -815,7 +816,7 @@ function InventoryPageContent() {
                     {p.makeableQuantity !== null &&
                       p.stockQuantity !== null &&
                       p.makeableQuantity < p.stockQuantity && (
-                        <div className="text-[10px] text-amber-600 dark:text-amber-400 mt-0.5">
+                        <div className="text-[10px] max-md:text-xs text-amber-600 dark:text-amber-400 mt-0.5">
                           only {p.makeableQuantity} can be made (limited by {p.limitedByIngredient})
                         </div>
                       )}

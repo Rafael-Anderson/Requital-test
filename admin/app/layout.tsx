@@ -38,7 +38,7 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: "Requital Admin", description: "Shop manager for florists and gift shops" },
 };
 
-export const viewport: Viewport = { themeColor: "#008080" };
+export const viewport: Viewport = { themeColor: "#008080", viewportFit: "cover", interactiveWidget: "resizes-content" };
 
 // Runs before paint (blocking, in <head>) so the page never flashes the
 // wrong theme — reads the stored preference and applies the .dark class

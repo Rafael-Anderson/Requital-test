@@ -24,6 +24,7 @@ import InventoryTabs from "@/components/InventoryTabs";
 import StatusBadge from "@/components/StatusBadge";
 import SupplierFormModal from "@/components/SupplierFormModal";
 import Money from "@/components/Money";
+import PageTitle from "@/components/ui/PageTitle";
 
 const ICON_BTN =
   "p-1.5 rounded text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer";
@@ -88,7 +89,7 @@ export default function SuppliersPage() {
       <InventoryTabs />
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Suppliers</h1>
+        <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Suppliers</PageTitle>
         <div className="flex items-center gap-3">
           <Select
             aria-label="Filter suppliers"

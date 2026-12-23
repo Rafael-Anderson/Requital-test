@@ -43,7 +43,7 @@ function StateChip({ m }: { m: TeamMember }) {
     : m.invitePending
       ? ["Invited", "bg-warning-bg text-warning-text dark:bg-amber-950/50 dark:text-amber-300"]
       : [null, ""];
-  return text ? <span className={`ms-2 inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${tone}`}>{text}</span> : null;
+  return text ? <span className={`ms-2 inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] max-md:text-xs font-bold ${tone}`}>{text}</span> : null;
 }
 
 const lastActive = (m: TeamMember) => (m.lastActiveAt ? relativeTime(m.lastActiveAt) : "Never");

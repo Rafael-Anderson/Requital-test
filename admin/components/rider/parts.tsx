@@ -1,24 +1,18 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Banknote, ChevronLeft, Home, Motorbike, User, WifiOff, type LucideIcon } from "lucide-react";
 import RequitalLogo from "@/components/brand/RequitalLogo";
 import Money from "@/components/Money";
+import PhoneBar from "@/components/phone/PhoneBar";
+import { CARD, MAIN, PLAIN, SOFT, TILE, TITLE } from "@/components/phone/look";
 import { useToast } from "@/components/ui/Toast";
 import { useRider } from "@/components/rider/RiderProvider";
 
 // The building blocks of the rider's screens, from the approved phone design
 // (docs/plans/mobile-design/approved.webp).
-export const CARD = "rounded-[18px] border border-border bg-white dark:border-white/10 dark:bg-zinc-900";
-export const MAIN =
-  "flex min-h-[62px] w-full cursor-pointer items-center justify-center gap-2 rounded-[18px] bg-accent px-4 text-lg font-bold text-white transition-[background-color,transform] active:scale-[0.985] active:bg-accent-hover disabled:cursor-default disabled:opacity-50";
-export const PLAIN =
-  "flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-[14px] bg-border-light px-4 text-base font-semibold text-text-secondary transition-colors active:bg-border disabled:opacity-50 dark:bg-white/10 dark:text-zinc-200";
-export const TILE = "flex shrink-0 items-center justify-center bg-accent-tint text-accent dark:bg-accent/20 dark:text-brand-mint";
-export const TITLE = "text-text-primary dark:text-zinc-50";
-export const SOFT = "text-text-muted dark:text-zinc-400";
+export { CARD, MAIN, PLAIN, SOFT, TILE, TITLE };
 
 export function OnlineSwitch() {
   const { me, setOnline } = useRider();
@@ -65,26 +59,7 @@ const TABS: { href: string; label: string; icon: LucideIcon }[] = [
 ];
 
 function BottomBar() {
-  const path = usePathname();
-  return (
-    <nav aria-label="Rider" className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-white pb-[env(safe-area-inset-bottom)] dark:border-white/10 dark:bg-zinc-900">
-      <ul className="mx-auto flex h-[74px] max-w-md items-center px-3">
-        {TABS.map(({ href, label, icon: Icon }) => {
-          const on = path === href;
-          return (
-            <li key={href} className="flex-1">
-              <Link href={href} aria-current={on ? "page" : undefined} className={`flex h-[62px] flex-col items-center justify-center gap-1 text-[12.5px] font-semibold ${on ? "text-accent-text dark:text-brand-mint" : SOFT}`}>
-                <span className={`flex h-[30px] w-[54px] items-center justify-center rounded-full transition-colors ${on ? "bg-accent-tint dark:bg-accent/25" : ""}`}>
-                  <Icon className="size-[21px]" strokeWidth={1.9} aria-hidden="true" />
-                </span>
-                {label}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
-  );
+  return <PhoneBar label="Rider" items={TABS} active={usePathname()} />;
 }
 
 // The four main screens. The switch is on every one: going offline must never

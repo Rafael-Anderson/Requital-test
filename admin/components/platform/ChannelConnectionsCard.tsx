@@ -29,7 +29,7 @@ export function confirmUnverify(c: Pick<PlatformChannelConnection, "providerDisp
 function IdField({ label, value }: { label: string; value: string | null }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</dt>
+      <dt className="text-[11px] max-md:text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</dt>
       <dd className={`mt-0.5 break-words font-mono text-sm ${value ? "text-slate-100" : "text-slate-500"}`}>{value ?? "Not set"}</dd>
     </div>
   );

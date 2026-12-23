@@ -16,7 +16,7 @@ export default function AddressUnverifiedNotice({
     return (
       <span
         title={ADDRESS_UNVERIFIED_MESSAGE}
-        className="inline-block rounded-md bg-amber-100 dark:bg-amber-950/50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300"
+        className="inline-block rounded-md bg-amber-100 dark:bg-amber-950/50 px-1.5 py-0.5 text-[11px] max-md:text-xs font-medium text-amber-800 dark:text-amber-300"
       >
         Address not verified
       </span>

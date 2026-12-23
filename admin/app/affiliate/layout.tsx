@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth-context";
 import { canOpen } from "@/lib/access";
 import BackButton from "@/components/ui/BackButton";
 import AffiliateTabs from "@/components/AffiliateTabs";
+import PageTitle from "@/components/ui/PageTitle";
 
 // Admin-only section — same access level as Reports/Customers. UX redirect
 // only; every /affiliates endpoint is independently @Roles('admin')-gated
@@ -23,7 +24,7 @@ export default function AffiliateLayout({ children }: { children: React.ReactNod
   return (
     <div className="page-transition">
       <BackButton href="/" />
-      <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-[18px]">Affiliate</h1>
+      <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-[18px]">Affiliate</PageTitle>
       <AffiliateTabs />
       {children}
     </div>

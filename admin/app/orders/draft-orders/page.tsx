@@ -24,6 +24,7 @@ import BranchBar from "@/components/BranchBar";
 import OrdersTabs from "@/components/OrdersTabs";
 import PageShell from "@/components/ui/PageShell";
 import Money from "@/components/Money";
+import PageTitle from "@/components/ui/PageTitle";
 
 const STATUS_CLASS: Record<DraftOrderStatus, string> = {
   OPEN: "text-text-secondary dark:text-zinc-400",
@@ -82,7 +83,7 @@ export default function DraftOrdersPage() {
     <PageShell>
       <BranchBar left={<BackButton href="/orders" />} />
       <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-        <h1 className="text-2xl font-semibold">Draft Orders</h1>
+        <PageTitle className="text-2xl font-semibold">Draft Orders</PageTitle>
         <Link href="/orders/draft-orders/new">
           <Button variant="primary">
             <Plus className="size-4 inline -mt-0.5 me-1" />

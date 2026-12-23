@@ -65,7 +65,7 @@ export default function StatusBadge({ status }: { status: string }) {
   const category = STATUS_CATEGORY[status] ?? "neutral";
   const badge = (
     <span
-      className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] font-bold capitalize ${CHIP_STYLES[category]}`}
+      className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] max-md:text-xs font-bold capitalize ${CHIP_STYLES[category]}`}
     >
       {status.replace(/_/g, " ")}
     </span>

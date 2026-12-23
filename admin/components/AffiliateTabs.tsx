@@ -2,7 +2,7 @@
 
 import Tabs from "@/components/ui/Tabs";
 
-const TABS = [
+export const TABS = [
   { href: "/affiliate", label: "Affiliate" },
   { href: "/affiliate/codes", label: "Affiliate Codes", exact: false },
   { href: "/affiliate/orders", label: "Affiliate Orders", exact: false },

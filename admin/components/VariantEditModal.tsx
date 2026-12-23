@@ -259,7 +259,7 @@ export default function VariantEditModal({
                             setPickerOpen(false);
                           }}
                           aria-label="No image"
-                          className={`size-10 rounded border-2 flex items-center justify-center text-[9px] text-text-faint cursor-pointer transition-colors ${
+                          className={`size-10 rounded border-2 flex items-center justify-center text-[9px] max-md:text-xs text-text-faint cursor-pointer transition-colors ${
                             selectedImageUrl === null
                               ? "border-accent"
                               : "border-transparent hover:border-black/20 dark:hover:border-white/20"

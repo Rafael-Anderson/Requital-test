@@ -15,6 +15,7 @@ import IngredientCategoryFormModal from "@/components/IngredientCategoryFormModa
 import InventoryTabs from "@/components/InventoryTabs";
 import PageShell from "@/components/ui/PageShell";
 import Tooltip from "@/components/ui/Tooltip";
+import PageTitle from "@/components/ui/PageTitle";
 
 export default function IngredientCategoriesPage() {
   const [ingredientCategories, setIngredientCategories] = useState<IngredientCategory[] | null>(null);
@@ -61,7 +62,7 @@ export default function IngredientCategoriesPage() {
       <InventoryTabs />
 
       <div className="flex items-center justify-between mb-5">
-        <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Ingredient Categories</h1>
+        <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Ingredient Categories</PageTitle>
         <Button variant="primary" onClick={() => setCreating(true)}>
           <Plus className="size-4 inline -mt-0.5 me-1" />
           New category

@@ -268,7 +268,7 @@ export default function DomainSettingsPage() {
               <h3 className="text-[15px] font-bold text-text-primary dark:text-zinc-50">
                 Verifying {config.customDomain}
               </h3>
-              <span className="shrink-0 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-400 px-2.5 py-1 text-[11.5px] font-bold">
+              <span className="shrink-0 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-400 px-2.5 py-1 text-[11.5px] max-md:text-xs font-bold">
                 {status === "verifying" ? "Checking" : "Pending"}
               </span>
             </div>
@@ -319,7 +319,7 @@ export default function DomainSettingsPage() {
               <h3 className="text-[15px] font-bold text-text-primary dark:text-zinc-50">
                 Custom domain is live
               </h3>
-              <span className="shrink-0 rounded-full bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-400 px-2.5 py-1 text-[11.5px] font-bold">
+              <span className="shrink-0 rounded-full bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-400 px-2.5 py-1 text-[11.5px] max-md:text-xs font-bold">
                 Verified
               </span>
             </div>
@@ -342,7 +342,7 @@ export default function DomainSettingsPage() {
               <h3 className="text-[15px] font-bold text-text-primary dark:text-zinc-50">
                 Could not verify {config.customDomain}
               </h3>
-              <span className="shrink-0 rounded-full bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-400 px-2.5 py-1 text-[11.5px] font-bold">
+              <span className="shrink-0 rounded-full bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-400 px-2.5 py-1 text-[11.5px] max-md:text-xs font-bold">
                 Failed
               </span>
             </div>

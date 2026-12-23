@@ -22,6 +22,7 @@ import BranchBar from "@/components/BranchBar";
 import InventoryTabs from "@/components/InventoryTabs";
 import PurchaseOrderStatusBadge from "@/components/PurchaseOrderStatusBadge";
 import Money from "@/components/Money";
+import PageTitle from "@/components/ui/PageTitle";
 
 const PAGE_SIZE = 20;
 
@@ -67,7 +68,7 @@ export default function PurchaseOrdersPage() {
       <InventoryTabs />
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Purchase Orders</h1>
+        <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Purchase Orders</PageTitle>
         <div className="flex items-center gap-3">
           <Select
             aria-label="Filter by status"

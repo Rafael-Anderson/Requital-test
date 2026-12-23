@@ -24,6 +24,7 @@ import SupplierFormModal from "@/components/SupplierFormModal";
 import SupplierContactFormModal from "@/components/SupplierContactFormModal";
 import SupplierItemFormModal from "@/components/SupplierItemFormModal";
 import Money from "@/components/Money";
+import PageTitle from "@/components/ui/PageTitle";
 
 const ICON_BTN =
   "p-1.5 rounded text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer";
@@ -81,7 +82,7 @@ export default function SupplierDetailPage() {
           <Card className="lg:col-span-2">
             <div className="mb-4 flex items-start justify-between gap-3">
               <div>
-                <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">{supplier.name}</h1>
+                <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">{supplier.name}</PageTitle>
                 <div className="mt-1">
                   <StatusBadge status={supplier.status} />
                 </div>
@@ -212,7 +213,7 @@ export default function SupplierDetailPage() {
               <ScrollFade stickyFirst className="hidden md:block">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="text-start text-[11.5px] font-bold uppercase tracking-wide text-text-faint">
+                    <tr className="text-start text-[11.5px] max-md:text-xs font-bold uppercase tracking-wide text-text-faint">
                       <th className="p-2 text-start">Ingredient</th>
                       <th className="p-2 text-start">Supplier SKU</th>
                       <th className="p-2 text-end">Unit cost</th>

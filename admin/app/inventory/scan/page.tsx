@@ -36,6 +36,7 @@ import { useToast } from "@/components/ui/Toast";
 import Tooltip from "@/components/ui/Tooltip";
 import { useShopCurrency } from "@/lib/useShopCurrency";
 import CurrencySymbol from "@/components/CurrencySymbol";
+import PageTitle from "@/components/ui/PageTitle";
 
 // One per parsed OCR line — starts from the server's ScanPreviewItem but is
 // fully editable before commit, since Tesseract's accuracy is nowhere near
@@ -72,7 +73,7 @@ const UNCERTAIN_RING = "border-amber-500 ring-2 ring-amber-400/40 dark:border-am
 
 function CheckHint({ show }: { show: boolean }) {
   if (!show) return null;
-  return <p className="mt-1 text-[11px] font-medium text-amber-700 dark:text-amber-400">Check this value</p>;
+  return <p className="mt-1 text-[11px] max-md:text-xs font-medium text-amber-700 dark:text-amber-400">Check this value</p>;
 }
 
 function formatAmount(n: number | null): string {
@@ -318,7 +319,7 @@ export default function ScanToStockPage() {
       <BackButton href="/inventory" />
       <InventoryTabs />
       <div className="flex items-center justify-between mb-4">
-        <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Scan to Stock</h1>
+        <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Scan to Stock</PageTitle>
       </div>
       <p className="text-sm text-text-muted -mt-2 mb-4">
         Photograph a supplier invoice or receipt, or upload its PDF. The line items are read for you to review
@@ -546,7 +547,7 @@ export default function ScanToStockPage() {
                           className={`mt-1 w-full border border-border dark:border-white/15 rounded px-2.5 py-1.5 text-sm font-medium dark:bg-zinc-900 outline-none focus:border-accent transition-colors ${row.uncertainFields.includes("name") ? UNCERTAIN_RING : ""}`}
                         />
                         {result.extractor === "ai" && (
-                          <p className="mt-1 text-[11px] text-text-faint">
+                          <p className="mt-1 text-[11px] max-md:text-xs text-text-faint">
                             Read: {formatAmount(row.readQuantity)}
                             {row.readUnit ? ` ${row.readUnit}` : ""}
                             {row.readLineTotal !== null ? `, line total ${formatAmount(row.readLineTotal)}` : ""}

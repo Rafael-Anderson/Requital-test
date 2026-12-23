@@ -14,6 +14,7 @@ import InlineErrorMessage from "@/components/ui/InlineErrorMessage";
 import BranchBar from "@/components/BranchBar";
 import InventoryTabs from "@/components/InventoryTabs";
 import PageShell from "@/components/ui/PageShell";
+import PageTitle from "@/components/ui/PageTitle";
 
 const PAGE_SIZE = 20;
 
@@ -78,7 +79,7 @@ export default function StockMovementsPage() {
       <BranchBar left={<BackButton href="/inventory" />} />
       <InventoryTabs />
       <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-        <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Movement History</h1>
+        <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Movement History</PageTitle>
         <select
           value={typeFilter}
           onChange={(e) => setTypeFilter(e.target.value as StockMovementType | "")}
@@ -136,7 +137,7 @@ export default function StockMovementsPage() {
                     <>
                       <div className="flex items-center gap-1.5">
                         <span className="font-medium">{m.ingredientName}</span>
-                        <span className="inline-block rounded-full px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide bg-black/5 dark:bg-white/10 text-text-muted">
+                        <span className="inline-block rounded-full px-1.5 py-0.5 text-[10px] max-md:text-xs font-medium uppercase tracking-wide bg-black/5 dark:bg-white/10 text-text-muted">
                           Ingredient
                         </span>
                       </div>

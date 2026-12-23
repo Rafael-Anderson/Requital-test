@@ -24,6 +24,7 @@ import InlineErrorMessage from "@/components/ui/InlineErrorMessage";
 import PageShell from "@/components/ui/PageShell";
 import { useToast } from "@/components/ui/Toast";
 import Money from "@/components/Money";
+import PageTitle from "@/components/ui/PageTitle";
 
 function addressOf(o: ReadyOrder) {
   return [o.customerAddress, o.area, o.regionName].filter(Boolean).join(", ");
@@ -126,7 +127,7 @@ export default function NewDeliveryRunPage() {
   return (
     <PageShell>
       <BackButton href="/orders/runs" />
-      <h1 className="mb-4 mt-3 text-2xl font-semibold">New delivery run</h1>
+      <PageTitle className="mb-4 mt-3 text-2xl font-semibold">New delivery run</PageTitle>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card className="space-y-3 p-4 lg:col-span-2">

@@ -17,6 +17,7 @@ import { useUndoableDelete } from "@/lib/useUndoableDelete";
 import ProductsTabs from "@/components/ProductsTabs";
 import PageShell from "@/components/ui/PageShell";
 import Tooltip from "@/components/ui/Tooltip";
+import PageTitle from "@/components/ui/PageTitle";
 
 export default function TemplatesPage() {
   const [templates, setTemplates] = useState<Template[] | null>(null);
@@ -59,7 +60,7 @@ export default function TemplatesPage() {
       <BackButton href="/products" />
       <ProductsTabs />
       <div className="flex items-center justify-between mb-1">
-        <h1 className="text-2xl font-semibold">Templates</h1>
+        <PageTitle className="text-2xl font-semibold">Templates</PageTitle>
         <Link href="/products/templates/new">
           <Button variant="primary">
             <Plus className="size-4 inline -mt-0.5 me-1" />

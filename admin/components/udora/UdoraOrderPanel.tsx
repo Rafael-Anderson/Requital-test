@@ -105,10 +105,10 @@ export default function UdoraOrderPanel({
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <h3 className="font-medium">Udora</h3>
         {info.cancelledOnUdoraAt && (
-          <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${CHIP.danger}`}>Cancelled in Udora</span>
+          <span className={`rounded-full px-2 py-0.5 text-[11px] max-md:text-xs font-bold ${CHIP.danger}`}>Cancelled in Udora</span>
         )}
         {info.managedInUdora && (
-          <span data-testid="udora-read-only" className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${CHIP.neutral}`}>
+          <span data-testid="udora-read-only" className={`rounded-full px-2 py-0.5 text-[11px] max-md:text-xs font-bold ${CHIP.neutral}`}>
             Managed in Udora (read-only)
           </span>
         )}
@@ -180,7 +180,7 @@ export default function UdoraOrderPanel({
             const s = syncLine(w);
             return (
               <li key={w.kind} className="flex flex-wrap items-center justify-between gap-2">
-                <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${CHIP[s.tone]}`} title={w.lastError ?? undefined}>
+                <span className={`rounded-full px-2 py-0.5 text-[11px] max-md:text-xs font-bold ${CHIP[s.tone]}`} title={w.lastError ?? undefined}>
                   {s.text}
                 </span>
                 {w.status === "failed" && canManage && (

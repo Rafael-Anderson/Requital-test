@@ -8,6 +8,7 @@ import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import PageShell from "@/components/ui/PageShell";
 import SettingsContentSkeleton, { SettingsLoadFailed } from "@/components/SettingsContentSkeleton";
+import PageTitle from "@/components/ui/PageTitle";
 
 // PLT-1 first slice: read only. There is no price book, no Stripe and no way to
 // change plan yet, so the Change plan button is disabled and says so. The two
@@ -96,7 +97,7 @@ export default function PlanBillingPage() {
 
   return (
     <PageShell variant="form">
-      <h1 className="text-2xl font-semibold mb-4">Plan &amp; Billing</h1>
+      <PageTitle className="text-2xl font-semibold mb-4">Plan &amp; Billing</PageTitle>
 
       <div className="space-y-6">
         {sub ? (

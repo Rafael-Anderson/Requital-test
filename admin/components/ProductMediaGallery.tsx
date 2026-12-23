@@ -79,7 +79,7 @@ export default function ProductMediaGallery({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={resolveImageUrl(img.url) ?? ""} alt="" className="w-full h-full object-cover" />
               {i === 0 && (
-                <span className="absolute top-1 start-1 inline-flex items-center gap-1 rounded-full bg-black/70 text-white px-1.5 py-0.5 text-[10px] font-medium">
+                <span className="absolute top-1 start-1 inline-flex items-center gap-1 rounded-full bg-black/70 text-white px-1.5 py-0.5 text-[10px] max-md:text-xs font-medium">
                   <Star className="size-2.5 fill-current" />
                   Featured
                 </span>

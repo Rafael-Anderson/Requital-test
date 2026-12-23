@@ -85,7 +85,7 @@ export default function ShopifyCard({ initial }: { initial: ShopifyStatus }) {
       <Card>
         <div className="flex items-center justify-between gap-3">
           <h3 className="text-[15px] font-bold text-text-primary dark:text-zinc-50">Shopify</h3>
-          <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${CHIP.neutral}`}>Coming soon</span>
+          <span className={`rounded-full px-2 py-0.5 text-[11px] max-md:text-xs font-bold ${CHIP.neutral}`}>Coming soon</span>
         </div>
         <p className="mt-1 text-[13px] text-text-secondary dark:text-zinc-300">
           {readiness?.message ?? "Shopify isn't available yet. Contact Requital support."}
@@ -176,7 +176,7 @@ export default function ShopifyCard({ initial }: { initial: ShopifyStatus }) {
         <div className="flex items-center gap-2">
           <h3 className="text-[15px] font-bold text-text-primary dark:text-zinc-50">Shopify</h3>
           {connected && pill && (
-            <span data-testid="shopify-status" className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${CHIP[pill.tone]}`}>
+            <span data-testid="shopify-status" className={`rounded-full px-2 py-0.5 text-[11px] max-md:text-xs font-bold ${CHIP[pill.tone]}`}>
               {pill.label}
             </span>
           )}
@@ -219,7 +219,7 @@ export default function ShopifyCard({ initial }: { initial: ShopifyStatus }) {
           )}
           {linkCode && (
             <div data-testid="shopify-link-code" className="mt-3 rounded-[10px] border border-border bg-page px-3 py-2 dark:border-white/15 dark:bg-white/5">
-              <p className="text-[11.5px] font-semibold uppercase tracking-wide text-text-faint">Link code</p>
+              <p className="text-[11.5px] max-md:text-xs font-semibold uppercase tracking-wide text-text-faint">Link code</p>
               <p className="mt-0.5 select-all font-mono text-xl font-bold tracking-widest text-text-primary dark:text-zinc-50">{linkCode.code}</p>
               <p className="mt-1 text-xs text-text-muted dark:text-zinc-400">
                 Enter it in the Requital app in your Shopify admin. It works once and expires {relativeTime(linkCode.expiresAt)}.
@@ -255,18 +255,18 @@ export default function ShopifyCard({ initial }: { initial: ShopifyStatus }) {
           )}
           <dl className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
             <div className="min-w-0">
-              <dt className="text-[11.5px] font-semibold uppercase tracking-wide text-text-faint">Store</dt>
+              <dt className="text-[11.5px] max-md:text-xs font-semibold uppercase tracking-wide text-text-faint">Store</dt>
               <dd className="mt-0.5 break-words text-text-primary dark:text-zinc-100">
                 {store.shopName ?? store.shopDomain}
                 {store.shopName && <span className="block font-mono text-xs text-text-muted">{store.shopDomain}</span>}
               </dd>
             </div>
             <div className="min-w-0">
-              <dt className="text-[11.5px] font-semibold uppercase tracking-wide text-text-faint">Last sync</dt>
+              <dt className="text-[11.5px] max-md:text-xs font-semibold uppercase tracking-wide text-text-faint">Last sync</dt>
               <dd className="mt-0.5 text-text-primary dark:text-zinc-100">{store.lastSyncAt ? relativeTime(store.lastSyncAt) : "Not yet"}</dd>
             </div>
             <div className="min-w-0">
-              <dt className="text-[11.5px] font-semibold uppercase tracking-wide text-text-faint">Permissions</dt>
+              <dt className="text-[11.5px] max-md:text-xs font-semibold uppercase tracking-wide text-text-faint">Permissions</dt>
               <dd className="mt-0.5 break-words font-mono text-xs text-text-secondary dark:text-zinc-300">
                 {store.scopes.length ? store.scopes.join(", ") : "None recorded"}
               </dd>

@@ -139,7 +139,7 @@ export default function BuilderSettingsSearch({
           ) : (
             groups.map((g) => (
               <div key={g.group} role="group" aria-label={g.group} className="pb-1">
-                <p className="px-2.5 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">{g.group}</p>
+                <p className="px-2.5 pb-1 pt-2 text-[10px] max-md:text-xs font-semibold uppercase tracking-wide text-zinc-400">{g.group}</p>
                 {g.entries.map((entry) => {
                   flatIndex += 1;
                   const isActive = flatIndex === active;

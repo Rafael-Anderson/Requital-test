@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import BackButton from "@/components/ui/BackButton";
 import IntegrationsTabs from "@/components/IntegrationsTabs";
+import PageTitle from "@/components/ui/PageTitle";
 
 // Admin-only, same UX-redirect pattern as settings/layout.tsx (staff with
 // Orders access must not see this section at all) — every route behind
@@ -26,9 +27,9 @@ export default function IntegrationsLayout({ children }: { children: React.React
   return (
     <div className="page-transition">
       <BackButton href="/" />
-      <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-[18px]">
+      <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-[18px]">
         Integrations
-      </h1>
+      </PageTitle>
       <IntegrationsTabs />
       {children}
     </div>

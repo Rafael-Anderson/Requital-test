@@ -32,6 +32,7 @@ import { TagChip } from "@/components/customers/CustomerTagsCard";
 import CustomerTagBulkControls from "@/components/customers/CustomerTagBulkControls";
 import ManageTagsModal from "@/components/customers/ManageTagsModal";
 import Money from "@/components/Money";
+import PageTitle from "@/components/ui/PageTitle";
 
 const PAGE_SIZE = 20;
 const SEARCH_DEBOUNCE_MS = 300;
@@ -205,7 +206,7 @@ export default function CustomersPage() {
   return (
     <PageShell>
       <BackButton href="/" />
-      <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-[18px]">Customers</h1>
+      <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-[18px]">Customers</PageTitle>
       <CustomersTabs />
       <div className="flex items-center justify-end mb-6 flex-wrap gap-2">
         {tags.length > 0 && (

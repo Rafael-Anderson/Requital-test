@@ -22,6 +22,7 @@ import EmptyState from "@/components/ui/EmptyState";
 import LoadFailed from "@/components/ui/LoadFailed";
 import { useShopCurrency } from "@/lib/useShopCurrency";
 import Money from "@/components/Money";
+import PageTitle from "@/components/ui/PageTitle";
 
 const STAGES: { key: keyof DashboardSummary["ordersByStage"]; label: string }[] = [
   { key: "placed", label: "Placed" },
@@ -117,7 +118,7 @@ export default function DashboardPage() {
     return (
       <PageShell>
         <BranchBar left={<BackButton href="/" />} />
-        <h1 className="mb-6 text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Sales dashboard</h1>
+        <PageTitle className="mb-6 text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Sales dashboard</PageTitle>
         <TodayCard />
         <SimpleDashboard />
       </PageShell>
@@ -127,7 +128,7 @@ export default function DashboardPage() {
   return (
     <PageShell>
       <BranchBar left={<BackButton href="/" />} right={<DateRangePicker value={range} onChange={setRange} />} />
-      <h1 className="mb-6 text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Sales dashboard</h1>
+      <PageTitle className="mb-6 text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Sales dashboard</PageTitle>
 
       {/* ANL-9: live today, above the date-ranged cards below it. Deliberately
           outside the DateRangePicker's scope - "today" is not a range. */}

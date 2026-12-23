@@ -6,7 +6,7 @@ import { marketplaceDeskVisible, useChannelAvailability } from "@/lib/useChannel
 import { useRidersOn } from "@/lib/useRiders";
 import { canOpen } from "@/lib/access";
 
-const ALL_TABS: TabItem[] = [
+export const ALL_TABS: TabItem[] = [
   { href: "/orders", label: "Live Orders" },
   { href: "/orders/history", label: "Order History" },
   // Mirrors the backend's own @Roles() on these controllers — draft-orders.controller.ts
@@ -26,11 +26,11 @@ const ALL_TABS: TabItem[] = [
 ];
 
 // The riders and the cash they hold. Only for a shop that uses rider accounts.
-const RIDERS_TAB: TabItem = { href: "/orders/drivers", label: "Riders" };
+export const RIDERS_TAB: TabItem = { href: "/orders/drivers", label: "Riders" };
 
 // Mirrors GET /channels/orders (admin, branch, order_manager). Shown only for a
 // shop that has the feature or any connection, so every other shop sees no tab.
-const MARKETPLACE_TAB: TabItem = { href: "/orders/marketplace", label: "Marketplace" };
+export const MARKETPLACE_TAB: TabItem = { href: "/orders/marketplace", label: "Marketplace" };
 
 export default function OrdersTabs() {
   const { user } = useAuth();

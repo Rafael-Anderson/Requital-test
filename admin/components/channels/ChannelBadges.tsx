@@ -29,7 +29,7 @@ const STATE_CHIP: Record<string, keyof typeof CHIP> = {
 // the order detail, so a marketplace order never reads as a storefront one.
 export function ChannelSourceBadge({ channel }: { channel: string }) {
   return (
-    <span className="inline-flex w-fit items-center gap-1 rounded-full bg-neutral-chip-bg px-2 py-0.5 text-[11px] font-bold text-neutral-chip-text dark:bg-zinc-800 dark:text-zinc-300">
+    <span className="inline-flex w-fit items-center gap-1 rounded-full bg-neutral-chip-bg px-2 py-0.5 text-[11px] max-md:text-xs font-bold text-neutral-chip-text dark:bg-zinc-800 dark:text-zinc-300">
       <Store className="size-3" aria-hidden="true" />
       {providerLabel(channel)}
     </span>
@@ -39,7 +39,7 @@ export function ChannelSourceBadge({ channel }: { channel: string }) {
 export function ChannelStateBadge({ state }: { state: string }) {
   return (
     <span
-      className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] font-bold ${CHIP[STATE_CHIP[state] ?? "neutral"]}`}
+      className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] max-md:text-xs font-bold ${CHIP[STATE_CHIP[state] ?? "neutral"]}`}
     >
       {channelStateLabel(state)}
     </span>
@@ -54,7 +54,7 @@ export function ConnectionStatusBadge({ status }: { status: ConnectionStatus }) 
     needs_setup: "neutral",
   };
   return (
-    <span className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] font-bold ${CHIP[tone[status]]}`}>
+    <span className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11.5px] max-md:text-xs font-bold ${CHIP[tone[status]]}`}>
       {CONNECTION_STATUS_LABELS[status]}
     </span>
   );

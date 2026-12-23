@@ -13,6 +13,7 @@ import { CardSkeleton } from "@/components/ui/Skeleton";
 import { SettingsLoadFailed } from "@/components/SettingsContentSkeleton";
 import PageShell from "@/components/ui/PageShell";
 import { useToast } from "@/components/ui/Toast";
+import PageTitle from "@/components/ui/PageTitle";
 
 // Two data models, deliberately not merged (see "Two systems" in
 // .claude/rules/theming.md), but ONE editor now: "Edit theme" on the Current theme card used to
@@ -108,7 +109,7 @@ export default function ThemeLibraryPage() {
   return (
     <PageShell variant="wide">
       <BackButton href="/" />
-      <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-1.5">Theme</h1>
+      <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-1.5">Theme</PageTitle>
       <p className="text-[13.5px] text-text-faint mb-6">Your storefront's current look, content, and layout.</p>
 
       {!theme ? (
@@ -129,7 +130,7 @@ export default function ThemeLibraryPage() {
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-1">
               <h2 className="text-base font-bold text-text-primary dark:text-zinc-50">Current theme</h2>
-              <span className="inline-flex items-center gap-1 rounded-full bg-accent-tint text-accent-text dark:bg-accent/15 dark:text-accent px-2.5 py-0.5 text-[11px] font-bold">
+              <span className="inline-flex items-center gap-1 rounded-full bg-accent-tint text-accent-text dark:bg-accent/15 dark:text-accent px-2.5 py-0.5 text-[11px] max-md:text-xs font-bold">
                 <Check className="size-2.5" strokeWidth={3} />
                 Active
               </span>
@@ -200,7 +201,7 @@ export default function ThemeLibraryPage() {
                 <div className="flex items-center gap-2">
                   <h3 className="text-[14.5px] font-bold text-text-primary dark:text-zinc-50 truncate">{t.name}</h3>
                   {t.isPublished && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-accent-tint text-accent-text dark:bg-accent/15 dark:text-accent px-2 py-0.5 text-[10.5px] font-bold shrink-0">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-accent-tint text-accent-text dark:bg-accent/15 dark:text-accent px-2 py-0.5 text-[10.5px] max-md:text-xs font-bold shrink-0">
                       Published
                     </span>
                   )}

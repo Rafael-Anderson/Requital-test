@@ -16,6 +16,7 @@ import OutletQrTab from "@/components/OutletQrTab";
 import PageShell from "@/components/ui/PageShell";
 import ScrollFade from "@/components/ui/ScrollFade";
 import SettingsContentSkeleton, { SettingsLoadFailed } from "@/components/SettingsContentSkeleton";
+import PageTitle from "@/components/ui/PageTitle";
 
 export default function EditOutletPage() {
   const params = useParams<{ outletId: string }>();
@@ -65,7 +66,7 @@ export default function EditOutletPage() {
         <SettingsLoadFailed what="the outlet" onRetry={refresh} />
       ) : (
         <>
-          <h1 className="text-2xl font-semibold mb-6">Edit &quot;{outlet.name}&quot;</h1>
+          <PageTitle className="text-2xl font-semibold mb-6">Edit &quot;{outlet.name}&quot;</PageTitle>
           {/* Two columns at every width; below sm the pair scrolls sideways in
               its own container (see settings/layout.tsx for the same rule). */}
           <ScrollFade startFade={false}>

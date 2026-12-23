@@ -457,7 +457,7 @@ function ConnectionBlock({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h4 className="text-sm font-bold text-text-primary dark:text-zinc-50">Connection {index + 1}</h4>
-          <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${CHIP[pill.tone]}`} data-testid="udora-connection-status">
+          <span className={`rounded-full px-2 py-0.5 text-[11px] max-md:text-xs font-bold ${CHIP[pill.tone]}`} data-testid="udora-connection-status">
             {pill.label}
           </span>
         </div>
@@ -570,7 +570,7 @@ export default function UdoraCard({ initial }: { initial: UdoraView }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h3 className="text-[15px] font-bold text-text-primary dark:text-zinc-50">Udora</h3>
-          <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${CHIP[linked ? "accent" : "neutral"]}`} data-testid="udora-status">
+          <span className={`rounded-full px-2 py-0.5 text-[11px] max-md:text-xs font-bold ${CHIP[linked ? "accent" : "neutral"]}`} data-testid="udora-status">
             {linked ? `${linked} shop${linked === 1 ? "" : "s"} linked` : "Not connected"}
           </span>
         </div>

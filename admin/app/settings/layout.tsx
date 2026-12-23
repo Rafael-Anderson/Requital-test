@@ -7,7 +7,9 @@ import { isAdminOrManager } from "@/lib/access";
 import BackButton from "@/components/ui/BackButton";
 import SettingsNav from "@/components/SettingsNav";
 import SettingsContentSkeleton from "@/components/SettingsContentSkeleton";
+import { SETTINGS_GROUPS } from "@/lib/settings-registry";
 import ScrollFade from "@/components/ui/ScrollFade";
+import PageTitle from "@/components/ui/PageTitle";
 
 // Admin and Store manager (which pages, page by page, is lib/access.ts), with ONE exception: /settings/security is the signed-in
 // user's own account security (password, sessions, two-factor), so every staff
@@ -40,7 +42,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
     return (
       <div className="page-transition">
         <BackButton href="/" />
-        <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-[18px]">Security</h1>
+        <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-[18px]">Security</PageTitle>
         {children}
       </div>
     );
@@ -49,22 +51,22 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
   // The landing page is the hub, and the outlet editor has its own sidebar;
   // a second one beside it would squeeze the form.
   const isOutletEditor = /^\/settings\/outlets\/[^/]+/.test(pathname);
+  // On a phone the list is the whole first page and each setting opens on its own
+  // (settings/page.tsx), so the title there names the page, not the section.
+  const label = SETTINGS_GROUPS.flatMap((g) => g.pages).find((p) => p.href === pathname)?.label;
   const showNav = pathname !== "/settings" && !isOutletEditor;
   const body = resolving ? <SettingsContentSkeleton /> : children;
 
   return (
     <div className="page-transition">
       <BackButton href={pathname === "/settings" ? "/" : "/settings"} />
-      <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-[18px]">Settings</h1>
+      <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-[18px]" phone={label}>Settings</PageTitle>
       {showNav ? (
-        // Two columns at every width. Below sm the pair lives in its own sideways
-        // scroller (the document never overflows); the sidebar sticks to the
-        // start edge while the content scrolls under it. From sm up the columns
-        // fit and nothing scrolls.
+        // Two columns from md up. A phone shows the page alone.
         <ScrollFade startFade={false}>
-          <div className="flex gap-4 sm:gap-8 min-w-[501px] sm:min-w-0">
+          <div className="md:flex md:gap-8">
             <SettingsNav />
-            <div className="flex-1 min-w-[340px] sm:min-w-0">{body}</div>
+            <div className="min-w-0 md:flex-1">{body}</div>
           </div>
         </ScrollFade>
       ) : (

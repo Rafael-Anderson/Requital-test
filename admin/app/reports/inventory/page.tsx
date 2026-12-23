@@ -180,7 +180,7 @@ export default function InventoryReportPage() {
                 <TD className="text-sm font-semibold text-text-primary dark:text-zinc-100">
                   {r.name}
                   {r.isDeadStock && (
-                    <span className="ms-2 rounded-full bg-amber-100 dark:bg-amber-900/40 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                    <span className="ms-2 rounded-full bg-amber-100 dark:bg-amber-900/40 px-2 py-0.5 text-[11px] max-md:text-xs font-medium text-amber-700 dark:text-amber-300">
                       Dead stock
                     </span>
                   )}

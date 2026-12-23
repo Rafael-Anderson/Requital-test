@@ -20,6 +20,7 @@ import { useToast } from "@/components/ui/Toast";
 import CustomersTabs from "@/components/CustomersTabs";
 import SegmentBuilderModal from "@/components/customers/SegmentBuilderModal";
 import { confirmDialog } from "@/lib/dialogs";
+import PageTitle from "@/components/ui/PageTitle";
 
 // Saved filters over customers. Admin-only in the UI (the customers pages all are);
 // the endpoints are independently role-gated server-side.
@@ -117,7 +118,7 @@ export default function CustomerSegmentsPage() {
   return (
     <PageShell>
       <BackButton href="/" />
-      <h1 className="mb-[18px] text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Customers</h1>
+      <PageTitle className="mb-[18px] text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Customers</PageTitle>
       <CustomersTabs />
       <div className="mb-4 flex justify-end">
         <Button size="sm" onClick={() => setEditing("new")}>

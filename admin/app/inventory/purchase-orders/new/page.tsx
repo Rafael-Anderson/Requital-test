@@ -18,6 +18,7 @@ import Textarea from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
 import InventoryTabs from "@/components/InventoryTabs";
 import PurchaseOrderLinesEditor, { usePurchasePickerOptions } from "@/components/PurchaseOrderLinesEditor";
+import PageTitle from "@/components/ui/PageTitle";
 
 export default function NewPurchaseOrderPage() {
   const router = useRouter();
@@ -97,7 +98,7 @@ export default function NewPurchaseOrderPage() {
     <PageShell variant="wide">
       <BackButton href="/inventory/purchase-orders" />
       <InventoryTabs />
-      <h1 className="mb-5 text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">New purchase order</h1>
+      <PageTitle className="mb-5 text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">New purchase order</PageTitle>
       <form onSubmit={handleSubmit} className="space-y-5">
         <Card>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

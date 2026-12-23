@@ -57,7 +57,7 @@ export default function PlatformLoginPage() {
         <div className="mb-6 text-center">
           <div className="flex items-center justify-center gap-2.5">
             <RequitalLogo variant="wordmark-r" tone="dark" className="h-6 w-auto" />
-            <span className="rounded border border-platform-accent/40 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-platform-accent">
+            <span className="rounded border border-platform-accent/40 px-1.5 py-0.5 text-[11px] max-md:text-xs font-bold uppercase tracking-wider text-platform-accent">
               Platform
             </span>
           </div>

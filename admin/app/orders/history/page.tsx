@@ -33,6 +33,7 @@ import OrderSourceControls from "@/components/OrderSourceControls";
 import { parseSortParam, parseSourcesParam, parseUdoraShopsParam, withSourceParams } from "@/lib/order-sources";
 import { useUdoraFilterShops } from "@/lib/useUdoraFilterShops";
 import Money from "@/components/Money";
+import PageTitle from "@/components/ui/PageTitle";
 
 const PAGE_SIZE = 20;
 const SEARCH_DEBOUNCE_MS = 300;
@@ -187,7 +188,7 @@ function OrderHistoryContent() {
     <PageShell>
       <BranchBar left={<BackButton href="/orders" />} />
       <div className="flex items-center justify-between mb-1 flex-wrap gap-2">
-        <h1 className="text-2xl font-semibold">Orders</h1>
+        <PageTitle className="text-2xl font-semibold">Orders</PageTitle>
         <div className="relative w-full sm:w-72">
           <Search className="absolute start-2.5 top-1/2 -translate-y-1/2 size-4 text-text-faint" />
           <input

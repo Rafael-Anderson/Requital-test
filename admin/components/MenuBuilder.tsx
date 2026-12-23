@@ -593,7 +593,7 @@ export default function MenuBuilder({ variant = "inline", onClose }: { variant?:
 
       {type === "MEGA" && (
         <div className="space-y-2">
-          {isModal && <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">Columns</p>}
+          {isModal && <p className="text-[11px] max-md:text-xs font-semibold uppercase tracking-wide text-zinc-400">Columns</p>}
           <div className={isModal ? "grid grid-cols-1 gap-3 xl:grid-cols-2" : "space-y-2"}>
             {draftColumns.map((column, index) => (
               <MegaColumnEditor
@@ -720,7 +720,7 @@ export default function MenuBuilder({ variant = "inline", onClose }: { variant?:
         ) : (
           <div className="grid min-h-full grid-cols-1 gap-4 md:grid-cols-[280px_minmax(0,1fr)]">
             <div className="flex min-w-0 flex-col gap-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">Menu items</p>
+              <p className="text-[11px] max-md:text-xs font-semibold uppercase tracking-wide text-zinc-400">Menu items</p>
               {items.length === 0 ? (
                 <p className="text-sm text-text-faint">No menu items yet. The storefront falls back to an automatic list of top-level collections.</p>
               ) : (
@@ -746,7 +746,7 @@ export default function MenuBuilder({ variant = "inline", onClose }: { variant?:
                 </div>
               ) : (
                 <div className="space-y-3" data-testid="menu-item-editor">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{editingId === "new" ? "New menu item" : "Menu item"}</p>
+                  <p className="text-[11px] max-md:text-xs font-semibold uppercase tracking-wide text-zinc-400">{editingId === "new" ? "New menu item" : "Menu item"}</p>
                   {editorFields}
                 </div>
               )}

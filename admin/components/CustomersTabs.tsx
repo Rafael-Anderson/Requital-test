@@ -11,12 +11,12 @@ import { canOpen } from "@/lib/access";
 // reason, and only for admins because its endpoints are admin-only.
 // Rendered by each sibling list page (not a layout), same as OrdersTabs, so
 // the /customers/[id] detail page does not get a tab bar.
-const BASE_TABS = [
+export const BASE_TABS = [
   { href: "/customers", label: "Customers" },
   { href: "/customers/newsletter", label: "Newsletter" },
 ];
-const SEGMENTS_TAB = { href: "/customers/segments", label: "Segments" };
-const REVIEWS_TAB = { href: "/customers/reviews", label: "Reviews" };
+export const SEGMENTS_TAB = { href: "/customers/segments", label: "Segments" };
+export const REVIEWS_TAB = { href: "/customers/reviews", label: "Reviews" };
 
 export default function CustomersTabs() {
   const { user } = useAuth();

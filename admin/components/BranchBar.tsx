@@ -3,6 +3,10 @@
 import type { ReactNode } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { isAdminOrManager } from "@/lib/access";
+import PhoneFilter from "@/components/phone/PhoneFilter";
+import { useOutletFilter } from "@/lib/outlet-context";
+import { usePhone } from "@/lib/usePhone";
+import { X } from "lucide-react";
 import OutletSwitcher from "./OutletSwitcher";
 
 // Branch context control for outlet-scoped pages — moved out of the global
@@ -18,8 +22,36 @@ import OutletSwitcher from "./OutletSwitcher";
 // stacking as its own row below the page title. Non-admins get no
 // OutletSwitcher, but still need `left`/`right` rendered — so the early
 // return renders those alone rather than dropping the row entirely.
+//
+// On a phone the whole row goes behind the Filter button; what stays on the page is one
+// line naming the branch, only while one is picked, because it changes every number below.
 export default function BranchBar({ left, right }: { left?: ReactNode; right?: ReactNode } = {}) {
   const { user } = useAuth();
+  const phone = usePhone();
+  const { outlets, selectedOutletId, setSelectedOutletId } = useOutletFilter();
+  if (phone) {
+    const manages = isAdminOrManager(user);
+    const branch = manages && selectedOutletId !== null ? outlets.find((o) => o.id === selectedOutletId) : undefined;
+    return (
+      <>
+        {left}
+        {(manages || right) && (
+          <PhoneFilter active={!!branch}>
+            {manages && <OutletSwitcher />}
+            {right}
+          </PhoneFilter>
+        )}
+        {branch && (
+          <div className="mb-3 flex items-center justify-between gap-2 rounded-xl bg-accent-tint ps-3.5 text-[15px] font-semibold text-accent-text dark:bg-accent/20 dark:text-brand-mint">
+            <span className="min-w-0 truncate">{branch.name}</span>
+            <button type="button" onClick={() => setSelectedOutletId(null)} aria-label="Show all branches" className="flex size-11 shrink-0 cursor-pointer items-center justify-center">
+              <X className="size-5" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+      </>
+    );
+  }
   if (!isAdminOrManager(user)) {
     return left || right ? (
       <div className="mb-5 flex items-center justify-between gap-3 flex-wrap">

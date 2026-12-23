@@ -35,6 +35,7 @@ import { useToast } from "@/components/ui/Toast";
 import Combobox from "@/components/ui/Combobox";
 import Tooltip from "@/components/ui/Tooltip";
 import { confirmDialog } from "@/lib/dialogs";
+import PageTitle from "@/components/ui/PageTitle";
 
 function slugify(input: string): string {
   return input
@@ -271,7 +272,7 @@ export default function TemplateForm({ template: initial }: { template?: Templat
       <BackButton href="/products/templates" />
       <form onSubmit={handleSubmit} className="max-w-3xl space-y-4">
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-semibold">{isEdit ? `Edit "${initial!.title}"` : "New template"}</h1>
+          <PageTitle className="text-2xl font-semibold">{isEdit ? `Edit "${initial!.title}"` : "New template"}</PageTitle>
           {isEdit && (
             <Button type="button" variant="danger" onClick={handleDelete} disabled={deleting}>
               {deleting ? "Deleting…" : "Delete"}

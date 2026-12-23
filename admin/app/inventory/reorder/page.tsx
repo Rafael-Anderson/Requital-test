@@ -25,6 +25,7 @@ import BranchBar from "@/components/BranchBar";
 import InventoryTabs from "@/components/InventoryTabs";
 import ReorderPointModal, { type ReorderPointTarget } from "@/components/ReorderPointModal";
 import Money from "@/components/Money";
+import PageTitle from "@/components/ui/PageTitle";
 
 const NO_SUPPLIER_TEXT: Record<ReorderNoSupplierReason, string> = {
   no_supplier: "No supplier sells this item yet",
@@ -114,7 +115,7 @@ export default function ReorderPage() {
       <InventoryTabs />
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Reorder</h1>
+        <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Reorder</PageTitle>
         {isAdmin && (
           <Button variant="secondary" onClick={() => setEditing("new")}>
             <Plus className="-mt-0.5 me-1 inline size-4" />
@@ -239,7 +240,7 @@ export default function ReorderPage() {
                   <ScrollFade stickyFirst className="mt-2">
                     <table className="w-full text-sm">
                       <thead>
-                        <tr className="text-[11.5px] font-bold uppercase tracking-wide text-text-faint">
+                        <tr className="text-[11.5px] max-md:text-xs font-bold uppercase tracking-wide text-text-faint">
                           <th className="p-2 text-start">Item</th>
                           <th className="p-2 text-end">In stock</th>
                           <th className="p-2 text-end">On order</th>

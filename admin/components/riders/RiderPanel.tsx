@@ -47,7 +47,7 @@ export default function RiderPanel({ order, onChanged, className = "rounded-lg p
       <div className="mb-2 flex items-center justify-between gap-2">
         <h3 className="font-medium">Rider</h3>
         {state.readyAt && !assigned && (
-          <span className="rounded-full bg-accent-tint px-2 py-0.5 text-[11px] font-bold text-accent-text dark:bg-accent/20 dark:text-brand-mint">Ready</span>
+          <span className="rounded-full bg-accent-tint px-2 py-0.5 text-[11px] max-md:text-xs font-bold text-accent-text dark:bg-accent/20 dark:text-brand-mint">Ready</span>
         )}
       </div>
       {offer?.attention && (

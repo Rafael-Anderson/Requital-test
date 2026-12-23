@@ -12,6 +12,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, ChevronsUpDown } from "lucide-react";
 
+import Sheet from "@/components/ui/Sheet";
+import { usePhone } from "@/lib/usePhone";
+
 export interface ComboboxOption {
   value: string;
   label: string;
@@ -40,6 +43,7 @@ export default function Combobox({
   // with it (the label is a plain element). Opt-in so existing label queries hold.
   ariaLabel?: string;
 }) {
+  const phone = usePhone();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   // Resets the search box whenever the popover transitions closed->open —
@@ -63,7 +67,7 @@ export default function Combobox({
   }, [options, query]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || phone) return;
     const t = setTimeout(() => inputRef.current?.focus(), 0);
     function handleClickOutside(e: MouseEvent) {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
@@ -78,7 +82,7 @@ export default function Combobox({
       document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("keydown", handleEscape);
     };
-  }, [open]);
+  }, [open, phone]);
 
   return (
     <div className={className}>
@@ -100,7 +104,40 @@ export default function Combobox({
           <ChevronsUpDown className="size-4 shrink-0 text-text-faint ms-2" />
         </button>
 
-        {open && (
+        {open && phone && (
+          <Sheet title={label ?? ariaLabel ?? placeholder} onClose={() => setOpen(false)}>
+            {options.length > 7 && (
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={searchPlaceholder}
+                aria-label={searchPlaceholder}
+                className="mb-2 h-12 w-full rounded-[14px] border border-border bg-transparent px-4 text-base outline-none focus:border-accent dark:border-white/15"
+              />
+            )}
+            <div id={listboxId} role="listbox" aria-label={label ?? ariaLabel ?? placeholder} className="pb-4">
+              {filtered.length === 0 && <p className="px-3 py-3 text-[15px] text-text-muted">{emptyText}</p>}
+              {filtered.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="option"
+                  aria-selected={option.value === value}
+                  onClick={() => {
+                    onChange(option.value);
+                    setOpen(false);
+                  }}
+                  className={`flex min-h-[52px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 text-start text-base font-medium active:bg-border-light dark:active:bg-white/10 ${option.value === value ? "bg-accent-tint text-accent-text dark:bg-accent/20 dark:text-brand-mint" : ""}`}
+                >
+                  <span className="min-w-0 break-words">{option.label}</span>
+                  {option.value === value && <Check className="size-5 shrink-0" aria-hidden="true" />}
+                </button>
+              ))}
+            </div>
+          </Sheet>
+        )}
+        {open && !phone && (
           <div
             id={listboxId}
             role="listbox"

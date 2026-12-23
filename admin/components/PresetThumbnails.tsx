@@ -369,7 +369,7 @@ export function ButtonStyleThumbnail({ radius, fill }: { radius: ButtonRadius; f
   return (
     <div className={`${FRAME} items-center justify-center`}>
       <div
-        className={`h-8 w-20 flex items-center justify-center text-[11px] font-medium ${radiusClass} ${
+        className={`h-8 w-20 flex items-center justify-center text-[11px] max-md:text-xs font-medium ${radiusClass} ${
           fill === "outline" ? "border-2 border-accent text-accent bg-transparent" : "bg-accent text-white"
         }`}
       >

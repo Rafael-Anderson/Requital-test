@@ -4,7 +4,7 @@ import Tabs from "@/components/ui/Tabs";
 import { useAuth } from "@/lib/auth-context";
 import { canOpen } from "@/lib/access";
 
-const TABS = [
+export const TABS = [
   { href: "/inventory", label: "Ingredients" },
   { href: "/inventory/categories", label: "Categories" },
   { href: "/inventory/scan", label: "Scan to Stock" },

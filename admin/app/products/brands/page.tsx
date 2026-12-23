@@ -17,6 +17,7 @@ import Thumbnail from "@/components/ui/Thumbnail";
 import Tooltip from "@/components/ui/Tooltip";
 import ProductsTabs from "@/components/ProductsTabs";
 import BrandFormModal from "@/components/BrandFormModal";
+import PageTitle from "@/components/ui/PageTitle";
 
 export default function BrandsPage() {
   const [brands, setBrands] = useState<Brand[] | null>(null);
@@ -68,7 +69,7 @@ export default function BrandsPage() {
       <ProductsTabs />
 
       <div className="flex items-center justify-between mb-4">
-        <h1 className="text-2xl font-semibold">Brands</h1>
+        <PageTitle className="text-2xl font-semibold">Brands</PageTitle>
         <Button variant="primary" onClick={() => setCreating(true)}>
           <Plus className="size-4 inline -mt-0.5 me-1" />
           Add Brand

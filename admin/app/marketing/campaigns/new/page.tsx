@@ -9,6 +9,7 @@ import PageShell from "@/components/ui/PageShell";
 import BackButton from "@/components/ui/BackButton";
 import CampaignEditor from "@/components/CampaignEditor";
 import CampaignReadiness from "@/components/CampaignReadiness";
+import PageTitle from "@/components/ui/PageTitle";
 
 export default function NewCampaignPage() {
   const { user, loading } = useAuth();
@@ -22,7 +23,7 @@ export default function NewCampaignPage() {
   return (
     <PageShell variant="form">
       <BackButton href="/marketing/campaigns" />
-      <h1 className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-[18px]">New campaign</h1>
+      <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-[18px]">New campaign</PageTitle>
       <CampaignReadiness />
       <CampaignEditor
         initial={{ name: "", subject: "", bodyHtml: "", segmentId: null }}
