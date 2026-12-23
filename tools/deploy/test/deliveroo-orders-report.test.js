@@ -21,11 +21,12 @@ function run(hasColumns) {
 
 test('deliveroo orders report: every query is a SELECT on the test shop sandbox orders', () => {
   const sql = [...run(true).matchAll(/SQL<([^]*?)>\n/g)].map((m) => m[1]);
-  assert.equal(sql.length, 7);
+  assert.equal(sql.length, 12);
   for (const q of sql) {
     assert.match(q, /^SELECT /);
-    assert.match(q, /shopId = 1 AND environment = 'sandbox'|d\.shopId = 1 AND d\.environment = 'sandbox'/);
-    assert.doesNotMatch(q, /customer|phone|address|canonical|riderFirstName|\bUPDATE\b|\bDELETE\b|\bINSERT\b/i);
+    assert.match(q, /shopId = 1 AND environment = 'sandbox'|d\.shopId = 1 AND d\.environment = 'sandbox'|w\.environment = 'sandbox'/);
+    // w.address is the webhook address that was called, not a customer's.
+    assert.doesNotMatch(q.replace(/w\.address/g, ''), /customer|phone|address|canonical|riderFirstName|\bUPDATE\b|\bDELETE\b|\bINSERT\b/i);
   }
 });
 
