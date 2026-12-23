@@ -407,7 +407,7 @@ export class AuthService {
   // already revoked: logout always reports success.
   async logout(dto: { refreshToken: string }) {
     const storedRows = await this.db.query<RowDataPacket[]>(
-      `SELECT familyId FROM refreshtoken WHERE tokenHash = ?`,
+      `SELECT familyId, userId FROM refreshtoken WHERE tokenHash = ?`,
       [hashToken(dto.refreshToken)],
     );
     const stored = storedRows[0];
@@ -415,6 +415,17 @@ export class AuthService {
       await this.db.execute(
         `UPDATE refreshtoken SET revokedAt = ? WHERE familyId = ? AND revokedAt IS NULL`,
         [new Date(), stored.familyId],
+      );
+      // This phone goes quiet, and a rider signed in nowhere is not online.
+      await this.db.execute(
+        `DELETE FROM pushsubscription WHERE sessionId = ?`,
+        [stored.familyId],
+      );
+      await this.db.execute(
+        `UPDATE driver d SET d.isOnline = 0, d.onlineChangedAt = NOW(3)
+          WHERE d.userId = ? AND d.isOnline = 1 AND NOT EXISTS (SELECT 1 FROM refreshtoken t
+                WHERE t.userId = d.userId AND t.revokedAt IS NULL AND t.expiresAt > NOW(3))`,
+        [stored.userId],
       );
     }
     return { success: true };

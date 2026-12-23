@@ -1,3 +1,4 @@
+import type { RiderCash, RiderHistoryItem, RiderMe, RiderOffers, RiderOrder } from "./rider";
 import type { LiveOffer, RiderSettings, RiderSettingsAnswer, RiderState, SendMode } from "./riders";
 import type { OrderListSort, OrderSource } from "./order-sources";
 import type {
@@ -959,6 +960,34 @@ export function sendToRider(data: {
 export function riderOrderAction(orderId: number, action: "cancel" | "take-back" | "ready") {
   return apiFetch<RiderState>(`/order-offers/order/${orderId}/${action}`, { method: "POST" });
 }
+// ---- the rider's own side. Every one of these can be sent again safely.
+// A phone on the road can hang on a dead connection: give up and let the caller retry.
+const within = (ms: number) => (typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(ms) : undefined);
+const act = <T>(path: string, body: object = {}) =>
+  apiFetch<T>(`/rider/${path}`, { method: "POST", body: JSON.stringify(body), signal: within(20_000) });
+export const rider = {
+  me: () => apiFetch<RiderMe>("/rider/me", { signal: within(15_000) }),
+  setOnline: (online: boolean) => apiFetch<{ isOnline: boolean }>("/rider/online", { method: "PUT", body: JSON.stringify({ online }), signal: within(15_000) }),
+  offers: () => apiFetch<RiderOffers>("/rider/offers", { signal: within(10_000) }),
+  accept: (offerId: number) => act<{ accepted: true; stopId: number | null }>(`offers/${offerId}/accept`),
+  decline: (offerId: number, reason?: string) => act<{ declined: true }>(`offers/${offerId}/decline`, { reason }),
+  orders: () => apiFetch<RiderOrder[]>("/rider/orders", { signal: within(15_000) }),
+  history: (page: number) => apiFetch<{ more: boolean; items: RiderHistoryItem[] }>(`/rider/history?page=${page}`),
+  cash: () => apiFetch<RiderCash>("/rider/cash"),
+  pickup: (id: number) => act<{ pickedUp: true }>(`orders/${id}/pickup`),
+  handBack: (id: number) => act<{ handedBack: true }>(`orders/${id}/hand-back`),
+  sendCode: (id: number) => act<{ sent: { email: boolean; whatsapp: boolean }; expiresInMinutes: number }>(`orders/${id}/code`),
+  photo: (id: number, file: File) => {
+    const form = new FormData();
+    form.append("photo", file);
+    return apiFetch<unknown>(`/rider/orders/${id}/photo`, { method: "POST", body: form, signal: within(90_000) });
+  },
+  deliver: (id: number, data: { code?: string; cashCollected?: string }) => act<unknown>(`orders/${id}/deliver`, data),
+  fail: (id: number, reason: string) => act<unknown>(`orders/${id}/fail`, { reason }),
+  pushOn: (keys: { endpoint: string; p256dh: string; auth: string }) => apiFetch<{ on: boolean }>("/rider/push", { method: "PUT", body: JSON.stringify(keys) }),
+  pushOff: () => apiFetch<{ on: boolean }>("/rider/push", { method: "DELETE" }),
+  pushTest: () => act<{ sent: boolean }>("push/test"),
+};
 export function getRiderSettings(outletId?: number) {
   return apiFetch<RiderSettingsAnswer>(`/rider-settings${outletId ? `?outletId=${outletId}` : ""}`);
 }
@@ -3465,7 +3494,7 @@ export function uploadUdoraPhoto(orderId: number, type: "before" | "after", file
   form.append("type", type);
   if (useDriverProof) form.append("useDriverProof", "true");
   if (file) form.append("photo", file);
-  return apiFetch<{ queued: boolean }>(`/udora/orders/${orderId}/photo`, { method: "POST", body: form });
+  return apiFetch<{ queued: boolean }>(`/udora/orders/${orderId}/photo`, { method: "POST", body: form, signal: within(90_000) });
 }
 
 // The webhook URL to paste into the Udora seller account: the API's public

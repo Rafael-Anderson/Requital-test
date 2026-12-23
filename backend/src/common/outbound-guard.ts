@@ -31,6 +31,8 @@ export const OUTBOUND_PROVIDERS = [
   'meta_ads',
   'tiktok_ads',
   'snapchat_ads',
+  // Browsers' own push services (phone notifications).
+  'web_push',
 ] as const;
 export type OutboundProvider = (typeof OUTBOUND_PROVIDERS)[number];
 

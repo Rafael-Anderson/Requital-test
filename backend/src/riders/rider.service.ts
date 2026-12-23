@@ -19,7 +19,8 @@ import type {
 } from '../drivers/dto/driver-app.dto';
 import { connQuery, OrderOffersService } from './order-offers.service';
 import { loadRiderSettings } from './rider-settings';
-import { startOfDay } from './slot-time';
+import { PushService, type PushKeys } from '../push/push.service';
+import { slotEnd, startOfDay } from './slot-time';
 import { distanceKm, toPin } from './distance';
 
 const HISTORY_PAGE = 30;
@@ -35,6 +36,18 @@ const conflict = (code: string, message: string) =>
   new ConflictException({ statusCode: 409, code, message });
 
 const pin = (lat: unknown, lng: unknown) => toPin({ lat, lng });
+
+// Before accepting, the map shows the neighbourhood and not the door: about one
+// kilometre, on purpose.
+const areaPin = (lat: unknown, lng: unknown) => {
+  const p = pin(lat, lng);
+  return (
+    p && {
+      lat: Math.round(p.lat * 100) / 100,
+      lng: Math.round(p.lng * 100) / 100,
+    }
+  );
+};
 
 // Stops this rider may see: every picked-up run of theirs, and a run not picked
 // up yet only when it came from an order they were given (a run staff are still
@@ -57,6 +70,7 @@ export class RiderService {
     private readonly app: DriverAppService,
     private readonly cash: DriverCashService,
     private readonly audit: AuditLogService,
+    private readonly push: PushService,
   ) {}
 
   private async rider(ctx: TenantContext): Promise<Rider> {
@@ -124,6 +138,9 @@ export class RiderService {
       deliveredToday: Number(today[0].n),
       toDo: todo.length,
       cashHeld: held,
+      timezone: rider.timezone,
+      // What a browser needs to ask for notifications. null = not set up.
+      pushKey: this.push.publicKey(),
     };
   }
 
@@ -153,7 +170,8 @@ export class RiderService {
                     o.area, g.nameEn AS region, o.deliveryDate, o.deliveryTimeSlot, o.dropoffLatitude, o.dropoffLongitude,
                     o.paymentMethod, o.cashCollectedAt, o.total, o.giftCardAmount, o.storeCreditAmount, o.currency,
                     t.name AS outletName, t.latitude, t.longitude,
-                    (SELECT COALESCE(SUM(i.quantity), 0) FROM orderitem i WHERE i.orderId = o.id) AS items
+                    (SELECT COALESCE(SUM(i.quantity), 0) FROM orderitem i WHERE i.orderId = o.id) AS items,
+                    (SELECT i.productName FROM orderitem i WHERE i.orderId = o.id ORDER BY i.id LIMIT 1) AS itemName
                FROM orderofferdriver od
                JOIN orderoffer f ON f.id = od.offerId AND f.shopId = ? AND f.status = 'open' AND f.expiresAt > NOW(3)
                JOIN \`order\` o ON o.id = f.orderId AND o.shopId = f.shopId AND o.status IN ('preparing', 'out_for_delivery')
@@ -191,7 +209,14 @@ export class RiderService {
             { lat: r.latitude, lng: r.longitude },
             { lat: r.dropoffLatitude, lng: r.dropoffLongitude },
           ),
+          areaPin: areaPin(r.dropoffLatitude, r.dropoffLongitude),
           items: Number(r.items),
+          itemName: r.itemName as string | null,
+          latestAt: slotEnd(
+            r.deliveryDate as Date | null,
+            r.deliveryTimeSlot as string | null,
+            rider.timezone,
+          ),
           deliveryDate: r.deliveryDate as Date | null,
           timeSlot: r.deliveryTimeSlot as string | null,
           cash: this.cashDue(r),
@@ -220,7 +245,7 @@ export class RiderService {
   private liveStops(shopId: number, driverId: number) {
     return this.db.query<RowDataPacket[]>(
       `SELECT s.id, r.status AS runStatus, r.proofRequirement, r.outletId, t.name AS outletName, t.latitude, t.longitude,
-              o.dropoffLatitude, o.dropoffLongitude, o.deliveryDate,
+              o.dropoffLatitude, o.dropoffLongitude, o.deliveryDate, o.deliveryTimeSlot,
               EXISTS (SELECT 1 FROM orderoffer f WHERE f.runId = r.id) AS offered
          FROM deliveryrunstop s
          JOIN deliveryrun r ON r.id = s.runId AND r.shopId = s.shopId
@@ -256,6 +281,15 @@ export class RiderService {
         canHandBack: !pickedUp && mayReturn && Number(s.offered) === 1,
         proofRequirement: s.proofRequirement as string,
         deliveryDate: s.deliveryDate as Date | null,
+        latestAt: slotEnd(
+          s.deliveryDate as Date | null,
+          s.deliveryTimeSlot as string | null,
+          rider.timezone,
+        ),
+        distanceKm: distanceKm(
+          { lat: s.latitude, lng: s.longitude },
+          { lat: s.dropoffLatitude, lng: s.dropoffLongitude },
+        ),
         pin: pin(s.dropoffLatitude, s.dropoffLongitude),
         branch: {
           name: s.outletName as string,
@@ -307,8 +341,17 @@ export class RiderService {
 
   async cashSummary(ctx: TenantContext) {
     const rider = await this.rider(ctx);
-    const [held, handovers] = await Promise.all([
+    const [held, orders, handovers] = await Promise.all([
       this.cash.heldByDriver(ctx.shopId, rider.id),
+      this.db.query<RowDataPacket[]>(
+        `SELECT s.id, o.shopOrderNumber, COALESCE(NULLIF(o.area, ''), g.nameEn) AS area, s.deliveredAt, s.cashCollectedAmount, s.cashCurrency
+           FROM deliveryrunstop s
+           JOIN deliveryrun r ON r.id = s.runId AND r.shopId = s.shopId
+           JOIN \`order\` o ON o.id = s.orderId AND o.shopId = s.shopId
+           LEFT JOIN region g ON g.id = o.regionId
+          WHERE r.driverId = ? AND s.shopId = ? AND s.cashHeld = 1 ORDER BY s.deliveredAt DESC, s.id DESC LIMIT 100`,
+        [rider.id, ctx.shopId],
+      ),
       this.db.query<RowDataPacket[]>(
         `SELECT id, currency, expected, received, note, createdAt FROM drivercashhandover
           WHERE driverId = ? AND shopId = ? ORDER BY id DESC LIMIT 30`,
@@ -317,6 +360,15 @@ export class RiderService {
     ]);
     return {
       held,
+      // What the amount is made of.
+      orders: orders.map((o) => ({
+        id: o.id as number,
+        orderNumber: o.shopOrderNumber as number,
+        area: o.area as string | null,
+        deliveredAt: o.deliveredAt as Date | null,
+        amount: this.money(o.cashCollectedAmount, o.cashCurrency),
+        currency: o.cashCurrency as string,
+      })),
       handovers: handovers.map((h) => ({
         id: h.id as number,
         currency: h.currency as string,
@@ -446,6 +498,35 @@ export class RiderService {
     // The last one to say no does not make the others wait for the clock.
     await this.offers.nobodyTook(offerId);
     return { declined: true };
+  }
+
+  // --------------------------------------------------------- notifications
+
+  async pushOn(ctx: TenantContext, keys: PushKeys) {
+    await this.rider(ctx);
+    return this.push.subscribe(ctx, keys);
+  }
+
+  // Not behind the shop flag: turning notifications off always works.
+  pushOff(ctx: TenantContext) {
+    return this.push.unsubscribe(ctx);
+  }
+
+  async pushTest(ctx: TenantContext) {
+    await this.rider(ctx);
+    const sent = await this.push.send(
+      ctx.shopId,
+      [ctx.userId],
+      {
+        title: 'Notifications work',
+        body: 'New orders will show here like this',
+        url: '/deliveries',
+        tag: 'test',
+        ttlSeconds: 60,
+      },
+      ctx.sessionId ?? '',
+    );
+    return { sent: sent > 0 };
   }
 
   // ----------------------------------------------------------------- orders

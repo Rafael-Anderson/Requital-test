@@ -23,6 +23,7 @@ import {
   DeliveryRunsService,
   RUNNABLE_ORDER_STATUSES,
 } from '../drivers/delivery-runs.service';
+import { PushService } from '../push/push.service';
 import { completeRunIfDone, connExec } from '../drivers/run-lifecycle';
 import {
   loadRiderSettings,
@@ -37,6 +38,7 @@ import {
 } from './rider-candidates';
 import { distanceKm } from './distance';
 import { slotStart } from './slot-time';
+import { assignedMessage, offerMessage, takenBackMessage } from './rider-push';
 import type { SendOrderDto } from './dto';
 
 const logger = createLogger('OrderOffers');
@@ -91,6 +93,7 @@ export class OrderOffersService {
     private readonly branchRoles: BranchRolesService,
     private readonly features: FeaturesService,
     private readonly audit: AuditLogService,
+    private readonly push: PushService,
   ) {}
 
   private sweeping = false;
@@ -389,7 +392,9 @@ export class OrderOffersService {
           )[0]
         : null;
 
+    let takenFrom: number | null = null;
     const offerId = await this.tx(async (conn) => {
+      takenFrom = null;
       if (opts.waitingId) {
         const [claimed] = await conn.query<ResultSetHeader>(
           `UPDATE orderoffer SET status = 'cancelled', activeOrderId = NULL, closedAt = NOW(3)
@@ -400,7 +405,12 @@ export class OrderOffersService {
       }
       if (opts.replace) {
         await this.closeOpenOffer(conn, order.shopId, order.id);
-        await this.takeBack(conn, order.shopId, order.id, 'reassigned');
+        takenFrom = await this.takeBack(
+          conn,
+          order.shopId,
+          order.id,
+          'reassigned',
+        );
       }
       const [busy] = await conn.query<RowDataPacket[]>(
         `SELECT id FROM deliveryrunstop WHERE activeOrderId = ? AND shopId = ?`,
@@ -451,11 +461,51 @@ export class OrderOffersService {
       }
       return id;
     });
+    if (takenFrom !== null && takenFrom !== immediate?.driverId) {
+      await this.tellTakenBack(order, takenFrom);
+    }
+    if (offerId) {
+      const summary = this.summaryOf(order);
+      this.push.notify(
+        order.shopId,
+        immediate ? [immediate.userId] : chosen.map((c) => c.userId),
+        immediate
+          ? assignedMessage(order.id, summary)
+          : offerMessage(
+              offerId,
+              summary,
+              opts.acceptSeconds ?? settings.acceptSeconds,
+            ),
+      );
+    }
     return {
       offerId,
       driverId: immediate?.driverId ?? null,
       asked: immediate ? 1 : chosen.length,
     };
+  }
+
+  // What a phone may show before the order is the rider's.
+  private summaryOf(o: SendableOrder) {
+    return {
+      area: o.area || o.region,
+      distanceKm: distanceKm(
+        { lat: o.outletLat, lng: o.outletLng },
+        { lat: o.dropoffLatitude, lng: o.dropoffLongitude },
+      ),
+    };
+  }
+
+  private async tellTakenBack(order: SendableOrder, driverId: number) {
+    const rows = await this.db.query<RowDataPacket[]>(
+      `SELECT userId FROM driver WHERE id = ? AND shopId = ? AND userId IS NOT NULL`,
+      [driverId, order.shopId],
+    );
+    this.push.notify(
+      order.shopId,
+      rows.map((r) => r.userId as number),
+      takenBackMessage(order.id, order.shopOrderNumber),
+    );
   }
 
   async cancelOffer(ctx: TenantContext, orderId: number) {
@@ -487,6 +537,7 @@ export class OrderOffersService {
     if (driverId === null) {
       throw conflict('not_assigned', 'No rider has this order');
     }
+    await this.tellTakenBack(order, driverId);
     await this.audit.logCtx(ctx, {
       action: 'order.rider_removed',
       entityType: 'order',
@@ -725,45 +776,66 @@ export class OrderOffersService {
   // Time is up, or everyone said no. What happens next is the shop's setting,
   // frozen on the offer. A rider who declined is not asked again.
   async nobodyTook(offerId: number): Promise<void> {
-    await this.tx(async (conn) => {
-      const [rows] = await conn.query<OfferRow[]>(
-        `SELECT f.*, (f.expiresAt <= NOW(3)) AS timeUp FROM orderoffer f WHERE f.id = ? FOR UPDATE`,
+    const asked = await this.tx((conn) => this.closeRound(conn, offerId));
+    if (!asked.length) return;
+    const rows = await this.db.query<RowDataPacket[]>(
+      `SELECT f.shopId, f.acceptSeconds, o.area, g.nameEn AS region, o.dropoffLatitude, o.dropoffLongitude,
+              t.latitude AS outletLat, t.longitude AS outletLng
+         FROM orderoffer f JOIN \`order\` o ON o.id = f.orderId JOIN outlet t ON t.id = f.outletId
+         LEFT JOIN region g ON g.id = o.regionId WHERE f.id = ?`,
+      [offerId],
+    );
+    const o = rows[0] as RowDataPacket & SendableOrder;
+    if (!o) return;
+    this.push.notify(
+      o.shopId,
+      asked,
+      offerMessage(offerId, this.summaryOf(o), o.acceptSeconds as number),
+    );
+  }
+
+  // Returns the users the next round asks; none = it stopped here.
+  private async closeRound(
+    conn: PoolConnection,
+    offerId: number,
+  ): Promise<number[]> {
+    const [rows] = await conn.query<OfferRow[]>(
+      `SELECT f.*, (f.expiresAt <= NOW(3)) AS timeUp FROM orderoffer f WHERE f.id = ? FOR UPDATE`,
+      [offerId],
+    );
+    const offer = rows[0];
+    if (!offer || offer.status !== 'open') return [];
+    const [asked] = await conn.query<RowDataPacket[]>(
+      `SELECT driverId, status FROM orderofferdriver WHERE offerId = ?`,
+      [offerId],
+    );
+    const waiting = asked.some((a) => a.status === 'offered');
+    if (waiting && Number(offer.timeUp) !== 1) return [];
+    await conn.query(
+      `UPDATE orderofferdriver SET status = 'missed' WHERE offerId = ? AND status = 'offered'`,
+      [offerId],
+    );
+    const widen = offer.ifNobody === 'all' && offer.mode !== 'all';
+    const again = offer.ifNobody === 'again' && offer.round <= offer.maxRounds;
+    const next =
+      widen || again ? await this.nextRound(conn, offer, widen, asked) : [];
+    if (!next.length) {
+      await conn.query(
+        `UPDATE orderoffer SET status = 'expired', activeOrderId = NULL, closedAt = NOW(3), attention = 'nobody' WHERE id = ?`,
         [offerId],
       );
-      const offer = rows[0];
-      if (!offer || offer.status !== 'open') return;
-      const [asked] = await conn.query<RowDataPacket[]>(
-        `SELECT driverId, status FROM orderofferdriver WHERE offerId = ?`,
-        [offerId],
-      );
-      const waiting = asked.some((a) => a.status === 'offered');
-      if (waiting && Number(offer.timeUp) !== 1) return;
-      await conn.query(
-        `UPDATE orderofferdriver SET status = 'missed' WHERE offerId = ? AND status = 'offered'`,
-        [offerId],
-      );
-      const widen = offer.ifNobody === 'all' && offer.mode !== 'all';
-      const again =
-        offer.ifNobody === 'again' && offer.round <= offer.maxRounds;
-      const next =
-        widen || again ? await this.nextRound(conn, offer, widen, asked) : [];
-      if (!next.length) {
-        await conn.query(
-          `UPDATE orderoffer SET status = 'expired', activeOrderId = NULL, closedAt = NOW(3), attention = 'nobody' WHERE id = ?`,
-          [offerId],
-        );
-        return;
-      }
-      await conn.query(
-        `UPDATE orderoffer SET round = round + 1, mode = ?, expiresAt = DATE_ADD(NOW(3), INTERVAL acceptSeconds SECOND) WHERE id = ?`,
-        [widen ? 'all' : offer.mode, offerId],
-      );
-      await conn.query(
-        `INSERT INTO orderofferdriver (offerId, driverId) VALUES ${next.map(() => '(?, ?)').join(', ')}
+      return [];
+    }
+    await conn.query(
+      `UPDATE orderoffer SET round = round + 1, mode = ?, expiresAt = DATE_ADD(NOW(3), INTERVAL acceptSeconds SECOND) WHERE id = ?`,
+      [widen ? 'all' : offer.mode, offerId],
+    );
+    await conn.query(
+      `INSERT INTO orderofferdriver (offerId, driverId) VALUES ${next.map(() => '(?, ?)').join(', ')}
            ON DUPLICATE KEY UPDATE status = 'offered', respondedAt = NULL`,
-        next.flatMap((id) => [offerId, id]),
-      );
-    });
+      next.flatMap((c) => [offerId, c.driverId]),
+    );
+    return next.map((c) => c.userId);
   }
 
   private async nextRound(
@@ -771,7 +843,7 @@ export class OrderOffersService {
     offer: OfferRow,
     widen: boolean,
     asked: RowDataPacket[],
-  ): Promise<number[]> {
+  ): Promise<Candidate[]> {
     const query = connQuery(conn);
     const orders = await query(
       `SELECT id, outletId, regionId, area, dropoffLatitude, dropoffLongitude, status FROM \`order\` WHERE id = ? AND shopId = ?`,
@@ -789,17 +861,15 @@ export class OrderOffersService {
         .map((a) => a.driverId as number),
     );
     const before = new Set(asked.map((a) => a.driverId as number));
-    return (await loadCandidates(query, offer.shopId, order))
-      .filter(
-        (c) =>
-          c.isOnline &&
-          !declined.has(c.driverId) &&
-          (maxActiveOrders === 0 || c.activeOrders < maxActiveOrders) &&
-          (widen ||
-            offer.mode === 'all' ||
-            (offer.mode === 'area' ? c.coversArea : before.has(c.driverId))),
-      )
-      .map((c) => c.driverId);
+    return (await loadCandidates(query, offer.shopId, order)).filter(
+      (c) =>
+        c.isOnline &&
+        !declined.has(c.driverId) &&
+        (maxActiveOrders === 0 || c.activeOrders < maxActiveOrders) &&
+        (widen ||
+          offer.mode === 'all' ||
+          (offer.mode === 'area' ? c.coversArea : before.has(c.driverId))),
+    );
   }
 
   // The clock. Each row is handled by its own compare-and-swap, so a second

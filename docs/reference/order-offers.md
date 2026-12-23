@@ -40,8 +40,30 @@ Staff can cancel an offer, take an order back or send it to somebody else at any
 
 Before accepting: area, distance from the branch (straight line, only when both pins are known), number of items, cash to collect, latest time. No name, phone, street or note. After accepting: what the delivery needs. After it is closed: their own history without phone or address.
 
+Before accepting, the map shows the neighbourhood only: `areaPin` is the address rounded to 0.01 degree, about a kilometre.
+
+## The rider's screens
+
+`/deliveries` in the admin app: Today, My orders, Cash, Me, one delivery, and the full-screen offer over all of them. A Rider lands there after login; other staff reach it with "Can also deliver". The design is `docs/plans/mobile-design/approved.webp`.
+
+- `RiderProvider` asks `/rider/offers` every 4 seconds while the app is open. A notification is only an extra.
+- Every action goes through `keepTrying()`: a lost connection is retried, and the server answers a repeat with what already happened. A refusal (4xx) is never retried.
+- `useRouteMap()` answers `none` without a key, a pin or a connection, and the screen uses the space for something else. The road route is asked for only after accepting, once per order, because it is paid per request.
+- The sound is made in the page (`lib/ring.ts`). A browser stays silent until the page was touched once, and the screen says so.
+
+## Notifications
+
+`backend/src/push/` sends web push with one key pair for the whole platform. The owner makes it in Platform admin > Settings > Environment variables > Phone notifications > `WEB_PUSH_PRIVATE_KEY` > Replace > Make a key. The public half is derived from it. No key: the screens hide notifications and everything else works. A new key ends every phone's notifications until its owner turns them on again.
+
+- A row in `pushsubscription` belongs to one login session. It is used only while that session is live, and logging out deletes it, so the next person on the phone gets nothing meant for the last one.
+- The text is the area and the distance. Never a name, address, phone or amount: it shows on a locked screen.
+- Only the push services of the browser makers are accepted as endpoints (`vapid.ts`), so a subscription cannot make the server call another address.
+- An iPhone allows notifications only for an app on the Home Screen. The Me screen shows how.
+
+Signing out (`forgetPerson()` in `admin/lib/push.ts`) also clears browser storage and shown notifications and loads the login page fresh. The same happens when a different person signs in after a session ran out. `public/sw.js` stores no shop data, only the offline page.
+
 ## API for a native app
 
-`/rider/me`, `/rider/online`, `/rider/offers`, `/rider/offers/:id/{accept,decline}`, `/rider/orders`, `/rider/orders/:stopId/{pickup,hand-back,code,photo,deliver,fail}`, `/rider/history`, `/rider/cash`. Every refusal carries a `code` (`taken`, `expired`, `cancelled`, `offline`, `full`, ...). Times left are sent as seconds, so a wrong phone clock does not matter.
+`/rider/me`, `/rider/online`, `/rider/offers`, `/rider/offers/:id/{accept,decline}`, `/rider/orders`, `/rider/orders/:stopId/{pickup,hand-back,code,photo,deliver,fail}`, `/rider/history`, `/rider/cash`, `/rider/push` (web only: a native app would add its own kind of subscription there). Every refusal carries a `code` (`taken`, `expired`, `cancelled`, `offline`, `full`, ...). Times left are sent as seconds, so a wrong phone clock does not matter.
 
 **Live location is not built.** A web page cannot track in the background. A native app would add `POST /rider/location` (`lat`, `lng`, `accuracy`, `recordedAt`), accepted only while the rider is online, with its own table keyed by `driverId`. Nothing existing has to change.

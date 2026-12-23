@@ -3,6 +3,9 @@ import type { MetadataRoute } from "next";
 // Web app manifest for the admin (admin.requital.io). Icons are built from the
 // brand sources by tools/brand/build-assets.js into public/brand.
 export const ADMIN_MANIFEST: MetadataRoute.Manifest = {
+  // One app for everyone, whoever is signed in. The id keeps it the same installed
+  // app if the start page ever changes.
+  id: "/",
   name: "Requital Admin",
   short_name: "Requital",
   description: "Shop manager for florists and gift shops",

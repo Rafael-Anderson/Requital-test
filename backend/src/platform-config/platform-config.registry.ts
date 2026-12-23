@@ -17,6 +17,7 @@ import {
   MAX_PAGES_CEILING,
   MODEL_ID_RE,
 } from '../scan/extractors/scan-ai-config';
+import { vapidPublicKey } from '../push/vapid';
 
 export type PlatformKeyTest =
   'whatsapp' | 'resend' | 'resend_domains' | 'anthropic';
@@ -125,6 +126,19 @@ export const EDITABLE_PLATFORM_KEYS: readonly EditablePlatformKey[] = [
       RESEND_KEY.test(v) ? null : 'A Resend API key starts with re_.',
     ),
     test: 'resend_domains',
+  },
+  // Phone notifications (web push)
+  {
+    name: 'WEB_PUSH_PRIVATE_KEY',
+    group: 'Phone notifications',
+    description:
+      "Signs notifications to riders' phones. Make one once and keep it: a new key silences every phone until its rider turns notifications on again. Without it the app still works and checks for new orders by itself while it is open.",
+    secret: true,
+    validate: secret((v) =>
+      vapidPublicKey(v)
+        ? null
+        : 'This is not a notification key. Press "Make a key".',
+    ),
   },
   // AI document reading (Scan to Stock)
   {

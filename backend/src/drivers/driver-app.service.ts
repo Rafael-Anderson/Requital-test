@@ -262,6 +262,9 @@ export class DriverAppService {
         address: [s.customerAddress, s.area, s.regionName]
           .filter((x): x is string => typeof x === 'string' && x.length > 0)
           .join(', '),
+        // The same address in two parts: where it is, and the way to the door.
+        street: s.customerAddress as string | null,
+        areaName: (s.area as string | null) || (s.regionName as string | null),
         deliveryNotes: s.deliveryNotes as string | null,
         timeSlot: s.deliveryTimeSlot as string | null,
         items: itemsByOrder.get(s.orderId as number) ?? [],

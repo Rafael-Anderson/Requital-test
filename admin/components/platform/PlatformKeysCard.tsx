@@ -203,6 +203,13 @@ export default function PlatformKeysCard() {
   );
 }
 
+// Phone notifications need a key only we know; nobody hands one out. Made in
+// this browser, so it exists nowhere until it is saved.
+async function newPushKey(): Promise<string> {
+  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  return (await crypto.subtle.exportKey("jwk", pair.privateKey)).d!;
+}
+
 function KeyDialog({
   editing,
   onClose,
@@ -283,6 +290,11 @@ function KeyDialog({
               onChange={(e) => setValue(e.target.value)}
               error={errors.value}
             />
+            {key.name === "WEB_PUSH_PRIVATE_KEY" && !value && (
+              <Button type="button" variant="secondary" onClick={() => void newPushKey().then(setValue)}>
+                Make a key
+              </Button>
+            )}
             <p className="text-xs text-text-secondary">
               Saved encrypted. It wins over the server .env value and is never shown again.
             </p>

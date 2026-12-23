@@ -1,49 +1,91 @@
 "use client";
 
-import Link from "next/link";
-import { LogOut, PackageCheck } from "lucide-react";
-import RequitalLogo from "@/components/brand/RequitalLogo";
-import { useAuth } from "@/lib/auth-context";
+import { useState } from "react";
+import { Moon, Radio } from "lucide-react";
+import { andList, joined } from "@/lib/rider";
+import { useShopCurrency } from "@/lib/useShopCurrency";
+import { useToast } from "@/components/ui/Toast";
+import { useRider } from "@/components/rider/RiderProvider";
+import OrderRow from "@/components/rider/OrderRow";
+import { PushCard } from "@/components/rider/PushCard";
+import { RiderFailed, RiderLoading } from "@/components/rider/RiderState";
+import { Amounts, EmptyCard, InkCard, MAIN, RiderScreen, SOFT, TITLE } from "@/components/rider/parts";
 
-// The rider interface: where a Rider lands after login, and "My deliveries" for
-// anyone else who can deliver. Offers and orders arrive here.
-export default function DeliveriesPage() {
-  const { user, logout } = useAuth();
-  if (!user) return null;
+const FIRST = 3;
+
+export default function TodayPage() {
+  const { me, orders, failed, soundOn, refresh, setOnline } = useRider();
+  const currency = useShopCurrency();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+
+  if (!me || !orders) {
+    return <RiderScreen>{failed ? <RiderFailed text={failed} onRetry={refresh} /> : <RiderLoading tall />}</RiderScreen>;
+  }
+
+  async function goOnline() {
+    setBusy(true);
+    try {
+      await setOnline(true);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "That did not work. Try again", "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const figure = "text-[23px] font-extrabold leading-tight tracking-[-0.02em] tabular-nums";
+  const label = "mt-0.5 text-[13.5px] text-white/70";
+  // What is already in the bag comes before what still has to be fetched.
+  const next = [...orders].sort((a, b) => Number(b.pickedUp) - Number(a.pickedUp) || (a.latestAt ?? "9").localeCompare(b.latestAt ?? "9"));
   return (
-    <div className="flex min-h-dvh flex-col bg-page dark:bg-zinc-950">
-      <header className="sticky top-0 z-10 flex h-16 items-center justify-between border-b border-border bg-white px-4 dark:border-white/10 dark:bg-zinc-900">
-        <RequitalLogo variant="wordmark-r" className="h-[19px]" />
-        <button
-          type="button"
-          onClick={() => void logout()}
-          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border px-3.5 text-sm font-semibold dark:border-white/10"
-        >
-          <LogOut className="size-4" />
-          Sign out
-        </button>
-      </header>
-      <main className="mx-auto w-full max-w-md flex-1 px-4 py-6">
-        <h1 className="text-[26px] font-extrabold tracking-[-0.02em] text-text-primary dark:text-zinc-50">Hi {user.name}</h1>
-        {user.shopName && <p className="mt-1 text-[15px] text-text-muted">{user.shopName}</p>}
-        <div className="mt-6 flex items-center gap-4 rounded-[18px] border border-border bg-white p-4 dark:border-white/10 dark:bg-zinc-900">
-          <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-accent-tint text-accent dark:bg-accent/15">
-            <PackageCheck className="size-6" strokeWidth={1.8} />
-          </span>
-          <div>
-            <p className="font-bold">No orders yet</p>
-            <p className="mt-0.5 text-sm text-text-muted">Orders the shop sends you will show here.</p>
-          </div>
-        </div>
-        {user.role !== "rider" && (
-          <Link
-            href="/"
-            className="mt-6 flex min-h-12 items-center justify-center rounded-2xl border border-border bg-white text-[15px] font-semibold dark:border-white/10 dark:bg-zinc-900"
-          >
-            Back to the shop
-          </Link>
+    <RiderScreen>
+      <h1 className={`px-1 text-[25px] font-extrabold leading-tight tracking-[-0.02em] ${TITLE}`}>Hi {me.name.split(" ")[0]}</h1>
+      <p className={`mt-1 px-1 text-[15px] ${SOFT}`}>{joined([andList(me.outlets.map((o) => o.name), 2), me.areas.length > 0 && andList(me.areas)])}</p>
+      <div className="mt-4">
+        <InkCard>
+          <dl className="grid grid-cols-[1fr_1fr_1.5fr] gap-3">
+            <div className="flex flex-col-reverse justify-end">
+              <dt className={label}>Delivered</dt>
+              <dd className={figure}>{me.deliveredToday}</dd>
+            </div>
+            <div className="flex flex-col-reverse justify-end">
+              <dt className={label}>To do</dt>
+              <dd className={figure}>{orders.length}</dd>
+            </div>
+            <div className="flex flex-col-reverse justify-end">
+              <dt className={label}>Cash with you</dt>
+              <dd className={figure}>
+                <Amounts held={me.cashHeld} currency={currency} />
+              </dd>
+            </div>
+          </dl>
+        </InkCard>
+      </div>
+      <PushCard />
+      {next.length > 0 && (
+        <section className="mt-5">
+          <h2 className={`px-1 text-[17px] font-bold ${TITLE}`}>Next up</h2>
+          <ul className="mt-3 space-y-3.5">
+            {next.slice(0, FIRST).map((o) => (
+              <li key={o.id}>
+                <OrderRow order={o} timezone={me.timezone} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <div className="mt-4">
+        {me.isOnline ? (
+          <EmptyCard icon={Radio} title="Waiting for new orders" text={soundOn ? "Your phone rings when one comes in" : "Tap once so your phone can ring"} />
+        ) : (
+          <EmptyCard icon={Moon} title="You are offline" text="New orders do not come to you now">
+            <button type="button" disabled={busy} onClick={goOnline} className={`${MAIN} mt-5`}>
+              Go online
+            </button>
+          </EmptyCard>
         )}
-      </main>
-    </div>
+      </div>
+    </RiderScreen>
   );
 }

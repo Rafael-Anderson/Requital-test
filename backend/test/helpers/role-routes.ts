@@ -280,4 +280,7 @@ export const RIDER_ROUTES = [
   'POST /rider/orders/:stopId/photo',
   'POST /rider/orders/:stopId/deliver',
   'POST /rider/orders/:stopId/fail',
+  'PUT /rider/push',
+  'DELETE /rider/push',
+  'POST /rider/push/test',
 ];

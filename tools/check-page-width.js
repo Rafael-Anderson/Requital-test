@@ -28,6 +28,7 @@ const ALLOWLIST = [
   "admin/app/driver/[token]/page.tsx",
   // The rider interface: a phone screen with its own bars and no merchant chrome.
   "admin/app/deliveries/page.tsx",
+  "admin/app/deliveries/orders/[id]/page.tsx",
   // Pre-auth pages: no PageShell/dashboard chrome exists to route through —
   // these render before a session exists, same reason RequireAuth doesn't
   // gate them either.
