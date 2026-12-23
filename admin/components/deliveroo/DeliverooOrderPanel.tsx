@@ -169,7 +169,14 @@ export default function DeliverooOrderPanel({
     }
   }
 
-  async function replaceItem(s: Replacing) {
+  async function replaceItem(s: Replacing, name: string, from: number) {
+    const to = s.list?.find((x) => x.substitutionId === pick)?.name ?? "the chosen item";
+    const ok = await confirmDialog({
+      message: `Replace ${from} x ${name} with ${s.quantity} x ${to}? Deliveroo tells the customer, and it can be changed only once.`,
+      confirmLabel: "Replace",
+      destructive: true,
+    });
+    if (!ok) return;
     setBusy("sub");
     try {
       await substituteDeliverooItem(orderId, s.itemId, pick, Number(s.quantity));
@@ -356,7 +363,7 @@ export default function DeliverooOrderPanel({
                       <option key={s.substitutionId} value={s.substitutionId}>{s.name}</option>
                     ))}
                   </Select>
-                  <Button type="button" size="sm" loading={busy === "sub"} onClick={() => void replaceItem(subs)}>
+                  <Button type="button" size="sm" loading={busy === "sub"} onClick={() => void replaceItem(subs, subItem.name, subItem.quantity)}>
                     Replace
                   </Button>
                 </div>

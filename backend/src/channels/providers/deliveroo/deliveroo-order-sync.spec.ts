@@ -1,5 +1,9 @@
 import { inclusiveVat } from '../../inclusive-vat';
-import { mapDeliverooOrder, orderSnapshot } from './deliveroo-order.mapper';
+import {
+  hasItemIds,
+  mapDeliverooOrder,
+  orderSnapshot,
+} from './deliveroo-order.mapper';
 import {
   splitMissing,
   totalWithoutAnswer,
@@ -87,6 +91,19 @@ describe('orderSnapshot', () => {
     expect(orderSnapshot(order({ items: [] }))).toBeNull();
     expect(orderSnapshot(order({ total_price: undefined }))).toBeNull();
     expect(orderSnapshot(null)).toBeNull();
+  });
+});
+
+describe('hasItemIds', () => {
+  const noId = item({ id: undefined });
+  it('every live item needs one', () => {
+    expect(hasItemIds(order())).toBe(true);
+    expect(hasItemIds(order({ items: [noId] }))).toBe(false);
+    expect(hasItemIds(order({ items: [item(), noId] }))).toBe(false);
+    expect(
+      hasItemIds(order({ items: [item(), { ...noId, quantity: 0 }] })),
+    ).toBe(true);
+    expect(hasItemIds(order({ items: [] }))).toBe(true);
   });
 });
 

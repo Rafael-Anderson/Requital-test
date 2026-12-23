@@ -25,7 +25,8 @@ const api = vi.hoisted(() => ({
 vi.mock("@/lib/api", () => api);
 const toast = vi.fn();
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => toast }));
-vi.mock("@/lib/dialogs", () => ({ confirmDialog: vi.fn().mockResolvedValue(true) }));
+const confirmDialog = vi.hoisted(() => vi.fn().mockResolvedValue(true));
+vi.mock("@/lib/dialogs", () => ({ confirmDialog }));
 
 import DeliverooIntegrationPage from "@/app/integrations/deliveroo/page";
 import { riderLabel } from "@/lib/deliveroo";
@@ -322,6 +323,15 @@ describe("DeliverooOrderPanel", () => {
     expect(api.listDeliverooSubstitutions).toHaveBeenCalledWith(5, "it-1", 2, "Orange");
     const box = within(screen.getByRole("form", { name: "Replace Roses" }));
     expect(list).toHaveValue("s-1");
+    // Asked first, because it can be done only once. A no sends nothing.
+    confirmDialog.mockResolvedValueOnce(false);
+    fireEvent.click(box.getByRole("button", { name: "Replace" }));
+    await waitFor(() => expect(confirmDialog).toHaveBeenCalledTimes(1));
+    expect(confirmDialog.mock.calls[0][0].message).toBe(
+      "Replace 3 x Roses with 2 x Large Oranges 4 per pack? Deliveroo tells the customer, and it can be changed only once.",
+    );
+    expect(api.substituteDeliverooItem).not.toHaveBeenCalled();
+    confirmDialog.mockResolvedValueOnce(true);
     fireEvent.click(box.getByRole("button", { name: "Replace" }));
     await waitFor(() => expect(api.substituteDeliverooItem).toHaveBeenCalledWith(5, "it-1", "s-1", 2));
     await waitFor(() => expect(screen.queryByRole("form")).toBeNull());

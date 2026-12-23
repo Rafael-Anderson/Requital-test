@@ -186,6 +186,13 @@ lines, total, VAT, stock (what was removed is released, what was added is reserv
   what is stored makes us read the order from Deliveroo (`readBack`), and that answer wins.
 - **Total**: Deliveroo's own figure is kept even when it does not fit the items. The Marketplace desk and the order then show the
   difference and ask staff to check (`totalBelowItems`), never a negative delivery fee.
+- **Items without ids never change an order.** The Orders webhook sends `{event, body: {order}}` whose items have no `id` (and
+  no `archived_items` or `updated_at_epoch_ms`); the Picking webhook and polling send the same order with ids (seen live,
+  2026-12-23). A list in which any item lacks its id only updates the status. Matching by product, quantity and modifiers was
+  rejected: two equal lines, or a payload from before a change, look like a real change. Nothing is lost, because every item
+  change also arrives with ids. Before this rule, accepting an order doubled it (order 101).
+- **Replacement quantity.** We send `final_quantity`; the sandbox answered 3 to a request for 2 (order 103, 2026-12-23), as it
+  also ignores quantities in totals. Deliveroo's number is kept. Not known whether production does the same.
 - **What the sandbox really sends** (read 2026-12-23, site 101): the answer to PUT and to POST, and the GET afterwards, hold ONLY the
   changed item, under its old id, with an empty `archived_items`, `total_after_substitutions` 0 and `updated_at_epoch_ms` 0 (we read
   both zeros as "not said"). `total_price` ignores quantities (3 x 8.00 + 3 x 9.00 is sent as 17.00). A call that does not belong to

@@ -18,6 +18,7 @@ import type { CanonicalChannelLine } from '../../channel.types';
 import { inclusiveVat } from '../../inclusive-vat';
 import { DeliverooChannelProvider } from './deliveroo-channel.provider';
 import {
+  hasItemIds,
   orderSnapshot,
   type OrderSnapshot,
   type SnapshotLine,
@@ -193,6 +194,20 @@ export class DeliverooOrderSyncService {
         return { id, fresh: false };
       }
 
+      const before = r.snapshotJson as OrderSnapshot | null;
+      // Items without ids never change an order that is already recorded. Every
+      // change also comes with ids: by the Picking webhook, by polling, and in the
+      // answer to our own call. The rest of the payload (its status) is still used.
+      if (!hasItemIds(order)) {
+        // The first list is only what the first one with ids is compared with.
+        if (!before && incoming)
+          await c.query(
+            `UPDATE deliverooorder SET snapshotJson = ?, snapshotAt = ? WHERE id = ?`,
+            [JSON.stringify(incoming.snapshot), new Date(), id],
+          );
+        return { id, fresh: true };
+      }
+
       const stored = (r.itemsJson ?? []) as StoredItem[];
       const { kept, gone } = splitMissing(
         stored,
@@ -218,9 +233,9 @@ export class DeliverooOrderSyncService {
       }
       if (!incoming) return { id, fresh: true };
 
-      const before = r.snapshotJson as OrderSnapshot | null;
       const next = { ...incoming.snapshot };
-      if (before) {
+      // With no stored items, `before` came without ids: this list replaces it.
+      if (before && stored.length > 0) {
         const keptIds = new Set(kept.map((i) => i.id));
         next.lines = [
           ...next.lines,
@@ -756,6 +771,7 @@ export class DeliverooOrderSyncService {
     if (
       !info ||
       !orderSnapshot(order, asked.length > 0) ||
+      !hasItemIds(order) ||
       info.externalOrderId !== String(rows[0].externalOrderId)
     ) {
       await this.db.execute(

@@ -79,7 +79,7 @@ import {
   type AskedChange,
   type SyncActor,
 } from './deliveroo-order-sync.service';
-import { orderOf, orderSnapshot } from './deliveroo-order.mapper';
+import { orderOf, hasItemIds, orderSnapshot } from './deliveroo-order.mapper';
 import type { ProviderCallResult } from '../../channel.types';
 
 import { DeliverooWebhookLogService } from './deliveroo-webhook-log.service';
@@ -229,7 +229,7 @@ export class DeliverooRetailService implements OnModuleInit {
           actor,
           asked,
         );
-      if (!own || !orderSnapshot(res.order, true))
+      if (!own || !orderSnapshot(res.order, true) || !hasItemIds(res.order))
         await this.orderSync.readBack(id, actor, asked);
       return null;
     }
@@ -290,7 +290,7 @@ export class DeliverooRetailService implements OnModuleInit {
         info.externalOrderId,
         info.displayId,
         info.status,
-        JSON.stringify(info.items),
+        JSON.stringify(isRetail && !hasItemIds(order) ? [] : info.items),
         info.remakeParentId,
         info.riderFlow,
         info.prepareFor ? new Date(info.prepareFor) : null,
