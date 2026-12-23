@@ -21,6 +21,7 @@ const API = path.join(__dirname, '..', 'admin', 'lib', 'api.ts');
 // name -> why it is allowed to fetch everything. Audited 2026-11-15; every entry
 // without a server-side cap is a candidate for the shared Pagination component.
 const ALLOWLIST = {
+  listLiveOffers: 'orders on offer or needing attention right now; the endpoint stops at 200',
   // Small by nature (bounded by what a merchant configures by hand).
   listShopUsers: 'staff of one shop, a handful',
   listSessions: 'one user sessions',

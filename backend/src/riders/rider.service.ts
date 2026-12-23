@@ -17,7 +17,7 @@ import type {
   DeliverStopDto,
   FailStopDto,
 } from '../drivers/dto/driver-app.dto';
-import { OrderOffersService } from './order-offers.service';
+import { connQuery, OrderOffersService } from './order-offers.service';
 import { loadRiderSettings } from './rider-settings';
 import { startOfDay } from './slot-time';
 import { distanceKm, toPin } from './distance';
@@ -249,13 +249,11 @@ export class RiderService {
     return views.map((v) => {
       const s = byId.get(v.id)!;
       const pickedUp = s.runStatus !== 'draft';
+      const mayReturn = handBack.get(s.outletId as number) === true;
       return {
         ...v,
         pickedUp,
-        canHandBack:
-          !pickedUp &&
-          Number(s.offered) === 1 &&
-          handBack.get(s.outletId as number) === true,
+        canHandBack: !pickedUp && mayReturn && Number(s.offered) === 1,
         proofRequirement: s.proofRequirement as string,
         deliveryDate: s.deliveryDate as Date | null,
         pin: pin(s.dropoffLatitude, s.dropoffLongitude),
@@ -371,8 +369,7 @@ export class RiderService {
       if (!me[0].isOnline) throw conflict('offline', 'Go online to accept');
       const { maxActiveOrders } = (
         await loadRiderSettings(
-          async (sql, params) =>
-            (await conn.query<RowDataPacket[]>(sql, params))[0],
+          connQuery(conn),
           ctx.shopId,
           offer.outletId as number,
         )
