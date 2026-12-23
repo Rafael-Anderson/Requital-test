@@ -51,7 +51,7 @@ describe("OutletDeliveryTab shop-wide summary", () => {
       </ToastProvider>,
     );
 
-    await screen.findByText("Preparation + delivery time");
+    await screen.findByText("Preparation time");
     expect(screen.getByText("Card (online), Cash on Delivery")).toBeInTheDocument();
     expect(screen.getByText("Every day, 09:00 to 18:00")).toBeInTheDocument();
     expect(screen.getByText("30 min")).toBeInTheDocument();
@@ -70,7 +70,7 @@ describe("OutletDeliveryTab shop-wide summary", () => {
         <OutletDeliveryTab outlet={outlet} onSaved={vi.fn()} />
       </ToastProvider>,
     );
-    await screen.findByText("Preparation + delivery time");
+    await screen.findByText("Preparation time");
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Preparation Time (minutes)")).not.toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();

@@ -59,7 +59,9 @@ describe("searchSettings", () => {
   it("finds the tax rate on Money & Tax, not on an outlet", () => {
     expect(top("tax rate")).toMatchObject({ label: "Tax rate", href: "/settings/selling/money-tax" });
     const vat = searchSettings("vat").map((h) => h.label);
-    expect(vat).toEqual(expect.arrayContaining(["Tax rate", "Tax type", "TRN"]));
+    expect(vat).toEqual(expect.arrayContaining(["Tax rate", "Tax type"]));
+    // Only what a page really edits is indexed.
+    for (const gone of ["trn", "business type", "operating model", "website url"]) expect(searchSettings(gone), gone).toEqual([]);
   });
 
   it("finds each moved fulfilment setting on its new page", () => {
@@ -88,8 +90,7 @@ describe("searchSettings", () => {
   });
 
   it("ranks a label match above a match found only through keywords", () => {
-    // "vat" is only a keyword on "Tax rate"; "TRN" mentions vat in keywords too,
-    // but a row whose own label contains the term must come first.
+    // A row whose own label contains the term must come first.
     const hits = searchSettings("delivery");
     const firstKeywordOnly = hits.findIndex((h) => !h.label.toLowerCase().includes("delivery"));
     const lastLabelMatch = hits.map((h) => h.label.toLowerCase().includes("delivery")).lastIndexOf(true);

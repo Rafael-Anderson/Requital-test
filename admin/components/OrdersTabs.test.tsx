@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import OrdersTabs from "./OrdersTabs";
 import { resetChannelAvailabilityCache } from "@/lib/useChannelAvailability";
 import type { UserRole } from "@/lib/types";
 
-const channels = vi.hoisted(() => ({ getChannelAvailability: vi.fn() }));
+const channels = vi.hoisted(() => ({ getChannelAvailability: vi.fn(), getShopBasics: vi.fn(async (): Promise<{ riderAccounts?: boolean }> => ({})) }));
 vi.mock("@/lib/api", () => channels);
 
 vi.mock("next/navigation", () => ({
@@ -114,5 +114,20 @@ describe("OrdersTabs: the Marketplace tab", () => {
     await waitFor(() => expect(channels.getChannelAvailability).toHaveBeenCalled());
     expect(screen.getByText("Live Orders")).toBeInTheDocument();
     expect(screen.queryByText("Marketplace")).not.toBeInTheDocument();
+  });
+});
+
+describe("OrdersTabs: the Riders tab", () => {
+  it("shows only for a shop with rider accounts, to someone who can open the page", async () => {
+    channels.getShopBasics.mockResolvedValue({ riderAccounts: true });
+    role = "admin";
+    render(<OrdersTabs />);
+    expect(await screen.findByText("Riders")).toBeInTheDocument();
+    cleanup();
+    role = "cashier";
+    render(<OrdersTabs />);
+    await waitFor(() => expect(channels.getShopBasics).toHaveBeenCalled());
+    expect(screen.queryByText("Riders")).not.toBeInTheDocument();
+    channels.getShopBasics.mockResolvedValue({});
   });
 });

@@ -72,7 +72,6 @@ export default function OutletDeliveryTab({
             { label: "Opening hours", value: summarizeHours(shop.deliveryHours) },
             { label: "Time slot gap", value: `${shop.deliveryTimeSlotGapMinutes} min` },
             { label: "Preparation time", value: `${shop.deliveryPreparationTimeMinutes} min` },
-            { label: "Preparation + delivery time", value: `${shop.deliveryPreparationPlusDeliveryTimeMinutes} min` },
             { label: "Estimated delivery time", value: `${shop.estimatedDeliveryTimeFrom} to ${shop.estimatedDeliveryTimeTo} ${shop.estimatedDeliveryTimeUnit}` },
             { label: "Same-day cutoff", value: shop.sameDayCutoffTime ?? "Off" },
           ]}

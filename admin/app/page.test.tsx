@@ -62,33 +62,6 @@ describe("HomePage — Reports tile mode gating", () => {
   });
 });
 
-describe("HomePage — Theme tile dynamic-theme-builder badge", () => {
-  it("shows a Beta badge on the Theme tile when dynamicThemeBuilderEnabled is on", async () => {
-    vi.mocked(getShopBasics).mockResolvedValue({
-      productEditorMode: "advanced",
-      dynamicThemeBuilderEnabled: true,
-    } as never);
-    renderPage();
-
-    const themeTile = await screen.findByText("Theme");
-    await waitFor(() =>
-      expect(themeTile.closest("a")?.querySelector("[title='Dynamic theme builder enabled']")).toBeInTheDocument(),
-    );
-  });
-
-  it("shows no badge when dynamicThemeBuilderEnabled is off (the default)", async () => {
-    vi.mocked(getShopBasics).mockResolvedValue({
-      productEditorMode: "advanced",
-      dynamicThemeBuilderEnabled: false,
-    } as never);
-    renderPage();
-
-    const themeTile = await screen.findByText("Theme");
-    await waitFor(() => expect(themeTile.closest("a")).toHaveAttribute("href", "/theme"));
-    expect(themeTile.closest("a")?.querySelector("[title='Dynamic theme builder enabled']")).not.toBeInTheDocument();
-  });
-});
-
 describe("HomePage: each role sees only what it can use", () => {
   const tiles = async (who: typeof account) => {
     account = who;

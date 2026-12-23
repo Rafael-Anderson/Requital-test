@@ -73,11 +73,9 @@ export default function HomePage() {
   // via context (see its own comment on why).
   const [shopFlags, setShopFlags] = useState<{
     mode: "simple" | "advanced";
-    dynamicThemeBuilderEnabled: boolean;
     published: boolean;
-  }>({ mode: "simple", dynamicThemeBuilderEnabled: false, published: false });
+  }>({ mode: "simple", published: false });
   const isSimple = shopFlags.mode === "simple";
-  const dynamicThemeBuilderEnabled = shopFlags.dynamicThemeBuilderEnabled;
   // Computed once on mount, not a live-updating clock — matches the design
   // handoff's "Updated {time}" cue without inventing a polling/interval
   // feature this is explicitly a styling-only pass.
@@ -88,7 +86,6 @@ export default function HomePage() {
       .then((s) =>
         setShopFlags({
           mode: s.productEditorMode ?? "simple",
-          dynamicThemeBuilderEnabled: s.dynamicThemeBuilderEnabled,
           published: s.published,
         }),
       )
@@ -137,17 +134,8 @@ export default function HomePage() {
                 // here to keep the home grid's emphasis on the focused
                 // simple-mode workflow.
                 const greyed = isSimple && href === "/reports";
-                const showDynamicThemeBadge = href === "/theme" && dynamicThemeBuilderEnabled;
                 const tileContent = (
                   <>
-                    {showDynamicThemeBadge && (
-                      <span
-                        title="Dynamic theme builder enabled"
-                        className="absolute top-3 end-3 rounded-full bg-accent-tint px-2 py-0.5 text-[10px] font-bold text-accent-text dark:bg-accent/15 dark:text-accent"
-                      >
-                        Beta
-                      </span>
-                    )}
                     <span className="flex size-[42px] items-center justify-center rounded-xl bg-accent-tint text-accent dark:bg-accent/15">
                       <Icon className="size-[21px]" strokeWidth={1.8} />
                     </span>

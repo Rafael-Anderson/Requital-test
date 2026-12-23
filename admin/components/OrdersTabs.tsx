@@ -3,6 +3,7 @@
 import Tabs, { type TabItem } from "@/components/ui/Tabs";
 import { useAuth } from "@/lib/auth-context";
 import { marketplaceDeskVisible, useChannelAvailability } from "@/lib/useChannelAvailability";
+import { useRidersOn } from "@/lib/useRiders";
 import { canOpen } from "@/lib/access";
 
 const ALL_TABS: TabItem[] = [
@@ -24,6 +25,9 @@ const ALL_TABS: TabItem[] = [
   { href: "/orders/runs", label: "Delivery Runs" },
 ];
 
+// The riders and the cash they hold. Only for a shop that uses rider accounts.
+const RIDERS_TAB: TabItem = { href: "/orders/drivers", label: "Riders" };
+
 // Mirrors GET /channels/orders (admin, branch, order_manager). Shown only for a
 // shop that has the feature or any connection, so every other shop sees no tab.
 const MARKETPLACE_TAB: TabItem = { href: "/orders/marketplace", label: "Marketplace" };
@@ -32,8 +36,11 @@ export default function OrdersTabs() {
   const { user } = useAuth();
   const canDesk = canOpen(user, MARKETPLACE_TAB.href);
   const { data: availability } = useChannelAvailability(canDesk);
+  const ridersOn = useRidersOn();
   const tabs = ALL_TABS.filter((tab) => canOpen(user, tab.href));
   if (canDesk && marketplaceDeskVisible(availability)) tabs.splice(2, 0, MARKETPLACE_TAB);
+
+  if (ridersOn && canOpen(user, RIDERS_TAB.href)) tabs.push(RIDERS_TAB);
 
   return <Tabs tabs={tabs} />;
 }

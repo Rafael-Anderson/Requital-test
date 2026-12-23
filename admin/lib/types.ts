@@ -270,6 +270,8 @@ export interface OrderReturn {
   refundMethod: "provider" | "manual" | "store_credit";
   storeCreditRefundAmount?: string;
   providerRefundReference: string | null;
+  // null: no gateway refund was tried, or the gateway reports no state.
+  providerRefundStatus?: "pending" | "completed" | "failed" | "retrying" | null;
   restocked: boolean;
   status: string;
   staff: { id: number; name: string };

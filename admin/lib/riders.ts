@@ -95,3 +95,43 @@ export function canGoToRider(order: {
   const a = order.deliveryAssignment;
   return !a || a.kind === "driver" || (a.kind === "slider" && a.status === "cancelled");
 }
+
+// GET /drivers/board. Amounts are one per currency, never added together.
+export interface CashHeld {
+  currency: string;
+  amount: string;
+  deliveries: number;
+}
+export interface BoardRider {
+  id: number;
+  name: string;
+  phone: string;
+  active: boolean;
+  // null: a driver with no login. They work from the run link.
+  userId: number | null;
+  invitePending: boolean;
+  isOnline: boolean;
+  lastSeenAt: string | null;
+  outletIds: number[];
+  // Empty: every area.
+  areas: string[];
+  activeOrders: number;
+  deliveredToday: number;
+  cashHeld: CashHeld[];
+}
+export interface Handover {
+  id: number;
+  driverId: number;
+  name: string;
+  currency: string;
+  expected: string;
+  received: string;
+  difference: string;
+  note: string | null;
+  receivedBy: string | null;
+  createdAt: string;
+}
+export interface RiderBoard {
+  riders: BoardRider[];
+  handovers: Handover[];
+}

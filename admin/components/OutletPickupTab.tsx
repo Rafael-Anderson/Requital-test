@@ -69,7 +69,6 @@ export default function OutletPickupTab({
             { label: "Opening hours", value: summarizeHours(shop.pickupHours) },
             { label: "Time slot gap", value: `${shop.pickupTimeSlotGapMinutes} min` },
             { label: "Preparation time", value: `${shop.pickupPreparationTimeMinutes} min` },
-            { label: "Preparation + pickup time", value: `${shop.pickupPreparationPlusTimeMinutes} min` },
           ]}
           links={[{ href: "/settings/fulfilment/pickup", label: "Change for all outlets" }]}
         />

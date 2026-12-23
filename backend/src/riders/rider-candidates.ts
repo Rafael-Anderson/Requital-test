@@ -55,6 +55,10 @@ async function zonesOf(query: Query, order: OrderPlace): Promise<Set<number>> {
   return out;
 }
 
+// Of `driver d`: online means the switch is on AND somebody is still signed in.
+export const RIDER_ONLINE = `(d.isOnline = 1 AND EXISTS (SELECT 1 FROM refreshtoken t
+              WHERE t.userId = d.userId AND t.revokedAt IS NULL AND t.expiresAt > NOW(3)))`;
+
 // Every rider who could take this order: an active driver of this branch with a
 // login that is on. Who is online, how busy they are and whether they cover the
 // area comes with it; the caller decides what matters.
@@ -65,9 +69,7 @@ export async function loadCandidates(
 ): Promise<Candidate[]> {
   const rows = await query(
     `SELECT d.id, d.userId, d.name, d.lastSeenAt,
-            -- Online means the switch is on AND somebody is still signed in.
-            (d.isOnline = 1 AND EXISTS (SELECT 1 FROM refreshtoken t
-              WHERE t.userId = d.userId AND t.revokedAt IS NULL AND t.expiresAt > NOW(3))) AS isOnline,
+            ${RIDER_ONLINE} AS isOnline,
             (SELECT COUNT(*) FROM deliveryrunstop s JOIN deliveryrun r ON r.id = s.runId
               WHERE r.driverId = d.id AND s.shopId = d.shopId AND s.activeOrderId IS NOT NULL
                 AND r.status IN ('draft', 'dispatched', 'in_progress')) AS activeOrders

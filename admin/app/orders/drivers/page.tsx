@@ -22,6 +22,8 @@ import InlineErrorMessage from "@/components/ui/InlineErrorMessage";
 import BranchBar from "@/components/BranchBar";
 import PageShell from "@/components/ui/PageShell";
 import { useToast } from "@/components/ui/Toast";
+import RiderBoardView from "@/components/riders/RiderBoardView";
+import { useRiderAccounts } from "@/lib/useRiders";
 import { confirmDialog } from "@/lib/dialogs";
 
 function DriverModal({
@@ -106,7 +108,37 @@ function DriverModal({
   );
 }
 
+// Rider accounts on: who is online, their orders and their cash. Off: the plain
+// list of drivers, as it has always been.
 export default function DriversPage() {
+  const riders = useRiderAccounts();
+  const { selectedOutletId } = useOutletFilter();
+  const [editing, setEditing] = useState<{ driver: Driver | null } | null>(null);
+  const [changed, setChanged] = useState(0);
+  if (riders === null) {
+    return (
+      <PageShell>
+        <CardListSkeleton rows={4} selectable={false} />
+        <TableSkeleton rows={4} cols={5} />
+      </PageShell>
+    );
+  }
+  if (!riders) return <DriverList />;
+  return (
+    <>
+      <RiderBoardView
+        reloadKey={changed}
+        onAdd={() => setEditing({ driver: null })}
+        onEdit={(r) => setEditing({ driver: { id: r.id, name: r.name, phone: r.phone, active: r.active, userId: r.userId, outletId: r.outletIds[0] } as Driver })}
+      />
+      {editing && (
+        <DriverModal driver={editing.driver} defaultOutletId={selectedOutletId} onClose={() => setEditing(null)} onSaved={() => setChanged((n) => n + 1)} />
+      )}
+    </>
+  );
+}
+
+function DriverList() {
   const { selectedOutletId, outlets } = useOutletFilter();
   const toast = useToast();
   const [drivers, setDrivers] = useState<Driver[] | null>(null);

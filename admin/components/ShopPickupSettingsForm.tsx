@@ -27,7 +27,6 @@ export default function ShopPickupSettingsForm() {
   const [hours, setHours] = useState(defaultBusinessHours());
   const [timeSlotGapMinutes, setTimeSlotGapMinutes] = useState(30);
   const [preparationTimeMinutes, setPreparationTimeMinutes] = useState(15);
-  const [preparationPlusTimeMinutes, setPreparationPlusTimeMinutes] = useState(30);
   const [saving, setSaving] = useState(false);
   const toast = useToast();
 
@@ -48,7 +47,6 @@ export default function ShopPickupSettingsForm() {
         setHours(mergeBusinessHours(s.pickupHours));
         setTimeSlotGapMinutes(s.pickupTimeSlotGapMinutes);
         setPreparationTimeMinutes(s.pickupPreparationTimeMinutes);
-        setPreparationPlusTimeMinutes(s.pickupPreparationPlusTimeMinutes);
         setLoaded(true);
       })
       .catch((err) => {
@@ -69,7 +67,6 @@ export default function ShopPickupSettingsForm() {
         pickupHours: hours,
         pickupTimeSlotGapMinutes: timeSlotGapMinutes,
         pickupPreparationTimeMinutes: preparationTimeMinutes,
-        pickupPreparationPlusTimeMinutes: preparationPlusTimeMinutes,
       });
       toast("Pickup settings saved");
     } catch (err) {
@@ -130,20 +127,16 @@ export default function ShopPickupSettingsForm() {
             onChange={(value) => setTimeSlotGapMinutes(Number(value))}
             options={TIME_SLOT_PRESETS.map((p) => ({ value: String(p.minutes), label: p.label }))}
           />
-          <Input
-            label="Preparation Time (minutes)"
-            type="number"
-            min="0"
-            value={preparationTimeMinutes}
-            onChange={(e) => setPreparationTimeMinutes(Number(e.target.value))}
-          />
-          <Input
-            label="Preparation + Pickup Time (minutes)"
-            type="number"
-            min="0"
-            value={preparationPlusTimeMinutes}
-            onChange={(e) => setPreparationPlusTimeMinutes(Number(e.target.value))}
-          />
+          <div>
+            <Input
+              label="Preparation Time (minutes)"
+              type="number"
+              min="0"
+              value={preparationTimeMinutes}
+              onChange={(e) => setPreparationTimeMinutes(Number(e.target.value))}
+            />
+            <p className="mt-1.5 text-xs text-text-faint">Shown to the customer on the tracking page, and your target for the preparation time report. It does not change the times customers can choose.</p>
+          </div>
         </div>
       </Card>
 

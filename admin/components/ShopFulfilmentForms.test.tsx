@@ -95,7 +95,6 @@ describe("ShopDeliverySettingsForm", () => {
       deliveryHours: WEEK,
       deliveryTimeSlotGapMinutes: 60,
       deliveryPreparationTimeMinutes: 20,
-      deliveryPreparationPlusDeliveryTimeMinutes: 45,
       estimatedDeliveryTimeFrom: 30,
       estimatedDeliveryTimeTo: 60,
       estimatedDeliveryTimeUnit: "minutes",
@@ -140,7 +139,6 @@ describe("ShopPickupSettingsForm", () => {
       pickupHours: WEEK,
       pickupTimeSlotGapMinutes: 45,
       pickupPreparationTimeMinutes: 10,
-      pickupPreparationPlusTimeMinutes: 20,
     });
     expect(screen.queryByText("This changes every outlet")).not.toBeInTheDocument();
   });
