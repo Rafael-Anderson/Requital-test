@@ -7,7 +7,9 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 const crypto = require('crypto');
+const { spawnSync } = require('child_process');
 const { REPO, DEPLOY_DIR } = require('./helpers');
 
 const DEPLOY_YML = fs.readFileSync(path.join(REPO, '.github/workflows/deploy.yml'), 'utf8');
@@ -144,6 +146,76 @@ test('deploy.yml: ssh is hardened (host key pinned, key-only, batch, keepalive, 
   ]) assert.ok(ssh.includes(needle), `missing: ${needle}`);
   assert.doesNotMatch(ssh, /StrictHostKeyChecking=(no|accept-new)/);
   assert.doesNotMatch(ssh, /ssh-keyscan/, 'the host key must come from the secret, never be scanned at run time');
+});
+
+// ---- the ssh step, run for real against a fake ssh -----------------------------------------------
+const deployScript = (needle) => runBlocks(block(DEPLOY_YML, 2, 'deploy')).map((b) => b.script).find((x) => x.includes(needle));
+/** Runs a step's script with fake commands first in PATH. The fake ssh logs each call and finds its -E file in $E. */
+function runStep(script, fakes) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-step-'));
+  try {
+    for (const [name, body] of Object.entries(fakes)) {
+      fs.writeFileSync(path.join(dir, name), `#!/usr/bin/env bash\necho "$*" >> "${dir}/${name}.calls"\nwhile [ $# -gt 0 ]; do [ "$1" = -E ] && E="$2"; shift; done\n${body}\n`, { mode: 0o755 });
+    }
+    const r = spawnSync('bash', ['-e', '-c', script], {
+      encoding: 'utf8',
+      env: {
+        PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, MODE: 'deploy', SHA: 'a'.repeat(40),
+        DEPLOY_SSH_KEY: 'k', DEPLOY_HOST: 'h', DEPLOY_USER: 'u', DEPLOY_KNOWN_HOSTS: 'x',
+      },
+    });
+    const calls = Object.fromEntries(Object.keys(fakes).map((n) => {
+      const f = path.join(dir, `${n}.calls`);
+      return [n, fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim().split('\n') : []];
+    }));
+    return { status: r.status, out: r.stdout + r.stderr, calls, left: fs.readdirSync(dir).filter((f) => f.startsWith('deploykey')) };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+const TIMEOUT_LINE = 'ssh: connect to host 192.0.2.1 port 22: Connection timed out';
+const SAFE = /nothing ran on the server/;
+
+test('ssh step: a connect timeout fails the job, says nothing ran, and ssh is started once', () => {
+  const r = runStep(deployScript('ssh -T'), { ssh: `printf '%s\\r\\n' '${TIMEOUT_LINE}' > "$E"; exit 255` });
+  assert.equal(r.status, 255);
+  assert.ok(r.out.includes(TIMEOUT_LINE));
+  assert.match(r.out, SAFE);
+  assert.match(r.out, /Re-run failed jobs/);
+  assert.equal(r.calls.ssh.length, 1);
+  assert.match(r.calls.ssh[0], /-o ConnectionAttempts=5 /);
+  assert.deepEqual(r.left, [], 'the key directory must be removed');
+});
+
+test('ssh step: any other failure keeps its exit code and never claims that nothing ran', () => {
+  for (const [body, code] of [
+    [`echo 'step 9'; echo 'client_loop: send disconnect: Broken pipe' > "$E"; exit 255`, 255],
+    [`echo 'Connection timed out during banner exchange' > "$E"; exit 255`, 255],
+    [`echo '${TIMEOUT_LINE}'; echo '${TIMEOUT_LINE}' >&2; exit 255`, 255], // the server's output, not ssh's own
+    [`echo 'DEPLOY_RESULT=REFUSED'; exit 2`, 2],
+  ]) {
+    const r = runStep(deployScript('ssh -T'), { ssh: body });
+    assert.equal(r.status, code, body);
+    assert.doesNotMatch(r.out, SAFE, body);
+    assert.equal(r.calls.ssh.length, 1, body);
+  }
+});
+
+test('ssh step: success passes the output through and exits 0', () => {
+  const r = runStep(deployScript('ssh -T'), { ssh: 'echo DEPLOY_RESULT=OK' });
+  assert.equal(r.status, 0);
+  assert.match(r.out, /DEPLOY_RESULT=OK/);
+});
+
+test('runner IP step: prints an address, and carries on when the lookup fails or answers something else', () => {
+  const script = deployScript('checkip');
+  assert.match(runStep(script, { curl: 'echo 203.0.113.7' }).out, /Runner public IP: 203\.0\.113\.7/);
+  for (const curl of ['exit 28', `echo '::error::x'`]) {
+    const r = runStep(script, { curl });
+    assert.equal(r.status, 0);
+    assert.match(r.out, /lookup failed, continuing/);
+    assert.doesNotMatch(r.out, /::error/);
+  }
 });
 
 test('deploy.yml: all four secrets are used, and only in env: blocks', () => {
