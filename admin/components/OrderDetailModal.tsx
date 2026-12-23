@@ -364,7 +364,7 @@ function DesktopOrderModal({ orderId, onClose, onChanged }: Props) {
                             {editingFee ? (
                               <div className="flex items-center gap-1.5">
                                 <input
-                                  type="number"
+                                  type="number" inputMode="decimal"
                                   min="0"
                                   step="0.01"
                                   autoFocus

@@ -3,16 +3,18 @@
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
-import { isAdminOrManager } from "@/lib/access";
+import { canOpen, isAdminOrManager } from "@/lib/access";
 import BackButton from "@/components/ui/BackButton";
 import SettingsNav from "@/components/SettingsNav";
 import SettingsContentSkeleton from "@/components/SettingsContentSkeleton";
 import { SETTINGS_GROUPS } from "@/lib/settings-registry";
 import PageTitle from "@/components/ui/PageTitle";
 
-// Admin and Store manager (which pages, page by page, is lib/access.ts), with ONE exception: /settings/security is the signed-in
-// user's own account security (password, sessions, two-factor), so every staff
-// role reaches it. Its endpoints are scoped to the caller server-side.
+const OWN_PAGES: Record<string, string> = { "/settings/security": "Security", "/settings/notifications": "Notifications" };
+
+// Admin and Store manager (which pages, page by page, is lib/access.ts), with two exceptions that are about the signed-in person: /settings/security (password,
+// sessions, two-factor) and /settings/notifications (new orders on this phone). Every role
+// that works in the shop reaches them. Their endpoints are scoped to the caller server-side.
 // Anyone else gets bounced home from anything else, and (unlike the
 // original gate, which only hid the page for a user it already knew was
 // not an admin) nothing under here renders until the user is known to be an
@@ -25,11 +27,11 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
   const router = useRouter();
   const pathname = usePathname();
 
-  const ownSecurityPage = pathname === "/settings/security";
+  const own = OWN_PAGES[pathname] && canOpen(user, pathname) ? OWN_PAGES[pathname] : null;
 
   useEffect(() => {
-    if (!loading && user && !isAdminOrManager(user) && !ownSecurityPage) router.replace("/");
-  }, [loading, user, ownSecurityPage, router]);
+    if (!loading && user && !isAdminOrManager(user) && !own) router.replace("/");
+  }, [loading, user, own, router]);
 
   // While the session resolves, render the chrome and a skeleton instead of
   // nothing, but never the page itself: no settings page may mount (and fetch)
@@ -37,11 +39,11 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
   const resolving = loading && !user;
 
   if (!isAdminOrManager(user) && !resolving) {
-    if (!(user && ownSecurityPage)) return null;
+    if (!own) return null;
     return (
       <div className="page-transition">
         <BackButton href="/" />
-        <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-[18px]">Security</PageTitle>
+        <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-[18px]">{own}</PageTitle>
         {children}
       </div>
     );

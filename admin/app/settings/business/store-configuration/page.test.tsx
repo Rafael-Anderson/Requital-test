@@ -21,7 +21,6 @@ import { getShop, updateShop } from "@/lib/api";
 const shop = {
   businessType: "Florist",
   defaultLanguage: "en",
-  defaultDeliveryFee: "0",
   businessHours: null,
 } as unknown as Shop;
 
@@ -51,6 +50,7 @@ describe("StoreConfigurationPage after the Settings restructure", () => {
     render(<StoreConfigurationPage />);
     const money = await screen.findByRole("link", { name: /Money & Tax/ });
     expect(money).toHaveAttribute("href", "/settings/selling/money-tax");
+    expect(screen.getByRole("link", { name: "Fulfilment > Delivery" })).toHaveAttribute("href", "/settings/fulfilment/delivery");
     expect(screen.getByRole("link", { name: /Storefront > Display/ })).toHaveAttribute(
       "href",
       "/settings/storefront/display",
@@ -64,6 +64,7 @@ describe("StoreConfigurationPage after the Settings restructure", () => {
     await waitFor(() => expect(updateShop).toHaveBeenCalledTimes(1));
     const sent = vi.mocked(updateShop).mock.calls[0][0] as Record<string, unknown>;
     for (const moved of [
+      "defaultDeliveryFee",
       "currency",
       "taxDisplayText",
       "productDisplayOrientation",
@@ -85,7 +86,7 @@ describe("StoreConfigurationPage after the Settings restructure", () => {
     expect(screen.queryByText("Coming Soon")).not.toBeInTheDocument();
     expect(screen.queryByText("Business Type")).not.toBeInTheDocument();
     expect(Object.keys(vi.mocked(updateShop).mock.calls[0][0]).sort()).toEqual(
-      ["businessHours", "cartDisabledMode", "customerSurveyEnabled", "defaultDeliveryFee", "defaultLanguage", "disableStoreCart"],
+      ["businessHours", "cartDisabledMode", "customerSurveyEnabled", "defaultLanguage", "disableStoreCart"],
     );
   });
 });

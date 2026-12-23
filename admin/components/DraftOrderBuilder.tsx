@@ -525,7 +525,7 @@ export default function DraftOrderBuilder({
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <Input label="Name" value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
-          <Input label="Phone" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} />
+          <Input label="Phone" type="tel" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} />
           <Input label="Email (optional)" type="email" value={customerEmail} onChange={(e) => setCustomerEmail(e.target.value)} />
         </div>
         <div className="flex items-center gap-3">
@@ -535,7 +535,7 @@ export default function DraftOrderBuilder({
         {receiverOn && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input label="Receiver name" value={receiverName} onChange={(e) => setReceiverName(e.target.value)} />
-            <Input label="Receiver phone" value={receiverPhone} onChange={(e) => setReceiverPhone(e.target.value)} />
+            <Input label="Receiver phone" type="tel" value={receiverPhone} onChange={(e) => setReceiverPhone(e.target.value)} />
           </div>
         )}
         <Textarea label="Gift message (optional)" value={receiverMessage} onChange={(e) => setReceiverMessage(e.target.value)} rows={2} />

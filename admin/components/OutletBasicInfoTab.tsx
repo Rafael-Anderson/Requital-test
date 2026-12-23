@@ -87,6 +87,7 @@ export default function OutletBasicInfoTab({
           <Input label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           <Input
             label="Phone"
+            type="tel"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             onBlur={(e) => setPhone(normalizePhone(e.target.value))}
@@ -94,6 +95,7 @@ export default function OutletBasicInfoTab({
 
           <Input
             label="WhatsApp"
+            type="tel"
             value={whatsapp}
             onChange={(e) => setWhatsapp(e.target.value)}
             onBlur={(e) => setWhatsapp(normalizePhone(e.target.value))}

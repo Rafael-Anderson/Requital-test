@@ -8,7 +8,6 @@ import { getShop, updateShop } from "@/lib/api";
 import type { BusinessHours, Shop, ShopLanguage } from "@/lib/types";
 import { defaultBusinessHours, mergeBusinessHours } from "@/lib/business-hours";
 import Button from "@/components/ui/Button";
-import Input from "@/components/ui/Input";
 import Card from "@/components/ui/Card";
 import SegmentedToggle from "@/components/ui/SegmentedToggle";
 import Toggle from "@/components/ui/Toggle";
@@ -38,7 +37,6 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 export default function StoreConfigurationPage() {
   const [shop, setShop] = useState<Shop | null>(null);
   const [defaultLanguage, setDefaultLanguage] = useState<ShopLanguage>("en");
-  const [defaultDeliveryFee, setDefaultDeliveryFee] = useState("0");
   const [businessHours, setBusinessHours] = useState<BusinessHours>(defaultBusinessHours());
   const [customerSurveyEnabled, setCustomerSurveyEnabled] = useState(false);
   const [disableStoreCart, setDisableStoreCart] = useState(false);
@@ -58,7 +56,6 @@ export default function StoreConfigurationPage() {
         setLoadError(null);
         setShop(s);
         setDefaultLanguage(s.defaultLanguage);
-        setDefaultDeliveryFee(s.defaultDeliveryFee);
         setBusinessHours(mergeBusinessHours(s.businessHours));
         setCustomerSurveyEnabled(s.customerSurveyEnabled);
         setDisableStoreCart(s.disableStoreCart);
@@ -77,7 +74,6 @@ export default function StoreConfigurationPage() {
     try {
       await updateShop({
         defaultLanguage,
-        defaultDeliveryFee: Number(defaultDeliveryFee) || 0,
         businessHours: JSON.stringify(businessHours),
         customerSurveyEnabled,
         disableStoreCart,
@@ -121,25 +117,6 @@ export default function StoreConfigurationPage() {
               Arabic makes order emails read right to left and picks your Arabic WhatsApp template. The store and the email wording stay in English.
             </p>
           </Field>
-
-          <div>
-            <Input
-              label="Default Delivery Fee"
-              type="number"
-              min="0"
-              step="0.01"
-              value={defaultDeliveryFee}
-              onChange={(e) => setDefaultDeliveryFee(e.target.value)}
-            />
-            <p className="text-xs text-text-faint mt-1.5">
-              Charged when no delivery zone matches the address. Set fees by area in{" "}
-              <Link href="/settings/outlets" className="text-accent-text dark:text-accent hover:underline">
-                Outlets &gt; Delivery zones
-              </Link>
-              .
-            </p>
-          </div>
-
         </Section>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
@@ -147,6 +124,12 @@ export default function StoreConfigurationPage() {
             <Card>
               <h3 className="text-[15px] font-bold text-text-primary dark:text-zinc-50 mb-3">Moved</h3>
               <ul className="space-y-1.5 text-sm text-text-secondary dark:text-zinc-300">
+                <li>
+                  Default delivery fee:{" "}
+                  <Link href="/settings/fulfilment/delivery" className="text-accent-text dark:text-accent hover:underline">
+                    Fulfilment &gt; Delivery
+                  </Link>
+                </li>
                 <li>
                   Currency and Tax Display Text:{" "}
                   <Link href="/settings/selling/money-tax" className="text-accent-text dark:text-accent hover:underline">

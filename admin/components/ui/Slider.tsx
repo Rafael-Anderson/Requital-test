@@ -33,7 +33,7 @@ export default function Slider({
         </label>
         <div className="flex items-center gap-1">
           <input
-            type="number"
+            type="number" inputMode="decimal"
             min={min}
             max={max}
             step={step}

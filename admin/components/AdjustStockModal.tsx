@@ -157,7 +157,7 @@ export default function AdjustStockModal({
           <label className="text-sm font-medium text-text-secondary dark:text-zinc-400 block mb-1.5">Low stock alert</label>
           <div className="flex items-center gap-2">
             <input
-              type="number"
+              type="number" inputMode="numeric"
               min={0}
               placeholder="Off"
               value={threshold}

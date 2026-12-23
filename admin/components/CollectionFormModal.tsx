@@ -283,7 +283,7 @@ export default function CollectionFormModal({
 
           <Input
             label="Display order"
-            type="number"
+            type="number" inputMode="decimal"
             value={displayOrder}
             onChange={(e) => setDisplayOrder(e.target.value)}
           />

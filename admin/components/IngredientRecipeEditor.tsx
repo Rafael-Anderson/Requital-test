@@ -97,7 +97,7 @@ export default function IngredientRecipeEditor({
             />
           </div>
           <input
-            type="number"
+            type="number" inputMode="numeric"
             min={1}
             step={1}
             value={row.quantityPerUnit}

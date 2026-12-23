@@ -142,7 +142,7 @@ export default function HeroSettings({
       <BannerImageGallery images={bannerImages} onChange={(v) => onUpdate("bannerImages", v)} />
       <Input
         label="Slide duration (seconds)"
-        type="number"
+        type="number" inputMode="numeric"
         min={MIN_SLIDE_DURATION}
         value={slideDuration}
         onChange={(e) => {

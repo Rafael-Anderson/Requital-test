@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { listOrders } from "@/lib/api";
 import { setWaitingOrders } from "@/lib/phone-chrome";
+import { clearNotifications, keepStaffPush } from "@/lib/push";
 import { diffNewOrderIds, playOrderSound } from "@/lib/notification-sound";
 
 // Matches the Orders kanban's own polling cadence (admin/app/orders/page.tsx)
@@ -29,6 +30,7 @@ interface NewOrder {
 export default function NewOrderBanner() {
   const { user } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
   const [pendingCount, setPendingCount] = useState(0);
   const [newOrders, setNewOrders] = useState<NewOrder[]>([]);
   // null until the first poll completes — that first poll seeds this set
@@ -75,6 +77,22 @@ export default function NewOrderBanner() {
       setWaitingOrders(0);
     };
   }, [user]);
+
+  const works = !!user && user.role !== "viewer" && user.role !== "rider";
+  useEffect(() => {
+    if (works) void keepStaffPush().catch(() => undefined);
+  }, [works]);
+  // The orders are on the screen now, so the phone's own notifications about them can go.
+  const onOrders = works && pathname?.startsWith("/orders");
+  useEffect(() => {
+    if (!onOrders) return;
+    const clear = () => {
+      if (document.visibilityState === "visible") void clearNotifications().catch(() => undefined);
+    };
+    clear();
+    document.addEventListener("visibilitychange", clear);
+    return () => document.removeEventListener("visibilitychange", clear);
+  }, [onOrders]);
 
   function dismiss(orderId: number) {
     setNewOrders((prev) => prev.filter((o) => o.id !== orderId));

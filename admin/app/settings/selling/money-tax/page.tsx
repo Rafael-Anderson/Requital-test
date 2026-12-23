@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check } from "lucide-react";
 import { getPaymentSettings, getShop, updateShop } from "@/lib/api";
+import { normalizeTrn, validateTrn } from "@/lib/validators";
 import { stripeBlockedForCurrency } from "@/lib/blocked-gateway-currencies";
 import StripeCurrencyNotice from "@/components/StripeCurrencyNotice";
 import Button from "@/components/ui/Button";
@@ -42,6 +43,8 @@ export default function MoneyTaxPage() {
   const [taxInclusive, setTaxInclusive] = useState(true);
   const [taxOnDelivery, setTaxOnDelivery] = useState(false);
   const [taxDisplayText, setTaxDisplayText] = useState("");
+  const [trn, setTrn] = useState("");
+  const [trnError, setTrnError] = useState<string | undefined>();
   const [saving, setSaving] = useState(false);
   const [stripeEnabled, setStripeEnabled] = useState(false);
   const toast = useToast();
@@ -75,6 +78,7 @@ export default function MoneyTaxPage() {
         setTaxInclusive(s.taxInclusive);
         setTaxOnDelivery(s.taxOnDelivery);
         setTaxDisplayText(s.taxDisplayText ?? "");
+        setTrn(s.trn ?? "");
         setLoaded(true);
       })
       .catch((err) => {
@@ -86,6 +90,13 @@ export default function MoneyTaxPage() {
   }, [reloadKey]);
 
   async function handleSave() {
+    const cleanTrn = normalizeTrn(trn);
+    const check = trn.trim() && !cleanTrn ? { valid: false, message: "Enter a valid TRN" } : validateTrn(cleanTrn);
+    setTrnError(check.message);
+    if (!check.valid) {
+      toast("Check the TRN", "error");
+      return;
+    }
     setSaving(true);
     try {
       await updateShop({
@@ -94,7 +105,9 @@ export default function MoneyTaxPage() {
         taxInclusive,
         taxOnDelivery,
         taxDisplayText,
+        trn: cleanTrn,
       });
+      setTrn(cleanTrn);
       toast("Money and tax settings saved");
     } catch (err) {
       toast(err instanceof Error ? err.message : "Failed to save money and tax settings", "error");
@@ -189,6 +202,21 @@ export default function MoneyTaxPage() {
               value={taxDisplayText}
               onChange={(e) => setTaxDisplayText(e.target.value)}
             />
+            <div>
+              <Input
+                label="Tax registration number (TRN)"
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="e.g. 100123456700003"
+                value={trn}
+                error={trnError}
+                onChange={(e) => {
+                  setTrn(e.target.value);
+                  setTrnError(undefined);
+                }}
+              />
+              <p className="mt-1.5 text-xs text-text-faint">Printed on new invoices and credit notes. Leave it empty if you are not registered for VAT.</p>
+            </div>
           </div>
         </Card>
 

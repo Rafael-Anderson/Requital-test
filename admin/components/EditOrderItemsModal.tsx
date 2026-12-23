@@ -158,7 +158,7 @@ export default function EditOrderItemsModal({
                 <TD>{item.productName}</TD>
                 <TD>
                   <input
-                    type="number"
+                    type="number" inputMode="numeric"
                     min="1"
                     value={item.quantity}
                     onChange={(e) => updateQuantity(item.productId, item.variantId, Number(e.target.value) || 1)}
@@ -209,7 +209,7 @@ export default function EditOrderItemsModal({
           <div className="w-20">
             <label className="text-sm font-medium block mb-1">Qty</label>
             <input
-              type="number"
+              type="number" inputMode="numeric"
               min="1"
               value={addQuantity}
               onChange={(e) => setAddQuantity(e.target.value)}

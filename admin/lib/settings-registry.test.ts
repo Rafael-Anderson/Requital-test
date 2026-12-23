@@ -60,12 +60,16 @@ describe("searchSettings", () => {
     expect(top("tax rate")).toMatchObject({ label: "Tax rate", href: "/settings/selling/money-tax" });
     const vat = searchSettings("vat").map((h) => h.label);
     expect(vat).toEqual(expect.arrayContaining(["Tax rate", "Tax type"]));
+    expect(top("trn")).toMatchObject({ href: "/settings/selling/money-tax" });
     // Only what a page really edits is indexed.
-    for (const gone of ["trn", "business type", "operating model", "website url"]) expect(searchSettings(gone), gone).toEqual([]);
+    for (const gone of ["business type", "operating model", "website url"]) expect(searchSettings(gone), gone).toEqual([]);
   });
 
   it("finds each moved fulfilment setting on its new page", () => {
     expect(top("delivery hours")?.href).toBe("/settings/fulfilment/delivery");
+    expect(top("default delivery fee")?.href).toBe("/settings/fulfilment/delivery");
+    expect(top("low-stock summary")?.href).toBe("/settings/notifications");
+    expect(top("product editor mode")?.href).toBe("/settings/selling/products-stock");
     expect(top("pickup hours")?.href).toBe("/settings/fulfilment/pickup");
     expect(searchSettings("same-day cutoff").map((h) => h.href)).toContain("/settings/fulfilment/delivery");
     expect(searchSettings("cash on pickup").map((h) => h.href)).toContain("/settings/fulfilment/pickup");

@@ -82,7 +82,7 @@ describe("Money & Tax save", () => {
   // taxOnDelivery:false} (plus the same-day/next-day keys, now on Delivery).
   // Old Store Configuration sent currency and taxDisplayText ("" when blank).
   // All five now go in one save, with the same value shapes.
-  it("sends the five shop-wide money and tax fields with the shapes the old pages used", async () => {
+  it("sends the shop-wide money and tax fields with the shapes the old pages used", async () => {
     const user = userEvent.setup();
     render(<MoneyTaxPage />);
     const rate = await screen.findByLabelText("Tax Rate (%)");
@@ -96,7 +96,22 @@ describe("Money & Tax save", () => {
       taxInclusive: true,
       taxOnDelivery: false,
       taxDisplayText: "Including VAT",
+      trn: "",
     });
+  });
+
+  it("saves a TRN as digits only, and stops at one that cannot be right", async () => {
+    const user = userEvent.setup();
+    render(<MoneyTaxPage />);
+    const trn = await screen.findByLabelText("Tax registration number (TRN)");
+    await user.type(trn, "123");
+    await user.click(screen.getByRole("button", { name: /Save changes/ }));
+    expect(await screen.findByText("Enter a valid TRN")).toBeInTheDocument();
+    expect(updateShop).not.toHaveBeenCalled();
+    await user.clear(trn);
+    await user.type(trn, "100-1234-5670-0003");
+    await user.click(screen.getByRole("button", { name: /Save changes/ }));
+    await waitFor(() => expect(updateShop).toHaveBeenCalledWith(expect.objectContaining({ trn: "100123456700003" })));
   });
 
   it("sends a blank tax label as an empty string, as Store Configuration did", async () => {

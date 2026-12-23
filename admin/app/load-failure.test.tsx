@@ -109,6 +109,7 @@ const ENTRIES: Entry[] = [
   page("settings: pickup", () => import("./settings/fulfilment/pickup/page")),
   page("settings: outlets", () => import("./settings/outlets/page")),
   page("settings: edit outlet", () => import("./settings/outlets/[outletId]/edit/page")),
+  page("settings: products and stock", () => import("./settings/selling/products-stock/page")),
   page("settings: money and tax", () => import("./settings/selling/money-tax/page")),
   page("settings: display", () => import("./settings/storefront/display/page")),
   page("settings: redirects", () => import("./settings/storefront/redirects/page")),

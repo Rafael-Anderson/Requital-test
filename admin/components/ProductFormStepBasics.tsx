@@ -7,16 +7,21 @@ import ProductMediaGallery from "@/components/ProductMediaGallery";
 import type { ProductFormState } from "@/lib/useProductForm";
 import RenameImagesButton from "@/components/RenameImagesButton";
 
-export default function ProductFormStepBasics({ form }: { form: ProductFormState }) {
+export default function ProductFormStepBasics({ form, only }: { form: ProductFormState; only?: "name" | "photos" | "description" }) {
   return (
     <>
+      {only !== "photos" && (
       <Card className="space-y-5">
+        {only !== "description" && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <Input label="Title" value={form.name} onChange={(e) => form.setName(e.target.value)} error={form.fieldErrors.name} />
         </div>
-        <RichTextEditor label="Description" value={form.description} onChange={form.setDescription} />
+        )}
+        {only !== "name" && <RichTextEditor label="Description" value={form.description} onChange={form.setDescription} />}
       </Card>
+      )}
 
+      {(!only || only === "photos") && (
       <Card>
         <ProductMediaGallery images={form.images} onChange={form.setImages} productName={form.name} />
         {form.isEdit && form.product && <RenameImagesButton productId={form.product.id} onRenamed={form.setImages} />}
@@ -26,6 +31,7 @@ export default function ProductFormStepBasics({ form }: { form: ProductFormState
           </p>
         )}
       </Card>
+      )}
     </>
   );
 }

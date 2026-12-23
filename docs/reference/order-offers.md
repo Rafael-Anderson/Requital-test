@@ -66,6 +66,8 @@ Before accepting, the map shows the neighbourhood only: `areaPin` is the address
 - Only the push services of the browser makers are accepted as endpoints (`vapid.ts`), so a subscription cannot make the server call another address.
 - An iPhone allows notifications only for an app on the Home Screen. The Me screen shows how.
 
+**New orders for shop staff.** `NewOrderPushService` looks every 10 seconds at pending orders of the last 10 minutes and claims each once (`order.staffPushedAt`), so every channel is covered and nothing is sent twice. It goes to people who turned it on in Settings > Notifications (`GET/PUT/DELETE /push`), for branches where they may see orders, and only for orders that came after that. The text has no customer details. A phone has one subscription for the whole app: somebody who also delivers and turned notifications on in the rider screens gets new orders too.
+
 Signing out (`forgetPerson()` in `admin/lib/push.ts`) also clears browser storage and shown notifications and loads the login page fresh. The same happens when a different person signs in after a session ran out. `public/sw.js` stores no shop data, only the offline page.
 
 ## API for a native app

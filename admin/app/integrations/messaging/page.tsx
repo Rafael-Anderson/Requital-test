@@ -359,6 +359,7 @@ export default function MessagingIntegrationsPage() {
             <div className="flex items-end gap-2 pt-3 border-t border-gray-200 dark:border-white/10">
               <Input
                 label="Send test message to"
+                type="tel"
                 value={testNumber}
                 onChange={(e) => setTestNumber(e.target.value)}
                 placeholder="+971501234567"

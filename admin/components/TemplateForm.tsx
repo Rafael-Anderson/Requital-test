@@ -300,7 +300,7 @@ export default function TemplateForm({ template: initial }: { template?: Templat
           </div>
           <Input
             label="Display order"
-            type="number"
+            type="number" inputMode="decimal"
             value={displayOrder}
             onChange={(e) => setDisplayOrder(e.target.value)}
           />
@@ -374,7 +374,7 @@ export default function TemplateForm({ template: initial }: { template?: Templat
                           <TD>{m.collectionName}</TD>
                           <TD>
                             <input
-                              type="number"
+                              type="number" inputMode="decimal"
                               value={m.sortOrder}
                               onChange={(e) => updateCollectionMemberOrder(m.collectionId, Number(e.target.value) || 0)}
                               className="w-16 border border-border dark:border-white/15 rounded px-2 py-1 text-sm dark:bg-zinc-900 outline-none focus:border-accent transition-colors"
@@ -438,7 +438,7 @@ export default function TemplateForm({ template: initial }: { template?: Templat
                           <TD>{m.productName}</TD>
                           <TD>
                             <input
-                              type="number"
+                              type="number" inputMode="decimal"
                               value={m.sortOrder}
                               onChange={(e) => updateMemberOrder(m.productId, Number(e.target.value) || 0)}
                               className="w-16 border border-border dark:border-white/15 rounded px-2 py-1 text-sm dark:bg-zinc-900 outline-none focus:border-accent transition-colors"

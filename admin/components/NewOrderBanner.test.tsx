@@ -16,6 +16,7 @@ vi.mock("@/lib/api", () => ({
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => "/",
 }));
 
 // diffNewOrderIds is kept real (it's the pure dedup logic under test

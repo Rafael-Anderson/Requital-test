@@ -29,12 +29,17 @@ const DELIVERY_TIME_PRESETS = [
   { key: "2-days", value: 2, unit: "days" as const, label: "2 days" },
 ];
 
-export default function ProductFormStepPricing({ form }: { form: ProductFormState }) {
+type Part = "price" | "stock" | "delivery";
+
+// A phone asks for these in three short steps; a wider screen shows them together.
+export default function ProductFormStepPricing({ form, only }: { form: ProductFormState; only?: Part }) {
+  const show = (part: Part) => !only || only === part;
   const currency = useShopCurrency();
   return (
     <>
       {!form.product?.hasVariants && (
         <>
+          {show("price") && (
           <Card className="space-y-4">
             <h3 className="text-sm font-semibold">Pricing</h3>
             <div className="flex items-center gap-2">
@@ -72,7 +77,7 @@ export default function ProductFormStepPricing({ form }: { form: ProductFormStat
                 </div>
                 <div className="flex gap-2">
                   <input
-                    type="number"
+                    type="number" inputMode="numeric"
                     step="1"
                     min="1"
                     value={form.denominationDraft}
@@ -100,7 +105,7 @@ export default function ProductFormStepPricing({ form }: { form: ProductFormStat
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <Input
                   label={`Price (${currency})`}
-                  type="number"
+                  type="number" inputMode="decimal"
                   step="0.01"
                   value={form.price}
                   onChange={(e) => form.setPrice(e.target.value)}
@@ -108,14 +113,14 @@ export default function ProductFormStepPricing({ form }: { form: ProductFormStat
                 />
                 <Input
                   label="Compare-at price"
-                  type="number"
+                  type="number" inputMode="decimal"
                   step="0.01"
                   value={form.compareAtPrice}
                   onChange={(e) => form.setCompareAtPrice(e.target.value)}
                 />
                 <Input
                   label="Cost per item"
-                  type="number"
+                  type="number" inputMode="decimal"
                   step="0.01"
                   value={form.costPrice}
                   onChange={(e) => form.setCostPrice(e.target.value)}
@@ -137,10 +142,11 @@ export default function ProductFormStepPricing({ form }: { form: ProductFormStat
               </div>
             )}
           </Card>
+          )}
 
           {/* A gift card isn't physical inventory — no SKU/stock concept
               applies (see backend's own comment on product.isGiftCard). */}
-          {!form.usesIngredients && !form.isGiftCard && (
+          {show("stock") && !form.usesIngredients && !form.isGiftCard && (
             <Card className="space-y-4">
               <h3 className="text-sm font-semibold">Inventory</h3>
               <div>
@@ -189,7 +195,7 @@ export default function ProductFormStepPricing({ form }: { form: ProductFormStat
           reason (no physical fulfillment to estimate). Shown regardless of
           hasVariants/usesIngredients — a made-to-order or ready-stock
           product can have variants or a recipe and still want this. */}
-      {!form.isGiftCard && (
+      {show("delivery") && !form.isGiftCard && (
         <Card className="space-y-4">
           <h3 className="text-sm font-semibold">Estimated Delivery Time</h3>
           <div className="flex items-center gap-2">
@@ -251,6 +257,7 @@ export default function ProductFormStepPricing({ form }: { form: ProductFormStat
         </Card>
       )}
 
+      {show("stock") && (
       <ProductFeatureSection
         title="Recipe"
         addLabel="Add recipe"
@@ -274,7 +281,7 @@ export default function ProductFormStepPricing({ form }: { form: ProductFormStat
       >
         <p className="text-xs text-text-faint">
           Ingredients consumed to make one unit of this product. Used as the default for every variant that
-          doesn&apos;t have its own override (set per-variant in the Variants section on the next step).
+          doesn&apos;t have its own override (set per-variant in the Variants section).
         </p>
         <IngredientRecipeEditor
           ingredients={form.ingredientsList}
@@ -286,7 +293,9 @@ export default function ProductFormStepPricing({ form }: { form: ProductFormStat
           <p className="text-xs text-red-600 dark:text-red-400">{form.fieldErrors.recipe}</p>
         )}
       </ProductFeatureSection>
+      )}
 
+      {show("delivery") && (
       <Card className="space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold">Shipping</h3>
@@ -305,7 +314,7 @@ export default function ProductFormStepPricing({ form }: { form: ProductFormStat
               <div className="flex-1">
                 <Input
                   label="Weight"
-                  type="number"
+                  type="number" inputMode="decimal"
                   step="0.01"
                   value={form.weight}
                   onChange={(e) => form.setWeight(e.target.value)}
@@ -329,6 +338,7 @@ export default function ProductFormStepPricing({ form }: { form: ProductFormStat
           </div>
         )}
       </Card>
+      )}
     </>
   );
 }

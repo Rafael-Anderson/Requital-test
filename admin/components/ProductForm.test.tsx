@@ -1,11 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { answerConfirm } from "@/test-helpers/dialogs";
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ProductForm from "./ProductForm";
 import { ToastProvider } from "@/components/ui/Toast";
 import type { Product } from "@/lib/types";
-import { getShop } from "@/lib/api";
+import { createProduct, getShop } from "@/lib/api";
 
 // The innermost element whose text (the Dirham symbol is an SVG, so it adds none) matches and that
 // draws the Dirham symbol: AED amounts render as "<amount> <svg aria-label=AED>", not "AED".
@@ -309,5 +309,53 @@ describe("ProductForm wizard", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Question/answer pairs shown on the product page.")).toBeInTheDocument();
     expect(screen.queryByText("Next")).not.toBeInTheDocument();
+  });
+});
+
+describe("ProductForm on a phone", () => {
+  const phone = (on: boolean) =>
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: on, media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("asks for a name first, then a price, and says what is still missing", async () => {
+    phone(true);
+    const user = userEvent.setup();
+    renderForm();
+    expect(screen.getByText(/Step 1 of 8/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Take a photo", { selector: "input" })).toHaveAttribute("capture", "environment");
+    expect(screen.queryByLabelText("Price (AED)")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText("Name is required")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Title"), "Red Roses");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    const price = screen.getByLabelText("Price (AED)");
+    expect(price).toHaveAttribute("inputmode", "decimal");
+    await user.type(price, "120");
+    // Jumping ahead keeps what was typed.
+    await user.click(screen.getByRole("button", { name: /Step 2 of 8/ }));
+    expect(screen.getByRole("button", { name: /^Stock.*To fill in/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Price/ })).not.toHaveTextContent("To fill in");
+    await user.click(screen.getByRole("button", { name: /Status and search/ }));
+    expect(screen.getAllByText("Red Roses")[0]).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Create product" }));
+    expect(await screen.findByText("At least one image is required")).toBeInTheDocument();
+    expect(createProduct).not.toHaveBeenCalled();
+  });
+
+  it("opens the step with the first mistake and marks it in the list", async () => {
+    phone(true);
+    const user = userEvent.setup();
+    renderForm();
+    await user.click(screen.getByRole("button", { name: /Step 1 of 8/ }));
+    expect(screen.queryByRole("button", { name: "Create now" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Status and search/ }));
+    await user.click(screen.getByRole("button", { name: "Create product" }));
+    expect(await screen.findByText("Name is required")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Step 1 of 8/ }));
+    expect(screen.getAllByLabelText("Needs fixing").length).toBeGreaterThan(0);
   });
 });

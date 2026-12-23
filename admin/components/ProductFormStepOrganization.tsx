@@ -45,13 +45,19 @@ function plainText(html: string | null | undefined): string {
 export default function ProductFormStepOrganization({
   form,
   hideFeatureSections,
+  only,
 }: {
   form: ProductFormState;
   // Advanced mode renders Variants/Attributes/FAQs as their own top-level
   // anchor sections above this one (see ProductForm.tsx) — set this so they
   // aren't rendered twice.
   hideFeatureSections?: boolean;
+  // A phone asks for these in three short steps.
+  only?: "organize" | "options" | "publish";
 }) {
+  const organize = !only || only === "organize";
+  const options = !only || only === "options";
+  const publish = !only || only === "publish";
   const currency = useShopCurrency();
   const storefrontBase = useStorefrontBaseUrl();
   const toast = useToast();
@@ -111,6 +117,7 @@ export default function ProductFormStepOrganization({
 
   return (
     <>
+      {publish && (
       <Card className="flex items-center gap-3">
         <Thumbnail src={sortedImages[0]?.url} size="size-14" />
         <div className="min-w-0">
@@ -118,7 +125,9 @@ export default function ProductFormStepOrganization({
           <p className="text-sm text-text-muted">{form.price ? <Money amount={form.price} currency={currency} /> : "No price set"}</p>
         </div>
       </Card>
+      )}
 
+      {organize && (
       <Card className="space-y-4">
         <h3 className="text-sm font-semibold">Organization</h3>
         <div>
@@ -218,8 +227,9 @@ export default function ProductFormStepOrganization({
           )}
         </div>
       </Card>
+      )}
 
-      {!hideFeatureSections && (
+      {options && !hideFeatureSections && (
         <>
           <VariantsSection
             product={form.product ?? null}
@@ -252,6 +262,7 @@ export default function ProductFormStepOrganization({
         </>
       )}
 
+      {publish && (
       <SearchEngineListingCard
         title={form.metaTitle}
         onTitleChange={form.setMetaTitle}
@@ -281,7 +292,9 @@ export default function ProductFormStepOrganization({
               : undefined,
         }}
       />
+      )}
 
+      {publish && (
       <Card>
         <Combobox
           label="Status"
@@ -290,22 +303,23 @@ export default function ProductFormStepOrganization({
           options={PRODUCT_STATUSES.map((s) => ({ value: s, label: PRODUCT_STATUS_LABELS[s] }))}
         />
       </Card>
+      )}
 
       {/* Not gated by hideFeatureSections/productEditorMode — unlike
           Variants/Attributes/FAQs, this has no separate advanced-mode
           anchor elsewhere, so it always renders exactly once here. */}
-      <AdditionalInfoSection blocks={form.additionalInfo} onChange={form.setAdditionalInfo} />
+      {options && <AdditionalInfoSection blocks={form.additionalInfo} onChange={form.setAdditionalInfo} />}
 
       {/* Shop-defined custom fields. Rendered in both editor modes (this step
           is shared); absent entirely until the shop defines a product field. */}
-      {form.metafields.defs.length > 0 && (
+      {options && form.metafields.defs.length > 0 && (
         <Card>
           <MetafieldsSection editor={form.metafields} />
         </Card>
       )}
 
       {/* noon marketplace listing: renders nothing unless noon is connected. */}
-      {form.product && <NoonProductPanel product={form.product} />}
+      {publish && form.product && <NoonProductPanel product={form.product} />}
 
       {creating && (
         <Modal

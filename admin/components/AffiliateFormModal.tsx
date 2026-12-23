@@ -61,7 +61,7 @@ export default function AffiliateFormModal({
       <form id="affiliate-form-modal-form" onSubmit={handleSubmit}>
         <div className="space-y-3.5">
           <Input label="Name" value={name} onChange={(e) => setName(e.target.value)} required />
-          <Input label="Mobile" value={mobile} onChange={(e) => setMobile(e.target.value)} required />
+          <Input label="Mobile" type="tel" value={mobile} onChange={(e) => setMobile(e.target.value)} required />
           {affiliate && (
             <Combobox
               label="Status"

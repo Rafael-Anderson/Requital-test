@@ -657,7 +657,7 @@ export default function ScanToStockPage() {
                         <div>
                           <label className="text-xs text-text-muted block mb-1">Cost price (<CurrencySymbol code={currency} />)</label>
                           <input
-                            type="number"
+                            type="number" inputMode="decimal"
                             min="0"
                             step="0.01"
                             value={row.costPrice}
@@ -670,7 +670,7 @@ export default function ScanToStockPage() {
                         <div>
                           <label className="text-xs text-text-muted block mb-1">Quantity to add</label>
                           <input
-                            type="number"
+                            type="number" inputMode="numeric"
                             min="0"
                             value={row.quantity}
                             onChange={(e) => updateRow(row.key, { quantity: e.target.value })}
@@ -700,7 +700,7 @@ export default function ScanToStockPage() {
                             <div>
                               <label className="text-xs text-text-muted block mb-1">New product price (<CurrencySymbol code={currency} />)</label>
                               <input
-                                type="number"
+                                type="number" inputMode="decimal"
                                 min="0"
                                 step="0.01"
                                 value={row.newPrice}

@@ -40,7 +40,6 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 - `updateDeliveryFee` re-checks only the status under its lock, so a total from stale items can win.
 - Orders older than migration `20261010100000` have no consumption record and keep the old stock behaviour, on purpose.
 - `product-order-items.service.ts` selects variants without `shopId`; the product check makes it safe today.
-- A gateway refund that failed cannot be retried from the admin: `POST /orders/:id/returns/:returnId/retry-provider-refund` works but has no button, and the returns list does not say the refund failed.
 - Cash per driver (`GET /delivery-runs/cash-reconciliation`) has no screen.
 - `ProductCatalogService` is about 1,850 lines. Splitting out variants and options is next (D-11).
 
@@ -51,7 +50,6 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 
 ## Customers and merchants
 
-- The seller's TRN is captured at signup, never printed and not editable (I18N-9).
 - `customermetrics` is written nightly and read by nothing.
 - The outlet WhatsApp number that gets merchant alerts is not verified.
 - No bounce or complaint handling, suppression screen or bulk re-confirmation for campaigns.
@@ -63,8 +61,6 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 ## Settings and routes that lead nowhere (audit, 2026-12-23)
 
 - The settings nobody read were taken off the screens on 2026-12-23. Values are kept. Full list, and settings worth building: `docs/reference/settings-audit.md`.
-- The TRN is asked for at signup, has no edit screen and is printed on no invoice.
-- A return can stay `retrying` for good if the process dies during a refund retry; set it back to `failed` by hand after checking the gateway. A failed refund that staff settled in the gateway's own dashboard keeps showing as failed: there is no "mark as refunded".
 - No merchant screen: `GET /audit-log`, `/channels/stats`, channel prep time (no provider implements it), replaying a channel event, deleting a channel mapping.
 - No staff screen: the currency-rates editor, `zone-mapping-status`, shops without a subscription.
 - The draft-order routes `/complete` and `/send-invoice` have no caller.
