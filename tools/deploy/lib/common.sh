@@ -796,6 +796,34 @@ deliveroo_connection_report() {
   return 0
 }
 
+# Staff accounts and the rider flag, so a release that touches roles can be
+# checked against production without opening the database. Shop ids, role names
+# and counts only: no user id, name, email or phone.
+staff_report() {
+  local phase="$1"
+  echo "staff report ($phase) (read-only; shop ids, roles and counts only):"
+  _staff_q() {
+    local label="$1" sql="$2" out
+    echo "  $label"
+    if out="$(db_query "$sql" 2>/dev/null)"; then
+      if [ -n "$out" ]; then printf '%s\n' "$out" | tr '\t' ' ' | sed 's/^/    /'; else echo "    (none)"; fi
+    else
+      echo "    (query failed)"
+    fi
+  }
+  _staff_q "accounts [shopId role total owners switchedOff canAlsoDeliver invitePending]:" \
+    "SELECT shopId, role, COUNT(*), IFNULL(SUM(isOwner), 0), SUM(disabledAt IS NOT NULL), SUM(canDeliver), SUM(invitePending) FROM user GROUP BY shopId, role ORDER BY shopId, role"
+  _staff_q "shops with an admin but not exactly one owner [shopId owners]:" \
+    "SELECT shopId, IFNULL(SUM(isOwner), 0) FROM user GROUP BY shopId HAVING SUM(role = 'admin') > 0 AND IFNULL(SUM(isOwner), 0) <> 1 ORDER BY shopId"
+  _staff_q "accounts older than the new roles that hold one [shopId role count]:" \
+    "SELECT shopId, role, COUNT(*) FROM user WHERE createdAt < '2026-12-23' AND role IN ('manager', 'cashier', 'rider') GROUP BY shopId, role ORDER BY shopId, role"
+  _staff_q "staff changes made in the panel, last 30 days [shopId action count]:" \
+    "SELECT shopId, action, COUNT(*) FROM auditlog WHERE action LIKE 'staff.%' AND createdAt >= NOW() - INTERVAL 30 DAY GROUP BY shopId, action ORDER BY shopId, action"
+  _staff_q "rider_accounts overrides [shopId enabled]:" \
+    "SELECT shopId, enabled FROM shopfeatureoverride WHERE featureKey = 'rider_accounts' ORDER BY shopId"
+  return 0
+}
+
 payments_report() {
   local phase="$1"
   echo "payments report ($phase) (read-only; shop ids, gateways, error classes and counts only):"
