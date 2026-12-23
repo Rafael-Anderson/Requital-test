@@ -563,7 +563,7 @@ What `deploy.sh` does, in order (it stops at the first failed gate, and all of t
 | 2 | Working tree must be completely clean (untracked files count) |
 | 3 | `git fetch`; the sha must be an ancestor of `origin/main`; production HEAD must be an ancestor of the sha; equal means "already deployed" when the last real run for that sha ended OK (or nothing is recorded), **RESUME** when it failed at step 10 or later, and a refusal when it failed earlier (see "HEAD already equals the sha" below) |
 | 4 | `--ci-verified` present (real run), a fresh dry-run marker for this sha (real run) |
-| 5 | Plan: which apps changed, pending migrations (a migration that sorts before the last applied one is flagged), `.env` fingerprints |
+| 5 | Plan: which apps changed, pending migrations (a migration that sorts before the last applied one is flagged), a WARNING for any feature flag the release would switch on by itself (do not deploy it: step 9 will stop), `.env` fingerprints |
 | 6 | Backup with `tools/backup-db.sh`, `gzip -t`, restore into a scratch database, require `rows before <= restored <= rows after` |
 | 7 | BEFORE row hashes of the protected tables (an MD5 per row over explicit columns, bounded by the max id captured now; plus count and XOR totals for the log), plus the billing flag matrix from the PIN's own script |
 | 8 | `git merge --ff-only` to the sha |

@@ -426,6 +426,7 @@ if [ "$PROD" = "$PIN" ]; then
         payments_report "now" || echo "payments report: skipped"
         scan_ai_report "now" || echo "scan ai report: skipped"
         integration_switch_report "now" || echo "integration switch report: skipped"
+        staff_report "now" || echo "staff report: skipped"
         deliveroo_orders_report "now" || echo "deliveroo orders report: skipped"
       fi
       echo "ALREADY DEPLOYED"
@@ -547,6 +548,16 @@ if [ -n "$PENDING" ]; then
 else
   echo "pending migrations: none"
 fi
+# A flag switched on by the release itself passes every read-only gate and then
+# stops the real run at step 9, after the merge. Say so in the plan.
+# shellcheck disable=SC2086
+FLAG_WARNINGS="$(node "$SELF_DIR/lib/flag-migrations.js" --repo "$APP_DIR" --from "$PROD" --to "$PIN" $PENDING 2>/dev/null)" || FLAG_WARNINGS="WARNING: could not check whether this release switches a feature flag on"
+if [ -n "$FLAG_WARNINGS" ]; then
+  echo "$FLAG_WARNINGS"
+  echo "WARNING: DO NOT DEPLOY THIS if a line above names a flag: the real run stops at step 9 (flag matrix), with the new backend built but not running. Take it out of the release and switch the flag on from Platform admin after the deploy."
+else
+  echo "feature flags switched on by this release: none"
+fi
 if [ "$RESUME" = 1 ]; then
   [ -z "$PENDING" ] || refuse "RESUME mode needs a fully migrated database, but migrations are pending (listed above). Not resuming; nothing was changed."
   [ -f "$APP_DIR/backend/dist/main.js" ] || refuse "RESUME mode needs backend/dist/main.js and it is missing. Not resuming; nothing was changed."
@@ -572,6 +583,7 @@ slider_report "before" || echo "slider report: skipped"
 payments_report "before" || echo "payments report: skipped"
 scan_ai_report "before" || echo "scan ai report: skipped"
 integration_switch_report "before" || echo "integration switch report: skipped"
+staff_report "before" || echo "staff report: skipped"
 deliveroo_orders_report "before" || echo "deliveroo orders report: skipped"
 
 if [ "$DRY_RUN" = 1 ] && [ "$RESUME" = 1 ]; then
@@ -763,6 +775,7 @@ slider_report "after" || echo "slider report: skipped"
 payments_report "after" || echo "payments report: skipped"
 scan_ai_report "after" || echo "scan ai report: skipped"
 integration_switch_report "after" || echo "integration switch report: skipped"
+staff_report "after" || echo "staff report: skipped"
 deliveroo_orders_report "after" || echo "deliveroo orders report: skipped"
 # Once: on the deploy that adds the Deliveroo Retail migration, check that the
 # saved sandbox credentials are accepted (one token request).

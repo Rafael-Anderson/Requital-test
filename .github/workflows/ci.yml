@@ -356,6 +356,12 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         run: node tools/check-feature-flags.js
 
+      - name: Flag-migration guardrail (a release never switches a new feature flag on by itself)
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          node tools/check-flag-migrations.js --self-test
+          node tools/check-flag-migrations.js
+
       - name: Platform-key guardrail (managed platform keys read only via platformEnv)
         if: steps.scope.outputs.run == 'true'
         run: |

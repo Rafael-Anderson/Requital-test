@@ -14,5 +14,6 @@ paths:
 - Use real `JSON` columns, not `LONGTEXT` plus a check. Clear invalid values before converting one.
 - `KEY` is reserved: this repo uses `featureKey`, `fieldKey`.
 - A new feature flag needs `planfeature` rows in the same migration.
+- Never switch a new flag on in a release, not even for the test shop: no `shopfeatureoverride` write and no default that is on. The deploy stops at step 9 half done. Switch it on from Platform admin after the deploy.
 - Text compared as an identifier wants `utf8mb4_bin`; the default collation matches different-looking strings.
 - Update `src/db/types.ts` and add a row to the rollback table in `docs/runbook.md`.
