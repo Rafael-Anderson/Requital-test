@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
   IsEmail,
@@ -14,6 +14,7 @@ import {
   Min,
   MaxLength,
 } from 'class-validator';
+import { normalizeTrn } from '../../common/normalize';
 import { IsIanaTimeZone } from '../../common/validators/is-iana-time-zone.validator';
 
 // The single source of truth for which currencies the backend will accept.
@@ -212,6 +213,16 @@ export class UpdateShopDto {
   @MaxLength(255)
   taxDisplayText?: string;
 
+  // Tax registration number, printed on invoices. Digits only, like at signup; an
+  // empty string clears it.
+  @IsOptional()
+  @IsString()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? normalizeTrn(value) : value,
+  )
+  @MaxLength(50)
+  trn?: string;
+
   @IsOptional()
   @IsIn(['grid', 'list'])
   productDisplayOrientation?: string;
@@ -370,7 +381,9 @@ export class UpdateShopDto {
   // estimate off. @IsOptional() skips both null and undefined, so null
   // (clear) passes and reaches the UPDATE; undefined leaves it untouched.
   @IsOptional()
-  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'sameDayCutoffTime must be HH:MM (24-hour)' })
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, {
+    message: 'sameDayCutoffTime must be HH:MM (24-hour)',
+  })
   sameDayCutoffTime?: string | null;
 
   @IsOptional()

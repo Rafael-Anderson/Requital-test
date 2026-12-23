@@ -33,6 +33,11 @@ import { defaultReturnRefundMinor } from './return-refund';
 import { refundIdempotencyKey } from './refund-key';
 import { CreateReturnDto } from './dto/create-return.dto';
 
+// Failed, or a retry old enough that its server must have stopped in the middle: a
+// gateway call gives up long before five minutes.
+const REFUND_OPEN = `(r.providerRefundStatus = 'failed' OR (r.providerRefundStatus = 'retrying'
+  AND (r.refundRetryAt IS NULL OR r.refundRetryAt < NOW(3) - INTERVAL 5 MINUTE)))`;
+
 interface RefundTarget {
   provider: PaymentProvider;
   credentials: Record<string, string> | null;
@@ -43,6 +48,7 @@ interface RefundTarget {
 interface AssembledOrderReturn extends OrderreturnRow {
   orderreturnitem: { id: number; orderItemId: number; quantity: number }[];
   staff: { id: number; name: string };
+  refundOpen?: number | null;
 }
 
 @Injectable()
@@ -85,7 +91,10 @@ export class ReturnsService {
     }
     // Store credit is spendable money at every outlet, so minting it is an
     // admin action even though recording a return is not.
-    if (dto.refundTo === 'store_credit' && !['admin', 'manager'].includes(ctx.role)) {
+    if (
+      dto.refundTo === 'store_credit' &&
+      !['admin', 'manager'].includes(ctx.role)
+    ) {
       throw new ForbiddenException(
         'Only an admin can refund a return to store credit',
       );
@@ -652,11 +661,9 @@ export class ReturnsService {
     }
   }
 
-  // Tries a FAILED provider refund again, with the SAME idempotency key it was first
-  // sent with, so a gateway that already applied it answers with that refund instead
-  // of making a second one. Only a return whose provider refund is recorded as failed
-  // can be retried; the claim below makes a double click a 409, not two calls.
-  async retryProviderRefund(
+  // A refund that failed, or whose retry never came back (the server stopped in the
+  // middle of it), is open: a person may try it again or say it was made by hand.
+  private async openRefund(
     ctx: TenantContext,
     orderId: number,
     returnId: number,
@@ -669,21 +676,38 @@ export class ReturnsService {
     );
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT r.id, r.refundAmount, r.giftCardRefundAmount, r.storeCreditRefundAmount,
-              r.providerRefundKey, r.providerRefundStatus
+              r.providerRefundKey, r.providerRefundStatus, ${REFUND_OPEN} AS refundOpen
          FROM orderreturn r JOIN \`order\` o ON o.id = r.orderId
         WHERE r.id = ? AND r.orderId = ? AND o.shopId = ?`,
       [returnId, orderId, order.shopId],
     );
     const ret = rows[0];
     if (!ret) throw new NotFoundException('Return not found');
-    if (ret.providerRefundStatus !== 'failed' || !ret.providerRefundKey) {
+    if (ret.providerRefundStatus === 'retrying' && !ret.refundOpen) {
+      throw new ConflictException(
+        'This refund is being sent right now. Look again in a few minutes.',
+      );
+    }
+    return { order, ret };
+  }
+
+  // Tries a FAILED provider refund again, with the SAME idempotency key it was first
+  // sent with, so a gateway that already applied it answers with that refund instead
+  // of making a second one. The claim below makes a double click a 409, not two calls.
+  async retryProviderRefund(
+    ctx: TenantContext,
+    orderId: number,
+    returnId: number,
+  ) {
+    const { order, ret } = await this.openRefund(ctx, orderId, returnId);
+    if (!ret.refundOpen || !ret.providerRefundKey) {
       throw new BadRequestException(
         'This return has no failed refund to retry',
       );
     }
     const claim = await this.db.execute(
-      `UPDATE orderreturn SET providerRefundStatus = 'retrying'
-        WHERE id = ? AND providerRefundStatus = 'failed'`,
+      `UPDATE orderreturn r SET r.providerRefundStatus = 'retrying', r.refundRetryAt = NOW(3)
+        WHERE r.id = ? AND ${REFUND_OPEN}`,
       [returnId],
     );
     if (claim.affectedRows !== 1) {
@@ -709,19 +733,17 @@ export class ReturnsService {
         'There is no payment to refund through the gateway for this return',
       );
     }
+    let result: Awaited<
+      ReturnType<NonNullable<typeof target.provider.refundPayment>>
+    >;
     try {
-      const result = await target.provider.refundPayment!({
+      result = await target.provider.refundPayment!({
         chargeReference: target.chargeReference,
         amount: portionMinor / factor,
         currency: target.currency,
         credentials: target.credentials,
         idempotencyKey: ret.providerRefundKey as string,
       });
-      await this.db.execute(
-        `UPDATE orderreturn SET refundMethod = 'provider', providerRefundReference = ?, providerRefundStatus = ?
-          WHERE id = ?`,
-        [result.providerReference, result.status ?? null, returnId],
-      );
     } catch (error) {
       logger.warn(`provider refund retry failed for order ${orderId}`, {
         orderId,
@@ -732,6 +754,55 @@ export class ReturnsService {
         'The gateway could not complete the refund. Try again, or refund it in the gateway dashboard.',
       );
     }
+    const saved = await this.db.execute(
+      `UPDATE orderreturn SET refundMethod = 'provider', providerRefundReference = ?, providerRefundStatus = ?
+        WHERE id = ? AND providerRefundStatus = 'retrying'`,
+      [result.providerReference, result.status ?? null, returnId],
+    );
+    // Only after a very slow gateway: someone recorded a refund by hand meanwhile.
+    if (saved.affectedRows !== 1) {
+      logger.error('a refund went through after it was recorded by hand', {
+        orderId,
+        returnId,
+      });
+      throw new ConflictException(
+        'The gateway refunded this, but it was also marked as refunded by hand. Check the gateway dashboard: the customer may have been paid twice.',
+      );
+    }
+    const returns = await this.loadReturnsWithRelations([returnId]);
+    return this.toResponse(returns.get(returnId)!);
+  }
+
+  async markRefunded(
+    ctx: TenantContext,
+    orderId: number,
+    returnId: number,
+    note: string,
+  ) {
+    const { ret } = await this.openRefund(ctx, orderId, returnId);
+    if (!ret.refundOpen) {
+      throw new BadRequestException(
+        'This return has no failed refund to mark as refunded',
+      );
+    }
+    const done = await this.db.execute(
+      `UPDATE orderreturn r
+          SET r.providerRefundStatus = NULL, r.refundMethod = 'manual', r.manualRefundNote = ?,
+              r.manualRefundBy = (SELECT name FROM user WHERE id = ?), r.manualRefundAt = NOW(3)
+        WHERE r.id = ? AND ${REFUND_OPEN}`,
+      [note, ctx.userId, returnId],
+    );
+    if (done.affectedRows !== 1) {
+      throw new ConflictException(
+        'This refund changed while you were writing. Look at it again.',
+      );
+    }
+    await this.auditLogService.logCtx(ctx, {
+      action: 'order.return.marked_refunded',
+      entityType: 'orderreturn',
+      entityId: returnId,
+      after: { orderId, note },
+    });
     const returns = await this.loadReturnsWithRelations([returnId]);
     return this.toResponse(returns.get(returnId)!);
   }
@@ -744,7 +815,8 @@ export class ReturnsService {
     const idList = ids.map(() => '?').join(', ');
     const [returns, items] = await Promise.all([
       this.db.query<(OrderreturnRow & RowDataPacket)[]>(
-        `SELECT orr.*, u.id AS staffId, u.name AS staffName
+        `SELECT orr.*, u.id AS staffId, u.name AS staffName,
+                ${REFUND_OPEN.replaceAll('r.', 'orr.')} AS refundOpen
          FROM orderreturn orr JOIN user u ON u.id = orr.staffUserId
          WHERE orr.id IN (${idList})`,
         ids,
@@ -779,10 +851,12 @@ export class ReturnsService {
 
   private toResponse(orderReturn: AssembledOrderReturn) {
     // The refund idempotency key is internal: never part of a response.
-    const { providerRefundKey, ...rest } = orderReturn;
+    const { providerRefundKey, refundRetryAt, ...rest } = orderReturn;
     void providerRefundKey;
+    void refundRetryAt;
     return {
       ...rest,
+      refundOpen: Boolean(orderReturn.refundOpen),
       refundAmount: trimDecimal(orderReturn.refundAmount),
       giftCardRefundAmount: trimDecimal(orderReturn.giftCardRefundAmount),
       storeCreditRefundAmount: trimDecimal(orderReturn.storeCreditRefundAmount),

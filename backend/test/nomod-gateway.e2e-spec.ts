@@ -1245,6 +1245,97 @@ describe('Nomod gateway (e2e, Nomod HTTP faked)', () => {
       expect(fakeClient.refund).toHaveBeenCalledTimes(2);
     });
 
+    it('a refund made by hand is recorded once, and can then never be sent', async () => {
+      const shop = await setupShop('nm-byhand');
+      const other = await setupShop('nm-byhand-b');
+      await enableNomod(shop);
+      const o = await paidDeliveredOrder(shop, 1);
+      fakeClient.refund.mockRejectedValueOnce(new Error('network down'));
+      const ret = body<{ id: number; refundOpen: boolean }>(
+        await returnItems(shop, o.orderId, o.itemId, 1).expect(201),
+      );
+      expect(ret.refundOpen).toBe(true);
+      const post = (token: string, action: string, data?: object) =>
+        request(app.getHttpServer())
+          .post(`/orders/${o.orderId}/returns/${ret.id}/${action}`)
+          .set('Authorization', `Bearer ${token}`)
+          .send(data);
+      await post(shop.adminToken, 'mark-refunded', { note: ' ' }).expect(400);
+      await post(other.adminToken, 'mark-refunded', {
+        note: 'Not my order',
+      }).expect(404);
+
+      // Being sent this second: nobody may touch it.
+      await db.execute(
+        `UPDATE orderreturn SET providerRefundStatus = 'retrying', refundRetryAt = NOW(3) WHERE id = ?`,
+        [ret.id],
+      );
+      await post(shop.adminToken, 'mark-refunded', {
+        note: 'In the dashboard',
+      }).expect(409);
+      await post(shop.adminToken, 'retry-provider-refund').expect(409);
+      // The server stopped in the middle of it: the way out opens after five minutes.
+      await db.execute(
+        `UPDATE orderreturn SET refundRetryAt = NOW(3) - INTERVAL 6 MINUTE WHERE id = ?`,
+        [ret.id],
+      );
+      const two = await Promise.all([
+        post(shop.adminToken, 'mark-refunded', {
+          note: ' Refunded in the Nomod dashboard ',
+        }),
+        post(shop.adminToken, 'mark-refunded', {
+          note: 'Refunded in the Nomod dashboard',
+        }),
+      ]);
+      const statuses = two.map((r) => r.status).sort();
+      expect(statuses[0]).toBe(201);
+      expect([400, 409]).toContain(statuses[1]);
+      expect(two.find((r) => r.status === 201)!.body).toMatchObject({
+        refundMethod: 'manual',
+        providerRefundStatus: null,
+        refundOpen: false,
+        manualRefundNote: 'Refunded in the Nomod dashboard',
+        manualRefundBy: expect.any(String) as string,
+      });
+      await post(shop.adminToken, 'retry-provider-refund').expect(400);
+      expect(fakeClient.refund).toHaveBeenCalledTimes(1);
+    });
+
+    it('a retry left behind by a stopped server can be tried again with the SAME key', async () => {
+      const shop = await setupShop('nm-stuck');
+      await enableNomod(shop);
+      const o = await paidDeliveredOrder(shop, 1);
+      fakeClient.refund.mockRejectedValueOnce(new Error('network down'));
+      const ret = body<{ id: number }>(
+        await returnItems(shop, o.orderId, o.itemId, 1).expect(201),
+      );
+      // NULL: stuck since before the time was written down.
+      await db.execute(
+        `UPDATE orderreturn SET providerRefundStatus = 'retrying', refundRetryAt = NULL WHERE id = ?`,
+        [ret.id],
+      );
+      fakeClient.refund.mockResolvedValueOnce({
+        refundId: 'rf_stuck',
+        status: 'pending',
+      });
+      const res = await request(app.getHttpServer())
+        .post(`/orders/${o.orderId}/returns/${ret.id}/retry-provider-refund`)
+        .set('Authorization', `Bearer ${shop.adminToken}`)
+        .expect(201);
+      expect(res.body).toMatchObject({
+        providerRefundStatus: 'pending',
+        refundOpen: false,
+      });
+      const keys = (
+        fakeClient.refund.mock.calls as unknown as [
+          unknown,
+          string,
+          { idempotencyKey: string },
+        ][]
+      ).map((c) => c[2].idempotencyKey);
+      expect(keys[1]).toBe(keys[0]);
+    });
+
     it('a PARTIAL refund is not sent to Nomod while partial refunds are off', async () => {
       const shop = await setupShop('nm-partial');
       await enableNomod(shop);

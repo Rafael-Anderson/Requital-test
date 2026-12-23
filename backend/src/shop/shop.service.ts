@@ -243,6 +243,7 @@ export class ShopService {
       defaultLanguage: dto.defaultLanguage,
       defaultDeliveryFee: dto.defaultDeliveryFee,
       taxDisplayText: dto.taxDisplayText,
+      trn: dto.trn === undefined ? undefined : dto.trn || null,
       productDisplayOrientation: dto.productDisplayOrientation,
       productImageZoomEnabled: dto.productImageZoomEnabled,
       showCollectionMenu: dto.showCollectionMenu,

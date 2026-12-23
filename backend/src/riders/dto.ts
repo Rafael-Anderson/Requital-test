@@ -143,14 +143,4 @@ export class RiderHistoryQueryDto {
 }
 
 // What the browser hands back when a rider allows notifications.
-export class PushSubscriptionDto {
-  @IsString()
-  @MaxLength(1000)
-  endpoint!: string;
-
-  @Matches(/^[A-Za-z0-9_-]{80,100}$/)
-  p256dh!: string;
-
-  @Matches(/^[A-Za-z0-9_-]{16,32}$/)
-  auth!: string;
-}
+export { PushSubscriptionDto } from '../push/push-subscription.dto';

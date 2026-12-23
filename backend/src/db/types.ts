@@ -104,6 +104,7 @@ export interface OrderRow {
   paymentSessionClaimToken: string | null;
   // When "we received your order" was announced (CAS from NULL, so once).
   placedNotifiedAt: Date | null;
+  staffPushedAt: Date | null;
   // The checkout URL last handed to the shopper for this order and when (DB clock);
   // lets a replay return the same open session. Internal: stripAttribution removes it.
   paymentSessionUrl: string | null;
@@ -314,6 +315,10 @@ export interface OrderreturnRow {
   restocked: boolean;
   status: string;
   providerRefundStatus: string | null;
+  manualRefundNote: string | null;
+  manualRefundBy: string | null;
+  manualRefundAt: Date | null;
+  refundRetryAt: Date | null;
   providerRefundKey: string | null;
   staffUserId: number;
   createdAt: Date;

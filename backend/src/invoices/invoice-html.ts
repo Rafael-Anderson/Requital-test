@@ -49,6 +49,8 @@ export interface InvoiceHtmlData {
   shopName: string;
   shopAddress: string | null;
   shopEmail: string | null;
+  // Tax registration number; nothing is printed without one, or on a packing slip.
+  shopTrn?: string | null;
   currency: string;
   order: {
     id: number;
@@ -123,7 +125,10 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
     showMoney && data.order.orderitem.some((i) => i.taxAmount != null);
   const itemRows = data.order.orderitem
     .map((item) => {
-      const variant = meaningfulVariantLabel(item.productName, item.variantLabel);
+      const variant = meaningfulVariantLabel(
+        item.productName,
+        item.variantLabel,
+      );
       const baseName = variant
         ? `${item.productName} - ${variant}`
         : item.productName;
@@ -164,12 +169,12 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
   const due = data.amountDue ?? data.total;
   const codBlock =
     !isCod || data.type === 'CREDIT_NOTE'
-    ? ''
-    : data.type === 'PACKING_SLIP'
-      ? isPaid || Number(due) === 0
-        ? `<div class="cash-block cash-block-paid">PAID &mdash; no collection required</div>`
-        : `<div class="cash-block cash-block-due">CASH TO COLLECT: ${money(due, data.currency)}</div>`
-      : `<div class="cash-due-box"><span class="cash-due-label">Cash Due</span><span class="cash-due-amount">${money(due, data.currency)}</span></div>`;
+      ? ''
+      : data.type === 'PACKING_SLIP'
+        ? isPaid || Number(due) === 0
+          ? `<div class="cash-block cash-block-paid">PAID &mdash; no collection required</div>`
+          : `<div class="cash-block cash-block-due">CASH TO COLLECT: ${money(due, data.currency)}</div>`
+        : `<div class="cash-due-box"><span class="cash-due-label">Cash Due</span><span class="cash-due-amount">${money(due, data.currency)}</span></div>`;
 
   const giftMessage = data.giftMessage?.trim();
   const giftBlock =
@@ -276,6 +281,7 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
       <p class="shop-name">${escapeHtml(data.shopName)}</p>
       ${data.shopAddress ? `<p class="muted">${escapeHtml(data.shopAddress)}</p>` : ''}
       ${data.shopEmail ? `<p class="muted">${escapeHtml(data.shopEmail)}</p>` : ''}
+      ${showMoney && data.shopTrn ? `<p class="muted">TRN: ${escapeHtml(data.shopTrn)}</p>` : ''}
     </div>
     <div>
       <p class="doc-title">${title}</p>

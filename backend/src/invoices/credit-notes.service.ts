@@ -38,6 +38,7 @@ interface CreditNoteSnapshot {
   shopName: string;
   shopAddress: string | null;
   shopEmail: string | null;
+  shopTrn?: string | null;
   customerName: string;
   customerPhone: string;
   customerEmail: string | null;
@@ -234,6 +235,7 @@ export class CreditNotesService {
       shopName: source.shopDisplayName ?? source.shopName,
       shopAddress: source.shopAddress,
       shopEmail: source.shopEmail,
+      shopTrn: source.shopTrn ?? null,
       customerName: source.customerName,
       customerPhone: source.customerPhone,
       customerEmail: source.customerEmail,
@@ -408,6 +410,7 @@ export class CreditNotesService {
       shopName: snap.shopName,
       shopAddress: snap.shopAddress,
       shopEmail: snap.shopEmail,
+      shopTrn: snap.shopTrn,
       // The credit note's OWN captured currency, never the shop's live one.
       currency: note.currency,
       order: {

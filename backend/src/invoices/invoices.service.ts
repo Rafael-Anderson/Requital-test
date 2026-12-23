@@ -65,6 +65,9 @@ export interface OrderForInvoice {
   shopDisplayName: string | null;
   shopAddress: string | null;
   shopEmail: string | null;
+  // The tax registration number on the day of issue. Optional: an older snapshot has
+  // none, and the document then prints none (it was issued without one).
+  shopTrn?: string | null;
   shopCurrency: string;
   orderitem: {
     productName: string;
@@ -282,7 +285,7 @@ export class InvoicesService {
     }
     const orderRows = await this.db.query<RowDataPacket[]>(
       `SELECT o.*, s.name AS shopName, s.displayName AS shopDisplayName,
-              s.address AS shopAddress, s.email AS shopEmail, o.currency AS shopCurrency,
+              s.address AS shopAddress, s.email AS shopEmail, s.trn AS shopTrn, o.currency AS shopCurrency,
               r.nameEn AS regionName
        FROM \`order\` o JOIN shop s ON s.id = o.shopId
        LEFT JOIN region r ON r.id = o.regionId
@@ -322,6 +325,7 @@ export class InvoicesService {
       shopDisplayName: order.shopDisplayName as string | null,
       shopAddress: order.shopAddress as string | null,
       shopEmail: order.shopEmail as string | null,
+      shopTrn: order.shopTrn as string | null,
       // The ORDER's currency (named shopCurrency for the snapshot shape's sake):
       // every amount on the document is in it, whatever the shop uses today.
       shopCurrency: order.shopCurrency as string,
@@ -422,6 +426,7 @@ export class InvoicesService {
       shopName: order.shopDisplayName ?? order.shopName,
       shopAddress: order.shopAddress,
       shopEmail: order.shopEmail,
+      shopTrn: order.shopTrn,
       currency: invoice.currency,
       // What is still owed in cash: the total less the gift card and the store
       // credit the order was paid with. A packing slip reads the order LIVE; an
