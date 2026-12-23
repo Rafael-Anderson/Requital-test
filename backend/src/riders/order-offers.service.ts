@@ -784,7 +784,9 @@ export class OrderOffersService {
       await loadRiderSettings(query, offer.shopId, offer.outletId)
     ).effective;
     const declined = new Set(
-      asked.filter((a) => a.status === 'declined').map((a) => a.driverId as number),
+      asked
+        .filter((a) => a.status === 'declined')
+        .map((a) => a.driverId as number),
     );
     const before = new Set(asked.map((a) => a.driverId as number));
     return (await loadCandidates(query, offer.shopId, order))
