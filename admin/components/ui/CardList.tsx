@@ -140,9 +140,9 @@ export function CardRowMenu({ label, items }: { label: string; items: CardMenuIt
           aria-haspopup="menu"
           aria-expanded={open}
           aria-label={label}
-          className="inline-flex items-center justify-center rounded-full p-2 text-text-muted hover:bg-black/5 dark:hover:bg-white/10"
+          className="inline-flex items-center justify-center rounded max-md:rounded-full p-2 text-text-muted hover:bg-black/5 dark:hover:bg-white/10"
         >
-          <MoreVertical className="size-5" />
+          <MoreVertical className="size-4 max-md:size-5" />
         </button>
       )}
     >
