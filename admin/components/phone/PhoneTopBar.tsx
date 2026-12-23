@@ -11,7 +11,7 @@ import FilterButton from "@/components/phone/FilterButton";
 import NoticeSheet from "@/components/phone/NoticeSheet";
 import { useAuth } from "@/lib/auth-context";
 import { useNotices } from "@/lib/notices";
-import { barItems, phoneBackFor, usePhoneChrome } from "@/lib/phone-chrome";
+import { isMainScreen, phoneBackFor, usePhoneChrome } from "@/lib/phone-chrome";
 
 export const HEADER_ACTIONS_ID = "phone-header-actions";
 const ICON = "flex size-11 cursor-pointer items-center justify-center rounded-full text-text-secondary transition-colors active:bg-border-light dark:text-zinc-200 dark:active:bg-white/10";
@@ -24,7 +24,7 @@ export default function PhoneTopBar({ storeUrl }: { storeUrl: string | null }) {
   const { title, subtitle, back, tabs, waiting } = usePhoneChrome();
   const notices = useNotices();
   const [sheet, setSheet] = useState<"section" | "alerts" | null>(null);
-  const main = barItems(user).some((i) => i.href === path);
+  const main = isMainScreen(path);
   const inTabs = tabs.length > 1 && tabs.some((t) => t.href === path);
   // A section's own heading names the section; its tab names the page.
   const shown = (inTabs && tabs.find((t) => t.href === path)?.label) || title;

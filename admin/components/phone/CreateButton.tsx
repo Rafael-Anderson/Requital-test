@@ -5,8 +5,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { Plus } from "lucide-react";
 import HeaderActions from "@/components/phone/HeaderActions";
-import { useAuth } from "@/lib/auth-context";
-import { barItems } from "@/lib/phone-chrome";
+import { isMainScreen } from "@/lib/phone-chrome";
 
 const LOOK = "flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-accent text-white transition-[background-color,transform] active:scale-95 active:bg-accent-hover md:hidden";
 
@@ -15,8 +14,7 @@ const LOOK = "flex size-11 shrink-0 cursor-pointer items-center justify-center r
 // bar everywhere else.
 export default function CreateButton({ label, href, onClick, children }: { label: string; href?: string; onClick?: () => void; children: ReactNode }) {
   const path = usePathname();
-  const { user } = useAuth();
-  const main = barItems(user).some((i) => i.href === path);
+  const main = isMainScreen(path);
   const plus = href ? (
     <Link href={href} aria-label={label} className={LOOK}>
       <Plus className="size-6" aria-hidden="true" />

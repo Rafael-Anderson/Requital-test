@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode, useRef } from "react";
 import Link from "next/link";
 import { BarChart3, ChevronRight, Package, Plus, Tag, type LucideIcon } from "lucide-react";
 import BranchBar from "@/components/BranchBar";
@@ -36,18 +36,22 @@ export default function PhoneHome({ greeting, published }: { greeting: string; p
   const [home, setHome] = useState<HomeAnswer | null>(null);
   const [failed, setFailed] = useState(false);
 
-  const refresh = useCallback(async () => {
-    try {
-      setHome(await getHome(selectedOutletId ?? undefined));
-      setFailed(false);
-    } catch {
+  // `latest` drops the answer for a branch that is no longer the chosen one.
+  const latest = useRef(0);
+  const refresh = useCallback(() => {
+    const mine = ++latest.current;
+    getHome(selectedOutletId ?? undefined)
+      .then((answer) => {
+        if (mine !== latest.current) return;
+        setHome(answer);
+        setFailed(false);
+      })
       // Keeps the last numbers on screen; the next poll tries again.
-      setFailed(true);
-    }
+      .catch(() => mine === latest.current && setFailed(true));
   }, [selectedOutletId]);
   useEffect(() => {
-    void refresh();
-    const id = setInterval(() => document.visibilityState === "visible" && void refresh(), REFRESH_MS);
+    refresh();
+    const id = setInterval(() => document.visibilityState === "visible" && refresh(), REFRESH_MS);
     return () => clearInterval(id);
   }, [refresh]);
 
@@ -72,7 +76,7 @@ export default function PhoneHome({ greeting, published }: { greeting: string; p
       {!home ? (
         failed ? (
           <div className={CARD}>
-            <LoadFailed what="today" onRetry={() => void refresh()} />
+            <LoadFailed what="today" onRetry={refresh} />
           </div>
         ) : (
           <div role="status" aria-label="Loading today" className="space-y-4">

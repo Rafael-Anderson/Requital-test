@@ -3,8 +3,7 @@
 import { useRef, useState, type HTMLAttributes, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { ChevronDown } from "lucide-react";
-import { useAuth } from "@/lib/auth-context";
-import { barItems, usePhoneChrome, usePhoneTitle } from "@/lib/phone-chrome";
+import { isMainScreen, usePhoneChrome, usePhoneTitle } from "@/lib/phone-chrome";
 import FilterButton from "@/components/phone/FilterButton";
 import SectionSheet from "@/components/phone/SectionSheet";
 
@@ -16,11 +15,10 @@ import SectionSheet from "@/components/phone/SectionSheet";
 export default function PageTitle({ subtitle, phone, actions, className = "", children, ...rest }: HTMLAttributes<HTMLHeadingElement> & { subtitle?: string; phone?: string; actions?: ReactNode }) {
   const ref = useRef<HTMLHeadingElement>(null);
   const path = usePathname();
-  const { user } = useAuth();
   const { tabs } = usePhoneChrome();
   const [open, setOpen] = useState(false);
   usePhoneTitle(ref, subtitle);
-  const main = barItems(user).some((i) => i.href === path);
+  const main = isMainScreen(path);
   const pick = main && path !== "/" && tabs.length > 1;
   return (
     <>

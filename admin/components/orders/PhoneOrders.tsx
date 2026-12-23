@@ -143,7 +143,7 @@ export default function PhoneOrders({
           Scheduled for later
         </button>
       ) : (
-        <div role="tablist" aria-label="Orders" className="mb-3 grid grid-cols-4 gap-1 rounded-2xl bg-[#E9ECEC] p-1 dark:bg-white/10">
+        <div role="tablist" aria-label="Orders" className="mb-3 flex gap-1 rounded-2xl bg-[#E9ECEC] p-1 dark:bg-white/10">
           {TABS.map((t) => {
             const on = t.key === show;
             const n = count(t.key);
@@ -154,7 +154,7 @@ export default function PhoneOrders({
                 role="tab"
                 aria-selected={on}
                 onClick={() => go(t.key)}
-                className={`flex min-h-12 min-w-0 cursor-pointer items-center justify-center gap-1 rounded-xl text-[15px] font-bold transition-colors ${
+                className={`flex min-h-12 min-w-0 flex-1 basis-0 cursor-pointer items-center justify-center gap-1 rounded-xl text-[15px] font-bold transition-colors ${
                   on ? "bg-white text-text-primary shadow-[0_1px_3px_rgba(10,22,24,.12)] dark:bg-zinc-700 dark:text-zinc-50" : "text-text-secondary dark:text-zinc-300"
                 }`}
               >

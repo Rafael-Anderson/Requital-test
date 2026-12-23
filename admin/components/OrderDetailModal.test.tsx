@@ -7,6 +7,7 @@ import type { Order } from "@/lib/types";
 
 afterEach(cleanup);
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/lib/auth-context", () => ({
   useAuth: () => ({ user: { role: "admin" } }),
 }));

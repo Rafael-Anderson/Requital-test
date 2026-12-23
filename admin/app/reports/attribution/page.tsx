@@ -10,7 +10,6 @@ import { Table, THead, TBody, TH, TR, TD } from "@/components/ui/Table";
 import { TableSkeleton } from "@/components/ui/Skeleton";
 import LoadFailed from "@/components/ui/LoadFailed";
 import EmptyState from "@/components/ui/EmptyState";
-import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import Combobox from "@/components/ui/Combobox";
 import InlineErrorMessage from "@/components/ui/InlineErrorMessage";

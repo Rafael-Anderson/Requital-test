@@ -26,8 +26,7 @@ export class HomeService {
 
   async get(ctx: TenantContext, requestedOutletId?: number) {
     const outletId = resolveOutletFilter(ctx, requestedOutletId);
-    const can = (permission: Permission) =>
-      this.can(ctx, outletId, permission);
+    const can = (permission: Permission) => this.can(ctx, outletId, permission);
     const [orders, dashboard, stock] = await Promise.all([
       can('orders.view'),
       ctx.role === 'cashier' ? false : can('dashboard.view'),

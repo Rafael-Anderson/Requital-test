@@ -28,6 +28,7 @@ vi.mock("@/lib/auth-context", () => ({
 }));
 
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/customers/1",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   useParams: () => ({ id: "1" }),
 }));

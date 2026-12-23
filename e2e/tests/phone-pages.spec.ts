@@ -19,6 +19,11 @@ const SHOTS = process.env.PHONE_SHOTS;
 const only = process.env.PHONE_ONLY?.split(',');
 const roles = process.env.PHONE_ROLES?.split(',');
 
+// A hundred pages in one test: no trace of them all, and a real finding fails once. A page
+// that did not load is opened again below.
+test.use({ trace: 'off' });
+test.describe.configure({ retries: 0 });
+
 let seed: PhoneSeed;
 test.beforeAll(async () => {
   test.setTimeout(300_000);
@@ -96,6 +101,7 @@ async function check(browser: Browser, who: Role | 'platform' | 'guest', routes:
   if (process.env.PHONE_DARK) await context.addInitScript(() => { localStorage.setItem('requital_theme', 'dark'); });
   await context.route('**/uploads/phone-flower-*', (r) => r.fulfill({ contentType: 'image/svg+xml', body: flowerSvg(r.request().url()) }));
   const queue = [...routes];
+  const again = new Set<string>();
   await Promise.all(
     Array.from({ length: PARALLEL }, async () => {
       const page = await context.newPage();
@@ -122,6 +128,12 @@ async function check(browser: Browser, who: Role | 'platform' | 'guest', routes:
           // The owner sees every button there is, so the owner opens them for everybody.
           if (who === 'admin' || who === 'platform') await checkOpened(page, who, route, url, found);
         } catch (error) {
+          if (!again.has(route) && !String(error).includes('signed out')) {
+            again.add(route);
+            queue.push(route);
+            await page.goto('about:blank').catch(() => undefined);
+            continue;
+          }
           found.push({ rule: 'runs-off-screen', what: `could not open: ${String(error).slice(0, 160)}`, size: '', at: `${who} ${route}` });
           await page.goto('about:blank').catch(() => undefined);
         }

@@ -75,15 +75,17 @@ export default function PhoneOrder({ orderId }: { orderId: number }) {
   const ridersOn = useRidersOn();
   const rider = useRiderState(orderId, !!order && ridersOn && canGoToRider(order));
 
-  const refresh = useCallback(async () => {
-    try {
-      setOrder(await getOrder(orderId));
-      setError(null);
-      setChanges((n) => n + 1);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load order");
-    }
-  }, [orderId]);
+  const refresh = useCallback(
+    () =>
+      getOrder(orderId)
+        .then((loaded) => {
+          setOrder(loaded);
+          setError(null);
+          setChanges((n) => n + 1);
+        })
+        .catch((err) => setError(err instanceof Error ? err.message : "Failed to load order")),
+    [orderId],
+  );
   useEffect(() => {
     void refresh();
     getShopBasics()

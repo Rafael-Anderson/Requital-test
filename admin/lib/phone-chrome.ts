@@ -140,6 +140,11 @@ export function barItems(user: AuthUser | null | undefined): BarItem[] {
   ].filter((item) => item.href === "/more" || canOpen(user, item.href));
 }
 
+// The five main screens keep their large title and the shop's logo above them. A role
+// that has no button for one of them cannot open it either, so this needs no user.
+const MAIN = ["/", "/orders", "/products", "/orders/drivers", "/more"];
+export const isMainScreen = (path: string) => MAIN.includes(path);
+
 const under = (path: string, base: string) => path === base || path.startsWith(`${base}/`);
 
 export function activeBarItem(items: BarItem[], path: string): string {

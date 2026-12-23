@@ -17,7 +17,7 @@ import { getNextAction, type Order } from "@/lib/types";
 import { waLink } from "@/lib/validators";
 import { relativeTime } from "@/lib/format";
 import { useAuth } from "@/lib/auth-context";
-import { canChangeOrders, canWorkOrders, isAdminOrManager } from "@/lib/access";
+import { canChangeOrders, canWorkOrders } from "@/lib/access";
 import StatusBadge from "@/components/StatusBadge";
 import Button from "@/components/ui/Button";
 import InlineErrorMessage from "@/components/ui/InlineErrorMessage";
