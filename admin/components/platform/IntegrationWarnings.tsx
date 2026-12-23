@@ -44,7 +44,7 @@ export default function IntegrationWarnings({ shopId, refreshKey }: { shopId: nu
         <p
           key={r.key}
           role="alert"
-          className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-300"
+          className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-300 [overflow-wrap:anywhere]"
         >
           {r.platformWarning}
         </p>
