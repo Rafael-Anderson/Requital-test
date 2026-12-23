@@ -170,9 +170,9 @@ export default function OrderReturnsSection({
   }
 
   return (
-    <section className="border border-border rounded-lg p-4 dark:border-white/10">
+    <section className="border border-border rounded-lg p-4 dark:border-white/10 max-md:border-0 max-md:p-0">
       <div className="flex items-center justify-between mb-3">
-        <h3 className="font-medium">Returns / refunds</h3>
+        <h3 className="font-medium max-md:sr-only">Returns / refunds</h3>
         {canManage && order.status === "delivered" && !initiating && returnableItems.length > 0 && (
           <Button variant="secondary" size="sm" onClick={() => setInitiating(true)}>
             Process return

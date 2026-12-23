@@ -132,7 +132,7 @@ export default function ProductMediaGallery({
         <>
           <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" aria-label="Take a photo" onChange={(e) => pick(e.target)} />
           <input ref={album} type="file" accept="image/*" multiple className="hidden" aria-label="Choose photos" onChange={(e) => pick(e.target)} />
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="flex gap-2.5 [&>button]:flex-1">
             <button type="button" disabled={uploading} onClick={() => camera.current?.click()} className={`${PLAIN} px-2`}>
               <Camera className="size-5 shrink-0" aria-hidden="true" />
               Take photo

@@ -45,6 +45,9 @@ const OWNERSHIP_MARKERS = [
 ];
 
 const ALLOWLIST = [
+  // New-order notifications, READ only. The outletId is the one on the order row, and the
+  // caller has already matched the person's shop to the order's shop.
+  "push/new-order-push.service.ts:maySee",
   // The phone home screen, READ only. HomeService.get resolves the outlet once through
   // resolveOutletFilter, and every query below it is also scoped by shopId.
   "dashboard/home.service.ts:can",

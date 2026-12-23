@@ -77,13 +77,12 @@ describe('New order notifications for staff', () => {
       .post('/auth/login')
       .send({ email, password: PW })
       .expect(201);
-    const [u] = await fx.db.query<never>(
-      `SELECT id FROM user WHERE email = ?`,
-      [email],
-    );
+    const [u] = await fx.db.query<
+      (import('mysql2').RowDataPacket & { id: number })[]
+    >(`SELECT id FROM user WHERE email = ?`, [email]);
     return {
       token: res.body.accessToken as string,
-      id: (u as { id: number }).id,
+      id: u.id,
     };
   }
   const on = (token: string) =>

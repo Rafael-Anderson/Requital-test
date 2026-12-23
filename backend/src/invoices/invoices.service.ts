@@ -432,7 +432,8 @@ export class InvoicesService {
       // credit the order was paid with. A packing slip reads the order LIVE; an
       // invoice keeps its frozen total and the tenders frozen in its snapshot.
       amountDue: amountDueDecimal({
-        total: invoice.type === 'PACKING_SLIP' ? liveOrder.total : invoice.total,
+        total:
+          invoice.type === 'PACKING_SLIP' ? liveOrder.total : invoice.total,
         giftCardAmount: order.giftCardAmount,
         storeCreditAmount: order.storeCreditAmount,
         currency: invoice.currency,

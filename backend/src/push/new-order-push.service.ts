@@ -95,7 +95,11 @@ export class NewOrderPushService {
   // A branch role can take the orders of one branch away from somebody.
   private async maySee(p: RowDataPacket, outletId: number): Promise<boolean> {
     const own = await this.branchRoles.resolveEffectivePermissions(
-      { userId: p.id, shopId: p.shopId, role: p.role } as TenantContext,
+      {
+        userId: p.id as number,
+        shopId: p.shopId as number,
+        role: p.role as string,
+      } as TenantContext,
       outletId,
     );
     return own === null || own.has('orders.view');

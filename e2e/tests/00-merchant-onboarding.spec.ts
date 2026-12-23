@@ -148,7 +148,7 @@ test('merchant signs up, completes the wizard, creates a product in both editor 
   await page.waitForURL(`${ADMIN_URL}/products`, { timeout: 15_000 });
 
   // --- Switch to Advanced editor mode, then create a second product there ---
-  await page.goto(`${ADMIN_URL}/settings/business/information`);
+  await page.goto(`${ADMIN_URL}/settings/selling/products-stock`);
   await page.getByRole('button', { name: 'Advanced', exact: true }).click();
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByText('saved', { exact: false })).toBeVisible({ timeout: 10_000 });

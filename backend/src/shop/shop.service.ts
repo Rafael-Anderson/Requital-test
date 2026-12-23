@@ -11,12 +11,13 @@ import type { RowDataPacket } from 'mysql2/promise';
 import type { ShopRow } from '../db/types';
 import { UpdateShopDto } from './dto/update-shop.dto';
 import { UpdateShopDomainDto } from './dto/update-shop-domain.dto';
-import {
-  SOCIAL_PLATFORMS,
-  countryCodeFor,
-} from './constants';
+import { SOCIAL_PLATFORMS, countryCodeFor } from './constants';
 import { isValidCustomDomain } from './domain-validation';
-import { normalizeSocialUrl, readSocialLinks, socialUrlProblem } from './social-links';
+import {
+  normalizeSocialUrl,
+  readSocialLinks,
+  socialUrlProblem,
+} from './social-links';
 import {
   VERIFY_RECORD_PREFIX,
   type CustomDomainStatus,
@@ -95,7 +96,10 @@ export class ShopService {
       customDomain: shop.customDomain,
       customDomainStatus: shop.customDomainStatus,
       dynamicThemeBuilderEnabled: Boolean(shop.dynamicThemeBuilderEnabled),
-      riderAccounts: await this.features.isEnabled(ctx.shopId, 'rider_accounts'),
+      riderAccounts: await this.features.isEnabled(
+        ctx.shopId,
+        'rider_accounts',
+      ),
     };
   }
 
