@@ -6,6 +6,7 @@ import { Search } from "lucide-react";
 import Card from "@/components/ui/Card";
 import { searchSettings, settingsGroupsFor } from "@/lib/settings-registry";
 import { useAuth } from "@/lib/auth-context";
+import { useRidersOn } from "@/lib/useRiders";
 import { canOpen } from "@/lib/access";
 
 // The Settings landing page: a search box over every individual setting, and
@@ -13,8 +14,9 @@ import { canOpen } from "@/lib/access";
 export default function SettingsSearch() {
   const [query, setQuery] = useState("");
   const { user } = useAuth();
-  const groups = settingsGroupsFor(user);
-  const hits = searchSettings(query).filter((hit) => canOpen(user, hit.href));
+  const ridersOn = useRidersOn();
+  const groups = settingsGroupsFor(user, ridersOn);
+  const hits = searchSettings(query).filter((hit) => canOpen(user, hit.href) && (ridersOn || hit.href !== "/settings/fulfilment/riders"));
   const searching = query.trim().length > 0;
 
   return (

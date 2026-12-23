@@ -7,6 +7,7 @@ import { cancelOrder, getShop, listOrders } from "@/lib/api";
 import type { Order } from "@/lib/types";
 
 vi.mock("@/lib/api", () => ({
+  getShopBasics: async () => ({ riderAccounts: false }),
   getShop: vi.fn(),
   listOrders: vi.fn(),
   cancelOrder: vi.fn(),

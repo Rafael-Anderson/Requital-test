@@ -22,6 +22,8 @@ export type DeliveryAssignment =
       // The delivery run's state: draft (assigned, not sent), dispatched,
       // in_progress.
       runStatus: string;
+      // They took it from "Send to a rider" (not a run staff are still building).
+      accepted: boolean;
     }
   | {
       // The marketplace's own rider collects the order at the shop.
@@ -54,7 +56,8 @@ export async function loadDeliveryAssignments(
       ids,
     ),
     db.query<RowDataPacket[]>(
-      `SELECT s.orderId, d.name, r.status AS runStatus
+      `SELECT s.orderId, d.name, r.status AS runStatus,
+              EXISTS (SELECT 1 FROM orderoffer f WHERE f.runId = r.id) AS accepted
          FROM deliveryrunstop s
          JOIN deliveryrun r ON r.id = s.runId AND r.shopId = s.shopId
          JOIN driver d ON d.id = r.driverId AND d.shopId = r.shopId
@@ -85,6 +88,7 @@ export async function loadDeliveryAssignments(
       kind: 'driver',
       driverFirstName: name,
       runStatus: r.runStatus as string,
+      accepted: Number(r.accepted) === 1,
     });
   }
   for (const r of slider) {

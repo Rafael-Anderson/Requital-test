@@ -35,6 +35,7 @@ import {
   type Candidate,
   type OrderPlace,
 } from './rider-candidates';
+import { distanceKm } from './distance';
 import { slotStart } from './slot-time';
 import type { SendOrderDto } from './dto';
 
@@ -51,6 +52,9 @@ interface SendableOrder extends OrderPlace {
   deliveryDate: Date | null;
   deliveryTimeSlot: string | null;
   timezone: string;
+  region: string | null;
+  outletLat: number | null;
+  outletLng: number | null;
   external: boolean;
   marketplaceCourier: boolean;
 }
@@ -124,10 +128,12 @@ export class OrderOffersService {
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT o.id, o.shopId, o.outletId, o.shopOrderNumber, o.status, o.orderType, o.readyAt,
               o.regionId, o.area, o.deliveryDate, o.deliveryTimeSlot, o.dropoffLatitude, o.dropoffLongitude,
-              s.timezone,
+              s.timezone, g.nameEn AS region, t.latitude AS outletLat, t.longitude AS outletLng,
               EXISTS (SELECT 1 FROM externaldelivery e WHERE e.orderId = o.id AND e.status <> 'cancelled') AS external,
               EXISTS (SELECT 1 FROM channelorder co WHERE co.orderId = o.id AND co.handover = 'marketplace_courier') AS marketplaceCourier
          FROM \`order\` o JOIN shop s ON s.id = o.shopId
+         JOIN outlet t ON t.id = o.outletId
+         LEFT JOIN region g ON g.id = o.regionId
         WHERE o.id = ? AND o.shopId = ?${outletId === undefined ? '' : ' AND o.outletId = ?'}`,
       outletId === undefined
         ? [orderId, ctx.shopId]
@@ -192,7 +198,12 @@ export class OrderOffersService {
       orderId,
       blocked: blockedReason(order),
       readyAt: order.readyAt,
-      area: order.area,
+      orderNumber: order.shopOrderNumber,
+      area: order.area || order.region,
+      distanceKm: distanceKm(
+        { lat: order.outletLat, lng: order.outletLng },
+        { lat: order.dropoffLatitude, lng: order.dropoffLongitude },
+      ),
       settings: {
         defaultMode: settings.defaultMode,
         acceptEnabled: settings.acceptEnabled,

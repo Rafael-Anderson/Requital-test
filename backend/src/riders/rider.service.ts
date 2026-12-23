@@ -7,7 +7,6 @@ import {
 import type { RowDataPacket } from 'mysql2/promise';
 import { DatabaseService } from '../database/database.service';
 import type { TenantContext } from '../common/tenant-context';
-import { haversineDistanceKm, isUsablePin } from '../common/geo';
 import { amountDueDecimal } from '../common/amount-due';
 import { minorToDecimal, decimalToMinor } from '../drivers/cash';
 import { AuditLogService } from '../audit-log/audit-log.service';
@@ -21,6 +20,7 @@ import type {
 import { OrderOffersService } from './order-offers.service';
 import { loadRiderSettings } from './rider-settings';
 import { startOfDay } from './slot-time';
+import { distanceKm, toPin } from './distance';
 
 const HISTORY_PAGE = 30;
 
@@ -34,11 +34,7 @@ interface Rider {
 const conflict = (code: string, message: string) =>
   new ConflictException({ statusCode: 409, code, message });
 
-const pin = (lat: unknown, lng: unknown) => {
-  if (lat === null || lng === null) return null;
-  const p = { lat: Number(lat), lng: Number(lng) };
-  return isUsablePin(p.lat, p.lng) ? p : null;
-};
+const pin = (lat: unknown, lng: unknown) => toPin({ lat, lng });
 
 // Stops this rider may see: every picked-up run of theirs, and a run not picked
 // up yet only when it came from an order they were given (a run staff are still
@@ -183,7 +179,6 @@ export class RiderService {
       stopIds: live.map((s) => s.id as number),
       offers: rows.map((r) => {
         const shop = pin(r.latitude, r.longitude);
-        const drop = pin(r.dropoffLatitude, r.dropoffLongitude);
         return {
           id: r.id as number,
           round: r.round as number,
@@ -192,13 +187,10 @@ export class RiderService {
           area: (r.area as string | null) || (r.region as string | null),
           region: r.region as string | null,
           branch: { name: r.outletName as string, pin: shop },
-          distanceKm:
-            shop && drop
-              ? Math.round(
-                  haversineDistanceKm(shop.lat, shop.lng, drop.lat, drop.lng) *
-                    10,
-                ) / 10
-              : null,
+          distanceKm: distanceKm(
+            { lat: r.latitude, lng: r.longitude },
+            { lat: r.dropoffLatitude, lng: r.dropoffLongitude },
+          ),
           items: Number(r.items),
           deliveryDate: r.deliveryDate as Date | null,
           timeSlot: r.deliveryTimeSlot as string | null,

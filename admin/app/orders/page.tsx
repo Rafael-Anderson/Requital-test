@@ -32,7 +32,12 @@ import { canOpen } from "@/lib/access";
 import Money from "@/components/Money";
 import DeliveryAssignmentTag from "@/components/orders/DeliveryAssignmentTag";
 import { sliderCashLine } from "@/lib/delivery-assignment";
-import { Banknote, X } from "lucide-react";
+import { Banknote, Bike, X } from "lucide-react";
+import RiderOfferTag from "@/components/riders/RiderOfferTag";
+import SendToRiderSheet from "@/components/riders/SendToRiderSheet";
+import ManageDeliveryModal from "@/components/ManageDeliveryModal";
+import { canGoToRider } from "@/lib/riders";
+import { useLiveOffers, useRidersOn } from "@/lib/useRiders";
 
 // Card action row (see the row itself): one height for everything, the primary
 // fills the rest of the row, never wraps; secondary actions are 32px squares.
@@ -78,6 +83,12 @@ function OrdersPageContent() {
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
   // The quick Cancel on a card opens the same dialog as the detail modal's Cancel.
   const [cancelling, setCancelling] = useState<Order | null>(null);
+  // "Send to a rider" for one card, and the Slider booking it can lead to.
+  const [sending, setSending] = useState<Order | null>(null);
+  const [booking, setBooking] = useState<Order | null>(null);
+  const ridersOn = useRidersOn();
+  const { offers, refresh: refreshOffers } = useLiveOffers(ridersOn);
+  const offerOf = useMemo(() => new Map(offers.map((o) => [o.orderId, o])), [offers]);
   const toast = useToast();
   const { selectedOutletId } = useOutletFilter();
   const searchParams = useSearchParams();
@@ -261,6 +272,7 @@ function OrdersPageContent() {
                         <div className="mb-1 flex min-w-0 flex-wrap items-center gap-1">
                           <OrderSourceTag order={order} />
                           <DeliveryAssignmentTag assignment={order.deliveryAssignment} />
+                          <RiderOfferTag offer={offerOf.get(order.id)} />
                         </div>
                         {order.addressUnverified && (
                           <div className="mb-1">
@@ -360,6 +372,18 @@ function OrdersPageContent() {
                               <Banknote className="size-4" aria-hidden="true" />
                             </Button>
                           )}
+                          {ridersOn && canGoToRider(order) && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              className={CARD_ICON}
+                              aria-label="Send to a rider"
+                              title="Send to a rider"
+                              onClick={() => setSending(order)}
+                            >
+                              <Bike className="size-4" aria-hidden="true" />
+                            </Button>
+                          )}
                           {!marketplace && (
                             <Button
                               size="sm"
@@ -386,6 +410,19 @@ function OrdersPageContent() {
         onClose={() => setSelectedOrderId(null)}
         onChanged={refresh}
       />
+
+      {sending && (
+        <SendToRiderSheet
+          orderId={sending.id}
+          onClose={() => setSending(null)}
+          onChanged={() => {
+            void refreshOffers();
+            void refresh();
+          }}
+          onSlider={() => setBooking(sending)}
+        />
+      )}
+      {booking && <ManageDeliveryModal order={booking} onClose={() => setBooking(null)} onChanged={refresh} />}
 
       {cancelling && (
         <CancelOrderDialog

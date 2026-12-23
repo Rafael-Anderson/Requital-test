@@ -67,6 +67,7 @@ describe('loadDeliveryAssignments', () => {
       kind: 'driver',
       driverFirstName: 'Rashid',
       runStatus: 'dispatched',
+      accepted: false,
     });
     expect(m.get(3)).toMatchObject({
       kind: 'slider',

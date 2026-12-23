@@ -112,6 +112,8 @@ export interface Order {
   // Who is taking the order out: a Slider rider or an in-house driver (first
   // name only). Absent on an older API; null when neither.
   deliveryAssignment?: DeliveryAssignment | null;
+  // "Ready to leave" (shops with riders only).
+  readyAt?: string | null;
   orderType: string | null;
   status: OrderStatus;
   paymentStatus: "unpaid" | "paid" | "refunded";
@@ -485,6 +487,8 @@ export type DeliveryAssignment =
       kind: "driver";
       driverFirstName: string;
       runStatus: string;
+      // They took it from "Send to a rider".
+      accepted?: boolean;
     }
   | {
       // The marketplace's own rider collects the order at the shop.

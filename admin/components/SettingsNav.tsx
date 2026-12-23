@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { ArrowUpRight } from "lucide-react";
 import { settingsGroupsFor } from "@/lib/settings-registry";
 import { useAuth } from "@/lib/auth-context";
+import { useRidersOn } from "@/lib/useRiders";
 
 // The grouped Settings sidebar (audit §14.4). Driven by the same registry as
 // the landing page and its search, so the three can never disagree. Pages that
@@ -13,7 +14,8 @@ import { useAuth } from "@/lib/auth-context";
 export default function SettingsNav() {
   const pathname = usePathname();
   const { user } = useAuth();
-  const groups = settingsGroupsFor(user);
+  const ridersOn = useRidersOn();
+  const groups = settingsGroupsFor(user, ridersOn);
 
   return (
     <nav

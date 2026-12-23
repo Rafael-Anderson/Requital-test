@@ -1,8 +1,8 @@
 ---
 paths:
-  - "backend/src/{delivery-zones,delivery-providers,external-deliveries,drivers,regions,outlets,maps-health}/**"
+  - "backend/src/{delivery-zones,delivery-providers,external-deliveries,drivers,riders,regions,outlets,maps-health}/**"
   - "admin/app/driver/**"
-  - "admin/components/**/*{Delivery,Slider,Zone,Map,Dropoff}*"
+  - "admin/components/**/*{Delivery,Slider,Zone,Map,Dropoff,Rider}*"
   - "{admin,storefront}/components/MapPicker.tsx"
 ---
 # Delivery
@@ -27,5 +27,10 @@ Background: `docs/reference/delivery.md`. Slider evidence and triage: `docs/runb
 - A driver record may belong to a login (`driver.userId`, role `rider` or `canDeliver`), then it is edited on the Team page only. Run links still work without one: `X-Driver-Token` header only, hash stored, every failure the same 404.
 - Proof photos are private: staff read them through the staff endpoint, the buyer only through `GET /public/orders/delivery-photo` under the one rule in `buyer-delivery-photo.ts`. Never send one to the receiver. If storage moves to S3, deny public reads of `delivery-proof/`.
 - Dispatch is all or nothing. Cash is recorded through `OrdersService.collectCash`.
+
+**Order offers** (`docs/reference/order-offers.md`)
+- `OrderOffersService.give()` is the only way an order becomes a rider's: the rider's row lock, then one compare-and-swap on `orderoffer`. An accepted offer is an ordinary one-stop run.
+- Before accepting, a rider's answer holds no name, phone, address or note. After the stop is closed, neither.
+- Everything sits behind `rider_accounts`. A new rider route needs `@RiderRoute()` and a line in `test/helpers/role-routes.ts`.
 
 **Maps.** `MapPicker.tsx` exists twice, on purpose. The loader's `onerror` does not catch billing or key errors: listen to `gm_authFailure`. Nominatim is called only from an explicit user action or the Slider dropoff lookup.
