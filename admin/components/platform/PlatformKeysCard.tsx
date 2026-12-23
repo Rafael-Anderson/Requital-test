@@ -94,7 +94,7 @@ export default function PlatformKeysCard() {
           className="flex items-start gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-100"
         >
           <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-300" aria-hidden />
-          <div>
+          <div className="max-md:min-w-0 max-md:[overflow-wrap:anywhere]">
             <div className="font-semibold">Merchant WhatsApp alerts are off; alerts go by email.</div>
             <div className="text-amber-100/80">
               Set PLATFORM_WHATSAPP_PHONE_NUMBER_ID and PLATFORM_WHATSAPP_ACCESS_TOKEN below to send them by WhatsApp.
@@ -120,7 +120,7 @@ export default function PlatformKeysCard() {
                     <li key={k.name} className="flex flex-col gap-2 p-3 md:flex-row md:items-start md:justify-between">
                       <div className="min-w-0">
                         <div className="break-all font-mono text-sm text-slate-200">{k.name}</div>
-                        <div className="text-xs text-slate-400">{k.description}</div>
+                        <div className="text-xs max-md:text-sm text-slate-400">{k.description}</div>
                         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                           <span
                             className={

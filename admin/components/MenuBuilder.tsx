@@ -1,5 +1,6 @@
 "use client";
 
+import TouchGrip from "@/components/phone/TouchGrip";
 import { useEffect, useState } from "react";
 import { GripVertical, Pencil, Plus, Trash2, X } from "lucide-react";
 import {
@@ -170,9 +171,9 @@ function MegaColumnEditor({
       className={`rounded-lg border border-border dark:border-white/10 p-3 space-y-2 ${draggedIndex === index ? "opacity-40" : ""}`}
     >
       <div className="flex items-center gap-2">
-        <span className="cursor-grab active:cursor-grabbing text-text-faint shrink-0" aria-hidden>
+        <TouchGrip className="cursor-grab active:cursor-grabbing text-text-faint shrink-0">
           <GripVertical className="size-4" />
-        </span>
+        </TouchGrip>
         <Input label="Column title" value={column.title} onChange={(e) => onTitleChange(e.target.value)} wrapperClassName="flex-1" />
         <Tooltip label="Remove column" align="end">
           <button
@@ -649,9 +650,9 @@ export default function MenuBuilder({ variant = "inline", onClose }: { variant?:
             selected ? "bg-accent/10" : "hover:bg-black/[0.02] dark:hover:bg-white/[0.03]"
           } ${draggedId === item.id ? "opacity-40" : ""}`}
         >
-          <span className="cursor-grab active:cursor-grabbing text-text-faint shrink-0" aria-hidden>
+          <TouchGrip className="cursor-grab active:cursor-grabbing text-text-faint shrink-0">
             <GripVertical className="size-4" />
-          </span>
+          </TouchGrip>
           {isModal ? (
             <button
               type="button"

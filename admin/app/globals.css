@@ -512,6 +512,44 @@ input:autofill:focus {
     --text-xs: 0.8125rem;
     --text-sm: 0.9375rem;
   }
+  :root {
+    --color-text-muted: #5f6967;
+    --color-text-faint: #66706e;
+    --color-neutral-chip-text: #5f6967;
+  }
+  .text-amber-600 {
+    color: var(--color-amber-700);
+  }
+  .dark .text-amber-600 {
+    color: var(--color-amber-400);
+  }
+  .text-text-faint\/80 {
+    color: var(--color-text-faint);
+  }
+  :is(.text-green-600, .text-emerald-600) {
+    color: var(--color-green-700);
+  }
+  .dark :is(.text-green-600, .text-emerald-600) {
+    color: var(--color-green-400);
+  }
+  /* Dark phones: the quiet greys and the brand teal were picked for white cards. */
+  .dark {
+    --color-text-secondary: #d4d4d8;
+    --color-text-muted: #a1a1aa;
+    --color-text-faint: #a1a1aa;
+    --color-accent-text: var(--color-brand-mint);
+    --color-accent-tint: #12292b;
+  }
+  .dark :is(.text-accent, .text-accent-text):not([class*="dark:text-"], [class*="bg-white"]),
+  .dark [class*="dark:text-accent"] {
+    color: var(--color-brand-mint);
+  }
+  .dark :is([class*="dark:text-zinc-500"], [class*="dark:text-zinc-600"]) {
+    color: var(--color-text-faint);
+  }
+  .dark :is(input, select) {
+    color-scheme: dark;
+  }
   :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select, textarea, [contenteditable="true"]) {
     font-size: 1rem !important;
   }
@@ -533,7 +571,7 @@ input:autofill:focus {
   }
   /* A sentence is at least 14px; labels and chips keep 13px. */
   :is(p, li, label, code).text-xs,
-  :is(ol, ul).text-xs > li,
+  :is(ol, ul):is(.text-xs, [class*="text-[13"]) > li,
   :is(p, li, label, span)[class*="text-[13"],
   :is(p, li, label, span)[class*="text-[12.5px]"] {
     font-size: 0.875rem;

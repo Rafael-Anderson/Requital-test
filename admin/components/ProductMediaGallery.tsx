@@ -1,5 +1,6 @@
 "use client";
 
+import TouchGrip from "@/components/phone/TouchGrip";
 import { useState } from "react";
 import { GripVertical, Star, X } from "lucide-react";
 import { resolveImageUrl, uploadProductImage } from "@/lib/api";
@@ -66,7 +67,7 @@ export default function ProductMediaGallery({
     <div>
       <label className="text-sm font-medium text-text-secondary dark:text-zinc-400 block mb-1.5">Media</label>
       {images.length > 0 && (
-        <div className="grid grid-cols-3 sm:grid-cols-4 gap-3 mb-3">
+        <div className="grid grid-cols-3 max-md:grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
           {images.map((img, i) => (
             <div key={img.url + i} className="min-w-0">
             <div
@@ -84,17 +85,17 @@ export default function ProductMediaGallery({
                   Featured
                 </span>
               )}
-              <span className="absolute top-1 end-1 p-0.5 rounded bg-black/50 text-white opacity-0 group-hover:opacity-100 transition-opacity">
-                <GripVertical className="size-3.5" />
-              </span>
+              <TouchGrip className="absolute top-1 end-1 p-0.5 rounded bg-black/50 text-white opacity-0 group-hover:opacity-100 max-md:rounded-full max-md:opacity-100 transition-opacity">
+                <GripVertical className="size-3.5 max-md:size-5" />
+              </TouchGrip>
               <Tooltip label="Remove this image">
                 <button
                   type="button"
                   onClick={() => handleRemove(i)}
                   aria-label="Remove image"
-                  className="absolute bottom-1 end-1 p-1 rounded-full bg-black/60 text-white opacity-0 group-hover:opacity-100 hover:bg-red-600 transition-colors cursor-pointer"
+                  className="absolute bottom-1 end-1 p-1 rounded-full bg-black/60 text-white opacity-0 group-hover:opacity-100 hover:bg-red-600 transition-colors cursor-pointer max-md:flex max-md:items-center max-md:justify-center max-md:opacity-100"
                 >
-                  <X className="size-3" />
+                  <X className="size-3 max-md:size-5" />
                 </button>
               </Tooltip>
             </div>

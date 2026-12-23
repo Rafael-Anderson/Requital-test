@@ -51,9 +51,9 @@ export default function PlatformSettingsPage() {
               key={name}
               className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-platform-bg px-3 py-2"
             >
-              <div>
+              <div className="max-md:min-w-0">
                 <div className="text-xs font-semibold uppercase text-slate-500">{name}</div>
-                <div className="font-mono text-sm text-slate-200">{url}</div>
+                <div className="font-mono text-sm text-slate-200 max-md:break-all">{url}</div>
               </div>
               <CopyButton value={url} />
             </div>

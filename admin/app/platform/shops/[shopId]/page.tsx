@@ -176,25 +176,25 @@ export default function PlatformShopDetailPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Section title="Overview">
           <dl className="space-y-2 text-sm">
-            <div className="flex justify-between">
+            <div className="flex justify-between max-md:gap-4 max-md:[&>*:last-child]:text-end">
               <dt className="text-slate-500">Owner</dt>
               <dd className="text-slate-200">
                 {shop.owner ? `${shop.owner.name} · ${shop.owner.email}` : "-"}
               </dd>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between max-md:gap-4 max-md:[&>*:last-child]:text-end">
               <dt className="text-slate-500">Published</dt>
               <dd className="text-slate-200">{shop.published ? "Yes" : "No"}</dd>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between max-md:gap-4 max-md:[&>*:last-child]:text-end">
               <dt className="text-slate-500">Created</dt>
               <dd className="text-slate-200">{new Date(shop.createdAt).toLocaleDateString()}</dd>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between max-md:gap-4 max-md:[&>*:last-child]:text-end">
               <dt className="text-slate-500">Orders</dt>
               <dd className="text-slate-200">{shop.orderCount}</dd>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between max-md:gap-4 max-md:[&>*:last-child]:text-end">
               <dt className="text-slate-500">Outlets</dt>
               <dd className="text-slate-200">
                 {shop.outlets.map((o) => o.name).join(", ") || "-"}

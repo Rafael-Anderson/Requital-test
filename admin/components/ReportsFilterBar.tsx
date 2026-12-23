@@ -23,18 +23,20 @@ const selectClass = reportsFilterInputClass;
 
 function DefaultDateRangeControl({ value, onChange }: { value: ReportsFilters; onChange: (filters: ReportsFilters) => void }) {
   return (
-    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
-      <Calendar className="size-4 text-text-faint shrink-0" />
+    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 max-md:grid max-md:w-full max-md:grid-cols-[1fr_auto_1fr] max-[374px]:grid-cols-1">
+      <Calendar className="size-4 text-text-faint shrink-0 max-md:hidden" />
       <input
         type="date"
+        aria-label="From"
         value={value.dateFrom ?? ""}
         max={value.dateTo}
         onChange={(e) => onChange({ ...value, dateFrom: e.target.value || undefined })}
         className={selectClass}
       />
-      <span className="text-text-faint text-[12.5px]">to</span>
+      <span className="text-text-faint text-[12.5px] max-[374px]:sr-only">to</span>
       <input
         type="date"
+        aria-label="To"
         value={value.dateTo ?? ""}
         min={value.dateFrom}
         onChange={(e) => onChange({ ...value, dateTo: e.target.value || undefined })}

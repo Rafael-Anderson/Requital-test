@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import TouchGrip from "@/components/phone/TouchGrip";
 import ActionBar from "@/components/phone/ActionBar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, GripVertical, MousePointerClick, Pencil, Plus, Trash2, X } from "lucide-react";
@@ -359,9 +360,9 @@ export default function BioLinksPage() {
                       draggedId === link.id ? "opacity-40" : ""
                     }`}
                   >
-                    <span className="cursor-grab active:cursor-grabbing text-[#C9D0CE] dark:text-zinc-500 shrink-0" aria-hidden>
+                    <TouchGrip className="cursor-grab active:cursor-grabbing text-[#C9D0CE] dark:text-zinc-500 shrink-0">
                       <GripVertical className="size-3.5" />
-                    </span>
+                    </TouchGrip>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-[13.5px] font-semibold text-text-primary dark:text-zinc-100 truncate">{link.label}</span>

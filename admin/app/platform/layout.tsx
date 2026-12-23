@@ -29,7 +29,7 @@ function PlatformChrome({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="platform-page min-h-screen bg-platform-bg text-slate-100">
-      <div className="border-b border-amber-500/30 bg-amber-500 px-4 py-1.5 text-center text-xs font-bold tracking-wide text-black md:px-6">
+      <div className="border-b border-amber-500/30 bg-amber-500 px-4 py-1.5 text-center text-xs max-md:text-sm font-bold tracking-wide text-black md:px-6">
         PLATFORM ADMIN: this manages every shop on Requital, not one shop&apos;s own settings
       </div>
       {/* Below lg the nav gets its own full-width row that scrolls sideways
@@ -66,7 +66,7 @@ function PlatformChrome({ children }: { children: React.ReactNode }) {
         </div>
         <div className="flex min-w-0 shrink items-center gap-3 text-sm text-slate-400 lg:shrink-0">
           {admin && (
-            <span className="max-w-[40vw] truncate lg:max-w-[14rem]" title={admin.name}>
+            <span className="max-w-[40vw] truncate max-md:hidden lg:max-w-[14rem]" title={admin.name}>
               {admin.name}
             </span>
           )}

@@ -130,7 +130,7 @@ export default function DeliveryIntegrationsPage() {
           </div>
         </Card>
 
-        <Card className="space-y-3 opacity-60">
+        <Card className="space-y-3 opacity-60 max-md:opacity-100">
           <div className="flex items-center gap-3">
             <span className="flex size-9 items-center justify-center rounded-lg bg-neutral-chip-bg text-neutral-chip-text dark:bg-zinc-800 dark:text-zinc-400 shrink-0">
               <Bike className="size-[18px]" strokeWidth={1.8} />

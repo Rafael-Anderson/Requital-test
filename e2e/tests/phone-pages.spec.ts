@@ -37,6 +37,49 @@ async function settle(page: Page) {
 
 interface Found extends PhoneProblem { at: string }
 
+// The buttons that open something: a sheet, a menu or a form. Never one that saves,
+// sends, accepts or deletes.
+const OPENS = /^(filter|new |add|create|edit|import|more|options|actions|set up|how |invite|merge|issue|adjust|change|choose|account|alerts|notifications|sections|order type|enter|receive|log |see |view )/i;
+const OPENED = '[role="dialog"], [role="menu"]';
+
+const opened = new Set<string>();
+
+// Opens each of them once at the narrowest width and holds what appears to the same rules.
+async function checkOpened(page: Page, who: string, route: string, url: string, found: Found[]) {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const names = await page.$$eval('button, [role="button"]', (els) =>
+    els.filter((e) => e.checkVisibility() && !(e as HTMLButtonElement).disabled).map((e) => ({
+      name: (e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\s+/g, ' '),
+      popup: /^(dialog|menu|true)$/.test(e.getAttribute('aria-haspopup') ?? ''),
+    })),
+  );
+  // One per kind: "Edit Roses" and "Edit Tulips" open the same form, and the alerts and
+  // account menus are the same on every page.
+  const kinds = new Map<string, string>();
+  for (const { name, popup } of names) {
+    if (!name || !(popup || OPENS.test(name)) || (popup && !name.startsWith('Filter') && opened.has(name))) continue;
+    if (popup) opened.add(name);
+    kinds.set(popup || /^(edit|more|actions) /i.test(name) ? name.split(' ')[0] : name.split(' ').slice(0, 2).join(' '), name);
+  }
+  for (const name of [...kinds.values()].slice(0, 12)) {
+    const button = page.getByRole('button', { name, exact: true }).first();
+    await button.click({ timeout: 2_000 }).catch(() => undefined);
+    await page.waitForTimeout(350);
+    const at = `${who} ${route}, "${name.slice(0, 40)}" open, at 320px`;
+    if (new URL(page.url()).pathname + new URL(page.url()).search === url && (await page.locator(OPENED).first().isVisible().catch(() => false))) {
+      for (const p of await phoneProblems(page)) found.push({ ...p, at });
+      if (SHOTS) await page.screenshot({ path: join(SHOTS, `open_${who}${route.replace(/\W+/g, '_')}_${name.slice(0, 24).replace(/\W+/g, '_')}.png`) });
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(250);
+    }
+    // A form may ask before it closes, and a link leaves the page: start clean for the next one.
+    if (new URL(page.url()).pathname + new URL(page.url()).search !== url || (await page.locator(OPENED).first().isVisible().catch(() => false))) {
+      await page.goto(`${ADMIN_URL}${url}`, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+    }
+  }
+}
+
 let visitor = 0;
 async function check(browser: Browser, who: Role | 'platform' | 'guest', routes: string[], found: Found[]) {
   if (who !== 'guest' && who !== 'platform') await renewLogin(seed, who);
@@ -76,6 +119,8 @@ async function check(browser: Browser, who: Role | 'platform' | 'guest', routes:
             await page.waitForTimeout(150);
             await page.screenshot({ path: join(SHOTS, `${who}${route.replace(/\W+/g, '_')}.png`), fullPage: !process.env.PHONE_FOLD });
           }
+          // The owner sees every button there is, so the owner opens them for everybody.
+          if (who === 'admin' || who === 'platform') await checkOpened(page, who, route, url, found);
         } catch (error) {
           found.push({ rule: 'runs-off-screen', what: `could not open: ${String(error).slice(0, 160)}`, size: '', at: `${who} ${route}` });
           await page.goto('about:blank').catch(() => undefined);

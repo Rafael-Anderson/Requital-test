@@ -1,5 +1,6 @@
 "use client";
 
+import TouchGrip from "@/components/phone/TouchGrip";
 import { useState } from "react";
 import { GripVertical, X } from "lucide-react";
 import { resolveImageUrl, uploadThemeImage } from "@/lib/api";
@@ -71,9 +72,9 @@ export default function BannerImageGallery({
               onDrop={() => handleDrop(i)}
               className="flex items-center gap-3 rounded-lg border border-border dark:border-white/10 p-2 cursor-grab"
             >
-              <span className="text-text-faint shrink-0">
+              <TouchGrip className="text-text-faint shrink-0">
                 <GripVertical className="size-4" />
-              </span>
+              </TouchGrip>
               <div className="size-14 shrink-0 rounded-md overflow-hidden bg-black/5 dark:bg-white/5">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={resolveImageUrl(img.url) ?? ""} alt="" className="w-full h-full object-cover" />

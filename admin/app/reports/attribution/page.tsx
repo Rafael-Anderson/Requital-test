@@ -84,18 +84,20 @@ export default function AttributionReportPage() {
     <PageShell>
       <PhoneFilter active={!!(applied.dateFrom || applied.dateTo || applied.outletId)}>
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
-          <Calendar className="size-4 text-text-faint shrink-0" />
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 max-md:grid max-md:w-full max-md:grid-cols-[1fr_auto_1fr] max-[374px]:grid-cols-1">
+          <Calendar className="size-4 text-text-faint shrink-0 max-md:hidden" />
           <input
             type="date"
+            aria-label="From"
             value={draft.dateFrom ?? ""}
             max={draft.dateTo}
             onChange={(e) => setDraft({ ...draft, dateFrom: e.target.value || undefined })}
             className={reportsFilterInputClass}
           />
-          <span className="text-text-faint text-[12.5px]">to</span>
+          <span className="text-text-faint text-[12.5px] max-[374px]:sr-only">to</span>
           <input
             type="date"
+            aria-label="To"
             value={draft.dateTo ?? ""}
             min={draft.dateFrom}
             onChange={(e) => setDraft({ ...draft, dateTo: e.target.value || undefined })}

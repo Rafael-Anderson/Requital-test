@@ -104,7 +104,7 @@ export default function MultiCombobox({
           aria-haspopup="listbox"
           aria-expanded={open}
           aria-controls={listboxId}
-          className="flex min-h-9 w-full items-center justify-between gap-2 rounded-[10px] border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 px-3 py-1.5 text-sm outline-none cursor-pointer transition-shadow focus:border-accent focus:ring-[3px] focus:ring-accent/20"
+          className="flex min-h-9 max-md:min-h-11 w-full items-center justify-between gap-2 rounded-[10px] border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 px-3 py-1.5 text-sm outline-none cursor-pointer transition-shadow focus:border-accent focus:ring-[3px] focus:ring-accent/20"
         >
           {selectedOptions.length === 0 ? (
             <span className="truncate text-start text-text-faint">{placeholder}</span>

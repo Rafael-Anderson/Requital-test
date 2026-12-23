@@ -1,5 +1,6 @@
 "use client";
 
+import TouchGrip from "@/components/phone/TouchGrip";
 import PhoneFilter from "@/components/phone/PhoneFilter";
 import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -111,7 +112,7 @@ export default function CollectionsPage() {
 
       {error && <InlineErrorMessage className="mb-3">{error}</InlineErrorMessage>}
 
-      <div className="rounded-lg border border-border dark:border-white/10 overflow-hidden">
+      <div className="rounded-lg border border-border dark:border-white/10 overflow-hidden max-md:rounded-[18px] max-md:bg-surface max-md:dark:bg-zinc-900">
         {collections === null ? (
           error ? (
             <LoadFailed what="collections" onRetry={refresh} />
@@ -151,9 +152,9 @@ export default function CollectionsPage() {
                     </div>
                   )}
                   <div className="flex min-w-0 items-center gap-2 py-2.5 ps-2 text-sm">
-                    <span className="cursor-grab active:cursor-grabbing text-text-faint shrink-0" aria-hidden>
+                    <TouchGrip className="cursor-grab active:cursor-grabbing text-text-faint shrink-0">
                       <GripVertical className="size-4" />
-                    </span>
+                    </TouchGrip>
                     <span className="font-medium">{c.name}</span>
                     <span className="text-text-faint ms-2 text-xs">{c.slug}</span>
                     {c.collectionType === "automated" && (
