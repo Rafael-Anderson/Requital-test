@@ -17,7 +17,11 @@ import { ChannelConnectionsService } from '../../channel-connections.service';
 import type { CanonicalChannelLine } from '../../channel.types';
 import { inclusiveVat } from '../../inclusive-vat';
 import { DeliverooChannelProvider } from './deliveroo-channel.provider';
-import { orderSnapshot, type OrderSnapshot } from './deliveroo-order.mapper';
+import {
+  orderSnapshot,
+  type OrderSnapshot,
+  type SnapshotLine,
+} from './deliveroo-order.mapper';
 import { pickingOrderInfo, type PickingOrderInfo } from './deliveroo-retail';
 
 const logger = createLogger('DeliverooOrderSync');
@@ -35,9 +39,85 @@ export interface SyncActor {
 }
 const DELIVEROO: SyncActor = { userId: null, label: 'Deliveroo' };
 
+// An item we asked Deliveroo to change: how many there were, and whether it
+// leaves the order (removed or replaced) instead of only getting a lower quantity.
+export interface AskedChange {
+  id: string;
+  quantity: number;
+  leaves: boolean;
+}
+
 type Line = CanonicalChannelLine;
+type StoredItem = PickingOrderInfo['items'][number];
 const goodsOf = (lines: Line[]) =>
   lines.reduce((s, l) => s + l.unitPriceMinor * l.quantity, 0);
+
+// The new total when Deliveroo does not send one: the old one with the
+// difference in goods. Not when the old total did not cover its own goods (the
+// sandbox ignores quantities): then the difference means nothing, and the last
+// figure Deliveroo gave stays.
+export function totalWithoutAnswer(
+  total: number,
+  oldGoods: number,
+  newGoods: number,
+  discount: number,
+): number {
+  return total < oldGoods - discount
+    ? total
+    : Math.max(0, total - oldGoods + newGoods);
+}
+
+// Which stored items a payload that does not list them leaves on the order. A
+// reply can list only the changed items, so being absent never removes one. It
+// left only if Deliveroo says so (archived_items, amends), if we asked for it, or
+// if it came back under a new id.
+export function splitMissing(
+  stored: StoredItem[],
+  incoming: StoredItem[],
+  listed: string[],
+  said: string[],
+  asked: AskedChange[],
+): { kept: StoredItem[]; gone: string[] } {
+  const known = new Set(stored.map((i) => i.id));
+  const fresh = incoming.filter((i) => !known.has(i.id));
+  const same = (a: StoredItem, b: StoredItem) =>
+    a.plu !== null || b.plu !== null ? a.plu === b.plu : a.name === b.name;
+  const missing = stored.filter((i) => !listed.includes(i.id));
+  const gone = new Set(
+    missing
+      .filter(
+        (i) =>
+          said.includes(i.id) || asked.some((a) => a.leaves && a.id === i.id),
+      )
+      .map((i) => i.id),
+  );
+  // An explained item takes its own new line first.
+  for (const i of [
+    ...missing.filter((m) => gone.has(m.id)),
+    ...missing.filter((m) => !gone.has(m.id)),
+  ]) {
+    const at = fresh.findIndex((n) => same(i, n));
+    if (at < 0) continue;
+    fresh.splice(at, 1);
+    gone.add(i.id);
+  }
+  return { kept: missing.filter((i) => !gone.has(i.id)), gone: [...gone] };
+}
+
+// Snapshots stored before line ids were kept: taken from the item list.
+function withItemIds(
+  lines: SnapshotLine[],
+  items: StoredItem[],
+): SnapshotLine[] {
+  const free = items.filter((i) => !lines.some((l) => l.itemId === i.id));
+  return lines.map((l) => {
+    if (l.itemId) return l;
+    const at = free.findIndex((i) =>
+      i.plu === null ? i.name === l.name : i.plu === l.externalItemId,
+    );
+    return at < 0 ? l : { ...l, itemId: free.splice(at, 1)[0].id };
+  });
+}
 
 // What makes two snapshots the same order. The keys are listed because MySQL
 // gives JSON back with its keys in another order.
@@ -76,12 +156,17 @@ export class DeliverooOrderSyncService {
   ) {}
 
   // Returns the row id, and whether the payload was newer than what was stored.
+  // `asked`: what we asked for, when this is Deliveroo's answer to it.
+  // `current`: Deliveroo was just asked for the order, so its item list wins over
+  // what we believed was replaced.
   async record(
     conn: ChannelconnectionRow,
     info: PickingOrderInfo,
     order: unknown,
+    opts: { asked?: AskedChange[]; current?: boolean } = {},
   ): Promise<{ id: number; fresh: boolean } | null> {
-    const incoming = orderSnapshot(order);
+    const asked = opts.asked ?? [];
+    const incoming = orderSnapshot(order, asked.length > 0);
     return this.db.transaction(async (c) => {
       const [rows] = await c.query<RowDataPacket[]>(
         `SELECT id, itemsJson, snapshotJson, snapshotVersion, appliedVersion, retiredIdsJson, upstreamUpdatedMs
@@ -93,26 +178,38 @@ export class DeliverooOrderSyncService {
       const id = Number(r.id);
       const retired = new Set((r.retiredIdsJson ?? []) as string[]);
       const itemIds = incoming?.itemIds ?? info.items.map((i) => i.id);
-      const known =
-        r.upstreamUpdatedMs === null ? null : Number(r.upstreamUpdatedMs);
+      const known = Number(r.upstreamUpdatedMs) || null;
       const at = incoming?.updatedAtMs ?? null;
-      if (
-        itemIds.some((i) => retired.has(i)) ||
-        (at !== null && known !== null && at < known)
-      )
+      if (at !== null && known !== null && at < known)
         return { id, fresh: false };
+      if (!opts.current && itemIds.some((i) => retired.has(i))) {
+        // Lists an item that was replaced. Older, unless its time says it is
+        // newer: then one of the two is wrong, and Deliveroo is asked.
+        if (at !== null && known !== null && at > known)
+          await c.query(
+            `UPDATE deliverooorder SET readBack = 1, syncRetryAt = ? WHERE id = ?`,
+            [new Date(), id],
+          );
+        return { id, fresh: false };
+      }
+
+      const stored = (r.itemsJson ?? []) as StoredItem[];
+      const { kept, gone } = splitMissing(
+        stored,
+        info.items,
+        itemIds,
+        incoming?.retiredIds ?? [],
+        asked,
+      );
 
       if (itemIds.length > 0 || incoming) {
-        // In a changed order, an id that is gone was replaced even if it is not
-        // listed. Without a change it proves nothing, so it is not retired.
-        if (incoming?.snapshot.changed)
-          for (const i of (r.itemsJson ?? []) as { id: string }[])
-            if (!itemIds.includes(i.id)) retired.add(i.id);
-        for (const i of incoming?.retiredIds ?? []) retired.add(i);
+        for (const i of itemIds) retired.delete(i);
+        for (const i of [...gone, ...(incoming?.retiredIds ?? [])])
+          retired.add(i);
         await c.query(
           `UPDATE deliverooorder SET itemsJson = ?, retiredIdsJson = ?, upstreamUpdatedMs = ? WHERE id = ?`,
           [
-            JSON.stringify(info.items),
+            JSON.stringify([...info.items, ...kept]),
             JSON.stringify([...retired].slice(-MAX_RETIRED)),
             at ?? known,
             id,
@@ -123,18 +220,41 @@ export class DeliverooOrderSyncService {
 
       const before = r.snapshotJson as OrderSnapshot | null;
       const next = { ...incoming.snapshot };
+      if (before) {
+        const keptIds = new Set(kept.map((i) => i.id));
+        next.lines = [
+          ...next.lines,
+          ...withItemIds(before.lines, stored).filter((l) =>
+            l.itemId
+              ? keptIds.has(l.itemId)
+              : !next.lines.some((n) => n.externalItemId === l.externalItemId),
+          ),
+        ];
+      }
       if (before && before.currency === next.currency) {
-        // A field the answer leaves out keeps what was known; a missing new
-        // total is the old one with the difference in goods.
+        // A field the answer leaves out keeps what was known.
         next.discountMinor ??= before.discountMinor;
         if (next.totalMinor === null && before.totalMinor !== null)
-          next.totalMinor = Math.max(
-            0,
-            before.totalMinor - goodsOf(before.lines) + goodsOf(next.lines),
+          next.totalMinor = totalWithoutAnswer(
+            before.totalMinor,
+            goodsOf(before.lines),
+            goodsOf(next.lines),
+            next.discountMinor ?? 0,
           );
       }
-      if (before && snapshotKey(before) === snapshotKey(next))
+      if (before && snapshotKey(before) === snapshotKey(next)) {
+        await c.query(
+          `UPDATE deliverooorder SET snapshotJson = ? WHERE id = ?`,
+          [JSON.stringify(next), id],
+        );
         return { id, fresh: true };
+      }
+      // A change Deliveroo sent without a time is newer than everything before it.
+      if (at === null && known !== null)
+        await c.query(
+          `UPDATE deliverooorder SET upstreamUpdatedMs = ? WHERE id = ?`,
+          [known + 1, id],
+        );
       const version = Number(r.snapshotVersion) + 1;
       const upToDate = Number(r.appliedVersion) === Number(r.snapshotVersion);
       // The first sight of an unchanged order is only the starting point.
@@ -409,7 +529,12 @@ export class DeliverooOrderSyncService {
     );
     const totalMinor =
       snap.totalMinor ??
-      Math.max(0, minor(order.total) - oldGoods + goodsOf(snap.lines));
+      totalWithoutAnswer(
+        minor(order.total),
+        oldGoods,
+        goodsOf(snap.lines),
+        discountMinor ?? 0,
+      );
 
     const sameLines =
       free.size === 0 &&
@@ -610,7 +735,11 @@ export class DeliverooOrderSyncService {
 
   // Deliveroo's answer to a change was lost, or came without the order: read the
   // order. False when that did not work either; it is then tried again.
-  async readBack(id: number, actor: SyncActor = DELIVEROO): Promise<boolean> {
+  async readBack(
+    id: number,
+    actor: SyncActor = DELIVEROO,
+    asked: AskedChange[] = [],
+  ): Promise<boolean> {
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT connectionId, externalOrderId FROM deliverooorder WHERE id = ?`,
       [id],
@@ -626,7 +755,7 @@ export class DeliverooOrderSyncService {
     const info = order ? pickingOrderInfo({ order }) : null;
     if (
       !info ||
-      !orderSnapshot(order) ||
+      !orderSnapshot(order, asked.length > 0) ||
       info.externalOrderId !== String(rows[0].externalOrderId)
     ) {
       await this.db.execute(
@@ -641,7 +770,7 @@ export class DeliverooOrderSyncService {
       );
       return false;
     }
-    await this.record(conn, info, order);
+    await this.record(conn, info, order, { asked, current: true });
     await this.db.execute(
       `UPDATE deliverooorder SET readBack = 0,
               syncRetryAt = IF(appliedVersion = snapshotVersion, NULL, syncRetryAt)

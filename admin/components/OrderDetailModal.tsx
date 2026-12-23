@@ -49,6 +49,7 @@ import ShopifyOrderPanel from "@/components/shopify/ShopifyOrderPanel";
 import UdoraOrderPanel from "@/components/udora/UdoraOrderPanel";
 import NoonOrderPanel from "@/components/noon/NoonOrderPanel";
 import DeliverooOrderPanel from "@/components/deliveroo/DeliverooOrderPanel";
+import { orderSummary } from "@/lib/order-summary";
 import { orderItemName } from "@/lib/variant-label";
 
 const EXTERNAL_DELIVERY_STATUSES: ExternalDelivery["status"][] = ["pending", "picked_up", "delivered", "failed"];
@@ -376,72 +377,84 @@ export default function OrderDetailModal({
                 <section className="border border-gray-200 rounded-lg p-4 dark:border-white/10">
                   <h3 className="font-medium mb-3">Order summary</h3>
                   {(() => {
-                    const subtotal = order.orderitem.reduce(
-                      (sum, i) => sum + Number(i.priceAtPurchase) * i.quantity,
-                      0,
-                    );
-                    // Orders created before this field existed have no
-                    // stored value — fall back to deriving it from the
-                    // total for those only.
-                    const deliveryFee =
-                      order.deliveryFee !== null ? Number(order.deliveryFee) : Number(order.total) - subtotal;
+                    const { subtotal, discount, deliveryFee, belowItems } = orderSummary(order);
                     return (
                       <>
                         <div className="flex justify-between text-sm">
                           <span className="text-text-muted">Subtotal</span>
                           <span><Money amount={subtotal} currency={order.currency} /></span>
                         </div>
-                        <div className="flex justify-between items-center text-sm">
-                          <span className="text-text-muted">Delivery fee</span>
-                          {editingFee ? (
-                            <div className="flex items-center gap-1.5">
-                              <input
-                                type="number"
-                                min="0"
-                                step="0.01"
-                                autoFocus
-                                value={feeInput}
-                                onChange={(e) => setFeeInput(e.target.value)}
-                                className="h-7 w-24 rounded-md border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 px-2 text-sm text-end outline-none focus:border-accent"
-                              />
-                              <button
-                                onClick={handleSaveFee}
-                                disabled={savingFee}
-                                className="text-xs underline decoration-transparent hover:decoration-current disabled:opacity-40"
-                              >
-                                Save
-                              </button>
-                              <button
-                                onClick={() => setEditingFee(false)}
-                                className="text-xs text-text-faint underline decoration-transparent hover:decoration-current"
-                              >
-                                Cancel
-                              </button>
-                            </div>
-                          ) : (
-                            <span className="flex items-center gap-1.5">
-                              <Money amount={deliveryFee} currency={order.currency} />
-                              {canEditFee && (
-                                <Tooltip label="Override the delivery fee for this order">
-                                  <button
-                                    onClick={() => {
-                                      setFeeInput(deliveryFee.toFixed(2));
-                                      setEditingFee(true);
-                                    }}
-                                    className="text-text-faint hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors cursor-pointer"
-                                    aria-label="Edit delivery fee"
-                                  >
-                                    <Pencil className="size-3" />
-                                  </button>
-                                </Tooltip>
-                              )}
-                            </span>
-                          )}
-                        </div>
+                        {discount > 0 && (
+                          <div className="flex justify-between text-sm">
+                            <span className="text-text-muted">Discount</span>
+                            <span>-<Money amount={discount} currency={order.currency} /></span>
+                          </div>
+                        )}
+                        {deliveryFee !== null && (
+                          <div className="flex justify-between items-center text-sm">
+                            <span className="text-text-muted">Delivery fee</span>
+                            {editingFee ? (
+                              <div className="flex items-center gap-1.5">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="0.01"
+                                  autoFocus
+                                  value={feeInput}
+                                  onChange={(e) => setFeeInput(e.target.value)}
+                                  className="h-7 w-24 rounded-md border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 px-2 text-sm text-end outline-none focus:border-accent"
+                                />
+                                <button
+                                  onClick={handleSaveFee}
+                                  disabled={savingFee}
+                                  className="text-xs underline decoration-transparent hover:decoration-current disabled:opacity-40"
+                                >
+                                  Save
+                                </button>
+                                <button
+                                  onClick={() => setEditingFee(false)}
+                                  className="text-xs text-text-faint underline decoration-transparent hover:decoration-current"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="flex items-center gap-1.5">
+                                <Money amount={deliveryFee} currency={order.currency} />
+                                {canEditFee && (
+                                  <Tooltip label="Override the delivery fee for this order">
+                                    <button
+                                      onClick={() => {
+                                        setFeeInput(deliveryFee.toFixed(2));
+                                        setEditingFee(true);
+                                      }}
+                                      className="text-text-faint hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors cursor-pointer"
+                                      aria-label="Edit delivery fee"
+                                    >
+                                      <Pencil className="size-3" />
+                                    </button>
+                                  </Tooltip>
+                                )}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        {belowItems > 0 && (
+                          <div className="flex justify-between text-sm">
+                            <span className="text-text-muted">Difference from the items</span>
+                            <span>-<Money amount={belowItems} currency={order.currency} /></span>
+                          </div>
+                        )}
                         <div className="flex justify-between text-sm font-medium border-t border-gray-200 dark:border-white/10 mt-2 pt-2">
                           <span>Total</span>
                           <span><Money amount={order.total} currency={order.currency} /></span>
                         </div>
+                        {belowItems > 0 && isMarketplaceChannel(order.channel) && (
+                          <p className="mt-2 text-xs text-warning-text dark:text-amber-300" role="alert">
+                            The marketplace sent a total that is lower than the items on this order. Its total was kept. Check the
+                            order in the marketplace before you prepare it.
+                          </p>
+                        )}
                         {Number(order.storeCreditAmount ?? 0) > 0 && (
                           <>
                             <div className="flex justify-between text-sm mt-1">

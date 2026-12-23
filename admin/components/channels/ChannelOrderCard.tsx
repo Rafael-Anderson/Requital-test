@@ -144,6 +144,17 @@ export default function ChannelOrderCard({
         </p>
       )}
 
+      {order.totalBelowItems && order.total !== null && (
+        <p className="mt-2 flex items-start gap-1.5 text-[12.5px] text-warning-text dark:text-amber-300" role="alert">
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-600" aria-hidden="true" />
+          <span>
+            The marketplace total (<Money amount={order.total} currency={order.currency} />) is lower than the items (
+            <Money amount={order.totalBelowItems} currency={order.currency} />). The marketplace total was kept. Check the
+            order in the marketplace.
+          </span>
+        </p>
+      )}
+
       {order.lastError && <p className="mt-2 text-[12.5px] text-danger-text dark:text-red-400">{order.lastError}</p>}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">

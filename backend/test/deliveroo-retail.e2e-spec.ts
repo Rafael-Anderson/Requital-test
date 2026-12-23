@@ -91,6 +91,7 @@ describe('Deliveroo Retail Platform Suite', () => {
   let amended: [number, unknown] = [200, {}];
   // POST amendments; GET one order (null = only its status); no answer at all.
   let replaced: [number, unknown] = [201, {}];
+  let searched: [number, unknown] | null = null;
   let orderNow: unknown = null;
   let lostAnswer = false;
   let activeOrders: unknown = { orders: [], meta: { page_count: 1 } };
@@ -158,7 +159,10 @@ describe('Deliveroo Retail Platform Suite', () => {
         [status, json] = amended;
       else if (url.endsWith('/reject')) status = 204;
       else if (url.includes('/substitute'))
-        json = [{ substitution_id: 'sub-1', name: 'Tulips', price: 1500 }];
+        [status, json] = searched ?? [
+          200,
+          [{ substitution_id: 'sub-1', name: 'Tulips', price: 1500 }],
+        ];
       else if (url.includes('/amendments')) [status, json] = replaced;
       else if (url.includes('/catalogue/uploads'))
         json = {
@@ -400,6 +404,7 @@ describe('Deliveroo Retail Platform Suite', () => {
     amended = [200, {}];
     replaced = [201, {}];
     orderNow = null;
+    searched = null;
     lostAnswer = false;
     siteStatus = 200;
     siteBrand = 'FAKE-BRAND-R';
@@ -676,8 +681,39 @@ describe('Deliveroo Retail Platform Suite', () => {
       });
       const subs = await r()
         .get(`/deliveroo/orders/${co.orderId}/items/${itemId}/substitutions`)
+        .query({ quantity: 2, needle: ' Red roses ' })
         .set(h(a))
         .expect(200);
+      // limit and quantity are required by Deliveroo; the word is optional.
+      expect(callsTo('/substitute')[0].url).toMatch(
+        /\/substitute\?limit=5&quantity=2&needle=Red%20roses$/,
+      );
+      await r()
+        .get(`/deliveroo/orders/${co.orderId}/items/${itemId}/substitutions`)
+        .set(h(a))
+        .expect(200);
+      expect(callsTo('/substitute')[1].url).toMatch(
+        /\/substitute\?limit=5&quantity=3$/,
+      );
+      for (const quantity of [0, 4])
+        await r()
+          .get(`/deliveroo/orders/${co.orderId}/items/${itemId}/substitutions`)
+          .query({ quantity })
+          .set(h(a))
+          .expect(400);
+      expect(callsTo('/substitute')).toHaveLength(2);
+      // Deliveroo's real refusals, in words staff can act on.
+      for (const [message, want] of [
+        ['No needle provided\n', 'Type a word to search for'],
+        ['substitutions are not allowed for this item', 'changed only once'],
+      ]) {
+        searched = [400, { error: { code: 'bad_request', message } }];
+        const no = await r()
+          .get(`/deliveroo/orders/${co.orderId}/items/${itemId}/substitutions`)
+          .set(h(a))
+          .expect(409);
+        expect((no.body as { message: string }).message).toContain(want);
+      }
       expect(subs.body).toEqual([
         { substitutionId: 'sub-1', name: 'Tulips', priceMinor: 1500 },
       ]);
@@ -813,7 +849,7 @@ describe('Deliveroo Retail Platform Suite', () => {
       await r()
         .post(`${url}/more-time`)
         .set(h(a))
-        .send({ minutes: 21 })
+        .send({ minutes: 11 })
         .expect(400);
       await r()
         .post(`${url}/more-time`)
@@ -1104,7 +1140,7 @@ describe('Deliveroo Retail Platform Suite', () => {
     let vat5 = 0;
     // A placed order: 3 roses at AED 25 and 2 tulips at AED 10.50, both with 5%
     // VAT in the price. Each product starts with 10 in stock.
-    async function twoLines(shop = a, conn = ca) {
+    async function twoLines(shop = a, conn = ca, paid = 9600) {
       if (!vat5) {
         vat5 = (
           await db.execute(
@@ -1155,7 +1191,7 @@ describe('Deliveroo Retail Platform Suite', () => {
         archived_items: [],
         updated_at_epoch_ms: 1_000,
         subtotal: aed(9600),
-        total_price: aed(9600),
+        total_price: aed(paid),
       }) as unknown as Record<string, unknown> & { id: string; items: Item[] };
       await deliverPicking(conn, o);
       const co = await waitFor(async () => {
@@ -1379,6 +1415,181 @@ describe('Deliveroo Retail Platform Suite', () => {
       expect(await stock(lilies)).toBe(10);
       expect(await stock(t.tulips)).toBe(10);
       expect(await stock(t.roses)).toBe(10);
+    });
+
+    // What the sandbox really answers to PUT and POST, and to the GET after it
+    // (order #0387 and #8600, 2026-12-23): ONLY the changed item, under its old
+    // id, nothing archived, no new totals and no time.
+    const sandboxAnswer = (
+      o: Record<string, unknown> & { items: Item[] },
+      items: Item[],
+    ) =>
+      ({
+        ...o,
+        items,
+        archived_items: [],
+        subtotal_after_substitutions: aed(0),
+        total_after_substitutions: aed(0),
+        substituted_items_total: o.total_price,
+        partners_final_order_total: { currency_code: '', fractional: 0 },
+        updated_at_epoch_ms: 0,
+      }) as typeof o;
+
+    it('an answer that lists only the changed item leaves the others on the order', async () => {
+      // The sandbox charges one of each, whatever the quantity: 25 + 10.50.
+      const t = await twoLines(a, ca, 3550);
+      const [roses, tulips] = t.o.items;
+      const answer = sandboxAnswer(t.o, [{ ...roses, quantity: 2 }]);
+      amended = [200, answer];
+      await reduce(t.url, roses.id, 2).expect(201);
+      const want = {
+        total: 35.5,
+        items: [
+          [t.roses.id, 2, 25],
+          [t.tulips.id, 2, 10.5],
+        ],
+      };
+      expect(await state(t.orderId)).toMatchObject(want);
+      expect(await stock(t.roses)).toBe(8);
+      expect(await stock(t.tulips)).toBe(8);
+      const panel = await r().get(t.url).set(h(a)).expect(200);
+      expect(panel.body).toMatchObject({
+        itemsPending: false,
+        items: [
+          { id: roses.id, quantity: 2 },
+          { id: tulips.id, quantity: 2 },
+        ],
+      });
+
+      // The same by polling and by webhook, then an old webhook: no difference.
+      const conn = (await app.get(ChannelConnectionsService).findById(ca.id))!;
+      for (const order of [answer, answer, t.o])
+        await retail.recordPolledOrder(conn, {
+          event: 'order.new',
+          body: { order },
+        });
+      expect(await state(t.orderId)).toMatchObject(want);
+      expect((await deliverooOrder(ca.id, t.o.id)).retiredIdsJson).toEqual([]);
+
+      // The desk says the marketplace total and the items disagree.
+      const desk = await r()
+        .get('/channels/orders?pageSize=100')
+        .set(h(a))
+        .expect(200);
+      expect(
+        (desk.body as { data: Record<string, unknown>[] }).data.find(
+          (o) => o.orderId === t.orderId,
+        ),
+      ).toMatchObject({ total: '35.5', totalBelowItems: '71' });
+
+      // The kept item can still be changed, here removed: an empty answer.
+      amended = [200, sandboxAnswer(t.o, [])];
+      await reduce(t.url, tulips.id, 0).expect(201);
+      expect((await state(t.orderId)).items).toEqual([[t.roses.id, 2, 25]]);
+      expect(await stock(t.tulips)).toBe(10);
+      expect(await timeline(t.orderId)).toHaveLength(2);
+    });
+
+    it('a replacement answered with only the new item replaces that item and nothing else', async () => {
+      const t = await twoLines(a, ca, 3550);
+      const lilies = await t.product('Lilies', 30);
+      replaced = [200, sandboxAnswer(t.o, [t.item(lilies, 'Lilies', 1, 900)])];
+      await r()
+        .post(`${t.url}/items/${t.o.items[1].id}/substitute`)
+        .set(h(a))
+        .send({ substitutionId: 'sub-1', quantity: 1 })
+        .expect(201);
+      expect(callsTo('/amendments')[0].body).toEqual({
+        item_amendments: [
+          {
+            amends: { id: t.o.items[1].id, quantity: 2 },
+            final_quantity: 1,
+            substitution_id: 'sub-1',
+          },
+        ],
+      });
+      expect((await state(t.orderId)).items).toEqual([
+        [t.roses.id, 3, 25],
+        [lilies.id, 1, 9],
+      ]);
+      expect(await stock(t.tulips)).toBe(10);
+      expect(await stock(lilies)).toBe(9);
+      expect(await stock(t.roses)).toBe(7);
+    });
+
+    it('a lost answer under the same item id is read back as made', async () => {
+      const t = await twoLines();
+      lostAnswer = true;
+      orderNow = sandboxAnswer(t.o, [{ ...t.o.items[0], quantity: 2 }]);
+      await reduce(t.url, t.o.items[0].id, 2).expect(201);
+      expect((await state(t.orderId)).items).toEqual([
+        [t.roses.id, 2, 25],
+        [t.tulips.id, 2, 10.5],
+      ]);
+    });
+
+    it('an order that lost an item by an earlier release gets it back when Deliveroo lists it again', async () => {
+      const t = await twoLines();
+      const [roses, tulips] = t.o.items;
+      const row = await deliverooOrder(ca.id, t.o.id);
+      const snap = row.snapshotJson as { lines: { externalItemId: string }[] };
+      await db.execute(
+        `UPDATE deliverooorder SET snapshotJson = ?, itemsJson = ?, retiredIdsJson = ? WHERE id = ?`,
+        [
+          JSON.stringify({ ...snap, lines: snap.lines.slice(0, 1) }),
+          JSON.stringify([
+            { id: roses.id, plu: roses.pos_item_id, quantity: 3 },
+          ]),
+          JSON.stringify([tulips.id]),
+          row.id,
+        ],
+      );
+      await db.execute(
+        `DELETE FROM orderitem WHERE orderId = ? AND productId = ?`,
+        [t.orderId, t.tulips.id],
+      );
+      const now = { ...t.o, updated_at_epoch_ms: 9_000 };
+      orderNow = now;
+      await deliverPicking(ca, now);
+      await waitFor(async () =>
+        (await deliverooOrder(ca.id, t.o.id)).readBack ? true : null,
+      );
+      await sync().retry(new Date(Date.now() + 1000));
+      expect((await state(t.orderId)).items).toEqual([
+        [t.roses.id, 3, 25],
+        [t.tulips.id, 2, 10.5],
+      ]);
+    });
+
+    it('an order that was already cancelled here shows no error when Deliveroo cancels it too', async () => {
+      const t = await twoLines();
+      const desk = async () =>
+        (
+          (await r().get('/channels/orders?pageSize=100').set(h(a)).expect(200))
+            .body as { data: { orderId: number; lastError: string | null }[] }
+        ).data.find((o) => o.orderId === t.orderId);
+      await db.execute(
+        `UPDATE \`order\` SET status = 'cancelled' WHERE id = ?`,
+        [t.orderId],
+      );
+      await deliverPicking(ca, { ...t.o, status: 'canceled' });
+      const co = await waitFor(async () => {
+        const row = await channelOrder(ca.id, t.o.id);
+        return row?.state === 'cancelled_upstream' ? row : null;
+      });
+      await new Promise((res) => setTimeout(res, 300));
+      expect((await channelOrder(ca.id, t.o.id))?.lastError).toBeNull();
+      // A message an earlier release stored is not shown any more.
+      await db.execute(`UPDATE channelorder SET lastError = ? WHERE id = ?`, [
+        "Cannot cancel an order that is already 'cancelled'",
+        co.id as number,
+      ]);
+      expect((await desk())?.lastError).toBeNull();
+      await db.execute(
+        `UPDATE \`order\` SET status = 'delivered' WHERE id = ?`,
+        [t.orderId],
+      );
+      expect((await desk())?.lastError).not.toBeNull();
     });
 
     it('a refusal changes nothing', async () => {

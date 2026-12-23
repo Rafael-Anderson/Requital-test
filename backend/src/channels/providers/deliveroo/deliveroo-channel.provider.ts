@@ -105,6 +105,8 @@ export function pickingRejectReason(reason: string): string {
 }
 
 const PICKING_SPACING_MS = 550;
+// Replacements asked for at once (the portal's scenario 4 uses 5).
+const SUBSTITUTION_LIMIT = 5;
 
 export interface PrepStateItem {
   itemId: string;
@@ -780,7 +782,8 @@ export class DeliverooChannelProvider implements ChannelProvider {
       : { ok: false, message: res.message };
   }
 
-  // PUT .../request-more-time, once per order, 1 to 20 minutes.
+  // PUT .../request-more-time, once per order, 1 to 10 minutes (the
+  // portal's limit; the reference page still says 20).
   requestMoreTime(
     conn: BoundChannelConnection,
     externalOrderId: string,
@@ -836,17 +839,23 @@ export class DeliverooChannelProvider implements ChannelProvider {
   }
 
   // GET /picking/v1/orders/{id}/items/{item}/substitute: allowed replacements.
+  // `limit` and `quantity` are required. `needle` is a search word; without one
+  // the sandbox answers 400 "No needle provided" (2026-12-23).
   async listSubstitutions(
     conn: BoundChannelConnection,
     externalOrderId: string,
     itemId: string,
+    q: { quantity: number; needle?: string },
   ): Promise<
     { substitutionId: string; name: string; priceMinor: number | null }[]
   > {
+    const query =
+      `limit=${SUBSTITUTION_LIMIT}&quantity=${q.quantity}` +
+      (q.needle ? `&needle=${encodeURIComponent(q.needle)}` : '');
     const res = await this.picking(
       conn,
       'GET',
-      `v1/orders/{id}/items/${encodeURIComponent(this.checkId(itemId))}/substitute`,
+      `v1/orders/{id}/items/${encodeURIComponent(this.checkId(itemId))}/substitute?${query}`,
       externalOrderId,
     );
     if (res.status !== 200)
@@ -855,7 +864,7 @@ export class DeliverooChannelProvider implements ChannelProvider {
     return list
       .map((r) => r as Record<string, unknown>)
       .filter((r) => typeof r?.substitution_id === 'string')
-      .slice(0, 50)
+      .slice(0, SUBSTITUTION_LIMIT)
       .map((r) => ({
         substitutionId: String(r.substitution_id).slice(0, 191),
         name: typeof r.name === 'string' ? r.name.slice(0, 200) : 'Item',
@@ -864,12 +873,14 @@ export class DeliverooChannelProvider implements ChannelProvider {
   }
 
   // POST /picking/v1/orders/{id}/amendments with a substitution_id. The whole
-  // line is replaced with the same quantity (VERIFIED).
+  // line is replaced (VERIFIED); `quantity` is what was ordered, `replacements`
+  // how many of the new item are sent.
   async substituteWith(
     conn: BoundChannelConnection,
     externalOrderId: string,
     itemId: string,
     quantity: number,
+    replacements: number,
     substitutionId: string,
   ): Promise<ProviderCallResult> {
     try {
@@ -882,7 +893,7 @@ export class DeliverooChannelProvider implements ChannelProvider {
           item_amendments: [
             {
               amends: { id: this.checkId(itemId), quantity },
-              final_quantity: quantity,
+              final_quantity: replacements,
               substitution_id: this.checkId(substitutionId),
             },
           ],

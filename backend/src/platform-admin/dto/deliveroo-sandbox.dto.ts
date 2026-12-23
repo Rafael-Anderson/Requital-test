@@ -37,6 +37,6 @@ export class RunDeliverooSandboxDto {
   @IsOptional()
   @IsInt()
   @Min(1)
-  @Max(20)
+  @Max(10)
   minutes?: number;
 }

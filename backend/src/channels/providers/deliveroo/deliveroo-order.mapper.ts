@@ -222,11 +222,16 @@ function wasChanged(o: Obj): boolean {
   return Array.isArray(o.archived_items) && o.archived_items.length > 0;
 }
 
+// 0 while something is still on the order is "not worked out" (the sandbox sends
+// it, 2026-12-23), never a free order.
+function totalAfterChange(o: Obj): Money | null {
+  const total = money(o.total_after_substitutions);
+  const left = (Array.isArray(o.items) ? o.items : []).filter(isLive);
+  return total && total.minor === 0 && left.length > 0 ? null : total;
+}
+
 function chargedTotal(o: Obj): Money | null {
-  return (
-    (wasChanged(o) ? money(o.total_after_substitutions) : null) ??
-    money(o.total_price)
-  );
+  return (wasChanged(o) ? totalAfterChange(o) : null) ?? money(o.total_price);
 }
 
 // An item changed to nothing can stay in the list with quantity 0 (VERIFIED:
@@ -235,8 +240,13 @@ const isLive = (i: unknown) => !(isObj(i) && i.quantity === 0);
 
 // The lines and money of a Picking order, to compare with what the Requital
 // order holds. No customer data. Null when the payload does not carry them.
+export type SnapshotLine = CanonicalChannelLine & {
+  // Deliveroo's id for the line. Absent on a snapshot stored before it was kept.
+  itemId?: string | null;
+};
+
 export interface OrderSnapshot {
-  lines: CanonicalChannelLine[];
+  lines: SnapshotLine[];
   currency: string;
   // NULL: items were changed but Deliveroo did not send the new total.
   totalMinor: number | null;
@@ -247,16 +257,32 @@ export interface OrderSnapshot {
 
 export interface SnapshotInfo {
   snapshot: OrderSnapshot;
+  // Every id the payload lists, a removed one (quantity 0) included.
   itemIds: string[];
-  // Ids replaced by a change: a payload that still lists one is older.
+  // Ids Deliveroo itself says were changed, replaced or removed: a payload that
+  // still lists one is older. An id that is only absent is NOT one of these.
   retiredIds: string[];
   updatedAtMs: number | null;
 }
 
-export function orderSnapshot(order: unknown): SnapshotInfo | null {
+// The id a changed item says it stands for (VERIFIED, picking-v2 references:
+// `amends` and `original` on an item).
+function replacedIds(item: unknown): string[] {
+  if (!isObj(item)) return [];
+  return [item.amends, item.original]
+    .map((x) => (isObj(x) ? str(x.id) : str(x)))
+    .filter((x): x is string => !!x && x !== item.id);
+}
+
+// `answer`: the payload is Deliveroo's answer to our own change, where an empty
+// list can mean the only changed item was removed.
+export function orderSnapshot(
+  order: unknown,
+  answer = false,
+): SnapshotInfo | null {
   if (!isObj(order) || !Array.isArray(order.items)) return null;
   const changed = wasChanged(order);
-  if (order.items.length === 0 && !changed) return null;
+  if (order.items.length === 0 && !changed && !answer) return null;
   const total = chargedTotal(order);
   if (!total) return null;
   const cur = total.currency;
@@ -265,9 +291,12 @@ export function orderSnapshot(order: unknown): SnapshotInfo | null {
       .filter(isObj)
       .map((i) => str(i.id))
       .filter((x): x is string => !!x);
-  let lines: CanonicalChannelLine[];
+  let lines: SnapshotLine[];
   try {
-    lines = order.items.filter(isLive).map((i) => mapLine(i, cur));
+    lines = order.items.filter(isLive).map((i) => ({
+      ...mapLine(i, cur),
+      itemId: isObj(i) ? str(i.id) : null,
+    }));
   } catch {
     return null;
   }
@@ -277,17 +306,22 @@ export function orderSnapshot(order: unknown): SnapshotInfo | null {
     snapshot: {
       lines,
       currency: cur,
-      totalMinor:
-        changed && !money(order.total_after_substitutions) ? null : total.minor,
+      totalMinor: changed && !totalAfterChange(order) ? null : total.minor,
       discountMinor:
         discount && discount.currency === cur ? discount.minor : null,
       changed,
     },
     itemIds,
-    retiredIds: ids(order.archived_items).filter((i) => !itemIds.includes(i)),
-    updatedAtMs: Number.isSafeInteger(order.updated_at_epoch_ms)
-      ? (order.updated_at_epoch_ms as number)
-      : null,
+    retiredIds: [
+      ...ids(order.archived_items),
+      ...order.items.flatMap(replacedIds),
+    ].filter((i) => !itemIds.includes(i)),
+    // The answers to a change carry 0, which is "not said" (sandbox, 2026-12-23).
+    updatedAtMs:
+      Number.isSafeInteger(order.updated_at_epoch_ms) &&
+      (order.updated_at_epoch_ms as number) > 0
+        ? (order.updated_at_epoch_ms as number)
+        : null,
   };
 }
 

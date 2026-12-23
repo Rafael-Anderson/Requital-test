@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import Checkbox from "@/components/ui/Checkbox";
+import Input from "@/components/ui/Input";
 import Select from "@/components/ui/Select";
 import { useToast } from "@/components/ui/Toast";
 import { confirmDialog } from "@/lib/dialogs";
@@ -29,8 +30,18 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 const REFRESH_MS = 15_000;
-// Deliveroo suggests steps of two and allows 20 at most, once per order.
-const MORE_TIME = [2, 4, 6, 8, 10, 12, 14, 16, 18, 20];
+// Deliveroo allows 1 to 10 minutes, once per order.
+const MORE_TIME = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
+// The open Replace box: what is searched for, and what came back (null = not
+// searched yet).
+interface Replacing {
+  itemId: string;
+  quantity: string;
+  needle: string;
+  list: DeliverooSubstitution[] | null;
+  error: string | null;
+}
 
 function clock(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -53,7 +64,7 @@ export default function DeliverooOrderPanel({
   const toast = useToast();
   const [info, setInfo] = useState<DeliverooOrderInfo | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [subs, setSubs] = useState<{ itemId: string; list: DeliverooSubstitution[] } | null>(null);
+  const [subs, setSubs] = useState<Replacing | null>(null);
   const [pick, setPick] = useState("");
   const [qty, setQty] = useState<{ itemId: string; to: string } | null>(null);
   const [minutes, setMinutes] = useState("4");
@@ -106,6 +117,7 @@ export default function DeliverooOrderPanel({
 
   if (!info) return null;
 
+  const subItem = subs ? info.items.find((i) => i.id === subs.itemId) : undefined;
   const qtyItem = qty ? info.items.find((i) => i.id === qty.itemId) : undefined;
 
   async function run(name: string, fn: () => Promise<unknown>, ok: string) {
@@ -137,14 +149,35 @@ export default function DeliverooOrderPanel({
     setQty(null);
   }
 
-  async function openSubs(itemId: string) {
-    setBusy("subs-" + itemId);
+  function openSubs(itemId: string, quantity: number) {
+    setPick("");
+    setSubs({ itemId, quantity: String(quantity), needle: "", list: null, error: null });
+  }
+
+  // Both keep their problem in the box: a toast is gone before it is read.
+  async function searchSubs(s: Replacing) {
+    setBusy("subs-search");
+    setSubs({ ...s, list: null, error: null });
     try {
-      const list = await listDeliverooSubstitutions(orderId, itemId);
-      setSubs({ itemId, list });
+      const list = await listDeliverooSubstitutions(orderId, s.itemId, Number(s.quantity), s.needle.trim());
+      setSubs({ ...s, list, error: null });
       setPick(list[0]?.substitutionId ?? "");
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Deliveroo did not answer", "error");
+      setSubs({ ...s, list: null, error: e instanceof Error ? e.message : "Deliveroo did not answer. Try again." });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function replaceItem(s: Replacing) {
+    setBusy("sub");
+    try {
+      await substituteDeliverooItem(orderId, s.itemId, pick, Number(s.quantity));
+      toast("Item replaced on Deliveroo");
+      setSubs(null);
+      await load();
+    } catch (e) {
+      setSubs({ ...s, error: e instanceof Error ? e.message : "Deliveroo did not accept that" });
     } finally {
       setBusy(null);
     }
@@ -211,7 +244,7 @@ export default function DeliverooOrderPanel({
         <div className="flex flex-wrap items-end gap-2">
           <Select label="Need more time?" value={minutes} onChange={(e) => setMinutes(e.target.value)}>
             {MORE_TIME.map((m) => (
-              <option key={m} value={m}>{m} minutes</option>
+              <option key={m} value={m}>{m === 1 ? "1 minute" : `${m} minutes`}</option>
             ))}
           </Select>
           <Button
@@ -255,7 +288,7 @@ export default function DeliverooOrderPanel({
                   <Button size="sm" variant="secondary" loading={busy === "qty-" + it.id} onClick={() => (it.quantity === 1 ? changeQuantity(it.id, it.name, 1, 0) : setQty({ itemId: it.id, to: String(it.quantity - 1) }))}>
                     {it.quantity === 1 ? "Remove" : "Change quantity"}
                   </Button>
-                  <Button size="sm" variant="secondary" loading={busy === "subs-" + it.id} onClick={() => openSubs(it.id)}>
+                  <Button size="sm" variant="secondary" disabled={busy !== null} onClick={() => openSubs(it.id, it.quantity)}>
                     Replace
                   </Button>
                 </span>
@@ -275,30 +308,60 @@ export default function DeliverooOrderPanel({
               <Button size="sm" variant="secondary" onClick={() => setQty(null)}>Cancel</Button>
             </div>
           )}
-          {subs && (
-            <div className="flex flex-wrap items-end gap-2">
-              {subs.list.length === 0 ? (
-                <p className="text-sm text-text-secondary">Deliveroo has no replacements for this item.</p>
-              ) : (
-                <>
+          {subs && subItem && (
+            <form
+              className="space-y-2 rounded-lg border border-border p-3 dark:border-white/10"
+              aria-label={`Replace ${subItem.name}`}
+              onSubmit={(e) => {
+                e.preventDefault();
+                void searchSubs(subs);
+              }}
+            >
+              <p className="text-sm font-medium">Replace {subItem.name}</p>
+              <div className="flex flex-wrap items-end gap-2">
+                <Input
+                  label="Search word"
+                  value={subs.needle}
+                  maxLength={50}
+                  placeholder="For example: Orange"
+                  onChange={(e) => setSubs({ ...subs, needle: e.target.value, list: null, error: null })}
+                />
+                <Select
+                  label="How many"
+                  value={subs.quantity}
+                  onChange={(e) => setSubs({ ...subs, quantity: e.target.value, list: null, error: null })}
+                >
+                  {Array.from({ length: subItem.quantity }, (_, n) => (
+                    <option key={n} value={n + 1}>{n + 1}</option>
+                  ))}
+                </Select>
+                <Button type="submit" size="sm" variant="secondary" loading={busy === "subs-search"}>
+                  Search
+                </Button>
+                <Button type="button" size="sm" variant="secondary" onClick={() => setSubs(null)}>Cancel</Button>
+              </div>
+              <p className="text-xs text-text-faint">10 letters or fewer works best.</p>
+              {subs.error && (
+                <p className="text-sm text-red-700 dark:text-red-400" role="alert">{subs.error}</p>
+              )}
+              {subs.list?.length === 0 && (
+                <p className="text-sm text-text-secondary" role="status">
+                  Deliveroo found no replacement. Try another word or a lower quantity.
+                </p>
+              )}
+              {subs.list && subs.list.length > 0 && (
+                <div className="flex flex-wrap items-end gap-2">
                   <Select label="Replace with" value={pick} onChange={(e) => setPick(e.target.value)}>
                     {subs.list.map((s) => (
                       <option key={s.substitutionId} value={s.substitutionId}>{s.name}</option>
                     ))}
                   </Select>
-                  <Button
-                    size="sm"
-                    loading={busy === "sub"}
-                    onClick={() =>
-                      run("sub", () => substituteDeliverooItem(orderId, subs.itemId, pick), "Item replaced on Deliveroo").then(() => setSubs(null))
-                    }
-                  >
+                  <Button type="button" size="sm" loading={busy === "sub"} onClick={() => void replaceItem(subs)}>
                     Replace
                   </Button>
-                </>
+                </div>
               )}
-              <Button size="sm" variant="secondary" onClick={() => setSubs(null)}>Cancel</Button>
-            </div>
+            </form>
           )}
         </div>
       )}

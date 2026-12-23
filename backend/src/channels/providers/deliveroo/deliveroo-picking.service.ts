@@ -267,10 +267,18 @@ export class DeliverooPickingService {
       item.id,
       item.quantity,
     );
-    const no = await this.retail.settleChange(r, [item.id], res, {
-      userId: null,
-      label: 'Requital (sandbox test)',
-    });
+    const no = await this.retail.settleChange(
+      r,
+      [
+        {
+          id: item.id,
+          quantity: item.quantity,
+          leaves: item.quantity === 1,
+        },
+      ],
+      res,
+      { userId: null, label: 'Requital (sandbox test)' },
+    );
     if (no) return failed(no);
     return {
       ok: true,

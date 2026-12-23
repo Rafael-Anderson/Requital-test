@@ -74,6 +74,7 @@ import {
 import { lookupSiteBrand } from './deliveroo-site-brand';
 import {
   DeliverooOrderSyncService,
+  type AskedChange,
   type SyncActor,
 } from './deliveroo-order-sync.service';
 import { orderOf, orderSnapshot } from './deliveroo-order.mapper';
@@ -206,7 +207,7 @@ export class DeliverooRetailService implements OnModuleInit {
   // minute. Returns null when the change was made, else what to tell the user.
   async settleChange(
     r: RowDataPacket,
-    itemIds: string[],
+    asked: AskedChange[],
     res: ProviderCallResult,
     actor: SyncActor,
   ): Promise<string | null> {
@@ -222,21 +223,30 @@ export class DeliverooRetailService implements OnModuleInit {
           info,
           res.order,
           actor,
+          asked,
         );
-      if (!own || !orderSnapshot(res.order))
-        await this.orderSync.readBack(id, actor);
+      if (!own || !orderSnapshot(res.order, true))
+        await this.orderSync.readBack(id, actor, asked);
       return null;
     }
     const refused = res.message ?? 'Deliveroo did not accept the change';
     if (!res.uncertain) return refused;
-    if (!(await this.orderSync.readBack(id, actor)))
+    if (!(await this.orderSync.readBack(id, actor, asked)))
       return `${refused}. Requital reads the order again in a minute. Check it before you try again.`;
     const now = await this.db.query<RowDataPacket[]>(
       `SELECT itemsJson FROM deliverooorder WHERE id = ?`,
       [id],
     );
-    const left = (now[0]?.itemsJson ?? []) as { id: string }[];
-    return left.some((i) => itemIds.includes(i.id)) ? refused : null;
+    // Deliveroo can keep the item's id, so only the old quantity means refused.
+    const left = (now[0]?.itemsJson ?? []) as {
+      id: string;
+      quantity: number;
+    }[];
+    return left.some((i) =>
+      asked.some((a) => a.id === i.id && a.quantity === i.quantity),
+    )
+      ? refused
+      : null;
   }
 
   private async recordOrder(
@@ -245,10 +255,11 @@ export class DeliverooRetailService implements OnModuleInit {
     info: PickingOrderInfo,
     order: unknown,
     actor?: SyncActor,
+    asked: AskedChange[] = [],
   ): Promise<void> {
     const isRetail = conn.apiSuite === 'retail';
     const seen = isRetail
-      ? await this.orderSync.record(conn, info, order)
+      ? await this.orderSync.record(conn, info, order, { asked })
       : null;
     // Older than what is stored: nothing in it is news.
     if (seen && !seen.fresh) return;
@@ -1545,7 +1556,11 @@ export class DeliverooRetailService implements OnModuleInit {
     );
     const failed = await this.settleChange(
       r,
-      list.map((l) => l.itemId),
+      list.map((l) => ({
+        id: l.itemId,
+        quantity: l.quantity,
+        leaves: l.finalQuantity === 0,
+      })),
       res,
       actorOf(ctx),
     );
@@ -1565,13 +1580,26 @@ export class DeliverooRetailService implements OnModuleInit {
     return { ok: true };
   }
 
-  async substitutions(ctx: TenantContext, orderId: number, itemId: string) {
-    const r = await this.orderRecord(ctx, orderId, true);
+  // Replacements for one item. Deliveroo wants to know how many are needed, and
+  // its sandbox also wants a word to search for.
+  async substitutions(
+    ctx: TenantContext,
+    orderId: number,
+    itemId: string,
+    q: { quantity?: number; needle?: string } = {},
+  ) {
+    const { r, item, quantity } = await this.replaceable(
+      ctx,
+      orderId,
+      itemId,
+      q.quantity,
+    );
     try {
       return await this.provider.listSubstitutions(
         await this.boundFor(r),
         String(r.externalOrderId),
-        itemId,
+        item.id,
+        { quantity, needle: q.needle?.trim() || undefined },
       );
     } catch (e) {
       throw new ConflictException(
@@ -1580,11 +1608,13 @@ export class DeliverooRetailService implements OnModuleInit {
     }
   }
 
-  async substitute(
+  // The open order, its item, and how many replacements were asked for: at least
+  // one, and never more than the customer ordered.
+  private async replaceable(
     ctx: TenantContext,
     orderId: number,
     itemId: string,
-    substitutionId: string,
+    wanted?: number,
   ) {
     const r = await this.orderRecord(ctx, orderId, true);
     if (r.apiSuite !== 'retail' || r.status !== 'placed')
@@ -1598,20 +1628,47 @@ export class DeliverooRetailService implements OnModuleInit {
     }[];
     const item = items.find((i) => i.id === itemId);
     if (!item) throw new BadRequestException('Unknown item');
+    const quantity = wanted ?? item.quantity;
+    if (quantity < 1 || quantity > item.quantity)
+      throw new BadRequestException(
+        `Choose a quantity from 1 to ${item.quantity}`,
+      );
+    return { r, item, quantity };
+  }
+
+  async substitute(
+    ctx: TenantContext,
+    orderId: number,
+    itemId: string,
+    substitutionId: string,
+    wanted?: number,
+  ) {
+    const { r, item, quantity } = await this.replaceable(
+      ctx,
+      orderId,
+      itemId,
+      wanted,
+    );
     const res = await this.provider.substituteWith(
       await this.boundFor(r),
       String(r.externalOrderId),
       item.id,
       item.quantity,
+      quantity,
       substitutionId,
     );
-    const failed = await this.settleChange(r, [item.id], res, actorOf(ctx));
+    const failed = await this.settleChange(
+      r,
+      [{ id: item.id, quantity: item.quantity, leaves: true }],
+      res,
+      actorOf(ctx),
+    );
     if (failed) throw new ConflictException(failed);
     await this.audit.logCtx(ctx, {
       action: 'order.deliveroo_item_substituted',
       entityType: 'order',
       entityId: orderId,
-      metadata: { name: item.name, quantity: item.quantity },
+      metadata: { name: item.name, quantity },
     });
     return { ok: true };
   }

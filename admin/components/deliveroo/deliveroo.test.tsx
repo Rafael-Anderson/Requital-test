@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const api = vi.hoisted(() => ({
   API_URL: "http://api.test",
@@ -308,10 +308,45 @@ describe("DeliverooOrderPanel", () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith("The order is already accepted", "error"));
   });
 
+  it("searches for a replacement with a word and a quantity, then replaces", async () => {
+    api.getDeliverooOrderInfo.mockResolvedValue(info);
+    api.listDeliverooSubstitutions.mockResolvedValue([{ substitutionId: "s-1", name: "Large Oranges 4 per pack", priceMinor: 3 }]);
+    api.substituteDeliverooItem.mockResolvedValue({ ok: true });
+    render(<DeliverooOrderPanel orderId={5} canManage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Replace" }));
+    expect(api.listDeliverooSubstitutions).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Search word"), { target: { value: " Orange " } });
+    fireEvent.change(screen.getByLabelText("How many"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    const list = await screen.findByLabelText("Replace with");
+    expect(api.listDeliverooSubstitutions).toHaveBeenCalledWith(5, "it-1", 2, "Orange");
+    const box = within(screen.getByRole("form", { name: "Replace Roses" }));
+    expect(list).toHaveValue("s-1");
+    fireEvent.click(box.getByRole("button", { name: "Replace" }));
+    await waitFor(() => expect(api.substituteDeliverooItem).toHaveBeenCalledWith(5, "it-1", "s-1", 2));
+    await waitFor(() => expect(screen.queryByRole("form")).toBeNull());
+  });
+
+  it("keeps Deliveroo's refusal and an empty result on screen in the Replace box", async () => {
+    api.getDeliverooOrderInfo.mockResolvedValue(info);
+    api.listDeliverooSubstitutions
+      .mockRejectedValueOnce(new Error("Type a word to search for (400, bad_request)"))
+      .mockResolvedValueOnce([]);
+    render(<DeliverooOrderPanel orderId={5} canManage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Replace" }));
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Type a word to search for");
+    fireEvent.change(screen.getByLabelText("Search word"), { target: { value: "zzzz" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(await screen.findByText(/found no replacement/)).toBeInTheDocument();
+  });
+
   it("asks for more time only when Deliveroo allows it", async () => {
     api.getDeliverooOrderInfo.mockResolvedValueOnce({ ...info, justInTime: true, canAskMoreTime: true }).mockResolvedValue({ ...info, justInTime: true, moreTimeMinutes: 8 });
     api.askDeliverooMoreTime.mockResolvedValue({ ok: true });
     render(<DeliverooOrderPanel orderId={5} canManage />);
+    expect(within(await screen.findByLabelText("Need more time?")).getAllByRole("option")).toHaveLength(10);
     fireEvent.change(await screen.findByLabelText("Need more time?"), { target: { value: "8" } });
     fireEvent.click(screen.getByRole("button", { name: "Ask Deliveroo" }));
     await waitFor(() => expect(api.askDeliverooMoreTime).toHaveBeenCalledWith(5, 8));

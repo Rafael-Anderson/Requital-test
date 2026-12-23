@@ -1141,8 +1141,14 @@ export class ChannelIngestionService {
       });
     } catch (e) {
       if (e instanceof BadRequestException || e instanceof ConflictException) {
-        // Already delivered or already cancelled. Delivered is worth a visible
-        // note: the marketplace cancelled something the kitchen already sent.
+        // Already cancelled is what was wanted: nothing to tell. Delivered is
+        // worth a visible note: the marketplace cancelled something the kitchen
+        // already sent.
+        const now = await this.db.query<RowDataPacket[]>(
+          `SELECT status FROM \`order\` WHERE id = ? AND shopId = ?`,
+          [link.orderId as number, shopId],
+        );
+        if (now[0]?.status === 'cancelled') return;
         await this.db.execute(
           `UPDATE channelorder SET lastError = ?, updatedAt = ? WHERE id = ? AND shopId = ?`,
           [clip(e.message, 500), new Date(), channelOrderId, shopId],
