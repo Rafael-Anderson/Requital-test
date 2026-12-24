@@ -128,7 +128,7 @@ describe("a rider with no signal", () => {
     expect(screen.queryByText("This delivery is closed")).toBeNull();
     answer([order()]);
     await back();
-    expect(await screen.findByText("Layla Hassan", { exact: false })).toBeInTheDocument();
+    expect(await screen.findByText("Noura Test")).toBeInTheDocument();
   });
 
   it("never promises an order it could not confirm", async () => {
