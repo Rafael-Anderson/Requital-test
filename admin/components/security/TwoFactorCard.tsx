@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import type { TwoFactorStatus } from "@/lib/types";
+import { saveFile } from "@/lib/save-file";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
@@ -52,14 +53,7 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
         </Button>
         <Button
           variant="secondary"
-          onClick={() => {
-            const url = URL.createObjectURL(new Blob([text + "\n"], { type: "text/plain" }));
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = "requital-recovery-codes.txt";
-            a.click();
-            URL.revokeObjectURL(url);
-          }}
+          onClick={() => void saveFile(new Blob([text + "\n"], { type: "text/plain" }), "requital-recovery-codes.txt")}
         >
           Download
         </Button>

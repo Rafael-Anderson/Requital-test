@@ -9,6 +9,7 @@ import { STAFF_ROLE_LABELS } from "@/lib/types";
 import Input from "@/components/ui/Input";
 import Button from "@/components/ui/Button";
 import InlineErrorMessage from "@/components/ui/InlineErrorMessage";
+import { useIsApp } from "@/lib/useIsApp";
 import AuthCard from "@/components/auth/AuthCard";
 import { AUTH_INPUT_CLASS } from "@/components/auth/auth-input-class";
 
@@ -50,6 +51,7 @@ function describeLoginError(err: unknown): string {
 
 export default function LoginPage() {
   const { login, completeMfa } = useAuth();
+  const inApp = useIsApp();
   // Set once the password was right but a second factor is on: no session
   // exists yet, only this short-lived pending token.
   const [mfaToken, setMfaToken] = useState<string | null>(null);
@@ -241,12 +243,20 @@ export default function LoginPage() {
           {submitting ? "Signing in…" : "Sign in"}
         </Button>
 
-        <p className="text-sm text-center text-text-muted dark:text-zinc-400">
-          New shop?{" "}
-          <Link href="/signup" className="underline decoration-transparent hover:decoration-current">
-            Create one
-          </Link>
-        </p>
+        {inApp ? (
+          <p className="text-center text-sm text-text-muted dark:text-zinc-400">
+            <Link href="/legal/privacy" className="inline-flex min-h-11 items-center underline">
+              Privacy
+            </Link>
+          </p>
+        ) : (
+          <p className="text-sm text-center text-text-muted dark:text-zinc-400">
+            New shop?{" "}
+            <Link href="/signup" className="underline decoration-transparent hover:decoration-current">
+              Create one
+            </Link>
+          </p>
+        )}
       </form>
     </AuthCard>
   );

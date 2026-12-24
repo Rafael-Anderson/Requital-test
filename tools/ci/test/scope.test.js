@@ -53,6 +53,12 @@ test('changing CI itself runs everything, also next to docs', () => {
   }
 });
 
+test('the phone app has its own workflow: it needs none of the five jobs, except the script admin mirrors', () => {
+  const none = { backend: false, admin: false, storefront: false, guardrails: true, e2e: false };
+  assert.deepEqual(runFor(['mobile/android/app/build.gradle', '.github/workflows/mobile.yml']), none);
+  assert.deepEqual(runFor(['mobile/www/start.js']), { ...none, admin: true });
+});
+
 test('fails safe: no file list, an empty list, or an unknown job', () => {
   assert.equal(jobNeeded('backend', undefined).run, true);
   assert.equal(jobNeeded('backend', []).run, true);

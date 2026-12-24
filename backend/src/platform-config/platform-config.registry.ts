@@ -18,6 +18,7 @@ import {
   MODEL_ID_RE,
 } from '../scan/extractors/scan-ai-config';
 import { vapidPublicKey } from '../push/vapid';
+import { APP_VERSION_RE, storeUrlProblem } from '../app-version/app-version';
 
 export type PlatformKeyTest =
   'whatsapp' | 'resend' | 'resend_domains' | 'anthropic';
@@ -75,6 +76,8 @@ const decimalIn = (min: number, max: number, what: string) => (v: string) => {
     ? null
     : `Enter ${what} between ${min} and ${max}.`;
 };
+const appVersion = (v: string) =>
+  APP_VERSION_RE.test(v) ? null : 'Enter a version like 1.2.0.';
 const intIn = (min: number, max: number) => (v: string) =>
   /^\d+$/.test(v) && Number(v) >= min && Number(v) <= max
     ? null
@@ -139,6 +142,39 @@ export const EDITABLE_PLATFORM_KEYS: readonly EditablePlatformKey[] = [
         ? null
         : 'This is not a notification key. Press "Make a key".',
     ),
+  },
+  // Phone app
+  {
+    name: 'APP_MIN_VERSION_ANDROID',
+    group: 'Phone app',
+    description:
+      'The oldest Android app version that still works. Anyone on an older one is asked to update before they can go on. Leave it empty to allow every version.',
+    secret: false,
+    validate: appVersion,
+  },
+  {
+    name: 'APP_STORE_URL_ANDROID',
+    group: 'Phone app',
+    description:
+      'Where the "Update now" button leads on Android: the app\'s page on play.google.com.',
+    secret: false,
+    validate: (v) => storeUrlProblem(v, 'play.google.com'),
+  },
+  {
+    name: 'APP_MIN_VERSION_IOS',
+    group: 'Phone app',
+    description:
+      'The oldest iPhone app version that still works. Anyone on an older one is asked to update before they can go on. Leave it empty to allow every version.',
+    secret: false,
+    validate: appVersion,
+  },
+  {
+    name: 'APP_STORE_URL_IOS',
+    group: 'Phone app',
+    description:
+      'Where the "Update now" button leads on iPhone: the app\'s page on apps.apple.com.',
+    secret: false,
+    validate: (v) => storeUrlProblem(v, 'apps.apple.com'),
   },
   // AI document reading (Scan to Stock)
   {

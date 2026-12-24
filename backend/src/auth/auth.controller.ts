@@ -165,7 +165,9 @@ export class AuthController {
   // without one. The refresh token itself is the credential here, read from
   // its own narrowly-scoped cookie (Path=/auth/refresh) rather than a body
   // field — nothing else in the app ever sends that cookie.
-  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  // Far above what one person needs, because a mobile network puts many phones
+  // behind one address. The token is random and long, so there is nothing to guess.
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
   @Public()
   @Post('refresh')
   async refresh(
@@ -184,8 +186,11 @@ export class AuthController {
     return isTest ? session : { user: session.user };
   }
 
+  // The refresh cookie is only ever sent under /auth/refresh, so signing out there
+  // is what ends the session on the server. A browser calling /auth/logout sends no
+  // refresh cookie: that one stays for pages loaded before this route existed.
   @Public()
-  @Post('logout')
+  @Post(['refresh/logout', 'logout'])
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const refreshToken: unknown = req.cookies?.[STAFF_REFRESH_COOKIE];
     if (typeof refreshToken === 'string' && refreshToken) {

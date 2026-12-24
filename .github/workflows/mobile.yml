@@ -1,0 +1,256 @@
+# The phone app (mobile/). Separate from ci.yml: none of its jobs is a required check,
+# and it only starts when an app file changed or somebody asks.
+#   Android test build  every app change, and on main (the build people install)
+#   iPhone build        only when iPhone files changed in the push, or label "iphone-build"
+#   Phone test          only on request: label "phone-test", or Run workflow
+# tools/ci/mobile-scope.js decides. Mac minutes count ten times.
+name: Phone app
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled]
+    paths: ["mobile/**", ".github/workflows/mobile.yml", "e2e/app/**"]
+  push:
+    branches: [main]
+    paths: ["mobile/**", ".github/workflows/mobile.yml"]
+  workflow_dispatch:
+    inputs:
+      iphone:
+        description: Also build the iPhone project (a Mac, ten times the minutes)
+        type: boolean
+        default: false
+      phone:
+        description: Also run the app on a virtual Android phone (about 20 minutes)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android test build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      iphone: ${{ steps.scope.outputs.iphone }}
+      phone: ${{ steps.scope.outputs.phone }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: What to build
+        id: scope
+        env:
+          ACTION: ${{ github.event.action }}
+          BEFORE: ${{ github.event.before }}
+          LABEL: ${{ github.event.label.name }}
+          ASK_IPHONE: ${{ inputs.iphone }}
+          ASK_PHONE: ${{ inputs.phone }}
+        run: node tools/ci/mobile-scope.js
+
+      - uses: actions/setup-node@v4
+        if: steps.scope.outputs.android == 'true'
+        with:
+          node-version: "22.x"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        if: steps.scope.outputs.android == 'true'
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+          cache-dependency-path: mobile/android/**/*.gradle
+
+      # A test build is signed with a throwaway debug key. Keeping the same one in the
+      # Actions cache lets a new test build install over the last one. It is no secret and
+      # it can never sign a store build. If the cache is lost, a new key is made and the
+      # old test app has to be removed from the phone first.
+      - name: Test key
+        if: steps.scope.outputs.android == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-test-key-1
+
+      - name: Test the start screen
+        if: steps.scope.outputs.android == 'true'
+        working-directory: mobile
+        run: npm ci && npm test
+      - name: Build
+        if: steps.scope.outputs.android == 'true'
+        working-directory: mobile
+        run: |
+          set -euo pipefail
+          npx cap sync android
+          # The native project in the repository must match the packages.
+          git diff --exit-code -- android
+          cd android && ./gradlew --no-daemon assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/requital-test.apk"
+      - name: Keep the test app
+        if: steps.scope.outputs.android == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: requital-android-test
+          path: ${{ runner.temp }}/requital-test.apk
+          retention-days: 30
+          if-no-files-found: error
+
+  iphone:
+    name: iPhone build (unsigned)
+    needs: android
+    if: needs.android.outputs.iphone == 'true'
+    # A newer one of the same kind replaces it; a push that needs no new one does not.
+    concurrency:
+      group: phone-app-iphone-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - name: Build for the iPhone simulator
+        working-directory: mobile
+        run: |
+          set -euo pipefail
+          npm ci
+          npx cap sync ios
+          git diff --exit-code -- ios
+          xcodebuild -version
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGN_IDENTITY=- ARCHS=arm64 ONLY_ACTIVE_ARCH=NO build \
+            > "$RUNNER_TEMP/build.log" 2>&1 || { grep -E "error:|warning: unre" "$RUNNER_TEMP/build.log" | head -40; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
+      # Only opens the login page: nobody signs in from here.
+      - name: Open it once
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/shots"
+          id=$(xcrun simctl list devices available | grep -m1 -E 'iPhone 1[67] ' | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$id" && xcrun simctl bootstatus "$id"
+          xcrun simctl install "$id" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
+          xcrun simctl launch "$id" io.requital.app
+          sleep 25
+          xcrun simctl io "$id" screenshot "$RUNNER_TEMP/shots/iphone-login.png"
+          xcrun simctl ui "$id" appearance dark
+          sleep 5
+          xcrun simctl io "$id" screenshot "$RUNNER_TEMP/shots/iphone-login-dark.png"
+          # Still running: launchd lists it, a crashed app is gone.
+          xcrun simctl spawn "$id" launchctl list | grep io.requital.app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-pictures
+          path: |
+            ${{ runner.temp }}/shots/
+            ${{ runner.temp }}/build.log
+          retention-days: 14
+
+  phone:
+    name: Phone test (virtual Android)
+    needs: android
+    if: needs.android.outputs.phone == 'true'
+    # A newer one of the same kind replaces it; a push that needs no new one does not.
+    concurrency:
+      group: phone-app-phone-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      IMAGE: system-images;android-36;google_apis;x86_64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            admin/package-lock.json
+            mobile/package-lock.json
+            e2e/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+          cache-dependency-path: mobile/android/**/*.gradle
+      - name: Install
+        run: for d in backend admin mobile e2e; do (cd $d && npm ci) || exit 1; done
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+
+      - name: Backend and database
+        run: |
+          set -euo pipefail
+          sudo systemctl start mysql.service
+          for _ in $(seq 1 30); do mysqladmin ping -h127.0.0.1 -uroot -proot --silent && break; sleep 1; done
+          mysql -h127.0.0.1 -uroot -proot -e "CREATE DATABASE IF NOT EXISTS shop_manager; CREATE USER IF NOT EXISTS 'shop_app'@'%' IDENTIFIED BY 'shop_app_pw'; CREATE USER IF NOT EXISTS 'shop_app'@'localhost' IDENTIFIED BY 'shop_app_pw'; GRANT ALL PRIVILEGES ON shop_manager.* TO 'shop_app'@'%'; GRANT ALL PRIVILEGES ON shop_manager.* TO 'shop_app'@'localhost'; FLUSH PRIVILEGES;"
+          cd backend
+          cp .env.ci .env
+          npm run db:migrate
+          npm run build
+          bash ../e2e/app/backend.sh start
+      # The real, built admin, as the phone sees this machine (10.0.2.2).
+      - name: Admin
+        working-directory: admin
+        env:
+          NEXT_PUBLIC_API_URL: http://10.0.2.2:3000
+          NEXT_PUBLIC_STOREFRONT_URL: http://10.0.2.2:3002
+        run: |
+          set -euo pipefail
+          npm run build
+          nohup npx next start -p 3001 > /tmp/admin.log 2>&1 &
+          for _ in $(seq 1 60); do curl -sf -o /dev/null http://localhost:3001/login && exit 0; sleep 1; done
+          cat /tmp/admin.log; exit 1
+      - name: The app, pointed at this machine
+        working-directory: mobile
+        env:
+          REQUITAL_ADMIN_URL: http://10.0.2.2:3001
+          REQUITAL_API_URL: http://10.0.2.2:3000
+        run: npx cap sync android && cd android && ./gradlew --no-daemon assembleDebug
+
+      - name: Start the phone
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          bin="$ANDROID_HOME/cmdline-tools/latest/bin"
+          (yes || true) | "$bin/sdkmanager" --install "$IMAGE" emulator platform-tools > /dev/null
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$bin/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_6 --force
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > /tmp/emulator.log 2>&1 &
+          adb="$ANDROID_HOME/platform-tools/adb"
+          timeout 420 "$adb" wait-for-device shell "while [ \"\$(getprop sys.boot_completed)\" != 1 ]; do sleep 2; done"
+          "$adb" shell input keyevent 82
+          "$adb" shell settings put global window_animation_scale 0
+          "$adb" shell settings put global transition_animation_scale 0
+          "$adb" shell settings put global animator_duration_scale 0
+          "$adb" install mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          "$adb" shell dumpsys package com.google.android.webview | grep -m1 versionName
+      - name: Phone test
+        working-directory: e2e
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          npx playwright test --config=app/playwright.config.ts
+      - name: Phone log
+        if: always()
+        run: '"$ANDROID_HOME/platform-tools/adb" logcat -d -t 4000 > /tmp/phone.log 2>&1 || true'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-test
+          path: |
+            e2e/test-results/app-shots/
+            /tmp/phone.log
+            /tmp/backend.log
+            /tmp/admin.log
+            /tmp/emulator.log
+          retention-days: 14
+          if-no-files-found: warn

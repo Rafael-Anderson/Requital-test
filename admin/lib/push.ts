@@ -1,17 +1,19 @@
 // Notifications on this phone. Only ever an extra: the open app also polls.
 import { rider, staffPush } from "./api";
+import { forgetSession, isApp } from "./native";
 
 // Riders and shop staff each have their own endpoints; the phone's side is the same.
 type PushApi = Pick<typeof staffPush, "pushOn" | "pushOff">;
 
 export type PushState =
-  | "unavailable" // Requital has no key, or this browser cannot do it
+  | "unavailable" // Requital has no key, or this browser (or the phone app, for now) cannot do it
   | "install" // iPhone: only works from the Home Screen
   | "blocked" // the person said no in the browser's own question
   | "off"
   | "on";
 
-const can = () => typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+// The phone app gets its alerts from Apple and Google, not through a browser's own push.
+const can = () => typeof window !== "undefined" && !isApp() && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 
 export const isIPhone = () =>
   typeof navigator !== "undefined" && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
@@ -22,7 +24,7 @@ export const isInstalled = () =>
 
 // Shows notifications and the "no connection" page. It never stores shop data.
 export function registerWorker(): Promise<ServiceWorkerRegistration | null> {
-  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return Promise.resolve(null);
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator) || isApp()) return Promise.resolve(null);
   return navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }).catch(() => null);
 }
 
@@ -42,7 +44,7 @@ async function save(sub: PushSubscription, api: PushApi) {
 // What the phone is set to now. An existing subscription is saved again, so a
 // new login on the same phone is the one that gets the messages.
 export async function readPush(key: string | null, api: PushApi = rider): Promise<PushState> {
-  if (!key) return "unavailable";
+  if (!key || isApp()) return "unavailable";
   if (isIPhone() && !isInstalled()) return "install";
   if (!can()) return "unavailable";
   if (Notification.permission === "denied") return "blocked";
@@ -115,5 +117,6 @@ export async function forgetPerson() {
   } catch {
     // Storage can be blocked: then there was nothing in it.
   }
+  await forgetSession();
   await Promise.race([dropPush().catch(() => undefined), new Promise((r) => setTimeout(r, 2500))]);
 }

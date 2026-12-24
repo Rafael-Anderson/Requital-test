@@ -1,4 +1,6 @@
+import { isApp, stowSession, withSession } from "./native";
 import { ORDERS_CHANGED } from "./order-view";
+import { saveFile } from "./save-file";
 import type { RiderCash, RiderHistoryItem, RiderMe, RiderOffers, RiderOrder } from "./rider";
 import type { RiderBoard, LiveOffer, RiderSettings, RiderSettingsAnswer, RiderState, SendMode } from "./riders";
 import type { OrderListSort, OrderSource } from "./order-sources";
@@ -351,19 +353,46 @@ export class ApiError extends Error {
 // this just resolves once that's done.
 let refreshPromise: Promise<void> | null = null;
 
+// The answer could not be had, which says nothing about whether the person is signed in:
+// no connection, a server that is restarting, or too many questions at once. The app
+// waits for a better moment; a browser keeps going to the login screen as it always did.
+const undecided = (err: unknown) => isApp() && !(err instanceof ApiError && (err.status === 401 || err.status === 403));
+
+// The refresh call failed: signed out, unless the app cannot know yet.
+function refreshFailed(err: unknown) {
+  if (undecided(err)) throw err;
+  notifyUnauthorized();
+}
+
+let noAnswerListeners: Array<() => void> = [];
+/** Runs when a request got no answer at all. */
+export function onNoAnswer(listener: () => void): () => void {
+  noAnswerListeners.push(listener);
+  return () => {
+    noAnswerListeners = noAnswerListeners.filter((l) => l !== listener);
+  };
+}
+const send = (url: string, init: RequestInit) =>
+  fetch(url, init).catch((err: unknown) => {
+    if (!(err instanceof DOMException && err.name === "AbortError")) noAnswerListeners.forEach((l) => l());
+    throw err;
+  });
+
 async function refreshAccessToken(): Promise<void> {
   if (!refreshPromise) {
     // The (still-present, if not yet expired) access cookie is what makes
     // this a CSRF-checked request server-side (see backend's
     // skipIfNoAccessCookie) even though the access token itself may be
     // dead — same double-submit header every other non-GET call attaches.
-    refreshPromise = fetch(`${API_URL}/auth/refresh`, {
-      method: "POST",
-      credentials: "include",
-      headers: {
-        "X-CSRF-Token": staffCsrfToken ?? "",
-      },
-    })
+    const renew = () =>
+      send(`${API_URL}/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "X-CSRF-Token": staffCsrfToken ?? "",
+        },
+      });
+    refreshPromise = withSession(renew)
       .then((res) => {
         const freshCsrfToken = res.headers.get("X-CSRF-Token");
         if (freshCsrfToken) staffCsrfToken = freshCsrfToken;
@@ -382,7 +411,7 @@ async function apiFetch<T>(path: string, init?: RequestInit, isRetry = false): P
   const isFormData = init?.body instanceof FormData;
   const method = (init?.method ?? "GET").toUpperCase();
   const csrfToken = method !== "GET" && method !== "HEAD" ? staffCsrfToken : null;
-  const res = await fetch(`${API_URL}${path}`, {
+  const res = await send(`${API_URL}${path}`, {
     ...init,
     credentials: "include",
     headers: {
@@ -392,7 +421,11 @@ async function apiFetch<T>(path: string, init?: RequestInit, isRetry = false): P
     },
   });
   const freshCsrfToken = res.headers.get("X-CSRF-Token");
-  if (freshCsrfToken) staffCsrfToken = freshCsrfToken;
+  if (freshCsrfToken) {
+    staffCsrfToken = freshCsrfToken;
+    // It comes with a new session (login, invite), so there may be a token to lock away.
+    if (isApp()) await stowSession();
+  }
   if (!res.ok) {
     // A 401 on anything other than the refresh call itself means the access
     // token expired mid-session (expected — it only lives 15min) — try a
@@ -403,8 +436,8 @@ async function apiFetch<T>(path: string, init?: RequestInit, isRetry = false): P
       try {
         await refreshAccessToken();
         return apiFetch<T>(path, init, true);
-      } catch {
-        notifyUnauthorized();
+      } catch (err) {
+        refreshFailed(err);
       }
     } else if (res.status === 401) {
       notifyUnauthorized();
@@ -432,14 +465,14 @@ async function apiFetch<T>(path: string, init?: RequestInit, isRetry = false): P
 // contract, just without the JSON parse apiFetch always does on its
 // response body.
 async function apiFetchRaw(path: string, isRetry = false): Promise<Response> {
-  const res = await fetch(`${API_URL}${path}`, { credentials: "include" });
+  const res = await send(`${API_URL}${path}`, { credentials: "include" });
   if (!res.ok) {
     if (res.status === 401 && !isRetry) {
       try {
         await refreshAccessToken();
         return apiFetchRaw(path, true);
-      } catch {
-        notifyUnauthorized();
+      } catch (err) {
+        refreshFailed(err);
       }
     } else if (res.status === 401) {
       notifyUnauthorized();
@@ -505,8 +538,8 @@ export async function downloadExport(
       try {
         await refreshAccessToken();
         return downloadExport(kind, params, true);
-      } catch {
-        notifyUnauthorized();
+      } catch (err) {
+        refreshFailed(err);
       }
     } else if (res.status === 401) {
       notifyUnauthorized();
@@ -521,14 +554,7 @@ export async function downloadExport(
   const filename = match?.[1] ?? `${kind}-${new Date().toISOString().slice(0, 10)}.csv`;
 
   const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  await saveFile(blob, filename);
 }
 
 // Password step. When the account has two-factor on, there is NO session yet:
@@ -629,8 +655,10 @@ export function signup(data: {
 // own logout, which awaits this before assuming the session is gone).
 // Best-effort: caught by the caller so a network failure here doesn't block
 // logging out locally.
+// The path sits under the refresh cookie's own (/auth/refresh), or the browser would not
+// send that cookie and the server could not end the session.
 export function logout() {
-  return apiFetch<{ success: boolean }>("/auth/logout", { method: "POST" }).catch(
+  return withSession(() => apiFetch<{ success: boolean }>("/auth/refresh/logout", { method: "POST" })).catch(
     () => undefined,
   );
 }
@@ -2985,8 +3013,8 @@ export async function downloadUrlRedirectsCsv(isRetry = false): Promise<void> {
       try {
         await refreshAccessToken();
         return downloadUrlRedirectsCsv(true);
-      } catch {
-        notifyUnauthorized();
+      } catch (err) {
+        refreshFailed(err);
       }
     } else if (res.status === 401) {
       notifyUnauthorized();
@@ -2994,14 +3022,7 @@ export async function downloadUrlRedirectsCsv(isRetry = false): Promise<void> {
     throw new ApiError(`Export failed (${res.status})`, res.status);
   }
   const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "url-redirects.csv";
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  await saveFile(blob, "url-redirects.csv");
 }
 
 export function previewUrlRedirectImport(file: File) {

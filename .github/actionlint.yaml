@@ -1,0 +1,4 @@
+# Runner names newer than the pinned actionlint knows.
+self-hosted-runner:
+  labels:
+    - macos-26

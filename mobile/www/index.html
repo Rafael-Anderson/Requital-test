@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'">
+<title>Requital</title>
+<link rel="stylesheet" href="start.css">
+</head>
+<body>
+<main>
+  <img src="logo.svg" alt="Requital">
+  <div id="loading" role="status"><span class="spin" aria-hidden="true"></span><span class="sr">Opening Requital</span></div>
+  <section id="message" hidden aria-live="polite">
+    <h1 id="title"></h1>
+    <p id="text"></p>
+    <button type="button" id="action"></button>
+    <p id="wait" class="wait" hidden><span class="spin" aria-hidden="true"></span>Trying again by itself</p>
+  </section>
+</main>
+<script src="start.js"></script>
+</body>
+</html>

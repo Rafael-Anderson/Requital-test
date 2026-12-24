@@ -7,6 +7,7 @@ import { InstallSteps } from "@/components/rider/PushCard";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import Toggle from "@/components/ui/Toggle";
+import { isApp } from "@/lib/native";
 import { useToast } from "@/components/ui/Toast";
 
 const TEXT: Record<PushState, string> = {
@@ -16,6 +17,8 @@ const TEXT: Record<PushState, string> = {
   blocked: "Notifications are blocked for Requital. Allow them in this device's settings, then open this page again.",
   unavailable: "This browser cannot show notifications, or they are not available from Requital yet. The app still plays a sound while it is open.",
 };
+
+const IN_APP = "This version of the app plays a sound for a new order while it is open. It cannot show alerts while it is closed yet.";
 
 // New orders on this phone or computer. Off until the person turns it on here.
 export default function StaffPushCard() {
@@ -61,7 +64,7 @@ export default function StaffPushCard() {
         <div className="min-w-0">
           <h3 className="text-[15px] font-bold text-text-primary dark:text-zinc-50">New orders on this device</h3>
           <p id="staff-push-help" className="mt-1 text-xs text-text-faint">
-            {failed ? "Could not check this device." : push ? TEXT[push] : "Checking this device…"}
+            {failed ? "Could not check this device." : push === "unavailable" && isApp() ? IN_APP : push ? TEXT[push] : "Checking this device…"}
           </p>
         </div>
         {canSwitch && !failed && (

@@ -1,0 +1,29 @@
+{
+  "name": "requital-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The Requital phone app: one shell for iPhone and Android around the admin's phone screens",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "sync": "cap sync",
+    "sync:android": "cap sync android",
+    "sync:ios": "cap sync ios",
+    "assets": "node scripts/build-assets.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.3",
+    "@capacitor/filesystem": "8.1.6",
+    "@capacitor/ios": "8.6.3",
+    "@capacitor/keyboard": "8.0.6",
+    "@capacitor/share": "8.0.3",
+    "requital-shell": "file:shell-plugin"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3"
+  }
+}
