@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { api, type AdminSession } from '../seed';
-import { ADMIN, APP, back, backend, bar, inFront, kept, page, seed, setUp, sh, shot, signal, signIn, start, tidy, TOKEN } from './phone';
+import { ADMIN, APP, back, backend, bar, fresh, inFront, kept, page, seed, setUp, sh, shot, signal, signIn, start, tidy, TOKEN } from './phone';
 
 const cookieFile = () => sh(`run-as ${APP} sh -c 'cat app_webview/Default/Cookies* 2>/dev/null | grep -ac ${TOKEN}'`);
 // Android's web view has no browser contexts, so page.context().cookies() does not work.
@@ -12,7 +12,10 @@ async function cookies(): Promise<string[]> {
 }
 const orderTitle = () => page.getByText(seed.customerName).first();
 
-test.beforeAll(setUp);
+test.beforeAll(async () => {
+  await setUp();
+  await fresh(); // an earlier file may leave the phone signed in as somebody else
+});
 test.beforeEach(async () => {
   await start();
 });
