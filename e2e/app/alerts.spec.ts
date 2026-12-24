@@ -21,8 +21,9 @@ test('with the app closed and the phone locked it rings, says nothing private, a
   await signIn();
   await expect(bar()).toBeVisible();
   await close();
-  await sh('input keyevent KEYCODE_SLEEP');
-  await wait(1500);
+  await sh('locksettings set-disabled false; input keyevent KEYCODE_SLEEP');
+  await wait(6000);
+  expect(await sh('dumpsys window policy | grep -m1 showing=')).toMatch(/true/i);
 
   const a = alert(o.id, o.number);
   await message(a);
