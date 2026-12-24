@@ -151,6 +151,16 @@ describe('backfillGlobalSettings', () => {
     );
   });
 
+  it('keeps the crossed-out old price off in a theme saved before it existed, and on in a new one', () => {
+    const stale = JSON.parse(JSON.stringify(DEFAULT_THEME_CONFIG)) as ThemeConfig;
+    delete stale.globalSettings.prices.showCompareAt;
+    expect(backfillGlobalSettings(stale).globalSettings.prices.showCompareAt).toBe(false);
+    expect(backfillGlobalSettings(DEFAULT_THEME_CONFIG).globalSettings.prices.showCompareAt).toBe(true);
+    for (const t of Object.values(THEME_TEMPLATES)) {
+      expect(t.globalSettings.prices.showCompareAt).toBe(true);
+    }
+  });
+
   it('backfills one missing field on an otherwise-present category, not just a whole missing category (the ColorPicker crash: productCards existed but was missing its 3 newer color fields)', () => {
     const stale = JSON.parse(JSON.stringify(DEFAULT_THEME_CONFIG)) as ThemeConfig;
     const staleProductCards = stale.globalSettings.productCards as unknown as Record<string, unknown>;

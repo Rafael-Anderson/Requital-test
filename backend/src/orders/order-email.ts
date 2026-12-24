@@ -55,6 +55,8 @@ export interface OrderEmailData {
   deliveryTimeSlot: string | null;
   deliveryNotes: string | null;
   giftMessage: string | null;
+  // What the shopper wrote in the cart.
+  cartNote?: string | null;
   pickupOutletName: string | null;
   lines: OrderEmailLine[];
   deliveryFee: string | null;
@@ -430,6 +432,9 @@ export function renderOrderConfirmationHtml(d: OrderEmailData): string {
   if (d.giftMessage && d.giftMessage.trim()) {
     fulfilment.push(detailRow('Gift message', userHtml(d.giftMessage), start));
   }
+  if (d.cartNote?.trim()) {
+    fulfilment.push(detailRow('Order note', userHtml(d.cartNote), start));
+  }
 
   const contactBits: string[] = [];
   if (d.shopEmail) contactBits.push(esc(d.shopEmail));
@@ -524,6 +529,7 @@ export function renderOrderConfirmationText(d: OrderEmailData): string {
   if (d.deliveryTimeSlot) out.push(`${isPickup ? 'Pickup' : 'Delivery'} time: ${oneLine(d.deliveryTimeSlot)}`);
   if (d.deliveryNotes && d.deliveryNotes.trim()) out.push(`Delivery notes: ${oneLine(d.deliveryNotes)}`);
   if (d.giftMessage && d.giftMessage.trim()) out.push(`Gift message: ${oneLine(d.giftMessage)}`);
+  if (d.cartNote?.trim()) out.push(`Order note: ${oneLine(d.cartNote)}`);
   out.push('');
   out.push('CUSTOMER');
   out.push(`Name: ${oneLine(d.customerName)}`);

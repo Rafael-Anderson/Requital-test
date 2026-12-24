@@ -62,13 +62,15 @@ function deepMergeDefaults<T>(defaults: T, override: T | undefined): T {
 // Every read of a theme's config goes through this before reaching a
 // caller, so an old row behaves exactly like a freshly-created one.
 export function backfillGlobalSettings(config: ThemeConfig): ThemeConfig {
-  return {
-    ...config,
-    globalSettings: deepMergeDefaults(
-      DEFAULT_THEME_CONFIG.globalSettings,
-      config.globalSettings,
-    ),
-  };
+  const globalSettings = deepMergeDefaults(
+    DEFAULT_THEME_CONFIG.globalSettings,
+    config.globalSettings,
+  );
+  // On in new themes, but a theme saved before the setting existed keeps its look:
+  // filling it in as `true` would change live shops by itself.
+  globalSettings.prices.showCompareAt =
+    config.globalSettings?.prices?.showCompareAt ?? false;
+  return { ...config, globalSettings };
 }
 
 // How many published versions of a theme are kept to go back to.

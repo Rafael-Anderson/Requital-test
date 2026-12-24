@@ -300,6 +300,9 @@ export interface ButtonSettings {
 }
 
 export interface CartSettings {
+  // The shopper can write a note in the cart. OPTIONAL, absent => off. Not `allowNote`:
+  // that never did anything and is saved as true in older themes.
+  orderNote?: boolean;
   allowNote: boolean;
   allowDiscounts: boolean;
   installments: boolean;
@@ -362,6 +365,8 @@ export interface PriceSettings {
   // Phase B1 — see backend theme-config.types.ts.
   salePriceColor?: string;
   salePriceStyle?: "color" | "strikethrough-only";
+  // The product's "compare at" price, crossed out on its card. Unset ⇒ not shown, as before it existed.
+  showCompareAt?: boolean;
 }
 
 export interface ProductCardSettings {
@@ -419,6 +424,8 @@ export interface CollectionPageSettings {
 // Governs the PDP's stock/delivery/pickup status line — see backend
 // theme-config.types.ts's matching interface for the full reasoning.
 export interface ProductPageSettings {
+  // Option values as colour circles or photos. OPTIONAL, absent => plain buttons.
+  optionStyle?: "text" | "swatch";
   showStockIndicator: boolean;
   showDeliveryIndicator: boolean;
   showPickupIndicator: boolean;

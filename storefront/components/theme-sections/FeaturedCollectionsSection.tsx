@@ -170,8 +170,9 @@ export default function FeaturedCollectionsSection({ sectionId, settings, blocks
             {/* max-h caps the tile: a "shop by X" strip is navigation, not a
                 hero — square/portrait aspects at 2-4 columns otherwise make
                 each tile 300-850px tall. object-cover keeps the crop; only
-                extreme configs are clamped. */}
-            <div className={`relative ${aspect} max-h-[360px] bg-black/5 overflow-hidden`}>
+                extreme configs are clamped. w-full: without it the cap on the height
+                also narrows a box with an aspect ratio, and the tile leaves a strip. */}
+            <div className={`relative w-full ${aspect} max-h-[360px] bg-black/5 overflow-hidden`}>
               {collectionTileImage(c) ? (
                 <StoreImage sizes="(min-width: 640px) 25vw, 50vw" maxWidth={600}
                   src={resolveImageUrl(collectionTileImage(c)) ?? undefined}

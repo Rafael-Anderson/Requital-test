@@ -1112,6 +1112,7 @@ export const DESIGN_PAGES: DesignPage[] = [
       { path: "badges.case", label: "Capital letters", type: "choice", options: opts(["default", "As typed"], ["uppercase", "ALL CAPS"]), probe: { page: "collection", with: { "badges.saleLabel": "Sale now" } } },
       { path: "badges.font", label: "Font", type: "choice", options: opts(["body", "Text font"], ["accent", "Accent font"]), probe: { page: "collection", with: { "typography.pairing": undefined, "typography.bodyFont": "Inter", "typography.accentFont": "Caveat" } } },
       { path: "badges.entranceAnimation", label: "Pop when it appears", type: "toggle", def: false, when: (c) => g(c).badges.style !== "ribbon", probe: { page: "collection" } },
+      { path: "prices.showCompareAt", label: "Old price crossed out", help: "On product cards, for a product that has a compare at price.", type: "toggle", def: false, probe: { page: "collection" } },
       { path: "prices.salePriceStyle", label: "Sale price", type: "choice", options: opts(["color", "In colour"], ["strikethrough-only", "Old price crossed out only"]), def: "color", probe: { page: "collection" } },
       { path: "prices.salePriceColor", label: "Colour of the sale price", type: "color", when: (c) => g(c).prices.salePriceStyle !== "strikethrough-only", probe: { page: "collection" } },
     ],
@@ -1153,6 +1154,7 @@ export const DESIGN_PAGES: DesignPage[] = [
     page: "product",
     fields: [
       { path: "productPage.layout", label: "Photos", type: "choice", read: (c) => g(c).productPage.layout ?? c.older?.pdpLayout ?? "gallery_left", options: opts(["gallery_left", "Beside the details"], ["gallery_top", "Above the details"]), probe: { page: "product" } },
+      { path: "productPage.optionStyle", label: "Choices show as", help: "Set a colour for each choice under Variants on the product. A choice with its own photo shows that photo.", type: "choice", options: opts(["text", "Buttons with words"], ["swatch", "Colours and photos"]), def: "text", probe: { page: "product" } },
       { path: "productPage.showStockIndicator", label: "In stock line", type: "toggle", probe: { page: "product" } },
       { path: "productPage.showDeliveryIndicator", label: "Delivery line", type: "toggle", probe: { page: "product" } },
       { path: "productPage.showPickupIndicator", label: "Pickup line", type: "toggle", probe: { page: "product" } },
@@ -1173,6 +1175,7 @@ export const DESIGN_PAGES: DesignPage[] = [
     page: "cart",
     fields: [
       { path: "cart.layout", label: "The cart opens as", help: "Tap the cart at the top of the preview to see it.", type: "choice", read: cartLayout, options: opts(["drawer", "A side panel"], ["full_page", "Its own page"]) },
+      { path: "cart.orderNote", label: "Customers can write a note", help: "The note shows on the order, the packing slip and the order email.", type: "toggle", def: false, probe: { page: "cart" } },
       { path: "cart.itemAnimation", label: "Products slide in and out", type: "toggle", def: false, probe: { page: "cart" } },
       { path: "cart.subtotalAnimation", label: "When the total changes", type: "choice", options: opts(["none", "Nothing"], ["flash", "Flash"], ["count", "Count"]), def: "none", when: drawerCart, probe: { with: { "cart.layout": "drawer" }, manual: "a half-second effect after a change; covered by storefront CartDrawer.test.tsx" } },
       ...inGroup("Side panel look", [

@@ -44,7 +44,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     images: [{ url: '/uploads/guard-1.png' }, { url: '/uploads/guard-2.png' }, { url: '/uploads/guard-3.png' }], shortSummary: 'A short line', description: '<p>Longer words</p>',
     collectionIds: [seed.collectionId, second.id], trackInventory: true, vendor: 'Guard studio', estimatedDeliveryTimeFrom: 1, estimatedDeliveryTimeTo: 2, estimatedDeliveryTimeUnit: 'days',
   });
-  const gone = await call('/products', 'POST', { name: 'Guard sold out', price: 50, sku: `GUARD-${run}-2`, status: 'Available', thumbnail: '/uploads/guard-2.png', images: [{ url: '/uploads/guard-2.png' }, { url: '/uploads/guard-3.png' }], collectionIds: [seed.collectionId], trackInventory: true });
+  const gone = await call('/products', 'POST', { name: 'Guard sold out', price: 50, compareAtPrice: 70, sku: `GUARD-${run}-2`, status: 'Available', thumbnail: '/uploads/guard-2.png', images: [{ url: '/uploads/guard-2.png' }, { url: '/uploads/guard-3.png' }], collectionIds: [seed.collectionId], trackInventory: true });
   await call('/menu-items', 'POST', { label: 'Guard menu', type: 'LINK', collectionId: seed.collectionId });
   await call('/menu-items', 'POST', { label: 'Guard more', type: 'DROPDOWN', collections: [{ collectionId: second.id, sortOrder: 0 }] });
   await call('/menu-items', 'POST', { label: 'Guard big', type: 'MEGA', columns: [{ title: 'Guard column', sortOrder: 0, links: [{ label: 'Guard link', linkType: 'COLLECTION', collectionId: second.id, sortOrder: 0 }] }] });
@@ -271,6 +271,20 @@ for (const design of DESIGN_PAGES) {
     report(dead);
   });
 }
+
+test('a collection tile fills its card in every shape and number of columns, with and without a photo', async () => {
+  const shop = await shopAt('home', false);
+  const strips: string[] = [];
+  for (const columns of [2, 3, 4, 5, 6, 7, 8]) {
+    for (const aspectRatio of ['square', 'portrait', 'landscape']) {
+      await shop.show(homeWith({ ...newSection('featured_collections'), id: 'guard-target', settings: { ...newSection('featured_collections').settings, columns, aspectRatio, displayStyle: 'tiles' } } as ThemeSection));
+      const gaps = await shop.frame.locator('a.group[href*="/collections/"], a.group:not([href])').evaluateAll((cards) => cards.map((c) => c.clientWidth - c.firstElementChild!.getBoundingClientRect().width));
+      expect(gaps.length).toBeGreaterThan(1); // one with a photo, the others without
+      if (gaps.some((g) => Math.abs(g) > 1)) strips.push(`${columns} columns, ${aspectRatio}: ${gaps.join(', ')}`);
+    }
+  }
+  expect(strips).toEqual([]);
+});
 
 test('what is published is what the preview showed, browser icon included', async () => {
   const config = homeWith({ ...newSection('product_grid'), id: 'guard-target' });

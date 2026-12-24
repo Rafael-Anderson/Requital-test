@@ -250,6 +250,7 @@ export const DEFAULT_THEME_CONFIG: ThemeConfig = {
         cartItems: true,
         cartTotal: true,
       },
+      showCompareAt: true,
     },
     productCards: {
       quickAdd: true,

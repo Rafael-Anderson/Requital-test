@@ -7,8 +7,8 @@ const path = require('path');
 const cp = require('child_process');
 const { DEPLOY_DIR } = require('./helpers');
 
-function run(body) {
-  const r = cp.spawnSync('bash', ['-c', `. "${path.join(DEPLOY_DIR, 'lib/common.sh')}" >/dev/null 2>&1\ndb_query() { ${body}; }\nstaff_report now`], { encoding: 'utf8' });
+function run(body, report = 'staff_report') {
+  const r = cp.spawnSync('bash', ['-c', `. "${path.join(DEPLOY_DIR, 'lib/common.sh')}" >/dev/null 2>&1\ndb_query() { ${body}; }\n${report} now`], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout;
 }
@@ -24,4 +24,12 @@ test('staff report: only SELECTs, and no personal column', () => {
 
 test('staff report: a failed query is reported and does not stop the run', () => {
   assert.equal((run('return 1').match(/\(query failed\)/g) || []).length, 5);
+});
+
+test('theme report: one SELECT, no personal column, and a failure does not stop the run', () => {
+  const sql = run('echo "SQL: $1"', 'theme_report').split('\n').filter((l) => l.includes('SQL: '));
+  assert.equal(sql.length, 1);
+  assert.match(sql[0], /SQL: SELECT t\.shopId/);
+  assert.doesNotMatch(sql[0], /\b(email|phone|subdomain)\b/);
+  assert.match(run('return 1', 'theme_report'), /\(query failed\)/);
 });

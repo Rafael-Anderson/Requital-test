@@ -1133,7 +1133,7 @@ export class PublicService {
         productIds,
       ),
       this.db.query<RowDataPacket[]>(
-        `SELECT po.*, pov.id AS valueId, pov.value AS valueValue, pov.order AS valueOrder
+        `SELECT po.*, pov.id AS valueId, pov.value AS valueValue, pov.order AS valueOrder, pov.color AS valueColor
          FROM productoption po
          LEFT JOIN productoptionvalue pov ON pov.optionId = po.id
          WHERE po.productId IN (${idList})
@@ -2412,14 +2412,14 @@ export class PublicService {
             conn.query(
               `INSERT INTO \`order\` (
           shopId, ingredientsConsumedAt, consumptionRecordedAt, outletId, customerId, customerName, customerPhone, customerEmail,
-          customerAddress, regionId, area, deliveryDate, deliveryTimeSlot, deliveryNotes, receiverMessage,
+          customerAddress, regionId, area, deliveryDate, deliveryTimeSlot, deliveryNotes, receiverMessage, cartNote,
           receiverName, receiverPhone,
           channel, source, orderType, paymentMethod, deliveryFee, taxAmount, discountId, discountCode, discountAmount,
           giftCardId, giftCardCode, giftCardAmount, storeCreditAmount, total, paymentStatus, trackingToken, shopOrderNumber,
           currency, rateBaseCurrency, exchangeRate, attributionJson, addressUnverified,
           dropoffLatitude, dropoffLongitude,
           idempotencyKey, idempotencyFingerprint
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
               [
                 shop.id,
                 ingredientsConsumed ? new Date() : null,
@@ -2438,6 +2438,7 @@ export class PublicService {
                 dto.deliveryTimeSlot ?? null,
                 dto.deliveryNotes ?? null,
                 dto.receiverMessage ?? null,
+                dto.cartNote?.trim() || null,
                 receiver?.name ?? null,
                 receiver?.phone ?? null,
                 'storefront',

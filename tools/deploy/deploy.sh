@@ -427,6 +427,7 @@ if [ "$PROD" = "$PIN" ]; then
         scan_ai_report "now" || echo "scan ai report: skipped"
         integration_switch_report "now" || echo "integration switch report: skipped"
         staff_report "now" || echo "staff report: skipped"
+        theme_report "now" || echo "theme report: skipped"
         deliveroo_orders_report "now" || echo "deliveroo orders report: skipped"
       fi
       echo "ALREADY DEPLOYED"
@@ -584,6 +585,7 @@ payments_report "before" || echo "payments report: skipped"
 scan_ai_report "before" || echo "scan ai report: skipped"
 integration_switch_report "before" || echo "integration switch report: skipped"
 staff_report "before" || echo "staff report: skipped"
+theme_report "before" || echo "theme report: skipped"
 deliveroo_orders_report "before" || echo "deliveroo orders report: skipped"
 
 if [ "$DRY_RUN" = 1 ] && [ "$RESUME" = 1 ]; then
@@ -776,6 +778,7 @@ payments_report "after" || echo "payments report: skipped"
 scan_ai_report "after" || echo "scan ai report: skipped"
 integration_switch_report "after" || echo "integration switch report: skipped"
 staff_report "after" || echo "staff report: skipped"
+theme_report "after" || echo "theme report: skipped"
 deliveroo_orders_report "after" || echo "deliveroo orders report: skipped"
 # Once: on the deploy that adds the Deliveroo Retail migration, check that the
 # saved sandbox credentials are accepted (one token request).

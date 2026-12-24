@@ -73,7 +73,7 @@ export async function loadOrderEmailData(
     `SELECT o.id, o.shopId, o.shopOrderNumber, o.outletId, o.customerName,
             o.customerPhone, o.customerEmail, o.receiverName, o.receiverPhone, o.customerAddress, o.regionId,
             o.area, DATE_FORMAT(o.deliveryDate, '%Y-%m-%d') AS deliveryDate,
-            o.deliveryTimeSlot, o.deliveryNotes, o.receiverMessage,
+            o.deliveryTimeSlot, o.deliveryNotes, o.receiverMessage, o.cartNote,
             o.orderType, o.paymentMethod, o.paymentStatus, o.deliveryFee,
             o.taxAmount, o.discountCode, o.discountAmount, o.giftCardAmount,
             o.storeCreditAmount, o.total, o.currency, o.createdAt,
@@ -165,6 +165,7 @@ export async function loadOrderEmailData(
     deliveryTimeSlot: o.deliveryTimeSlot as string | null,
     deliveryNotes: o.deliveryNotes as string | null,
     giftMessage: o.receiverMessage as string | null,
+    cartNote: o.cartNote as string | null,
     pickupOutletName: outlet
       ? ((rtl ? outlet.nameAr : outlet.name) as string | null) ??
         (outlet.name as string)

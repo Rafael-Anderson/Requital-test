@@ -824,6 +824,20 @@ staff_report() {
   return 0
 }
 
+# Which live shops a change to the look of a section touches. Shop ids and the
+# section's own layout settings only.
+theme_report() {
+  local phase="$1" out
+  echo "theme report ($phase) (read-only; shop ids and layout settings only):"
+  echo "  collection tiles on published themes [shopId columns shape style page width]:"
+  if out="$(db_query "SELECT t.shopId, IFNULL(s.cols, 4), IFNULL(s.shape, 'square'), IFNULL(s.style, 'tiles'), IFNULL(JSON_UNQUOTE(JSON_EXTRACT(COALESCE(t.publishedConfig, t.config), '\$.globalSettings.pageLayout')), '-') FROM theme t, JSON_TABLE(COALESCE(t.publishedConfig, t.config), '\$.sections[*]' COLUMNS (kind VARCHAR(40) PATH '\$.type', shown VARCHAR(8) PATH '\$.visible', cols VARCHAR(8) PATH '\$.settings.columns', shape VARCHAR(16) PATH '\$.settings.aspectRatio', style VARCHAR(16) PATH '\$.settings.displayStyle')) s WHERE t.isPublished = 1 AND t.deletedAt IS NULL AND s.kind = 'featured_collections' AND s.shown = 'true' ORDER BY t.shopId" 2>/dev/null)"; then
+    if [ -n "$out" ]; then printf '%s\n' "$out" | tr '\t' ' ' | sed 's/^/    /'; else echo "    (none)"; fi
+  else
+    echo "    (query failed)"
+  fi
+  return 0
+}
+
 payments_report() {
   local phase="$1"
   echo "payments report ($phase) (read-only; shop ids, gateways, error classes and counts only):"

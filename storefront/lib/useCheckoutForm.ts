@@ -311,6 +311,7 @@ export function useCheckoutForm() {
         deliveryTimeSlot: deliveryTimeSlot || undefined,
         deliveryNotes: deliveryNotes || undefined,
         receiverMessage: receiverMessage.trim() || undefined,
+        cartNote: cartNote || undefined,
         // Only when "Receiver is someone else" is ticked. Unticked sends neither field,
         // even if something was typed before the box was cleared.
         receiverName: receiverIsOther ? receiverName.trim() : undefined,
