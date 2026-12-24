@@ -43,6 +43,8 @@ test('with the app closed and the phone locked it rings, says nothing private, a
   expect((await shown()).split(`android.title=String (${a.title})`).length - 1).toBe(1);
 
   await sh('wm dismiss-keyguard');
+  await expect.poll(() => sh('dumpsys window policy | grep -m1 showing=')).toMatch(/false/i);
+  await wait(2000);
   await sh('cmd statusbar expand-notifications');
   await tapOn(new RegExp(`^${a.title}$`));
   await expect.poll(inFront, { timeout: 30_000 }).toBe(true);

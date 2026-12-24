@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN, adb, bar, fresh, page, setUp, sh, shot, shown, signal, signIn, start, tapOn, takePicture, tidy, wait } from './phone';
+import { ADMIN, adb, APP, bar, fresh, page, setUp, sh, shot, signal, signIn, start, tapOn, takePicture, tidy, wait } from './phone';
 import { offer, openShop, person, shop, sql, stateOf } from './people';
 
 // A rider's whole day, with and without a signal.
@@ -27,6 +27,8 @@ const offered = () => page.getByRole('dialog', { name: /^New order/ });
 // Only this order's rider: one that failed before may have left another on the road.
 const moving = async (order: number) =>
   (await shop<{ name: string; place: { lat: number; lng: number } | null; orders: { orderId: number }[] }[]>('/order-offers/on-the-way')).filter((r) => r.orders.some((o) => o.orderId === order));
+// Not its notification: Android shows that only to somebody who allowed notifications.
+const tracking = () => sh(`dumpsys activity services ${APP} | grep -A40 TrackService || true`);
 async function accept() {
   await expect(offered()).toBeVisible({ timeout: 60_000 });
   await button('Accept').click();
@@ -61,7 +63,7 @@ test('offer, pick up, photo and cash with a signal; the shop sees the rider only
   // Also with the phone in a pocket.
   await sh('input keyevent KEYCODE_HOME');
   await expect.poll(async () => { adb('emu', 'geo', 'fix', '55.1500', '25.0900'); return (await moving(o.id))[0]?.place?.lat ?? 0; }, { timeout: 90_000, intervals: [3000] }).toBeCloseTo(25.09, 2);
-  expect(await shown()).toContain('Delivery under way');
+  expect(await tracking()).toContain('isForeground=true');
   await sh('am start -n io.requital.app/.MainActivity');
 
   await button('Mark as delivered').click();
@@ -76,7 +78,7 @@ test('offer, pick up, photo and cash with a signal; the shop sees the rider only
   expect(await stateOf(o.id)).toBe('delivered');
   // Over: nothing runs on the phone and nothing is kept at the shop.
   expect(await moving(o.id)).toEqual([]);
-  await expect.poll(shown, { timeout: 30_000 }).not.toContain('Delivery under way');
+  await expect.poll(tracking, { timeout: 30_000 }).not.toContain('TrackService');
   await shot('38-delivered');
 });
 

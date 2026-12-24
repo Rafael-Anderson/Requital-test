@@ -68,7 +68,7 @@ Accept, picked up, photo, delivered, failed and cash are first written down on t
 ## Where a rider is
 
 - Asked with the reason first, at the first pick-up. "Not now" is remembered and nothing depends on it; Me changes it.
-- From "picked up" until the last delivery ends, every 20 seconds, also with the screen off (Android shows a permanent notice, as it must). The phone reports with a key of its own that can do nothing else (`driverlocation.keyHash`).
+- From "picked up" until the last delivery ends, every 20 seconds, also with the screen off (Android shows "Delivery under way" the whole time, if the rider allowed notifications). The phone reports with a key of its own that can do nothing else (`driverlocation.keyHash`).
 - One row per rider with the newest place only: no route, no history. It is deleted when the delivery ends, at sign-out, and after 60 minutes at the latest. Staff see it for at most 15 minutes without news.
 - Staff who may see that branch's deliveries see it on Orders > Riders and on the order. Customers do not.
 - The same promise is on the rider's screen (`PlaceSharing.tsx`), in the app's permission texts and on `/legal/privacy`. Change them together.
