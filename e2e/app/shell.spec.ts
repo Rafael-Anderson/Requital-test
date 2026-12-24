@@ -79,10 +79,10 @@ test('opens to the login, and the keyboard never covers what is typed', async ()
   const full = await page.evaluate(() => innerHeight);
   const box = (await page.getByLabel('Password').boundingBox())!;
   const ratio = await page.evaluate(() => devicePixelRatio);
-  const top = Number(/statusBars[^\]]*frame=\[0,0\]\[\d+,(\d+)\]/.exec(await sh('dumpsys window | grep -m1 "type=statusBars"'))?.[1] ?? 0);
-  const inset = await page.evaluate(() => outerHeight - innerHeight);
-  test.info().annotations.push({ type: 'sizes', description: JSON.stringify({ full, ratio, top, inset }) });
-  await phone.input.tap({ x: Math.round((box.x + box.width / 2) * ratio), y: Math.round((box.y + box.height / 2) * ratio) + top });
+  // The page starts under the clock: ask Android where it put the web view.
+  const screen = await sh('uiautomator dump /sdcard/screen.xml >/dev/null; cat /sdcard/screen.xml');
+  const top = Number(/class="android.webkit.WebView"[^>]*bounds="\[\d+,(\d+)\]/.exec(screen)![1]);
+  await sh(`input tap ${Math.round((box.x + box.width / 2) * ratio)} ${Math.round((box.y + box.height / 2) * ratio + top)}`);
   await expect.poll(() => sh('dumpsys input_method | grep -m1 -o "mInputShown=[a-z]*"')).toBe('mInputShown=true');
   await expect.poll(() => page.evaluate(() => (visualViewport?.height ?? innerHeight))).toBeLessThan(full - 100);
   await expect.poll(() => page.evaluate(() => document.activeElement!.getBoundingClientRect().bottom <= visualViewport!.height + visualViewport!.offsetTop)).toBe(true);
@@ -164,6 +164,12 @@ test('follows the phone into dark mode, start screen and pages', async () => {
   await sh('cmd uimode night yes');
   await expect.poll(dark).toBe(true);
   await shot('07-dark');
+  // Opened again while the phone is dark: dark from the first page on.
+  await start();
+  await expect(bar()).toBeVisible({ timeout: 60_000 });
+  expect(await dark()).toBe(true);
+  await sh('cmd uimode night no');
+  await expect.poll(dark).toBe(false);
 });
 
 test('losing the connection shows a clear screen and recovers by itself', async () => {

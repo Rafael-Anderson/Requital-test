@@ -7,7 +7,7 @@ import { API_URL, onNoAnswer } from "@/lib/api";
 import { homeFor } from "@/lib/access";
 import { useAuth } from "@/lib/auth-context";
 import { checkReach, type Reach } from "@/lib/connection";
-import { appPlatform, appVersion, BACK_ONLINE, leaveApp, linkPath, onPhone, openStart, tellLook } from "@/lib/native";
+import { appPlatform, appVersion, BACK_ONLINE, leaveApp, linkPath, onPhone, onPhoneDark, openStart, phoneIsDark, tellLook } from "@/lib/native";
 import { useIsApp } from "@/lib/useIsApp";
 
 const RETRY_MS = 3000;
@@ -39,7 +39,6 @@ function Phone() {
   // --- light and dark ---
   useEffect(() => {
     const root = document.documentElement;
-    const phone = window.matchMedia("(prefers-color-scheme: dark)");
     const tell = () => void tellLook(root.classList.contains("dark"));
     const follow = () => {
       let chosen: string | null = null;
@@ -48,15 +47,15 @@ function Phone() {
       } catch {
         // Nothing chosen: follow the phone.
       }
-      if (!chosen) root.classList.toggle("dark", phone.matches);
+      if (!chosen) root.classList.toggle("dark", phoneIsDark());
     };
     const watch = new MutationObserver(tell);
     watch.observe(root, { attributes: true, attributeFilter: ["class"] });
-    phone.addEventListener("change", follow);
+    const stop = onPhoneDark(follow);
     tell();
     return () => {
       watch.disconnect();
-      phone.removeEventListener("change", follow);
+      stop();
     };
   }, []);
 

@@ -27,10 +27,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: phone-app-${{ github.ref }}-${{ github.event.action == 'labeled' && github.event.label.name || 'build' }}
-  cancel-in-progress: true
-
 jobs:
   android:
     name: Android test build
@@ -105,6 +101,10 @@ jobs:
     name: iPhone build (unsigned)
     needs: android
     if: needs.android.outputs.iphone == 'true'
+    # A newer one of the same kind replaces it; a push that needs no new one does not.
+    concurrency:
+      group: phone-app-iphone-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: macos-26
     timeout-minutes: 25
     steps:
@@ -155,6 +155,10 @@ jobs:
     name: Phone test (virtual Android)
     needs: android
     if: needs.android.outputs.phone == 'true'
+    # A newer one of the same kind replaces it; a push that needs no new one does not.
+    concurrency:
+      group: phone-app-phone-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:

@@ -48,6 +48,20 @@ export const forgetSession = () => quietly("forget");
 // Is the page dark? The clock and battery icons follow it.
 export const tellLook = (dark: boolean) => quietly("look", { dark });
 
+// Is the phone set to dark? Android's shell says so itself (its web view is not reliable
+// here); the iPhone answers the usual question. The script in app/layout.tsx asks the same.
+const night = () => (typeof window === "undefined" ? undefined : (window as { requitalNight?: boolean }).requitalNight);
+export const phoneIsDark = () => night() ?? window.matchMedia("(prefers-color-scheme: dark)").matches;
+export function onPhoneDark(run: () => void): () => void {
+  const query = window.matchMedia("(prefers-color-scheme: dark)");
+  query.addEventListener("change", run);
+  window.addEventListener("requital:night", run);
+  return () => {
+    query.removeEventListener("change", run);
+    window.removeEventListener("requital:night", run);
+  };
+}
+
 export type StartReason = "offline" | "server" | "update";
 // The app's own first screen: it waits for the connection or the update, then opens `to`.
 export const openStart = (reason: StartReason, to: string) => quietly("start", { reason, to });

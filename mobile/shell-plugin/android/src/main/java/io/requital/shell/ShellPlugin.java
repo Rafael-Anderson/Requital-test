@@ -12,6 +12,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.webkit.ScriptHandler;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import com.getcapacitor.JSExport;
@@ -34,6 +35,7 @@ public class ShellPlugin extends Plugin {
     private String adminUrl;
     private WebView printing;
     private Boolean dark;
+    private ScriptHandler script;
 
     @Override
     public void load() {
@@ -54,11 +56,18 @@ public class ShellPlugin extends Plugin {
         // An older web view: Capacitor writes the script into the page itself.
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return;
         try {
-            String script = JSExport.getGlobalJS(getContext(), false, false) + "\n" + JSExport.getBridgeJS(getContext());
-            WebViewCompat.addDocumentStartJavaScript(bridge.getWebView(), script, Collections.singleton(adminUrl));
+            if (script != null) script.remove();
+            String js = JSExport.getGlobalJS(getContext(), false, false) + "\n" + JSExport.getBridgeJS(getContext()) + "\n" + nightJs();
+            script = WebViewCompat.addDocumentStartJavaScript(bridge.getWebView(), js, Collections.singleton(adminUrl));
         } catch (JSExportException e) {
             throw new IllegalStateException("The bridge script is missing from the app", e);
         }
+    }
+
+    /** Android's web view does not reliably tell a page that the phone went dark, so the app does. */
+    private String nightJs() {
+        int mode = getContext().getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        return "window.requitalNight=" + (mode == Configuration.UI_MODE_NIGHT_YES) + ";";
     }
 
     /** The app's own start screen: it waits for the connection, then opens the page again. */
@@ -109,6 +118,8 @@ public class ShellPlugin extends Plugin {
     @Override
     protected void handleOnConfigurationChanged(Configuration config) {
         super.handleOnConfigurationChanged(config);
+        openToAdmin(); // for the next page that loads
+        bridge.getWebView().evaluateJavascript(nightJs() + "window.dispatchEvent(new Event('requital:night'))", null);
         // After Capacitor's own bars, which go back to what the phone is set to.
         bridge.getWebView().post(this::paint);
     }

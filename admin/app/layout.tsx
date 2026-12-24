@@ -55,7 +55,7 @@ const THEME_INIT_SCRIPT = `
 (function () {
   try {
     var stored = localStorage.getItem("requital_theme");
-    if (stored === "dark" || (!stored && /RequitalApp\\//.test(navigator.userAgent) && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark");
+    if (stored === "dark" || (!stored && /RequitalApp\\//.test(navigator.userAgent) && (window.requitalNight !== undefined ? window.requitalNight : matchMedia("(prefers-color-scheme: dark)").matches))) document.documentElement.classList.add("dark");
   } catch (e) {}
 })();
 `;
