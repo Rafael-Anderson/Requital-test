@@ -235,7 +235,7 @@ export default function VariantsSection({
               {option.values.length > 0 &&
                 (showColors(option, index) ? (
                   <p className="mb-2 text-xs text-text-faint">
-                    Customers see these colours when Choices show as is set to Colours and photos, in your theme under Product page.
+                    Customers see these colours once your theme shows them: Product page, &quot;Choices show as&quot;, &quot;Colours and photos&quot;.
                   </p>
                 ) : (
                   <button

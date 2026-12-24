@@ -11,6 +11,8 @@ export const CASHIER_ROUTES = [
   'POST /channels/orders/:id/confirm-scheduled',
   'POST /channels/orders/:id/ready',
   'POST /channels/orders/:id/reject',
+  // Only orders already past their accept time, and it tells the marketplace nothing.
+  'POST /channels/orders/clear-late',
   'GET /channels/providers',
   'GET /collections',
   'GET /credit-notes',
