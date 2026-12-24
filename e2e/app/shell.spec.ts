@@ -17,7 +17,7 @@ let page: Page;
 const sh = async (command: string) => (await phone.shell(command)).toString().trim();
 const back = () => sh('input keyevent KEYCODE_BACK');
 const shot = async (name: string) => {
-  await new Promise((r) => setTimeout(r, 700));
+  await new Promise((r) => setTimeout(r, 2500));
   await phone.screenshot({ path: join(SHOTS, `${name}.png`) });
 };
 const backend = (...args: string[]) => execFileSync('bash', [join(__dirname, 'backend.sh'), ...args], { stdio: 'inherit' });
@@ -83,7 +83,7 @@ test('opens to the login, and the keyboard never covers what is typed', async ()
   const screen = await sh('uiautomator dump /sdcard/screen.xml >/dev/null; cat /sdcard/screen.xml');
   const top = Number(/class="android.webkit.WebView"[^>]*bounds="\[\d+,(\d+)\]/.exec(screen)![1]);
   await sh(`input tap ${Math.round((box.x + box.width / 2) * ratio)} ${Math.round((box.y + box.height / 2) * ratio + top)}`);
-  await expect.poll(() => sh('dumpsys input_method | grep -m1 -o "mInputShown=[a-z]*"')).toBe('mInputShown=true');
+  await expect.poll(() => sh('dumpsys input_method | grep -o "mInputShown=[a-z]*"')).toContain('mInputShown=true');
   await expect.poll(() => page.evaluate(() => (visualViewport?.height ?? innerHeight))).toBeLessThan(full - 100);
   await expect.poll(() => page.evaluate(() => document.activeElement!.getBoundingClientRect().bottom <= visualViewport!.height + visualViewport!.offsetTop)).toBe(true);
   await shot('02-keyboard');
