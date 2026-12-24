@@ -69,6 +69,11 @@ export class ListOrdersQueryDto {
   @IsDateString()
   deliveredSince?: string;
 
+  // Leaves out marketplace orders whose time to accept has passed (the badge).
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => value === 'true')
+  acceptable?: boolean;
+
   // Admin-only filter (branch users are always forced to their own outlet
   // server-side regardless of this value — see resolveOutletFilter). Absent
   // for an admin means "all branches".

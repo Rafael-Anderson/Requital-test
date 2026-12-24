@@ -43,7 +43,8 @@ import SegmentedToggle from "@/components/ui/SegmentedToggle";
 import Tooltip from "@/components/ui/Tooltip";
 import Link from "next/link";
 import { isMarketplaceChannel } from "@/lib/channels";
-import { ChannelSourceBadge } from "@/components/channels/ChannelBadges";
+import { AcceptDeadline, ChannelSourceBadge } from "@/components/channels/ChannelBadges";
+import { decisionOf, useMarketplaceDecision } from "@/components/channels/useMarketplaceDecision";
 import Money from "@/components/Money";
 import CancelOrderDialog from "@/components/orders/CancelOrderDialog";
 import ShopifyOrderPanel from "@/components/shopify/ShopifyOrderPanel";
@@ -94,6 +95,8 @@ function DesktopOrderModal({ orderId, onClose, onChanged }: Props) {
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const [tab, setTab] = useState<"details" | "invoice">("details");
   const toast = useToast();
+
+  const decision = useMarketplaceDecision(() => refetch());
 
   // Try again bumps `reloadKey`; a failed load ends in an error, never the skeleton for good.
   const [reloadKey, setReloadKey] = useState(0);
@@ -187,11 +190,11 @@ function DesktopOrderModal({ orderId, onClose, onChanged }: Props) {
     }
   }
 
-  // The marketplace has to be told about an accept or a cancel, so a marketplace
-  // order is accepted, rejected and cancelled on the Marketplace desk (the generic
-  // routes answer 409). The kitchen steps after acceptance stay here.
+  // The marketplace has to be told about an accept or a reject, so both take its own
+  // route (the generic ones answer 409). The kitchen steps after acceptance are the usual.
   const marketplace = isMarketplaceChannel(order?.channel);
   const pendingMarketplace = marketplace && order?.status === "pending";
+  const waiting = order && decisionOf(order);
   // A Udora order in read-only mode is accepted in Udora; Requital follows.
   const acceptInUdora = !!order && order.status === "pending" && !!order.udoraShop?.managedInUdora;
   const nextAction = order && !pendingMarketplace && !acceptInUdora ? getNextAction(order.status) : null;
@@ -237,7 +240,24 @@ function DesktopOrderModal({ orderId, onClose, onChanged }: Props) {
                     Managed in Udora (read-only): accept it in your Udora account. Requital follows its status.
                   </p>
                 )}
-                {pendingMarketplace && (
+                {waiting && (
+                  <>
+                    <div className="me-auto">
+                      <AcceptDeadline acceptBy={order.marketplace!.acceptBy} />
+                    </div>
+                    {canWorkOrders(user) && (
+                      <>
+                        <Button variant="danger" disabled={decision.busyId !== null} onClick={() => decision.reject(waiting)}>
+                          Reject order
+                        </Button>
+                        <Button variant="primary" loading={decision.busyId !== null} onClick={() => void decision.accept(waiting)}>
+                          Accept order
+                        </Button>
+                      </>
+                    )}
+                  </>
+                )}
+                {pendingMarketplace && !waiting && (
                   <>
                     <p className="text-xs text-text-faint">The marketplace is waiting for you to accept or reject this order.</p>
                     <Link
@@ -266,6 +286,7 @@ function DesktopOrderModal({ orderId, onClose, onChanged }: Props) {
           : undefined
       }
     >
+        {decision.error && <InlineErrorMessage className="mb-3">{decision.error}</InlineErrorMessage>}
         {error && order && <InlineErrorMessage>{error}</InlineErrorMessage>}
 
         {!order ? (
@@ -661,6 +682,7 @@ function DesktopOrderModal({ orderId, onClose, onChanged }: Props) {
         )}
     </Modal>
 
+      {decision.dialog}
       {confirmingCancel && order && (
         <CancelOrderDialog
           order={order}

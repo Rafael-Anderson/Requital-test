@@ -21,6 +21,7 @@ describe('New order notifications for staff', () => {
     title: string;
     body: string;
     url: string;
+    tag: string;
   }[] = [];
 
   beforeAll(async () => {
@@ -38,6 +39,7 @@ describe('New order notifications for staff', () => {
           title: m.title,
           body: m.body,
           url: m.url,
+          tag: m.tag,
         });
     });
   });
@@ -124,6 +126,7 @@ describe('New order notifications for staff', () => {
     expect(of(main).userIds).toEqual([anyone.id]);
     expect(of(other).userIds).toEqual([anyone.id, branch.id].sort());
     expect(of(main).title).toMatch(/^New order #\d+$/);
+    expect(of(main).tag).toBe(`order-${main}`);
     // A locked screen shows no customer.
     expect(JSON.stringify(sent)).not.toMatch(/Layla|Jumeirah|0501112233/);
 

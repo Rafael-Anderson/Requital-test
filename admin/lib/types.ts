@@ -112,6 +112,9 @@ export interface Order {
   // Who is taking the order out: a Slider rider or an in-house driver (first
   // name only). Absent on an older API; null when neither.
   deliveryAssignment?: DeliveryAssignment | null;
+  // A marketplace order still waiting for Accept or Reject. `id` is what the marketplace
+  // endpoints take; acceptBy null = it gave no deadline.
+  marketplace?: { id: number; acceptBy: string | null } | null;
   // "Ready to leave" (shops with riders only).
   readyAt?: string | null;
   orderType: string | null;
@@ -3628,7 +3631,8 @@ export interface PolicyPage {
 export interface HomeAnswer {
   timezone: string;
   currency: string;
-  toAccept: { count: number; oldestAt: string | null } | null;
+  // `count` leaves out `late`: marketplace orders whose time to accept has passed.
+  toAccept: { count: number; oldestAt: string | null; acceptBy?: string | null; late?: number } | null;
   ready: { count: number; ridersOnline: number } | null;
   low: { count: number; first: { name: string; left: number } | null } | null;
   sales: {

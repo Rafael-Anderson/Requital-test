@@ -6,6 +6,7 @@ import {
   CONNECTION_STATUS_LABELS,
   channelStateLabel,
   deadlineState,
+  formatRemaining,
   providerLabel,
   type ConnectionStatus,
 } from "@/lib/channels";
@@ -62,7 +63,8 @@ export function ConnectionStatusBadge({ status }: { status: ConnectionStatus }) 
 
 // The marketplace's own deadline, ticking. role="timer" so a screen reader does
 // not announce every second; the text changes at most every 5 seconds.
-export function AcceptDeadline({ acceptBy, now: fixedNow }: { acceptBy: string | null; now?: number }) {
+// `short` is for an order card, where the full sentence has no room.
+export function AcceptDeadline({ acceptBy, now: fixedNow, short = false }: { acceptBy: string | null; now?: number; short?: boolean }) {
   const [now, setNow] = useState(() => fixedNow ?? Date.now());
   useEffect(() => {
     if (fixedNow !== undefined) return;
@@ -76,6 +78,15 @@ export function AcceptDeadline({ acceptBy, now: fixedNow }: { acceptBy: string |
       : d.kind === "urgent"
         ? "text-danger-text dark:text-red-400"
         : "text-warning-text dark:text-amber-400";
+  if (short) {
+    const left = d.kind === "none" ? "No time limit" : d.kind === "passed" ? "Time has passed" : `${formatRemaining(new Date(acceptBy!).getTime() - (fixedNow ?? now))} left`;
+    return (
+      <span role="timer" title={d.text} className={`inline-flex shrink-0 items-center gap-1 font-semibold tabular-nums ${tone}`}>
+        <Clock className="size-[1.1em]" aria-hidden="true" />
+        {left}
+      </span>
+    );
+  }
   return (
     <p role="timer" className={`flex items-start gap-1.5 text-[13px] font-semibold ${tone}`}>
       <Clock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />

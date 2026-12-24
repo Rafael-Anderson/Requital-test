@@ -38,6 +38,10 @@ import NoonOrderPanel from "@/components/noon/NoonOrderPanel";
 import DeliverooOrderPanel from "@/components/deliveroo/DeliverooOrderPanel";
 import DeliveryAssignmentTag from "@/components/orders/DeliveryAssignmentTag";
 import { orderItemName } from "@/lib/variant-label";
+import { AcceptDeadline } from "@/components/channels/ChannelBadges";
+import { decisionOf, useMarketplaceDecision } from "@/components/channels/useMarketplaceDecision";
+import { isMarketplaceChannel } from "@/lib/channels";
+import { marketplaceCourierLabel } from "@/lib/delivery-assignment";
 import PhoneOrder from "@/components/orders/PhoneOrder";
 import { usePhone } from "@/lib/usePhone";
 import PageTitle from "@/components/ui/PageTitle";
@@ -76,6 +80,8 @@ function DesktopOrder({ orderId }: { orderId: number }) {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  const decision = useMarketplaceDecision(refresh);
 
   async function handleStatusChange(status: OrderStatus) {
     try {
@@ -138,11 +144,16 @@ function DesktopOrder({ orderId }: { orderId: number }) {
     );
   }
 
-  const canCancel = order.status !== "delivered" && order.status !== "cancelled";
+  // The marketplace has to be told, so its waiting orders are answered on their own route
+  // and none is cancelled here.
+  const waiting = decisionOf(order);
+  const marketplace = isMarketplaceChannel(order.channel);
+  const open = order.status !== "delivered" && order.status !== "cancelled";
+  const canCancel = open && !marketplace;
   const isCod = order.paymentMethod === "cash_on_delivery";
   const cashUncollected = isCod && !order.cashCollectedAt;
   const availableStatuses = getValidNextStatuses(order.status).filter(
-    (s) => !(s === "delivered" && cashUncollected),
+    (s) => !(s === "delivered" && cashUncollected) && !(s === "cancelled" && marketplace),
   );
 
   return (
@@ -166,6 +177,22 @@ function DesktopOrder({ orderId }: { orderId: number }) {
           </div>
         )}
       </div>
+
+      {waiting && canWorkOrders(user) && (
+        <Card className="mb-4 space-y-3">
+          <AcceptDeadline acceptBy={order.marketplace!.acceptBy} />
+          {decision.error && <InlineErrorMessage>{decision.error}</InlineErrorMessage>}
+          <div className="flex gap-2">
+            <Button variant="primary" loading={decision.busyId !== null} onClick={() => void decision.accept(waiting)}>
+              Accept order
+            </Button>
+            <Button variant="danger" disabled={decision.busyId !== null} onClick={() => decision.reject(waiting)}>
+              Reject order
+            </Button>
+          </div>
+          {decision.dialog}
+        </Card>
+      )}
 
       {order.channel === "noon" && (
         <div className="mb-4">
@@ -235,6 +262,7 @@ function DesktopOrder({ orderId }: { orderId: number }) {
 
       <Card className="mb-4">
         <h2 className="font-medium mb-2">Delivery</h2>
+        {order.deliveryAssignment?.kind === "marketplace" && <p className="text-sm font-medium">{marketplaceCourierLabel(order.deliveryAssignment.provider)}</p>}
         <p className="text-sm">
           {order.deliveryDate
             ? new Date(order.deliveryDate).toLocaleDateString()
@@ -311,12 +339,13 @@ function DesktopOrder({ orderId }: { orderId: number }) {
       {canWorkOrders(user) && (
       <Card className="mb-4">
         <h2 className="font-medium mb-3">Actions</h2>
+        {!(marketplace && order.status === "pending") && (
         <div className="flex flex-wrap items-center gap-2 mb-3">
           <label className="text-sm text-text-muted">Move to:</label>
           <select
             className="border border-border dark:border-white/15 rounded px-2 py-1 text-sm dark:bg-zinc-900 transition-colors hover:border-black/30 dark:hover:border-white/30 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
             value=""
-            disabled={!canCancel}
+            disabled={!open}
             onChange={(e) => e.target.value && handleStatusChange(e.target.value as OrderStatus)}
           >
             <option value="">Select status…</option>
@@ -332,6 +361,12 @@ function DesktopOrder({ orderId }: { orderId: number }) {
             </Button>
           )}
         </div>
+        )}
+        {marketplace && order.status === "pending" && !waiting && (
+          <Link href="/orders/marketplace" className="mb-3 inline-block text-sm font-semibold text-accent-text hover:underline dark:text-accent">
+            Open Marketplace desk
+          </Link>
+        )}
         {cashUncollected && (
           <p className="text-xs text-text-faint mb-3">
             Mark cash collected before this order can be moved to delivered.

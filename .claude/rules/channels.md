@@ -29,3 +29,5 @@ Read the integration's own page before changing it: `docs/integrations/deliveroo
 **Shopify.** Not a marketplace: staff use the normal order screens. `ACCESS_DENIED` and 403 mean missing data approval, not a bad token. The refresh token rotates, so refresh only under the lease. Privacy webhooks remove personal data and keep the order.
 
 **noon.** Needs the platform switch and the shop flag. A 401 pauses everything. A noon failure never blocks a local action.
+
+**Accept and Reject in the admin.** Always through `useMarketplaceDecision` with `order.marketplace.id`, never `PATCH /orders/:id/status` or cancel: the marketplace has to be told.

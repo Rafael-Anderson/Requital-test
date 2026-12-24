@@ -1,5 +1,9 @@
 import type { Order, OrderStatus } from "@/lib/types";
 
+// Somebody accepted, moved or closed an order here: the badge and the banner count again
+// now instead of at their next poll.
+export const ORDERS_CHANGED = "requital:orders-changed";
+
 // How a phone shows an order: which list it sits in, how long it has waited, when it is due.
 export type OrderList = "new" | "prep" | "out" | "done" | "later";
 export const LIVE_STATUSES: OrderStatus[] = ["pending", "confirmed", "preparing", "out_for_delivery"];

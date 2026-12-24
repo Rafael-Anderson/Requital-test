@@ -10,6 +10,7 @@ import PhoneOrderCard, { type CardActions } from "@/components/orders/PhoneOrder
 import { CARD, SOFT, TITLE } from "@/components/phone/look";
 import { listOrders } from "@/lib/api";
 import { dayLabel, dueLabel, isDueToday, listOf, startOfToday, type OrderList } from "@/lib/order-view";
+import { splitByDeadline } from "@/lib/channels";
 import type { LiveOffer } from "@/lib/riders";
 import type { ListOrdersParams } from "@/lib/api";
 import type { Order } from "@/lib/types";
@@ -99,7 +100,9 @@ export default function PhoneOrders({
     }
     by.later.sort((a, b) => (a.deliveryDate ?? "").localeCompare(b.deliveryDate ?? ""));
     by.done = done?.rows ?? [];
-    return by;
+    const { open, late } = splitByDeadline(by.new, (o) => o.marketplace?.acceptBy);
+    by.new = open;
+    return { ...by, late };
   }, [orders, done]);
   const count = (key: OrderList) => (key === "done" ? done?.total : orders ? lists[key].length : undefined);
 
@@ -134,6 +137,8 @@ export default function PhoneOrders({
   }
 
   const rows = lists[show];
+  // Marketplace orders whose time to accept has passed: below, and not in the count.
+  const late = show === "new" ? lists.late : [];
   const loading = !orders || (show === "done" && !done && !doneFailed);
   return (
     <div className="md:hidden">
@@ -192,7 +197,7 @@ export default function PhoneOrders({
         <div className={CARD}>
           <LoadFailed what="delivered orders" onRetry={onRetry} />
         </div>
-      ) : rows.length === 0 ? (
+      ) : rows.length === 0 && late.length === 0 ? (
         nothing(show === "later" ? "Nothing is scheduled for another day." : TABS.find((t) => t.key === show)!.empty)
       ) : show === "later" ? (
         byDay(rows).map(([day, list]) => (
@@ -202,7 +207,15 @@ export default function PhoneOrders({
           </section>
         ))
       ) : (
-        <ul className="space-y-3">{rows.map(card)}</ul>
+        <>
+          {rows.length > 0 && <ul className="space-y-3">{rows.map(card)}</ul>}
+          {late.length > 0 && (
+            <section className={rows.length ? "mt-6" : ""}>
+              <h2 className={`mb-2 px-1 text-[15px] font-bold ${TITLE}`}>Time to accept has passed ({late.length})</h2>
+              <ul className="space-y-3">{late.map(card)}</ul>
+            </section>
+          )}
+        </>
       )}
       {show === "done" && (
         <Link href="/orders/history" className="mt-3 flex min-h-12 items-center justify-center text-[15px] font-bold text-accent-text dark:text-brand-mint">

@@ -70,6 +70,23 @@ export function formatRemaining(ms: number): string {
   return m > 0 ? `${m} min ${String(s).padStart(2, "0")} s` : `${s} s`;
 }
 
+// For a number that does not tick: whole minutes, rounded down.
+export function wholeMinutesLeft(acceptBy: string, now = Date.now()): string {
+  const min = Math.floor((new Date(acceptBy).getTime() - now) / 60_000);
+  return min < 1 ? "Under a minute" : formatRemaining(min * 60_000).replace(" 00 s", "");
+}
+
+// Newest first is no use against a clock: the least time left on top, then the ones with no
+// deadline in the order they came, and those whose time has passed apart from both.
+export function splitByDeadline<T>(rows: T[], acceptByOf: (row: T) => string | null | undefined, now = Date.now()): { open: T[]; late: T[] } {
+  const at = (row: T) => {
+    const t = new Date(acceptByOf(row) ?? NaN).getTime();
+    return Number.isNaN(t) ? Infinity : t;
+  };
+  const byTime = (a: T, b: T) => (at(a) === at(b) ? 0 : at(a) - at(b));
+  return { open: rows.filter((r) => at(r) > now).sort(byTime), late: rows.filter((r) => at(r) <= now).sort(byTime).reverse() };
+}
+
 export function deadlineState(acceptBy: string | null, now: number): Deadline {
   if (!acceptBy) return { kind: "none", text: "No deadline from the marketplace. Accept it as soon as you can." };
   const left = new Date(acceptBy).getTime() - now;

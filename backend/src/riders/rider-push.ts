@@ -1,4 +1,4 @@
-import type { PushMessage } from '../push/push.service';
+import { orderTag, type PushMessage } from '../push/push.service';
 
 export interface OfferSummary {
   area: string | null;
@@ -16,15 +16,15 @@ const where = (o: OfferSummary) =>
 // What a locked phone shows. The area and the distance, never who or where
 // exactly: that needs an accepted order and an open app.
 export function offerMessage(
-  offerId: number,
+  orderId: number,
   o: OfferSummary,
   seconds: number,
 ): PushMessage {
   return {
-    title: 'New order',
+    title: 'New delivery',
     body: `${where(o)}. Open to accept`,
     url: '/deliveries',
-    tag: `offer-${offerId}`,
+    tag: orderTag(orderId),
     ttlSeconds: Math.max(1, seconds),
   };
 }
@@ -34,7 +34,7 @@ export function assignedMessage(orderId: number, o: OfferSummary): PushMessage {
     title: 'You have a new delivery',
     body: where(o),
     url: '/deliveries/orders',
-    tag: `order-${orderId}`,
+    tag: orderTag(orderId),
     ttlSeconds: 3600,
   };
 }
@@ -47,7 +47,7 @@ export function takenBackMessage(
     title: `Order #${orderNumber} was taken back`,
     body: 'The shop moved it. You do not need to deliver it',
     url: '/deliveries/orders',
-    tag: `order-${orderId}`,
+    tag: orderTag(orderId),
     ttlSeconds: 3600,
   };
 }

@@ -7,7 +7,10 @@ import { collectCash, generatePaymentLink, getOrder, getShopBasics, riderOrderAc
 import { getNextAction, type Order } from "@/lib/types";
 import { useAuth } from "@/lib/auth-context";
 import { canChangeOrders, canWorkOrders } from "@/lib/access";
+import { AcceptDeadline } from "@/components/channels/ChannelBadges";
+import { decisionOf, useMarketplaceDecision } from "@/components/channels/useMarketplaceDecision";
 import { isMarketplaceChannel } from "@/lib/channels";
+import { marketplaceCourierLabel } from "@/lib/delivery-assignment";
 import { dueLabel, placedLabel } from "@/lib/order-view";
 import { orderSummary } from "@/lib/order-summary";
 import { orderSourceEntry, udoraShopTag } from "@/lib/order-sources";
@@ -93,6 +96,8 @@ export default function PhoneOrder({ orderId }: { orderId: number }) {
       .catch(() => {});
   }, [refresh]);
 
+  const decision = useMarketplaceDecision(refresh);
+
   async function run(work: () => Promise<unknown>, done: string, failed: string) {
     setBusy(true);
     try {
@@ -130,6 +135,8 @@ export default function PhoneOrder({ orderId }: { orderId: number }) {
   const works = canWorkOrders(user);
   const marketplace = isMarketplaceChannel(order.channel);
   const marketplaceNew = marketplace && order.status === "pending";
+  const waiting = decisionOf(order);
+  const courier = order.deliveryAssignment?.kind === "marketplace" ? marketplaceCourierLabel(order.deliveryAssignment.provider) : null;
   const inUdora = order.status === "pending" && !!order.udoraShop?.managedInUdora;
   const open = order.status !== "delivered" && order.status !== "cancelled";
   // An imported order's amounts are what the other platform charged.
@@ -176,6 +183,15 @@ export default function PhoneOrder({ orderId }: { orderId: number }) {
 
   const main = !works ? null : inUdora ? (
     <p className={`w-full py-2 text-center text-[15px] font-semibold ${SOFT}`}>Accept it in your Udora account</p>
+  ) : waiting ? (
+    <>
+      <button type="button" disabled={decision.busyId !== null} onClick={() => decision.reject(waiting)} className={`${PLAIN} !basis-[32%] !flex-none`}>
+        Reject
+      </button>
+      <button type="button" disabled={decision.busyId !== null} onClick={() => void decision.accept(waiting)} className={MAIN}>
+        {decision.busyId !== null ? "Accepting" : "Accept"}
+      </button>
+    </>
   ) : marketplaceNew ? (
     <Link href="/orders/marketplace" className={MAIN}>
       Accept or reject
@@ -256,6 +272,17 @@ export default function PhoneOrder({ orderId }: { orderId: number }) {
       <div className="space-y-3">
         <OrderSteps order={{ ...order, readyAt: rider.state?.readyAt ?? order.readyAt }} withReady={ridersOn && order.orderType === "delivery"} />
 
+        {order.marketplace && (
+          <section className={`${CARD} px-4 py-3.5`}>
+            <AcceptDeadline acceptBy={order.marketplace.acceptBy} />
+            {decision.error && (
+              <p role="alert" className="mt-2 text-[15px] font-semibold text-danger-text dark:text-red-400">
+                {decision.error}
+              </p>
+            )}
+          </section>
+        )}
+
         {startFirst && <p className="rounded-xl bg-accent-tint px-4 py-3 text-[15px] font-semibold text-accent-text dark:bg-accent/20 dark:text-brand-mint">Start preparing to send it to a rider.</p>}
 
         {(assigned || offering || offer?.attention) && (
@@ -294,7 +321,7 @@ export default function PhoneOrder({ orderId }: { orderId: number }) {
             <MapPin className="mt-0.5 size-5 shrink-0 text-accent dark:text-brand-mint" strokeWidth={1.8} aria-hidden="true" />
             <div className="min-w-0 flex-1">
               {order.orderType === "pickup" ? (
-                <p className={`text-base font-semibold ${TITLE}`}>Pickup from the shop</p>
+                <p className={`text-base font-semibold ${TITLE}`}>{courier ?? "Pickup from the shop"}</p>
               ) : (
                 <p className={`break-words text-base font-semibold leading-snug ${TITLE}`}>{order.customerAddress || "No address"}</p>
               )}
@@ -406,6 +433,7 @@ export default function PhoneOrder({ orderId }: { orderId: number }) {
 
       {main && <ActionBar>{main}</ActionBar>}
 
+      {decision.dialog}
       {dialog === "cancel" && (
         <CancelOrderDialog
           order={order}

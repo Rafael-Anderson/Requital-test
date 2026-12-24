@@ -116,7 +116,7 @@ export function usePhoneFilterSource(id: string, on: boolean, active: boolean) {
 
 export const setFilterSlot = (filterSlot: HTMLElement | null) => set({ filterSlot });
 
-// Orders nobody has accepted yet: NewOrderBanner already counts them for the whole app.
+// Orders somebody can still accept: NewOrderBanner already counts them for the whole app.
 export function setWaitingOrders(waiting: number) {
   if (waiting !== state.waiting) set({ waiting });
 }

@@ -5,7 +5,7 @@ import { BranchRolesService } from '../branch-roles/branch-roles.service';
 import type { TenantContext } from '../common/tenant-context';
 import { createLogger } from '../common/logging/logger';
 import { DatabaseService } from '../database/database.service';
-import { PushService } from './push.service';
+import { orderTag, PushService } from './push.service';
 
 const logger = createLogger('NewOrderPush');
 const SWEEP_MS = 10_000;
@@ -86,7 +86,7 @@ export class NewOrderPushService {
           .filter(Boolean)
           .join(', '),
         url: `/orders?orderId=${o.id}`,
-        tag: `new-order-${o.id}`,
+        tag: orderTag(o.id as number),
         ttlSeconds: 1800,
       });
     }

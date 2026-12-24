@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Bike, Clock } from "lucide-react";
 import AddressUnverifiedNotice from "@/components/AddressUnverifiedNotice";
 import Money from "@/components/Money";
+import { AcceptDeadline } from "@/components/channels/ChannelBadges";
 import OrderSourceTag from "@/components/OrderSourceTag";
 import DeliveryAssignmentTag from "@/components/orders/DeliveryAssignmentTag";
 import ItemPhotos from "@/components/orders/ItemPhotos";
@@ -14,7 +15,7 @@ import { dueLabel, itemCount, listOf, payWord, waited } from "@/lib/order-view";
 import { canGoToRider, type LiveOffer } from "@/lib/riders";
 import { getNextAction, type Order } from "@/lib/types";
 
-const BTN = "flex min-h-12 min-w-0 cursor-pointer items-center justify-center gap-2 rounded-[14px] px-3 text-base font-bold transition-[background-color,transform] active:scale-[0.985]";
+const BTN = "flex min-h-12 min-w-0 cursor-pointer items-center justify-center gap-2 rounded-[14px] px-3 text-base font-bold transition-[background-color,transform] active:scale-[0.985] disabled:opacity-60";
 const GO = `${BTN} flex-1 bg-accent text-white active:bg-accent-hover`;
 const SIDE = `${BTN} shrink-0 basis-[30%] bg-border-light text-text-secondary active:bg-border dark:bg-white/10 dark:text-zinc-200`;
 
@@ -23,6 +24,8 @@ export interface CardActions {
   reject: (order: Order) => void;
   send: (order: Order) => void;
   collect: (order: Order) => void;
+  // The marketplace is being asked about this one (order.marketplace.id).
+  busyId?: number | null;
 }
 
 // One order in the phone's list: what it is, how long it has waited, and its next step.
@@ -35,7 +38,11 @@ export default function PhoneOrderCard({ order, offer, ridersOn, canWork, on }: 
   const cashDue = order.paymentMethod === "cash_on_delivery" && !order.cashCollectedAt;
 
   const action = getNextAction(order.status);
-  const marketplaceNew = isMarketplaceChannel(order.channel) && order.status === "pending";
+  // Its marketplace row is missing: only the desk can say what is going on.
+  const deskOnly = isMarketplaceChannel(order.channel) && order.status === "pending" && !order.marketplace;
+  const asking = !!order.marketplace && on.busyId === order.marketplace.id;
+  // The tag below already says whose rider comes for it.
+  const courier = order.deliveryAssignment?.kind === "marketplace";
   const inUdora = order.status === "pending" && !!order.udoraShop?.managedInUdora;
   // Ready to leave, and this shop has riders nobody has sent it to yet.
   const sendable = ridersOn && order.status === "preparing" && canGoToRider(order) && !order.deliveryAssignment && (!offer || !!offer.attention);
@@ -51,7 +58,9 @@ export default function PhoneOrderCard({ order, offer, ridersOn, canWork, on }: 
             list === "new" ? (wait.late ? "text-danger-text dark:text-red-400" : "text-warning-text dark:text-amber-300") : SOFT
           }`}
         >
-          {list === "new" ? (
+          {list === "new" && order.marketplace?.acceptBy ? (
+            <AcceptDeadline short acceptBy={order.marketplace.acceptBy} />
+          ) : list === "new" ? (
             <>
               <Clock className="size-4" aria-hidden="true" />
               {wait.text}
@@ -68,7 +77,8 @@ export default function PhoneOrderCard({ order, offer, ridersOn, canWork, on }: 
         <div className="min-w-0 flex-1">
           <p className={`truncate text-base font-bold ${TITLE}`}>{order.customerName}</p>
           <p className={`truncate text-sm ${SOFT}`}>
-            {itemCount(order)}, {order.orderType === "pickup" ? "pickup" : order.area || order.region?.nameEn || "delivery"}
+            {itemCount(order)}
+            {courier ? "" : `, ${order.orderType === "pickup" ? "pickup" : order.area || order.region?.nameEn || "delivery"}`}
           </p>
         </div>
         <div className="shrink-0 text-end">
@@ -99,17 +109,17 @@ export default function PhoneOrderCard({ order, offer, ridersOn, canWork, on }: 
         <div className="relative mt-3 flex gap-2">
           {inUdora ? (
             <p className={`flex min-h-12 flex-1 items-center justify-center rounded-[14px] bg-border-light text-[15px] font-semibold dark:bg-white/10 ${SOFT}`}>Accept it in Udora</p>
-          ) : marketplaceNew ? (
+          ) : deskOnly ? (
             <Link href="/orders/marketplace" className={GO}>
               Accept or reject
             </Link>
           ) : order.status === "pending" ? (
             <>
-              <button type="button" className={SIDE} onClick={() => on.reject(order)}>
+              <button type="button" disabled={asking} className={SIDE} onClick={() => on.reject(order)}>
                 Reject
               </button>
-              <button type="button" className={GO} onClick={() => on.advance(order)}>
-                Accept
+              <button type="button" disabled={asking} className={GO} onClick={() => on.advance(order)}>
+                {asking ? "Accepting" : "Accept"}
               </button>
             </>
           ) : sendable ? (
