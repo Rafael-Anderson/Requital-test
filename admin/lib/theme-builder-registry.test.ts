@@ -89,7 +89,8 @@ describe("layout predicates match the storefront code", () => {
   it("the entries that stay live are read on the themed path", () => {
     expect(sf("components/theme-sections/ThemeDrivenHeader.tsx")).toMatch(/shop\?\.iconStyle/);
     expect(sf("components/theme-sections/ThemeDrivenHeader.tsx")).toMatch(/shop\?\.cartLayout/);
-    expect(sf("components/theme-sections/HeroSection.tsx")).toMatch(/shop\?\.buttonFill/);
+    // The theme's own fill first, the older Layout value behind it, resolved in one place.
+    expect(sf("lib/theme-shop.ts")).toMatch(/buttons\?\.fill \?\? shop\.buttonFill/);
     expect(sf("app/[shop]/products/[slug]/ProductDetailClient.tsx")).toMatch(/shop\?\.pdpLayout/);
     expect(sf("lib/shop-context.tsx")).toMatch(/--theme-btn-primary-radius/);
   });

@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import { useParams } from "next/navigation";
+import { useParams, usePathname } from "next/navigation";
 import { ShopProvider, useShop } from "@/lib/shop-context";
 import { CartProvider, useCart } from "@/lib/cart";
 import { AuthProvider, useAuth } from "@/lib/auth";
@@ -14,6 +14,7 @@ import MobileNav from "@/components/MobileNav";
 import { MobileNavProvider } from "@/lib/mobile-nav";
 import { navMenuInHeaderRow } from "@/lib/header-rows";
 import { useHeaderScrollState } from "@/lib/use-header-scroll-state";
+import { headerOverlay } from "@/lib/header-overlay";
 import TopBar from "@/components/TopBar";
 import CartDrawer from "@/components/CartDrawer";
 import StorefrontLoadingSkeleton from "@/components/StorefrontLoadingSkeleton";
@@ -90,7 +91,8 @@ function headerSeparatorStyle(themeConfig: ReturnType<typeof useShop>["themeConf
 }
 
 function Header() {
-  const { shopSlug, shop, themeConfig } = useShop();
+  const { shopSlug, shopBasePath, shop, themeConfig } = useShop();
+  const pathname = usePathname();
   const { count } = useCart();
   const { customer } = useAuth();
   const customHeaderBg = headerBackgroundColor(themeConfig);
@@ -120,8 +122,12 @@ function Header() {
   const { hidden, solid } = useHeaderScrollState(scrollBehavior, transparentOnHero);
   const wholeHeaderSticky = scrollBehavior === "shrink" || scrollBehavior === "hide-on-scroll" || scrollBehavior === "reveal-on-hero";
   const isTransparent = scrollBehavior === "reveal-on-hero" && !solid;
+  // "See-through over the photo": the header takes no room of its own, so the hero starts at the
+  // very top of the page and shows through it.
+  const overlay = headerOverlay(themeConfig, pathname === (shopBasePath || "/"));
+  const onPhoto = overlay.active && isTransparent;
 
-  return (
+  const header = (
     // relative + z-30 gives the header its own stacking context so it
     // always paints above <main>'s content, regardless of DOM order — a
     // section using scroll-animation's opacity/transform (see globals.css's
@@ -130,23 +136,33 @@ function Header() {
     // context) could end up painted underneath it, hiding MenuBar's hover
     // dropdown (z-20, scoped to its own parent) behind that section.
     <header
-      className={`${wholeHeaderSticky ? "sticky top-0" : "relative"} z-30 bg-header text-header-fg ${separator.className} ${hidden ? "theme-header-hidden" : ""}`}
+      className={`${wholeHeaderSticky && !overlay.active ? "sticky top-0" : "relative"} z-30 bg-header text-header-fg ${separator.className} ${hidden ? "theme-header-hidden" : ""}`}
       style={{
         backgroundColor: isTransparent ? "transparent" : customHeaderBg,
         ...(wholeHeaderSticky
           ? { transition: "background-color var(--motion-duration-base, 300ms) var(--motion-ease, ease), transform var(--motion-duration-base, 300ms) var(--motion-ease, ease)" }
           : {}),
         ...separator.style,
+        ...(onPhoto ? { borderColor: "transparent", boxShadow: "none", ...(overlay.light ? { color: "#ffffff" } : null) } : null),
       }}
     >
       {!announcementBelow && <AnnouncementBar />}
-      <TopBar shopSlug={shopSlug} shop={shop} customer={customer} count={count} />
-      {showMenuBar(shop, themeConfig) && <MenuBar />}
+      <TopBar shopSlug={shopSlug} shop={shop} customer={customer} count={count} overlay={onPhoto && overlay.light} />
+      {showMenuBar(shop, themeConfig) &&
+        // Over a photo a phone keeps one slim bar: the links are in the menu button beside the logo.
+        (overlay.active && (mobileNavMode === "drawer" || mobileNavMode === "fullscreen") ? (
+          <div className="max-md:hidden">
+            <MenuBar />
+          </div>
+        ) : (
+          <MenuBar />
+        ))}
       {shop?.cartLayout === "drawer" && <CartDrawer />}
       {announcementBelow && <AnnouncementBar />}
       {mobileNavMode && mobileNavMode !== "scroll" && <MobileNav mode={mobileNavMode} />}
     </header>
   );
+  return overlay.active ? <div className="sticky top-0 z-30 h-0">{header}</div> : header;
 }
 
 // Rendered instead of {children} for a shop that exists but hasn't been

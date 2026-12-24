@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from "react";
 import { useShop } from "@/lib/shop-context";
+import { shopLink } from "@/lib/shop-link";
 import { editableAttrs } from "@/lib/editable-attrs";
 import { sanitizeDescriptionHtml } from "@/lib/sanitize-html";
 import { resolveTextElementStyle } from "@/lib/theme-element-style";
@@ -25,6 +26,7 @@ interface FooterColumnSettings {
 
 function FooterColumn({ block, sectionId, previewMode }: { block: ThemeBlock; sectionId: string; previewMode: boolean }) {
   const settings = block.settings as FooterColumnSettings;
+  const { shopBasePath } = useShop();
   const links = settings.links ?? [];
   if (!settings.title && links.length === 0) return null;
   return (
@@ -48,7 +50,7 @@ function FooterColumn({ block, sectionId, previewMode }: { block: ThemeBlock; se
                 the full title+links list together, which is the correct
                 surface for "adjust this link" anyway). */}
             <a
-              href={link.url}
+              href={shopLink(link.url, shopBasePath) ?? "#"}
               {...editableAttrs(previewMode, { id: block.id, sectionId, type: "nav_link" })}
               className="hover:underline hover:opacity-100 transition-opacity"
             >

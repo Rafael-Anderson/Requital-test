@@ -1,24 +1,21 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import type { RowDataPacket } from 'mysql2/promise';
+import type { PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { DatabaseService } from '../database/database.service';
 import { buildSetClause } from '../database/update.util';
 import { upsert } from '../database/upsert.util';
 import type { TenantContext } from '../common/tenant-context';
-import type { ThemeRow } from '../db/types';
+import type { ThemeRow, ThemeversionRow } from '../db/types';
 import { CreateThemeDto } from './dto/create-theme.dto';
+import { PreviewTemplateDto } from './dto/preview-template.dto';
 import { UpdateThemeDraftDto } from './dto/update-theme-draft.dto';
 import { DEFAULT_THEME_CONFIG } from './constants';
 import { TEMPLATE_KEYS, TEMPLATE_META, THEME_TEMPLATES, isTemplateKey } from './templates';
 import { assertValidThemeConfig } from './theme-config.validation';
 import { ThemeConfigCache } from './theme-config-cache';
-import type {
-  ColorScheme,
-  GlobalThemeSettings,
-  ThemeBlock,
-  ThemeConfig,
-  ThemeSection,
-} from './theme-config.types';
+import { cloneConfigWithFreshIds } from './clone-config';
+import { applyTemplateToConfig } from './apply-template';
+import type { ThemeConfig } from './theme-config.types';
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -74,138 +71,8 @@ export function backfillGlobalSettings(config: ThemeConfig): ThemeConfig {
   };
 }
 
-function generateId(prefix: string): string {
-  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-// Recursive — a block's own `blocks` (sub-blocks, e.g. Product card ->
-// Media/Title/Price) get fresh ids too, at every depth.
-function cloneBlock(block: ThemeBlock): ThemeBlock {
-  return {
-    ...block,
-    id: generateId('blk'),
-    settings: { ...block.settings },
-    blocks: block.blocks?.map(cloneBlock),
-  };
-}
-
-function cloneSectionShell(section: ThemeSection): ThemeSection {
-  return {
-    ...section,
-    id: generateId('sec'),
-    settings: { ...section.settings },
-    blocks: section.blocks.map(cloneBlock),
-  };
-}
-
-// Color scheme ids are referenced from several places (a section's own
-// settings.schemeId, badges' saleSchemeId/soldOutSchemeId, drawers'/
-// popovers' schemeId) — a naive fresh-id pass on colorSchemes alone would
-// silently break every one of those references in the clone (they'd keep
-// pointing at the SOURCE theme's scheme ids, which no longer exist in the
-// clone). Build an old-id -> new-id map first, then rewrite every
-// reference against it in a second pass, so a duplicated theme's "Edit
-// scheme" links always point at its own cloned scheme.
-function cloneColorSchemesWithRemap(schemes: ColorScheme[]): {
-  clonedSchemes: ColorScheme[];
-  idMap: Map<string, string>;
-} {
-  const idMap = new Map<string, string>();
-  const clonedSchemes = schemes.map((scheme) => {
-    const newId = generateId('scheme');
-    idMap.set(scheme.id, newId);
-    return { ...scheme, id: newId };
-  });
-  return { clonedSchemes, idMap };
-}
-
-// Unknown id (shouldn't happen against a well-formed config) passes
-// through unchanged rather than silently vanishing the reference.
-function remapSchemeId(id: string, idMap: Map<string, string>): string {
-  return idMap.get(id) ?? id;
-}
-
-// C1 — same "map old id -> new id, then rewrite references" shape as
-// cloneColorSchemesWithRemap above, for header.settings.rows[].blockIds
-// (theme-builder-expansion Phase 3). Found via the C1/C2 scratch-shop pass:
-// cloneBlock gives every header block a fresh id, but a row's blockIds keep
-// referencing the SOURCE theme's ids — resolveHeaderRows then finds no
-// match for any of them, and the "leftover" fallback dumps every block into
-// the last row, silently collapsing a multi-row header preset/template into
-// one row on every clone (fromTemplate creation and duplicateFromId both go
-// through this same function). Only header blocks are top-level enough to
-// be row-referenced — footer has no rows-equivalent concept, and neither
-// header nor footer blocks nest sub-blocks with their own ids that a row
-// could reference.
-function cloneBlocksWithIdMap(blocks: ThemeBlock[]): { cloned: ThemeBlock[]; idMap: Map<string, string> } {
-  const idMap = new Map<string, string>();
-  const cloned = blocks.map((block) => {
-    const newBlock = cloneBlock(block);
-    idMap.set(block.id, newBlock.id);
-    return newBlock;
-  });
-  return { cloned, idMap };
-}
-
-function remapHeaderRowBlockIds(settings: Record<string, unknown>, idMap: Map<string, string>): Record<string, unknown> {
-  // Array.isArray narrows `unknown` to `any[]`, not `unknown[]` (a known TS
-  // quirk) — the explicit `unknown[]` re-annotation keeps the .map callback
-  // below honest instead of silently working in `any`.
-  const rows: unknown[] | undefined = Array.isArray(settings.rows) ? (settings.rows as unknown[]) : undefined;
-  if (!rows) return settings;
-  const remapped = rows.map((row): unknown => {
-    if (!row || typeof row !== 'object' || !Array.isArray((row as { blockIds?: unknown }).blockIds)) return row;
-    const r = row as { blockIds: unknown[] };
-    return { ...r, blockIds: r.blockIds.map((id) => (typeof id === 'string' ? (idMap.get(id) ?? id) : id)) };
-  });
-  return { ...settings, rows: remapped };
-}
-
-// Fresh ids on clone (theme duplication and the DEFAULT_THEME_CONFIG
-// starting point) so two themes never share a section/block/scheme id — the
-// admin editor's selection state and the storefront's React keys both rely
-// on ids being unique per theme. Exported (not just used internally) since
-// it's a pure function directly unit-tested in themes.service.spec.ts —
-// see that file for the scheme-reference-remap-on-clone case specifically.
-export function cloneConfigWithFreshIds(source: ThemeConfig): ThemeConfig {
-  const { clonedSchemes, idMap } = cloneColorSchemesWithRemap(source.globalSettings.colorSchemes);
-
-  const globalSettings: GlobalThemeSettings = {
-    ...source.globalSettings,
-    colorSchemes: clonedSchemes,
-    badges: {
-      ...source.globalSettings.badges,
-      saleSchemeId: remapSchemeId(source.globalSettings.badges.saleSchemeId, idMap),
-      soldOutSchemeId: remapSchemeId(source.globalSettings.badges.soldOutSchemeId, idMap),
-    },
-    drawers: {
-      ...source.globalSettings.drawers,
-      schemeId: remapSchemeId(source.globalSettings.drawers.schemeId, idMap),
-    },
-    popovers: {
-      ...source.globalSettings.popovers,
-      schemeId: remapSchemeId(source.globalSettings.popovers.schemeId, idMap),
-    },
-  };
-
-  const cloneSection = (section: ThemeSection): ThemeSection => {
-    const cloned = cloneSectionShell(section);
-    const schemeId = cloned.settings.schemeId;
-    if (typeof schemeId === 'string') {
-      cloned.settings = { ...cloned.settings, schemeId: remapSchemeId(schemeId, idMap) };
-    }
-    return cloned;
-  };
-
-  const { cloned: headerBlocks, idMap: headerIdMap } = cloneBlocksWithIdMap(source.header.blocks);
-
-  return {
-    globalSettings,
-    header: { settings: remapHeaderRowBlockIds(source.header.settings, headerIdMap), blocks: headerBlocks },
-    footer: { ...source.footer, blocks: source.footer.blocks.map(cloneBlock) },
-    sections: source.sections.map(cloneSection),
-  };
-}
+// How many published versions of a theme are kept to go back to.
+const VERSIONS_KEPT = 20;
 
 @Injectable()
 export class ThemesService {
@@ -217,7 +84,8 @@ export class ThemesService {
 
   async list(ctx: TenantContext) {
     return this.db.query<RowDataPacket[]>(
-      `SELECT id, name, isPublished, publishedAt, updatedAt
+      `SELECT id, name, isPublished, publishedAt, updatedAt,
+              (publishedConfig IS NOT NULL AND config <> publishedConfig) AS hasUnpublishedChanges
        FROM theme
        WHERE shopId = ? AND deletedAt IS NULL
        ORDER BY updatedAt DESC`,
@@ -284,6 +152,9 @@ export class ThemesService {
     return this.getOwnedTheme(ctx, result.insertId);
   }
 
+  // `baseRevision` is the revision the editor last loaded or saved. When another tab or
+  // person saved in between, nothing is written and the editor is told, instead of one of
+  // them silently losing work.
   async updateDraft(ctx: TenantContext, id: number, dto: UpdateThemeDraftDto) {
     await this.getOwnedTheme(ctx, id); // 404s if wrong shop or soft-deleted
 
@@ -296,13 +167,102 @@ export class ThemesService {
       config: dto.config !== undefined ? JSON.stringify(dto.config) : undefined,
     });
     if (built) {
-      await this.db.execute(`UPDATE theme SET ${built.setClause} WHERE id = ? AND shopId = ?`, [
-        ...built.params,
-        id,
-        ctx.shopId,
-      ]);
+      const result = await this.db.execute(
+        `UPDATE theme SET ${built.setClause}, revision = revision + 1
+         WHERE id = ? AND shopId = ? AND deletedAt IS NULL${dto.baseRevision !== undefined ? ' AND revision = ?' : ''}`,
+        [...built.params, id, ctx.shopId, ...(dto.baseRevision !== undefined ? [dto.baseRevision] : [])],
+      );
+      if (result.affectedRows === 0) this.throwChangedElsewhere();
     }
     return this.getOwnedTheme(ctx, id);
+  }
+
+  private throwChangedElsewhere(): never {
+    throw new ConflictException('This theme was changed in another window. Reload it to see the latest version.');
+  }
+
+  // "Apply a template" to an existing theme: works out the result and returns it. Nothing is
+  // saved here; the builder previews it and saves it as an ordinary draft change, so it can be
+  // undone. `config` is the editor's current state, which may be ahead of the last save.
+  async previewTemplate(ctx: TenantContext, id: number, dto: PreviewTemplateDto) {
+    const theme = await this.getOwnedTheme(ctx, id);
+    if (!isTemplateKey(dto.template)) {
+      throw new BadRequestException(`Unknown template: ${dto.template}`);
+    }
+    let current = theme.config as ThemeConfig;
+    if (dto.config !== undefined) {
+      assertValidThemeConfig(dto.config);
+      current = backfillGlobalSettings(dto.config as unknown as ThemeConfig);
+    }
+    const template = backfillGlobalSettings(THEME_TEMPLATES[dto.template]);
+    return { config: applyTemplateToConfig(current, template) };
+  }
+
+  async listVersions(ctx: TenantContext, id: number) {
+    await this.getOwnedTheme(ctx, id);
+    return this.db.query<RowDataPacket[]>(
+      `SELECT v.id, v.publishedAt, u.name AS publishedByName
+         FROM themeversion v
+         LEFT JOIN user u ON u.id = v.publishedBy AND u.shopId = v.shopId
+        WHERE v.shopId = ? AND v.themeId = ?
+        ORDER BY v.id DESC`,
+      [ctx.shopId, id],
+    );
+  }
+
+  async getVersion(ctx: TenantContext, id: number, versionId: number) {
+    await this.getOwnedTheme(ctx, id);
+    const rows = await this.db.query<(ThemeversionRow & RowDataPacket)[]>(
+      `SELECT * FROM themeversion WHERE id = ? AND themeId = ? AND shopId = ?`,
+      [versionId, id, ctx.shopId],
+    );
+    const version = rows[0];
+    if (!version) throw new NotFoundException(`Version ${versionId} not found`);
+    return {
+      id: version.id,
+      publishedAt: version.publishedAt,
+      config: backfillGlobalSettings(version.config as ThemeConfig),
+    };
+  }
+
+  // Keeps a copy of what just went live. The first time a theme that was already live is
+  // published again, the version it had before is stored too, so there is something to go back to.
+  private async recordVersion(conn: PoolConnection, ctx: TenantContext, id: number, before: ThemeRow) {
+    const [rows] = await conn.query<RowDataPacket[]>(
+      `SELECT v.id, v.config = t.publishedConfig AS same
+         FROM themeversion v JOIN theme t ON t.id = v.themeId AND t.shopId = v.shopId
+        WHERE v.shopId = ? AND v.themeId = ?
+        ORDER BY v.id DESC LIMIT ${VERSIONS_KEPT}`,
+      [ctx.shopId, id],
+    );
+    if (rows.length === 0 && before.publishedConfig) {
+      await conn.query(
+        `INSERT INTO themeversion (shopId, themeId, config, publishedAt)
+         SELECT shopId, id, ?, ? FROM theme
+          WHERE id = ? AND shopId = ? AND publishedConfig <> CAST(? AS JSON)`,
+        [
+          JSON.stringify(before.publishedConfig),
+          before.publishedAt ?? before.updatedAt,
+          id,
+          ctx.shopId,
+          JSON.stringify(before.publishedConfig),
+        ],
+      );
+    }
+    if (rows[0]?.same) return; // published again without a change
+    await conn.query<ResultSetHeader>(
+      `INSERT INTO themeversion (shopId, themeId, config, publishedAt, publishedBy)
+       SELECT shopId, id, publishedConfig, publishedAt, ? FROM theme WHERE id = ? AND shopId = ?`,
+      [ctx.userId, id, ctx.shopId],
+    );
+    const oldest = rows[VERSIONS_KEPT - 1]?.id as number | undefined;
+    if (oldest) {
+      await conn.query(`DELETE FROM themeversion WHERE shopId = ? AND themeId = ? AND id <= ?`, [
+        ctx.shopId,
+        id,
+        oldest,
+      ]);
+    }
   }
 
   // Publish is the one-published-theme-per-shop CAS: unpublish whatever was
@@ -317,9 +277,16 @@ export class ThemesService {
   // path. Upserted, not a plain UPDATE — a shop may not have a themesettings
   // row yet (see ThemeService.findOne's own "no row yet is a valid state"
   // comment); every other column falls back to its DB-level default.
-  async publish(ctx: TenantContext, id: number) {
-    await this.getOwnedTheme(ctx, id);
+  async publish(ctx: TenantContext, id: number, baseRevision?: number) {
     await this.db.transaction(async (conn) => {
+      // Locks the row, so what is checked here is exactly what goes live.
+      const [found] = await conn.query<(ThemeRow & RowDataPacket)[]>(
+        `SELECT * FROM theme WHERE id = ? AND shopId = ? AND deletedAt IS NULL FOR UPDATE`,
+        [id, ctx.shopId],
+      );
+      const before = found[0];
+      if (!before) throw new NotFoundException(`Theme ${id} not found`);
+      if (baseRevision !== undefined && before.revision !== baseRevision) this.throwChangedElsewhere();
       await conn.query(
         `UPDATE theme SET isPublished = false WHERE shopId = ? AND isPublished = true`,
         [ctx.shopId],
@@ -329,6 +296,7 @@ export class ThemesService {
          WHERE id = ? AND shopId = ?`,
         [id, ctx.shopId],
       );
+      await this.recordVersion(conn, ctx, id, before);
       await upsert(conn, 'themesettings', { shopId: ctx.shopId, homepageLayout: 'custom' }, [
         'homepageLayout',
       ]);
@@ -405,6 +373,9 @@ export class ThemesService {
       throw new NotFoundException(`Theme ${id} not found`);
     }
     theme.config = backfillGlobalSettings(theme.config as ThemeConfig);
+    if (theme.publishedConfig) {
+      theme.publishedConfig = backfillGlobalSettings(theme.publishedConfig as ThemeConfig);
+    }
     return theme;
   }
 }

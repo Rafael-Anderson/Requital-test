@@ -324,6 +324,20 @@ export class PublicService {
     return this.reviewsService.listFeatured(shop.id, query);
   }
 
+  // For the theme builder's "Customer rating" block. A shop that has not put the block on its
+  // live site has not chosen to show its rating, so nobody else is told what it is.
+  async getRatingSummary(shopSlug: string, previewToken?: string) {
+    const shop = await this.resolveShop(shopSlug);
+    const preview = await this.isAuthorizedPreview(shop.id, previewToken);
+    if (!preview) {
+      this.assertPublished(shop);
+      const config = await this.themesService.getPublicConfig(shop.id, { preview: false });
+      const shown = config?.sections.some((s) => s.visible && s.blocks.some((b) => b.type === 'rating_badge' && b.visible));
+      if (!shown) return { summary: null };
+    }
+    return { summary: await this.reviewsService.ratingSummary(shop.id) };
+  }
+
   async captureAbandonedCart(shopSlug: string, dto: CaptureAbandonedCartDto) {
     const shop = await this.resolveShop(shopSlug);
     return this.abandonedCartsService.capture(shop.id, dto);

@@ -1,6 +1,8 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
 import { ThemesService } from './themes.service';
 import { CreateThemeDto } from './dto/create-theme.dto';
+import { PreviewTemplateDto } from './dto/preview-template.dto';
+import { PublishThemeDto } from './dto/publish-theme.dto';
 import { UpdateThemeDraftDto } from './dto/update-theme-draft.dto';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -59,8 +61,35 @@ export class ThemesController {
   }
 
   @Post(':id/publish')
-  publish(@CurrentUser() ctx: TenantContext, @Param('id', ParseIntPipe) id: number) {
-    return this.themesService.publish(ctx, id);
+  publish(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: PublishThemeDto,
+  ) {
+    return this.themesService.publish(ctx, id, dto.baseRevision);
+  }
+
+  @Post(':id/template-preview')
+  previewTemplate(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: PreviewTemplateDto,
+  ) {
+    return this.themesService.previewTemplate(ctx, id, dto);
+  }
+
+  @Get(':id/versions')
+  listVersions(@CurrentUser() ctx: TenantContext, @Param('id', ParseIntPipe) id: number) {
+    return this.themesService.listVersions(ctx, id);
+  }
+
+  @Get(':id/versions/:versionId')
+  getVersion(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('versionId', ParseIntPipe) versionId: number,
+  ) {
+    return this.themesService.getVersion(ctx, id, versionId);
   }
 
   @Delete(':id')

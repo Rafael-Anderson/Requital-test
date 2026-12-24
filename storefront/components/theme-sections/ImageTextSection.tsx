@@ -6,6 +6,9 @@ import { editableAttrs } from "@/lib/editable-attrs";
 import { resolveTextElementStyle, resolveImageElementStyle, themeTextPresetStyle } from "@/lib/theme-element-style";
 import { sanitizeDescriptionHtml } from "@/lib/sanitize-html";
 import type { SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
+import { ImageIcon } from "lucide-react";
+import PreviewEmpty from "./PreviewEmpty";
+import SectionCta from "./SectionCta";
 import StoreImage from "@/components/StoreImage";
 
 // image/text content now each live on their own block (see backend
@@ -19,7 +22,23 @@ export default function ImageTextSection({ sectionId, settings, blocks }: { sect
   const text = typeof textBlock?.settings.text === "string" ? textBlock.settings.text : "";
   const imageOnRight = settings.imagePosition === "right";
 
-  if (!imageUrl && !text) return null;
+  // Added with the builder's "Add" menu; sections saved before it have neither.
+  const headingBlock = blocks.find((b) => b.type === "heading" && b.visible && typeof b.settings.text === "string" && b.settings.text);
+  const ctaBlock = blocks.find((b) => b.type === "cta" && b.visible && b.settings.label);
+
+  if (!imageUrl && !text && !headingBlock) {
+    return <PreviewEmpty icon={ImageIcon} title="Add a photo and a few words" hint="Shoppers see this section once it has a photo or some text." />;
+  }
+
+  const heading = headingBlock && (
+    <h2
+      {...editableAttrs(previewMode, { id: headingBlock.id, sectionId, type: "heading", reorderable: true })}
+      className="mb-3 text-2xl font-semibold"
+      style={{ ...themeTextPresetStyle("h2"), ...resolveTextElementStyle(headingBlock.settings) }}
+      dangerouslySetInnerHTML={{ __html: sanitizeDescriptionHtml(headingBlock.settings.text as string) }}
+    />
+  );
+  const cta = ctaBlock && <SectionCta block={ctaBlock} sectionId={sectionId} className="mt-5" />;
 
   // Inside a scheme-tinted band the wrapper supplies --section-band-py; the
   // section drops its own theme-section-py so the two don't stack.
@@ -33,6 +52,7 @@ export default function ImageTextSection({ sectionId, settings, blocks }: { sect
   if (settings.schemeId && !imageUrl && text && textBlock) {
     return (
       <div className={`theme-gutter-x ${vPad} max-w-3xl mx-auto text-center`}>
+        {heading}
         {/* #16 — HTML, not plain text (the admin editor is now a TipTap
             WYSIWYG). Sanitised with the same allowlist as rich_text /
             product descriptions; whitespace-pre-line kept so a legacy
@@ -43,6 +63,7 @@ export default function ImageTextSection({ sectionId, settings, blocks }: { sect
           style={{ ...themeTextPresetStyle("paragraph"), ...resolveTextElementStyle(textBlock.settings) }}
           dangerouslySetInnerHTML={{ __html: sanitizeDescriptionHtml(text) }}
         />
+        {cta}
       </div>
     );
   }
@@ -56,18 +77,22 @@ export default function ImageTextSection({ sectionId, settings, blocks }: { sect
             className="w-full sm:w-1/2 aspect-video overflow-hidden bg-black/5"
             style={{ borderRadius: "var(--theme-radius, 8px)" }}
           >
-            <StoreImage sizes="(min-width: 768px) 50vw, 100vw" maxWidth={960} src={imageUrl} alt="" className="w-full h-full object-cover" style={resolveImageElementStyle(imageBlock.settings)} />
+            <StoreImage sizes="(min-width: 768px) 50vw, 100vw" maxWidth={960} src={imageUrl} alt={(imageBlock.settings.alt as string) ?? ""} className="w-full h-full object-cover" style={resolveImageElementStyle(imageBlock.settings)} />
           </div>
         )}
-        {text && textBlock && (
+        {(heading || cta || (text && textBlock)) && (
           <div className="w-full sm:w-1/2">
+            {heading}
             {/* #16 — see the banded branch above. */}
+            {text && textBlock && (
             <div
               {...editableAttrs(previewMode, { id: textBlock.id, sectionId, type: "body_text", reorderable: true })}
               className="whitespace-pre-line text-sm leading-relaxed opacity-80 [&_ul]:list-disc [&_ul]:ps-5 [&_ol]:list-decimal [&_ol]:ps-5 [&_a]:underline"
               style={{ ...themeTextPresetStyle("paragraph"), ...resolveTextElementStyle(textBlock.settings) }}
               dangerouslySetInnerHTML={{ __html: sanitizeDescriptionHtml(text) }}
             />
+            )}
+            {cta}
           </div>
         )}
       </div>

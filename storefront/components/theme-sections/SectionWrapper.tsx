@@ -84,7 +84,7 @@ function postToAdmin(payload: Record<string, unknown>) {
 function SectionDropIndicator({ rect }: { rect: DOMRect }) {
   return createPortal(
     <div
-      className="pointer-events-none fixed z-[2147483000] rounded-full bg-[#2563eb]"
+      className="pointer-events-none fixed z-[2147483000] rounded-full bg-[#008080]"
       style={{ top: rect.top, left: rect.left, width: rect.width, height: 3 }}
     />,
     document.body,
@@ -270,7 +270,7 @@ export default function SectionWrapper({
   return (
     <section
       ref={sectionRef}
-      className={`${visibilityClass} ${previewMode ? "group relative cursor-pointer" : ""} ${dragging ? "opacity-60 outline outline-2 outline-offset-[-2px] outline-[#2563eb]" : ""}`}
+      className={`${visibilityClass} ${previewMode ? "group relative cursor-pointer" : ""} ${dragging ? "opacity-60 outline outline-2 outline-offset-[-2px] outline-[#008080]" : ""}`}
       onClick={previewMode ? handleClick : undefined}
       style={{
         paddingTop: spacing.top !== undefined ? `${spacing.top}px` : bandPad,

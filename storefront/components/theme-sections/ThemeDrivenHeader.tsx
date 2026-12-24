@@ -13,6 +13,7 @@ import { resolveImageElementStyle, resolveIconElementStyle, resolveIconStrokeWid
 import { resolveHeaderRows } from "@/lib/header-rows";
 import { getReadableTextColor } from "@/lib/color-contrast";
 import { useHeaderScrollState } from "@/lib/use-header-scroll-state";
+import { parseJsonField } from "@/lib/notification-text";
 import { iconStyleProps } from "@/lib/icon-style";
 import SearchBar from "@/components/SearchBar";
 import MenuBar from "@/components/MenuBar";
@@ -108,6 +109,22 @@ function applyLogoRelativePosition(zoneBlocks: ThemeBlock[]): ThemeBlock[] {
 // used as the data-requital-section grouping key for the in-preview
 // selection/drag feature (PreviewInteraction.tsx); PreviewFrame.tsx's
 // element-moved handler checks for this exact string.
+// A contact item left empty uses the number the shop already gave in its settings.
+function contactValue(block: ThemeBlock, shop: Shop | null): string {
+  const own = typeof block.settings.value === "string" ? block.settings.value.trim() : "";
+  if (own) return own;
+  if (block.settings.kind === "whatsapp" && shop?.whatsappNumber) return `${shop.whatsappCountryCode ?? ""}${shop.whatsappNumber}`;
+  if (block.settings.kind === "phone") return parseJsonField<string[]>(shop?.contactNumbers, [])[0] ?? "";
+  return "";
+}
+
+// A row whose only blocks have nothing to say would be an empty strip.
+function hasContent(block: ThemeBlock, shop: Shop | null): boolean {
+  if (block.type === "contact_bar_item") return !!contactValue(block, shop);
+  if (block.type === "social_row") return Array.isArray(block.settings.links) && (block.settings.links as { url?: string }[]).some((l) => !!l?.url);
+  return true;
+}
+
 const HEADER_CHROME_ID = "__header__";
 
 // Global chrome — pinned to every page, not part of the reorderable
@@ -127,12 +144,15 @@ export default function ThemeDrivenHeader({
   customer,
   count,
   config,
+  overlay = false,
 }: {
   shopSlug: string;
   shop: Shop | null;
   customer: Customer | null;
   count: number;
   config: HeaderFooterConfig;
+  // The header is lying on a darkened hero photo right now: use the light logo if there is one.
+  overlay?: boolean;
 }) {
   const { shopBasePath, previewMode, themeConfig } = useShop();
   const { openDrawer } = useCartDrawer();
@@ -185,7 +205,9 @@ export default function ThemeDrivenHeader({
   // fallback for every shop that's never touched the new Logo category,
   // same "new system takes precedence, legacy is the fallback" convention
   // this app already uses for homepageLayout/colors/etc.
-  const logoUrl = resolveImageUrl(themeConfig?.globalSettings.logo.defaultLogoUrl || shop?.logoUrl || null);
+  const logoUrl = resolveImageUrl(
+    (overlay && themeConfig?.globalSettings.logo.inverseLogoUrl) || themeConfig?.globalSettings.logo.defaultLogoUrl || shop?.logoUrl || null,
+  );
 
   const cartButtonClass =
     "relative tap flex items-center justify-center size-9 rounded-full hover:bg-mouse-over/10 transition-colors";
@@ -323,7 +345,7 @@ export default function ThemeDrivenHeader({
         );
       case "contact_bar_item": {
         const kind = (block.settings.kind as string) ?? "text";
-        const value = (block.settings.value as string) ?? "";
+        const value = contactValue(block, shop);
         const label = (block.settings.label as string) || value;
         if (!value) return null;
         const cls = "tap inline-flex items-center gap-1.5 text-sm hover:opacity-70 transition-opacity";
@@ -414,8 +436,8 @@ export default function ThemeDrivenHeader({
   // the classic single 3-zone grid below renders BYTE-FOR-BYTE unchanged
   // (regression-tested). Only a merchant who has explicitly built rows takes
   // the multi-row branch.
-  const rows = resolveHeaderRows(config.settings, blocks);
-  if (rows) {
+  const rows = resolveHeaderRows(config.settings, blocks)?.filter((r) => r.blocks.length === 0 || r.blocks.some((b) => hasContent(b, shop)));
+  if (rows && rows.length > 0) {
     const rowsPy = HEADER_ROWS_PY[heightKey] ?? HEADER_ROWS_PY.default;
     // The hamburger goes in the row that holds the logo (the main row), else the last one.
     const triggerRowId = (rows.find((r) => r.blocks.some((b) => b.type === "logo")) ?? rows[rows.length - 1]).id;

@@ -2,7 +2,6 @@
 
 import { useContext, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { bannerHeightVars } from "@/lib/banner-height";
-import { ArrowRight } from "lucide-react";
 import { useShop } from "@/lib/shop-context";
 import { editableAttrs } from "@/lib/editable-attrs";
 import { sanitizeDescriptionHtml } from "@/lib/sanitize-html";
@@ -11,12 +10,12 @@ import { useMinWidth } from "@/lib/use-min-width";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
 import {
   resolveTextElementStyle,
-  resolveButtonElementStyle,
-  resolveButtonFillStyle,
-  resolveButtonHoverClass,
-  themeButtonBaseStyle,
   themeTextPresetStyle,
 } from "@/lib/theme-element-style";
+import { shopLink } from "@/lib/shop-link";
+import { headerOverlay } from "@/lib/header-overlay";
+import HeroArtwork from "./HeroArtwork";
+import SectionCta from "./SectionCta";
 import ThemeImageBlock from "./ThemeImageBlock";
 import type { ScrollAnimation, SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
 import { PageHeadingContext } from "@/lib/page-heading";
@@ -61,6 +60,7 @@ const SLIDE_RESTING: Record<Exclude<ScrollAnimation, "none">, CSSProperties> = {
 
 interface HeroImage {
   url: string;
+  alt?: string;
   linkUrl?: string | null;
 }
 
@@ -149,7 +149,7 @@ function HeroSlideshow({
         <StoreImage
           key={`${img.url}-${i}`}
           src={img.url}
-          alt=""
+          alt={img.alt ?? ""}
           sizes="100vw"
           priority={i === 0}
           eager={i !== 0}
@@ -232,15 +232,22 @@ function typographyStyle(typography: SectionSettings["typography"]): CSSProperti
 }
 
 export default function HeroSection({ sectionId, settings, blocks }: { sectionId: string; settings: SectionSettings; blocks: ThemeBlock[] }) {
-  const { previewMode, shop, themeConfig } = useShop();
+  const { previewMode, shopBasePath, themeConfig } = useShop();
   const headingSectionId = useContext(PageHeadingContext);
-  const primaryButton = themeConfig?.globalSettings.buttons.primary;
-  const buttonHover = resolveButtonHoverClass(primaryButton?.hoverEffect, primaryButton?.pressEffect);
+  // Text placed at the top starts below a header that lies over this photo.
+  const underHeader = headingSectionId === sectionId && headerOverlay(themeConfig, true).active;
   const position = POSITION_CLASS[settings.contentPosition as string] ?? POSITION_CLASS["center-center"];
 
   const bannerImages: HeroImage[] = Array.isArray(settings.bannerImages)
-    ? (settings.bannerImages as HeroImage[]).filter((img) => img && typeof img.url === "string" && img.url)
+    ? (settings.bannerImages as HeroImage[])
+        .filter((img) => img && typeof img.url === "string" && img.url)
+        .map((img) => ({ ...img, linkUrl: shopLink(img.linkUrl, shopBasePath) }))
     : [];
+  // Drawn background while there is no photo yet; takes the section's height like a photo does.
+  const artwork = bannerImages.length === 0 && (settings.artwork === "petals" || settings.artwork === "glow") ? settings.artwork : null;
+  // Over a photo only: how much to darken it, and white or dark text on top.
+  const overlay = bannerImages.length > 0 && typeof settings.overlay === "number" ? Math.max(0, Math.min(80, settings.overlay)) : 0;
+  const textTone = bannerImages.length > 0 ? { light: "#ffffff", dark: "#1b1f1e" }[settings.textTone as string] : undefined;
   // With no banner image the configured height (up to 560px / 100vh) is just
   // an empty band — the text sits in a sea of blank canvas. Fall back to a
   // modest content-sized floor so an image-less hero reads as a heading
@@ -248,10 +255,10 @@ export default function HeroSection({ sectionId, settings, blocks }: { sectionId
   // A merchant-set pixel height (desktop / mobile, 120 to 900) replaces the preset on a
   // hero WITH a backdrop; unset keeps the preset, so existing shops render as before.
   const pxHeightVars =
-    bannerImages.length > 0 ? bannerHeightVars(settings.heightPx, settings.mobileHeightPx) : undefined;
+    bannerImages.length > 0 || artwork ? bannerHeightVars(settings.heightPx, settings.mobileHeightPx) : undefined;
   const height = pxHeightVars
     ? "theme-banner-minh"
-    : bannerImages.length > 0
+    : bannerImages.length > 0 || artwork
       ? (HEIGHT_CLASS[settings.height as string] ?? HEIGHT_CLASS.medium)
       : "min-h-[300px]";
   const slideDurationS =
@@ -304,22 +311,8 @@ export default function HeroSection({ sectionId, settings, blocks }: { sectionId
           />
         );
       }
-      case "cta": {
-        const label = typeof block.settings.label === "string" ? block.settings.label : "";
-        if (!label) return null;
-        return (
-          <a
-            key={block.id}
-            {...editableAttrs(previewMode, { id: block.id, sectionId, type: "cta_button", reorderable: true })}
-            href="#shop"
-            className={`mt-6 inline-block px-6 py-3 text-sm font-medium text-accent-foreground bg-accent ${buttonHover.className}`}
-            style={{ ...themeButtonBaseStyle(), ...resolveButtonFillStyle(shop?.buttonFill), ...resolveButtonElementStyle(block.settings) }}
-          >
-            {label}
-            {buttonHover.showIcon && <ArrowRight className="theme-btn-icon inline-block ms-1.5 size-4 align-[-3px]" aria-hidden="true" />}
-          </a>
-        );
-      }
+      case "cta":
+        return <SectionCta key={block.id} block={block} sectionId={sectionId} />;
       case "image":
         return <ThemeImageBlock key={block.id} block={block} sectionId={sectionId} previewMode={previewMode} />;
       default:
@@ -335,12 +328,14 @@ export default function HeroSection({ sectionId, settings, blocks }: { sectionId
       // measures this element's real rendered height via
       // getBoundingClientRect() instead of a cross-tree ref.
       data-theme-hero="true"
-      className={`relative flex ${height} ${position} overflow-hidden px-6 py-12`}
+      className={`relative flex ${height} ${position} overflow-hidden px-6 py-12${underHeader ? " pt-28" : ""}`}
       style={{
         ...(inset && cornerRadius ? { borderRadius: `${cornerRadius}px` } : null),
         ...pxHeightVars,
+        ...(textTone ? { color: textTone } : null),
       }}
     >
+      {artwork && <HeroArtwork kind={artwork} />}
       {bannerImages.length > 0 && (
         <HeroSlideshow
           images={bannerImages}
@@ -352,6 +347,7 @@ export default function HeroSection({ sectionId, settings, blocks }: { sectionId
           parallax={parallax}
         />
       )}
+      {overlay > 0 && <div aria-hidden="true" data-hero-shade className="pointer-events-none absolute inset-0 bg-black" style={{ opacity: overlay / 100 }} />}
       <div className="relative z-10 max-w-2xl">{visible.map(renderBlock)}</div>
     </div>
   );

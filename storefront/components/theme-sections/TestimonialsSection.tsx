@@ -9,6 +9,8 @@ import { useHomeSeed } from "@/lib/home-seed";
 import { editableAttrs } from "@/lib/editable-attrs";
 import { sanitizeDescriptionHtml } from "@/lib/sanitize-html";
 import { resolveTextElementStyle, themeTextPresetStyle } from "@/lib/theme-element-style";
+import { MessageSquareQuote } from "lucide-react";
+import PreviewEmpty from "./PreviewEmpty";
 import type { FeaturedReview } from "@/lib/types";
 import type { SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
 
@@ -66,17 +68,12 @@ export default function TestimonialsSection({ sectionId, settings, blocks }: { s
   if (reviews === null) return null;
 
   if (reviews.length === 0) {
-    if (!previewMode) return null;
     return (
-      <div className="theme-gutter-x theme-section-py mx-auto" style={{ maxWidth: "var(--theme-max-width, 80rem)" }}>
-        <div className="border border-dashed border-stroke theme-round-md p-4 text-center text-sm text-zinc-500">
-          <p className="font-medium">No approved reviews yet</p>
-          <p className="mt-1">
-            Customer reviews appear here once a customer agrees to publish their survey feedback and you switch on
-            &ldquo;Show on store&rdquo; for it under Reviews. This section stays hidden on the live store until then.
-          </p>
-        </div>
-      </div>
+      <PreviewEmpty
+        icon={MessageSquareQuote}
+        title="No approved reviews yet"
+        hint="Reviews appear here once a customer agrees to publish their feedback and you switch on Show on store for it under Reviews. Shoppers see nothing here until then."
+      />
     );
   }
 

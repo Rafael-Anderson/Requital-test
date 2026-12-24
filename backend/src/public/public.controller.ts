@@ -133,6 +133,12 @@ export class PublicController {
   }
 
   @Public()
+  @Get('reviews/summary')
+  getRatingSummary(@Param('shopSlug') shopSlug: string, @Query('previewToken') previewToken?: string) {
+    return this.publicService.getRatingSummary(shopSlug, previewToken);
+  }
+
+  @Public()
   @Get('bio-links')
   listBioLinks(@Param('shopSlug') shopSlug: string) {
     return this.publicService.listBioLinks(shopSlug);

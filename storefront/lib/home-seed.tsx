@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import type { Collection, FeaturedReview, Product } from "./types";
+import type { Collection, FeaturedReview, Product, RatingSummary } from "./types";
 
 // What the home page's Server Component (app/[shop]/page.tsx) already fetched
 // for the published homepage's data-driven sections: the collections, each
@@ -17,6 +17,8 @@ export interface HomeSeed {
   collections?: Collection[];
   products: Record<string, Product[]>;
   reviews: Record<string, FeaturedReview[]>;
+  // Absent when no section shows it; null when nobody has rated yet.
+  rating?: RatingSummary | null;
 }
 
 const HomeSeedContext = createContext<HomeSeed | null>(null);

@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
-import { ThemesService, backfillGlobalSettings, cloneConfigWithFreshIds } from './themes.service';
+import { ThemesService, backfillGlobalSettings } from './themes.service';
+import { cloneConfigWithFreshIds } from './clone-config';
 import { DEFAULT_THEME_CONFIG } from './constants';
 import { THEME_TEMPLATES } from './templates';
 import type { ThemeConfig } from './theme-config.types';

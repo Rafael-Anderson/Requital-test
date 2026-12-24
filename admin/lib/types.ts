@@ -2033,6 +2033,10 @@ export interface ButtonSettings {
   primary: ButtonStyleSettings;
   secondary: ButtonStyleSettings;
   pillCornerRadius: number;
+  // Shape and fill of every button in the shop. Absent (themes saved before 2027-01) means the
+  // shop"s older Layout setting still decides: see storefront/lib/theme-shop.ts.
+  shape?: "sharp" | "rounded" | "pill";
+  fill?: "solid" | "outline";
 }
 
 export interface CartSettings {
@@ -2046,6 +2050,8 @@ export interface CartSettings {
   // §8.13.C item 13 — optional storefront render hints.
   itemAnimation?: boolean;
   subtotalAnimation?: "none" | "flash" | "count";
+  // Absent: the shop"s older Layout setting decides.
+  layout?: "full_page" | "drawer";
 }
 
 export interface DrawerSettings {
@@ -2061,6 +2067,8 @@ export interface IconSettings {
   // §8.7 item 4 — optional; absent renders identically to "rounded" (lucide's
   // own default). Only wired for header + search icons on the storefront.
   corners?: "rounded" | "sharp";
+  // Absent: the shop"s older Layout setting decides.
+  style?: "outline" | "solid";
 }
 
 export interface InputFieldSettings {
@@ -2155,6 +2163,8 @@ export interface ProductPageSettings {
   lowStockColor: string;
   outOfStockColor: string;
   fulfillmentTextColor: string;
+  // Absent: the shop"s older Layout setting decides.
+  layout?: "gallery_left" | "gallery_top";
 }
 
 export interface SearchSettings {

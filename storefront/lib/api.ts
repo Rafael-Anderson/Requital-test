@@ -30,6 +30,7 @@ import type {
   Shop,
   SurveyLookupResult,
   FeaturedReview,
+  RatingSummary,
   ValidateDiscountResult,
   ValidateGiftCardResult,
   PaymentLinkSummary,
@@ -534,6 +535,11 @@ export function listFeaturedReviews(shopSlug: string, opts: { limit?: number; mi
   if (opts.minRating) qs.set("minRating", String(opts.minRating));
   const q = qs.toString();
   return get<FeaturedReview[]>(`/public/${shopSlug}/reviews/featured${q ? `?${q}` : ""}`);
+}
+
+export function getRatingSummary(shopSlug: string, previewToken?: string) {
+  const qs = previewToken ? `?previewToken=${encodeURIComponent(previewToken)}` : "";
+  return get<{ summary: RatingSummary | null }>(`/public/${shopSlug}/reviews/summary${qs}`);
 }
 
 // Token-only, idempotent. Re-granting is not supported: the survey is single-shot.

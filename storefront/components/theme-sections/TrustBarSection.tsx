@@ -4,6 +4,10 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Check, Clock, Heart, Leaf, Shield, Star, Truck, type LucideIcon } from "lucide-react";
 import { themeTextPresetStyle } from "@/lib/theme-element-style";
 import { sanitizeDescriptionHtml } from "@/lib/sanitize-html";
+import { shopLink } from "@/lib/shop-link";
+import { useShop } from "@/lib/shop-context";
+import { useRatingSummary } from "@/lib/rating-summary";
+import PreviewEmpty from "./PreviewEmpty";
 import { useCountUp } from "@/lib/use-count-up";
 import type { SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
 
@@ -29,14 +33,28 @@ export default function TrustBarSection({
   settings: SectionSettings;
   blocks: ThemeBlock[];
 }) {
+  const { shopBasePath } = useShop();
   const visible = [...blocks].filter((b) => b.visible).sort((a, b) => a.order - b.order);
   const headingBlock = visible.find((b) => b.type === "heading");
   const heading = typeof headingBlock?.settings.text === "string" ? headingBlock.settings.text.trim() : "";
   const items = visible.filter((b) => b.type === "trust_item" && typeof b.settings.text === "string" && b.settings.text.trim());
   const ratingBlock = visible.find((b) => b.type === "rating_badge");
-  const rating = ratingBlock && typeof ratingBlock.settings.rating === "number" ? ratingBlock.settings.rating : null;
+  const { summary, loaded } = useRatingSummary(!!ratingBlock);
 
-  if (items.length === 0 && rating === null && !heading) return null;
+  if (items.length === 0 && !summary && !heading) {
+    if (!loaded && ratingBlock) return null;
+    return (
+      <PreviewEmpty
+        icon={Star}
+        title={ratingBlock ? "Your rating shows here" : "Add your first point"}
+        hint={
+          ratingBlock
+            ? "It appears by itself once customers have rated their orders. Until then shoppers see nothing here."
+            : "A few words about buying from you, with an icon. Shoppers see nothing here until you add one."
+        }
+      />
+    );
+  }
 
   const banded = !!settings.schemeId;
   // Inside a scheme band the wrapper supplies --section-band-py and the tint
@@ -60,11 +78,11 @@ export default function TrustBarSection({
   });
 
   const ratingEl =
-    rating !== null ? (
+    summary ? (
       <RatingBadge
-        rating={rating}
-        label={typeof ratingBlock?.settings.label === "string" ? ratingBlock.settings.label : ""}
-        url={typeof ratingBlock?.settings.url === "string" ? ratingBlock.settings.url : ""}
+        rating={summary.average}
+        label={`${summary.count} ${summary.count === 1 ? "rating" : "ratings"}`}
+        url={shopLink(ratingBlock?.settings.url, shopBasePath) ?? ""}
         countUp={ratingBlock?.settings.countUp === true}
       />
     ) : null;

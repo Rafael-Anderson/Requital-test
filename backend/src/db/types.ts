@@ -1593,6 +1593,16 @@ export interface ThemeRow {
   deletedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+  revision: number;
+}
+
+export interface ThemeversionRow {
+  id: number;
+  shopId: number;
+  themeId: number;
+  config: unknown;
+  publishedAt: Date;
+  publishedBy: number | null;
 }
 
 export interface ScheduledjoblockRow {

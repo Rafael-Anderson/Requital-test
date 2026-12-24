@@ -5,6 +5,8 @@ import { useShop } from "@/lib/shop-context";
 import { listProducts } from "@/lib/api";
 import { resolveProductTabs } from "@/lib/product-tabs";
 import { themeTextPresetStyle } from "@/lib/theme-element-style";
+import { PanelsTopLeft } from "lucide-react";
+import PreviewEmpty from "./PreviewEmpty";
 import ProductCard from "@/components/ProductCard";
 import type { Product } from "@/lib/types";
 import type { SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
@@ -70,7 +72,9 @@ export default function ProductTabsSection({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeId, shopSlug, outletId, previewToken, productLimit]);
 
-  if (tabs.length === 0) return null;
+  if (tabs.length === 0) {
+    return <PreviewEmpty icon={PanelsTopLeft} title="Choose the collections for your tabs" hint="Each tab shows the products of one collection." />;
+  }
 
   const products = byTab[activeId];
   const loading = products === undefined;

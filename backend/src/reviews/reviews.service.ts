@@ -164,4 +164,18 @@ export class ReviewsService {
       date: r.respondedAt as Date,
     }));
   }
+
+  // The shop's real average: every answered survey that gave a star rating, not only the ones
+  // the shop chose to feature (an average of hand-picked reviews would be a made-up number).
+  // No names, no comments. Null when nobody has rated yet.
+  async ratingSummary(shopId: number): Promise<{ average: number; count: number } | null> {
+    const [row] = await this.db.query<RowDataPacket[]>(
+      `SELECT ROUND(AVG(rating), 1) AS average, COUNT(*) AS count
+         FROM surveyresponse
+        WHERE shopId = ? AND respondedAt IS NOT NULL AND rating IS NOT NULL`,
+      [shopId],
+    );
+    const count = Number(row?.count ?? 0);
+    return count > 0 ? { average: Number(row.average), count } : null;
+  }
 }

@@ -1,4 +1,4 @@
-import { cloneConfigWithFreshIds } from './themes.service';
+import { cloneConfigWithFreshIds } from './clone-config';
 import { SECTION_TYPES } from './constants';
 import { TEMPLATE_KEYS, TEMPLATE_META, THEME_TEMPLATES } from './templates';
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { getRegions, getShop, getThemeConfig, listActiveAutoDiscounts, listOutlets } from "./api";
 import { colorSchemeFor, resolveSchemeCssVars, resolveThemeCssVars } from "./theme-css-vars";
@@ -8,6 +8,7 @@ import { applyMotionCssVars, applyScrollBehavior } from "./motion";
 import { applyRadiusCssVars, resolveThemeRadius } from "./radius";
 import { applyDensityCssVars } from "./density";
 import { applyCardHoverCssVars } from "./card-hover";
+import { applyThemeToShop } from "./theme-shop";
 import { captureReferralFromUrl } from "./referral";
 import { captureAttribution } from "./attribution";
 import { isTrustedAdminOrigin } from "./theme-preview-origin";
@@ -367,7 +368,8 @@ function applyThemeConfigOverrides(config: ThemeConfig | null) {
     // the flag) doesn't leave the var on :root. themeButtonBaseStyle reads it
     // as a fallback between the legacy shape var and --theme-radius, so unset
     // ⇒ today's radius exactly.
-    if (g.buttons.primary.pill === true) {
+    // An explicit shape wins over the older pill switch.
+    if (g.buttons.primary.pill === true && !g.buttons.shape) {
       root.style.setProperty("--theme-button-pill-radius", `${g.buttons.pillCornerRadius ?? 9999}px`);
     } else {
       root.style.removeProperty("--theme-button-pill-radius");
@@ -481,13 +483,14 @@ export function ShopProvider({
   // from sessionStorage is only known after mount; it changes the fetch keys below, which
   // re-fetches with the token the same way it always did.
   const seed = initialData && initialData.shopSlug === shopSlug && !urlPreview ? initialData : null;
-  const [shop, setShop] = useState<Shop | null>(seed?.shop ?? null);
+  const [ownShop, setShop] = useState<Shop | null>(seed?.shop ?? null);
   const [outlets, setOutlets] = useState<Outlet[]>(seed?.outlets ?? []);
   const [autoDiscounts, setAutoDiscounts] = useState<AutoDiscount[]>([]);
   const [regionsRes, setRegionsRes] = useState<RegionsResponse | null>(null);
   const [loading, setLoading] = useState(!seed);
   const [error, setError] = useState<string | null>(null);
   const [themeConfig, setThemeConfig] = useState<ThemeConfig | null>(seed?.themeConfig ?? null);
+  const shop = useMemo(() => applyThemeToShop(ownShop, themeConfig), [ownShop, themeConfig]);
   // The fetch keys the current state already answers. An effect whose key matches skips its
   // request: the server rendered this request moments ago, so a client round trip on mount
   // would only repeat it. Keyed (not a "first run" flag) so React strict mode's double
@@ -535,27 +538,6 @@ export function ShopProvider({
   const preview = urlPreview || restoredPreview !== null;
   const previewThemeId = urlPreview ? urlThemeId : (restoredPreview?.themeId ?? null);
   const previewToken = urlPreview ? urlToken : restoredPreview?.token;
-
-  // [PREVIEW-DIAG] Logs the exact URL/query params this page saw, and
-  // which preview-detection path (real URL params vs sessionStorage
-  // fallback) resolved `preview` to true/false — this is the single most
-  // direct way to confirm or rule out "the dropdown navigated to a URL
-  // that dropped the preview query params."
-  useEffect(() => {
-    // eslint-disable-next-line no-console
-    console.log("[PREVIEW-DIAG] shop-context preview detection", {
-      pathname,
-      href: typeof window !== "undefined" ? window.location.href : null,
-      search: typeof window !== "undefined" ? window.location.search : null,
-      urlPreview,
-      urlThemeId,
-      urlTokenPresent: !!urlToken,
-      restoredPreview,
-      resolvedPreview: preview,
-      resolvedPreviewThemeId: previewThemeId,
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname, urlPreview, urlThemeId, urlToken, restoredPreview]);
 
   useEffect(() => {
     // Runs on every page under this shop, not just checkout — a ?ref=<code>
