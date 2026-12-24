@@ -58,7 +58,7 @@ function ProposalBar({ editor }: { editor: ThemeEditorState }) {
               type="button"
               aria-pressed={t.key === proposal.key}
               onClick={() => void editor.showTemplate(t.key, t.name)}
-              className={`h-11 shrink-0 flex-1 rounded-full border px-3 text-[15px] max-[340px]:px-1.5 max-[340px]:text-sm font-semibold ${t.key === proposal.key ? "border-white bg-white text-brand-ink" : "border-white/25 text-white"}`}
+              className={`h-11 shrink-0 flex-1 rounded-full border px-3 text-[15px] max-[340px]:px-1 max-[340px]:text-sm font-semibold ${t.key === proposal.key ? "border-white bg-white text-brand-ink" : "border-white/25 text-white"}`}
             >
               {t.name}
             </button>

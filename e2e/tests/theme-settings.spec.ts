@@ -14,7 +14,7 @@ import type { ThemeBlock, ThemeConfig, ThemeSection } from '../../admin/lib/type
 // looks at the real storefront, and fails for a value that looks the same as another one.
 // A new setting is covered the moment it is added to the schema. If it needs something else in place
 // before it shows, say so in its `probe`.
-test.setTimeout(240_000);
+test.setTimeout(420_000);
 
 let seed: SeedState;
 let data: ProbeData;
@@ -37,8 +37,8 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   const call = <T = { id: number; slug: string }>(path: string, method = 'GET', body?: unknown) =>
     api<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) }, seed.session!);
   const run = Date.now(); // a retry fills the same shop again
-  const second = await call('/collections', 'POST', { name: 'Guard gifts' });
-  const brands = [await call('/brands', 'POST', { name: 'Guard brand A', logoUrl: '/uploads/guard-a.png' }), await call('/brands', 'POST', { name: 'Guard brand B', logoUrl: '/uploads/guard-b.png' })];
+  const second = await call('/collections', 'POST', { name: `Guard gifts ${run}` });
+  const brands = [await call('/brands', 'POST', { name: `Guard brand A ${run}`, logoUrl: '/uploads/guard-a.png' }), await call('/brands', 'POST', { name: `Guard brand B ${run}`, logoUrl: '/uploads/guard-b.png' })];
   const product = await call('/products', 'POST', {
     name: 'Guard bouquet', price: 90, compareAtPrice: 120, isNew: true, sku: `GUARD-${run}-1`, status: 'Available', thumbnail: '/uploads/guard-1.png', brandId: brands[0].id,
     images: [{ url: '/uploads/guard-1.png' }, { url: '/uploads/guard-2.png' }, { url: '/uploads/guard-3.png' }], shortSummary: 'A short line', description: '<p>Longer words</p>',
@@ -53,7 +53,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   await call(`/collections/${seed.collectionId}`, 'PATCH', { image: '/uploads/guard-1.png' });
   await call(`/outlets/${seed.outletId}`, 'PATCH', { deliveryEnabled: true, pickupEnabled: true, deliveryRadiusKm: 50, latitude: 25.2, longitude: 55.27 });
   // More than one page of products.
-  const long = await call('/collections', 'POST', { name: 'Guard many' });
+  const long = await call('/collections', 'POST', { name: `Guard many ${run}` });
   for (let i = 0; i < 13; i++) await call('/products', 'POST', { name: `Guard many ${i}`, price: 10 + i, sku: `GUARD-${run}-many-${i}`, status: 'Available', thumbnail: '/uploads/guard-3.png', collectionIds: [long.id] });
   await call('/shop', 'PATCH', { sameDayCutoffTime: '23:59', whatsappNumber: '+971501234567', socialLinks: { instagram: 'https://instagram.com/guard' } });
   data = { collectionId: seed.collectionId, otherCollectionId: second.id, brandIds: brands.map((b) => b.id) };
@@ -111,12 +111,24 @@ async function shopAt(page: string, phone: boolean): Promise<ShopFrame> {
   const open = shops.get(key);
   if (open) return open;
   const path = { home: '', collection: `/collections/${slugs.shown}`, long: `/collections/${slugs.long}`, product: `/products/${productSlug}`, soldOut: `/products/${goneSlug}`, cart: '/cart' }[page] ?? '';
-  const tab = await context.newPage();
-  await dress(tab);
   const src = `${STOREFRONT_URL}/${seed.subdomain}${path}?preview=true&themeId=${themeId}&previewToken=${encodeURIComponent(token)}`;
-  const shop = await ShopFrame.open(tab, ADMIN_URL, src, phone ? { width: 390, height: 2600 } : { width: 1440, height: 2600 });
-  // The menu comes with its own request; a setting of the menu looked at before that changes nothing.
-  await shop.frame.getByText('Guard menu').first().waitFor({ state: 'attached', timeout: 30_000 });
+  // The API answers 100 requests a minute for one address and earlier specs use the same one. A page that
+  // was refused its menu or products shows nothing for their settings to change: open it again a minute later.
+  let shop: ShopFrame | undefined;
+  for (let attempt = 1; !shop; attempt++) {
+    const tab = await context.newPage();
+    let refused = false;
+    tab.on('response', (r) => (refused ||= r.status() === 429));
+    await dress(tab);
+    const opened = await ShopFrame.open(tab, ADMIN_URL, src, phone ? { width: 390, height: 2600 } : { width: 1440, height: 2600 });
+    if (!refused || attempt === 3) {
+      await opened.frame.getByText('Guard menu').first().waitFor({ state: 'attached', timeout: 30_000 });
+      shop = opened;
+    } else {
+      await tab.close();
+      await new Promise((r) => setTimeout(r, 61_000));
+    }
+  }
   shops.set(key, shop);
   return shop;
 }
