@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({
   listChannelProviders: vi.fn(),
   markChannelOrderReady: vi.fn(),
   confirmScheduledChannelOrder: vi.fn(),
+  clearLateChannelOrders: vi.fn(),
 }));
 vi.mock("@/lib/api", () => api);
 const toast = vi.hoisted(() => vi.fn());
@@ -318,5 +319,30 @@ describe("Marketplace orders desk", () => {
       render(<Page />);
       expect(await screen.findByRole("button", { name: "Ready for collection" })).toBeInTheDocument();
     });
+  });
+
+  it("late orders are cleared in one go, after a question that says the marketplace is not told", async () => {
+    const past = new Date(Date.now() - 60_000).toISOString();
+    api.listChannelOrders.mockResolvedValue(
+      list([order({ id: 1, acceptBy: past }), order({ id: 2, acceptBy: past, state: "needs_mapping", orderId: null }), order({ id: 3 })]),
+    );
+    api.clearLateChannelOrders.mockResolvedValue({ cleared: 1, acceptedThere: 1, closedThere: 0, unchecked: 0, left: 0 });
+    render(<Page />);
+    await userEvent.click(await screen.findByRole("button", { name: "Clear late orders" }));
+    const dialog = await screen.findByRole("dialog", { name: "Clear 2 late orders?" });
+    expect(dialog).toHaveTextContent("We do not accept, reject or cancel anything on the marketplace.");
+    expect(api.clearLateChannelOrders).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Clear late orders" }));
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith("1 late order cleared. 1 order was accepted on the marketplace, so it carries on here."),
+    );
+    expect(api.rejectChannelOrder).not.toHaveBeenCalled();
+  });
+
+  it("no late order, no clear button", async () => {
+    api.listChannelOrders.mockResolvedValue(list([order()]));
+    render(<Page />);
+    await screen.findByText("Waiting for you (1)");
+    expect(screen.queryByRole("button", { name: "Clear late orders" })).not.toBeInTheDocument();
   });
 });

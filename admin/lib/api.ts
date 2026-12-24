@@ -215,6 +215,7 @@ import type {
   ChannelConnectionUpdate,
   ChannelItemMapping,
   ChannelOrder,
+  ClearLateResult,
   ChannelOrderList,
   ChannelOrderState,
   ChannelProviderInfo,
@@ -1984,7 +1985,7 @@ export function confirmCustomerImport(file: File, onExisting: "update" | "skip")
 
 // Full replace of the option/value set — see backend ProductsService.updateOptions
 // for the reconciliation rules that keep already-edited variants intact.
-export function updateProductOptions(productId: number, options: { name: string; values: string[] }[]) {
+export function updateProductOptions(productId: number, options: { name: string; values: string[]; colors: string[] }[]) {
   return apiFetch<Product>(`/products/${productId}/options`, {
     method: "PUT",
     body: JSON.stringify({ options }),
@@ -3368,6 +3369,14 @@ export function listChannelOrders(params: { state?: ChannelOrderState; outletId?
 
 export function acceptChannelOrder(id: number) {
   return thenRecount(apiFetch<ChannelOrder>(`/channels/orders/${id}/accept`, { method: "POST" }));
+}
+
+// Closes late orders in Requital only. The marketplace is asked what became of each
+// one, never told anything.
+export function clearLateChannelOrders(outletId?: number) {
+  return thenRecount(
+    apiFetch<ClearLateResult>("/channels/orders/clear-late", { method: "POST", body: JSON.stringify(outletId ? { outletId } : {}) }),
+  );
 }
 
 // "Ready for collection" and the scheduled-order confirm step. Both tell the

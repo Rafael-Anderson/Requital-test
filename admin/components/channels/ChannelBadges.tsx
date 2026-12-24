@@ -24,6 +24,7 @@ const STATE_CHIP: Record<string, keyof typeof CHIP> = {
   accepted: "accent",
   rejected: "danger",
   cancelled_upstream: "danger",
+  cleared_late: "neutral",
 };
 
 // Which marketplace an order came from. Used on order cards, history rows and

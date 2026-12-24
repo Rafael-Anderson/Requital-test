@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  clearLateChannelOrders,
   confirmScheduledChannelOrder,
   listChannelOrders,
   listChannelProviders,
@@ -12,7 +13,7 @@ import { useAuth } from "@/lib/auth-context";
 import { isAdminOrManager } from "@/lib/access";
 import { useOutletFilter } from "@/lib/outlet-context";
 import { marketplaceDeskVisible, useChannelAvailability } from "@/lib/useChannelAvailability";
-import { providerLabel, splitByDeadline } from "@/lib/channels";
+import { clearLateSummary, providerLabel, splitByDeadline } from "@/lib/channels";
 import { useMarketplaceDecision, type MarketplaceDecision } from "@/components/channels/useMarketplaceDecision";
 import type { ChannelOrder, ChannelProviderInfo } from "@/lib/types";
 import BackButton from "@/components/ui/BackButton";
@@ -44,6 +45,7 @@ export default function MarketplaceOrdersPage() {
   const [providers, setProviders] = useState<ChannelProviderInfo[] | null>(null);
   // The two human-only marketplace actions go through a confirm dialog.
   const [asking, setAsking] = useState<{ order: ChannelOrder; kind: "ready" | "confirm" } | null>(null);
+  const [clearing, setClearing] = useState<null | "asking" | "busy">(null);
   const visible = marketplaceDeskVisible(availability);
 
   const latest = useRef(0);
@@ -105,9 +107,24 @@ export default function MarketplaceOrdersPage() {
     }
   }
 
+  async function clearLate() {
+    setClearing("busy");
+    setActionError(null);
+    try {
+      toast(clearLateSummary(await clearLateChannelOrders(selectedOutletId ?? undefined)));
+      setClearing(null);
+      refresh();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not clear the late orders. Try again.");
+      setClearing("asking");
+    }
+  }
+
   const outletName = useMemo(() => new Map(outlets.map((o) => [o.id, o.name])), [outlets]);
   const { open: waiting, late } = splitByDeadline((orders ?? []).filter((o) => o.state === "pending_acceptance"), (o) => o.acceptBy);
   const mapping = (orders ?? []).filter((o) => o.state === "needs_mapping");
+  // Clearing also covers late orders that still wait for item mapping.
+  const toClear = late.length + splitByDeadline(mapping, (o) => o.acceptBy).late.length;
   const rest = (orders ?? []).filter((o) => o.state !== "pending_acceptance" && o.state !== "needs_mapping");
   const isAdmin = isAdminOrManager(user);
 
@@ -153,7 +170,7 @@ export default function MarketplaceOrdersPage() {
       ) : (
         <div className="space-y-6">
           {decision.error && <InlineErrorMessage>{decision.error}</InlineErrorMessage>}
-          {actionError && !asking && <InlineErrorMessage>{actionError}</InlineErrorMessage>}
+          {actionError && !asking && !clearing && <InlineErrorMessage>{actionError}</InlineErrorMessage>}
           {error && orders !== null && <InlineErrorMessage>{error}</InlineErrorMessage>}
           {orders === null ? (
             error ? (
@@ -185,12 +202,26 @@ export default function MarketplaceOrdersPage() {
                   <div className="grid gap-3 md:grid-cols-2">{waiting.map(card)}</div>
                 )}
               </section>
-              {late.length > 0 && (
+              {toClear > 0 && (
                 <section aria-labelledby="mk-late">
-                  <h2 id="mk-late" className="text-[15px] font-bold text-text-primary dark:text-zinc-50">
-                    Time to accept has passed ({late.length})
-                  </h2>
-                  <p className="mb-2 text-[13px] text-text-muted">The marketplace may have closed these already. Check there before you prepare one.</p>
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                    <div>
+                      <h2 id="mk-late" className="text-[15px] font-bold text-text-primary dark:text-zinc-50">
+                        Time to accept has passed ({toClear})
+                      </h2>
+                      <p className="text-[13px] text-text-muted">The marketplace may have closed these already. Check there before you prepare one.</p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => {
+                        setActionError(null);
+                        setClearing("asking");
+                      }}
+                    >
+                      Clear late orders
+                    </Button>
+                  </div>
                   <div className="grid gap-3 md:grid-cols-2">{late.map(card)}</div>
                 </section>
               )}
@@ -249,6 +280,31 @@ export default function MarketplaceOrdersPage() {
                   onClick={() => void act(asking.order, asking.kind)}
                 >
                   {asking.kind === "ready" ? "Mark ready" : "Confirm order"}
+                </Button>
+              </div>
+            </div>
+          )}
+        </Modal>
+      )}
+
+      {clearing && (
+        <Modal size="sm" title={`Clear ${toClear === 1 ? "1 late order" : `${toClear} late orders`}?`} onClose={() => setClearing(null)}>
+          {(requestClose) => (
+            <div className="space-y-4">
+              <p className="text-sm text-text-secondary dark:text-zinc-300">
+                This closes them in Requital and puts back any stock they were holding. It cannot be undone.
+              </p>
+              <p className="text-sm text-text-secondary dark:text-zinc-300">
+                We first ask the marketplace about each order, and keep any that was accepted there. We do not accept, reject or cancel anything on the
+                marketplace.
+              </p>
+              {actionError && <InlineErrorMessage>{actionError}</InlineErrorMessage>}
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="secondary" onClick={requestClose}>
+                  Keep them
+                </Button>
+                <Button type="button" variant="primary" loading={clearing === "busy"} onClick={() => void clearLate()}>
+                  Clear late orders
                 </Button>
               </div>
             </div>

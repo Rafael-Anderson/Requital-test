@@ -101,6 +101,8 @@ export interface Order {
   deliveryTimeSlot: string | null;
   deliveryNotes: string | null;
   receiverMessage: string | null;
+  // Written by the shopper in the cart.
+  cartNote?: string | null;
   channel: string | null;
   // Where the order came from (lib/order-sources.ts): stored, or derived by the
   // backend for an order placed before it was recorded. Always set on a response.
@@ -927,6 +929,8 @@ export interface ProductOptionValue {
   id: number;
   value: string;
   order: number;
+  // #rrggbb, or null when the merchant chose none.
+  color?: string | null;
 }
 
 export interface ProductOption {
@@ -2040,6 +2044,9 @@ export interface ButtonSettings {
 }
 
 export interface CartSettings {
+  // The shopper can write a note in the cart. OPTIONAL, absent => off. Not `allowNote`:
+  // that never did anything and is saved as true in older themes.
+  orderNote?: boolean;
   allowNote: boolean;
   allowDiscounts: boolean;
   installments: boolean;
@@ -2098,6 +2105,8 @@ export interface PriceSettings {
   // Phase B1 — see backend theme-config.types.ts.
   salePriceColor?: string;
   salePriceStyle?: "color" | "strikethrough-only";
+  // The product's "compare at" price, crossed out on its card. Unset ⇒ not shown, as before it existed.
+  showCompareAt?: boolean;
 }
 
 export interface ProductCardSettings {
@@ -2152,6 +2161,8 @@ export interface CollectionPageSettings {
 // Governs the PDP's stock/delivery/pickup status line — see backend
 // theme-config.types.ts's matching interface for the full reasoning.
 export interface ProductPageSettings {
+  // Option values as colour circles or photos. OPTIONAL, absent => plain buttons.
+  optionStyle?: "text" | "swatch";
   showStockIndicator: boolean;
   showDeliveryIndicator: boolean;
   showPickupIndicator: boolean;
@@ -4454,7 +4465,18 @@ export type ChannelOrderState =
   | "pending_acceptance"
   | "accepted"
   | "rejected"
-  | "cancelled_upstream";
+  | "cancelled_upstream"
+  | "cleared_late";
+
+export interface ClearLateResult {
+  cleared: number;
+  // The marketplace answered: accepted there (the order carries on) or closed there.
+  acceptedThere: number;
+  closedThere: number;
+  // The marketplace could not be asked, so the order was left alone.
+  unchecked: number;
+  left: number;
+}
 
 export interface ChannelOrder {
   id: number;

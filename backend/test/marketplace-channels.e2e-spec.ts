@@ -1579,6 +1579,88 @@ describe('Marketplace channels (E1)', () => {
       ).toHaveLength(0);
     });
 
+    it('clears late orders in one go: asks the marketplace, tells it nothing, and leaves what it cannot be sure of', async () => {
+      const p = await product(a, 20);
+      await mapItem(a, 'late-sku', p.id);
+      const make = async (lateByMs: number, sku = 'late-sku') => {
+        const o = canon([{ id: sku, priceMinor: 1000 }]);
+        await newOrder(ca, o);
+        const co = await link(ca, o.externalOrderId);
+        await db.execute(`UPDATE channelorder SET acceptBy = ? WHERE id = ?`, [
+          new Date(Date.now() - lateByMs),
+          co.id,
+        ]);
+        return {
+          id: co.id as number,
+          orderId: co.orderId as number,
+          ext: o.externalOrderId,
+        };
+      };
+      const clear = (body: object = {}, as = h(a)) =>
+        r().post('/channels/orders/clear-late').set(as).send(body);
+      const HOUR = 3_600_000;
+      // Leftovers of other tests in this shop go first, so the counts below are exact.
+      await clear().expect(201);
+
+      const late = await make(HOUR);
+      const unmapped = await make(HOUR, 'late-unknown-sku');
+      const tablet = await make(HOUR);
+      const closed = await make(HOUR);
+      const inTime = await make(-HOUR);
+      stub.statuses.set(late.ext, 'placed');
+      stub.statuses.set(tablet.ext, 'accepted');
+      stub.statuses.set(closed.ext, 'cancelled');
+      stub.calls.length = 0;
+
+      // Another shop, or a role that may not work orders here, clears nothing.
+      await clear({}, h(b)).expect(201);
+      await clear({ outletId: a.outletId }, h(b)).expect((res) =>
+        expect(res.body.cleared ?? 0).toBe(0),
+      );
+      expect((await link(ca, late.ext)).state).toBe('pending_acceptance');
+
+      // Two presses at once clear each order once.
+      const [one, two] = await Promise.all([clear(), clear()]);
+      expect(one.body.cleared + two.body.cleared).toBe(2);
+      expect(one.body.left).toBe(0);
+      expect((await link(ca, late.ext)).state).toBe('cleared_late');
+      expect((await link(ca, late.ext)).externalStatus).not.toBe('rejected');
+      expect((await link(ca, unmapped.ext)).state).toBe('cleared_late');
+      expect((await link(ca, tablet.ext)).state).toBe('accepted');
+      expect((await link(ca, closed.ext)).state).toBe('cancelled_upstream');
+      expect((await link(ca, inTime.ext)).state).toBe('pending_acceptance');
+      expect((await f.orderRow(late.orderId)).status).toBe('cancelled');
+      expect((await f.orderRow(tablet.orderId)).status).toBe('confirmed');
+      expect(new Set(stub.calls.map((c) => c.method))).toEqual(
+        new Set(['fetchOrderStatus']),
+      );
+
+      // The marketplace could not be asked: a recent order stays, an old one goes.
+      const recent = await make(HOUR);
+      stub.failNext.add('fetchOrderStatus');
+      expect((await clear().expect(201)).body).toMatchObject({
+        cleared: 0,
+        unchecked: 1,
+        left: 1,
+      });
+      expect((await link(ca, recent.ext)).state).toBe('pending_acceptance');
+      await db.execute(`UPDATE channelorder SET acceptBy = ? WHERE id = ?`, [
+        new Date(Date.now() - 30 * HOUR),
+        recent.id,
+      ]);
+      stub.failNext.add('fetchOrderStatus');
+      expect((await clear().expect(201)).body).toMatchObject({
+        cleared: 1,
+        left: 0,
+      });
+
+      // Accepted there after all: the desk says so instead of staying silent.
+      await statusEvent(ca, recent.ext, 'accepted');
+      const after = await link(ca, recent.ext);
+      expect(after.state).toBe('cleared_late');
+      expect(after.lastError).toContain('accepted after you cleared it');
+    });
+
     it('an order says how to answer the marketplace, and one whose time has passed is not counted as waiting', async () => {
       const p = await product(a, 10);
       await mapItem(a, 'wait-sku', p.id);

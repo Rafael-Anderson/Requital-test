@@ -180,6 +180,13 @@ export class ResolveUnmappedItemDto {
   variantId?: number;
 }
 
+export class ClearLateChannelOrdersDto {
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  outletId?: number;
+}
+
 export class ListChannelOrdersQueryDto {
   @IsOptional()
   @Type(() => Number)
@@ -194,6 +201,7 @@ export class ListChannelOrdersQueryDto {
     'accepted',
     'rejected',
     'cancelled_upstream',
+    'cleared_late',
   ])
   state?: string;
 

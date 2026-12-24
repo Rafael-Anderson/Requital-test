@@ -514,7 +514,7 @@ export class ChannelSweepService {
     // still live (the cancel failed after the state moved) is finished here.
     const live = await this.db.query<(ChannelorderRow & RowDataPacket)[]>(
       `SELECT co.* FROM channelorder co JOIN \`order\` o ON o.id = co.orderId AND o.shopId = co.shopId
-        WHERE co.state IN ('rejected', 'cancelled_upstream')
+        WHERE co.state IN ('rejected', 'cancelled_upstream', 'cleared_late')
           AND o.status IN ('pending', 'confirmed', 'preparing', 'out_for_delivery')
           AND co.updatedAt < ?
         LIMIT ?`,
@@ -534,41 +534,53 @@ export class ChannelSweepService {
     return { alerted, repaired };
   }
 
-  // Asks the marketplace what became of an overdue order, if it can say. True =
-  // the answer settled it (no alert needed).
+  // True = the marketplace's answer settled the order (no alert needed). One still
+  // waiting for item mappings is NOT settled by the marketplace having accepted
+  // it: the merchant still has to map it.
   async reconcileOne(co: ChannelorderRow): Promise<boolean> {
+    const answer = await this.askMarketplace(co);
+    return (
+      answer === 'closed' ||
+      (answer === 'accepted' && co.state !== 'needs_mapping')
+    );
+  }
+
+  // Asks the marketplace what became of an overdue order and records an answer
+  // that settles it. `waiting` = it has no decision (or no longer knows the order),
+  // `unknown` = it could not be asked.
+  async askMarketplace(
+    co: ChannelorderRow,
+  ): Promise<'accepted' | 'closed' | 'waiting' | 'unknown'> {
     const provider = this.registry.find(co.provider);
     if (!provider?.capabilities.fetchOrderStatus || !provider.fetchOrderStatus)
-      return false;
+      return 'unknown';
     const connRow = await this.connections.findById(co.connectionId);
-    if (!connRow || connRow.shopId !== co.shopId) return false;
+    if (!connRow || connRow.shopId !== co.shopId) return 'unknown';
     try {
       const s = await provider.fetchOrderStatus(
         this.connections.bind(connRow),
         co.externalOrderId,
       );
-      if (!s) return false;
-      if (s.status === 'accepted') {
-        await this.ingestion.markAcceptedExternally(co, s.externalStatus);
-        // An order still waiting for item mappings is NOT settled by the
-        // marketplace having accepted it: the merchant still has to map it.
-        return co.state !== 'needs_mapping';
-      }
+      if (!s) return 'waiting';
       if (s.status === 'rejected' || s.status === 'cancelled') {
         await this.ingestion.closeUpstream(
           co,
           s.status === 'rejected' ? 'rejected' : 'cancelled_upstream',
           s.externalStatus,
         );
-        return true;
+        return 'closed';
       }
+      if (s.status === 'placed' || s.status === 'other') return 'waiting';
+      // Accepted, or already past it (ready, dispatched, delivered).
+      await this.ingestion.markAcceptedExternally(co, s.externalStatus);
+      return 'accepted';
     } catch (e) {
       logger.warn('fetchOrderStatus failed', {
         channelOrderId: co.id,
         error: e instanceof Error ? e.message.slice(0, 200) : String(e),
       });
     }
-    return false;
+    return 'unknown';
   }
 
   // Stored delivery bodies hold customer details. Processed ones go after the
