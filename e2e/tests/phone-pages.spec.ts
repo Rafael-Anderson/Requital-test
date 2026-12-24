@@ -207,20 +207,43 @@ async function checkBuilder(browser: Browser, found: Found[]) {
     }
   };
   await look('Preview');
-  for (const tab of ['Sections', 'Design', 'Settings']) {
+  const back = page.getByRole('button', { name: 'Back to the list' });
+  for (const tab of ['Sections', 'Design']) {
     await bar.getByRole('button', { name: tab }).click();
     await look(tab);
     const list = page.getByTestId(`builder-list-${tab.toLowerCase()}`);
-    const rows = tab === 'Sections' ? list.locator('[data-section-row] button.flex-1') : list.locator('section button');
+    const rows = tab === 'Sections' ? list.locator('[data-testid$="-row"]') : list.locator('[data-design-page]');
     for (let i = 0; i < (await rows.count()); i++) {
-      const name = (await rows.nth(i).innerText()).trim();
+      const name = (await rows.nth(i).innerText()).split('\n')[0].trim();
       await rows.nth(i).click();
-      await expect(page.getByTestId('builder-drill-in')).toBeVisible();
+      await expect(back).toBeVisible();
       await look(`${tab} ${name}`);
-      await page.getByTestId('builder-drill-in').getByRole('button', { name: 'Back', exact: true }).click();
+      const bigger = page.getByRole('button', { name: 'Make the settings bigger' });
+      if (await bigger.isVisible()) await bigger.click();
+      const parts = page.locator('[data-part] > div > button[aria-expanded]');
+      for (let j = 0; j < (await parts.count()); j++) {
+        await parts.nth(j).click();
+        await look(`${tab} ${name} part ${j + 1}`);
+      }
+      await back.click();
       await expect(list).toBeVisible();
     }
   }
+  await bar.getByRole('button', { name: 'Sections' }).click();
+  await page.getByRole('button', { name: 'Add section', exact: true }).click();
+  await look('Add section');
+  await page.keyboard.press('Escape');
+  for (const name of ['Find a setting', 'Earlier versions']) {
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('button', { name }).click();
+    await look(name);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+  await bar.getByRole('button', { name: 'Design' }).click();
+  await page.getByRole('button', { name: /^Look at / }).first().click();
+  await expect(page.getByRole('button', { name: 'Keep mine' })).toBeVisible({ timeout: 20_000 });
+  await look('Template');
   await context.close();
 }
 

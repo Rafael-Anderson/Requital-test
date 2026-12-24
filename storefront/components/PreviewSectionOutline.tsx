@@ -63,11 +63,21 @@ export default function PreviewSectionOutline() {
     // undefined = nothing written yet for this selection, so the first frame always writes (a
     // section that is not on this page must clear the previous selection's box).
     let last: Box | null | undefined = undefined;
+    let reveal = selection.reveal;
     const selector = `[data-requital-section-id="${CSS.escape(selection.sectionId)}"]`;
     const tick = () => {
       const el = document.querySelector(selector);
       const r = el?.getBoundingClientRect();
       const next = r && r.width > 0 && r.height > 0 ? { top: r.top, left: r.left, width: r.width, height: r.height } : null;
+      if (reveal && el && next) {
+        reveal = false;
+        // Only when less than half of what fits is on screen, and to its top.
+        const seen = Math.min(next.top + next.height, window.innerHeight) - Math.max(next.top, 0);
+        if (seen < Math.min(next.height, window.innerHeight) / 2) {
+          const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          window.scrollTo({ top: Math.max(0, window.scrollY + next.top - 72), behavior: calm ? "auto" : "smooth" });
+        }
+      }
       if (last === undefined || !sameBox(last, next)) {
         last = next;
         setBox(next);

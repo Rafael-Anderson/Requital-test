@@ -99,6 +99,10 @@ const PREVIEW_MODE_CSS = `
   button, [role="button"] {
     pointer-events: none !important;
   }
+  /* Opens or switches something on the page and changes nothing else, so the owner can look at it. */
+  [data-preview-live] {
+    pointer-events: auto !important;
+  }
   [data-requital-editable="true"] {
     pointer-events: auto !important;
     cursor: pointer;
@@ -463,6 +467,7 @@ function PreviewOverlay({
     <>
       {rect && (
         <div
+          data-preview-chrome
           className="pointer-events-none fixed z-[2147483000] rounded-sm"
           style={{
             top: rect.top,
@@ -476,6 +481,7 @@ function PreviewOverlay({
       )}
       {rect && selected && (
         <div
+          data-preview-chrome
           className="fixed z-[2147483001] flex items-center gap-2 rounded-md bg-[#008080] px-2 py-1 text-xs font-medium text-white shadow-lg"
           style={{ top: Math.max(4, rect.top - 32), left: rect.left }}
         >
@@ -493,6 +499,7 @@ function PreviewOverlay({
       )}
       {dropIndicator && (
         <div
+          data-preview-chrome
           className="pointer-events-none fixed z-[2147483000] rounded-full bg-[#008080]"
           style={{
             top: dropIndicator.rect.top,

@@ -18,7 +18,6 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 - Merging customers keeps the more recent consent answer, not "any withdrawal wins".
 - A shopper's map pin that disagrees with the typed address is still used for dispatch. How long to keep dropoff coordinates is undecided.
 - The PDP line "Delivered in 30-60 minutes" shows for shops that never set it (the columns have defaults).
-- The `rating_badge` theme block shows a rating the merchant typed. Wire it to real reviews or remove it.
 - Billing prices, tier names and legal text (`docs/plans/phase3-billing.md`, section 23).
 - Wallet buttons (`docs/investigations/pay-1-wallet-buttons.md`).
 - TikTok and Snap get no browser purchase event for online payments, because pixels never load on token pages.
@@ -64,7 +63,7 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 - No merchant screen: `GET /audit-log`, `/channels/stats`, channel prep time (no provider implements it), replaying a channel event, deleting a channel mapping.
 - No staff screen: the currency-rates editor, `zone-mapping-status`, shops without a subscription.
 - The draft-order routes `/complete` and `/send-invoice` have no caller.
-- Decided but not built: gift mode at checkout (D13), saved recipients and occasion reminders (D13), WhatsApp merchant alerts with Confirm and Reject buttons (D15, needs Meta templates), benchmarking between shops (D12, needs a lawyer), applying a template to an existing theme.
+- Decided but not built: gift mode at checkout (D13), saved recipients and occasion reminders (D13), WhatsApp merchant alerts with Confirm and Reject buttons (D15, needs Meta templates), benchmarking between shops (D12, needs a lawyer).
 
 ## Security and platform
 
@@ -92,6 +91,5 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 ## Front ends
 
 - Bio-links reorder is drag only and does not work by touch.
-- Several older theme settings have no storefront consumer (`docs/reference/theming.md`).
 - `storefront-api-ip-chain.e2e-spec.ts` can fail to start under a full local run and passes alone.
 - Not built from the spec: Arabic and RTL.

@@ -91,7 +91,7 @@ function headerSeparatorStyle(themeConfig: ReturnType<typeof useShop>["themeConf
 }
 
 function Header() {
-  const { shopSlug, shopBasePath, shop, themeConfig } = useShop();
+  const { shopSlug, shopBasePath, shop, themeConfig, previewMode } = useShop();
   const pathname = usePathname();
   const { count } = useCart();
   const { customer } = useAuth();
@@ -136,6 +136,7 @@ function Header() {
     // context) could end up painted underneath it, hiding MenuBar's hover
     // dropdown (z-20, scoped to its own parent) behind that section.
     <header
+      {...(previewMode ? { "data-requital-section-id": "__header__" } : {})}
       className={`${wholeHeaderSticky && !overlay.active ? "sticky top-0" : "relative"} z-30 bg-header text-header-fg ${separator.className} ${hidden ? "theme-header-hidden" : ""}`}
       style={{
         backgroundColor: isTransparent ? "transparent" : customHeaderBg,

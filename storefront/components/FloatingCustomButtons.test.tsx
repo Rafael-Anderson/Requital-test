@@ -3,7 +3,7 @@ import { cleanup, render } from "@testing-library/react";
 import FloatingCustomButtons from "./FloatingCustomButtons";
 
 let themeConfigValue: unknown;
-vi.mock("@/lib/shop-context", () => ({ useShop: () => ({ themeConfig: themeConfigValue }) }));
+vi.mock("@/lib/shop-context", () => ({ useShop: () => ({ themeConfig: themeConfigValue, shopBasePath: "/rose" }) }));
 vi.mock("@/lib/api", () => ({ resolveImageUrl: (u: string | null) => u }));
 
 afterEach(() => {
@@ -33,6 +33,14 @@ describe("FloatingCustomButtons", () => {
     const link = getByRole("link", { name: "Rewards" });
     expect(link).toHaveAttribute("href", "https://rewards.example");
     expect(link).toHaveAttribute("target", "_blank");
+  });
+
+  it("opens a page of the shop itself in the same tab, under the shop's own address", () => {
+    withButtons([{ id: "s", label: "Sale", url: "/collections/sale", position: "bottom_right" }]);
+    const { getByRole } = render(<FloatingCustomButtons />);
+    const link = getByRole("link", { name: "Sale" });
+    expect(link).toHaveAttribute("href", "/rose/collections/sale");
+    expect(link).not.toHaveAttribute("target");
   });
 
   it("splits buttons into left/right stacks by position", () => {

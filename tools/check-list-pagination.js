@@ -24,6 +24,7 @@ const ALLOWLIST = {
   listLiveOffers: 'orders on offer or needing attention right now; the endpoint stops at 200',
   // Small by nature (bounded by what a merchant configures by hand).
   listShopUsers: 'staff of one shop, a handful',
+  listThemeVersions: 'the API keeps the last 20 published versions of a theme',
   listSessions: 'one user sessions',
   listBranchRoles: 'merchant-defined permission bundles',
   listBranchRoleAssignments: 'one assignment per staff and outlet',

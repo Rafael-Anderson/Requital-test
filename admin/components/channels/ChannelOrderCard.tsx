@@ -181,7 +181,7 @@ export default function ChannelOrderCard({
         {order.orderId !== null && (
           <Link
             href={`/orders?orderId=${order.orderId}`}
-            className="ms-auto text-[13px] font-semibold text-accent-text underline-offset-2 hover:underline dark:text-accent"
+            className="ms-auto max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:text-sm text-[13px] font-semibold text-accent-text underline-offset-2 hover:underline dark:text-accent"
           >
             View order #{order.shopOrderNumber ?? order.orderId}
           </Link>

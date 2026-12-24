@@ -1,6 +1,6 @@
 import { test, expect, chromium } from '@playwright/test';
 import { STOREFRONT_URL } from '../urls';
-import { seedShop, type SeedState } from '../seed';
+import { seedShopOnce, type SeedState } from '../seed';
 
 // Lighthouse budget on a seeded shop's product page (mobile, Lighthouse's
 // default throttling): Accessibility and SEO at least 95, and Performance not
@@ -18,7 +18,7 @@ test.setTimeout(300_000);
 let seed: SeedState;
 test.beforeAll(async () => {
   test.setTimeout(150_000);
-  seed = await seedShop();
+  seed = await seedShopOnce('plain');
 });
 
 type LighthouseResult = { lhr: { categories: Record<string, { score: number | null }>; audits: Record<string, { score: number | null; title: string }> } };

@@ -1,3 +1,5 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { join } from 'path';
 import { retryOn429 } from './retry-429';
 import { API_URL } from './urls';
 
@@ -91,6 +93,30 @@ export async function api<T>(
     );
   }
   return (await res.json()) as T;
+}
+
+// A failed test starts a new worker, and that runs `beforeAll` again. Signups are limited to 20 an
+// hour and the whole suite needs 18, so a file that is retried signs in to the shop it already made.
+// Files that give the same name share one shop: only for a file that leaves the shop's looks as they
+// were, or runs last.
+export async function seedShopOnce(name: string): Promise<SeedState> {
+  const file = join(__dirname, '.tmp', `seed-${name}.json`);
+  if (existsSync(file)) {
+    const seed = JSON.parse(readFileSync(file, 'utf8')) as SeedState;
+    const res = await retryOn429(() =>
+      fetch(`${API_URL}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: seed.adminEmail, password: seed.adminPassword }),
+      }),
+    );
+    if (!res.ok) throw new Error(`seed: POST /auth/login -> ${res.status}`);
+    return { ...seed, session: sessionFromResponse(res) };
+  }
+  const seed = await seedShop();
+  mkdirSync(join(__dirname, '.tmp'), { recursive: true });
+  writeFileSync(file, JSON.stringify({ ...seed, session: undefined }));
+  return seed;
 }
 
 export async function seedShop(): Promise<SeedState> {

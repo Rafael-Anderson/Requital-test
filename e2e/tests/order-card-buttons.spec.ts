@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { ADMIN_URL, API_URL } from '../urls';
-import { api, seedShop, type AdminSession, type SeedState } from '../seed';
+import { api, seedShopOnce, type AdminSession, type SeedState } from '../seed';
 
 // Order-board card buttons never wrap (Part 4, 2026-12). Every card's action
 // row is one 32px-high line: the primary action fills what is left, secondary
@@ -14,7 +14,7 @@ let session: AdminSession;
 
 test.beforeAll(async () => {
   test.setTimeout(150_000);
-  seed = await seedShop();
+  seed = await seedShopOnce('plain');
   session = seed.session!;
   // Delivery orders paid in cash on delivery carry the most buttons (advance,
   // cash collected, cancel): the hardest row to fit.

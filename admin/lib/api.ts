@@ -200,6 +200,7 @@ import type {
   Theme,
   ThemeListItem,
   ThemeTemplateMeta,
+  ThemeVersionItem,
   ThemeConfig,
 
 
@@ -1132,12 +1133,27 @@ export function listThemeTemplates() {
   return apiFetch<ThemeTemplateMeta[]>("/themes/templates");
 }
 
-export function updateThemeDraft(id: number, data: { name?: string; config?: ThemeConfig }) {
+// baseRevision: the copy this edit started from. When the theme has moved on since (another window),
+// the server answers 409 and nothing is written.
+export function updateThemeDraft(id: number, data: { name?: string; config?: ThemeConfig; baseRevision?: number }) {
   return apiFetch<Theme>(`/themes/${id}`, { method: "PATCH", body: JSON.stringify(data) });
 }
 
-export function publishTheme(id: number) {
-  return apiFetch<Theme>(`/themes/${id}/publish`, { method: "POST" });
+export function publishTheme(id: number, baseRevision?: number) {
+  return apiFetch<Theme>(`/themes/${id}/publish`, { method: "POST", body: JSON.stringify({ baseRevision }) });
+}
+
+/** How this theme would look with a template's design and the shop's own content. Saves nothing. */
+export function previewThemeTemplate(id: number, template: string, config: ThemeConfig) {
+  return apiFetch<{ config: ThemeConfig }>(`/themes/${id}/template-preview`, { method: "POST", body: JSON.stringify({ template, config }) });
+}
+
+export function listThemeVersions(id: number) {
+  return apiFetch<ThemeVersionItem[]>(`/themes/${id}/versions`);
+}
+
+export function getThemeVersion(id: number, versionId: number) {
+  return apiFetch<{ id: number; publishedAt: string; config: ThemeConfig }>(`/themes/${id}/versions/${versionId}`);
 }
 
 export function deleteTheme(id: number) {

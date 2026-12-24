@@ -2,115 +2,212 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { useThemeEditor } from "@/lib/useThemeEditor";
-import { getShop } from "@/lib/api";
-import type { Shop } from "@/lib/types";
+import { ChevronDown, ChevronUp, Eye, LayoutList, Palette } from "lucide-react";
 import PageLoader from "@/components/ui/PageLoader";
-import BuilderTopBar from "@/components/theme-builder/BuilderTopBar";
+import Button from "@/components/ui/Button";
 import BuilderPanel from "@/components/theme-builder/BuilderPanel";
+import BuilderTopBar from "@/components/theme-builder/BuilderTopBar";
 import PreviewFrame, { PreviewPageSelector } from "@/components/theme-builder/PreviewFrame";
-import { Eye, LayoutList, Palette, SlidersHorizontal } from "lucide-react";
+import { SettingsLoadFailed } from "@/components/SettingsContentSkeleton";
+import { getShop } from "@/lib/api";
+import { designPage } from "@/lib/theme/schema";
+import { useCollections, useProducts, useTemplates } from "@/lib/theme/shop-data";
+import type { Shop } from "@/lib/types";
+import { usePhone } from "@/lib/usePhone";
+import { useThemeEditor, type ThemeEditorState } from "@/lib/useThemeEditor";
 
-// The panel is a fixed column from 1024px up and a slide-over drawer below it.
-const WIDE_QUERY = "(min-width: 1024px)";
-
-// On a phone the panel takes the whole screen and this bar switches between it and the preview.
 const PHONE_VIEWS = [
   { key: "preview", label: "Preview", Icon: Eye },
   { key: "sections", label: "Sections", Icon: LayoutList },
   { key: "design", label: "Design", Icon: Palette },
-  { key: "settings", label: "Settings", Icon: SlidersHorizontal },
 ] as const;
 
-// Full-viewport editor, reached via AppChrome.tsx's FULL_BLEED_PATTERN (no admin chrome around it):
-// a top bar, ONE 320px left panel (Sections / Design / Settings, with drill-in) and the preview,
-// which takes all the remaining width.
-export default function ThemeBuilderPage() {
-  const params = useParams<{ themeId: string }>();
-  const themeId = Number(params.themeId);
-  const editor = useThemeEditor(themeId);
-  // Full Shop, not just its subdomain: PreviewFrame needs domainType/customDomain too, to build the
-  // real per-shop preview address (see its own comment).
-  const [shop, setShop] = useState<Shop | null>(null);
-  const [drawerOpen, setDrawerOpen] = useState(false);
-
+/** The preview follows what is being edited: the product page while its settings are open, and so on. */
+function useFollowPreview(editor: ThemeEditorState) {
+  const collections = useCollections();
+  const products = useProducts();
+  const { view, setPreviewPath } = editor;
+  // A collection that has something in it, so the settings have something to show on.
+  const filled = products.flatMap((p) => p.collections ?? [])[0];
+  const collection = collections.find((c) => c.id === filled?.id) ?? collections[0];
+  const wants = view.tab === "design" ? designPage(view.page)?.page : view.node && !view.node.startsWith("__") ? "home" : undefined;
+  const target =
+    wants === "home" ? "" : wants === "cart" ? "/cart" : wants === "collection" ? collection && `/collections/${collection.slug}` : wants === "product" ? products[0] && `/products/${products[0].slug}` : undefined;
   useEffect(() => {
-    getShop()
-      .then(setShop)
-      .catch(() => {});
-  }, []);
+    if (target !== undefined) setPreviewPath(target);
+  }, [target, wants, setPreviewPath]);
+}
 
-  // On a narrow screen, selecting something (in the preview, or by a deep link) opens the drawer on
-  // its settings. Adjusted during render when the selection changes (React's "store information from
-  // previous renders" pattern), not in an effect.
-  const { selectedId, scrollRequest } = editor;
-  const [lastSelectedId, setLastSelectedId] = useState<string | null>(selectedId);
-  const [lastRequest, setLastRequest] = useState(scrollRequest);
-  if (selectedId !== lastSelectedId || scrollRequest !== lastRequest) {
-    setLastSelectedId(selectedId);
-    setLastRequest(scrollRequest);
-    if ((selectedId || scrollRequest !== lastRequest) && typeof window !== "undefined" && typeof window.matchMedia === "function" && !window.matchMedia(WIDE_QUERY).matches) {
-      setDrawerOpen(true);
-    }
+/** Shown while a template or an earlier version is only being looked at. */
+function ProposalBar({ editor }: { editor: ThemeEditorState }) {
+  const { proposal } = editor;
+  const templates = useTemplates();
+  if (!proposal) return null;
+  return (
+    <div role="status" className="z-40 flex shrink-0 items-center gap-3 border-t border-border bg-brand-ink px-4 py-3 text-white max-md:flex-col max-md:items-stretch max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <p className="min-w-0 flex-1 text-sm max-md:text-[15px]">
+        <span className="font-semibold">{proposal.kind === "template" ? `This is your shop with ${proposal.title}.` : `This is the version of ${proposal.title}.`}</span>{" "}
+        <span className="text-white/75">Nothing has changed yet.</span>
+      </p>
+      {/* On a phone the templates are behind the preview, so the others are one tap away here. */}
+      {proposal.kind === "template" && (
+        <div className="flex gap-2 overflow-x-auto max-[340px]:gap-1 md:hidden">
+          {templates.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              aria-pressed={t.key === proposal.key}
+              onClick={() => void editor.showTemplate(t.key, t.name)}
+              className={`h-11 shrink-0 flex-1 rounded-full border px-3 text-[15px] max-[340px]:px-1 max-[340px]:text-sm font-semibold ${t.key === proposal.key ? "border-white bg-white text-brand-ink" : "border-white/25 text-white"}`}
+            >
+              {t.name}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="flex gap-2">
+        <Button size="sm" className="flex-1 whitespace-nowrap !border-white/25 !bg-transparent !text-white hover:!bg-white/10 max-md:!h-12 max-md:!text-base" onClick={editor.cancelProposal}>
+          Keep mine
+        </Button>
+        <Button variant="primary" size="sm" className="flex-1 whitespace-nowrap max-md:!h-12 max-md:!text-base" onClick={editor.acceptProposal}>
+          {proposal.kind === "template" ? "Use this look" : "Bring it back"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function Conflict({ editor }: { editor: ThemeEditorState }) {
+  if (editor.saveState !== "conflict") return null;
+  return (
+    <div role="alert" className="z-40 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 bg-warning-bg px-4 py-2.5 text-sm text-warning-text">
+      <p className="min-w-0 flex-1 basis-60">Somebody changed this theme in another window. Your last changes are not saved.</p>
+      <div className="flex gap-2">
+        <Button size="sm" className="max-md:h-11" onClick={() => void editor.reload()}>
+          Show their version
+        </Button>
+        <Button size="sm" className="max-md:h-11" onClick={() => void editor.keepMine()}>
+          Keep mine
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export default function ThemeBuilderPage() {
+  const themeId = Number(useParams<{ themeId: string }>().themeId);
+  const editor = useThemeEditor(themeId);
+  const phone = usePhone();
+  const [shop, setShop] = useState<Shop | null>(null);
+  const [shopFailed, setShopFailed] = useState(false);
+  // Phone only. The panel covers the screen for a list; for one section or design page it is the
+  // lower half, so the change is visible above it.
+  const [panel, setPanel] = useState(false);
+  const [tall, setTall] = useState(false);
+  useFollowPreview(editor);
+
+  const loadShop = () => {
+    setShopFailed(false);
+    getShop().then(setShop).catch(() => setShopFailed(true));
+  };
+  useEffect(loadShop, []);
+
+  const { view, proposal } = editor;
+  const opened = view.tab === "sections" ? view.node : view.page;
+  // Something was opened (from a list, the search or a tap in the preview): show it, half height.
+  const openKey = `${view.tab}:${opened}:${view.part}`;
+  const [lastOpen, setLastOpen] = useState(openKey);
+  if (openKey !== lastOpen) {
+    setLastOpen(openKey);
+    if (opened) setPanel(true);
+    else setTall(false);
   }
 
-  if (editor.loading || !editor.config || !shop) {
-    return <PageLoader />;
+  if (editor.failed || shopFailed) {
+    return (
+      <div className="mx-auto w-full p-6 sm:w-[28rem]">
+        <SettingsLoadFailed
+          what="the theme"
+          onRetry={() => {
+            void editor.reload();
+            loadShop();
+          }}
+        />
+      </div>
+    );
   }
+  if (editor.loading || !editor.config || !shop) return <PageLoader />;
+
+  const showPanel = panel && !proposal;
+  const height = !showPanel ? "0%" : opened && !tall ? "58%" : "100%";
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-page">
-      <BuilderTopBar
-        editor={editor}
-        shopName={shop.displayName?.trim() || shop.name}
-        panelOpen={drawerOpen}
-        onTogglePanel={() => setDrawerOpen((v) => !v)}
-      />
-      {/* Below 768px the page selector does not fit in the bar: its own row, with the preview. */}
-      <div className={`flex shrink-0 items-center border-b border-border bg-surface px-2 py-1.5 dark:border-white/10 dark:bg-zinc-900 md:hidden ${drawerOpen ? "hidden" : ""}`}>
-        <PreviewPageSelector previewPath={editor.previewPath} setPreviewPath={editor.setPreviewPath} />
-      </div>
-      <div className="relative flex min-h-0 flex-1">
-        {drawerOpen && (
-          <div aria-hidden className="absolute inset-0 z-30 bg-black/30 lg:hidden" onClick={() => setDrawerOpen(false)} />
-        )}
+      <BuilderTopBar editor={editor} shop={shop} />
+      <Conflict editor={editor} />
+      <div className="relative flex min-h-0 flex-1 md:flex-row">
         <aside
-          aria-label="Theme builder panel"
+          aria-label="Theme settings"
           data-testid="builder-panel"
-          className={`absolute inset-y-0 start-0 z-40 w-full md:w-[min(320px,88vw)] md:border-e border-border shadow-xl max-md:shadow-none md:transition-transform dark:border-white/10 lg:static lg:z-auto lg:w-[320px] lg:shrink-0 lg:shadow-none ${
-            drawerOpen ? "" : "max-lg:invisible max-lg:-translate-x-full max-lg:rtl:translate-x-full"
-          }`}
+          inert={phone && !showPanel}
+          className="max-md:absolute max-md:inset-x-0 max-md:bottom-0 max-md:z-20 max-md:overflow-hidden max-md:bg-surface max-md:transition-[height] max-md:duration-300 max-md:ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none md:w-[340px] md:shrink-0 md:border-e md:border-border dark:max-md:bg-zinc-900 dark:md:border-white/10"
+          style={phone ? { height } : undefined}
         >
+          {phone && opened && (
+            <button
+              type="button"
+              onClick={() => setTall((v) => !v)}
+              aria-label={tall ? "Show the preview above" : "Make the settings bigger"}
+              className="absolute end-1.5 top-1.5 z-10 flex size-11 items-center justify-center rounded-lg text-text-muted active:bg-black/5 dark:active:bg-white/10"
+            >
+              {tall ? <ChevronDown className="size-5" /> : <ChevronUp className="size-5" />}
+            </button>
+          )}
           <BuilderPanel editor={editor} />
         </aside>
-        <main className="min-w-0 flex-1">
-          <PreviewFrame editor={editor} shop={shop} />
+        <main
+          className="min-w-0 max-md:absolute max-md:inset-x-0 max-md:top-0 max-md:flex max-md:flex-col md:flex-1"
+          style={phone ? { height: showPanel && opened ? "42%" : "100%" } : undefined}
+        >
+          {phone && !(showPanel && opened) && (
+            <div className="flex shrink-0 items-center justify-between border-b border-border bg-surface px-3 py-1.5 dark:border-white/10 dark:bg-zinc-900">
+              <PreviewPageSelector previewPath={editor.previewPath} setPreviewPath={editor.setPreviewPath} />
+              {!proposal && <span className="ms-3 truncate text-sm text-text-muted">Tap a part to change it</span>}
+            </div>
+          )}
+          <div className="min-h-0 flex-1 md:h-full">
+            <PreviewFrame editor={editor} shop={shop} />
+          </div>
         </main>
       </div>
-      <nav aria-label="Theme builder" className="z-40 shrink-0 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] dark:border-white/10 dark:bg-zinc-900 md:hidden">
-        <div className="mx-auto flex h-[68px] items-center px-2">
-          {PHONE_VIEWS.map(({ key, label, Icon }) => {
-            const on = drawerOpen ? editor.panelTab === key : key === "preview";
-            return (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={on}
-                onClick={() => {
-                  if (key !== "preview" && editor.panelTab !== key) editor.switchTab(key);
-                  setDrawerOpen(key !== "preview");
-                }}
-                className={`flex h-[60px] min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[12.5px] font-semibold ${on ? "text-accent-text" : "text-text-muted"}`}
-              >
-                <span className={`flex h-[30px] w-[54px] items-center justify-center rounded-full ${on ? "bg-accent-tint dark:bg-accent/25" : ""}`}>
-                  <Icon className="size-[21px]" strokeWidth={1.9} aria-hidden />
-                </span>
-                {label}
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+      {proposal ? (
+        <ProposalBar editor={editor} />
+      ) : (
+        <nav aria-label="Theme builder" className="z-30 shrink-0 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] dark:border-white/10 dark:bg-zinc-900 md:hidden">
+          <div className="mx-auto flex h-[68px] items-center px-2">
+            {PHONE_VIEWS.map(({ key, label, Icon }) => {
+              const on = showPanel ? view.tab === key : key === "preview";
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => {
+                    if (key !== "preview") editor.openTab(key);
+                    setPanel(key !== "preview");
+                  }}
+                  className={`flex h-[60px] min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 text-[12.5px] font-semibold ${on ? "text-accent-text dark:text-accent-mid" : "text-text-muted"}`}
+                >
+                  <span className={`flex h-[30px] w-[54px] items-center justify-center rounded-full transition-colors ${on ? "bg-accent-tint dark:bg-accent/25" : ""}`}>
+                    <Icon className="size-[21px]" strokeWidth={1.9} aria-hidden />
+                  </span>
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      )}
     </div>
   );
 }

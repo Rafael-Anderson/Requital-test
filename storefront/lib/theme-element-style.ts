@@ -24,13 +24,20 @@ export interface TextElementSettings {
   lineHeight?: TextLineHeight;
 }
 
+/** The theme's own fonts by role. Any other value is a font name from an older save. */
+export const THEME_FONT_ROLES: Record<string, string> = {
+  heading: "var(--theme-heading-font, inherit)",
+  body: "var(--theme-body-font, inherit)",
+  accent: "var(--theme-accent-font, inherit)",
+};
+
 export function resolveTextElementStyle(settings: Record<string, unknown>): CSSProperties {
   const s = settings as TextElementSettings;
   const style: CSSProperties = {};
   if (typeof s.fontSize === "number") style.fontSize = `${s.fontSize}px`;
   if (typeof s.fontWeight === "string") style.fontWeight = s.fontWeight;
   if (typeof s.color === "string") style.color = s.color;
-  if (typeof s.fontFamily === "string") style.fontFamily = `"${s.fontFamily}", var(--theme-body-font, inherit)`;
+  if (typeof s.fontFamily === "string") style.fontFamily = THEME_FONT_ROLES[s.fontFamily] ?? `"${s.fontFamily}", var(--theme-body-font, inherit)`;
   if (s.letterSpacing) style.letterSpacing = resolveLetterSpacing(s.letterSpacing);
   if (s.textAlign) style.textAlign = s.textAlign;
   if (s.textTransform === "uppercase") style.textTransform = "uppercase";

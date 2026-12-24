@@ -60,7 +60,6 @@ const FONT_FAMILIES: { label: string; value: string }[] = [
   { label: "Serif", value: "Georgia, 'Times New Roman', serif" },
   { label: "Sans", value: "'Helvetica Neue', Arial, sans-serif" },
   { label: "Mono", value: "'SFMono-Regular', Menlo, monospace" },
-  { label: "Playfair", value: "'Playfair Display', serif" },
 ];
 
 // The editor schema still needs a top-level block, so "inline" mode content
@@ -93,7 +92,7 @@ function ToolbarButton({
       aria-pressed={active}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
-      className={`rounded p-1 text-text-primary hover:bg-black/5 dark:text-zinc-100 dark:hover:bg-white/10 ${
+      className={`flex items-center justify-center rounded p-1 text-text-primary max-md:size-11 hover:bg-black/5 dark:text-zinc-100 dark:hover:bg-white/10 ${
         active ? "bg-black/10 dark:bg-white/15" : ""
       }`}
     >
@@ -138,7 +137,7 @@ function FormattingGroup({ editor }: { editor: Editor }) {
 }
 
 function ColorControl({ editor, colorPresets }: { editor: Editor; colorPresets?: { label: string; value: string }[] }) {
-  const currentColor = (editor.getAttributes("textStyle").color as string) || "#000000";
+  const currentColor = editor.getAttributes("textStyle").color as string | undefined;
   return (
     <ColorPicker
       value={currentColor}
@@ -194,7 +193,7 @@ function Toolbar({
     // lists, or alignment — this field renders as a heading or a single
     // line of body text, not a paragraph editor.
     return (
-      <div className="flex flex-wrap items-center gap-1 rounded-t-[10px] border border-b-0 border-border bg-surface p-1 dark:border-white/15 dark:bg-zinc-900">
+      <div className="flex flex-wrap items-center gap-1 rounded-t-[10px] max-md:gap-0 max-md:p-0 border border-b-0 max-md:rounded-t-none max-md:rounded-b-[10px] max-md:border-b max-md:border-t-0 border-border bg-surface p-1 dark:border-white/15 dark:bg-zinc-900">
         <FormattingGroup editor={editor} />
         <ColorControl editor={editor} colorPresets={colorPresets} />
         <LinkClearGroup editor={editor} />
@@ -203,7 +202,7 @@ function Toolbar({
   }
 
   return (
-    <div className="flex flex-col gap-1 rounded-t-[10px] border border-b-0 border-border bg-surface p-1 dark:border-white/15 dark:bg-zinc-900">
+    <div className="flex flex-col gap-1 rounded-t-[10px] border border-b-0 max-md:rounded-t-none max-md:rounded-b-[10px] max-md:border-b max-md:border-t-0 border-border bg-surface p-1 dark:border-white/15 dark:bg-zinc-900">
       {/* Row 1 — text formatting · headings · lists · alignment. Groups
           never split; a too-narrow panel breaks between them, not inside. */}
       <div className="flex flex-wrap items-center gap-y-1">
@@ -314,9 +313,9 @@ const INLINE_EXTENSIONS = [
 ];
 
 const FULL_CLASS =
-  "min-h-24 w-full rounded-b-[10px] border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 px-3 py-2 text-sm outline-none focus:border-accent [&_ul]:list-disc [&_ul]:ps-5 [&_ol]:list-decimal [&_ol]:ps-5 [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:text-base [&_h3]:font-semibold [&_a]:underline";
+  "min-h-24 w-full rounded-b-[10px] max-md:rounded-b-none max-md:rounded-t-[10px] border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 px-3 py-2 text-sm outline-none focus:border-accent [&_ul]:list-disc [&_ul]:ps-5 [&_ol]:list-decimal [&_ol]:ps-5 [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:text-base [&_h3]:font-semibold [&_a]:underline";
 const INLINE_CLASS =
-  "w-full rounded-b-[10px] border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 px-3 py-2 text-sm outline-none focus:border-accent whitespace-nowrap overflow-x-auto [&_p]:m-0 [&_a]:underline";
+  "w-full rounded-b-[10px] max-md:min-h-11 max-md:rounded-b-none max-md:rounded-t-[10px] border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 px-3 py-2 text-sm outline-none focus:border-accent whitespace-nowrap overflow-x-auto [&_p]:m-0 [&_a]:underline";
 
 export default function RichTextBlockEditor({
   blockId,
@@ -325,6 +324,8 @@ export default function RichTextBlockEditor({
   label = "Text",
   mode = "full",
   colorPresets,
+  hideLabel,
+  placeholder,
 }: {
   blockId: string;
   value: string;
@@ -332,8 +333,13 @@ export default function RichTextBlockEditor({
   label?: string;
   mode?: EditorMode;
   colorPresets?: { label: string; value: string }[];
+  /** The label is drawn by the caller; here it only names the box. */
+  hideLabel?: boolean;
+  placeholder?: string;
 }) {
   const syncedBlockId = useRef<string | null>(null);
+  // The last text this editor sent up. A different `value` was changed elsewhere (undo, a template).
+  const sent = useRef<string | null>(null);
 
   const editor = useEditor({
     // Next 16 / RSC — render on the client only to avoid a hydration mismatch.
@@ -341,7 +347,7 @@ export default function RichTextBlockEditor({
     extensions: mode === "inline" ? INLINE_EXTENSIONS : FULL_EXTENSIONS,
     content: value || "",
     editorProps: {
-      attributes: { class: mode === "inline" ? INLINE_CLASS : FULL_CLASS },
+      attributes: { class: `${mode === "inline" ? INLINE_CLASS : FULL_CLASS} max-md:text-base`, "aria-label": label, role: "textbox" },
       ...(mode === "inline"
         ? {
             // Single-line: Enter never splits, pasted newlines collapse to
@@ -359,24 +365,29 @@ export default function RichTextBlockEditor({
         : {}),
     },
     onUpdate: ({ editor }) => {
-      const html = editor.getHTML();
-      onChange(mode === "inline" ? stripOuterParagraph(html) : html);
+      const html = mode === "inline" ? stripOuterParagraph(editor.getHTML()) : editor.getHTML();
+      sent.current = html;
+      onChange(html);
     },
   });
 
-  // Push external `value` in only when the selected block actually changes
-  // (never on every keystroke's own onChange round-trip).
+  // Push `value` in when the block changes or when something else changed the text, never for the
+  // round trip of a keystroke typed here.
   useEffect(() => {
-    if (!editor || syncedBlockId.current === blockId) return;
+    if (!editor || (syncedBlockId.current === blockId && (value || "") === (sent.current ?? ""))) return;
     syncedBlockId.current = blockId;
+    sent.current = value || "";
     editor.commands.setContent(value || "", { emitUpdate: false });
   }, [editor, blockId, value]);
 
   return (
-    <div>
-      <label className="mb-1.5 block text-sm font-medium text-zinc-600 dark:text-zinc-400">{label}</label>
+    <div className="max-md:flex max-md:flex-col-reverse">
+      {!hideLabel && <label className="mb-1.5 block max-md:order-last text-sm font-medium text-zinc-600 dark:text-zinc-400">{label}</label>}
       {editor && <Toolbar editor={editor} mode={mode} colorPresets={colorPresets} />}
-      <EditorContent editor={editor} />
+      <div className="relative">
+        <EditorContent editor={editor} />
+        {placeholder && editor?.isEmpty && <span className="pointer-events-none absolute start-3 top-2 text-sm text-text-faint max-md:text-base">{placeholder}</span>}
+      </div>
     </div>
   );
 }

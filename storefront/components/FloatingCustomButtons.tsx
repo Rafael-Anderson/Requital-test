@@ -2,6 +2,7 @@
 
 import { useShop } from "@/lib/shop-context";
 import { resolveImageUrl } from "@/lib/api";
+import { shopLink } from "@/lib/shop-link";
 import type { FloatingCustomButton } from "@/lib/theme-config-types";
 
 // Persistent floating link buttons (theme-builder-expansion Phase 6, TBE7) —
@@ -42,16 +43,20 @@ export default function FloatingCustomButtons() {
 // start this stack higher so they don't overlap when both are on the same
 // side.
 function Stack({ buttons, side }: { buttons: FloatingCustomButton[]; side: "left" | "right" }) {
+  const { shopBasePath } = useShop();
   return (
     <div className={`fixed bottom-[calc(6rem+var(--bottom-nav-h,0px)+var(--cookie-banner-h,0px)+var(--sticky-bar-h,0px))] z-40 flex flex-col gap-2 ${side === "left" ? "start-5 items-start" : "end-5 items-end"}`}>
       {buttons.map((b) => {
         const icon = resolveImageUrl(b.iconUrl ?? null);
+        // A page of the shop itself opens here; anything else in a tab of its own.
+        const href = shopLink(b.url, shopBasePath);
+        if (!href) return null;
+        const outside = /^https?:/i.test(href);
         return (
           <a
             key={b.id}
-            href={b.url}
-            target="_blank"
-            rel="noopener noreferrer"
+            href={href}
+            {...(outside ? { target: "_blank", rel: "noopener noreferrer" } : {})}
             className="flex items-center gap-2 rounded-full bg-accent text-accent-foreground px-4 h-11 text-sm font-medium shadow-lg shadow-black/20 theme-hover-zoom"
           >
             {icon && (

@@ -45,6 +45,7 @@ describe("parseSectionSelectMessage", () => {
       sectionId: "sec-1",
       label: "Hero",
       color: "#0f766e",
+      reveal: false,
     });
     expect(parseSectionSelectMessage({ type: "preview-select-section", sectionId: null })).toBeNull();
     expect(parseSectionSelectMessage({ type: "theme-config-update" })).toBeUndefined();

@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Check, Clock, Heart, Leaf, Shield, Star, Truck, type LucideIcon } from "lucide-react";
-import { themeTextPresetStyle } from "@/lib/theme-element-style";
+import { resolveTextElementStyle, themeTextPresetStyle } from "@/lib/theme-element-style";
+import { editableAttrs } from "@/lib/editable-attrs";
 import { sanitizeDescriptionHtml } from "@/lib/sanitize-html";
 import { shopLink } from "@/lib/shop-link";
 import { useShop } from "@/lib/shop-context";
@@ -26,6 +27,7 @@ const TRUST_ICON: Record<string, LucideIcon> = {
 // Purely presentational — no data fetching. Renders nothing when there is
 // no visible content.
 export default function TrustBarSection({
+  sectionId,
   settings,
   blocks,
 }: {
@@ -33,7 +35,7 @@ export default function TrustBarSection({
   settings: SectionSettings;
   blocks: ThemeBlock[];
 }) {
-  const { shopBasePath } = useShop();
+  const { shopBasePath, previewMode } = useShop();
   const visible = [...blocks].filter((b) => b.visible).sort((a, b) => a.order - b.order);
   const headingBlock = visible.find((b) => b.type === "heading");
   const heading = typeof headingBlock?.settings.text === "string" ? headingBlock.settings.text.trim() : "";
@@ -70,7 +72,7 @@ export default function TrustBarSection({
   const itemEls = items.map((b, i) => {
     const Icon = TRUST_ICON[(b.settings.icon as string) ?? "check"] ?? Check;
     return (
-      <span key={b.id} className="inline-flex items-center gap-2 text-sm theme-stagger-child" style={{ "--i": i } as CSSProperties}>
+      <span key={b.id} {...editableAttrs(previewMode, { id: b.id, sectionId, type: "trust_item", reorderable: true })} className="inline-flex items-center gap-2 text-sm theme-stagger-child" style={{ "--i": i } as CSSProperties}>
         <Icon className="size-4 shrink-0 text-accent" aria-hidden="true" />
         {b.settings.text as string}
       </span>
@@ -78,22 +80,25 @@ export default function TrustBarSection({
   });
 
   const ratingEl =
-    summary ? (
+    summary && ratingBlock ? (
+      <span {...editableAttrs(previewMode, { id: ratingBlock.id, sectionId, type: "rating_badge" })}>
       <RatingBadge
         rating={summary.average}
         label={`${summary.count} ${summary.count === 1 ? "rating" : "ratings"}`}
-        url={shopLink(ratingBlock?.settings.url, shopBasePath) ?? ""}
-        countUp={ratingBlock?.settings.countUp === true}
+        url={shopLink(ratingBlock.settings.url, shopBasePath) ?? ""}
+        countUp={ratingBlock.settings.countUp === true}
       />
+      </span>
     ) : null;
 
   return (
     <div className={outerClass}>
       <div className={`mx-auto theme-gutter-x ${vPad} flex flex-col items-center gap-3 text-center`} style={{ maxWidth: "var(--theme-max-width, 80rem)" }}>
-        {heading && (
+        {headingBlock && heading && (
           <h2
+            {...editableAttrs(previewMode, { id: headingBlock.id, sectionId, type: "heading" })}
             className="text-lg font-semibold"
-            style={themeTextPresetStyle("h3")}
+            style={{ ...themeTextPresetStyle("h3"), ...resolveTextElementStyle(headingBlock.settings) }}
             dangerouslySetInnerHTML={{ __html: sanitizeDescriptionHtml(heading) }}
           />
         )}

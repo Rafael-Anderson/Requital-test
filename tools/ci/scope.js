@@ -29,8 +29,8 @@ const runsAll = (f) => f.startsWith('.github/workflows/') || f.startsWith('tools
 const LINT_BASELINE = 'tools/check-lint-baseline.js';
 
 // Which files each job tests. Cross-app reads are listed on purpose: backend's
-// order-sources.spec.ts compares the admin and storefront mirrors, admin's
-// theme-builder registry tests read storefront source, and the storefront's
+// order-sources.spec.ts compares the admin and storefront mirrors, the e2e guard
+// of the theme settings reads the builder's own list in admin/lib/theme, and the storefront's
 // CurrencySymbol test compares admin's Dirham path, and its old-url-fallback
 // test compares the backend's redirect route segments, and lib/csp-tabby.test.ts
 // checks the admin CSP does not allow Tabby.

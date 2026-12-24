@@ -25,7 +25,7 @@ const DEFAULT_PRODUCT_LIMIT = 8;
 
 // Tabbed product carousel (theme-builder-expansion Phase 2). Pill toggles
 // swap the product set client-side with no page load. Each tab's products
-// are fetched lazily on its first activation and cached (in `byTab`) for the
+// are fetched lazily on its first activation and cached (in `byCollection`) for the
 // life of the component. Reuses the shared <ProductCard> (already
 // theme-driven, and carries the Phase 1 badge wiring) rather than
 // ProductGridSection's own sub-block card system — this section is
@@ -47,36 +47,36 @@ export default function ProductTabsSection({
   const sectionTitle = typeof settings.sectionTitle === "string" ? settings.sectionTitle.trim() : "";
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [byTab, setByTab] = useState<Record<string, Product[]>>({});
+  // Keyed by collection, not by tab: a tab that is pointed at another collection must load again.
+  const [byCollection, setByCollection] = useState<Record<string, Product[]>>({});
 
   // The effective active tab, derived in render (not an effect) — a selection
   // that no longer matches any tab (merchant reordered/removed one in the
   // live preview) falls back to the first tab with no cascading re-render.
   const activeId = selectedId && tabs.some((t) => t.id === selectedId) ? selectedId : (tabs[0]?.id ?? "");
 
+  const collectionId = tabs.find((t) => t.id === activeId)?.collectionId;
+
   useEffect(() => {
-    const tab = tabs.find((t) => t.id === activeId);
-    if (!tab || byTab[tab.id] !== undefined) return;
+    if (collectionId === undefined || byCollection[collectionId] !== undefined) return;
     let cancelled = false;
-    listProducts(shopSlug, outletId, tab.collectionId, undefined, previewToken)
+    listProducts(shopSlug, outletId, collectionId, undefined, previewToken)
+      .catch(() => [] as Product[])
       .then((res) => {
-        if (!cancelled) setByTab((prev) => ({ ...prev, [tab.id]: res.slice(0, productLimit) }));
-      })
-      .catch(() => {
-        if (!cancelled) setByTab((prev) => ({ ...prev, [tab.id]: [] }));
+        if (!cancelled) setByCollection((prev) => ({ ...prev, [collectionId]: res }));
       });
     return () => {
       cancelled = true;
     };
-    // byTab is deliberately not a dep — a resolved fetch must not re-trigger.
+    // byCollection is deliberately not a dep: a resolved fetch must not re-trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeId, shopSlug, outletId, previewToken, productLimit]);
+  }, [collectionId, shopSlug, outletId, previewToken]);
 
   if (tabs.length === 0) {
     return <PreviewEmpty icon={PanelsTopLeft} title="Choose the collections for your tabs" hint="Each tab shows the products of one collection." />;
   }
 
-  const products = byTab[activeId];
+  const products = collectionId === undefined ? undefined : byCollection[collectionId]?.slice(0, productLimit);
   const loading = products === undefined;
 
   return (
@@ -91,6 +91,7 @@ export default function ProductTabsSection({
           <button
             key={tab.id}
             type="button"
+            data-preview-live
             onClick={() => setSelectedId(tab.id)}
             aria-pressed={tab.id === activeId}
             className={`px-4 py-1.5 max-md:py-3 rounded-full text-sm font-medium transition-colors ${
