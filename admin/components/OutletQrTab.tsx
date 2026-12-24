@@ -5,6 +5,7 @@ import { Download } from "lucide-react";
 import { QRCodeCanvas } from "qrcode.react";
 import LoadFailed from "@/components/ui/LoadFailed";
 import { getShop, storefrontUrlFor } from "@/lib/api";
+import { saveFile } from "@/lib/save-file";
 import type { Outlet, Shop } from "@/lib/types";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
@@ -38,12 +39,10 @@ export default function OutletQrTab({ outlet }: { outlet: Outlet }) {
   function handleDownload() {
     const canvas = canvasRef.current?.querySelector("canvas");
     if (!canvas) return;
-    const a = document.createElement("a");
-    a.href = canvas.toDataURL("image/png");
-    a.download = `${outlet.name.replace(/[^a-zA-Z0-9]+/g, "-").toLowerCase()}-qr-code.png`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+    const filename = `${outlet.name.replace(/[^a-zA-Z0-9]+/g, "-").toLowerCase()}-qr-code.png`;
+    canvas.toBlob((blob) => {
+      if (blob) void saveFile(blob, filename);
+    }, "image/png");
   }
 
   if (!shop) {

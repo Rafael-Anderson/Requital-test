@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Requital</string>
+    <string name="title_activity_main">Requital</string>
+    <string name="package_name">io.requital.app</string>
+    <string name="custom_url_scheme">io.requital.app</string>
+</resources>

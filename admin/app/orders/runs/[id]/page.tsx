@@ -30,6 +30,7 @@ import PageShell from "@/components/ui/PageShell";
 import { useToast } from "@/components/ui/Toast";
 import Money from "@/components/Money";
 import { confirmDialog } from "@/lib/dialogs";
+import { isApp, printPage } from "@/lib/native";
 import PageTitle from "@/components/ui/PageTitle";
 
 const STOP_LABEL: Record<DeliveryRunStop["status"], string> = {
@@ -126,6 +127,7 @@ export default function DeliveryRunDetailPage() {
   async function printSheet() {
     try {
       const html = await getRunSheetHtml(id);
+      if (isApp()) return await printPage(html, "Run sheet");
       const w = window.open("", "_blank");
       if (!w) {
         toast("Allow pop-ups to print the run sheet", "error");

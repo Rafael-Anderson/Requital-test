@@ -100,6 +100,10 @@ export const PLATFORM_CREDENTIAL_ENV = [
   'SCAN_AI_MONTHLY_LIMIT_DEFAULT',
   'SCAN_AI_MAX_PAGES',
   'WEB_PUSH_PRIVATE_KEY',
+  'APP_MIN_VERSION_ANDROID',
+  'APP_MIN_VERSION_IOS',
+  'APP_STORE_URL_ANDROID',
+  'APP_STORE_URL_IOS',
 ] as const;
 
 export function sanitizePlatformCredentialEnv(

@@ -4,6 +4,7 @@ import { ToastProvider } from "@/components/ui/Toast";
 import { AuthProvider } from "@/lib/auth-context";
 import { OutletFilterProvider } from "@/lib/outlet-context";
 import RequireAuth from "@/components/RequireAuth";
+import AppBridge from "@/components/AppBridge";
 import AppChrome from "@/components/AppChrome";
 import NavigationProgress from "@/components/ui/NavigationProgress";
 import "./globals.css";
@@ -48,12 +49,13 @@ export const viewport: Viewport = { themeColor: "#008080", viewportFit: "cover",
 // Light is the hard default: with no stored preference, this never
 // consults window.matchMedia("(prefers-color-scheme: dark)") — dark mode
 // only ever activates via the explicit toggle (lib/theme.ts's setTheme),
-// never from the OS preference alone.
+// never from the OS preference alone. The one exception is the phone app, which
+// follows the phone until the person chooses in it (lib/native.ts, components/AppBridge.tsx).
 const THEME_INIT_SCRIPT = `
 (function () {
   try {
     var stored = localStorage.getItem("requital_theme");
-    if (stored === "dark") document.documentElement.classList.add("dark");
+    if (stored === "dark" || (!stored && /RequitalApp\\//.test(navigator.userAgent) && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark");
   } catch (e) {}
 })();
 `;
@@ -76,6 +78,7 @@ export default function RootLayout({
         <NavigationProgress />
         <ToastProvider>
           <AuthProvider>
+            <AppBridge />
             <OutletFilterProvider>
               <RequireAuth>
                 <AppChrome>{children}</AppChrome>

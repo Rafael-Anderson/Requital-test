@@ -7,6 +7,7 @@ import { resetChannelAvailabilityCache } from "./useChannelAvailability";
 import { forgetImpersonatingShop, rememberImpersonatingShop } from "./impersonation";
 import { homeFor } from "./access";
 import { forgetPerson } from "./push";
+import { isApp, openStart } from "./native";
 import { openPage, reloadPage } from "./page-load";
 
 // Who used this browser last, by account id only.
@@ -86,7 +87,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // api.me() itself (apiFetch's 401 handling) before this ever rejects —
       // reaching .catch() here means the refresh cookie is gone/expired too.
       .then(setUser)
-      .catch(() => setUser(null))
+      .catch((err: unknown) => {
+        // The phone app: no answer does not mean signed out. Its own first screen
+        // waits for the connection and opens this page again.
+        if (isApp() && !(err instanceof api.ApiError && (err.status === 401 || err.status === 403))) {
+          void openStart(err instanceof api.ApiError ? "server" : "offline", window.location.pathname + window.location.search);
+          return new Promise<void>(() => {});
+        }
+        setUser(null);
+      })
       .finally(() => setLoading(false));
   }, []);
 

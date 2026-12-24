@@ -1,0 +1,9 @@
+{
+  "name": "requital-shell",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The native half of the Requital app: the session vault, the offline screen, printing and swipe back",
+  "files": ["android/src/main/", "android/build.gradle", "ios/Sources", "Package.swift"],
+  "peerDependencies": { "@capacitor/core": ">=8.0.0" },
+  "capacitor": { "ios": { "src": "ios" }, "android": { "src": "android" } }
+}

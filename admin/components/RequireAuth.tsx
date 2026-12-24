@@ -4,6 +4,8 @@ import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { canOpen, homeFor } from "@/lib/access";
+import AppLoading from "@/components/AppLoading";
+import { isApp, rememberPlace, takePlace } from "@/lib/native";
 import { forgetImpersonatingShop, getRememberedImpersonatingShopId } from "@/lib/impersonation";
 
 // Routes reachable without a session — everything else redirects to /login.
@@ -65,9 +67,13 @@ export default function RequireAuth({ children }: { children: React.ReactNode })
         router.replace(`/impersonation-ended?shopId=${impersonatedShopId}`);
         return;
       }
+      // In the phone app the link somebody tapped waits until they have signed in.
+      if (isApp() && pathname !== "/") rememberPlace(window.location.pathname + window.location.search);
       router.replace("/login");
     }
-    if (user && isGuestOnlyPath) router.replace(homeFor(user));
+    // New shops are opened on the website: the app is for people who have an account.
+    if (!user && pathname === "/signup" && isApp()) router.replace("/login");
+    if (user && isGuestOnlyPath) router.replace((isApp() && takePlace()) || homeFor(user));
     // The shop requires two-factor and this user has none: the API refuses every
     // other route, so send them to the one page that can fix it.
     if (user?.twoFactor?.enrollmentRequired && pathname !== "/settings/security") {
@@ -80,9 +86,9 @@ export default function RequireAuth({ children }: { children: React.ReactNode })
   }, [loading, user, isPublicPath, isGuestOnlyPath, isPlatformPath, isDriverPath, blocked, pathname, router]);
 
   if (isPlatformPath || isDriverPath) return <>{children}</>;
-  if (loading) return null;
-  if (!user && !isPublicPath) return null;
-  if (user && isGuestOnlyPath) return null;
+  if (loading) return <AppLoading />;
+  if (!user && !isPublicPath) return <AppLoading />;
+  if (user && isGuestOnlyPath) return <AppLoading />;
   if (blocked) return null;
   return <>{children}</>;
 }

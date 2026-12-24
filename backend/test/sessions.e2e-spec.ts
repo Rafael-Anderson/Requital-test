@@ -231,6 +231,33 @@ describe('Active sessions list and remote revoke (STF-4, e2e)', () => {
       await http().get('/auth/me').set(bearer(t.accessToken)).expect(401);
     });
 
+    // A browser only sends the refresh cookie under the cookie's own Path, so the
+    // route the admin calls has to sit there or signing out ends nothing.
+    it('the sign-out route is one the refresh cookie reaches, and ends the session', async () => {
+      const a = await shop('sess-logout-path');
+      const res = await http()
+        .post('/auth/login')
+        .send({ email: a.email, password: PW })
+        .expect(201);
+      const cookies = res.headers['set-cookie'] as unknown as string[];
+      const path = /Path=([^;]+)/.exec(
+        cookies.find((c) => c.startsWith('req-staff-rt='))!,
+      )![1];
+      const route = '/auth/refresh/logout';
+      expect(route.startsWith(`${path}/`)).toBe(true);
+      expect('/auth/logout'.startsWith(path)).toBe(false);
+      const t = body<{ accessToken: string; refreshToken: string }>(res);
+      await http()
+        .post(route)
+        .set('Cookie', rtCookie(t.refreshToken))
+        .expect(201);
+      await http().get('/auth/me').set(bearer(t.accessToken)).expect(401);
+      await http()
+        .post('/auth/refresh')
+        .set('Cookie', rtCookie(t.refreshToken))
+        .expect(401);
+    });
+
     it('a password change ends other devices access tokens immediately', async () => {
       const a = await verified('sess-pwchange');
       const other = await login(a.email);

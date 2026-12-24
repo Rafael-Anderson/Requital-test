@@ -11,6 +11,7 @@ import {
   listInvoicesForOrder,
 } from "@/lib/api";
 import type { CreditNote, Invoice, InvoiceType, OrderReturn } from "@/lib/types";
+import { isApp, printPage } from "@/lib/native";
 import Button from "@/components/ui/Button";
 import Select from "@/components/ui/Select";
 import { useToast } from "@/components/ui/Toast";
@@ -115,6 +116,7 @@ export default function OrderInvoiceTab({ orderId, canManage = true }: { orderId
 
   function handlePrint() {
     if (!html) return;
+    if (isApp()) return void printPage(html, "Requital invoice").catch(() => toast("Could not open the printer", "error"));
     const blob = new Blob([html], { type: "text/html" });
     const url = URL.createObjectURL(blob);
     window.open(url, "_blank");

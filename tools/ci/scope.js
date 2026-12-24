@@ -24,8 +24,8 @@ const JOBS = ['backend', 'admin', 'storefront', 'guardrails', 'e2e'];
 
 // Documentation never needs an app job: any *.md file, docs/ and brand/.
 const isDocs = (f) => /\.md$/i.test(f) || f.startsWith('docs/') || f.startsWith('brand/');
-// Changing CI itself runs everything.
-const runsAll = (f) => f.startsWith('.github/workflows/') || f.startsWith('tools/ci/');
+// Changing CI itself runs everything. The phone app's own workflow is not part of it.
+const runsAll = (f) => (f.startsWith('.github/workflows/') && f !== '.github/workflows/mobile.yml') || f.startsWith('tools/ci/');
 const LINT_BASELINE = 'tools/check-lint-baseline.js';
 
 // Which files each job tests. Cross-app reads are listed on purpose: backend's
@@ -35,9 +35,10 @@ const LINT_BASELINE = 'tools/check-lint-baseline.js';
 // test compares the backend's redirect route segments, and lib/csp-tabby.test.ts
 // checks the admin CSP does not allow Tabby.
 // admin's product-tags test compares its slugify and tag-limit mirrors with the backend.
+// admin's native test compares its link rule with the phone app's own start screen script.
 const RULES = {
   backend: (f) => f.startsWith('backend/') || f === 'admin/lib/order-sources.ts' || f === 'storefront/lib/order-sources.ts' || f === LINT_BASELINE,
-  admin: (f) => f.startsWith('admin/') || f.startsWith('storefront/') || f === 'backend/src/common/slugify.ts' || f === 'backend/src/products/product-tags.ts' || f === LINT_BASELINE,
+  admin: (f) => f.startsWith('admin/') || f.startsWith('storefront/') || f === 'backend/src/common/slugify.ts' || f === 'backend/src/products/product-tags.ts' || f === 'mobile/www/start.js' || f === LINT_BASELINE,
   storefront: (f) => f.startsWith('storefront/') || f === 'admin/lib/dirham-symbol.ts' || f === 'backend/src/url-redirects/redirect-rules.ts' || f === 'admin/next.config.ts' || f === LINT_BASELINE,
   e2e: (f) => /^(backend|admin|storefront|e2e)\//.test(f),
 };

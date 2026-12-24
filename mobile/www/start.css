@@ -1,0 +1,17 @@
+/* The same ink as the splash, so the two read as one screen. */
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#0a1618;color:#e6f7f5;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none}
+main{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:max(24px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom));text-align:center}
+img{width:176px;height:auto}
+section{display:flex;flex-direction:column;align-items:center;width:100%;max-width:21rem}
+h1{margin:0 0 8px;font-size:24px;line-height:1.25;letter-spacing:-.02em;color:#fff}
+p{margin:0;font-size:16px;line-height:1.5;color:#a9bcba}
+button{margin-top:24px;width:100%;min-height:56px;border:0;border-radius:16px;background:#00d2b4;color:#0a1618;font:600 17px/1.2 inherit;font-family:inherit}
+button:active{opacity:.85}
+.wait{display:flex;align-items:center;gap:10px;margin-top:20px;font-size:14px}
+.spin{display:inline-block;width:18px;height:18px;border-radius:50%;border:2px solid rgba(230,247,245,.25);border-top-color:#00d2b4;animation:turn .8s linear infinite}
+#loading .spin{width:28px;height:28px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@keyframes turn{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}

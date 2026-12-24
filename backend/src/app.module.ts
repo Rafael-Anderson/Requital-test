@@ -19,6 +19,7 @@ import { staffCsrf } from './auth/auth.constants';
 import { customerCsrf } from './customer-auth/customer-auth.constants';
 import { AllExceptionsFilter } from './common/error-tracking/all-exceptions.filter';
 import { resolveErrorTrackingProvider } from './common/error-tracking/error-tracking.provider';
+import { AppVersionModule } from './app-version/app-version.module';
 import { HealthModule } from './health/health.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -220,6 +221,7 @@ function isSignupRequest(context: ExecutionContext): boolean {
     NotifySubscriptionsModule,
     StorefrontSearchModule,
     HealthModule,
+    AppVersionModule,
     JobsModule,
     AnalyticsModule,
     ExportsModule,

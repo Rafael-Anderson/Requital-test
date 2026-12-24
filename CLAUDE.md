@@ -7,6 +7,7 @@ Three independent apps share nothing but the HTTP boundary. There is no shared p
 - `backend/`: NestJS + MySQL through raw `mysql2` (no ORM). The single source of truth.
 - `admin/`: Next.js merchant panel, plus `/platform/*` for Requital staff.
 - `storefront/`: Next.js shop front, one tree at `app/[shop]/...`. `proxy.ts` maps subdomains and custom domains onto it. It also serves the requital.io landing page.
+- `mobile/`: the iPhone and Android app (Capacitor). A shell around the live admin, so an admin deploy reaches phones at once.
 - `e2e/`: Playwright across all three. `tools/`: guardrails, CI and deploy scripts. `deploy/`: Caddy and cron config.
 
 ## House rules
@@ -102,6 +103,7 @@ Area rules in `.claude/rules/` load by themselves when you read a matching file.
 | `platform.md` | Feature flags, platform keys, billing, AI scan |
 | `domains-urls.md` | Custom domains, `proxy.ts`, redirects, sitemaps |
 | `admin-ui.md`, `storefront.md`, `theming.md`, `landing.md` | The front ends |
+| `mobile-app.md` | The phone app, its secure sign-in, its builds |
 | `ci-deploy.md` | CI scope, deploy tooling, VPS |
 
 - `docs/open-follow-ups.md`: known gaps, blockers and owner decisions. Check it before calling something a new bug.
