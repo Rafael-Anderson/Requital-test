@@ -9,7 +9,9 @@ import {
   formatRemaining,
   isMarketplaceChannel,
   providerLabel,
+  splitByDeadline,
   verificationView,
+  wholeMinutesLeft,
   type ConnectionFormValues,
 } from "./channels";
 import type { ChannelConnection, ChannelProviderInfo } from "./types";
@@ -165,5 +167,20 @@ describe("payloads: a secret is sent only when the user typed it", () => {
     expect(buildUpdatePayload(conn(), form({ credentials: { clientId: "a", clientSecret: "b" } }), FIELDS)).toEqual({
       credentials: { clientId: "a", clientSecret: "b" },
     });
+  });
+});
+
+describe("orders against the marketplace's clock", () => {
+  const now = Date.parse("2026-12-24T10:00:00Z");
+  const at = (min: number) => new Date(now + min * 60_000).toISOString();
+
+  it("least time left first, no deadline after those, passed ones apart with the newest first", () => {
+    const rows = [at(-2880), at(9), null, at(-5), at(2)];
+    expect(splitByDeadline(rows, (r) => r, now)).toEqual({ open: [at(2), at(9), null], late: [at(-5), at(-2880)] });
+  });
+
+  it("whole minutes, never rounded up", () => {
+    expect(wholeMinutesLeft(at(5.9), now)).toBe("5 min");
+    expect(wholeMinutesLeft(at(0.5), now)).toBe("Under a minute");
   });
 });

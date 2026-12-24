@@ -101,7 +101,7 @@ export class ChannelOrdersService {
          FROM channelorder co LEFT JOIN \`order\` o ON o.id = co.orderId AND o.shopId = co.shopId
          LEFT JOIN channelconnection cc ON cc.id = co.connectionId AND cc.shopId = co.shopId
         WHERE ${where.join(' AND ')}
-        ORDER BY co.receivedAt DESC, co.id DESC
+        ORDER BY co.state IN ('pending_acceptance', 'needs_mapping') DESC, co.receivedAt DESC, co.id DESC
         LIMIT ? OFFSET ?`,
       [...params, pageSize, (page - 1) * pageSize],
     );

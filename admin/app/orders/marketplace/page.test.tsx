@@ -125,6 +125,22 @@ describe("Marketplace orders desk", () => {
     expect(await screen.findByText(/acceptance window has passed/i)).toBeInTheDocument();
   });
 
+  it("puts the least time left on top and orders whose time has passed in their own group", async () => {
+    const at = (min: number) => new Date(Date.now() + min * 60_000).toISOString();
+    api.listChannelOrders.mockResolvedValue(
+      list([
+        order({ id: 1, displayId: "OLD", acceptBy: at(-2 * 24 * 60) }),
+        order({ id: 2, displayId: "LATER", acceptBy: at(9) }),
+        order({ id: 3, displayId: "NONE", acceptBy: null }),
+        order({ id: 4, displayId: "SOON", acceptBy: at(2) }),
+      ]),
+    );
+    render(<Page />);
+    const names = (section: HTMLElement) => within(section).getAllByRole("article").map((a) => a.getAttribute("aria-label")!.split(" ").pop());
+    expect(names(await screen.findByRole("region", { name: "Waiting for you (3)" }))).toEqual(["SOON", "LATER", "NONE"]);
+    expect(names(screen.getByRole("region", { name: "Time to accept has passed (1)" }))).toEqual(["OLD"]);
+  });
+
   it("Accept calls the desk endpoint and refreshes; a provider failure shows the API's words and changes nothing", async () => {
     const user = userEvent.setup();
     api.listChannelOrders.mockResolvedValue(list([order()]));
@@ -136,7 +152,7 @@ describe("Marketplace orders desk", () => {
     api.acceptChannelOrder.mockResolvedValueOnce(order({ state: "accepted" }));
     api.listChannelOrders.mockResolvedValue(list([order({ state: "accepted" })]));
     await user.click(screen.getByRole("button", { name: "Accept order" }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Order accepted"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Order #A100 accepted"));
     expect(await screen.findByText("Accepted")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Accept order" })).not.toBeInTheDocument();
   });

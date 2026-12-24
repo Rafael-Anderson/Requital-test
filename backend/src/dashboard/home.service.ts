@@ -7,6 +7,7 @@ import { resolveOutletFilter } from '../common/outlet-scope';
 import { roundMoney } from '../common/currency-minor-units';
 import { BranchRolesService } from '../branch-roles/branch-roles.service';
 import type { Permission } from '../common/permissions';
+import { pastAcceptBySql } from '../orders/marketplace-waiting';
 import { FeaturesService } from '../features/features.service';
 import { dateKeyInTimezone } from '../outlets/outlet-status';
 import { RIDER_ONLINE } from '../riders/rider-candidates';
@@ -69,11 +70,23 @@ export class HomeService {
 
   private async toAccept(shopId: number, outletId?: number) {
     const [r] = await this.db.query<RowDataPacket[]>(
-      `SELECT COUNT(*) AS n, MIN(createdAt) AS oldest FROM \`order\`
-        WHERE shopId = ? AND status = 'pending' ${outletId === undefined ? '' : 'AND outletId = ?'}`,
-      outletId === undefined ? [shopId] : [shopId, outletId],
+      `SELECT SUM(late = 0) AS n, MIN(IF(late = 0, createdAt, NULL)) AS oldest,
+              MIN(IF(late = 0, acceptBy, NULL)) AS acceptBy, SUM(late) AS late
+         FROM (SELECT o.createdAt, ${pastAcceptBySql('o')} AS late,
+                      (SELECT MIN(co.acceptBy) FROM channelorder co
+                        WHERE co.orderId = o.id AND co.shopId = o.shopId AND co.state = 'pending_acceptance') AS acceptBy
+                 FROM \`order\` o
+                WHERE o.shopId = ? AND o.status = 'pending' ${outletId === undefined ? '' : 'AND o.outletId = ?'}) t`,
+      [new Date(), shopId, ...(outletId === undefined ? [] : [outletId])],
     );
-    return { count: Number(r.n), oldestAt: r.oldest as Date | null };
+    return {
+      count: Number(r.n ?? 0),
+      oldestAt: r.oldest as Date | null,
+      // The least time left on a marketplace order; null = none has a deadline.
+      acceptBy: r.acceptBy as Date | null,
+      // Marketplace orders whose time to accept has passed. Never in `count`.
+      late: Number(r.late ?? 0),
+    };
   }
 
   // Only for a shop with its own riders: marked ready, and nobody has it.

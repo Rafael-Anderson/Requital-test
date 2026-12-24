@@ -121,7 +121,7 @@ describe('Notifications on a rider phone', () => {
     await offer();
     expect(calls).toEqual([p.endpoint]);
     const text = JSON.stringify(send.mock.calls[0][2]);
-    expect(text).toContain('New order');
+    expect(text).toContain('New delivery');
     expect(text).not.toMatch(/Layla|971501112233|0501112233|Villa 12|bell/);
     send.mockRestore();
 
@@ -240,6 +240,55 @@ describe('Notifications on a rider phone', () => {
     expect(send.mock.calls.map((c) => c[2].title)).toEqual([
       'You have a new delivery',
       expect.stringMatching(/^Order #\d+ was taken back$/),
+    ]);
+    send.mockRestore();
+  });
+
+  it('one message per event for somebody who works orders and also delivers', async () => {
+    const email = `both-${fx.f.uniq()}@test.com`;
+    await req('post', shop.adminToken, '/auth/branch-users', {
+      name: 'Both',
+      email,
+      password: PW,
+      role: 'order_manager',
+      outletIds: [outletId],
+      outletId,
+      canDeliver: true,
+      phone: `+97150${Math.floor(1000000 + Math.random() * 8999999)}`,
+    }).expect(201);
+    const s = await login(email);
+    await req('put', s.accessToken, '/rider/push', phone()).expect(200);
+    await req('put', s.accessToken, '/rider/online', { online: true }).expect(
+      200,
+    );
+    const [d] = await fx.row<{ id: number; userId: number }>(
+      `SELECT d.id, d.userId FROM driver d JOIN user u ON u.id = d.userId WHERE u.email = ?`,
+      [email],
+    );
+    const send = jest.spyOn(push, 'send');
+    const order = await fx.deliveryOrder(shop, { outletId });
+    const give = (token: string, replace = false) =>
+      req('post', token, '/order-offers', {
+        orderId: order.id,
+        mode: 'direct',
+        driverIds: [d.id],
+        replace,
+      }).expect(201);
+    const got = () =>
+      send.mock.calls
+        .filter((c) => c[1].includes(d.userId))
+        .map((c) => ({ title: c[2].title, tag: c[2].tag }));
+
+    // They took it themselves: nothing to tell.
+    await give(s.accessToken);
+    await push.settled();
+    expect(got()).toEqual([]);
+    // Given again by somebody else: not "taken back" and "new delivery" both.
+    await give(shop.adminToken, true);
+    await push.settled();
+    // The tag is the order's, so it takes the place of its new-order message.
+    expect(got()).toEqual([
+      { title: 'You have a new delivery', tag: `order-${order.id}` },
     ]);
     send.mockRestore();
   });

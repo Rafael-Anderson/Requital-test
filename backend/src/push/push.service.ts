@@ -24,6 +24,10 @@ export interface PushMessage {
   ttlSeconds: number;
 }
 
+// One notification per order on a phone, whatever it says: somebody who works orders
+// and also delivers sees the latest word, not a pile of them.
+export const orderTag = (orderId: number) => `order-${orderId}`;
+
 export interface PushKeys {
   endpoint: string;
   p256dh: string;

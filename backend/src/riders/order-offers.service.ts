@@ -461,18 +461,21 @@ export class OrderOffersService {
       }
       return id;
     });
-    if (takenFrom !== null && takenFrom !== immediate?.driverId) {
+    const told = immediate ? [immediate] : chosen;
+    // Asked again in the same press: that one message says enough.
+    if (takenFrom !== null && !told.some((c) => c.driverId === takenFrom)) {
       await this.tellTakenBack(order, takenFrom);
     }
     if (offerId) {
       const summary = this.summaryOf(order);
       this.push.notify(
         order.shopId,
-        immediate ? [immediate.userId] : chosen.map((c) => c.userId),
+        // Somebody who gives the order to themselves already knows.
+        told.map((c) => c.userId).filter((id) => id !== opts.userId),
         immediate
           ? assignedMessage(order.id, summary)
           : offerMessage(
-              offerId,
+              order.id,
               summary,
               opts.acceptSeconds ?? settings.acceptSeconds,
             ),
@@ -779,7 +782,7 @@ export class OrderOffersService {
     const asked = await this.tx((conn) => this.closeRound(conn, offerId));
     if (!asked.length) return;
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT f.shopId, f.acceptSeconds, o.area, g.nameEn AS region, o.dropoffLatitude, o.dropoffLongitude,
+      `SELECT f.shopId, f.acceptSeconds, o.id, o.area, g.nameEn AS region, o.dropoffLatitude, o.dropoffLongitude,
               t.latitude AS outletLat, t.longitude AS outletLng
          FROM orderoffer f JOIN \`order\` o ON o.id = f.orderId JOIN outlet t ON t.id = f.outletId
          LEFT JOIN region g ON g.id = o.regionId WHERE f.id = ?`,
@@ -790,7 +793,7 @@ export class OrderOffersService {
     this.push.notify(
       o.shopId,
       asked,
-      offerMessage(offerId, this.summaryOf(o), o.acceptSeconds as number),
+      offerMessage(o.id, this.summaryOf(o), o.acceptSeconds as number),
     );
   }
 

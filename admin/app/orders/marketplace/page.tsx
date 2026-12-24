@@ -3,18 +3,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  acceptChannelOrder,
   confirmScheduledChannelOrder,
   listChannelOrders,
   listChannelProviders,
   markChannelOrderReady,
-  rejectChannelOrder,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { isAdminOrManager } from "@/lib/access";
 import { useOutletFilter } from "@/lib/outlet-context";
 import { marketplaceDeskVisible, useChannelAvailability } from "@/lib/useChannelAvailability";
-import { providerLabel } from "@/lib/channels";
+import { providerLabel, splitByDeadline } from "@/lib/channels";
+import { useMarketplaceDecision, type MarketplaceDecision } from "@/components/channels/useMarketplaceDecision";
 import type { ChannelOrder, ChannelProviderInfo } from "@/lib/types";
 import BackButton from "@/components/ui/BackButton";
 import Button from "@/components/ui/Button";
@@ -24,7 +23,6 @@ import LoadFailed from "@/components/ui/LoadFailed";
 import Modal from "@/components/ui/Modal";
 import PageShell from "@/components/ui/PageShell";
 import { CardSkeleton } from "@/components/ui/Skeleton";
-import Input from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
 import BranchBar from "@/components/BranchBar";
 import OrdersTabs from "@/components/OrdersTabs";
@@ -43,8 +41,6 @@ export default function MarketplaceOrdersPage() {
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
-  const [rejecting, setRejecting] = useState<ChannelOrder | null>(null);
-  const [reason, setReason] = useState("");
   const [providers, setProviders] = useState<ChannelProviderInfo[] | null>(null);
   // The two human-only marketplace actions go through a confirm dialog.
   const [asking, setAsking] = useState<{ order: ChannelOrder; kind: "ready" | "confirm" } | null>(null);
@@ -88,26 +84,17 @@ export default function MarketplaceOrdersPage() {
     };
   }, [visible]);
 
-  async function act(order: ChannelOrder, kind: "accept" | "reject" | "ready" | "confirm", why?: string) {
+  const decision = useMarketplaceDecision(refresh);
+  const toDecide = (o: ChannelOrder): MarketplaceDecision => ({ id: o.id, provider: o.provider, label: o.displayId ?? o.externalOrderId });
+
+  async function act(order: ChannelOrder, kind: "ready" | "confirm") {
     setBusyId(order.id);
     setActionError(null);
     try {
-      if (kind === "accept") await acceptChannelOrder(order.id);
-      else if (kind === "ready") await markChannelOrderReady(order.id);
-      else if (kind === "confirm") await confirmScheduledChannelOrder(order.id);
-      else await rejectChannelOrder(order.id, why);
-      toast(
-        kind === "accept"
-          ? "Order accepted"
-          : kind === "ready"
-            ? "Marked ready for collection"
-            : kind === "confirm"
-              ? "Scheduled order confirmed"
-              : "Order rejected",
-      );
+      if (kind === "ready") await markChannelOrderReady(order.id);
+      else await confirmScheduledChannelOrder(order.id);
+      toast(kind === "ready" ? "Marked ready for collection" : "Scheduled order confirmed");
       setAsking(null);
-      setRejecting(null);
-      setReason("");
       refresh();
     } catch (err) {
       const msg = err instanceof Error ? err.message : "The marketplace did not answer. Nothing was changed.";
@@ -119,9 +106,7 @@ export default function MarketplaceOrdersPage() {
   }
 
   const outletName = useMemo(() => new Map(outlets.map((o) => [o.id, o.name])), [outlets]);
-  const waiting = (orders ?? [])
-    .filter((o) => o.state === "pending_acceptance")
-    .sort((a, b) => (a.acceptBy ?? "9999").localeCompare(b.acceptBy ?? "9999"));
+  const { open: waiting, late } = splitByDeadline((orders ?? []).filter((o) => o.state === "pending_acceptance"), (o) => o.acceptBy);
   const mapping = (orders ?? []).filter((o) => o.state === "needs_mapping");
   const rest = (orders ?? []).filter((o) => o.state !== "pending_acceptance" && o.state !== "needs_mapping");
   const isAdmin = isAdminOrManager(user);
@@ -132,7 +117,7 @@ export default function MarketplaceOrdersPage() {
       order={o}
       outletName={outletName.get(o.outletId)}
       isAdmin={isAdmin}
-      busy={busyId === o.id}
+      busy={busyId === o.id || decision.busyId === o.id}
       capabilities={providers?.find((p) => p.name === o.provider)?.capabilities}
       onReady={(x) => {
         setActionError(null);
@@ -142,11 +127,8 @@ export default function MarketplaceOrdersPage() {
         setActionError(null);
         setAsking({ order: x, kind: "confirm" });
       }}
-      onAccept={(x) => act(x, "accept")}
-      onReject={(x) => {
-        setActionError(null);
-        setRejecting(x);
-      }}
+      onAccept={(x) => void decision.accept(toDecide(x))}
+      onReject={(x) => decision.reject(toDecide(x))}
     />
   );
 
@@ -170,7 +152,8 @@ export default function MarketplaceOrdersPage() {
         />
       ) : (
         <div className="space-y-6">
-          {actionError && !rejecting && !asking && <InlineErrorMessage>{actionError}</InlineErrorMessage>}
+          {decision.error && <InlineErrorMessage>{decision.error}</InlineErrorMessage>}
+          {actionError && !asking && <InlineErrorMessage>{actionError}</InlineErrorMessage>}
           {error && orders !== null && <InlineErrorMessage>{error}</InlineErrorMessage>}
           {orders === null ? (
             error ? (
@@ -202,6 +185,15 @@ export default function MarketplaceOrdersPage() {
                   <div className="grid gap-3 md:grid-cols-2">{waiting.map(card)}</div>
                 )}
               </section>
+              {late.length > 0 && (
+                <section aria-labelledby="mk-late">
+                  <h2 id="mk-late" className="text-[15px] font-bold text-text-primary dark:text-zinc-50">
+                    Time to accept has passed ({late.length})
+                  </h2>
+                  <p className="mb-2 text-[13px] text-text-muted">The marketplace may have closed these already. Check there before you prepare one.</p>
+                  <div className="grid gap-3 md:grid-cols-2">{late.map(card)}</div>
+                </section>
+              )}
               {mapping.length > 0 && (
                 <section aria-labelledby="mk-mapping">
                   <h2 id="mk-mapping" className="mb-2 text-[15px] font-bold text-text-primary dark:text-zinc-50">
@@ -264,43 +256,7 @@ export default function MarketplaceOrdersPage() {
         </Modal>
       )}
 
-      {rejecting && (
-        <Modal
-          size="sm"
-          title={`Reject ${providerLabel(rejecting.provider)} order ${rejecting.displayId ?? rejecting.externalOrderId}?`}
-          onClose={() => setRejecting(null)}
-        >
-          {(requestClose) => (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void act(rejecting, "reject", reason.trim() || undefined);
-              }}
-              className="space-y-4"
-            >
-              <p className="text-sm text-text-secondary dark:text-zinc-300">
-                The marketplace is told the order is rejected and any stock held for it is released. This cannot be undone.
-              </p>
-              <Input
-                label="Reason (optional)"
-                maxLength={200}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                placeholder="For example: item sold out"
-              />
-              {actionError && <InlineErrorMessage>{actionError}</InlineErrorMessage>}
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="secondary" onClick={requestClose}>
-                  Keep order
-                </Button>
-                <Button type="submit" variant="danger" loading={busyId === rejecting.id}>
-                  Reject order
-                </Button>
-              </div>
-            </form>
-          )}
-        </Modal>
-      )}
+      {decision.dialog}
     </PageShell>
   );
 }

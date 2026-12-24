@@ -14,6 +14,7 @@ import Skeleton from "@/components/ui/Skeleton";
 import { canOpen } from "@/lib/access";
 import { getHome } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { wholeMinutesLeft } from "@/lib/channels";
 import { formatAmount } from "@/lib/money";
 import { waited } from "@/lib/order-view";
 import { useOutletFilter } from "@/lib/outlet-context";
@@ -58,6 +59,8 @@ export default function PhoneHome({ greeting, published }: { greeting: string; p
   const quick = QUICK.filter((q) => canOpen(user, q.href));
   const { toAccept, ready, low, sales } = home ?? {};
   const oldest = toAccept?.oldestAt ? waited(toAccept.oldestAt) : null;
+
+  const left = toAccept?.acceptBy ? wholeMinutesLeft(toAccept.acceptBy) : null;
 
   return (
     <PageShell>
@@ -113,10 +116,11 @@ export default function PhoneHome({ greeting, published }: { greeting: string; p
           {(toAccept || ready || low) && (
             <ul className={`${CARD} px-3.5`}>
               {toAccept && (
-                <Todo href="/orders?show=new" count={toAccept.count} tone={toAccept.count ? "full" : "quiet"} title="Orders to accept" hint={oldest ? `Oldest came in ${oldest.text} ago` : "Nothing is waiting"}>
+                <Todo href="/orders?show=new" count={toAccept.count} tone={toAccept.count ? "full" : "quiet"} title="Orders to accept" hint={left ? `${left} left for the first one` : oldest ? `Oldest came in ${oldest.text} ago` : "Nothing is waiting"}>
                   {toAccept.count > 0 && <span className="flex min-h-11 items-center rounded-xl bg-accent px-4 text-[15px] font-bold text-white">Open</span>}
                 </Todo>
               )}
+              {!!toAccept?.late && <Todo href="/orders/marketplace" count={toAccept.late} tone="quiet" title="Time to accept has passed" hint="Check them in the marketplace" />}
               {ready && ready.count > 0 && (
                 <Todo href="/orders?show=prep" count={ready.count} tone="amber" title="Ready, no rider yet" hint={ready.ridersOnline === 0 ? "No rider is online" : `${ready.ridersOnline} ${ready.ridersOnline === 1 ? "rider" : "riders"} online now`} />
               )}

@@ -1,3 +1,4 @@
+import { ORDERS_CHANGED } from "./order-view";
 import type { RiderCash, RiderHistoryItem, RiderMe, RiderOffers, RiderOrder } from "./rider";
 import type { RiderBoard, LiveOffer, RiderSettings, RiderSettingsAnswer, RiderState, SendMode } from "./riders";
 import type { OrderListSort, OrderSource } from "./order-sources";
@@ -1349,6 +1350,12 @@ export function sendWhatsAppTestMessage(phoneNumber: string) {
   });
 }
 
+async function thenRecount<T>(work: Promise<T>): Promise<T> {
+  const done = await work;
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(ORDERS_CHANGED));
+  return done;
+}
+
 export interface ListOrdersParams {
   page?: number;
   pageSize?: number;
@@ -1367,6 +1374,8 @@ export interface ListOrdersParams {
   udoraShops?: number[];
   // Delivered at or after this instant (ISO), whenever they were placed.
   deliveredSince?: string;
+  // Leaves out marketplace orders whose time to accept has passed.
+  acceptable?: boolean;
 }
 
 export function listOrders(params: ListOrdersParams = {}) {
@@ -1387,10 +1396,10 @@ export function getOrderHistory(id: number) {
 }
 
 export function updateOrderStatus(id: number, status: OrderStatus) {
-  return apiFetch<Order>(`/orders/${id}/status`, {
+  return thenRecount(apiFetch<Order>(`/orders/${id}/status`, {
     method: "PATCH",
     body: JSON.stringify({ status }),
-  });
+  }));
 }
 
 // Orders that can't legally make this jump (per the same state machine
@@ -1407,10 +1416,10 @@ export function globalSearch(q: string) {
 }
 
 export function bulkUpdateOrderStatus(orderIds: number[], status: OrderStatus) {
-  return apiFetch<BulkResult>("/orders/bulk-status", {
+  return thenRecount(apiFetch<BulkResult>("/orders/bulk-status", {
     method: "PATCH",
     body: JSON.stringify({ orderIds, status }),
-  });
+  }));
 }
 
 // Full desired item list, not a patch — see UpdateOrderItemsDto on the
@@ -1453,10 +1462,10 @@ export function cancelOrder(
     if (opts.udoraRefuse.reasonText) body.udoraRefuseText = opts.udoraRefuse.reasonText;
     if (opts.udoraRefuse.commentClient) body.udoraCommentClient = opts.udoraRefuse.commentClient;
   }
-  return apiFetch<Order>(`/orders/${id}/cancel`, {
+  return thenRecount(apiFetch<Order>(`/orders/${id}/cancel`, {
     method: "POST",
     ...(Object.keys(body).length > 0 ? { body: JSON.stringify(body) } : {}),
-  });
+  }));
 }
 
 export function collectCash(id: number) {
@@ -3342,7 +3351,7 @@ export function listChannelOrders(params: { state?: ChannelOrderState; outletId?
 }
 
 export function acceptChannelOrder(id: number) {
-  return apiFetch<ChannelOrder>(`/channels/orders/${id}/accept`, { method: "POST" });
+  return thenRecount(apiFetch<ChannelOrder>(`/channels/orders/${id}/accept`, { method: "POST" }));
 }
 
 // "Ready for collection" and the scheduled-order confirm step. Both tell the
@@ -3371,10 +3380,10 @@ export function setChannelItemAvailability(id: number, items: { externalItemId: 
 }
 
 export function rejectChannelOrder(id: number, reason?: string) {
-  return apiFetch<ChannelOrder>(`/channels/orders/${id}/reject`, {
+  return thenRecount(apiFetch<ChannelOrder>(`/channels/orders/${id}/reject`, {
     method: "POST",
     body: JSON.stringify(reason ? { reason } : {}),
-  });
+  }));
 }
 
 // ---- Email campaigns (MKT-1). Admin only server-side; behind the email_campaigns flag. ----

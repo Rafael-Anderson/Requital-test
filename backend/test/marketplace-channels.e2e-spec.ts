@@ -1579,6 +1579,52 @@ describe('Marketplace channels (E1)', () => {
       ).toHaveLength(0);
     });
 
+    it('an order says how to answer the marketplace, and one whose time has passed is not counted as waiting', async () => {
+      const p = await product(a, 10);
+      await mapItem(a, 'wait-sku', p.id);
+      const count = async () =>
+        body<{ total: number }>(
+          await r()
+            .get('/orders?status=pending&acceptable=true')
+            .set(h(a))
+            .expect(200),
+        ).total;
+      const home = async () =>
+        body<{
+          toAccept: { count: number; late: number; acceptBy: string };
+        }>(await r().get('/dashboard/home').set(h(a)).expect(200)).toAccept;
+      const [before, homeBefore] = [await count(), await home()];
+      expect(homeBefore.count).toBe(before);
+
+      const o = canon([{ id: 'wait-sku', priceMinor: 1000 }]);
+      await newOrder(ca, o);
+      const co = await link(ca, o.externalOrderId);
+      const read = async () =>
+        body<{ marketplace: { id: number; acceptBy: string } | null }>(
+          await r().get(`/orders/${co.orderId}`).set(h(a)).expect(200),
+        ).marketplace;
+      expect(await read()).toEqual({
+        id: co.id,
+        acceptBy: expect.any(String) as string,
+      });
+      expect(await count()).toBe(before + 1);
+      expect((await home()).acceptBy).not.toBeNull();
+
+      await db.execute(`UPDATE channelorder SET acceptBy = ? WHERE id = ?`, [
+        new Date(Date.now() - 60_000),
+        co.id,
+      ]);
+      expect(await count()).toBe(before);
+      expect(await home()).toMatchObject({
+        count: before,
+        late: homeBefore.late + 1,
+      });
+
+      // Answered: nothing left to press.
+      await r().post(`/channels/orders/${co.id}/accept`).set(h(a)).expect(201);
+      expect(await read()).toBeNull();
+    });
+
     it('an order the marketplace accepted but we failed to confirm is repaired', async () => {
       const p = await product(a, 10);
       await mapItem(a, 'rep-sku', p.id);

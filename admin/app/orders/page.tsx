@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { collectCash, listOrders, updateOrderStatus } from "@/lib/api";
 import { getCardActionLabel, getNextAction, type Order } from "@/lib/types";
@@ -20,7 +20,9 @@ import OrderDetailModal from "@/components/OrderDetailModal";
 import CancelOrderDialog from "@/components/orders/CancelOrderDialog";
 import PageShell from "@/components/ui/PageShell";
 import ScrollFade from "@/components/ui/ScrollFade";
-import { isMarketplaceChannel } from "@/lib/channels";
+import { isMarketplaceChannel, splitByDeadline } from "@/lib/channels";
+import { AcceptDeadline } from "@/components/channels/ChannelBadges";
+import { decisionOf, useMarketplaceDecision } from "@/components/channels/useMarketplaceDecision";
 import OrderSourceTag from "@/components/OrderSourceTag";
 import OrderSourceControls from "@/components/OrderSourceControls";
 import { parseSortParam, parseSourcesParam, parseUdoraShopsParam, withSourceParams } from "@/lib/order-sources";
@@ -56,6 +58,8 @@ interface Column {
   key: string;
   title: string;
   orders: Order[];
+  // Marketplace orders whose time to accept has passed: under the others, not counted.
+  late?: Order[];
 }
 
 export default function OrdersPage() {
@@ -140,7 +144,11 @@ function OrdersPageContent() {
     return () => clearInterval(interval);
   }, [refresh]);
 
+  // The marketplace has to be told, so its orders never take the ordinary route.
+  const decision = useMarketplaceDecision(refresh);
   async function handleAdvance(order: Order) {
+    const waiting = decisionOf(order);
+    if (waiting) return decision.accept(waiting);
     const action = getNextAction(order.status);
     if (!action) return;
     try {
@@ -153,6 +161,8 @@ function OrdersPageContent() {
   }
 
   function handleCancel(order: Order) {
+    const waiting = decisionOf(order);
+    if (waiting) return decision.reject(waiting);
     setCancelling(order);
   }
 
@@ -166,9 +176,10 @@ function OrdersPageContent() {
     }
   }
 
+  const fresh = splitByDeadline((orders ?? []).filter((o) => o.status === "pending"), (o) => o.marketplace?.acceptBy);
   const columns: Column[] = orders
     ? [
-        { key: "new", title: "New Orders", orders: orders.filter((o) => o.status === "pending") },
+        { key: "new", title: "New Orders", orders: fresh.open, late: fresh.late },
         {
           key: "scheduled",
           title: "Scheduled",
@@ -251,7 +262,7 @@ function OrdersPageContent() {
           offerOf={offerOf}
           ridersOn={ridersOn}
           canWork={canWorkOrders(user)}
-          on={{ advance: handleAdvance, reject: handleCancel, send: setSending, collect: handleCollectCash }}
+          on={{ advance: handleAdvance, reject: handleCancel, send: setSending, collect: handleCollectCash, busyId: decision.busyId }}
         />
       ) : (
       <ScrollFade className="flex snap-x snap-mandatory gap-4 pb-2 sm:snap-none">
@@ -276,22 +287,24 @@ function OrdersPageContent() {
                   </span>
                 </div>
                 <div className="flex flex-col gap-2.5">
-                  {col.orders.length === 0 && (
+                  {col.orders.length === 0 && !col.late?.length && (
                     <p className="text-[13px] text-text-faint text-center py-8">No orders</p>
                   )}
-                  {col.orders.map((order) => {
-                    // A marketplace order is accepted or rejected on the Marketplace
-                    // desk (the marketplace has to be told), so a still-pending one has
-                    // no Advance here and none can be cancelled from the board.
+                  {[...col.orders, ...(col.late ?? [])].map((order, i) => {
+                    // Accept and Reject on a waiting marketplace order tell the marketplace.
+                    // Once accepted, none can be cancelled from the board.
                     const marketplace = isMarketplaceChannel(order.channel);
                     const nextAction = getNextAction(order.status);
                     // A Udora order in read-only mode is accepted in Udora, never here.
                     const acceptInUdora = order.status === "pending" && !!order.udoraShop?.managedInUdora;
-                    const showAdvance = !!nextAction && !(marketplace && order.status === "pending") && !acceptInUdora;
+                    const showAdvance = !!nextAction && !(marketplace && order.status === "pending" && !order.marketplace) && !acceptInUdora;
                     const isCod = order.paymentMethod === "cash_on_delivery";
                     return (
+                      <Fragment key={order.id}>
+                      {i === col.orders.length && (
+                        <h3 className="mt-2 text-[12.5px] font-bold text-text-muted dark:text-zinc-400">Time to accept has passed ({col.late!.length})</h3>
+                      )}
                       <div
-                        key={order.id}
                         onClick={() => setSelectedOrderId(order.id)}
                         className="cursor-pointer rounded-xl border border-border dark:border-white/10 bg-surface dark:bg-zinc-900 p-3.5 hover:border-accent-mid hover:shadow-[0_6px_18px_rgba(15,23,22,.07)] transition-[border-color,box-shadow] duration-150"
                       >
@@ -321,6 +334,11 @@ function OrdersPageContent() {
                         <div className="text-xs text-text-faint mt-1">
                           Ordered {relativeTime(order.createdAt)}
                         </div>
+                        {order.status === "pending" && order.marketplace && (
+                          <div className="mt-1 text-xs">
+                            <AcceptDeadline short acceptBy={order.marketplace.acceptBy} />
+                          </div>
+                        )}
                         {order.orderitem.some((item) => item.note) && (
                           <div className="mt-1.5 space-y-0.5">
                             {order.orderitem
@@ -369,6 +387,7 @@ function OrdersPageContent() {
                               variant="primary"
                               className={CARD_PRIMARY}
                               title={nextAction!.label}
+                              loading={!!order.marketplace && decision.busyId === order.marketplace.id}
                               onClick={() => handleAdvance(order)}
                             >
                               {getCardActionLabel(order.status)}
@@ -382,7 +401,7 @@ function OrdersPageContent() {
                               Managed in Udora
                             </span>
                           )}
-                          {marketplace && order.status === "pending" && (
+                          {marketplace && order.status === "pending" && !order.marketplace && (
                             <Link
                               href="/orders/marketplace"
                               className={`${CARD_PRIMARY} inline-flex items-center justify-center rounded-[10px] bg-accent px-2 text-xs font-semibold text-white hover:bg-accent-hover`}
@@ -414,13 +433,14 @@ function OrdersPageContent() {
                               <Bike className="size-4" aria-hidden="true" />
                             </Button>
                           )}
-                          {!marketplace && (
+                          {(!marketplace || order.marketplace) && (
                             <Button
                               size="sm"
                               variant="danger"
                               className={CARD_ICON}
-                              aria-label="Cancel order"
-                              title="Cancel order"
+                              aria-label={order.marketplace ? "Reject order" : "Cancel order"}
+                              title={order.marketplace ? "Reject order" : "Cancel order"}
+                              disabled={!!order.marketplace && decision.busyId === order.marketplace.id}
                               onClick={() => handleCancel(order)}
                             >
                               <X className="size-4" aria-hidden="true" />
@@ -428,6 +448,7 @@ function OrdersPageContent() {
                           )}
                         </div>
                       </div>
+                      </Fragment>
                     );
                   })}
                 </div>
@@ -455,6 +476,7 @@ function OrdersPageContent() {
       )}
       {booking && <ManageDeliveryModal order={booking} onClose={() => setBooking(null)} onChanged={refresh} />}
 
+      {decision.dialog}
       {cancelling && (
         <CancelOrderDialog
           order={cancelling}

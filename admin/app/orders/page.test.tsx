@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import OrdersPage from "./page";
 import { ToastProvider } from "@/components/ui/Toast";
-import { cancelOrder, getShop, listOrders } from "@/lib/api";
+import { acceptChannelOrder, cancelOrder, getShop, listOrders, rejectChannelOrder, updateOrderStatus } from "@/lib/api";
 import type { Order } from "@/lib/types";
 
 vi.mock("@/lib/api", () => ({
@@ -12,6 +12,8 @@ vi.mock("@/lib/api", () => ({
   listOrders: vi.fn(),
   cancelOrder: vi.fn(),
   updateOrderStatus: vi.fn(),
+  acceptChannelOrder: vi.fn(),
+  rejectChannelOrder: vi.fn(),
 }));
 
 vi.mock("@/lib/auth-context", () => ({
@@ -159,7 +161,7 @@ describe("OrdersPage kanban on a phone", () => {
 });
 
 describe("OrdersPage: marketplace orders on the board", () => {
-  it("a pending marketplace order shows its source and sends you to the desk instead of Advance/Cancel", async () => {
+  it("a pending order with no marketplace row to answer shows its source and sends you to the desk instead of Advance/Cancel", async () => {
     vi.mocked(getShop).mockResolvedValue({ productEditorMode: "advanced" } as never);
     vi.mocked(listOrders).mockResolvedValue({ data: [{ ...order, channel: "deliveroo", status: "pending" }], total: 1 } as never);
     renderPage();
@@ -168,6 +170,32 @@ describe("OrdersPage: marketplace orders on the board", () => {
     expect(screen.getByRole("link", { name: "Accept or reject" })).toHaveAttribute("href", "/orders/marketplace");
     expect(screen.queryByRole("button", { name: "Cancel order" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Accept" })).not.toBeInTheDocument();
+  });
+
+  it("Accept and Reject on the card tell the marketplace about that exact order", async () => {
+    const user = userEvent.setup();
+    const at = (min: number) => new Date(Date.now() + min * 60_000).toISOString();
+    vi.mocked(listOrders).mockResolvedValue({
+      data: [
+        { ...order, id: 1, shopOrderNumber: 30, channel: "deliveroo", marketplace: { id: 900, acceptBy: at(-3000) } },
+        { ...order, id: 2, shopOrderNumber: 44, channel: "deliveroo", marketplace: { id: 901, acceptBy: at(6) } },
+      ],
+      total: 2,
+    } as never);
+    vi.mocked(acceptChannelOrder).mockResolvedValue({} as never);
+    vi.mocked(rejectChannelOrder).mockResolvedValue({} as never);
+    renderPage();
+    const [first, second] = await screen.findAllByTestId("card-actions");
+    // The one with time left is on top, the late one below its own heading.
+    expect(screen.getByText(/min \d\d s left/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Time to accept has passed (1)" })).toBeInTheDocument();
+    await user.click(within(first).getByRole("button", { name: "Accept" }));
+    expect(acceptChannelOrder).toHaveBeenCalledWith(901);
+    await user.click(within(second).getByRole("button", { name: "Reject order" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Reject order" }));
+    expect(rejectChannelOrder).toHaveBeenCalledWith(900, undefined);
+    expect(updateOrderStatus).not.toHaveBeenCalled();
+    expect(cancelOrder).not.toHaveBeenCalled();
   });
 
   it("a storefront order keeps Advance and Cancel", async () => {

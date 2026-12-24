@@ -37,6 +37,11 @@ import {
   type DeliveryAssignment,
 } from './delivery-assignment';
 import {
+  loadMarketplaceWaiting,
+  pastAcceptBySql,
+  type MarketplaceWaiting,
+} from './marketplace-waiting';
+import {
   markUdoraLinkState,
   queueUdoraWriteback,
   udoraWriteBackOnForOrder,
@@ -100,6 +105,7 @@ interface AssembledOrder extends OrderRow {
   createdByName?: string | null;
   // Slider rider or in-house driver taking it out (null: neither).
   deliveryAssignment?: DeliveryAssignment | null;
+  marketplace?: MarketplaceWaiting | null;
 }
 
 export interface AssembledOrderNote {
@@ -216,6 +222,10 @@ export class OrdersService {
     } else if (query.status) {
       conditions.push('o.status = ?');
       params.push(query.status);
+    }
+    if (query.acceptable) {
+      conditions.push(`NOT ${pastAcceptBySql('o')}`);
+      params.push(new Date());
     }
     if (query.dateFrom) {
       conditions.push('o.createdAt >= ?');
@@ -2600,7 +2610,7 @@ export class OrdersService {
     const result = new Map<number, AssembledOrder>();
     if (ids.length === 0) return result;
     const idList = ids.map(() => '?').join(', ');
-    const [orders, items, payments, assignments] = await Promise.all([
+    const [orders, items, payments, assignments, waiting] = await Promise.all([
       this.db.query<
         (OrderRow & { cashCollectedByName: string | null } & RowDataPacket)[]
       >(
@@ -2627,6 +2637,7 @@ export class OrdersService {
       ),
       this.loadLatestPaymentTransactions(ids),
       loadDeliveryAssignments(this.db, ids),
+      loadMarketplaceWaiting(this.db, ids),
     ]);
     const itemsByOrder = new Map<number, AssembledOrderItem[]>();
     for (const item of items) {
@@ -2640,6 +2651,7 @@ export class OrdersService {
         orderitem: itemsByOrder.get(o.id) ?? [],
         paymenttransaction: payments.get(o.id) ?? [],
         deliveryAssignment: assignments.get(o.id) ?? null,
+        marketplace: waiting.get(o.id) ?? null,
       });
     }
     return result;
@@ -2726,10 +2738,14 @@ export class OrdersService {
       ),
     ]);
     const [order] = await attachRegion(this.db, orderRows);
-    const assignments = await loadDeliveryAssignments(this.db, [id]);
+    const [assignments, waiting] = await Promise.all([
+      loadDeliveryAssignments(this.db, [id]),
+      loadMarketplaceWaiting(this.db, [id]),
+    ]);
     return {
       ...order,
       deliveryAssignment: assignments.get(id) ?? null,
+      marketplace: waiting.get(id) ?? null,
       orderitem: items.map((i) => ({
         ...(i as unknown as OrderitemRow),
         product: { thumbnail: i.productThumbnail as string },

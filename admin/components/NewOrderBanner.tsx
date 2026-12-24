@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { listOrders } from "@/lib/api";
+import { ORDERS_CHANGED } from "@/lib/order-view";
 import { setWaitingOrders } from "@/lib/phone-chrome";
 import { clearNotifications, keepStaffPush } from "@/lib/push";
 import { diffNewOrderIds, playOrderSound } from "@/lib/notification-sound";
@@ -45,11 +46,14 @@ export default function NewOrderBanner() {
     // sense for a role that structurally can't act on it.
     if (!user || (user.role === "viewer" || user.role === "rider")) return;
     let cancelled = false;
+    let latest = 0;
 
     async function poll() {
+      const mine = ++latest;
       try {
-        const res = await listOrders({ status: "pending", pageSize: FETCH_PAGE_SIZE });
-        if (cancelled) return;
+        const res = await listOrders({ status: "pending", acceptable: true, pageSize: FETCH_PAGE_SIZE });
+        // An answer from before the last change would put the old number back.
+        if (cancelled || mine !== latest) return;
         setPendingCount(res.total);
         setWaitingOrders(res.total);
 
@@ -71,8 +75,10 @@ export default function NewOrderBanner() {
 
     poll();
     const id = setInterval(poll, POLL_INTERVAL_MS);
+    window.addEventListener(ORDERS_CHANGED, poll);
     return () => {
       cancelled = true;
+      window.removeEventListener(ORDERS_CHANGED, poll);
       clearInterval(id);
       setWaitingOrders(0);
     };

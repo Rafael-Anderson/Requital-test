@@ -3,6 +3,7 @@ import { act, render, screen } from "@testing-library/react";
 import NewOrderBanner from "./NewOrderBanner";
 import { useAuth } from "@/lib/auth-context";
 import { listOrders } from "@/lib/api";
+import { ORDERS_CHANGED } from "@/lib/order-view";
 import { playOrderSound } from "@/lib/notification-sound";
 import type { AuthUser, Order } from "@/lib/types";
 
@@ -51,6 +52,19 @@ function mockUser(role: AuthUser["role"]): AuthUser {
     createdAt: new Date().toISOString(),
   };
 }
+
+describe("NewOrderBanner count", () => {
+  it("asks only for orders that can still be accepted, and counts again the moment one is", async () => {
+    vi.mocked(useAuth).mockReturnValue({ user: mockUser("admin") } as never);
+    vi.mocked(listOrders).mockResolvedValue({ data: [mockOrder(1), mockOrder(2)], total: 2 } as never);
+    render(<NewOrderBanner />);
+    expect(await screen.findByText(/2 new orders waiting/)).toBeInTheDocument();
+    expect(vi.mocked(listOrders).mock.calls[0][0]).toMatchObject({ status: "pending", acceptable: true });
+    vi.mocked(listOrders).mockResolvedValue({ data: [mockOrder(2)], total: 1 } as never);
+    window.dispatchEvent(new Event(ORDERS_CHANGED));
+    expect(await screen.findByText(/1 new order waiting/)).toBeInTheDocument();
+  });
+});
 
 describe("NewOrderBanner", () => {
   beforeEach(() => {
