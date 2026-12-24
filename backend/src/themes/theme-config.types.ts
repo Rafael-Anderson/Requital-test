@@ -397,6 +397,10 @@ export interface ButtonSettings {
   primary: ButtonStyleSettings;
   secondary: ButtonStyleSettings;
   pillCornerRadius: number;
+  // Shape and fill of every button in the shop. Absent (themes saved before 2027-01) means the
+  // shop's older Layout setting still decides: see storefront/lib/theme-shop.ts.
+  shape?: 'sharp' | 'rounded' | 'pill';
+  fill?: 'solid' | 'outline';
 }
 
 export interface CartSettings {
@@ -411,6 +415,8 @@ export interface CartSettings {
   // today's instant cart-drawer render. Mirrored in the two frontend types.
   itemAnimation?: boolean;
   subtotalAnimation?: 'none' | 'flash' | 'count';
+  // Absent: the shop's older Layout setting decides.
+  layout?: 'full_page' | 'drawer';
 }
 
 export interface DrawerSettings {
@@ -428,6 +434,8 @@ export interface IconSettings {
   // own default stroke-linecap/linejoin). Only wired for header + search
   // icons, matching `stroke`'s existing scope.
   corners?: 'rounded' | 'sharp';
+  // Absent: the shop's older Layout setting decides.
+  style?: 'outline' | 'solid';
 }
 
 export interface InputFieldSettings {
@@ -573,6 +581,8 @@ export interface ProductPageSettings {
   lowStockColor: string;
   outOfStockColor: string;
   fulfillmentTextColor: string;
+  // Absent: the shop's older Layout setting decides.
+  layout?: 'gallery_left' | 'gallery_top';
 }
 
 export interface SearchSettings {

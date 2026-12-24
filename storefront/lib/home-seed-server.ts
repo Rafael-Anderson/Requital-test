@@ -1,6 +1,6 @@
-import { getThemeConfig, listCollections, listFeaturedReviews, listOutlets, listProducts } from "./api";
+import { getRatingSummary, getThemeConfig, listCollections, listFeaturedReviews, listOutlets, listProducts } from "./api";
 import type { HomeSeed } from "./home-seed";
-import type { FeaturedReview, Product } from "./types";
+import type { FeaturedReview, Product, RatingSummary } from "./types";
 import type { ThemeConfig } from "./theme-config-types";
 import { productGridKey, productGridQuery, resolveReviewQuery, reviewKey, visibleSections } from "./home-section-queries";
 
@@ -18,6 +18,7 @@ export async function buildHomeSeed(shopSlug: string): Promise<HomeSeed | null> 
     listCollections: (s) => listCollections(s),
     listProducts: (s, o, c) => listProducts(s, o, c),
     listFeaturedReviews: (s, q) => listFeaturedReviews(s, q),
+    getRatingSummary: (s) => getRatingSummary(s),
   });
 }
 
@@ -25,6 +26,7 @@ export interface HomeSeedFetchers {
   listCollections: (shopSlug: string) => Promise<HomeSeed["collections"]>;
   listProducts: (shopSlug: string, outletId: number | undefined, collectionId: number | undefined) => Promise<Product[]>;
   listFeaturedReviews: (shopSlug: string, q: { limit: number; minRating?: number }) => Promise<FeaturedReview[]>;
+  getRatingSummary?: (shopSlug: string) => Promise<{ summary: RatingSummary | null }>;
 }
 
 // Pure apart from the injected fetchers, so it is unit-tested without a server.
@@ -53,7 +55,9 @@ export async function fetchHomeSeed(
     reviewQueries.set(reviewKey(q), q);
   }
 
-  const [collections, productEntries, reviewEntries] = await Promise.all([
+  const wantsRating = sections.some((s) => s.blocks?.some((b) => b.type === "rating_badge" && b.visible));
+
+  const [collections, productEntries, reviewEntries, rating] = await Promise.all([
     needsCollections ? api.listCollections(shopSlug).catch(() => undefined) : Promise.resolve(undefined),
     Promise.all(
       [...grids].map(async ([key, q]) => {
@@ -67,6 +71,7 @@ export async function fetchHomeSeed(
         return Array.isArray(list) ? ([key, list] as const) : null;
       }),
     ),
+    wantsRating && api.getRatingSummary ? api.getRatingSummary(shopSlug).catch(() => undefined) : Promise.resolve(undefined),
   ]);
 
   return {
@@ -74,5 +79,6 @@ export async function fetchHomeSeed(
     ...(collections ? { collections } : {}),
     products: Object.fromEntries(productEntries.filter((e) => e !== null)),
     reviews: Object.fromEntries(reviewEntries.filter((e) => e !== null)),
+    ...(rating ? { rating: rating.summary } : {}),
   };
 }

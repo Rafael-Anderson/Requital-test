@@ -344,6 +344,9 @@ export const DEFAULT_THEME_CONFIG: ThemeConfig = {
       settings: {
         contentPosition: 'center-center',
         height: 'medium',
+        artwork: 'petals',
+        textTone: 'light',
+        overlay: 35,
         scrollAnimation: 'none',
         visibility: 'both',
       },

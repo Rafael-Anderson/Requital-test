@@ -1,4 +1,4 @@
-import { IsObject, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsInt, IsObject, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 
 // This is the autosave target (PATCH /themes/:id) — updates the live draft
 // `config` only, never `publishedConfig`. `config` is loosely typed here
@@ -16,4 +16,9 @@ export class UpdateThemeDraftDto {
   @IsOptional()
   @IsObject()
   config?: Record<string, unknown>;
+
+  // The revision this edit was made on top of; see ThemesService.updateDraft.
+  @IsOptional()
+  @IsInt()
+  baseRevision?: number;
 }

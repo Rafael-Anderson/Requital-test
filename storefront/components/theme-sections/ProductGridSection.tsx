@@ -11,7 +11,8 @@ import { productGridKey, productGridQuery } from "@/lib/home-section-queries";
 import { editableAttrs } from "@/lib/editable-attrs";
 import { sanitizeDescriptionHtml } from "@/lib/sanitize-html";
 import { resolveTextElementStyle, resolvePriceElementStyle, resolveButtonFillStyle, resolveButtonHoverClass, resolveSecondaryButtonStyle, themeTextPresetStyle, productCardNameStyle } from "@/lib/theme-element-style";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Package } from "lucide-react";
+import PreviewEmpty from "./PreviewEmpty";
 import { useProductCardImageIndex } from "@/lib/use-product-card-image-index";
 import { computeAutoDiscountedPrice } from "@/lib/auto-discounts";
 import { resolveCardBadges, type ResolvedProductBadge } from "@/lib/product-badge";
@@ -185,6 +186,7 @@ function GridProductCard({
   nameStyle,
   badge,
   secondaryBadge,
+  salePriceStyle,
 }: {
   product: Product;
   // Post-G0 batch — this card's position in the grid, for the stagger
@@ -212,6 +214,7 @@ function GridProductCard({
   // Both null for an un-themed shop or when nothing applies.
   badge: ResolvedProductBadge | null;
   secondaryBadge: ResolvedProductBadge | null;
+  salePriceStyle: string | undefined;
   // Bug 7 fix: holds the raw currency CODE (e.g. "AED") now, not a
   // pre-computed text symbol - rendered via <CurrencySymbol /> below so
   // AED gets the real glyph instead of being stuck as plain text.
@@ -271,12 +274,7 @@ function GridProductCard({
             {currencyPrefix}
             {formatPriceAmount(discounted.originalPrice, shopCurrency)}
           </span>
-          {/* ponytail: the colour token only, not prices.salePriceStyle's
-              `strikethrough-only` variant that ProductCard also honours -
-              that would mean threading globalSettings.prices through this
-              card's already-long prop list for one enum. --color-sale-price
-              (which salePriceColor sets) applies either way. */}
-          <span className="text-sale-price">
+          <span className={salePriceStyle === "strikethrough-only" ? undefined : "text-sale-price"}>
             {currencyPrefix}
             {formatPriceAmount(discounted.discountedPrice, shopCurrency)}
           </span>
@@ -483,7 +481,9 @@ export default function ProductGridSection({ sectionId, settings, blocks }: { se
   const productCards = themeConfig?.globalSettings.productCards;
   const shopCartUsable = !!cardBlock && !!productCards;
 
-  if (!products || products.length === 0) return null;
+  if (!products || products.length === 0) {
+    return products ? <PreviewEmpty icon={Package} title="No products to show yet" hint="Products you add appear here by themselves. If you chose a collection, it is still empty." /> : null;
+  }
 
   return (
     <div className="theme-gutter-x theme-section-py mx-auto" style={{ maxWidth: "var(--theme-max-width, 80rem)" }}>
@@ -567,6 +567,7 @@ export default function ProductGridSection({ sectionId, settings, blocks }: { se
             nameStyle={productCards ? productCardNameStyle(productCards) : {}}
             badge={cardBadges.primary}
             secondaryBadge={cardBadges.secondary}
+            salePriceStyle={themeConfig?.globalSettings.prices?.salePriceStyle}
             desktopQuickAdd={
               shopCartUsable && productCards.quickAdd ? (
                 <QuickAddButton

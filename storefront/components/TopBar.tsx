@@ -38,6 +38,8 @@ function firstContactNumber(shop: Shop | null | undefined): string | undefined {
 }
 
 interface TopBarProps {
+  // The header is lying on a darkened hero photo (theme builder); only its header reads this.
+  overlay?: boolean;
   shopSlug: string;
   shop: Shop | null;
   customer: Customer | null;
@@ -228,6 +230,7 @@ export default function TopBar(props: TopBarProps) {
         customer={props.customer}
         count={props.count}
         config={themeConfig.header}
+        overlay={props.overlay}
       />
     );
   }

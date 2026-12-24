@@ -2,9 +2,10 @@
 
 import { useEffect, useState, type CSSProperties } from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, LayoutGrid } from "lucide-react";
 import { useShop } from "@/lib/shop-context";
 import { listCollections, resolveImageUrl } from "@/lib/api";
+import { shopLink } from "@/lib/shop-link";
 import { useHomeSeed } from "@/lib/home-seed";
 import { collectionCircleImage, collectionTileImage } from "@/lib/collection-thumb";
 import { editableAttrs } from "@/lib/editable-attrs";
@@ -19,6 +20,7 @@ import {
 import { selectTiles } from "@/components/home-layouts/FeaturedGrid";
 import type { Collection } from "@/lib/types";
 import type { ButtonStyleSettings, SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
+import PreviewEmpty from "./PreviewEmpty";
 import StoreImage from "@/components/StoreImage";
 
 // Tailwind's JIT scanner needs literal class strings. Mobile stays 2-up.
@@ -88,7 +90,9 @@ export default function FeaturedCollectionsSection({ sectionId, settings, blocks
     tiles = selectTiles(collections);
     if (maxCollections !== undefined) tiles = tiles.slice(0, maxCollections);
   }
-  if (tiles.length === 0) return null;
+  if (tiles.length === 0) {
+    return <PreviewEmpty icon={LayoutGrid} title="No collections to show yet" hint="Create a collection in Products and it appears here by itself." />;
+  }
 
   // Phase 4 — tile grid controls. All absent ⇒ the pre-existing
   // sm:grid-cols-4 / aspect-square / name-below layout.
@@ -111,7 +115,7 @@ export default function FeaturedCollectionsSection({ sectionId, settings, blocks
           dangerouslySetInnerHTML={{ __html: sanitizeDescriptionHtml(heading) }}
         />
       )}
-      {viewAllBlock?.visible && <ViewAll block={viewAllBlock} label={viewAllLabel} href={shopBasePath || "/"} sectionId={sectionId} previewMode={previewMode} secondary={themeConfig?.globalSettings.buttons.secondary} />}
+      {viewAllBlock?.visible && <ViewAll block={viewAllBlock} label={viewAllLabel} href={shopLink(viewAllBlock.settings.linkUrl, shopBasePath) ?? (shopBasePath || "/")} sectionId={sectionId} previewMode={previewMode} secondary={themeConfig?.globalSettings.buttons.secondary} />}
     </div>
   );
 

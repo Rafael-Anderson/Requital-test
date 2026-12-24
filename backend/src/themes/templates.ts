@@ -89,9 +89,14 @@ function section(type: ThemeSectionType, order: number, opts: SectionOpts = {}):
   };
 }
 
+// Until the shop adds a photo the hero shows a drawing in the shop's own colour; once it does,
+// the photo is darkened enough for white text to stay readable.
+const HERO_START = { artwork: 'petals', textTone: 'light', overlay: 35 };
+
 function hero(order: number, heading: string, ctaLabel: string, opts: SectionOpts = {}): ThemeSection {
   return section('hero', order, {
     ...opts,
+    settings: { ...HERO_START, ...opts.settings },
     blocks: [
       block('heading', { text: heading }),
       block('subheading', { text: '' }),
@@ -148,12 +153,11 @@ function newsletter(order: number, heading: string, subtext: string, opts: Secti
   });
 }
 
-function trustBar(order: number, items: { icon: string; text: string }[], rating: { rating: number; label: string; countUp?: boolean } | null, opts: SectionOpts = {}): ThemeSection {
+function trustBar(order: number, items: { icon: string; text: string }[], opts: SectionOpts = {}): ThemeSection {
   return section('trust_bar', order, {
     ...opts,
     blocks: [
       ...items.map((it) => block('trust_item', { icon: it.icon, text: it.text })),
-      ...(rating ? [block('rating_badge', { rating: rating.rating, label: rating.label, ...(rating.countUp ? { countUp: true } : {}) })] : []),
     ],
   });
 }
@@ -214,6 +218,7 @@ const atelier: ThemeConfig = (() => {
   g.radius = { preset: 'sharp' };
   g.density = { preset: 'spacious' };
   g.icons.corners = 'sharp'; // §8.7 item 4
+  g.buttons.shape = 'sharp';
   g.motion = { intensity: 'subtle', speed: 0.8, easing: 'gentle', smoothScroll: true }; // smoothScroll: §8.13.C item 8
   g.animations.cardHoverEffect = 'desaturate';
   g.animations.imageLoad = 'fade';
@@ -244,6 +249,7 @@ const atelier: ThemeConfig = (() => {
   // the hero, solid once scrolled past it.
   c.header.settings.scrollBehavior = 'reveal-on-hero';
   c.header.settings.transparentOnHero = true;
+  c.header.settings.overlayHero = true; // the header really sits over the hero photo (storefront/lib/header-overlay.ts)
   // Nav treatment (flaw A) — editorial underline-on-hover, in Atelier's
   // display serif (the pairing's heading font).
   c.header.blocks.find((b) => b.type === 'nav_menu')!.settings.style = 'underline';
@@ -251,10 +257,10 @@ const atelier: ThemeConfig = (() => {
   c.sections = [
     announcementOff(0),
     hero(1, 'Flowers for the occasions that matter', 'Enquire', { entrance: 'mask-reveal', settings: { contentPosition: 'bottom-left', height: 'large', heroLayout: 'full_bleed', showSlideIndicators: false, kenBurns: true } }), // §8.13.C item 10
-    richText(2, '<p>A studio practice. Seasonal stems, considered arrangements, and a small number of weddings and events each year.</p>', { entrance: 'fade-in', schemeId: 'scheme-2', settings: { contentWidth: 'narrow' } }),
+    richText(2, '<p>Seasonal stems and considered arrangements, for the days you want to remember.</p>', { entrance: 'fade-in', schemeId: 'scheme-2', settings: { contentWidth: 'narrow' } }),
     featuredCollections(3, 'Collections', { entrance: 'mask-reveal', settings: { columns: 3, aspectRatio: 'landscape', overlayText: true, motion: { stagger: true } } }),
     productGrid(4, { entrance: 'fade-in', settings: { columns: 2, cardStyle: 'minimal', imageAspect: 'portrait', motion: { stagger: true } } }),
-    imageText(5, 'Every arrangement is made to order in our studio.', { entrance: 'slide-left' }),
+    imageText(5, 'Every arrangement starts with the flowers themselves.', { entrance: 'slide-left' }),
     newsletter(6, 'Seasonal notes', 'Occasional letters on what is in season.', { settings: { successAnimation: true } }), // §8.7 item 5
   ];
 
@@ -279,6 +285,7 @@ const market: ThemeConfig = (() => {
   g.typography.h6.case = 'uppercase';
   g.radius = { preset: 'rounded' };
   g.density = { preset: 'compact' };
+  g.buttons.shape = 'rounded';
   g.motion = { intensity: 'standard', speed: 1.1, easing: 'snappy', scrollProgressBar: true }; // scrollProgressBar: §8.13.C item 14
   g.animations.cardHoverEffect = 'quick-add-slide';
   g.animations.imageLoad = 'fade';
@@ -316,7 +323,7 @@ const market: ThemeConfig = (() => {
   // their own row, nav centred below — matches
   // admin/lib/header-footer-presets.ts's 'contact-bar-centered-nav' preset.
   {
-    const contact = block('contact_bar_item', { kind: 'phone', value: '+971 4 000 0000', label: 'Call us' });
+    const contact = block('contact_bar_item', { kind: 'whatsapp', value: '', label: 'WhatsApp us' });
     const logo = block('logo', { zone: 'left' });
     const search = block('search_icon', { zone: 'right' });
     const cart = block('cart_icon', { zone: 'right' });
@@ -350,7 +357,6 @@ const market: ThemeConfig = (() => {
       ],
       // No rating badge in a template: a score and a review count must come
       // from the merchant's real numbers (they can add the block themselves).
-      null,
       { entrance: 'fade-in', schemeId: 'scheme-2' },
     ),
     featuredCollections(3, 'Shop by occasion', { entrance: 'fade-in', settings: { columns: 4, aspectRatio: 'landscape', overlayText: true, motion: { stagger: true } } }, true), // §8.13.C item 2
@@ -405,7 +411,7 @@ const bloom: ThemeConfig = (() => {
   // 'shine' in its own deferred block). No pressEffect — Bloom's bounce
   // already comes from its expressive/overshoot motion profile.
   g.buttons.primary.hoverEffect = 'shine';
-  g.buttons.primary.pill = true; // §8.13.C item 9 — pill buttons (via buttons.pillCornerRadius, not --theme-radius)
+  g.buttons.shape = 'pill';
   g.floatingElements = { whatsapp: { enabled: false, position: 'bottom_right' }, customButtons: [], backToTop: { enabled: true } }; // §8.13.C item 6
   // C1/C2 re-author — closes out Bloom's mobileNav + footer deferred items.
   c.header.settings.mobileNav = 'drawer';
@@ -416,7 +422,7 @@ const bloom: ThemeConfig = (() => {
   {
     const cta = block('footer_column', {
       title: 'Ready to send something joyful?',
-      links: [{ label: 'Start a gift', url: '/' }],
+      links: [{ label: 'Start a gift', url: '/#shop' }],
     });
     const social = block('footer_social');
     const copyright = block('footer_copyright');
@@ -427,13 +433,13 @@ const bloom: ThemeConfig = (() => {
     announcementOff(0),
     hero(1, 'Gifting made joyful', 'Start a gift', { entrance: 'blur-in', settings: { height: 'large', showSlideIndicators: true, parallax: true } }), // parallax: §8.13.C item 15
     featuredCollections(2, 'Shop by moment', { entrance: 'scale-in', settings: { columns: 3, aspectRatio: 'landscape', overlayText: true, motion: { stagger: true } } }),
-    imageText(3, 'Pick it. Personalise it. We deliver it. Three steps to a gift they will remember.', { entrance: 'slide-up', schemeId: 'scheme-2' }),
+    imageText(3, 'Pick it. Make it personal. Send it to someone you love.', { entrance: 'slide-up', schemeId: 'scheme-2' }),
     productGrid(4, { entrance: 'scale-in', settings: { columns: 3, cardStyle: 'elevated', imageAspect: 'portrait', motion: { entrance: 'scale-in', animateOnce: false } } }),
     testimonials(5, { entrance: 'rotate-in', settings: { motion: { stagger: true } } }),
     trustBar(6, [
       { icon: 'check', text: 'Secure checkout' },
       { icon: 'truck', text: 'Order tracking' },
-    ], null),
+    ]),
     newsletter(7, 'Stay in touch', 'News about new gifts and seasonal arrivals.', { settings: { successAnimation: true } }), // §8.7 item 5
   ];
 
@@ -466,6 +472,7 @@ const heritage: ThemeConfig = (() => {
   g.radius = { preset: 'subtle' };
   g.density = { preset: 'comfortable' };
   g.icons.corners = 'sharp'; // §8.7 item 4
+  g.buttons.shape = 'rounded';
   g.motion = { intensity: 'subtle', speed: 0.9, easing: 'standard' };
   g.animations.cardHoverEffect = 'shadow';
   g.animations.imageLoad = 'fade';
@@ -494,7 +501,7 @@ const heritage: ThemeConfig = (() => {
   // here with Heritage's own deep-green (not the admin preset's generic
   // placeholder colour).
   {
-    const contact = block('contact_bar_item', { kind: 'phone', value: '+971 4 000 0000', label: 'Call us' });
+    const contact = block('contact_bar_item', { kind: 'whatsapp', value: '', label: 'WhatsApp us' });
     const social = block('social_row', { links: [] });
     const logo = block('logo', { zone: 'left' });
     const nav = block('nav_menu', { zone: 'center', style: 'caps' }); // flaw A — letterspaced caps in Cormorant
@@ -518,30 +525,32 @@ const heritage: ThemeConfig = (() => {
   // "Multi-column" footer with authored Shop/Occasions/Company/Contact
   // columns + payment row + a separate bottom bar, per the deferred note.
   {
-    const shop = block('footer_column', { title: 'Shop', links: [{ label: 'All arrangements', url: '/' }] });
-    const occasions = block('footer_column', { title: 'Occasions', links: [{ label: 'Sympathy', url: '/' }, { label: 'Weddings', url: '/' }] });
-    const company = block('footer_column', { title: 'Company', links: [{ label: 'Our story', url: '/' }] });
-    const contactCol = block('footer_column', { title: 'Contact', links: [{ label: 'Corporate accounts', url: '/' }] });
+    // Only links that exist in every shop.
+    const shop = block('footer_column', { title: 'Shop', links: [{ label: 'All arrangements', url: '/#shop' }] });
+    const help = block('footer_column', {
+      title: 'Help',
+      links: [{ label: 'Track an order', url: '/orders/track' }, { label: 'My account', url: '/account' }],
+    });
     const social = block('footer_social');
     const copyright = block('footer_copyright');
     c.footer = {
-      settings: { columns: 4, showPaymentIcons: true, bottomBarSeparate: true },
-      blocks: [shop, occasions, company, contactCol, social, copyright],
+      settings: { columns: 3, showPaymentIcons: true, bottomBarSeparate: true },
+      blocks: [shop, help, social, copyright],
     };
   }
 
   c.sections = [
     announcementOff(0),
-    hero(1, 'Traditional florists, delivered with care', 'Shop the collection', { entrance: 'fade-in', settings: { contentPosition: 'center-center', height: 'medium', heroLayout: 'inset', cornerRadius: 4 } }),
+    hero(1, 'Flowers, arranged with care', 'Shop the collection', { entrance: 'fade-in', settings: { contentPosition: 'center-center', height: 'medium', heroLayout: 'inset', cornerRadius: 4 } }),
     trustBar(2, [
-      { icon: 'shield', text: 'Hand-tied by our florists' },
+      { icon: 'shield', text: 'Secure checkout' },
       { icon: 'truck', text: 'Order tracking' },
-      { icon: 'check', text: 'Corporate accounts welcome' },
-    ], null, { entrance: 'fade-in' }),
+      { icon: 'check', text: 'Your order, in your account' },
+    ], { entrance: 'fade-in' }),
     featuredCollections(3, 'Our collections', { entrance: 'fade-in', settings: { columns: 3, aspectRatio: 'landscape', overlayText: false } }, true), // §8.13.C item 2
     productGrid(4, { settings: { columns: 3, cardStyle: 'bordered', imageAspect: 'landscape' } }),
-    imageText(5, 'A florist you can rely on, serving homes, hotels, and offices.', { entrance: 'none', schemeId: 'scheme-2' }),
-    richText(6, '<p>Sympathy tributes, corporate contracts, and weekly office flowers. Speak to our team for bespoke arrangements.</p>', { entrance: 'fade-in' }),
+    imageText(5, 'Flowers for homes, celebrations and quiet thank-yous.', { entrance: 'none', schemeId: 'scheme-2' }),
+    richText(6, '<p>Looking for something particular? Get in touch and tell us about it.</p>', { entrance: 'fade-in' }),
     newsletter(7, 'Seasonal updates', 'Sign up for occasional news and updates.'),
   ];
 

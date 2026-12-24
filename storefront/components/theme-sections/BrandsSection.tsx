@@ -8,6 +8,8 @@ import { sanitizeDescriptionHtml } from "@/lib/sanitize-html";
 import { themeTextPresetStyle } from "@/lib/theme-element-style";
 import type { Brand } from "@/lib/types";
 import type { SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
+import { Tag } from "lucide-react";
+import PreviewEmpty from "./PreviewEmpty";
 import StoreImage from "@/components/StoreImage";
 
 // Mobile / desktop column counts per "logos per row" setting — literal
@@ -58,12 +60,7 @@ export default function BrandsSection({ settings }: { sectionId: string; setting
   }
 
   if (shown.length === 0) {
-    if (!previewMode) return null;
-    return (
-      <div className="mx-auto px-4 theme-section-py text-center text-sm text-zinc-500" style={{ maxWidth: "var(--theme-max-width, 80rem)" }}>
-        No brands yet. Add brands under Products to show them here.
-      </div>
-    );
+    return <PreviewEmpty icon={Tag} title="No brands yet" hint="Add brands under Products and their logos appear here." />;
   }
 
   function renderBrand(brand: Brand) {

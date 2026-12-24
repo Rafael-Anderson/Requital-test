@@ -5,6 +5,9 @@ import { useShop } from "@/lib/shop-context";
 import { editableAttrs } from "@/lib/editable-attrs";
 import { resolveTextElementStyle, themeTextPresetStyle } from "@/lib/theme-element-style";
 import { sanitizeDescriptionHtml } from "@/lib/sanitize-html";
+import { Type } from "lucide-react";
+import PreviewEmpty from "./PreviewEmpty";
+import SectionCta from "./SectionCta";
 import ThemeImageBlock from "./ThemeImageBlock";
 import type { SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
 
@@ -51,7 +54,9 @@ export default function RichTextSection({ sectionId, settings, blocks }: { secti
   const hasContent = visible.some(
     (b) => (b.type === "text" && typeof b.settings.text === "string" && b.settings.text) || b.type === "image",
   );
-  if (!hasContent) return null;
+  if (!hasContent) {
+    return <PreviewEmpty icon={Type} title="Add your text" hint="Shoppers see this section once you have written something." />;
+  }
 
   const width = CONTENT_WIDTH[settings.contentWidth as string] ?? CONTENT_WIDTH.medium;
   // Inside a scheme-tinted band the wrapper (SectionWrapper) supplies the
@@ -74,6 +79,13 @@ export default function RichTextSection({ sectionId, settings, blocks }: { secti
           style={{ ...themeTextPresetStyle("paragraph"), ...typographyStyle(settings.typography), ...resolveTextElementStyle(block.settings) }}
           dangerouslySetInnerHTML={{ __html: sanitizeDescriptionHtml(html) }}
         />
+      );
+    }
+    if (block.type === "cta") {
+      return (
+        <div key={block.id} className={width.center ? "text-center" : undefined}>
+          <SectionCta block={block} sectionId={sectionId} className="mt-1" />
+        </div>
       );
     }
     if (block.type === "image") {

@@ -627,6 +627,12 @@ export interface OrderLookupResult {
 
 // One merchant-approved review (GET /public/:shop/reviews/featured). Exactly
 // these four fields: no id, contact detail, order or full name ever arrives.
+// Average over every answered survey, one decimal.
+export interface RatingSummary {
+  average: number;
+  count: number;
+}
+
 export interface FeaturedReview {
   name: string;
   rating: number;
