@@ -298,6 +298,20 @@ describe('renderInvoiceHtml unverified address warning', () => {
   });
 });
 
+describe('customer note from the cart', () => {
+  it('prints escaped on the packing slip only', () => {
+    const cartNote = 'No <b>lilies</b>';
+    expect(
+      renderInvoiceHtml(data({ type: 'PACKING_SLIP', cartNote })),
+    ).toContain(
+      '<h3>Customer note</h3><p dir="auto">No &lt;b&gt;lilies&lt;/b&gt;</p>',
+    );
+    expect(renderInvoiceHtml(data({ type: 'INVOICE', cartNote }))).not.toContain(
+      'lilies',
+    );
+  });
+});
+
 describe('gift message', () => {
   const giftMessage = 'Happy birthday <b>Mum</b>\nعيد ميلاد سعيد';
 

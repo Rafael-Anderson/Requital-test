@@ -226,4 +226,28 @@ describe("opening a theme", () => {
     expect(result.current.view.page).toBeNull();
     step.mockRestore();
   });
+
+  it("keeps what was opened right after Back, however late the browser gets there", async () => {
+    const { result } = await open();
+    act(() => result.current.openPage("product"));
+    const step = vi.spyOn(window.history, "back").mockImplementation(() => undefined);
+    act(() => result.current.back());
+    expect(result.current.view.page).toBeNull(); // at once
+    act(() => result.current.openPage("product")); // the same page again, before the browser answered
+    await pause(200);
+    expect(result.current.view.page).toBe("product");
+    act(() => {
+      window.history.replaceState(null, "", "/theme/7/builder?panel=design");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(result.current.view.page).toBe("product");
+    expect(window.location.search).toContain("open=product");
+    // The next one is the person's own, and it closes the page.
+    act(() => {
+      window.history.replaceState(null, "", "/theme/7/builder?panel=design");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(result.current.view.page).toBeNull();
+    step.mockRestore();
+  });
 });

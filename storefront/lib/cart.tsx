@@ -43,6 +43,8 @@ export interface CartState {
   // GiftCardsService.validateCode call, never trusted from here, and the
   // actual draw-down happens server-side inside the order transaction.
   giftCardCode: string | null;
+  // The note for the shop, when the theme lets shoppers write one.
+  note?: string;
 }
 
 interface CartContextValue {
@@ -59,6 +61,8 @@ interface CartContextValue {
   removeItem: (productId: number, variantId?: number) => void;
   setDiscountCode: (code: string | null) => void;
   setGiftCardCode: (code: string | null) => void;
+  note: string;
+  setNote: (note: string) => void;
   clear: () => void;
 }
 
@@ -75,6 +79,8 @@ export const MAX_LINE_QUANTITY = 999;
 export const MAX_ORDER_LINES = 100;
 export const MAX_ORDER_UNITS = 1000;
 export const MAX_GIFT_CARD_UNITS = 20;
+// Same as cartNote in backend create-public-order.dto.ts.
+export const MAX_CART_NOTE = 500;
 
 type LineRef = Pick<CartItem, "productId" | "variantId" | "isGiftCard" | "maxStock">;
 
@@ -261,6 +267,10 @@ export function CartProvider({ shopSlug, children }: { shopSlug: string; childre
     setState((prev) => ({ ...prev, giftCardCode: code }));
   }, []);
 
+  const setNote = useCallback((note: string) => {
+    setState((prev) => ({ ...prev, note: note.slice(0, MAX_CART_NOTE) }));
+  }, []);
+
   const clear = useCallback(
     () => setState({ outletId: null, items: [], discountCode: null, giftCardCode: null }),
     [],
@@ -286,6 +296,8 @@ export function CartProvider({ shopSlug, children }: { shopSlug: string; childre
         removeItem,
         setDiscountCode,
         setGiftCardCode,
+        note: state.note ?? "",
+        setNote,
         clear,
       }}
     >

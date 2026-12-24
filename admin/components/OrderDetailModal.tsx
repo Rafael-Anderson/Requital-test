@@ -466,6 +466,13 @@ function DesktopOrderModal({ orderId, onClose, onChanged }: Props) {
                   })()}
                 </section>
 
+                {order.cartNote && (
+                  <section className="border border-gray-200 rounded-lg p-4 dark:border-white/10">
+                    <h3 className="font-medium mb-2">Customer note</h3>
+                    <p className="text-sm whitespace-pre-wrap break-words">{order.cartNote}</p>
+                  </section>
+                )}
+
                 {order.receiverMessage && (
                   <section className="border border-gray-200 rounded-lg p-4 dark:border-white/10">
                     <h3 className="font-medium mb-2">Receiver / greeting message</h3>

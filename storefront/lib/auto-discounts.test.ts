@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeAutoDiscountedPrice } from "./auto-discounts";
+import { compareAtPrices, computeAutoDiscountedPrice } from "./auto-discounts";
 import type { AutoDiscount } from "./types";
 
 function fixtureProduct(overrides: Partial<{ id: number; price: string; collections: { id: number }[] }> = {}) {
@@ -74,5 +74,13 @@ describe("computeAutoDiscountedPrice", () => {
     });
     const result = computeAutoDiscountedPrice(product, [smaller, larger]);
     expect(result).toEqual({ originalPrice: 100, discountedPrice: 70 });
+  });
+});
+
+describe("compareAtPrices", () => {
+  it("is the old and the new price, only when the old one is higher and the product has a price of its own", () => {
+    expect(compareAtPrices({ price: "90", compareAtPrice: "120.50" })).toEqual({ originalPrice: 120.5, discountedPrice: 90 });
+    for (const compareAtPrice of [null, "90", "80"]) expect(compareAtPrices({ price: "90", compareAtPrice })).toBeNull();
+    expect(compareAtPrices({ price: "90", compareAtPrice: "120", isGiftCard: true })).toBeNull();
   });
 });

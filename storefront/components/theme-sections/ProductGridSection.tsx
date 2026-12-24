@@ -14,7 +14,7 @@ import { resolveTextElementStyle, resolvePriceElementStyle, resolveButtonFillSty
 import { ArrowRight, Package } from "lucide-react";
 import PreviewEmpty from "./PreviewEmpty";
 import { useProductCardImageIndex } from "@/lib/use-product-card-image-index";
-import { computeAutoDiscountedPrice } from "@/lib/auto-discounts";
+import { compareAtPrices, computeAutoDiscountedPrice } from "@/lib/auto-discounts";
 import { resolveCardBadges, type ResolvedProductBadge } from "@/lib/product-badge";
 import { stockLabel } from "@/lib/stock-label";
 import { cardDensity, cardTextAlignClass, resolveCardAspectClass, resolveCardStyleClass } from "@/lib/product-card-style";
@@ -187,6 +187,7 @@ function GridProductCard({
   badge,
   secondaryBadge,
   salePriceStyle,
+  showCompareAt,
 }: {
   product: Product;
   // Post-G0 batch — this card's position in the grid, for the stagger
@@ -215,6 +216,7 @@ function GridProductCard({
   badge: ResolvedProductBadge | null;
   secondaryBadge: ResolvedProductBadge | null;
   salePriceStyle: string | undefined;
+  showCompareAt: boolean;
   // Bug 7 fix: holds the raw currency CODE (e.g. "AED") now, not a
   // pre-computed text symbol - rendered via <CurrencySymbol /> below so
   // AED gets the real glyph instead of being stuck as plain text.
@@ -243,6 +245,7 @@ function GridProductCard({
     cycle: showCarousel,
     swapOnHover: cardHoverEffect === "swap",
   });
+  const reduced = discounted ?? (showCompareAt ? compareAtPrices(product) : null);
   const isOverlay = cardStyleKey === "overlay";
   const currencyPrefix =
     showCurrencyCode && shopCurrency ? (
@@ -268,15 +271,15 @@ function GridProductCard({
       {...(priceBlock ? editableAttrs(previewMode, { id: priceBlock.id, sectionId, type: "product_price" }) : {})}
       style={priceBlock ? resolvePriceElementStyle(priceBlock.settings) : undefined}
     >
-      {discounted ? (
+      {reduced ? (
         <>
           <span className="line-through text-price-main font-normal me-1.5">
             {currencyPrefix}
-            {formatPriceAmount(discounted.originalPrice, shopCurrency)}
+            {formatPriceAmount(reduced.originalPrice, shopCurrency)}
           </span>
           <span className={salePriceStyle === "strikethrough-only" ? undefined : "text-sale-price"}>
             {currencyPrefix}
-            {formatPriceAmount(discounted.discountedPrice, shopCurrency)}
+            {formatPriceAmount(reduced.discountedPrice, shopCurrency)}
           </span>
         </>
       ) : (
@@ -568,6 +571,7 @@ export default function ProductGridSection({ sectionId, settings, blocks }: { se
             badge={cardBadges.primary}
             secondaryBadge={cardBadges.secondary}
             salePriceStyle={themeConfig?.globalSettings.prices?.salePriceStyle}
+            showCompareAt={themeConfig?.globalSettings.prices?.showCompareAt === true}
             desktopQuickAdd={
               shopCartUsable && productCards.quickAdd ? (
                 <QuickAddButton

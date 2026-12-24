@@ -7,6 +7,7 @@ import { useShop } from "@/lib/shop-context";
 import { useCart } from "@/lib/cart";
 import { quoteCartTax } from "@/lib/order-tax";
 import PromoCodeField from "@/components/PromoCodeField";
+import CartNote from "@/components/CartNote";
 import CartLineItems from "@/components/CartLineItems";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
 import EmptyCartState from "@/components/EmptyCartState";
@@ -42,6 +43,7 @@ export default function CartPage() {
     <StorefrontPageShell variant="medium">
       <h1 className="text-2xl font-semibold mb-4">Your cart</h1>
       <CartLineItems />
+      <CartNote className="mt-4" />
       <div className="mt-4">
         <PromoCodeField
           shopSlug={shopSlug}

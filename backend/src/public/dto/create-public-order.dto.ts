@@ -161,6 +161,12 @@ export class CreatePublicOrderDto {
   @IsString()
   receiverMessage?: string;
 
+  // The note written in the cart (theme setting cart.orderNote).
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  cartNote?: string;
+
   // A separate RECEIVER, sent only when the shopper ticked "Receiver is someone
   // else". Both or neither (the service rejects one without the other); absent =
   // the customer is the receiver and nothing is stored. Same phone rule as

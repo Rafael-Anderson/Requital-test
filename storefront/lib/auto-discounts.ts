@@ -37,3 +37,11 @@ export function computeAutoDiscountedPrice(
   if (bestAmount <= 0) return null;
   return { originalPrice: price, discountedPrice: price - bestAmount };
 }
+
+/** The product's own "compare at" price as a reduction, or null when it is not above the price. */
+export function compareAtPrices(product: { price: string; compareAtPrice: string | null; isGiftCard?: boolean }): AutoDiscountedPrice | null {
+  if (product.isGiftCard) return null;
+  const price = Number(product.price);
+  const compareAt = Number(product.compareAtPrice ?? 0);
+  return compareAt > price && price > 0 ? { originalPrice: compareAt, discountedPrice: price } : null;
+}

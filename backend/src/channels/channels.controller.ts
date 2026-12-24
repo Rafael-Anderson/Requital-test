@@ -19,6 +19,7 @@ import { ChannelOrdersService } from './channel-orders.service';
 import { ChannelIngestionService } from './channel-ingestion.service';
 import { ChannelProviderRegistry } from './channel-provider.registry';
 import {
+  ClearLateChannelOrdersDto,
   CreateChannelConnectionDto,
   CreateChannelMappingDto,
   ListChannelOrdersQueryDto,
@@ -196,6 +197,15 @@ export class ChannelsController {
     @Query() q: ListChannelOrdersQueryDto,
   ) {
     return this.orders.list(ctx, q);
+  }
+
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
+  @Post('orders/clear-late')
+  clearLate(
+    @CurrentUser() ctx: TenantContext,
+    @Body() dto: ClearLateChannelOrdersDto,
+  ) {
+    return this.orders.clearLate(ctx, dto.outletId);
   }
 
   @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')

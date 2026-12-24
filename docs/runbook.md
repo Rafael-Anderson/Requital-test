@@ -934,6 +934,7 @@ This project's migrations are hand-authored `migration.sql` files applied by `np
 | `20270105100000_manual_refund_and_retry_time` | Safe to leave in place | Additive nullable columns on `orderreturn`. Older code ignores them; a refund marked as done by hand shows there as a plain manual refund |
 | `20270105110000_staff_order_push` | Safe to leave in place | One nullable column, `order.staffPushedAt`. Older code ignores it and sends no new-order notifications |
 | `20270106100000_theme_versions` | Safe to leave in place | One new table and `theme.revision` (default 0). Older code ignores both; publishing still works there and keeps no history |
+| `20270108100000_cart_note_and_swatches` | Safe to leave in place | Two nullable columns, `order.cartNote` and `productoptionvalue.color`. Older code ignores both |
 
 For any "Data-loss revert" row above, the actually-safe rollback procedure is: **restore from a backup taken before the migration was applied** (see Backup/Restore above), not attempt the down-path against a live database that already has real post-migration data in it. The down-paths listed are what you'd run to make the *schema* match a pre-migration state, not to un-lose the data that lived in the tables/columns being dropped.
 

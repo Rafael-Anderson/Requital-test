@@ -350,6 +350,8 @@ export interface ProductOptionValue {
   id: number;
   value: string;
   order: number;
+  // #rrggbb, or null when the merchant chose none.
+  color?: string | null;
 }
 
 export interface ProductOption {
@@ -505,6 +507,8 @@ export interface CreateOrderPayload {
   deliveryTimeSlot?: string;
   deliveryNotes?: string;
   receiverMessage?: string;
+  // Written in the cart, sent only when the theme's cart.orderNote is on.
+  cartNote?: string;
   // A separate receiver; both or neither. Sent only when the shopper ticked
   // "Receiver is someone else".
   receiverName?: string;

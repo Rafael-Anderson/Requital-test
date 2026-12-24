@@ -45,6 +45,8 @@ export interface InvoiceHtmlData {
   // The message to the receiver (the gift card text). Printed on the packing slip
   // only: it is private, and no part of an invoice or a credit note.
   giftMessage?: string | null;
+  // What the shopper wrote in the cart. Packing slip only, like the gift message.
+  cartNote?: string | null;
   notes: string | null;
   shopName: string;
   shopAddress: string | null;
@@ -180,6 +182,11 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
   const giftBlock =
     data.type === 'PACKING_SLIP' && giftMessage
       ? `<div class="gift-message"><h3>Gift message</h3><p dir="auto">${escapeHtml(giftMessage)}</p></div>`
+      : '';
+  const cartNote = data.cartNote?.trim();
+  const noteBlock =
+    data.type === 'PACKING_SLIP' && cartNote
+      ? `<div class="gift-message"><h3>Customer note</h3><p dir="auto">${escapeHtml(cartNote)}</p></div>`
       : '';
 
   // THE ARITHMETIC. This column is something a merchant, a customer and an
@@ -342,7 +349,7 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
   ${showMoney ? `<table class="totals">${totalsRows}</table>` : ''}
   ${breakdownTable}
 
-  ${giftBlock}
+  ${noteBlock}${giftBlock}
 
   ${codBlock}
 

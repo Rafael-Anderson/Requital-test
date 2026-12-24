@@ -252,10 +252,13 @@ describe('confirmation email content', () => {
     const d = base({
       deliveryNotes: 'Ring twice',
       giftMessage: 'Happy birthday!',
+      cartNote: 'No lilies please',
     });
     const withNotes = renderOrderConfirmationHtml(d);
     expect(withNotes).toContain('Ring twice');
     expect(withNotes).toContain('Happy birthday!');
+    expect(withNotes).toContain('No lilies please');
+    expect(renderOrderConfirmationText(d)).toContain('Order note: No lilies please');
     expect(renderOrderConfirmationText(d)).toContain('Gift message: Happy birthday!');
   });
 
@@ -320,6 +323,7 @@ describe('HTML escaping of every customer and merchant typed value', () => {
     deliveryTimeSlot: evil,
     deliveryNotes: evil,
     giftMessage: evil,
+    cartNote: evil,
     discountAmount: '5.00',
     discountCode: evil,
     shopName: evil,

@@ -4,6 +4,7 @@ import type {
   ChannelConnectionUpdate,
   ChannelOrderState,
   ChannelProviderInfo,
+  ClearLateResult,
 } from "./types";
 
 // Marketplace names as a merchant reads them. A provider not listed falls back
@@ -36,6 +37,7 @@ export const CHANNEL_STATE_LABELS: Record<ChannelOrderState, string> = {
   accepted: "Accepted",
   rejected: "Rejected",
   cancelled_upstream: "Cancelled by the marketplace",
+  cleared_late: "Cleared: time to accept passed",
 };
 
 export const CHANNEL_STATE_HINTS: Record<ChannelOrderState, string> = {
@@ -45,6 +47,7 @@ export const CHANNEL_STATE_HINTS: Record<ChannelOrderState, string> = {
   accepted: "You accepted this order. Prepare it like any other order.",
   rejected: "This order was rejected and any held stock was released.",
   cancelled_upstream: "The marketplace cancelled this order. Any held stock was released.",
+  cleared_late: "Cleared from this list after its time to accept passed. Any held stock was released. The marketplace was not told anything.",
 };
 
 export function channelStateLabel(state: string): string {
@@ -54,6 +57,18 @@ export function channelStateLabel(state: string): string {
 // The marketplace's own status word, shown only as secondary detail.
 export function externalStatusLabel(status: string): string {
   return status.replace(/[_-]+/g, " ").replace(/^./, (c) => c.toUpperCase());
+}
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+// What one press of "Clear late orders" did, in one or two sentences.
+export function clearLateSummary(r: ClearLateResult): string {
+  const said = [r.cleared + r.closedThere > 0 ? `${count(r.cleared + r.closedThere, "late order", "late orders")} cleared.` : "Nothing was cleared."];
+  if (r.acceptedThere === 1) said.push("1 order was accepted on the marketplace, so it carries on here.");
+  if (r.acceptedThere > 1) said.push(`${r.acceptedThere} orders were accepted on the marketplace, so they carry on here.`);
+  if (r.unchecked > 0) said.push(`We could not check ${count(r.unchecked, "recent order", "recent orders")} with the marketplace. Try again later.`);
+  else if (r.left > r.acceptedThere) said.push(`${r.left} still to clear. Press the button again.`);
+  return said.join(" ");
 }
 
 export interface Deadline {

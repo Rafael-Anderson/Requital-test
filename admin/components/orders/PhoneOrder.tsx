@@ -353,6 +353,7 @@ export default function PhoneOrder({ orderId }: { orderId: number }) {
               </li>
             ))}
           </ul>
+          {order.cartNote && <p className={`mb-3 whitespace-pre-wrap break-words rounded-xl bg-page px-3.5 py-3 text-[15px] dark:bg-white/5 ${TITLE}`}>Customer note: {order.cartNote}</p>}
           {order.receiverMessage && <p className={`mb-3 whitespace-pre-wrap break-words rounded-xl bg-page px-3.5 py-3 text-[15px] dark:bg-white/5 ${TITLE}`}>Card: {order.receiverMessage}</p>}
           <dl className={`space-y-2 pt-3 text-[15px] ${LINE}`}>
             {(discount > 0 || order.orderitem.length > 1) && <Row name="Items" value={<Money amount={subtotal} currency={order.currency} />} />}

@@ -87,6 +87,11 @@ type OrderForInvoiceV1 = Omit<OrderForInvoice, 'regionName'> & {
   emirate: string | null;
 };
 
+interface SlipMessages {
+  giftMessage: string | null;
+  cartNote: string | null;
+}
+
 @Injectable()
 export class InvoicesService {
   constructor(
@@ -226,23 +231,26 @@ export class InvoicesService {
       throw new NotFoundException(`Order ${invoice.orderId} not found`);
     }
     // Read live and passed beside the order, never inside it: the order object is
-    // what an invoice snapshot freezes, and the gift message is not part of one.
-    const giftMessage =
+    // what an invoice snapshot freezes, and the gift message and the customer's note are not part of one.
+    const messages =
       invoice.type === 'PACKING_SLIP'
-        ? await this.loadGiftMessage(invoice.orderId, ctx.shopId)
+        ? await this.loadSlipMessages(invoice.orderId, ctx.shopId)
         : null;
-    return this.buildHtml(invoice, order, giftMessage);
+    return this.buildHtml(invoice, order, messages);
   }
 
-  private async loadGiftMessage(
+  private async loadSlipMessages(
     orderId: number,
     shopId: number,
-  ): Promise<string | null> {
+  ): Promise<SlipMessages> {
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT receiverMessage FROM \`order\` WHERE id = ? AND shopId = ?`,
+      `SELECT receiverMessage, cartNote FROM \`order\` WHERE id = ? AND shopId = ?`,
       [orderId, shopId],
     );
-    return (rows[0]?.receiverMessage as string | null) ?? null;
+    return {
+      giftMessage: (rows[0]?.receiverMessage as string | null) ?? null,
+      cartNote: (rows[0]?.cartNote as string | null) ?? null,
+    };
   }
 
   // Storefront counterpart of renderHtml above — scoped by (shopId,
@@ -397,7 +405,7 @@ export class InvoicesService {
   private buildHtml(
     invoice: InvoiceRow,
     liveOrder: OrderForInvoice,
-    giftMessage: string | null = null,
+    messages: SlipMessages | null = null,
   ): string {
     const { order } = this.resolveRenderSource(invoice, liveOrder);
     // Grouped from the CAPTURED per-line figures, never recomputed from a live
@@ -421,7 +429,7 @@ export class InvoicesService {
         taxInclusive: invoice.taxInclusive,
         orderTaxAmount: invoice.taxAmount,
       }),
-      giftMessage,
+      ...messages,
       notes: invoice.notes,
       shopName: order.shopDisplayName ?? order.shopName,
       shopAddress: order.shopAddress,

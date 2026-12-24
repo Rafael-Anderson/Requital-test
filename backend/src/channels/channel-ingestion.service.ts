@@ -39,6 +39,9 @@ import {
   type ParsedChannelEvent,
 } from './channel.types';
 
+export const CLEARED_BUT_ACCEPTED =
+  'The marketplace says this order was accepted after you cleared it here. Check it there.';
+
 const logger = createLogger('ChannelIngestion');
 
 // Inbox retry policy. The marketplace's own acceptance window is short (Deliveroo
@@ -1050,7 +1053,7 @@ export class ChannelIngestionService {
     } else {
       await this.db.execute(
         `UPDATE channelorder SET externalStatus = ?, updatedAt = ?
-          WHERE id = ? AND shopId = ? AND state NOT IN ('rejected', 'cancelled_upstream')`,
+          WHERE id = ? AND shopId = ? AND state NOT IN ('rejected', 'cancelled_upstream', 'cleared_late')`,
         [ev.externalStatus.slice(0, 32), new Date(), co.id, co.shopId],
       );
     }
@@ -1077,9 +1080,21 @@ export class ChannelIngestionService {
       [externalStatus.slice(0, 32), new Date(), co.id, co.shopId],
     );
     if (res.affectedRows === 0) {
+      // Cleared here as too late, but live on the marketplace after all: say so.
+      await this.db.execute(
+        `UPDATE channelorder SET externalStatus = ?, lastError = ?, updatedAt = ?
+          WHERE id = ? AND shopId = ? AND state = 'cleared_late'`,
+        [
+          externalStatus.slice(0, 32),
+          CLEARED_BUT_ACCEPTED,
+          new Date(),
+          co.id,
+          co.shopId,
+        ],
+      );
       await this.db.execute(
         `UPDATE channelorder SET externalStatus = ?, updatedAt = ?
-          WHERE id = ? AND shopId = ? AND state NOT IN ('rejected', 'cancelled_upstream')`,
+          WHERE id = ? AND shopId = ? AND state NOT IN ('rejected', 'cancelled_upstream', 'cleared_late')`,
         [externalStatus.slice(0, 32), new Date(), co.id, co.shopId],
       );
       return;
@@ -1108,6 +1123,22 @@ export class ChannelIngestionService {
     }
   }
 
+  // Staff cleared an order whose time to accept has passed. The marketplace is not
+  // told, so externalStatus keeps its last word and the state says who closed it.
+  // false = the order was answered, settled or already cleared meanwhile.
+  async clearLate(co: ChannelorderRow, actor: TenantContext): Promise<boolean> {
+    const now = new Date();
+    const res = await this.db.execute(
+      `UPDATE channelorder SET state = 'cleared_late', canonical = NULL, updatedAt = ?
+        WHERE id = ? AND shopId = ? AND acceptBy < ?
+          AND state IN ('needs_mapping', 'pending_acceptance')`,
+      [now, co.id, co.shopId, now],
+    );
+    if (res.affectedRows === 0) return false;
+    await this.cancelOrderOfClosedLink(co.id, co.shopId, actor);
+    return true;
+  }
+
   // Rejected or cancelled upstream: the state moves by CAS and the order goes
   // through the ordinary cancel path (status CAS + stock release by the
   // consumption record + invoice marker).
@@ -1121,7 +1152,7 @@ export class ChannelIngestionService {
     // finished has no use for the customer details it still holds.
     await this.db.execute(
       `UPDATE channelorder SET state = ?, externalStatus = ?, canonical = NULL, updatedAt = ?
-        WHERE id = ? AND shopId = ? AND state IN ('needs_mapping', 'pending_acceptance', 'accepted')`,
+        WHERE id = ? AND shopId = ? AND state IN ('needs_mapping', 'pending_acceptance', 'accepted', 'cleared_late')`,
       [newState, externalStatus.slice(0, 32), new Date(), co.id, co.shopId],
     );
     await this.cancelOrderOfClosedLink(co.id, co.shopId, actor);
@@ -1146,7 +1177,9 @@ export class ChannelIngestionService {
     if (
       !link ||
       link.orderId === null ||
-      (link.state !== 'rejected' && link.state !== 'cancelled_upstream')
+      !['rejected', 'cancelled_upstream', 'cleared_late'].includes(
+        link.state as string,
+      )
     )
       return;
     const ctx = actor ?? (await this.systemContext(shopId));

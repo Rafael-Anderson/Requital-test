@@ -568,8 +568,8 @@ export class ProductCatalogService {
           const newOptionId = (optResult as { insertId: number }).insertId;
           for (const value of option.productoptionvalue) {
             const [valResult] = await conn.query(
-              `INSERT INTO productoptionvalue (optionId, value, \`order\`) VALUES (?, ?, ?)`,
-              [newOptionId, value.value, value.order],
+              `INSERT INTO productoptionvalue (optionId, value, \`order\`, color) VALUES (?, ?, ?, ?)`,
+              [newOptionId, value.value, value.order, value.color],
             );
             optionValueIdMap.set(
               value.id,
@@ -1114,6 +1114,16 @@ export class ProductCatalogService {
       values: dedupeCaseInsensitive(
         o.values.map((v) => v.trim()).filter(Boolean),
       ),
+      // Lower-cased value -> colour. Undefined = an older client that does not know
+      // colours: the saved ones stay.
+      colors:
+        o.colors &&
+        new Map(
+          o.values.map((v, i) => [
+            v.trim().toLowerCase(),
+            o.colors![i]?.toLowerCase() || null,
+          ]),
+        ),
     }));
     for (const o of cleanedOptions) {
       if (o.values.length === 0) {
@@ -1190,17 +1200,18 @@ export class ProductCatalogService {
         for (let j = 0; j < target.values.length; j++) {
           const value = target.values[j];
           const match = existingByValue.get(value.toLowerCase());
+          const color = target.colors?.get(value.toLowerCase());
           if (match) {
             existingByValue.delete(value.toLowerCase());
             await conn.query(
-              `UPDATE productoptionvalue SET value = ?, \`order\` = ? WHERE id = ?`,
-              [value, j, match.id],
+              `UPDATE productoptionvalue SET value = ?, \`order\` = ?, color = ? WHERE id = ?`,
+              [value, j, color === undefined ? match.color : color, match.id],
             );
             valueIds.push(match.id as number);
           } else {
             const [valResult] = await conn.query(
-              `INSERT INTO productoptionvalue (optionId, value, \`order\`) VALUES (?, ?, ?)`,
-              [optionId, value, j],
+              `INSERT INTO productoptionvalue (optionId, value, \`order\`, color) VALUES (?, ?, ?, ?)`,
+              [optionId, value, j, color ?? null],
             );
             valueIds.push((valResult as { insertId: number }).insertId);
           }

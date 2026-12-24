@@ -24,6 +24,7 @@ let context: BrowserContext;
 let token = '';
 let productSlug = '';
 let goneSlug = '';
+let choicesSlug = '';
 let productId = 0;
 const slugs = { shown: '', long: '' };
 const shops = new Map<string, ShopFrame>();
@@ -44,12 +45,15 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     images: [{ url: '/uploads/guard-1.png' }, { url: '/uploads/guard-2.png' }, { url: '/uploads/guard-3.png' }], shortSummary: 'A short line', description: '<p>Longer words</p>',
     collectionIds: [seed.collectionId, second.id], trackInventory: true, vendor: 'Guard studio', estimatedDeliveryTimeFrom: 1, estimatedDeliveryTimeTo: 2, estimatedDeliveryTimeUnit: 'days',
   });
-  const gone = await call('/products', 'POST', { name: 'Guard sold out', price: 50, sku: `GUARD-${run}-2`, status: 'Available', thumbnail: '/uploads/guard-2.png', images: [{ url: '/uploads/guard-2.png' }, { url: '/uploads/guard-3.png' }], collectionIds: [seed.collectionId], trackInventory: true });
+  const gone = await call('/products', 'POST', { name: 'Guard sold out', price: 50, compareAtPrice: 70, sku: `GUARD-${run}-2`, status: 'Available', thumbnail: '/uploads/guard-2.png', images: [{ url: '/uploads/guard-2.png' }, { url: '/uploads/guard-3.png' }], collectionIds: [seed.collectionId], trackInventory: true });
   await call('/menu-items', 'POST', { label: 'Guard menu', type: 'LINK', collectionId: seed.collectionId });
   await call('/menu-items', 'POST', { label: 'Guard more', type: 'DROPDOWN', collections: [{ collectionId: second.id, sortOrder: 0 }] });
   await call('/menu-items', 'POST', { label: 'Guard big', type: 'MEGA', columns: [{ title: 'Guard column', sortOrder: 0, links: [{ label: 'Guard link', linkType: 'COLLECTION', collectionId: second.id, sortOrder: 0 }] }] });
   await call('/products/stock/bulk-adjust', 'PATCH', { outletId: seed.outletId, adjustments: [{ productId: product.id, delta: 50 }, { productId: gone.id, delta: 1 }] });
   await call('/products/stock/bulk-adjust', 'PATCH', { outletId: seed.outletId, adjustments: [{ productId: gone.id, delta: -1 }] });
+  // A product with choices, one colour each.
+  const choices = await call('/products', 'POST', { name: 'Guard choices', price: 40, sku: `GUARD-${run}-3`, status: 'Available', thumbnail: '/uploads/guard-3.png', collectionIds: [second.id] });
+  await call(`/products/${choices.id}/options`, 'PUT', { options: [{ name: 'Colour', values: ['Red', 'Blue'], colors: ['#c0392b', '#2c5aa0'] }] });
   await call(`/collections/${seed.collectionId}`, 'PATCH', { image: '/uploads/guard-1.png' });
   await call(`/outlets/${seed.outletId}`, 'PATCH', { deliveryEnabled: true, pickupEnabled: true, deliveryRadiusKm: 50, latitude: 25.2, longitude: 55.27 });
   // More than one page of products.
@@ -60,6 +64,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   productSlug = product.slug;
   productId = product.id;
   goneSlug = gone.slug;
+  choicesSlug = choices.slug;
   const all = await call<{ id: number; slug: string }[]>('/collections');
   slugs.shown = all.find((c) => c.id === seed.collectionId)!.slug;
   slugs.long = all.find((c) => c.id === long.id)!.slug;
@@ -110,7 +115,7 @@ async function shopAt(page: string, phone: boolean): Promise<ShopFrame> {
   const key = `${page}|${phone}`;
   const open = shops.get(key);
   if (open) return open;
-  const path = { home: '', collection: `/collections/${slugs.shown}`, long: `/collections/${slugs.long}`, product: `/products/${productSlug}`, soldOut: `/products/${goneSlug}`, cart: '/cart' }[page] ?? '';
+  const path = { home: '', collection: `/collections/${slugs.shown}`, long: `/collections/${slugs.long}`, product: `/products/${productSlug}`, soldOut: `/products/${goneSlug}`, choices: `/products/${choicesSlug}`, cart: '/cart' }[page] ?? '';
   const src = `${STOREFRONT_URL}/${seed.subdomain}${path}?preview=true&themeId=${themeId}&previewToken=${encodeURIComponent(token)}`;
   // The API answers 100 requests a minute for one address and earlier specs use the same one. A page that
   // was refused its menu or products shows nothing for their settings to change: open it again a minute later.
@@ -271,6 +276,20 @@ for (const design of DESIGN_PAGES) {
     report(dead);
   });
 }
+
+test('a collection tile fills its card in every shape and number of columns, with and without a photo', async () => {
+  const shop = await shopAt('home', false);
+  const strips: string[] = [];
+  for (const columns of [2, 3, 4, 5, 6, 7, 8]) {
+    for (const aspectRatio of ['square', 'portrait', 'landscape']) {
+      await shop.show(homeWith({ ...newSection('featured_collections'), id: 'guard-target', settings: { ...newSection('featured_collections').settings, columns, aspectRatio, displayStyle: 'tiles' } } as ThemeSection));
+      const gaps = await shop.frame.locator('a.group[href*="/collections/"], a.group:not([href])').evaluateAll((cards) => cards.map((c) => c.clientWidth - c.firstElementChild!.getBoundingClientRect().width));
+      expect(gaps.length).toBeGreaterThan(1); // one with a photo, the others without
+      if (gaps.some((g) => Math.abs(g) > 1)) strips.push(`${columns} columns, ${aspectRatio}: ${gaps.join(', ')}`);
+    }
+  }
+  expect(strips).toEqual([]);
+});
 
 test('what is published is what the preview showed, browser icon included', async () => {
   const config = homeWith({ ...newSection('product_grid'), id: 'guard-target' });

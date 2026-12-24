@@ -4,7 +4,9 @@ import {
   ArrayNotEmpty,
   IsArray,
   IsNotEmpty,
+  IsOptional,
   IsString,
+  Matches,
   MaxLength,
   ValidateNested,
 } from 'class-validator';
@@ -22,6 +24,13 @@ class ProductOptionInput {
   @ArrayNotEmpty()
   @IsString({ each: true })
   values: string[];
+
+  // The colour of each value, in the same order; "" = none. Left out = keep the
+  // saved colours.
+  @IsOptional()
+  @IsArray()
+  @Matches(/^(#[0-9a-fA-F]{6})?$/, { each: true })
+  colors?: string[];
 }
 
 // Full replace, same convention as collectionIds/tags on UpdateProductDto — an

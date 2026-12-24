@@ -27,6 +27,8 @@ export interface OrderRow {
   deliveryTimeSlot: string | null;
   deliveryNotes: string | null;
   receiverMessage: string | null;
+  // Written by the shopper in the cart (theme setting cart.orderNote).
+  cartNote: string | null;
   // The person who gets the order, when it is not the customer. NULL both = the customer.
   receiverName: string | null;
   receiverPhone: string | null;
@@ -562,6 +564,8 @@ export interface ProductoptionvalueRow {
   optionId: number;
   value: string;
   order: number;
+  // #rrggbb; NULL = the merchant chose no colour.
+  color: string | null;
 }
 
 export interface CollectionRow {

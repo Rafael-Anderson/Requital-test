@@ -99,7 +99,7 @@ export interface AssembledProduct {
     id: number;
     name: string;
     order: number;
-    productoptionvalue: { id: number; value: string; order: number }[];
+    productoptionvalue: { id: number; value: string; order: number; color: string | null }[];
   }[];
   productvariant: AssembledVariant[];
   productingredient: AssembledIngredientLink[];
@@ -184,7 +184,7 @@ export class ProductReadService {
         productIds,
       ),
       this.db.query<RowDataPacket[]>(
-        `SELECT po.*, pov.id AS valueId, pov.value AS valueValue, pov.order AS valueOrder
+        `SELECT po.*, pov.id AS valueId, pov.value AS valueValue, pov.order AS valueOrder, pov.color AS valueColor
          FROM productoption po
          LEFT JOIN productoptionvalue pov ON pov.optionId = po.id
          WHERE po.productId IN (${idList})
@@ -234,7 +234,7 @@ export class ProductReadService {
     }
     const optionsByProduct = new Map<
       number,
-      Map<number, { id: number; name: string; order: number; productoptionvalue: { id: number; value: string; order: number }[] }>
+      Map<number, { id: number; name: string; order: number; productoptionvalue: { id: number; value: string; order: number; color: string | null }[] }>
     >();
     for (const row of options) {
       const pid = row.productId as number;
@@ -250,6 +250,7 @@ export class ProductReadService {
           id: row.valueId as number,
           value: row.valueValue as string,
           order: row.valueOrder as number,
+          color: (row.valueColor as string | null) ?? null,
         });
       }
       optMap.set(opt.id, opt);
@@ -485,6 +486,7 @@ export class ProductReadService {
         id: v.id,
         value: v.value,
         order: v.order,
+        color: v.color,
       })),
     }));
     const availability = this.computeIngredientAvailability(productingredient);

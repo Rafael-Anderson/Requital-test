@@ -17,6 +17,7 @@ import { AuditLogService } from '../audit-log/audit-log.service';
 import type { ChannelorderRow } from '../db/types';
 import { ChannelConnectionsService } from './channel-connections.service';
 import { ChannelIngestionService } from './channel-ingestion.service';
+import { ChannelSweepService } from './channel-sweep.service';
 import { ChannelProviderRegistry } from './channel-provider.registry';
 import {
   NO_CAPABILITIES,
@@ -41,6 +42,14 @@ const ALREADY_CANCELLED = /^Cannot cancel an order that is already/;
 
 // A press's claim on an order is reclaimable after this (a crashed request).
 export const CLAIM_STALE_SECONDS = 120;
+
+// One press of "Clear late orders" handles this many, a few at a time: each may ask
+// the marketplace a question.
+export const CLEAR_LATE_BATCH = 50;
+const CLEAR_LATE_PARALLEL = 5;
+// When the marketplace cannot be asked, only an order this far past its time is
+// cleared: a recent one may have been accepted on the marketplace's own tablet.
+export const CLEAR_LATE_UNCHECKED_HOURS = 24;
 
 // The merchant's words for each press, for the message when it fails.
 const ACTION_TEXT = {
@@ -70,6 +79,7 @@ export class ChannelOrdersService {
     private readonly registry: ChannelProviderRegistry,
     private readonly connections: ChannelConnectionsService,
     private readonly ingestion: ChannelIngestionService,
+    private readonly sweep: ChannelSweepService,
   ) {}
 
   async list(ctx: TenantContext, q: ListChannelOrdersQueryDto) {
@@ -269,6 +279,64 @@ export class ChannelOrdersService {
       },
     });
     return this.one(ctx, id);
+  }
+
+  // Clears every order whose time to accept has passed. NOTHING is sent to the
+  // marketplace: it is only asked what became of each order, and its answer wins
+  // (accepted there = the order carries on here). Only what is left is closed.
+  async clearLate(ctx: TenantContext, requestedOutletId?: number) {
+    const outletId = resolveOutletFilter(ctx, requestedOutletId);
+    if (outletId !== undefined) {
+      await this.branchRoles.assertPermission(ctx, outletId, 'orders.manage');
+    }
+    const where = `shopId = ? AND state IN ('needs_mapping', 'pending_acceptance') AND acceptBy < ?
+          AND provider NOT IN ${OWN_SCREEN_PROVIDERS_SQL}${outletId !== undefined ? ' AND outletId = ?' : ''}`;
+    const params = [
+      ctx.shopId,
+      new Date(),
+      ...(outletId !== undefined ? [outletId] : []),
+    ];
+    const rows = await this.db.query<(ChannelorderRow & RowDataPacket)[]>(
+      `SELECT * FROM channelorder WHERE ${where} ORDER BY acceptBy ASC, id ASC LIMIT ${CLEAR_LATE_BATCH}`,
+      params,
+    );
+    const out = { cleared: 0, acceptedThere: 0, closedThere: 0, unchecked: 0 };
+    const uncheckedCutoff = Date.now() - CLEAR_LATE_UNCHECKED_HOURS * 3_600_000;
+    const one = async (co: ChannelorderRow) => {
+      const answer = await this.sweep.askMarketplace(co);
+      if (answer === 'accepted') {
+        out.acceptedThere += 1;
+        return;
+      }
+      if (answer === 'closed') {
+        out.closedThere += 1;
+        return;
+      }
+      if (
+        answer === 'unknown' &&
+        this.capabilitiesOf(co.provider, null).fetchOrderStatus &&
+        co.acceptBy!.getTime() > uncheckedCutoff
+      ) {
+        out.unchecked += 1;
+        return;
+      }
+      if (!(await this.ingestion.clearLate(co, ctx))) return;
+      out.cleared += 1;
+      await this.audit.logCtx(ctx, {
+        action: 'channel_order.cleared_late',
+        entityType: 'channelorder',
+        entityId: co.id,
+        after: { provider: co.provider, externalOrderId: co.externalOrderId },
+      });
+    };
+    for (let i = 0; i < rows.length; i += CLEAR_LATE_PARALLEL) {
+      await Promise.all(rows.slice(i, i + CLEAR_LATE_PARALLEL).map(one));
+    }
+    const [{ n }] = await this.db.query<RowDataPacket[]>(
+      `SELECT COUNT(*) AS n FROM channelorder WHERE ${where}`,
+      params,
+    );
+    return { ...out, left: Number(n) };
   }
 
   // A press claims the order BEFORE the marketplace is called (one CAS, stale

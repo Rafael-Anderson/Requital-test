@@ -30,6 +30,7 @@ import TabbyPromoBanner from "@/components/TabbyPromoBanner";
 import { tamaraWidgetPublicKey } from "@/lib/bnpl-widgets";
 import type { Collection, Product, ProductVariant, Shop } from "@/lib/types";
 import StoreImage from "@/components/StoreImage";
+import { optionSwatches } from "@/lib/swatches";
 import { formatPriceAmount } from "@/lib/currency";
 
 // One selected value id per option, in option order (index i -> product.options[i]).
@@ -211,6 +212,7 @@ export default function ProductDetailClient({
   const showStockIndicator = productPageSettings?.showStockIndicator ?? true;
   const showDeliveryIndicator = productPageSettings?.showDeliveryIndicator ?? true;
   const showPickupIndicator = productPageSettings?.showPickupIndicator ?? true;
+  const showSwatches = productPageSettings?.optionStyle === "swatch";
   const showBnplWidget = productPageSettings?.showBnplWidget ?? true;
   // #13 — same "Earliest Delivery: Today / Tomorrow" line as the collection
   // card; opt-in (default off), null unless the shop configured a cutoff.
@@ -432,39 +434,65 @@ export default function ProductDetailClient({
 
           {product.hasVariants && (
             <div className="mt-5 space-y-4">
-              {product.options.map((option, i) => (
-                <div key={option.id}>
-                  <p className="text-sm font-medium mb-1.5">
-                    {option.name}
-                    {selection[i] && (
-                      <span className="text-zinc-500 font-normal">
-                        {": "}
-                        {option.values.find((v) => v.id === selection[i])?.value}
-                      </span>
-                    )}
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {option.values.map((value) => {
-                      const active = selection[i] === value.id;
-                      return (
-                        <button
-                          key={value.id}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => setSelection((s) => s.map((v, idx) => (idx === i ? value.id : v)))}
-                          className={`min-w-11 px-3.5 py-2 max-md:min-h-11 rounded-lg border text-sm font-medium transition-colors cursor-pointer ${
-                            active
-                              ? "border-accent bg-accent/10 text-accent-text"
-                              : "border-stroke hover:border-black/30"
-                          }`}
-                        >
-                          {value.value}
-                        </button>
-                      );
-                    })}
+              {product.options.map((option, i) => {
+                const swatches = showSwatches ? optionSwatches(product, i) : null;
+                return (
+                  <div key={option.id}>
+                    <p className="text-sm font-medium mb-1.5">
+                      {option.name}
+                      {selection[i] && (
+                        <span className="text-zinc-500 font-normal">
+                          {": "}
+                          {option.values.find((v) => v.id === selection[i])?.value}
+                        </span>
+                      )}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {option.values.map((value) => {
+                        const active = selection[i] === value.id;
+                        const swatch = swatches?.get(value.id);
+                        const pick = () => setSelection((s) => s.map((v, idx) => (idx === i ? value.id : v)));
+                        if (swatch) {
+                          // The tap area is 44px; the ring sits on the colour or photo inside it.
+                          const ring = active ? "outline-2 outline-accent" : "outline-1 outline-black/15";
+                          return (
+                            <button
+                              key={value.id}
+                              type="button"
+                              aria-pressed={active}
+                              aria-label={value.value}
+                              title={value.value}
+                              onClick={pick}
+                              className="flex min-h-11 min-w-11 items-center justify-center cursor-pointer"
+                            >
+                              {"color" in swatch ? (
+                                <span className={`size-8 rounded-full outline-offset-2 ${ring}`} style={{ background: swatch.color }} />
+                              ) : (
+                                <StoreImage sizes="56px" maxWidth={56} src={swatch.image} alt="" className={`size-14 rounded-lg object-cover outline-offset-2 ${ring}`} />
+                              )}
+                            </button>
+                          );
+                        }
+                        return (
+                          <button
+                            key={value.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={pick}
+                            className={`min-w-11 px-3.5 py-2 max-md:min-h-11 rounded-lg border text-sm font-medium transition-colors cursor-pointer ${
+                              active
+                                ? "border-accent bg-accent/10 text-accent-text"
+                                : "border-stroke hover:border-black/30"
+                            }`}
+                          >
+                            {value.value}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 

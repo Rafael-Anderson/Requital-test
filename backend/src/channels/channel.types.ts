@@ -340,6 +340,9 @@ export const CHANNEL_ORDER_STATES = [
   'accepted',
   'rejected',
   'cancelled_upstream',
+  // The time to accept passed and staff cleared it from the desk. Closed only in
+  // Requital: the marketplace was not told anything, so it is not a rejection.
+  'cleared_late',
   // A connected Shopify store's order: a normal Requital order from the start
   // (no desk acceptance), worked in the ordinary order screens. No marketplace
   // sweep matches it (they select by the states above).

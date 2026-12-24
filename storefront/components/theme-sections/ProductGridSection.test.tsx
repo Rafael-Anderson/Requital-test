@@ -273,4 +273,18 @@ describe("ProductGridSection quick-add pricing (DSC-1)", () => {
     const [item] = addItem.mock.calls[0] as [{ price: number }];
     expect(item.price).toBe(10);
   });
+
+  it("crosses out the compare at price only when the theme asks for it", async () => {
+    listProducts.mockResolvedValue([{ ...product(1), compareAtPrice: "15.00" }]);
+    const globalSettings = (prices: object) => ({ globalSettings: { animations: {}, buttons: {}, prices } });
+    shopContext = { ...DEFAULT_SHOP_CONTEXT, themeConfig: globalSettings({}) };
+    const old = render(<ProductGridSection sectionId="s" settings={{} as SectionSettings} blocks={[cardBlock]} />);
+    await old.findByText("Product 1");
+    expect(old.container.querySelector(".line-through")).toBeNull();
+    cleanup();
+    shopContext = { ...DEFAULT_SHOP_CONTEXT, themeConfig: globalSettings({ showCompareAt: true }) };
+    const { container, findByText } = render(<ProductGridSection sectionId="s" settings={{} as SectionSettings} blocks={[cardBlock]} />);
+    await findByText("Product 1");
+    expect(container.querySelector(".line-through")?.textContent).toContain("15");
+  });
 });

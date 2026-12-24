@@ -7,7 +7,7 @@ import { stripHtmlToText } from "@/lib/sanitize-html";
 import { productCardNameStyle } from "@/lib/theme-element-style";
 import { resolveCardBadges } from "@/lib/product-badge";
 import { cardDensity, cardTextAlignClass, resolveCardAspectClass, resolveCardStyleClass } from "@/lib/product-card-style";
-import { computeAutoDiscountedPrice } from "@/lib/auto-discounts";
+import { compareAtPrices, computeAutoDiscountedPrice } from "@/lib/auto-discounts";
 import type { PriceSettings } from "@/lib/theme-config-types";
 import CurrencySymbol from "@/components/CurrencySymbol";
 import WishlistButton from "@/components/WishlistButton";
@@ -24,13 +24,16 @@ function PriceDisplay({
   currency,
   discounted,
   saleStyle,
+  showCompareAt,
 }: {
   product: Product;
   currency: string | undefined;
   discounted: ReturnType<typeof computeAutoDiscountedPrice>;
   saleStyle?: PriceSettings["salePriceStyle"];
+  showCompareAt?: boolean;
 }) {
-  if (!discounted) {
+  const shown = discounted ?? (showCompareAt ? compareAtPrices(product) : null);
+  if (!shown) {
     return (
       <>
         {formatPriceAmount(product.price, currency)} <span className="font-normal text-price-main"><CurrencySymbol code={currency} /></span>
@@ -40,13 +43,13 @@ function PriceDisplay({
   return (
     <>
       <span className="line-through text-price-main font-normal me-1.5">
-        {formatPriceAmount(discounted.originalPrice, currency)} <CurrencySymbol code={currency} />
+        {formatPriceAmount(shown.originalPrice, currency)} <CurrencySymbol code={currency} />
       </span>
       {/* Phase B1 — `text-sale-price` (default #dc2626 = the old `text-red-600`),
           overridable via prices.salePriceColor. `strikethrough-only` drops the
           colour entirely (only the struck original marks the discount). */}
       <span className={saleStyle === "strikethrough-only" ? "" : "text-sale-price"}>
-        {formatPriceAmount(discounted.discountedPrice, currency)} <span className="font-normal"><CurrencySymbol code={currency} /></span>
+        {formatPriceAmount(shown.discountedPrice, currency)} <span className="font-normal"><CurrencySymbol code={currency} /></span>
       </span>
     </>
   );
@@ -140,7 +143,7 @@ export default function ProductCard({
           <p className="font-medium truncate text-product-name" style={nameStyle} title={product.name}>{product.name}</p>
           {product.shortSummary && <p className="text-sm text-price-main truncate">{product.shortSummary}</p>}
           <p className="text-sm font-semibold mt-1 text-product-name">
-            <PriceDisplay product={product} currency={shop?.currency} discounted={discounted} saleStyle={saleStyle} />
+            <PriceDisplay product={product} currency={shop?.currency} discounted={discounted} saleStyle={saleStyle} showCompareAt={themeConfig?.globalSettings.prices?.showCompareAt === true} />
           </p>
           {outOfStock && <p className="text-xs text-red-600 mt-0.5">Out of stock</p>}
           {deliveryLine}
@@ -206,7 +209,7 @@ export default function ProductCard({
           card-row alignment across a grid; full name available on hover. */}
       <p className={`${density.nameMargin} text-[15px] leading-snug truncate text-product-name ${alignClass}`} style={nameStyle} title={product.name}>{product.name}</p>
       <p className={`text-sm font-semibold mt-1 text-product-name ${alignClass}`}>
-        <PriceDisplay product={product} currency={shop?.currency} discounted={discounted} saleStyle={saleStyle} />
+        <PriceDisplay product={product} currency={shop?.currency} discounted={discounted} saleStyle={saleStyle} showCompareAt={themeConfig?.globalSettings.prices?.showCompareAt === true} />
       </p>
       {deliveryLine}
       {productCards?.showProductDescriptions && density.showExcerpt && excerpt && (
