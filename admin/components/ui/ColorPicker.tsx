@@ -29,6 +29,8 @@ interface ColorPickerProps {
   // click. Absent ⇒ no preset row, every existing call site unchanged.
   presets?: { label: string; value: string }[];
   ariaLabel?: string;
+  // Offers "No colour" in the panel once a colour is chosen.
+  onClear?: () => void;
 }
 
 const SWATCH_SIZE_CLASS: Record<NonNullable<ColorPickerProps["swatchSize"]>, string> = {
@@ -157,7 +159,7 @@ function SwatchRow({
   );
 }
 
-export default function ColorPicker({ value, onChange, swatchSize = "md", className = "", presets, align = "right", ariaLabel }: ColorPickerProps) {
+export default function ColorPicker({ value, onChange, swatchSize = "md", className = "", presets, align = "right", ariaLabel, onClear }: ColorPickerProps) {
   const [open, setOpen] = useState(false);
   const [recent, setRecent] = useState<string[]>(readRecent);
   const [hexDraft, setHexDraft] = useState(value);
@@ -277,6 +279,19 @@ export default function ColorPicker({ value, onChange, swatchSize = "md", classN
               onPick={pickSwatch}
               className="mb-3"
             />
+          )}
+
+          {onClear && !unset && (
+            <button
+              type="button"
+              onClick={() => {
+                onClear();
+                setOpen(false);
+              }}
+              className="mb-2 min-h-8 max-md:min-h-11 text-sm font-medium text-accent-text hover:underline cursor-pointer dark:text-accent"
+            >
+              No colour
+            </button>
           )}
 
           {/* Saturation/value spectrum for the current hue */}

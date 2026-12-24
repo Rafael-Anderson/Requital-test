@@ -1235,7 +1235,7 @@ export class PublicService {
           id: number;
           name: string;
           order: number;
-          values: { id: number; value: string; order: number }[];
+          values: { id: number; value: string; order: number; color: string | null }[];
         }
       >
     >();
@@ -1253,6 +1253,7 @@ export class PublicService {
           id: row.valueId as number,
           value: row.valueValue as string,
           order: row.valueOrder as number,
+          color: (row.valueColor as string | null) ?? null,
         });
       }
       optMap.set(opt.id, opt);

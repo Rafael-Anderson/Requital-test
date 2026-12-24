@@ -355,9 +355,12 @@ describe('Invoice snapshots (e2e)', () => {
   // The deliberate exception. A slip is a live document.
   it('a packing slip DOES follow the order, and its cash-to-collect is the CURRENT total', async () => {
     const shop = await setupShop('snap-d');
-    const order = await createOrder(shop, [
-      { productId: shop.firstId, quantity: 1 },
-    ]).expect(201);
+    const line = [{ productId: shop.firstId, quantity: 1 }];
+    // The cart note: at most 500 characters, and saved with the order.
+    await createOrder(shop, line, { cartNote: 'x'.repeat(501) }).expect(400);
+    const order = await createOrder(shop, line, {
+      cartNote: ' Please ring <twice> ',
+    }).expect(201);
     const orderId = orderIdOf(order);
     const slipId = body<IdRow>(
       await generate(shop.adminToken, orderId, 'PACKING_SLIP').expect(201),
@@ -368,15 +371,22 @@ describe('Invoice snapshots (e2e)', () => {
       'With love, Sam',
       orderId,
     ]);
-    expect((await pdf(shop.adminToken, slipId).expect(200)).text).toContain(
-      'With love, Sam',
+    const slip = (await pdf(shop.adminToken, slipId).expect(200)).text;
+    expect(slip).toContain('With love, Sam');
+    expect(slip).toContain('Please ring &lt;twice&gt;');
+    const staffView = await request(app.getHttpServer())
+      .get(`/orders/${orderId}`)
+      .set('Authorization', `Bearer ${shop.adminToken}`)
+      .expect(200);
+    expect(body<{ cartNote: string }>(staffView).cartNote).toBe(
+      'Please ring <twice>',
     );
     const invoiceId = body<IdRow>(
       await generate(shop.adminToken, orderId, 'INVOICE').expect(201),
     ).id;
-    expect(
-      (await pdf(shop.adminToken, invoiceId).expect(200)).text,
-    ).not.toContain('With love, Sam');
+    const invoice = (await pdf(shop.adminToken, invoiceId).expect(200)).text;
+    expect(invoice).not.toContain('With love, Sam');
+    expect(invoice).not.toContain('Please ring');
     const [frozenInvoice] = await db.query<RowDataPacket[]>(
       `SELECT snapshotJson FROM invoice WHERE id = ?`,
       [invoiceId],

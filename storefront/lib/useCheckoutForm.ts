@@ -37,8 +37,10 @@ function cartAnalyticsItems(items: { productId: number; name: string; price: num
 // placed.
 export function useCheckoutForm() {
   const router = useRouter();
-  const { shopSlug, shopBasePath, shop, outlets } = useShop();
-  const { items, subtotal, discountCode, giftCardCode, clear } = useCart();
+  const { shopSlug, shopBasePath, shop, outlets, themeConfig } = useShop();
+  const { items, subtotal, discountCode, giftCardCode, note, clear } = useCart();
+  // Written in the cart. A note left over from before the shop turned notes off is not sent.
+  const cartNote = themeConfig?.globalSettings.cart?.orderNote === true ? note.trim() : "";
   const { customer } = useAuth();
   const [discountAmount, setDiscountAmount] = useState<number | null>(null);
   // The amount actually applied is capped server-side at min(remaining
@@ -447,6 +449,7 @@ export function useCheckoutForm() {
     useMyLocation,
     deliveryNotes,
     setDeliveryNotes,
+    cartNote,
     receiverMessage,
     setReceiverMessage,
     receiverIsOther,

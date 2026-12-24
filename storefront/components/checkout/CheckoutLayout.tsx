@@ -253,6 +253,12 @@ export default function CheckoutLayout(state: CheckoutFormState) {
             Order summary
           </h2>
           <CheckoutOrderItems items={state.items} currency={shop?.currency} />
+          {state.cartNote && (
+            <p className="text-sm whitespace-pre-wrap break-words">
+              <span className="text-zinc-500">Your note: </span>
+              {state.cartNote}
+            </p>
+          )}
 
           <div className="space-y-4 border-t border-black/10 pt-4">
             <div>

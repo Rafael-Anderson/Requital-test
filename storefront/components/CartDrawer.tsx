@@ -13,6 +13,7 @@ import { storeButtonClassName } from "@/lib/button-style";
 import { useAnimatedNumber } from "@/lib/use-animated-number";
 import CurrencySymbol from "@/components/CurrencySymbol";
 import { iconStyleProps } from "@/lib/icon-style";
+import CartNote from "@/components/CartNote";
 import CartLineItems from "@/components/CartLineItems";
 import EmptyCartState from "@/components/EmptyCartState";
 import { formatPriceAmount } from "@/lib/currency";
@@ -106,6 +107,7 @@ export default function CartDrawer() {
           <>
             <div className="flex-1 overflow-y-auto overscroll-contain px-4">
               <CartLineItems />
+              <CartNote className="py-4" />
             </div>
             <div className="border-t border-stroke px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-3 shrink-0">
               <div className="flex items-center justify-between text-sm">

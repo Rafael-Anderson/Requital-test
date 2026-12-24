@@ -77,7 +77,7 @@ export interface Option {
 /** How the guard test sees the effect of this setting. */
 export interface Probe {
   /** "long": a collection with more than one page of products. "head": the browser tab. */
-  page?: "home" | "collection" | "long" | "product" | "soldOut" | "cart" | "head";
+  page?: "home" | "collection" | "long" | "product" | "soldOut" | "choices" | "cart" | "head";
   /** Settings this one needs before it can show, in the same scope, or "global:" / "header:" prefixed. */
   with?: Record<string, unknown>;
   /** Point at this before looking (hover looks). */
@@ -1154,7 +1154,7 @@ export const DESIGN_PAGES: DesignPage[] = [
     page: "product",
     fields: [
       { path: "productPage.layout", label: "Photos", type: "choice", read: (c) => g(c).productPage.layout ?? c.older?.pdpLayout ?? "gallery_left", options: opts(["gallery_left", "Beside the details"], ["gallery_top", "Above the details"]), probe: { page: "product" } },
-      { path: "productPage.optionStyle", label: "Choices show as", help: "Set a colour for each choice under Variants on the product. A choice with its own photo shows that photo.", type: "choice", options: opts(["text", "Buttons with words"], ["swatch", "Colours and photos"]), def: "text", probe: { page: "product" } },
+      { path: "productPage.optionStyle", label: "Choices show as", help: "Set a colour for each choice under Variants on the product. A choice with its own photo shows that photo.", type: "choice", options: opts(["text", "Buttons with words"], ["swatch", "Colours and photos"]), def: "text", probe: { page: "choices" } },
       { path: "productPage.showStockIndicator", label: "In stock line", type: "toggle", probe: { page: "product" } },
       { path: "productPage.showDeliveryIndicator", label: "Delivery line", type: "toggle", probe: { page: "product" } },
       { path: "productPage.showPickupIndicator", label: "Pickup line", type: "toggle", probe: { page: "product" } },

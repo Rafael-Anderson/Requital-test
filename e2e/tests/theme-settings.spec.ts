@@ -24,6 +24,7 @@ let context: BrowserContext;
 let token = '';
 let productSlug = '';
 let goneSlug = '';
+let choicesSlug = '';
 let productId = 0;
 const slugs = { shown: '', long: '' };
 const shops = new Map<string, ShopFrame>();
@@ -50,6 +51,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   await call('/menu-items', 'POST', { label: 'Guard big', type: 'MEGA', columns: [{ title: 'Guard column', sortOrder: 0, links: [{ label: 'Guard link', linkType: 'COLLECTION', collectionId: second.id, sortOrder: 0 }] }] });
   await call('/products/stock/bulk-adjust', 'PATCH', { outletId: seed.outletId, adjustments: [{ productId: product.id, delta: 50 }, { productId: gone.id, delta: 1 }] });
   await call('/products/stock/bulk-adjust', 'PATCH', { outletId: seed.outletId, adjustments: [{ productId: gone.id, delta: -1 }] });
+  // A product with choices, one colour each.
+  const choices = await call('/products', 'POST', { name: 'Guard choices', price: 40, sku: `GUARD-${run}-3`, status: 'Available', thumbnail: '/uploads/guard-3.png', collectionIds: [second.id] });
+  await call(`/products/${choices.id}/options`, 'PUT', { options: [{ name: 'Colour', values: ['Red', 'Blue'], colors: ['#c0392b', '#2c5aa0'] }] });
   await call(`/collections/${seed.collectionId}`, 'PATCH', { image: '/uploads/guard-1.png' });
   await call(`/outlets/${seed.outletId}`, 'PATCH', { deliveryEnabled: true, pickupEnabled: true, deliveryRadiusKm: 50, latitude: 25.2, longitude: 55.27 });
   // More than one page of products.
@@ -60,6 +64,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   productSlug = product.slug;
   productId = product.id;
   goneSlug = gone.slug;
+  choicesSlug = choices.slug;
   const all = await call<{ id: number; slug: string }[]>('/collections');
   slugs.shown = all.find((c) => c.id === seed.collectionId)!.slug;
   slugs.long = all.find((c) => c.id === long.id)!.slug;
@@ -110,7 +115,7 @@ async function shopAt(page: string, phone: boolean): Promise<ShopFrame> {
   const key = `${page}|${phone}`;
   const open = shops.get(key);
   if (open) return open;
-  const path = { home: '', collection: `/collections/${slugs.shown}`, long: `/collections/${slugs.long}`, product: `/products/${productSlug}`, soldOut: `/products/${goneSlug}`, cart: '/cart' }[page] ?? '';
+  const path = { home: '', collection: `/collections/${slugs.shown}`, long: `/collections/${slugs.long}`, product: `/products/${productSlug}`, soldOut: `/products/${goneSlug}`, choices: `/products/${choicesSlug}`, cart: '/cart' }[page] ?? '';
   const src = `${STOREFRONT_URL}/${seed.subdomain}${path}?preview=true&themeId=${themeId}&previewToken=${encodeURIComponent(token)}`;
   // The API answers 100 requests a minute for one address and earlier specs use the same one. A page that
   // was refused its menu or products shows nothing for their settings to change: open it again a minute later.

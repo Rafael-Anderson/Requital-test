@@ -10,6 +10,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 let mockQuantity = 1;
+let mockOrderNote = false;
 vi.mock("@/lib/cart", () => ({
   useCart: () => ({
     items: [{ productId: 1, name: "Item", price: 10, quantity: mockQuantity, thumbnail: "" }],
@@ -17,6 +18,7 @@ vi.mock("@/lib/cart", () => ({
     discountCode: undefined,
     giftCardCode: undefined,
     outletId: 1,
+    note: " No lilies ",
     clear: vi.fn(),
   }),
 }));
@@ -51,6 +53,7 @@ vi.mock("@/lib/shop-context", () => ({
     shopBasePath: "",
     shop: { currency: "AED" },
     outlets: mockOutlets,
+    themeConfig: { globalSettings: { cart: { orderNote: mockOrderNote } } },
   }),
 }));
 
@@ -123,6 +126,19 @@ describe("useCheckoutForm - submit safety and reasons", () => {
     await waitFor(() => expect(createOrder).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(result.current.submitting).toBe(false));
     expect(createOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends the cart note only while the shop asks for one", async () => {
+    vi.mocked(createOrder).mockResolvedValue({ order: { id: 1, total: "10", currency: "AED", trackingToken: "t" }, checkoutUrl: null } as never);
+    for (const on of [false, true]) {
+      mockOrderNote = on;
+      const { result } = renderHook(() => useCheckoutForm());
+      await waitFor(() => expect(result.current.canSubmit).toBe(true));
+      await act(async () => void result.current.handleSubmit(submitEvent));
+      await waitFor(() => expect(result.current.submitting).toBe(false));
+      expect(vi.mocked(createOrder).mock.lastCall![1].cartNote).toBe(on ? "No lilies" : undefined);
+    }
+    mockOrderNote = false;
   });
 
   it("stays locked while the browser leaves for the payment gateway", async () => {

@@ -31,7 +31,7 @@ interface VariantRow {
 interface OptionRow {
   id: number;
   name: string;
-  values: { id: number; value: string }[];
+  values: { id: number; value: string; color: string | null }[];
 }
 interface ProductRow {
   id: number;
@@ -225,6 +225,24 @@ describe('Product duplication (e2e)', () => {
       await request(app.getHttpServer())
         .put(`/products/${original.id}/options`)
         .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          options: [
+            { name: 'Color', values: ['Red', 'Blue'], colors: ['#CC0000', ''] },
+          ],
+        })
+        .expect(200);
+      // Colours: refused when they are not #rrggbb, kept by a client that does not
+      // send them.
+      await request(app.getHttpServer())
+        .put(`/products/${original.id}/options`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          options: [{ name: 'Color', values: ['Red'], colors: ['url(x)'] }],
+        })
+        .expect(400);
+      await request(app.getHttpServer())
+        .put(`/products/${original.id}/options`)
+        .set('Authorization', `Bearer ${adminToken}`)
         .send({ options: [{ name: 'Color', values: ['Red', 'Blue'] }] })
         .expect(200);
 
@@ -260,6 +278,10 @@ describe('Product duplication (e2e)', () => {
       expect(copy.options[0].values.map((v) => v.value).sort()).toEqual([
         'Blue',
         'Red',
+      ]);
+      expect(copy.options[0].values.map((v) => v.color)).toEqual([
+        '#cc0000',
+        null,
       ]);
       // New option-value ids, not reused from the original product.
       expect(

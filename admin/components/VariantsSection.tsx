@@ -5,6 +5,7 @@ import { Pencil, Plus, X } from "lucide-react";
 import { resolveImageUrl, updateProductOptions } from "@/lib/api";
 import type { Product, ProductVariant } from "@/lib/types";
 import Button from "@/components/ui/Button";
+import ColorPicker from "@/components/ui/ColorPicker";
 import Input from "@/components/ui/Input";
 import { Table, THead, TBody, TH, TR, TD } from "@/components/ui/Table";
 import Thumbnail from "@/components/ui/Thumbnail";
@@ -19,12 +20,14 @@ import Money from "@/components/Money";
 interface OptionDraft {
   name: string;
   values: string[];
+  // #rrggbb by value, for the values that have one.
+  colors: Record<string, string>;
 }
 
 const MAX_OPTIONS = 3;
 
 function fromProduct(product: Product): OptionDraft[] {
-  return product.options.map((o) => ({ name: o.name, values: o.values.map((v) => v.value) }));
+  return product.options.map((o) => ({ name: o.name, values: o.values.map((v) => v.value), colors: Object.fromEntries(o.values.flatMap((v) => (v.color ? [[v.value, v.color]] : []))) }));
 }
 
 // Options only exist against a real product id (PUT /products/:id/options),
@@ -62,6 +65,11 @@ export default function VariantsSection({
   const currency = useShopCurrency();
   const [options, setOptions] = useState<OptionDraft[]>(product ? fromProduct(product) : []);
   const [valueDraft, setValueDraft] = useState<Record<number, string>>({});
+  // Options whose colour pickers were opened by hand; one that is about colour, or
+  // already has a colour, always shows them.
+  const [coloring, setColoring] = useState<ReadonlySet<number>>(new Set());
+  const showColors = (o: OptionDraft, index: number) =>
+    coloring.has(index) || Object.keys(o.colors).length > 0 || /colou?r|shade/i.test(o.name);
   const [saving, setSaving] = useState(false);
   const [editingVariant, setEditingVariant] = useState<ProductVariant | null>(null);
 
@@ -82,7 +90,7 @@ export default function VariantsSection({
 
   function addOption() {
     if (options.length >= MAX_OPTIONS) return;
-    setOptions((o) => [...o, { name: "", values: [] }]);
+    setOptions((o) => [...o, { name: "", values: [], colors: {} }]);
   }
 
   function removeOption(index: number) {
@@ -122,10 +130,22 @@ export default function VariantsSection({
     setOptions((o) => o.map((opt, i) => (i === index ? { ...opt, values: opt.values.filter((v) => v !== value) } : opt)));
   }
 
+  function setColor(index: number, value: string, color: string | null) {
+    setOptions((o) =>
+      o.map((opt, i) => {
+        if (i !== index) return opt;
+        const colors = { ...opt.colors };
+        if (color) colors[value] = color;
+        else delete colors[value];
+        return { ...opt, colors };
+      }),
+    );
+  }
+
   // Arrow function (not a hoisted function declaration) so TS keeps the
   // `product` non-null narrowing from the guard above inside this closure.
   const handleSaveOptions = async () => {
-    const cleaned = options.map((o) => ({ name: o.name.trim(), values: o.values })).filter((o) => o.name);
+    const cleaned = options.map((o) => ({ name: o.name.trim(), values: o.values, colors: o.values.map((v) => o.colors[v] ?? "") })).filter((o) => o.name);
     setSaving(true);
     try {
       const updated = await updateProductOptions(product.id, cleaned);
@@ -188,6 +208,16 @@ export default function VariantsSection({
                     key={value}
                     className="inline-flex items-center gap-1 rounded-full bg-black/5 dark:bg-white/10 px-2.5 py-1 text-xs"
                   >
+                    {showColors(option, index) && (
+                      <ColorPicker
+                        value={option.colors[value]}
+                        onChange={(hex) => setColor(index, value, hex)}
+                        onClear={() => setColor(index, value, null)}
+                        swatchSize="sm"
+                        align="left"
+                        ariaLabel={`Colour of ${value}`}
+                      />
+                    )}
                     {value}
                     <Tooltip label={`Remove ${value}`}>
                       <button
@@ -202,6 +232,20 @@ export default function VariantsSection({
                   </span>
                 ))}
               </div>
+              {option.values.length > 0 &&
+                (showColors(option, index) ? (
+                  <p className="mb-2 text-xs text-text-faint">
+                    Customers see these colours when Choices show as is set to Colours and photos, in your theme under Product page.
+                  </p>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setColoring((s) => new Set(s).add(index))}
+                    className="mb-2 min-h-8 max-md:min-h-11 text-xs font-medium text-accent-text hover:underline cursor-pointer dark:text-accent"
+                  >
+                    Add colours to these choices
+                  </button>
+                ))}
               <input
                 type="text"
                 value={valueDraft[index] ?? ""}
