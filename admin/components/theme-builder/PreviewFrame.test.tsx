@@ -19,6 +19,8 @@ function editor(over: Partial<ThemeEditorState> = {}): ThemeEditorState {
 async function mount(ed: ThemeEditorState) {
   const view = render(<PreviewFrame editor={ed} shop={{} as Shop} />);
   const frame = (await screen.findByTitle("Your shop")) as HTMLIFrameElement;
+  // The frame is on the page a moment before the effect that listens to it has run.
+  await act(async () => {});
   const post = vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation(() => {});
   const say = (data: unknown, origin = "http://shop.test", source: unknown = frame.contentWindow) =>
     act(() => void window.dispatchEvent(new MessageEvent("message", { data, origin, source: source as Window })));
