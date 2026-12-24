@@ -108,12 +108,13 @@ export class ThemesService {
   // instead — {shopId, exp} only, no user identity — deliberately meant to
   // be JS-readable and URL-embedded, unlike the real session. Verified the
   // same way the real session used to be, just against a narrower claim set
-  // (see PublicService.isAuthorizedPreview).
+  // (see PublicService.isAuthorizedPreview). It lasts for a working session: with a shorter life the
+  // products in the preview disappeared while the owner was still editing.
   async issuePreviewToken(ctx: TenantContext, id: number) {
     await this.getOwnedTheme(ctx, id); // 404s if wrong shop or soft-deleted
     const previewToken = await this.jwtService.signAsync(
       { shopId: ctx.shopId, typ: 'theme_preview' },
-      { expiresIn: '15m' },
+      { expiresIn: '4h' },
     );
     return { previewToken };
   }

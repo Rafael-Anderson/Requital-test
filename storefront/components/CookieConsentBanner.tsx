@@ -24,7 +24,7 @@ export type { CookieConsentChoice };
 // script and lib/attribution.ts forwards no click id until the visitor accepts
 // here. Declining (or never answering) means neither ever happens.
 export default function CookieConsentBanner() {
-  const { shopSlug, shopBasePath } = useShop();
+  const { shopSlug, shopBasePath, previewMode } = useShop();
   const [choice, setChoice] = useState<CookieConsentChoice | null>(null);
   const [loaded, setLoaded] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -64,7 +64,8 @@ export default function CookieConsentBanner() {
     if (next === "declined") purgeClickIds(shopSlug);
   }
 
-  const visible = loaded && !choice;
+  // The theme builder shows the shop, not its first visit: the banner would cover half of a phone preview.
+  const visible = loaded && !choice && !previewMode;
   useEffect(() => {
     const el = boxRef.current;
     if (!visible || !el) return;

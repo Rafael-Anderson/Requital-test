@@ -16,9 +16,13 @@ import { CardSkeleton } from "@/components/ui/Skeleton";
 import { SettingsLoadFailed } from "@/components/SettingsContentSkeleton";
 import { useToast } from "@/components/ui/Toast";
 import PageShell from "@/components/ui/PageShell";
+import Toggle from "@/components/ui/Toggle";
+import { useLiveTheme } from "@/lib/useLiveTheme";
 
 export default function ThemeSiteSettingsPage() {
   const toast = useToast();
+  // With a published theme only the name and the contact details below still reach the shop.
+  const classic = !useLiveTheme();
 
   const [shop, setShop] = useState<Shop | null>(null);
   const [theme, setTheme] = useState<ThemeSettings | null>(null);
@@ -127,13 +131,13 @@ export default function ThemeSiteSettingsPage() {
 
       await Promise.all([
         updateShop({ displayName: siteTitle, description: siteDescription, email: contactEmail.trim() || undefined }),
-        updateTheme({
+        updateTheme(!classic ? { contactNumbers: cleanedNumbers } : {
           logoUrl,
           faviconUrl,
           footerLogoUrl,
           heroText: heroText.trim() || undefined,
           footerDescription: footerDescription.trim() || undefined,
-          notificationText,
+          notificationText: notificationText.map((m) => m.trim()).filter(Boolean),
           announcementBarEnabled,
           announcementBarScrolling,
           contactNumbers: cleanedNumbers,
@@ -144,7 +148,7 @@ export default function ThemeSiteSettingsPage() {
           })),
         }),
       ]);
-      toast("Site settings saved");
+      toast("Saved");
       setLogoFile(null);
       setFaviconFile(null);
       setFooterLogoFile(null);
@@ -184,23 +188,23 @@ export default function ThemeSiteSettingsPage() {
   return (
     <PageShell>
       <div className="space-y-4">
-      <Card>
+      {classic && <Card>
         <h3 className="text-sm font-semibold mb-1">Header &amp; Footer Preview</h3>
         <p className="text-xs text-text-faint mb-4">
           Reflects your logo and footer content as you edit below. Colors and layout come from
-          Appearance Color and Theme &gt; Advanced.
+          the Appearance Color and Layout tabs.
         </p>
         <HeaderFooterPreview
           logoPreview={logoPreview}
           shopName={siteTitle || shop.name}
-          notificationText={[]}
-          announcementBarEnabled={false}
-          announcementBarScrolling={false}
+          notificationText={notificationText}
+          announcementBarEnabled={announcementBarEnabled}
+          announcementBarScrolling={announcementBarScrolling}
           footerDescription={footerDescription}
           footerLogoPreview={footerLogoPreview}
           colors={theme.colors ?? {}}
         />
-      </Card>
+      </Card>}
 
       {/* Side by side at lg+ (same grid-cols-1 lg:grid-cols-2 pattern as the
           appearance-color live preview split) rather than stacked full-width.
@@ -220,10 +224,6 @@ export default function ThemeSiteSettingsPage() {
             onChange={(e) => setSiteDescription(e.target.value)}
             rows={4}
           />
-          <p className="text-xs text-text-faint">
-            The announcement bar above the header is now edited in the theme builder, under Sections &gt; Announcement bar.
-            Anything you set here before was carried over automatically.
-          </p>
           <div>
             <label className="text-sm font-medium text-text-secondary dark:text-zinc-400 block mb-1.5">Contact Number</label>
             <div className="space-y-2">
@@ -269,12 +269,40 @@ export default function ThemeSiteSettingsPage() {
           />
         </Card>
 
-        <div className="flex flex-col gap-4">
+        {classic && <div className="flex flex-col gap-4">
+        <Card className="space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h3 className="text-sm font-semibold mb-1">Announcement bar</h3>
+              <p className="text-xs text-text-muted">A line of text above your header, on every page.</p>
+            </div>
+            <Toggle
+              label="Show the announcement bar"
+              checked={announcementBarEnabled}
+              onChange={(on) => {
+                setAnnouncementBarEnabled(on);
+                if (on && !notificationText.length) setNotificationText([""]);
+              }}
+            />
+          </div>
+          {announcementBarEnabled && (
+            <>
+              <Textarea
+                label="Messages, one on each line"
+                value={notificationText.join("\n")}
+                onChange={(e) => setNotificationText(e.target.value.split("\n"))}
+                rows={3}
+              />
+              <Checkbox label="Keep moving across the screen" checked={announcementBarScrolling} onChange={(e) => setAnnouncementBarScrolling(e.target.checked)} />
+            </>
+          )}
+        </Card>
+
         <Card>
           <h3 className="text-sm font-semibold mb-4">Logos &amp; Icons</h3>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <ImageDropzone
-              label="Logo (Theme Only)"
+              label="Logo"
               preview={logoPreview}
               onFileSelected={(f) => {
                 setLogoFile(f);
@@ -323,17 +351,17 @@ export default function ThemeSiteSettingsPage() {
         <Card className="space-y-4">
           <div>
             <h3 className="text-sm font-semibold mb-1">Homepage Content</h3>
-            <p className="text-xs text-text-faint">Used by the Classic and Slideshow homepage layouts (see Theme &gt; Advanced).</p>
+            <p className="text-xs text-text-faint">Used by the Classic and Slideshow homepage layouts (see the Layout tab).</p>
           </div>
           <Input
             label="Hero / Banner Text"
             value={heroText}
             onChange={(e) => setHeroText(e.target.value)}
-            placeholder="Fresh flowers, delivered same-day"
+            placeholder="For example: Flowers for every moment"
           />
           <BannerImageGallery images={bannerImages} onChange={setBannerImages} />
         </Card>
-        </div>
+        </div>}
       </div>
 
       <ActionBar desktop="md:flex md:justify-end">

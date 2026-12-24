@@ -344,3 +344,11 @@ describe("HeroSection content position (the one 3x3 grid in the builder)", () =>
     expect((container.querySelector("[data-theme-hero]") as HTMLElement).className).toContain("items-center justify-center");
   });
 });
+
+describe("HeroSection title font", () => {
+  it("is the theme's own font for the biggest title, not the general heading font", () => {
+    const block = { id: "h", type: "heading", visible: true, order: 0, settings: { text: "Flowers" } };
+    render(<HeroSection sectionId="sec-hero" settings={{} as SectionSettings} blocks={[block]} />);
+    expect(screen.getByRole("heading", { name: "Flowers" }).style.fontFamily).toContain("--text-h1-font");
+  });
+});

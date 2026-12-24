@@ -497,6 +497,8 @@ export function ShopProvider({
   // effect run does not refetch and flash.
   const shopKeyHeld = useRef<string | null>(seed ? `${shopSlug}|` : null);
   const themeKeyHeld = useRef<string | null>(seed ? `${shopSlug}|false|` : null);
+  // The builder has posted what is on its screen: a slower fetch of the saved draft must not undo it.
+  const builderConfig = useRef(false);
 
   // Bug 3 root cause: every internal <Link> in this app (MenuBar, product/
   // collection cards, search results, ...) is a plain shop-relative path
@@ -584,9 +586,9 @@ export function ShopProvider({
     })
       .then((res) => {
         themeKeyHeld.current = key;
-        setThemeConfig(res);
+        if (!builderConfig.current) setThemeConfig(res);
       })
-      .catch(() => setThemeConfig(null));
+      .catch(() => !builderConfig.current && setThemeConfig(null));
   }, [shopSlug, preview, previewThemeId]);
 
   // Separate fetch from getShop/listOutlets above, same reasoning as
@@ -616,6 +618,7 @@ export function ShopProvider({
     function handleMessage(event: MessageEvent) {
       if (!isTrustedAdminOrigin(event.origin)) return;
       if (event.data?.type === "theme-config-update" && event.data.config) {
+        builderConfig.current = true;
         setThemeConfig(event.data.config as ThemeConfig);
       }
       if (event.data?.type === "legacy-theme-update" && event.data.legacyTheme) {

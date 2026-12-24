@@ -270,7 +270,7 @@ export default function SectionWrapper({
   return (
     <section
       ref={sectionRef}
-      className={`${visibilityClass} ${previewMode ? "group relative cursor-pointer" : ""} ${dragging ? "opacity-60 outline outline-2 outline-offset-[-2px] outline-[#008080]" : ""}`}
+      className={`${visibilityClass} ${previewMode ? "group/section relative cursor-pointer" : ""} ${dragging ? "opacity-60 outline outline-2 outline-offset-[-2px] outline-[#008080]" : ""}`}
       onClick={previewMode ? handleClick : undefined}
       style={{
         paddingTop: spacing.top !== undefined ? `${spacing.top}px` : bandPad,
@@ -288,7 +288,7 @@ export default function SectionWrapper({
           type="button"
           aria-label="Drag to reorder section"
           onPointerDown={handleHandlePointerDown}
-          className="absolute start-2 top-2 z-10 flex size-7 cursor-grab items-center justify-center rounded-md border border-black/10 bg-white/90 opacity-0 shadow-sm transition-opacity group-hover:opacity-100 active:cursor-grabbing"
+          className="absolute start-2 top-2 z-10 flex size-7 cursor-grab items-center justify-center rounded-md border border-black/10 bg-white/90 opacity-0 shadow-sm transition-opacity group-hover/section:opacity-100 active:cursor-grabbing"
           style={{ touchAction: "none" }}
         >
           <GripVertical className="size-4 text-zinc-500" />

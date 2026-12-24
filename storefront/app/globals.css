@@ -490,8 +490,9 @@ body {
 
 /* 'rise' effect (storefront-v2 Phase 2E) targets the card wrapper itself,
    not the image — a card moving up needs its own border/shadow to move
-   with it, which theme-product-image (the <img> alone) can't express. */
-.group:hover .theme-product-card {
+   with it, which theme-product-image (the <img> alone) can't express. The
+   card is itself the `.group`, so this must not ask for a group around it. */
+.theme-product-card:hover {
   transform: var(--theme-card-hover-card-transform, none);
   box-shadow: var(--theme-card-hover-card-shadow, none);
 }

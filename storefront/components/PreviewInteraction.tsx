@@ -99,6 +99,10 @@ const PREVIEW_MODE_CSS = `
   button, [role="button"] {
     pointer-events: none !important;
   }
+  /* Opens or switches something on the page and changes nothing else, so the owner can look at it. */
+  [data-preview-live] {
+    pointer-events: auto !important;
+  }
   [data-requital-editable="true"] {
     pointer-events: auto !important;
     cursor: pointer;

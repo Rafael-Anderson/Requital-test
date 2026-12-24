@@ -9,7 +9,7 @@ import { useCartDrawer } from "@/lib/cart-drawer";
 import { resolveImageUrl } from "@/lib/api";
 import { editableAttrs } from "@/lib/editable-attrs";
 import { sanitizeDescriptionHtml } from "@/lib/sanitize-html";
-import { resolveImageElementStyle, resolveIconElementStyle, resolveIconStrokeWidth, resolveIconCorners } from "@/lib/theme-element-style";
+import { resolveImageElementStyle, THEME_FONT_ROLES, resolveIconElementStyle, resolveIconStrokeWidth, resolveIconCorners } from "@/lib/theme-element-style";
 import { resolveHeaderRows } from "@/lib/header-rows";
 import { getReadableTextColor } from "@/lib/color-contrast";
 import { useHeaderScrollState } from "@/lib/use-header-scroll-state";
@@ -78,6 +78,7 @@ const HEADER_TEXT_LEGACY_FONT_SIZE: Record<string, string> = {
 };
 
 const HEADER_TEXT_FONT_FAMILY: Record<string, string> = {
+  ...THEME_FONT_ROLES,
   serif: "Georgia, 'Times New Roman', serif",
   monospace: "'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace",
 };

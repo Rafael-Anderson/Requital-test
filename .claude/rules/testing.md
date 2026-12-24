@@ -25,3 +25,5 @@ paths:
 - Signup is limited to 5 a minute per IP and `seedShop()` waits it out: call `test.setTimeout(150_000)` in a `beforeAll` that seeds. `00-merchant-onboarding` must stay first.
 - A confirmation URL ends in 32 hex characters, not a number.
 - Test overflow as `documentElement.scrollWidth <= clientWidth`. Judge fixed elements from viewport screenshots, never `fullPage`.
+- `theme-settings.spec.ts` checks every theme setting on the real storefront (about four minutes). Its iframe must be held by a page from the admin's own address: Chromium refuses a made-up page that frames localhost.
+- Sign in once per spec and share the cookies: the API allows ten logins a minute.

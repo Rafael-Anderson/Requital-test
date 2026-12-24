@@ -570,25 +570,25 @@ export const TEMPLATE_META: Record<TemplateKey, TemplateMeta> = {
   atelier: {
     key: 'atelier',
     name: 'Atelier',
-    blurb: 'Quiet editorial luxury. Big serif display type, square corners, generous whitespace, slow motion.',
+    blurb: 'Quiet and elegant. Large serif titles, square corners and lots of space.',
     previewColors: { bg: '#FBFAF7', text: '#1A1A17', button: '#5A6B54' },
   },
   market: {
     key: 'market',
     name: 'Market',
-    blurb: 'Dense and warm. Compact type, four-up grids, snappy motion, trust signals up front.',
+    blurb: 'Warm and busy. Many products on one screen, with small, clear text.',
     previewColors: { bg: '#FFFFFF', text: '#232323', button: '#CC3656' },
   },
   bloom: {
     key: 'bloom',
     name: 'Bloom',
-    blurb: 'Playful gifting. Very rounded, loud colour, big display type, bouncy motion that replays on scroll.',
+    blurb: 'Playful and bright. Big titles, strong colour and very round corners.',
     previewColors: { bg: '#FFFFFF', text: '#221B3A', button: '#7352F5' },
   },
   heritage: {
     key: 'heritage',
     name: 'Heritage',
-    blurb: 'Classic and structured. Serif small caps, bordered cards, a deep-green section, calm symmetrical motion.',
+    blurb: 'Classic and calm. Serif titles, framed cards and one deep green section.',
     previewColors: { bg: '#F6F3EC', text: '#2B2B2B', button: '#B08D3F' },
   },
 };

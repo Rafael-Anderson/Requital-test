@@ -1,18 +1,22 @@
-﻿import BackButton from "@/components/ui/BackButton";
+"use client";
+
+import BackButton from "@/components/ui/BackButton";
 import ThemeTabs from "@/components/ThemeTabs";
 import PageTitle from "@/components/ui/PageTitle";
+import { useLiveTheme } from "@/lib/useLiveTheme";
 
-// The actual tabbed editor (Site Settings / Appearance Color / Advanced) —
-// nested under the plain admin-role-guard layout at /theme/layout.tsx.
+// The classic look's settings, for a shop that has not published a theme. Once it has, the theme builder
+// owns the look and only the shop's name and contact details are left here.
 export default function ThemeEditLayout({ children }: { children: React.ReactNode }) {
+  const live = useLiveTheme();
   return (
     <div>
       <BackButton href="/theme" />
-      <PageTitle className="text-2xl font-semibold mb-1">Edit theme</PageTitle>
+      <PageTitle className="text-2xl font-semibold mb-1">{live ? "Shop name and contact" : "Edit classic look"}</PageTitle>
       <p className="text-sm text-text-muted mb-6">
-        Controls what customers see on your storefront. The admin panel itself always stays teal.
+        {live ? "Shown on your shop, on order pages and in Google." : "What your customers see on your shop. A change is live as soon as you save it."}
       </p>
-      <ThemeTabs />
+      {!live && <ThemeTabs />}
       {children}
     </div>
   );

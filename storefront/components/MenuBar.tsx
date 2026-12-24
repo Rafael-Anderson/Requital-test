@@ -478,6 +478,7 @@ export default function MenuBar({ inline = false }: { inline?: boolean } = {}) {
     <button
       type="button"
       data-menu-toggle
+      data-preview-live
       aria-expanded={expanded}
       aria-controls={rowId}
       aria-label={expanded ? "Show fewer menu items" : "Show all menu items"}
@@ -590,6 +591,7 @@ function MenuBarItem({
         aria-haspopup="true"
         aria-expanded={isMegaOpen}
         data-mega-trigger={item.id}
+        data-preview-live
         onMouseEnter={(e) => onMegaEnter(e.currentTarget)}
         onMouseLeave={onMegaLeave}
         onClick={(e) => {

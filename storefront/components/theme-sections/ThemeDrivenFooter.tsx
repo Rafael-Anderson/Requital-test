@@ -166,7 +166,7 @@ export default function ThemeDrivenFooter({ shop, config }: { shop: Shop; config
   );
 
   return (
-    <footer style={style} className="relative py-10">
+    <footer {...(previewMode ? { "data-requital-section-id": FOOTER_CHROME_ID } : {})} style={style} className="relative py-10">
       {waveEdge && (
         <svg
           aria-hidden="true"

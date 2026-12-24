@@ -28,12 +28,16 @@ interface ColorPickerProps {
   // scheme colours, so "make this run of text my brand colour" is one
   // click. Absent ⇒ no preset row, every existing call site unchanged.
   presets?: { label: string; value: string }[];
+  ariaLabel?: string;
 }
 
 const SWATCH_SIZE_CLASS: Record<NonNullable<ColorPickerProps["swatchSize"]>, string> = {
   sm: "size-7",
   md: "size-8",
 };
+
+// No colour chosen: a struck-through white square, never black (which reads as a choice).
+const UNSET_SWATCH = "linear-gradient(to top right, #fff calc(50% - 1px), #d04a4a calc(50% - 1px), #d04a4a calc(50% + 1px), #fff calc(50% + 1px))";
 
 const HEX_RE = /^#[0-9a-f]{6}$/i;
 
@@ -153,7 +157,7 @@ function SwatchRow({
   );
 }
 
-export default function ColorPicker({ value, onChange, swatchSize = "md", className = "", presets, align = "right" }: ColorPickerProps) {
+export default function ColorPicker({ value, onChange, swatchSize = "md", className = "", presets, align = "right", ariaLabel }: ColorPickerProps) {
   const [open, setOpen] = useState(false);
   const [recent, setRecent] = useState<string[]>(readRecent);
   const [hexDraft, setHexDraft] = useState(value);
@@ -182,6 +186,7 @@ export default function ColorPicker({ value, onChange, swatchSize = "md", classN
   const draggingRef = useRef<null | "sv" | "hue">(null);
   const panelId = useId();
 
+  const unset = normalizeHex(value) === null;
   const safeHex = normalizeHex(value) ?? "#000000";
   const { h, s, v } = hexToHsv(safeHex);
 
@@ -235,22 +240,11 @@ export default function ColorPicker({ value, onChange, swatchSize = "md", classN
     onChange(hsvToHex(nh, s, v));
   }
 
-  useEffect(() => {
-    function handleMove(e: MouseEvent) {
-      if (draggingRef.current === "sv") setFromSvEvent(e.clientX, e.clientY);
-    }
-    function handleUp() {
-      if (draggingRef.current === "sv") remember(normalizeHex(value) ?? "#000000");
-      draggingRef.current = null;
-    }
-    window.addEventListener("mousemove", handleMove);
-    window.addEventListener("mouseup", handleUp);
-    return () => {
-      window.removeEventListener("mousemove", handleMove);
-      window.removeEventListener("mouseup", handleUp);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [h]);
+  // Pointer events with capture, so a finger drags the spectrum as well as a mouse does.
+  function endDrag() {
+    if (draggingRef.current) remember(normalizeHex(value) ?? "#000000");
+    draggingRef.current = null;
+  }
 
   return (
     <div className={`relative inline-block ${className}`} ref={rootRef}>
@@ -261,9 +255,9 @@ export default function ColorPicker({ value, onChange, swatchSize = "md", classN
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-controls={panelId}
-          aria-label={`Pick color, currently ${safeHex}`}
+          aria-label={ariaLabel ?? `Pick color, currently ${unset ? "automatic" : safeHex}`}
           className={`${SWATCH_SIZE_CLASS[swatchSize]} shrink-0 rounded-md border border-black/15 dark:border-white/30 cursor-pointer transition-shadow outline-none focus-visible:ring-[3px] focus-visible:ring-accent/30`}
-          style={{ background: safeHex }}
+          style={{ background: unset ? UNSET_SWATCH : safeHex }}
         />
       </Tooltip>
       {open && (
@@ -288,11 +282,15 @@ export default function ColorPicker({ value, onChange, swatchSize = "md", classN
           {/* Saturation/value spectrum for the current hue */}
           <div
             ref={svRef}
-            onMouseDown={(e) => {
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture?.(e.pointerId);
               draggingRef.current = "sv";
               setFromSvEvent(e.clientX, e.clientY);
             }}
-            className="relative h-32 w-full rounded-md cursor-crosshair"
+            onPointerMove={(e) => draggingRef.current === "sv" && setFromSvEvent(e.clientX, e.clientY)}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            className="relative h-32 w-full touch-none rounded-md cursor-crosshair"
             style={{
               background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${h}, 100%, 50%))`,
             }}
@@ -316,7 +314,7 @@ export default function ColorPicker({ value, onChange, swatchSize = "md", classN
 
           {/* Hue slider */}
           <div
-            className="relative h-3 w-full rounded-full cursor-pointer mt-3"
+            className="relative h-3 max-md:h-5 w-full touch-none rounded-full cursor-pointer mt-3"
             style={{
               background:
                 "linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)",
@@ -327,20 +325,14 @@ export default function ColorPicker({ value, onChange, swatchSize = "md", classN
             aria-valuemin={0}
             aria-valuemax={360}
             tabIndex={0}
-            onMouseDown={(e) => {
-              const track = e.currentTarget;
-              setFromHueEvent(e.clientX, track);
-              function handleMove(ev: MouseEvent) {
-                setFromHueEvent(ev.clientX, track);
-              }
-              function handleUp() {
-                window.removeEventListener("mousemove", handleMove);
-                window.removeEventListener("mouseup", handleUp);
-                remember(normalizeHex(value) ?? "#000000");
-              }
-              window.addEventListener("mousemove", handleMove);
-              window.addEventListener("mouseup", handleUp);
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+              draggingRef.current = "hue";
+              setFromHueEvent(e.clientX, e.currentTarget);
             }}
+            onPointerMove={(e) => draggingRef.current === "hue" && setFromHueEvent(e.clientX, e.currentTarget)}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
             onKeyDown={(e) => {
               if (e.key === "ArrowRight") onChange(hsvToHex((h + 2) % 360, s, v));
               if (e.key === "ArrowLeft") onChange(hsvToHex((h - 2 + 360) % 360, s, v));

@@ -94,6 +94,7 @@ export function MobileNavTrigger() {
     <button
       ref={triggerRef}
       type="button"
+      data-preview-live
       onClick={() => setOpen(true)}
       aria-label="Open menu"
       aria-haspopup="dialog"
@@ -338,7 +339,7 @@ export default function MobileNav({ mode }: { mode: Exclude<MobileNavMode, "scro
           >
             <div className="flex items-center justify-between px-4 py-3 border-b border-current/10">
               <span className="text-sm font-semibold">Menu</span>
-              <button type="button" data-autofocus onClick={() => setOpen(false)} aria-label="Close menu" className="tap flex items-center justify-center size-10 rounded-full">
+              <button type="button" data-autofocus data-preview-live onClick={() => setOpen(false)} aria-label="Close menu" className="tap flex items-center justify-center size-10 rounded-full">
                 <X className="size-5" />
               </button>
             </div>

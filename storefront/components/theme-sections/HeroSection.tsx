@@ -212,18 +212,12 @@ function fitNarrowScreen(style: CSSProperties): CSSProperties {
   return { ...style, fontSize: `min(${style.fontSize}, max(15vw, (100vw - 340px) * 1000))`, overflowWrap: "break-word" };
 }
 
-// Falls back to the global heading font (--theme-heading-font, see
-// shop-context.tsx's Google Fonts loader) when this section has no explicit
-// per-section typography override — matches how every other themed element
-// on this storefront layers a section-specific choice over a global default.
+// The older per-section text style, for themes that hold one. The font otherwise comes from the
+// "Biggest title" setting (themeTextPresetStyle), which this must not overwrite.
 function typographyStyle(typography: SectionSettings["typography"]): CSSProperties {
-  const fontFamily =
-    typography && typeof typography.fontFamily === "string"
-      ? typography.fontFamily
-      : "var(--theme-heading-font, inherit)";
-  if (!typography) return { fontFamily };
+  if (!typography) return {};
   return {
-    fontFamily,
+    ...(typeof typography.fontFamily === "string" ? { fontFamily: typography.fontFamily } : {}),
     fontSize: typeof typography.fontSize === "number" ? `${typography.fontSize}px` : undefined,
     fontWeight: typeof typography.fontWeight === "string" ? typography.fontWeight : undefined,
     color: typeof typography.color === "string" ? typography.color : undefined,

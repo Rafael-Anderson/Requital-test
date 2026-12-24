@@ -46,6 +46,23 @@ import { CardSkeleton } from "@/components/ui/Skeleton";
 import { SettingsLoadFailed } from "@/components/SettingsContentSkeleton";
 import { useToast } from "@/components/ui/Toast";
 import PageShell from "@/components/ui/PageShell";
+import Checkbox from "@/components/ui/Checkbox";
+
+const COLUMN_OPTIONS = [
+  { value: "2", label: "2" },
+  { value: "3", label: "3" },
+  { value: "4", label: "4" },
+];
+const GAP_OPTIONS = [
+  { value: "sm", label: "Small" },
+  { value: "md", label: "Medium" },
+  { value: "lg", label: "Large" },
+];
+const PHOTO_OPTIONS = [
+  { value: "square", label: "Square" },
+  { value: "portrait", label: "Portrait" },
+  { value: "landscape", label: "Landscape" },
+];
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -53,6 +70,15 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
       <h3 className="text-sm font-semibold mb-1">{title}</h3>
       {hint && <p className="text-xs text-text-faint mb-4">{hint}</p>}
       {children}
+    </div>
+  );
+}
+
+function GridChoice({ label, value, options, onChange }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void }) {
+  return (
+    <div>
+      <span className="mb-1.5 block text-sm font-medium text-text-secondary dark:text-zinc-400">{label}</span>
+      <SegmentedToggle value={value} options={options} onChange={onChange} />
     </div>
   );
 }
@@ -71,6 +97,7 @@ export default function ThemeLayoutPage() {
   const [iconStyle, setIconStyle] = useState<IconStyle>("outline");
   const [buttonRadius, setButtonRadius] = useState<ButtonRadius>("rounded");
   const [buttonFill, setButtonFill] = useState<ButtonFill>("solid");
+  const [grid, setGrid] = useState({ collectionsGridColumns: 3, collectionsGridGap: "md", collectionsGridImageAspectRatio: "portrait", collectionsGridShowTitle: true });
   const [saving, setSaving] = useState(false);
 
   // Try again bumps `reloadKey`; a failed request ends in an error with Try
@@ -99,6 +126,12 @@ export default function ThemeLayoutPage() {
         setIconStyle(data.iconStyle);
         setButtonRadius(data.buttonRadius);
         setButtonFill(data.buttonFill);
+        setGrid({
+          collectionsGridColumns: data.collectionsGridColumns,
+          collectionsGridGap: data.collectionsGridGap,
+          collectionsGridImageAspectRatio: data.collectionsGridImageAspectRatio,
+          collectionsGridShowTitle: data.collectionsGridShowTitle,
+        });
       })
       .catch((err) => {
         if (live) setLoadError(err instanceof Error ? err.message : "Failed to load the theme");
@@ -123,6 +156,7 @@ export default function ThemeLayoutPage() {
         iconStyle,
         buttonRadius,
         buttonFill,
+        ...grid,
       });
       toast("Layout saved");
     } catch (err) {
@@ -151,6 +185,14 @@ export default function ThemeLayoutPage() {
               hint="What the storefront's Home tab shows below the banner: grouped Template sections, or a flat grid of top-level Collections."
             >
               <SegmentedToggle value={homeTabMode} options={HOME_TAB_MODE_OPTIONS} onChange={setHomeTabMode} />
+              {homeTabMode !== "templates" && (
+                <div className="mt-4 space-y-4">
+                  <GridChoice label="Collections in a row" value={String(grid.collectionsGridColumns)} options={COLUMN_OPTIONS} onChange={(v) => setGrid({ ...grid, collectionsGridColumns: Number(v) })} />
+                  <GridChoice label="Room between them" value={grid.collectionsGridGap} options={GAP_OPTIONS} onChange={(v) => setGrid({ ...grid, collectionsGridGap: v })} />
+                  <GridChoice label="Photo shape" value={grid.collectionsGridImageAspectRatio} options={PHOTO_OPTIONS} onChange={(v) => setGrid({ ...grid, collectionsGridImageAspectRatio: v })} />
+                  <Checkbox label="Show the collection name" checked={grid.collectionsGridShowTitle} onChange={(e) => setGrid({ ...grid, collectionsGridShowTitle: e.target.checked })} />
+                </div>
+              )}
             </Section>
           </Card>
 

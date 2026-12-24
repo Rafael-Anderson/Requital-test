@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Theme-builder PREVIEW audit. Two ways to look at the storefront-in-preview:
-//   A. the real admin builder (admin/app/theme/[themeId]/builder) with its Mobile and Desktop device toggles, measuring
+//   A. the real admin builder (admin/app/theme/[themeId]/builder) with its Phone and Computer device toggles, measuring
 //      the document INSIDE the iframe (cross-origin frames are reachable through Playwright);
 //   B. the iframe's own URL (`?preview=true&themeId=&previewToken=`) loaded directly at 390 and 1440, for home, a
 //      collection and a product, then a double-click selection (the preview-only outline + floating toolbar) re-measured.
@@ -64,7 +64,7 @@ async function main() {
   await loginCtx.close();
 
   // ---- A: through the admin builder
-  for (const device of ['Mobile', 'Desktop']) {
+  for (const device of ['Phone', 'Computer']) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', storageState: state });
     const page = await ctx.newPage();
     const rec = { mode: 'A admin builder', device, url: `/theme/${fx.themeId}/builder` };

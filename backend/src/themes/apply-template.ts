@@ -81,13 +81,19 @@ function plainBlock(block: ThemeBlock): ThemeBlock {
 }
 
 function restyleSection(section: ThemeSection, model: ThemeSection | undefined): ThemeSection {
-  const keys = [...LOOK_KEYS_EVERY_SECTION, ...(LOOK_KEYS[section.type] ?? [])];
-  const kept = omit(section.settings as Settings, keys);
+  const own = section.settings as Settings;
+  // Text on a photo was coloured to be readable on that photo, so the hero keeps its text style.
+  const photos = section.type === 'hero' && Array.isArray(own.bannerImages) && own.bannerImages.length > 0;
+  const keys = [
+    ...LOOK_KEYS_EVERY_SECTION,
+    ...(LOOK_KEYS[section.type] ?? []),
+    // Without a photo the template's drawing is what fills the big first section.
+    ...(section.type === 'hero' && !photos ? ['artwork', 'textTone', 'overlay'] : []),
+  ];
+  const kept = omit(own, keys);
   // A photo behind a section is the shop's; a plain colour or a gradient belongs to the old look.
   const background = kept.background as { type?: string } | undefined;
   if (background && background.type !== 'image') delete kept.background;
-  // Text on a photo was coloured to be readable on that photo, so the hero keeps its text style.
-  const photos = section.type === 'hero' && Array.isArray(kept.bannerImages) && kept.bannerImages.length > 0;
   return {
     ...section,
     settings: { ...kept, ...pick((model?.settings ?? {}) as Settings, keys) } as ThemeSection['settings'],

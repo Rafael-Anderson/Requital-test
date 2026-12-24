@@ -14,7 +14,7 @@ Background: `docs/reference/admin-ui.md`.
 
 **Pages**
 - Every page's outer wrapper is `PageShell` with the variant that fits the content. No hand-rolled `max-w-*`.
-- A new settings page must be in `lib/settings-registry.ts`, and a new theme setting in `theme-builder-registry.ts` and `theme-builder-panel.ts`, or nobody can reach it.
+- A new settings page must be in `lib/settings-registry.ts`, or nobody can reach it (theme settings: `theming.md`).
 - Settings: sections in `Card`; short fields in a 1/2/3-column grid that collapses to one; `Toggle` for on/off (grey when off, not red), `Checkbox` for multi-select.
 - Never hide overflow on `html` or `body`.
 - Put a switch for an unbuilt feature under Coming Soon, and move it out when it works.

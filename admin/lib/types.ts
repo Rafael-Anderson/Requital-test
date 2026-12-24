@@ -2340,10 +2340,22 @@ export interface ThemeListItem {
   isPublished: boolean;
   publishedAt: string | null;
   updatedAt: string;
+  // Live, but the draft has moved on since. MySQL sends 0 / 1.
+  hasUnpublishedChanges?: boolean | number;
 }
 
 export interface Theme extends ThemeListItem {
   config: ThemeConfig;
+  publishedConfig: ThemeConfig | null;
+  // Goes up by one with every save; sent back so two windows cannot overwrite each other.
+  revision: number;
+}
+
+/** One time this theme was published. */
+export interface ThemeVersionItem {
+  id: number;
+  publishedAt: string;
+  publishedByName: string | null;
 }
 
 // Phase G0 — mirrors backend/src/themes/templates.ts's TemplateMeta. Preview

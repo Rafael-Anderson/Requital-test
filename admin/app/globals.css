@@ -821,3 +821,12 @@ input:autofill:focus {
     transform: translateY(100%);
   }
 }
+
+/* Theme builder: the setting the search jumped to. */
+.field-spotlight {
+  animation: field-spotlight 1.8s ease-out;
+}
+@keyframes field-spotlight {
+  0%, 40% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--color-accent) 22%, transparent); }
+  100% { box-shadow: 0 0 0 6px transparent; }
+}

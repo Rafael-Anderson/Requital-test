@@ -12,6 +12,8 @@ export interface PreviewSectionSelection {
   sectionId: string;
   label: string;
   color: string;
+  // Chosen in the panel, so it may be off screen: scroll to it. A click in the preview never scrolls.
+  reveal: boolean;
 }
 
 const HEX_COLOR = /^#[0-9a-fA-F]{3,8}$/;
@@ -31,7 +33,7 @@ export function parseSectionSelectMessage(data: unknown): PreviewSectionSelectio
   if (typeof d.sectionId !== "string" || !SECTION_ID.test(d.sectionId)) return undefined;
   const label = typeof d.label === "string" ? d.label.trim().slice(0, 60) : "";
   const color = typeof d.color === "string" && HEX_COLOR.test(d.color.trim()) ? d.color.trim() : FALLBACK_COLOR;
-  return { sectionId: d.sectionId, label, color };
+  return { sectionId: d.sectionId, label, color, reveal: d.reveal === true };
 }
 
 /** A section's box in the iframe's viewport, rounded, for the theme-section-selected message. */
