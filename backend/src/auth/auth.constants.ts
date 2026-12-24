@@ -38,5 +38,14 @@ export const staffCsrf = createTierCsrf({
   // (a cross-site iframe, so no SameSite=Strict staff cookie is sent anyway) and
   // authenticates with a Shopify ID token in the Authorization header, never with
   // a cookie, so a forged cross-site request has nothing to ride on.
-  skipPathPrefixes: ['/platform-admin', '/platform-auth', '/shopify/app/'],
+  //
+  // /rider-location: the phone app's own report of a place. It is let in by the key in
+  // its header and never by a cookie, but Capacitor adds the web page's cookies to every
+  // request the app makes.
+  skipPathPrefixes: [
+    '/platform-admin',
+    '/platform-auth',
+    '/shopify/app/',
+    '/rider-location',
+  ],
 });

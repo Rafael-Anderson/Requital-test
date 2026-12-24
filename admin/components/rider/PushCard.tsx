@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { BellRing, Share, SquarePlus } from "lucide-react";
 import { turnPushOn } from "@/lib/push";
+import AlertNudge from "@/components/alerts/AlertNudge";
+import { useIsApp } from "@/lib/useIsApp";
 import { useToast } from "@/components/ui/Toast";
 import { useRider } from "@/components/rider/RiderProvider";
 import { CARD, MAIN, SOFT, TILE, TITLE } from "@/components/rider/parts";
@@ -44,6 +46,8 @@ export function PushCard() {
   const { me, push, setPush } = useRider();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const app = useIsApp();
+  if (app) return <AlertNudge who="rider" />;
   if (!me?.pushKey || (push !== "off" && push !== "install")) return null;
   const key = me.pushKey;
   async function turnOn() {

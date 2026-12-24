@@ -23,6 +23,10 @@ on:
         description: Also run the app on a virtual Android phone (about 20 minutes)
         type: boolean
         default: false
+      phone_only:
+        description: Only the phone tests whose name has this in it (empty is all of them)
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -160,7 +164,7 @@ jobs:
       group: phone-app-phone-${{ github.ref }}
       cancel-in-progress: true
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       IMAGE: system-images;android-36;google_apis;x86_64
     steps:
@@ -196,12 +200,12 @@ jobs:
           npm run db:migrate
           npm run build
           bash ../e2e/app/backend.sh start
-      # The real, built admin, as the phone sees this machine (10.0.2.2).
+      # The real, built admin, as the phone reaches it (adb reverse, below).
       - name: Admin
         working-directory: admin
         env:
-          NEXT_PUBLIC_API_URL: http://10.0.2.2:3000
-          NEXT_PUBLIC_STOREFRONT_URL: http://10.0.2.2:3002
+          NEXT_PUBLIC_API_URL: http://127.0.0.1:3000
+          NEXT_PUBLIC_STOREFRONT_URL: http://127.0.0.1:3002
         run: |
           set -euo pipefail
           npm run build
@@ -211,8 +215,8 @@ jobs:
       - name: The app, pointed at this machine
         working-directory: mobile
         env:
-          REQUITAL_ADMIN_URL: http://10.0.2.2:3001
-          REQUITAL_API_URL: http://10.0.2.2:3000
+          REQUITAL_ADMIN_URL: http://127.0.0.1:3001
+          REQUITAL_API_URL: http://127.0.0.1:3000
         run: npx cap sync android && cd android && ./gradlew --no-daemon assembleDebug
 
       - name: Start the phone
@@ -225,9 +229,11 @@ jobs:
           (yes || true) | "$bin/sdkmanager" --install "$IMAGE" emulator platform-tools > /dev/null
           export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$bin/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_6 --force
-          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > /tmp/emulator.log 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back emulated -memory 4096 -cores 4 > /tmp/emulator.log 2>&1 &
           adb="$ANDROID_HOME/platform-tools/adb"
           timeout 420 "$adb" wait-for-device shell "while [ \"\$(getprop sys.boot_completed)\" != 1 ]; do sleep 2; done"
+          # Only a phone's own system may hand an app a message (e2e/app/phone.ts).
+          "$adb" root && sleep 3 && "$adb" wait-for-device
           "$adb" shell input keyevent 82
           "$adb" shell settings put global window_animation_scale 0
           "$adb" shell settings put global transition_animation_scale 0
@@ -238,10 +244,13 @@ jobs:
         working-directory: e2e
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          npx playwright test --config=app/playwright.config.ts
+          adb logcat -G 16M && adb logcat -c
+          npx playwright test --config=app/playwright.config.ts ${ONLY:+-g "$ONLY"}
+        env:
+          ONLY: ${{ inputs.phone_only }}
       - name: Phone log
         if: always()
-        run: '"$ANDROID_HOME/platform-tools/adb" logcat -d -t 4000 > /tmp/phone.log 2>&1 || true'
+        run: '"$ANDROID_HOME/platform-tools/adb" logcat -d 2>&1 | grep -iE "requital|AndroidRuntime|Capacitor|chromium" | grep -v WindowManagerShell > /tmp/phone.log || true'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

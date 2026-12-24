@@ -6,6 +6,8 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsLatitude,
+  IsLongitude,
   IsOptional,
   IsString,
   Max,
@@ -143,3 +145,26 @@ export class RiderHistoryQueryDto {
 
 // What the browser hands back when a rider allows notifications.
 export { PushSubscriptionDto } from '../push/push-subscription.dto';
+
+// What a rider's phone reports while a delivery is under way.
+export class RiderLocationDto {
+  @IsLatitude()
+  lat!: number;
+
+  @IsLongitude()
+  lng!: number;
+
+  // Metres.
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100_000)
+  accuracy?: number;
+
+  // How old it is. A phone's own clock may be wrong.
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(3600)
+  agoSeconds?: number;
+}

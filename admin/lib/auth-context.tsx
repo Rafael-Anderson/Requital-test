@@ -7,6 +7,7 @@ import { resetChannelAvailabilityCache } from "./useChannelAvailability";
 import { forgetImpersonatingShop, rememberImpersonatingShop } from "./impersonation";
 import { homeFor } from "./access";
 import { forgetPerson } from "./push";
+import { forgetSteps } from "./rider-queue";
 import { isApp, openStart } from "./native";
 import { openPage, reloadPage } from "./page-load";
 
@@ -219,9 +220,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // server cannot be reached they are still signed in, so nothing is cleared.
   const logout = useCallback(async () => {
     await api.logout();
+    if (isApp() && user) await forgetSteps(user.id).catch(() => undefined);
     await forgetPerson();
     openPage("/login");
-  }, []);
+  }, [user]);
 
   const value = useMemo(
     () => ({ user, loading, login, completeMfa, refreshUser, signup, acceptInvite, logout }),
@@ -230,6 +232,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
+
+export const useUserId = () => useContext(AuthContext)?.user?.id ?? null;
 
 export function useAuth() {
   const ctx = useContext(AuthContext);

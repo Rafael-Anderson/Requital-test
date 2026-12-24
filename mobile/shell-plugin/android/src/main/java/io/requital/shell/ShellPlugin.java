@@ -1,15 +1,27 @@
 package io.requital.shell;
 
+import android.Manifest;
 import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.location.LocationManager;
 import android.net.Uri;
+import android.os.Build;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
+import android.provider.Settings;
+import android.view.View;
 import android.view.Window;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import androidx.core.app.ActivityCompat;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.core.location.LocationManagerCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.webkit.ScriptHandler;
@@ -22,23 +34,41 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+import java.lang.ref.WeakReference;
 import java.util.Collections;
+import org.json.JSONObject;
 
 /**
  * What the admin's phone screens cannot do from a web page. Called from
  * admin/lib/native.ts and www/start.js. No method ever returns a token.
  */
-@CapacitorPlugin(name = "RequitalShell")
+@CapacitorPlugin(
+    name = "RequitalShell",
+    permissions = {
+        @Permission(alias = "alerts", strings = { "android.permission.POST_NOTIFICATIONS" }),
+        @Permission(alias = "location", strings = { Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION })
+    }
+)
 public class ShellPlugin extends Plugin {
+
+    // The app on the screen right now, if there is one.
+    private static WeakReference<ShellPlugin> open = new WeakReference<>(null);
 
     private SessionVault vault;
     private String adminUrl;
     private WebView printing;
     private Boolean dark;
     private ScriptHandler script;
+    private AppLock lock;
+    // The admin is open and somebody is signed in: it shows new orders and rings by itself.
+    private volatile boolean listening;
 
     @Override
     public void load() {
+        lock = new AppLock(getContext());
+        lock.hidePreview(getActivity());
         adminUrl = getConfig().getString("adminUrl");
         vault = new SessionVault(getContext(), getConfig().getString("apiUrl"));
         bridge.setWebViewClient(new ShellWebViewClient(bridge, this));
@@ -75,6 +105,7 @@ public class ShellPlugin extends Plugin {
         String to = "/";
         if (failed != null && failed.toString().startsWith(adminUrl + "/")) to = failed.toString().substring(adminUrl.length());
         String start = bridge.getLocalUrl() + "/index.html?reason=" + reason + "&to=" + Uri.encode(to);
+        listening = false;
         bridge.executeOnMainThread(() -> {
             dark = true;
             paint();
@@ -146,6 +177,11 @@ public class ShellPlugin extends Plugin {
     @PluginMethod
     public void forget(PluginCall call) {
         vault.forget();
+        // The next person on this phone gets nothing of this one.
+        listening = false;
+        Alerts.off(getContext());
+        TrackService.stop(getContext());
+        bridge.executeOnMainThread(() -> lock.set(false, getActivity()));
         bridge.executeOnMainThread(() -> {
             // Nothing of this person is one Back away for the next one.
             bridge.getWebView().clearHistory();
@@ -175,9 +211,276 @@ public class ShellPlugin extends Plugin {
         });
     }
 
+    // --- alerts ---
+
+    /** A message for a page that is on the screen. False when none is there to show it. */
+    static boolean tellPage(String url, String topic) {
+        ShellPlugin shell = open.get();
+        if (shell == null || !shell.listening) return false;
+        String detail = "{url:" + JSONObject.quote(url) + ",topic:" + JSONObject.quote(topic == null ? "" : topic) + "}";
+        shell.say("requital:alert", detail);
+        return true;
+    }
+
+    private void say(String event, String detail) {
+        bridge.executeOnMainThread(() -> bridge.getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('" + event + "',{detail:" + detail + "}))", null));
+    }
+
+    private SharedPreferences asked() {
+        return getContext().getSharedPreferences("requital_asked", Context.MODE_PRIVATE);
+    }
+
+    /** "on", "ask" (the phone will show its question) or "blocked" (only its settings help). */
+    private String permission(boolean granted, String alias, String name) {
+        if (granted) return "on";
+        boolean never = !asked().getBoolean(alias, false);
+        return never || ActivityCompat.shouldShowRequestPermissionRationale(getActivity(), name) ? "ask" : "blocked";
+    }
+
+    private JSObject alerts() {
+        boolean on = NotificationManagerCompat.from(getContext()).areNotificationsEnabled();
+        String state = on ? "on" : "blocked";
+        // Before Android 13 there is no question: they are on until somebody turns them off.
+        if (!on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            boolean granted = ActivityCompat.checkSelfPermission(getContext(), Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+            if (!granted) state = permission(false, "alerts", Manifest.permission.POST_NOTIFICATIONS);
+        }
+        JSObject out = new JSObject();
+        out.put("permission", state);
+        out.put("loud", Alerts.loud(getContext()));
+        out.put("on", Alerts.isOn(getContext()));
+        return out;
+    }
+
+    @PluginMethod
+    public void alertState(PluginCall call) {
+        call.resolve(alerts());
+    }
+
+    @PluginMethod
+    public void alertAsk(PluginCall call) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !"ask".equals(alerts().getString("permission"))) {
+            call.resolve(alerts());
+            return;
+        }
+        asked().edit().putBoolean("alerts", true).apply();
+        requestPermissionForAlias("alerts", call, "alertAnswer");
+    }
+
+    @PermissionCallback
+    private void alertAnswer(PluginCall call) {
+        call.resolve(alerts());
+    }
+
+    /** Turns them on for this phone and answers with its address. */
+    @PluginMethod
+    public void alertOn(PluginCall call) {
+        String project = call.getString("projectId");
+        String app = call.getString("appId");
+        String key = call.getString("apiKey");
+        String sender = call.getString("senderId");
+        if (project == null || app == null || key == null || sender == null) {
+            call.reject("missing");
+            return;
+        }
+        Alerts.on(getContext(), project, app, key, sender, (address, error) -> {
+            if (address == null) {
+                call.reject(error);
+                return;
+            }
+            JSObject out = new JSObject();
+            out.put("address", address);
+            call.resolve(out);
+        });
+    }
+
+    @PluginMethod
+    public void alertOff(PluginCall call) {
+        Alerts.off(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void alertListen(PluginCall call) {
+        listening = Boolean.TRUE.equals(call.getBoolean("on", false));
+        call.resolve();
+    }
+
+    /** The phone's own settings page for this app: alerts, or everything it may use. */
+    @PluginMethod
+    public void phoneSettings(PluginCall call) {
+        Intent to;
+        if ("alerts".equals(call.getString("page")) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            boolean silent = NotificationManagerCompat.from(getContext()).areNotificationsEnabled() && !Alerts.loud(getContext());
+            to = new Intent(silent ? Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS : Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
+            if (silent) to.putExtra(Settings.EXTRA_CHANNEL_ID, Alerts.RING);
+        } else if ("gps".equals(call.getString("page"))) {
+            to = new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS);
+        } else {
+            to = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getContext().getPackageName(), null));
+        }
+        getActivity().startActivity(to);
+        call.resolve();
+    }
+
+    // --- a rider's place ---
+
+    private JSObject track() {
+        LocationManager m = (LocationManager) getContext().getSystemService(Context.LOCATION_SERVICE);
+        JSObject out = new JSObject();
+        out.put("permission", permission(TrackService.allowed(getContext()), "location", Manifest.permission.ACCESS_COARSE_LOCATION));
+        out.put("gps", LocationManagerCompat.isLocationEnabled(m));
+        out.put("on", TrackService.isRunning());
+        return out;
+    }
+
+    @PluginMethod
+    public void trackState(PluginCall call) {
+        call.resolve(track());
+    }
+
+    @PluginMethod
+    public void trackAsk(PluginCall call) {
+        if (!"ask".equals(track().getString("permission"))) {
+            call.resolve(track());
+            return;
+        }
+        asked().edit().putBoolean("location", true).apply();
+        requestPermissionForAlias("location", call, "trackAnswer");
+    }
+
+    @PermissionCallback
+    private void trackAnswer(PluginCall call) {
+        call.resolve(track());
+    }
+
+    /** The address it reports to is the app's own backend, never one the page names. */
+    @PluginMethod
+    public void trackOn(PluginCall call) {
+        String key = call.getString("key");
+        if (key == null || !TrackService.allowed(getContext())) {
+            call.reject("not allowed");
+            return;
+        }
+        TrackService.start(
+            getContext(),
+            getConfig().getString("apiUrl") + "/rider-location",
+            key,
+            call.getInt("seconds", 20),
+            call.getString("title", "Requital"),
+            call.getString("text", "")
+        );
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void trackOff(PluginCall call) {
+        TrackService.stop(getContext());
+        call.resolve();
+    }
+
+    // --- fingerprint or face ---
+
+    @PluginMethod
+    public void lockState(PluginCall call) {
+        JSObject out = new JSObject();
+        out.put("can", AppLock.can(getContext()));
+        out.put("on", lock.on());
+        out.put("locked", lock.locked());
+        call.resolve(out);
+    }
+
+    /** On only after the finger or face was seen once; off without a question. */
+    @PluginMethod
+    public void lockSet(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        bridge.executeOnMainThread(() -> {
+            if (!on) {
+                lock.set(false, getActivity());
+                result(call, "ok");
+                return;
+            }
+            lock.ask(getActivity(), call.getString("title", "Requital"), "Cancel", r -> {
+                if ("ok".equals(r)) lock.set(true, getActivity());
+                result(call, r);
+            });
+        });
+    }
+
+    @PluginMethod
+    public void lockOpen(PluginCall call) {
+        // The page checked the password.
+        if (Boolean.TRUE.equals(call.getBoolean("done", false))) {
+            lock.open();
+            result(call, "ok");
+            return;
+        }
+        bridge.executeOnMainThread(() ->
+            lock.ask(getActivity(), call.getString("title", "Open Requital"), "Use password", r -> {
+                if ("ok".equals(r)) lock.open();
+                result(call, r);
+            })
+        );
+    }
+
+    private void result(PluginCall call, String r) {
+        JSObject out = new JSObject();
+        out.put("result", r);
+        call.resolve(out);
+    }
+
+    /** The page has drawn its lock, so it may be seen again. */
+    @PluginMethod
+    public void lockShown(PluginCall call) {
+        bridge.executeOnMainThread(this::reveal);
+        call.resolve();
+    }
+
+    private void reveal() {
+        bridge.getWebView().setVisibility(View.VISIBLE);
+    }
+
+    // --- a short buzz ---
+
+    @PluginMethod
+    public void buzz(PluginCall call) {
+        Vibrator v = (Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
+        if (v != null && v.hasVibrator()) {
+            boolean no = "no".equals(call.getString("kind"));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                v.vibrate(no ? VibrationEffect.createWaveform(new long[] { 0, 60, 80, 60 }, -1) : VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE));
+            } else {
+                v.vibrate(no ? 160 : 40);
+            }
+        }
+        call.resolve();
+    }
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        open = new WeakReference<>(this);
+        // What they said is on the screen now.
+        Alerts.clear(getContext());
+        if (lock.back()) {
+            bridge.getWebView().setVisibility(View.INVISIBLE);
+            say("requital:lock", "null");
+            // A page that is not the admin (no connection) draws no lock and shows nothing private.
+            bridge.getWebView().postDelayed(this::reveal, 1500);
+        }
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (open.get() == this) open.clear();
+        super.handleOnDestroy();
+    }
+
     @Override
     protected void handleOnPause() {
         super.handleOnPause();
+        if (open.get() == this) open.clear();
+        lock.left();
         // Belt and braces: whatever the page did, nothing long-lived stays in the jar.
         vault.stow();
     }

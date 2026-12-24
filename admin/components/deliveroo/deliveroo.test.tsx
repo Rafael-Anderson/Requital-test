@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const api = vi.hoisted(() => ({
   API_URL: "http://api.test",
@@ -29,6 +29,15 @@ const confirmDialog = vi.hoisted(() => vi.fn().mockResolvedValue(true));
 vi.mock("@/lib/dialogs", () => ({ confirmDialog }));
 
 import DeliverooIntegrationPage from "@/app/integrations/deliveroo/page";
+// The camera itself is a phone's; what a code does is ours.
+const camera = vi.hoisted(() => ({ scan: null as unknown as (code: string) => Promise<unknown> }));
+vi.mock("@/components/BarcodeCamera", () => ({
+  default: ({ onCode }: { onCode: typeof camera.scan }) => {
+    // eslint-disable-next-line react-hooks/immutability -- a test's own hook into the component
+    camera.scan = (code) => act(async () => onCode(code));
+    return null;
+  },
+}));
 import { riderLabel } from "@/lib/deliveroo";
 import DeliverooOrderPanel from "./DeliverooOrderPanel";
 
@@ -307,6 +316,21 @@ describe("DeliverooOrderPanel", () => {
     fireEvent.click(screen.getByLabelText("3 x Roses"));
     await waitFor(() => expect(api.setDeliverooItemPicked).toHaveBeenLastCalledWith(5, "it-1", false));
     await waitFor(() => expect(toast).toHaveBeenCalledWith("The order is already accepted", "error"));
+  });
+
+  it("picks with the camera: every piece is scanned, and a wrong product is refused", async () => {
+    const items = [{ ...info.items[0], quantity: 2, codes: ["0628110001"] }, { id: "it-2", name: "Vase", quantity: 1, picked: true, codes: ["V-1"] }];
+    api.getDeliverooOrderInfo.mockResolvedValue({ ...info, items });
+    api.setDeliverooItemPicked.mockResolvedValue({ ok: true });
+    render(<DeliverooOrderPanel orderId={5} canManage />);
+    await screen.findByLabelText("2 x Roses");
+    expect(await camera.scan("999")).toEqual({ good: false, text: "999 is not in this order" });
+    expect(await camera.scan("V-1")).toEqual({ good: false, text: "Vase is picked already" });
+    // The scanner drops the leading zero.
+    expect(await camera.scan("628110001")).toEqual({ good: true, text: "Roses: 1 of 2" });
+    expect(api.setDeliverooItemPicked).not.toHaveBeenCalled();
+    expect(await camera.scan("0628110001")).toEqual({ good: true, text: "Roses: picked" });
+    expect(api.setDeliverooItemPicked).toHaveBeenCalledExactlyOnceWith(5, "it-1", true);
   });
 
   it("searches for a replacement with a word and a quantity, then replaces", async () => {

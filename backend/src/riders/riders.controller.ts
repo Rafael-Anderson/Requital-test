@@ -3,6 +3,8 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
+  HttpCode,
   Param,
   ParseIntPipe,
   Post,
@@ -15,17 +17,20 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import { memoryStorage } from 'multer';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { Public } from '../auth/decorators/public.decorator';
 import { RiderRoute, Roles } from '../auth/decorators/roles.decorator';
 import type { TenantContext } from '../common/tenant-context';
 import { PROOF_MAX_BYTES } from '../storage/storage.service';
 import { DeliverStopDto, FailStopDto } from '../drivers/dto/driver-app.dto';
 import { OrderOffersService } from './order-offers.service';
 import { RiderSettingsService } from './rider-settings.service';
+import { RiderLocationService } from './rider-location.service';
 import { RiderService } from './rider.service';
 import {
   OutletQueryDto,
   PushSubscriptionDto,
   RiderHistoryQueryDto,
+  RiderLocationDto,
   RiderOnlineDto,
   RiderReasonDto,
   SendOrderDto,
@@ -43,6 +48,13 @@ export class OrderOffersController {
   @Throttle({ default: { limit: 300, ttl: 60000 } })
   live(@CurrentUser() ctx: TenantContext, @Query() query: OutletQueryDto) {
     return this.offers.live(ctx, query.outletId);
+  }
+
+  // Riders on the way with an order of this branch, and where they are.
+  @Get('on-the-way')
+  @Throttle({ default: { limit: 300, ttl: 60000 } })
+  onTheWay(@CurrentUser() ctx: TenantContext, @Query() query: OutletQueryDto) {
+    return this.offers.onTheWay(ctx, query.outletId);
   }
 
   @Get('order/:orderId')
@@ -235,5 +247,34 @@ export class RiderController {
     @Body() dto: FailStopDto,
   ) {
     return this.rider.fail(ctx, stopId, dto);
+  }
+
+  @Post('location')
+  trackOn(@CurrentUser() ctx: TenantContext) {
+    return this.rider.trackOn(ctx);
+  }
+
+  @Delete('location')
+  trackOff(@CurrentUser() ctx: TenantContext) {
+    return this.rider.trackOff(ctx);
+  }
+}
+
+// The phone app itself, also with the screen off: the only thing it holds then is the
+// key from POST /rider/location, which reports a place and opens nothing.
+@Controller('rider-location')
+export class RiderLocationController {
+  constructor(private readonly location: RiderLocationService) {}
+
+  // Several riders can share one address.
+  @Post()
+  @Public()
+  @HttpCode(200)
+  @Throttle({ default: { limit: 600, ttl: 60000 } })
+  report(
+    @Headers('x-track-key') key: string | undefined,
+    @Body() dto: RiderLocationDto,
+  ) {
+    return this.location.report(key, dto);
   }
 }

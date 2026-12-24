@@ -13,6 +13,7 @@ import { AuditLogService } from '../audit-log/audit-log.service';
 import { DeliveryRunsService } from '../drivers/delivery-runs.service';
 import { DriverAppService } from '../drivers/driver-app.service';
 import { DriverCashService } from '../drivers/driver-cash.service';
+import { RiderLocationService } from './rider-location.service';
 import type {
   DeliverStopDto,
   FailStopDto,
@@ -58,9 +59,6 @@ const MINE = `r.driverId = ? AND r.shopId = ? AND (r.status <> 'draft'
 // Everything a signed-in rider can do. The rider is always the caller's own
 // driver record; no id of a shop, branch or driver is taken from the request.
 // Every write is safe to send again.
-//
-// Room for later: a live location would be its own route here (POST
-// /rider/location), fed by the native app. Nothing stores one today.
 @Injectable()
 export class RiderService {
   constructor(
@@ -71,6 +69,7 @@ export class RiderService {
     private readonly cash: DriverCashService,
     private readonly audit: AuditLogService,
     private readonly push: PushService,
+    private readonly location: RiderLocationService,
   ) {}
 
   private async rider(ctx: TenantContext): Promise<Rider> {
@@ -518,6 +517,7 @@ export class RiderService {
       ctx.shopId,
       [ctx.userId],
       {
+        topic: 'test',
         title: 'Notifications work',
         body: 'New orders will show here like this',
         url: '/deliveries',
@@ -623,7 +623,13 @@ export class RiderService {
   }
 
   async deliver(ctx: TenantContext, stopId: number, dto: DeliverStopDto) {
-    return this.app.deliver(await this.auth(ctx, stopId), stopId, dto);
+    const res = await this.app.deliver(
+      await this.auth(ctx, stopId),
+      stopId,
+      dto,
+    );
+    await this.location.endIfDone(ctx);
+    return res;
   }
 
   async fail(ctx: TenantContext, stopId: number, dto: FailStopDto) {
@@ -636,6 +642,19 @@ export class RiderService {
           AND NOT EXISTS (SELECT 1 FROM deliveryrunstop x WHERE x.activeOrderId = s.orderId)`,
       [stopId, ctx.shopId],
     );
+    await this.location.endIfDone(ctx);
     return res;
+  }
+
+  // -------------------------------------------------- where they are, on the way
+
+  async trackOn(ctx: TenantContext) {
+    await this.rider(ctx);
+    return this.location.start(ctx);
+  }
+
+  // Not behind the shop flag: stopping always works.
+  trackOff(ctx: TenantContext) {
+    return this.location.stop(ctx);
   }
 }

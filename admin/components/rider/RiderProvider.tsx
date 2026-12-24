@@ -2,8 +2,11 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { rider } from "@/lib/api";
-import { isNoAnswer, keepTrying, type RiderMe, type RiderOffer, type RiderOrder } from "@/lib/rider";
+import { onShell, onPhone } from "@/lib/native";
+import { isNoAnswer, keepTrying, type RiderMe, type RiderOffer } from "@/lib/rider";
+import { withSteps, type WaitingOrder } from "@/lib/rider-queue";
 import { clearNotifications, readPush, registerWorker, type PushState } from "@/lib/push";
+import { useQueue, type Queue } from "@/components/rider/useQueue";
 import { soundReady, startRinging, stopRinging, unlockSound } from "@/lib/ring";
 
 const POLL_MS = 4_000;
@@ -15,7 +18,9 @@ export type LiveOffer = RiderOffer & { endsAt: number };
 
 interface RiderContextValue {
   me: RiderMe | null;
-  orders: RiderOrder[] | null;
+  // With what this phone still has to send counted in.
+  orders: WaitingOrder[] | null;
+  queue: Queue;
   offers: LiveOffer[];
   // Nothing could be loaded yet, and why.
   failed: string | null;
@@ -44,7 +49,7 @@ export function useRider(): RiderContextValue {
 
 export function RiderProvider({ children }: { children: React.ReactNode }) {
   const [me, setMe] = useState<RiderMe | null>(null);
-  const [orders, setOrders] = useState<RiderOrder[] | null>(null);
+  const [listed, setOrders] = useState<WaitingOrder[] | null>(null);
   const [offers, setOffers] = useState<LiveOffer[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
   const [noConnection, setNoConnection] = useState(false);
@@ -54,13 +59,18 @@ export function RiderProvider({ children }: { children: React.ReactNode }) {
   const known = useRef<string | null>(null);
   const latest = useRef(0);
 
+  const queueRef = useRef<Queue | null>(null);
+
   const refresh = useCallback(async () => {
     const mine = ++latest.current;
+    const sent = queueRef.current?.sentNow() ?? [];
     try {
       const [m, o] = await Promise.all([rider.me(), rider.orders()]);
       if (mine !== latest.current) return;
       setMe(m);
       setOrders(o);
+      // From here the server's list has them.
+      queueRef.current?.settle(sent);
       known.current = idKey(o.map((x) => x.id));
       setFailed(null);
       setNoConnection(false);
@@ -70,6 +80,12 @@ export function RiderProvider({ children }: { children: React.ReactNode }) {
       setFailed(isNoAnswer(err) ? "No connection" : err instanceof Error ? err.message : "Something went wrong");
     }
   }, []);
+
+  const queue = useQueue(refresh);
+  useEffect(() => {
+    queueRef.current = queue;
+  });
+  const orders = useMemo(() => listed && withSteps(listed, queue.steps), [listed, queue.steps]);
 
   // The heartbeat: offers, and whether the list of orders changed. Runs while
   // the app is open, so nothing depends on a notification arriving.
@@ -86,6 +102,7 @@ export function RiderProvider({ children }: { children: React.ReactNode }) {
         const answer = await rider.offers();
         if (stopped) return;
         setNoConnection(false);
+        if (queueRef.current?.waiting) queueRef.current.send();
         const now = Date.now();
         setOffers(answer.offers.filter((o) => !gone.current.has(o.id)).map((o) => ({ ...o, endsAt: now + o.secondsLeft * 1000 })));
         setMe((m) => (m && m.isOnline !== answer.isOnline ? { ...m, isOnline: answer.isOnline } : m));
@@ -111,12 +128,15 @@ export function RiderProvider({ children }: { children: React.ReactNode }) {
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("online", wake);
     window.addEventListener("offline", lost);
+    // The app: an alert that arrived while it is open says "look now".
+    const phone = [onShell("requital:alert", wake), onPhone("resume", wake)];
     return () => {
       stopped = true;
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("online", wake);
       window.removeEventListener("offline", lost);
+      phone.forEach((stop) => stop());
     };
   }, [refresh]);
 
@@ -176,8 +196,8 @@ export function RiderProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ me, orders, offers, failed, noConnection, soundOn, push, setPush, refresh, setOnline, dropOffer }),
-    [me, orders, offers, failed, noConnection, soundOn, push, refresh, setOnline, dropOffer],
+    () => ({ me, orders, queue, offers, failed, noConnection, soundOn, push, setPush, refresh, setOnline, dropOffer }),
+    [me, orders, queue, offers, failed, noConnection, soundOn, push, refresh, setOnline, dropOffer],
   );
   return <RiderContext.Provider value={value}>{children}</RiderContext.Provider>;
 }

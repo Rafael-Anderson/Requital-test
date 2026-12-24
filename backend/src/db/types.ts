@@ -2115,6 +2115,8 @@ export interface ChannelorderRow {
   priceMismatch: unknown;
   // ChannelHandover; NULL for an order that arrived before it was recorded.
   handover: string | null;
+  // When staff's phones rang because its items still had to be matched.
+  staffPushedAt: Date | null;
   // The captured VAT is contained in the prices; NULL = no VAT was captured.
   taxInclusive: boolean | null;
   canonical: unknown;

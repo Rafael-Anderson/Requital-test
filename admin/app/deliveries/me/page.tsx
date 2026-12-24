@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
-import { BellRing, ChevronRight, LogOut, Moon, ShieldCheck, Store, Volume2, type LucideIcon } from "lucide-react";
+import { useState } from "react";
+import { BellRing, ChevronRight, LogOut, MapPin, Moon, ShieldCheck, Store, Volume2 } from "lucide-react";
 import { rider } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { isNoAnswer, joined } from "@/lib/rider";
@@ -13,32 +13,15 @@ import { confirmDialog } from "@/lib/dialogs";
 import { useToast } from "@/components/ui/Toast";
 import { useRider } from "@/components/rider/RiderProvider";
 import { InstallSteps } from "@/components/rider/PushCard";
-import { CARD, RiderScreen, SOFT, TILE, TITLE } from "@/components/rider/parts";
-
-const ROW = "flex min-h-[66px] w-full items-center gap-3 px-4 py-3 text-start";
-
-function RowText({ icon: Icon, title, text, children }: { icon: LucideIcon; title: string; text?: string; children?: ReactNode }) {
-  return (
-    <>
-      <span className={`${TILE} size-10 rounded-xl`}>
-        <Icon className="size-5" strokeWidth={1.9} aria-hidden="true" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className={`block text-base font-bold ${TITLE}`}>{title}</span>
-        {text && <span className={`block text-sm ${SOFT}`}>{text}</span>}
-      </span>
-      {children}
-    </>
-  );
-}
-
-function Switch({ on }: { on: boolean }) {
-  return (
-    <span className={`relative h-[30px] w-[50px] shrink-0 rounded-full transition-colors ${on ? "bg-accent" : "bg-[#aab2b0] dark:bg-zinc-600"}`}>
-      <span className={`absolute top-[3px] size-6 rounded-full bg-white shadow-sm transition-[inset-inline-start] ${on ? "start-[23px]" : "start-[3px]"}`} />
-    </span>
-  );
-}
+import AlertRows, { AlertChoiceRows } from "@/components/alerts/AlertRows";
+import { ROW, ROW_ACTION, RowText, SwitchRow } from "@/components/phone/rows";
+import RiderLink from "@/components/rider/RiderLink";
+import { useCarrying, WhySheet } from "@/components/rider/PlaceSharing";
+import { CARD, RiderScreen, SOFT, TITLE } from "@/components/rider/parts";
+import { appHas11, phoneSettings } from "@/lib/native";
+import { agreeToShare, sharingChoice, stopSharing, useSharing } from "@/lib/place-sharing";
+import { useAlerts } from "@/lib/useAlerts";
+import { useIsApp } from "@/lib/useIsApp";
 
 const PUSH_TEXT = {
   on: "This phone rings for a new order, also when it is locked",
@@ -49,7 +32,8 @@ const PUSH_TEXT = {
 
 export default function MePage() {
   const { user, logout } = useAuth();
-  const { me, push, setPush } = useRider();
+  const app = useIsApp();
+  const { me, push, setPush, queue } = useRider();
   const { isDark, setTheme } = useTheme();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -67,7 +51,11 @@ export default function MePage() {
   }
 
   async function signOut() {
-    if (!(await confirmDialog({ title: "Sign out?", message: "This phone stops ringing for new orders.", confirmLabel: "Sign out" }))) return;
+    const n = queue.waiting;
+    const message = n
+      ? `${n === 1 ? "One step" : `${n} steps`} on this phone ${n === 1 ? "has" : "have"} not reached the shop yet. If you sign out now, ${n === 1 ? "it is" : "they are"} lost. Wait for a signal first.`
+      : "This phone stops ringing for new orders.";
+    if (!(await confirmDialog({ title: n ? "Sign out and lose them?" : "Sign out?", message, confirmLabel: n ? "Sign out anyway" : "Sign out" }))) return;
     setBusy(true);
     try {
       await logout();
@@ -96,22 +84,19 @@ export default function MePage() {
       )}
 
       <div className={`${CARD} mt-4 divide-y divide-border-light dark:divide-white/10`}>
+        {app && <AlertRows />}
+        {app && <SharingRow />}
         {push && push !== "unavailable" && (
           <div>
             {push === "on" || push === "off" ? (
-              <button
-                type="button"
-                role="switch"
-                aria-checked={push === "on"}
-                aria-label="Notifications"
+              <SwitchRow
+                icon={BellRing}
+                title="Notifications"
+                text={PUSH_TEXT[push]}
+                on={push === "on"}
                 disabled={busy}
-                className={`${ROW} cursor-pointer`}
-                onClick={() => void act(async () => setPush(push === "on" ? await turnPushOff() : await turnPushOn(pushKey!)))}
-              >
-                <RowText icon={BellRing} title="Notifications" text={PUSH_TEXT[push]}>
-                  <Switch on={push === "on"} />
-                </RowText>
-              </button>
+                onChange={(on) => void act(async () => setPush(on ? await turnPushOn(pushKey!) : await turnPushOff()))}
+              />
             ) : (
               <div className={ROW}>
                 <RowText icon={BellRing} title="Notifications" text={PUSH_TEXT[push]} />
@@ -126,7 +111,7 @@ export default function MePage() {
               <button
                 type="button"
                 disabled={busy}
-                className="min-h-12 w-full cursor-pointer px-4 pb-3 ps-[68px] text-start text-[15px] font-bold text-accent-text dark:text-brand-mint"
+                className={ROW_ACTION}
                 onClick={() =>
                   void act(async () => {
                     await rider.pushTest();
@@ -137,6 +122,7 @@ export default function MePage() {
                 Send a test
               </button>
             )}
+            {push === "on" && <Choices />}
           </div>
         )}
         <button
@@ -146,16 +132,12 @@ export default function MePage() {
         >
           <RowText icon={Volume2} title="Try the sound" text="The one you hear for a new order" />
         </button>
-        <button type="button" role="switch" aria-checked={isDark} aria-label="Dark screen" className={`${ROW} cursor-pointer`} onClick={() => setTheme(!isDark)}>
-          <RowText icon={Moon} title="Dark screen">
-            <Switch on={isDark} />
-          </RowText>
-        </button>
-        <Link href="/deliveries/security" className={ROW}>
+        <SwitchRow icon={Moon} title="Dark screen" on={isDark} onChange={(on) => setTheme(on)} />
+        <RiderLink href="/deliveries/security" className={ROW}>
           <RowText icon={ShieldCheck} title="Password and security">
             <ChevronRight className={`size-5 rtl:rotate-180 ${SOFT}`} aria-hidden="true" />
           </RowText>
-        </Link>
+        </RiderLink>
         {user && user.role !== "rider" && (
           <Link href="/" className={ROW}>
             <RowText icon={Store} title="Back to the shop">
@@ -170,5 +152,58 @@ export default function MePage() {
         Sign out
       </button>
     </RiderScreen>
+  );
+}
+
+function Choices() {
+  useAlerts();
+  return <AlertChoiceRows />;
+}
+
+const SHARING_TEXT = {
+  on: "On now. It stops when this delivery ends",
+  off: "Your shop sees where you are, only while you carry an order",
+  unknown: "Your shop sees where you are, only while you carry an order",
+  blocked: "This phone does not let Requital see where you are",
+  gps: "The location switch of this phone is off",
+};
+
+// The rider's place during a delivery: their own choice, and never in the way of one.
+function SharingRow() {
+  const sharing = useSharing();
+  const carrying = useCarrying();
+  const [on, setOn] = useState(() => sharingChoice() === true);
+  const [why, setWhy] = useState(false);
+  if (!appHas11()) return null;
+  const stuck = on && (sharing === "blocked" || sharing === "gps");
+  return (
+    <div>
+      <SwitchRow
+        icon={MapPin}
+        title="Show my place to the shop"
+        text={SHARING_TEXT[on ? sharing : "off"]}
+        on={on}
+        onChange={(want) => {
+          if (want) return setWhy(true);
+          setOn(false);
+          void stopSharing();
+        }}
+      />
+      {stuck && (
+        <button type="button" className={ROW_ACTION} onClick={() => void phoneSettings(sharing === "gps" ? "gps" : "app")}>
+          Open the phone&apos;s settings
+        </button>
+      )}
+      {why && (
+        <WhySheet
+          onClose={() => setWhy(false)}
+          onYes={() => {
+            setWhy(false);
+            setOn(true);
+            void agreeToShare(carrying === true);
+          }}
+        />
+      )}
+    </div>
   );
 }

@@ -41,7 +41,15 @@
 		<string>whatsapp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Take delivery photos, product photos and pictures of supplier invoices.</string>
+	<string>Take delivery photos, product photos and pictures of supplier invoices, and scan barcodes.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Open Requital with your face instead of your password, if you turn that on.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>While you carry a delivery, your shop sees where you are. It starts when you pick the order up and stops when the delivery ends.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose photos you already have for products and deliveries.</string>
 	<key>LSRequiresIPhoneOS</key>

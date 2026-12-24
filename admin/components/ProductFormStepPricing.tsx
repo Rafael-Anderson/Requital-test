@@ -1,5 +1,6 @@
 "use client";
 
+import ScanButton from "@/components/BarcodeCamera";
 import Card from "@/components/ui/Card";
 import Input from "@/components/ui/Input";
 import Combobox from "@/components/ui/Combobox";
@@ -171,7 +172,10 @@ export default function ProductFormStepPricing({ form, only }: { form: ProductFo
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Input label="SKU" value={form.sku} onChange={(e) => form.setSku(e.target.value)} error={form.fieldErrors.sku} />
-                <Input label="Barcode" value={form.barcode} onChange={(e) => form.setBarcode(e.target.value)} />
+                <div className="flex items-end gap-2">
+                  <Input wrapperClassName="min-w-0 flex-1" label="Barcode" value={form.barcode} onChange={(e) => form.setBarcode(e.target.value)} />
+                  <ScanButton label="Scan the barcode" title="Scan the barcode" onCode={(code) => form.setBarcode(code)} />
+                </div>
               </div>
               {form.trackInventory && (
                 <div>

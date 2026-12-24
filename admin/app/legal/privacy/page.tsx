@@ -114,6 +114,21 @@ export default function PrivacyPage() {
           </li>
         </ul>
 
+        <H2>The phone app</H2>
+        <ul className="list-disc space-y-1 ps-5">
+          <li>
+            Rider location: when a rider agrees, their phone reports where it is from the moment they pick an order up until the
+            delivery ends, also with the screen off. Only the shop they work for sees it. Requital keeps only the newest place, no
+            route, deletes it when the delivery ends and never keeps it longer than one hour. A rider can refuse and still deliver.
+          </li>
+          <li>
+            Alerts: when a person turns alerts on, Requital keeps an address for that phone until they turn them off or sign out.
+            Alerts are delivered by Google (Android), Apple (iPhone) or the browser maker, and never contain a customer&apos;s name,
+            phone number, address or an amount.
+          </li>
+          <li>Fingerprint and face are checked by the phone itself. Requital never receives them.</li>
+        </ul>
+
         <H2>Service providers</H2>
         <p>
           Requital uses service providers to host the service, store backups, send email and WhatsApp notifications, and read supplier

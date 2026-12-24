@@ -14,7 +14,9 @@ import { Amounts, CARD, EmptyCard, InkCard, RiderScreen, SOFT, TITLE } from "@/c
 const row = "flex min-h-[66px] items-center justify-between gap-3 px-4 py-3";
 
 export default function CashPage() {
-  const { me } = useRider();
+  const { me, queue } = useRider();
+  // Taken with no signal: with the rider already, not counted by the shop yet.
+  const unsent = queue.steps.flatMap((s) => (s.kind === "deliver" && !s.sent && s.cash && Number(s.cash.amount) > 0 ? [{ id: s.id, label: s.label, ...s.cash }] : []));
   const currency = useShopCurrency();
   const [cash, setCash] = useState<RiderCash | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -34,12 +36,30 @@ export default function CashPage() {
     const back = () => document.visibilityState === "visible" && void load();
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
-  }, [load]);
+  }, [load, unsent.length]);
 
   const deliveries = cash?.held.reduce((n, h) => n + h.deliveries, 0) ?? 0;
   return (
     <RiderScreen>
       <h1 className={`px-1 text-[25px] font-extrabold leading-tight tracking-[-0.02em] ${TITLE}`}>Cash</h1>
+      {unsent.length > 0 && (
+        <section className="mt-4">
+          <h2 className={`px-1 text-[17px] font-bold ${TITLE}`}>With you, not sent yet</h2>
+          <ul className={`${CARD} mt-3 divide-y divide-border-light dark:divide-white/10`}>
+            {unsent.map((o) => (
+              <li key={o.id} className={row}>
+                <span className="min-w-0">
+                  <span className={`block truncate text-base font-bold ${TITLE}`}>{o.label}</span>
+                  <span className="block text-sm font-semibold text-warning-text dark:text-amber-300">Counted below as soon as there is a signal</span>
+                </span>
+                <span className={`shrink-0 text-[17px] font-bold ${TITLE}`}>
+                  <Money amount={o.amount} currency={o.currency} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {!cash ? (
         <div className="mt-4">{failed ? <RiderFailed text={failed} onRetry={() => void load()} /> : <RiderLoading tall />}</div>
       ) : (

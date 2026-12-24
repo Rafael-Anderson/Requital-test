@@ -46,12 +46,12 @@ function backendModule<T>(name: string): T {
   return require(join(__dirname, '..', 'backend', 'node_modules', name)) as T;
 }
 
-interface Db {
+export interface Db {
   query(sql: string, params?: unknown[]): Promise<[Record<string, unknown>[], unknown]>;
   end(): Promise<void>;
 }
 
-async function localDb(): Promise<Db> {
+export async function localDb(): Promise<Db> {
   const env = readFileSync(join(__dirname, '..', 'backend', '.env'), 'utf8');
   const url = process.env.DATABASE_URL ?? /^DATABASE_URL="?([^"\n]+)/m.exec(env)?.[1] ?? '';
   if (!['localhost', '127.0.0.1'].includes(new URL(url).hostname)) throw new Error('phone-seed only writes to a local database');

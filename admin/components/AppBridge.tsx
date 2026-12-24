@@ -7,7 +7,10 @@ import { API_URL, onNoAnswer } from "@/lib/api";
 import { homeFor } from "@/lib/access";
 import { useAuth } from "@/lib/auth-context";
 import { checkReach, type Reach } from "@/lib/connection";
-import { appPlatform, appVersion, BACK_ONLINE, leaveApp, linkPath, onPhone, onPhoneDark, openStart, phoneIsDark, tellLook } from "@/lib/native";
+import { appPlatform, appVersion, BACK_ONLINE, LINK_OPENED, alertListen, leaveApp, linkPath, onPhone, onPhoneDark, onShell, openStart, phoneIsDark, tellLook } from "@/lib/native";
+import AppLock from "@/components/AppLock";
+import { keepAlerts } from "@/lib/alerts";
+import { ORDERS_CHANGED } from "@/lib/order-view";
 import { useIsApp } from "@/lib/useIsApp";
 
 const RETRY_MS = 3000;
@@ -15,11 +18,18 @@ const VERSION_EVERY_MS = 15 * 60_000;
 // What closes on Escape: windows, sheets, menus and lists that lie on top of the page.
 const ON_TOP = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]';
 
+const RIDER = /^\/deliveries(?=[/?]|$)/;
+
 const here = () => window.location.pathname + window.location.search;
 
 /** Everything a phone app does that a web page does not. Renders nothing in a browser. */
 export default function AppBridge() {
-  return useIsApp() ? <Phone /> : null;
+  return useIsApp() ? (
+    <>
+      <Phone />
+      <AppLock />
+    </>
+  ) : null;
 }
 
 function Phone() {
@@ -29,7 +39,9 @@ function Phone() {
   const [reach, setReach] = useState<Reach>("ok");
   // The person chose to read on without a connection.
   const [reading, setReading] = useState(false);
-  const covered = reach !== "ok" && !reading;
+  // A rider works on without a connection: their screens say so themselves.
+  const riding = !!user && RIDER.test(pathname);
+  const covered = reach !== "ok" && !reading && !riding;
 
   const now = useRef({ user, covered });
   useEffect(() => {
@@ -63,7 +75,7 @@ function Phone() {
   useEffect(
     () =>
       onPhone("backButton", ({ canGoBack }) => {
-        if (now.current.covered) return void leaveApp();
+        if (now.current.covered || document.querySelector("[data-app-lock]")) return void leaveApp();
         if ([...document.querySelectorAll<HTMLElement>(ON_TOP)].some((el) => el.checkVisibility?.() ?? true)) {
           (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
           return;
@@ -82,10 +94,27 @@ function Phone() {
     () =>
       onPhone("appUrlOpen", ({ url }) => {
         const path = url && linkPath(url, window.location.origin);
-        if (path) router.push(path);
+        if (!path) return;
+        // The rider's screens are all here already: opening one needs no connection.
+        if (RIDER.test(window.location.pathname) && RIDER.test(path)) window.history.pushState(null, "", path);
+        else router.push(path);
+        setTimeout(() => window.dispatchEvent(new Event(LINK_OPENED)), 0);
       }),
     [router],
   );
+
+  // --- alerts: an open app shows new orders itself, so the phone does not ring twice ---
+  const signedIn = !!user;
+  useEffect(() => {
+    if (!signedIn) return;
+    void alertListen(true);
+    void keepAlerts().catch(() => undefined);
+    const stop = onShell("requital:alert", () => window.dispatchEvent(new Event(ORDERS_CHANGED)));
+    return () => {
+      stop();
+      void alertListen(false);
+    };
+  }, [signedIn]);
 
   // --- the connection ---
   const checking = useRef<Promise<void> | null>(null);
@@ -142,7 +171,7 @@ function Phone() {
     });
   }, []);
 
-  if (reach === "ok") return null;
+  if (reach === "ok" || riding) return null;
   const Icon = reach === "offline" ? CloudOff : ServerOff;
 
   if (reading) {

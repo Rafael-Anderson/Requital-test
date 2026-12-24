@@ -36,7 +36,11 @@ import {
   type Candidate,
   type OrderPlace,
 } from './rider-candidates';
-import { distanceKm } from './distance';
+import { distanceKm, toPin } from './distance';
+import {
+  RiderLocationService,
+  type RiderPlace,
+} from './rider-location.service';
 import { slotStart } from './slot-time';
 import { assignedMessage, offerMessage, takenBackMessage } from './rider-push';
 import type { SendOrderDto } from './dto';
@@ -94,6 +98,7 @@ export class OrderOffersService {
     private readonly features: FeaturesService,
     private readonly audit: AuditLogService,
     private readonly push: PushService,
+    private readonly location: RiderLocationService,
   ) {}
 
   private sweeping = false;
@@ -197,6 +202,12 @@ export class OrderOffersService {
       settings.maxActiveOrders > 0 &&
       c.activeOrders >= settings.maxActiveOrders;
     const a = assigned[0];
+    const place =
+      a && a.runStatus !== 'draft'
+        ? (await this.location.of(ctx.shopId, [a.driverId as number])).get(
+            a.driverId as number,
+          )
+        : undefined;
     return {
       orderId,
       blocked: blockedReason(order),
@@ -255,6 +266,8 @@ export class OrderOffersService {
             runId: a.runId as number,
             pickedUp: a.runStatus !== 'draft',
             pickedUpAt: a.dispatchedAt as Date | null,
+            // null = not shared, or no word for a while.
+            place: place ?? null,
           }
         : null,
     };
@@ -292,6 +305,64 @@ export class OrderOffersService {
       declined: Number(r.declined),
       attention: r.attention as string | null,
     }));
+  }
+
+  // Riders carrying an order of this branch now. A rider who does not share their
+  // place is listed too, so nobody is taken for lost.
+  async onTheWay(ctx: TenantContext, requestedOutletId?: number) {
+    await this.assertOn(ctx.shopId);
+    const outletId = resolveOutletFilter(ctx, requestedOutletId);
+    if (outletId !== undefined) {
+      await this.branchRoles.assertPermission(ctx, outletId, 'deliveries.view');
+    }
+    const rows = await this.db.query<RowDataPacket[]>(
+      `SELECT d.id AS driverId, d.name, o.id AS orderId, o.shopOrderNumber, COALESCE(NULLIF(o.area, ''), g.nameEn) AS area,
+              r.dispatchedAt, o.dropoffLatitude, o.dropoffLongitude
+         FROM deliveryrunstop s
+         JOIN deliveryrun r ON r.id = s.runId AND r.shopId = s.shopId AND r.status IN ('dispatched', 'in_progress')
+         JOIN driver d ON d.id = r.driverId AND d.shopId = r.shopId
+         JOIN \`order\` o ON o.id = s.orderId AND o.shopId = s.shopId AND o.status = 'out_for_delivery'
+         LEFT JOIN region g ON g.id = o.regionId
+        WHERE s.shopId = ? AND s.status = 'pending' ${outletId === undefined ? '' : 'AND r.outletId = ?'}
+        ORDER BY d.name, d.id, s.id LIMIT 200`,
+      outletId === undefined ? [ctx.shopId] : [ctx.shopId, outletId],
+    );
+    const places = await this.location.of(ctx.shopId, [
+      ...new Set(rows.map((r) => r.driverId as number)),
+    ]);
+    const riders = new Map<
+      number,
+      {
+        driverId: number;
+        name: string;
+        place: RiderPlace | null;
+        orders: {
+          orderId: number;
+          orderNumber: number;
+          area: string | null;
+          pickedUpAt: Date | null;
+          pin: { lat: number; lng: number } | null;
+        }[];
+      }
+    >();
+    for (const r of rows) {
+      const id = r.driverId as number;
+      const rider = riders.get(id) ?? {
+        driverId: id,
+        name: r.name as string,
+        place: places.get(id) ?? null,
+        orders: [],
+      };
+      rider.orders.push({
+        orderId: r.orderId as number,
+        orderNumber: r.shopOrderNumber as number,
+        area: r.area as string | null,
+        pickedUpAt: r.dispatchedAt as Date | null,
+        pin: toPin({ lat: r.dropoffLatitude, lng: r.dropoffLongitude }),
+      });
+      riders.set(id, rider);
+    }
+    return [...riders.values()];
   }
 
   // ------------------------------------------------------------- staff writes
@@ -473,9 +544,10 @@ export class OrderOffersService {
         // Somebody who gives the order to themselves already knows.
         told.map((c) => c.userId).filter((id) => id !== opts.userId),
         immediate
-          ? assignedMessage(order.id, summary)
+          ? assignedMessage(order.id, await this.stopOf(offerId), summary)
           : offerMessage(
               order.id,
+              offerId,
               summary,
               opts.acceptSeconds ?? settings.acceptSeconds,
             ),
@@ -488,10 +560,17 @@ export class OrderOffersService {
     };
   }
 
-  // What a phone may show before the order is the rider's.
+  private async stopOf(offerId: number): Promise<number | null> {
+    const rows = await this.db.query<RowDataPacket[]>(
+      `SELECT s.id FROM orderoffer f JOIN deliveryrunstop s ON s.runId = f.runId AND s.orderId = f.orderId WHERE f.id = ?`,
+      [offerId],
+    );
+    return (rows[0]?.id as number) ?? null;
+  }
+
   private summaryOf(o: SendableOrder) {
     return {
-      area: o.area || o.region,
+      region: o.region,
       distanceKm: distanceKm(
         { lat: o.outletLat, lng: o.outletLng },
         { lat: o.dropoffLatitude, lng: o.dropoffLongitude },
@@ -782,7 +861,7 @@ export class OrderOffersService {
     const asked = await this.tx((conn) => this.closeRound(conn, offerId));
     if (!asked.length) return;
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT f.shopId, f.acceptSeconds, o.id, o.area, g.nameEn AS region, o.dropoffLatitude, o.dropoffLongitude,
+      `SELECT f.shopId, f.acceptSeconds, o.id, g.nameEn AS region, o.dropoffLatitude, o.dropoffLongitude,
               t.latitude AS outletLat, t.longitude AS outletLng
          FROM orderoffer f JOIN \`order\` o ON o.id = f.orderId JOIN outlet t ON t.id = f.outletId
          LEFT JOIN region g ON g.id = o.regionId WHERE f.id = ?`,
@@ -793,7 +872,7 @@ export class OrderOffersService {
     this.push.notify(
       o.shopId,
       asked,
-      offerMessage(o.id, this.summaryOf(o), o.acceptSeconds as number),
+      offerMessage(o.id, offerId, this.summaryOf(o), o.acceptSeconds as number),
     );
   }
 

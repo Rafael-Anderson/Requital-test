@@ -193,6 +193,7 @@ describe('Notifications on a rider phone', () => {
     calls.length = 0;
     expect(
       await push.send(shop.shopId, [u.id], {
+        topic: 'test',
         title: 't',
         body: 'b',
         url: '/',

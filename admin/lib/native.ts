@@ -138,3 +138,71 @@ export function takePlace(): string | null {
 // Sent when the connection is back after the "No connection" screen, so a list that
 // failed to load can try again by itself.
 export const BACK_ONLINE = "requital:back-online";
+
+// ---------------------------------------------------------------- since app 1.1
+const newer = (version: string, than: string) => version.localeCompare(than, "en", { numeric: true }) >= 0;
+/** An app from before 1.1 has none of what is below. */
+export const appHas11 = () => isApp() && newer(appVersion()!, "1.1.0");
+/** Asks the phone; null in a browser, in an older app, or when the phone says no. */
+const ask = async <T>(method: string, options: object = {}): Promise<T | null> => {
+  if (!appHas11()) return null;
+  return call<T>("RequitalShell", method, options).catch(() => null);
+};
+export type Allowed = "on" | "ask" | "blocked";
+type Settings = "alerts" | "gps" | "app";
+export const phoneSettings = (page: Settings) => ask("phoneSettings", { page });
+
+export interface AlertState {
+  permission: Allowed;
+  // False: allowed, but the phone shows them without a sound.
+  loud: boolean;
+  on: boolean;
+}
+export interface GoogleApp {
+  projectId: string;
+  appId: string;
+  apiKey: string;
+  senderId: string;
+}
+export const alertState = () => ask<AlertState>("alertState");
+export const alertAsk = () => ask<AlertState>("alertAsk");
+// Fails on a phone without Google's services: the caller says so.
+export const alertOn = (google: GoogleApp | null) => call<{ address: string; test?: boolean }>("RequitalShell", "alertOn", google ?? {});
+export const alertOff = () => ask("alertOff");
+export const alertListen = (on: boolean) => ask("alertListen", { on });
+
+export interface TrackState {
+  permission: Allowed;
+  // Is the phone's own location switch on?
+  gps: boolean;
+  on: boolean;
+}
+export const trackState = () => ask<TrackState>("trackState");
+export const trackAsk = () => ask<TrackState>("trackAsk");
+export const trackOn = (options: { key: string; seconds: number; title: string; text: string }) => ask<TrackState>("trackOn", options);
+export const trackOff = () => ask("trackOff");
+
+export interface LockState {
+  can: "yes" | "none" | "no";
+  on: boolean;
+  locked: boolean;
+}
+type LockAnswer = "ok" | "password" | "cancel" | "locked";
+export const lockState = () => ask<LockState>("lockState");
+export const lockSet = (on: boolean, title: string) => ask<{ result: LockAnswer }>("lockSet", { on, title });
+export const lockOpen = (title: string) => ask<{ result: LockAnswer }>("lockOpen", { title });
+export const lockDone = () => ask("lockOpen", { done: true });
+export const lockShown = () => ask("lockShown");
+
+/** A short tap under the finger: "it is done", or "no" for a refusal. */
+export const buzz = (kind?: "no") => void ask("buzz", kind ? { kind } : {});
+
+/** What the phone says by itself: an alert that arrived while the app is open, or "lock now". */
+export function onShell<T>(event: "requital:alert" | "requital:lock", run: (detail: T) => void): () => void {
+  const listen = (e: Event) => run((e as CustomEvent<T>).detail);
+  window.addEventListener(event, listen);
+  return () => window.removeEventListener(event, listen);
+}
+
+// A link or an alert was opened while the app already showed that page.
+export const LINK_OPENED = "requital:link-opened";

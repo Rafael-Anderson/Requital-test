@@ -1479,14 +1479,42 @@ export class DeliverooRetailService implements OnModuleInit {
     return r;
   }
 
+  private async barcodesOf(shopId: number, itemIds: string[]) {
+    const found = new Map<string, string[]>();
+    if (!itemIds.length) return found;
+    const rows = await this.db.query<RowDataPacket[]>(
+      `SELECT m.externalItemId AS id, v.barcode AS vBarcode, v.sku AS vSku, p.barcode AS pBarcode, p.sku AS pSku
+         FROM channelitemmapping m
+         JOIN product p ON p.id = m.productId AND p.shopId = m.shopId
+         LEFT JOIN productvariant v ON v.id = m.variantId AND v.productId = p.id
+        WHERE m.shopId = ? AND m.provider = 'deliveroo' AND m.externalItemId IN (${itemIds.map(() => '?').join(', ')})`,
+      [shopId, ...itemIds],
+    );
+    for (const r of rows) {
+      // A variant is only itself: the product's own code would match its sisters too.
+      const own =
+        r.vBarcode || r.vSku ? [r.vBarcode, r.vSku] : [r.pBarcode, r.pSku];
+      found.set(
+        r.id as string,
+        (own as (string | null)[]).filter((c): c is string => !!c?.trim()),
+      );
+    }
+    return found;
+  }
+
   async orderPanel(ctx: TenantContext, orderId: number) {
     const r = await this.orderRecord(ctx, orderId, false);
     const items = (Array.isArray(r.itemsJson) ? r.itemsJson : []) as {
       id: string;
       quantity: number;
       name: string;
+      plu?: string | null;
     }[];
     const picked = (r.pickedJson ?? {}) as Record<string, boolean>;
+    const codes = await this.barcodesOf(
+      ctx.shopId,
+      items.flatMap((i) => i.plu ?? []),
+    );
     return {
       externalOrderId: r.externalOrderId as string,
       displayId: (r.displayId as string | null) ?? null,
@@ -1514,6 +1542,8 @@ export class DeliverooRetailService implements OnModuleInit {
         name: i.name,
         quantity: i.quantity,
         picked: picked[i.id] === true,
+        // What a scanner reads on it, for picking with the phone.
+        codes: (i.plu && codes.get(i.plu)) || [],
       })),
       // Why a change Deliveroo confirmed is not on the Requital order yet.
       itemsError: (r.syncError as string | null) ?? null,

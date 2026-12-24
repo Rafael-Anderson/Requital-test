@@ -345,4 +345,21 @@ describe("Marketplace orders desk", () => {
     await screen.findByText("Waiting for you (1)");
     expect(screen.queryByRole("button", { name: "Clear late orders" })).not.toBeInTheDocument();
   });
+
+  it("an alert opens its own order, also while this page is open, and says when it is not here", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    api.listChannelOrders.mockResolvedValue(list([order(), order({ id: 2, displayId: "A200" })]));
+    window.history.replaceState(null, "", "/orders/marketplace?order=2");
+    render(<Page />);
+    await waitFor(() => expect(scroll).toHaveBeenCalledOnce());
+    expect(scroll.mock.contexts[0]).toHaveAttribute("id", "channel-order-2");
+    window.history.replaceState(null, "", "/orders/marketplace?order=1");
+    window.dispatchEvent(new Event("requital:link-opened"));
+    await waitFor(() => expect(scroll.mock.contexts[1]).toHaveAttribute("id", "channel-order-1"));
+    window.history.replaceState(null, "", "/orders/marketplace?order=99");
+    window.dispatchEvent(new Event("requital:link-opened"));
+    expect(await screen.findByText(/The order from that alert is not in this list/)).toBeInTheDocument();
+    window.history.replaceState(null, "", "/");
+  });
 });

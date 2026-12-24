@@ -32,4 +32,9 @@ dependencies {
     implementation project(':capacitor-android')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.webkit:webkit:$androidxWebkitVersion"
+    implementation "androidx.biometric:biometric:1.1.0"
+    // Alerts with the app closed. No google-services.json: the backend says which project.
+    implementation "com.google.firebase:firebase-messaging:26.0.3"
+    implementation "com.google.firebase:firebase-installations:20.0.0"
+    implementation "com.google.android.gms:play-services-tasks:18.4.1"
 }

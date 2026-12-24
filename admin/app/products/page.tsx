@@ -45,6 +45,7 @@ import { TableSkeleton } from "@/components/ui/Skeleton";
 import { CardList, CardListItem, CardListSkeleton } from "@/components/ui/CardList";
 import EmptyState from "@/components/ui/EmptyState";
 import LoadFailed from "@/components/ui/LoadFailed";
+import ScanButton from "@/components/BarcodeCamera";
 import Button from "@/components/ui/Button";
 import Checkbox from "@/components/ui/Checkbox";
 import Select from "@/components/ui/Select";
@@ -427,6 +428,12 @@ function InventoryPageContent() {
             placeholder="Search name or SKU"
             aria-label="Search products"
             className="w-full h-9 rounded-[10px] border border-border dark:border-white/15 bg-surface dark:bg-zinc-900 ps-8 pe-3 text-[13.5px] outline-none transition-shadow focus:border-accent focus:ring-[3px] focus:ring-accent/20"
+          />
+          <ScanButton
+            label="Find a product by its barcode"
+            title="Find a product"
+            onCode={(code) => setSearchText(code)}
+            className="absolute end-0 top-0 flex size-11 cursor-pointer items-center justify-center text-accent-text dark:text-brand-mint"
           />
         </div>
         <PhoneFilter active={Boolean(collectionFilter || tagFilter)}>

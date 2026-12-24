@@ -8,6 +8,7 @@ vi.mock("@/components/security/ShopTwoFactorPolicyCard", () => ({ default: () =>
 vi.mock("@/components/security/PasswordCard", () => ({ default: () => <div>password</div> }));
 vi.mock("@/components/security/ActiveSessionsCard", () => ({ default: () => <div>sessions</div> }));
 vi.mock("@/components/security/CustomerDataAccessCard", () => ({ default: () => <div>customer-data-access</div> }));
+vi.mock("@/components/AppLock", () => ({ AppLockRow: () => null }));
 vi.mock("@/lib/api", () => ({
   confirmTwoFactorEnrollment: vi.fn(),
   disableTwoFactor: vi.fn(),

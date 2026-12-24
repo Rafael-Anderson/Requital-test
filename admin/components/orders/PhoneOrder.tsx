@@ -39,6 +39,7 @@ import Fold from "@/components/phone/Fold";
 import HeaderActions from "@/components/phone/HeaderActions";
 import PhotoTile from "@/components/phone/PhotoTile";
 import { CARD, MAIN, PLAIN, SOFT, TILE, TITLE } from "@/components/phone/look";
+import RiderWhere from "@/components/riders/RiderWhere";
 import OfferProgress from "@/components/riders/OfferProgress";
 import SendToRiderSheet from "@/components/riders/SendToRiderSheet";
 import ShopifyOrderPanel from "@/components/shopify/ShopifyOrderPanel";
@@ -293,6 +294,7 @@ export default function PhoneOrder({ orderId }: { orderId: number }) {
               </p>
             )}
             {assigned ? (
+              <>
               <p className={`flex items-center gap-3 text-base font-bold ${TITLE}`}>
                 <span className={`${TILE} size-11 rounded-[14px]`}>
                   <Bike className="size-[22px]" aria-hidden="true" />
@@ -302,6 +304,8 @@ export default function PhoneOrder({ orderId }: { orderId: number }) {
                   <span className={`block text-sm font-normal ${SOFT}`}>{assigned.pickedUp ? "On the way" : "Not picked up yet"}</span>
                 </span>
               </p>
+              {assigned.pickedUp && <RiderWhere name={assigned.name} place={assigned.place ?? null} />}
+              </>
             ) : offer && offer.riders.length > 0 && offer.status !== "cancelled" ? (
               <OfferProgress offer={offer} />
             ) : offering ? (

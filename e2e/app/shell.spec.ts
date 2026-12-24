@@ -1,76 +1,25 @@
-import { execFileSync } from 'child_process';
-import { mkdirSync } from 'fs';
-import { join } from 'path';
-import { _android, expect, test, type AndroidDevice, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { api, type AdminSession } from '../seed';
-import { readSeedState } from '../state';
+import { ADMIN, APP, back, backend, bar, fresh, inFront, kept, page, seed, setUp, sh, shot, signal, signIn, start, tidy, TOKEN } from './phone';
 
-const APP = 'io.requital.app';
-const ADMIN = 'http://10.0.2.2:3001'; // this machine, seen from the emulator
-const TOKEN = 'req-staff-rt';
-const SHOTS = join(__dirname, '..', 'test-results', 'app-shots');
-
-const seed = readSeedState();
-let phone: AndroidDevice;
-let page: Page;
-
-const sh = async (command: string) => (await phone.shell(command)).toString().trim();
-const back = () => sh('input keyevent KEYCODE_BACK');
-const shot = async (name: string) => {
-  await new Promise((r) => setTimeout(r, 2500));
-  await phone.screenshot({ path: join(SHOTS, `${name}.png`) });
-};
-const backend = (...args: string[]) => execFileSync('bash', [join(__dirname, 'backend.sh'), ...args], { stdio: 'inherit' });
-const airplane = (on: boolean) => sh(`cmd connectivity airplane-mode ${on ? 'enable' : 'disable'}`);
-const inFront = async () => (await sh('dumpsys activity activities | grep -m1 topResumedActivity')).includes(APP);
-// What the app keeps on the phone, as only the app itself can read it.
-const vault = () => sh(`run-as ${APP} cat shared_prefs/requital_vault.xml`).catch(() => '');
 const cookieFile = () => sh(`run-as ${APP} sh -c 'cat app_webview/Default/Cookies* 2>/dev/null | grep -ac ${TOKEN}'`);
-
-async function attach(): Promise<Page> {
-  const view = await phone.webView({ pkg: APP }, { timeout: 60_000 });
-  page = await view.page();
-  return page;
-}
-async function start(command = `am start -W -n ${APP}/.MainActivity`) {
-  await sh(`am force-stop ${APP}`);
-  await sh(command);
-  return attach();
-}
-async function signIn() {
-  if (!page.url().startsWith(ADMIN)) await page.waitForURL(`${ADMIN}/**`, { timeout: 60_000 });
-  await expect(page.getByLabel('Email or phone').or(page.getByRole('navigation', { name: 'Main' }))).toBeVisible({ timeout: 60_000 });
-  if (!(await page.getByLabel('Email or phone').isVisible())) return;
-  await page.getByLabel('Email or phone').fill(seed.adminEmail);
-  await page.getByLabel('Password').fill(seed.adminPassword);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-}
 // Android's web view has no browser contexts, so page.context().cookies() does not work.
 async function cookies(): Promise<string[]> {
   const cdp = await page.context().newCDPSession(page);
-  const { cookies: all } = (await cdp.send('Network.getCookies', { urls: ['http://10.0.2.2:3000/', 'http://10.0.2.2:3000/auth/refresh'] })) as { cookies: { name: string }[] };
+  const { cookies: all } = (await cdp.send('Network.getCookies', { urls: ['http://127.0.0.1:3000/', 'http://127.0.0.1:3000/auth/refresh'] })) as { cookies: { name: string }[] };
   await cdp.detach();
   return all.map((c) => c.name);
 }
-const bar = () => page.getByRole('navigation', { name: 'Main' });
 const orderTitle = () => page.getByText(seed.customerName).first();
 
 test.beforeAll(async () => {
-  mkdirSync(SHOTS, { recursive: true });
-  [phone] = await _android.devices();
-  phone.setDefaultTimeout(60_000);
-  await sh('settings put secure show_ime_with_hard_keyboard 1');
-  await airplane(false);
-  await sh('cmd uimode night no');
+  await setUp();
+  await fresh(); // an earlier file may leave the phone signed in as somebody else
 });
 test.beforeEach(async () => {
   await start();
 });
-test.afterEach(async ({}, info) => {
-  if (info.status !== info.expectedStatus) await shot(`FAILED-${info.title.replace(/\W+/g, '-').slice(0, 60)}`).catch(() => undefined);
-  await airplane(false);
-  await sh('cmd uimode night no');
-});
+test.afterEach(({}, info) => tidy(info.title, info.status !== info.expectedStatus));
 
 test('opens to the login, and the keyboard never covers what is typed', async () => {
   await expect(page.getByLabel('Email or phone')).toBeVisible({ timeout: 60_000 });
@@ -94,11 +43,11 @@ test('stays signed in, with the long-lived token only in the secure storage', as
   await expect(bar()).toBeVisible();
   await shot('03-home');
   await expect.poll(cookies).not.toContain(TOKEN);
-  expect(await vault()).toMatch(/name="session">[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+</);
+  expect(await kept('requital_vault')).toMatch(/name="session">[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+</);
 
   // The phone was off for a day: the short-lived cookie is gone, only the vault is left.
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Network.deleteCookies', { name: 'req-staff-at', domain: '10.0.2.2', path: '/' });
+  await cdp.send('Network.deleteCookies', { name: 'req-staff-at', domain: '127.0.0.1', path: '/' });
   await start();
   await expect(bar()).toBeVisible({ timeout: 60_000 });
   expect(page.url()).toBe(`${ADMIN}/`);
@@ -175,22 +124,22 @@ test('follows the phone into dark mode, start screen and pages', async () => {
 test('losing the connection shows a clear screen and recovers by itself', async () => {
   await signIn();
   await expect(bar()).toBeVisible();
-  await airplane(true);
+  await signal(false);
   await expect(page.getByRole('heading', { name: 'No connection' })).toBeVisible({ timeout: 40_000 });
   await shot('08-offline');
   await page.getByRole('button', { name: 'Keep reading this page' }).click();
   await expect(page.getByText('What you see may be out of date')).toBeVisible();
   await shot('09-offline-reading');
-  await airplane(false);
+  await signal(true);
   await expect(page.getByText('What you see may be out of date')).toHaveCount(0, { timeout: 60_000 });
   await expect(bar()).toBeVisible();
 
   // Opened without a connection: the app's own screen, then the shop, still signed in.
-  await airplane(true);
+  await signal(false);
   await start();
   await expect(page.locator('#title')).toHaveText('No connection', { timeout: 40_000 });
   await shot('10-start-offline');
-  await airplane(false);
+  await signal(true);
   await page.waitForURL(`${ADMIN}/`, { timeout: 90_000 });
   await expect(bar()).toBeVisible({ timeout: 60_000 });
 });
@@ -237,7 +186,7 @@ test('signing out leaves nothing on the phone and ends the session on the server
   await page.getByText(/^(Log|Sign) out$/).first().click();
   await expect(page.getByLabel('Email or phone')).toBeVisible();
   expect(await sessions()).toBe(before - 1);
-  expect(await vault()).not.toContain('name="session"');
+  expect(await kept('requital_vault')).not.toContain('name="session"');
   expect(await cookies()).not.toContain('req-staff-at');
   await start();
   await expect(page.getByLabel('Email or phone')).toBeVisible({ timeout: 60_000 });

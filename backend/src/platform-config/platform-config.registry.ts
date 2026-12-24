@@ -18,6 +18,12 @@ import {
   MODEL_ID_RE,
 } from '../scan/extractors/scan-ai-config';
 import { vapidPublicKey } from '../push/vapid';
+import {
+  APPLE_ID_RE,
+  readApplePrivateKey,
+  readFirebaseClient,
+  readFirebaseSender,
+} from '../push/app-keys';
 import { APP_VERSION_RE, storeUrlProblem } from '../app-version/app-version';
 
 export type PlatformKeyTest =
@@ -142,6 +148,57 @@ export const EDITABLE_PLATFORM_KEYS: readonly EditablePlatformKey[] = [
         ? null
         : 'This is not a notification key. Press "Make a key".',
     ),
+  },
+  // Alerts in the phone app. Whole files, pasted as they are.
+  {
+    name: 'FIREBASE_SERVICE_ACCOUNT',
+    group: 'Phone notifications',
+    description:
+      'Lets Requital send alerts to the Android app. Firebase > Project settings > Service accounts > Generate new private key. Open the file, copy everything in it and paste it here.',
+    secret: true,
+    validate: (v) =>
+      readFirebaseSender(v)
+        ? null
+        : 'This is not the service account file. Paste everything in it, from { to }.',
+  },
+  {
+    name: 'FIREBASE_ANDROID_CONFIG',
+    group: 'Phone notifications',
+    description:
+      'Tells the Android app which Firebase project it belongs to. Firebase > Project settings > General > Your apps > google-services.json. Open the file, copy everything in it and paste it here.',
+    secret: false,
+    validate: (v) =>
+      readFirebaseClient(v)
+        ? null
+        : 'This is not google-services.json for the app io.requital.app. Paste everything in it, from { to }.',
+  },
+  {
+    name: 'APPLE_PUSH_KEY',
+    group: 'Phone notifications',
+    description:
+      'Lets Requital send alerts to the iPhone app. Apple Developer > Keys > a key with Apple Push Notifications service. Paste everything in the .p8 file.',
+    secret: true,
+    validate: (v) =>
+      readApplePrivateKey(v)
+        ? null
+        : 'This is not the key file from Apple. Paste everything in the .p8 file.',
+  },
+  {
+    name: 'APPLE_PUSH_KEY_ID',
+    group: 'Phone notifications',
+    description: 'The ten letters and numbers Apple shows next to that key.',
+    secret: false,
+    validate: (v) =>
+      APPLE_ID_RE.test(v) ? null : 'Enter the ten capital letters and numbers.',
+  },
+  {
+    name: 'APPLE_TEAM_ID',
+    group: 'Phone notifications',
+    description:
+      'The Team ID on the Membership page of the Apple Developer account.',
+    secret: false,
+    validate: (v) =>
+      APPLE_ID_RE.test(v) ? null : 'Enter the ten capital letters and numbers.',
   },
   // Phone app
   {

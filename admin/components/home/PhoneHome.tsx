@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode, useRef } from "react";
 import Link from "next/link";
 import { BarChart3, ChevronRight, Package, Plus, Tag, type LucideIcon } from "lucide-react";
+import AlertNudge from "@/components/alerts/AlertNudge";
 import BranchBar from "@/components/BranchBar";
 import CurrencySymbol from "@/components/CurrencySymbol";
 import Sparkline from "@/components/home/Sparkline";
@@ -75,6 +76,7 @@ export default function PhoneHome({ greeting, published }: { greeting: string; p
         </span>
       </div>
       <BranchBar />
+      {user && user.role !== "viewer" && <AlertNudge who="staff" className="mb-4" />}
 
       {!home ? (
         failed ? (

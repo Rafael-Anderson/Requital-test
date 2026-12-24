@@ -1,7 +1,9 @@
 "use client";
 
 import { useRef, useState, type DragEvent } from "react";
-import { FileText, ImagePlus } from "lucide-react";
+import { Camera, FileText, ImagePlus } from "lucide-react";
+import { PLAIN } from "@/components/phone/look";
+import { useIsApp } from "@/lib/useIsApp";
 
 // Dropzone concept (dashed border, centered icon/copy, drag state) inspired
 // by @manuarora700's file-upload on 21st.dev
@@ -33,6 +35,9 @@ export default function ImageDropzone({
   emptyTitle?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  // On Android the box above opens the gallery only, so the app has the camera next to it.
+  const app = useIsApp();
+  const cameraRef = useRef<HTMLInputElement>(null);
   const [dragActive, setDragActive] = useState(false);
 
   function handleFiles(files: FileList | null) {
@@ -91,10 +96,30 @@ export default function ImageDropzone({
           </p>
           <p className="text-[12.5px] text-text-faint">
             <span className="max-md:hidden">Drag and drop, or click to browse</span>
-            <span className="md:hidden">Take a photo or pick one</span>
+            <span className="md:hidden">{app ? "Pick a photo" : "Take a photo or pick one"}</span>
           </p>
         </div>
       </div>
+      {app && accept.includes("image") && (
+        <>
+          <input
+            ref={cameraRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="hidden"
+            aria-label={`${label}: take a photo`}
+            onChange={(e) => {
+              handleFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
+          <button type="button" onClick={() => cameraRef.current?.click()} className={`${PLAIN} mt-2`}>
+            <Camera className="size-5" aria-hidden="true" />
+            Take a photo
+          </button>
+        </>
+      )}
       {error && (
         <p className="mt-1.5 text-xs text-red-600 dark:text-red-400" role="alert" aria-live="polite">
           {error}

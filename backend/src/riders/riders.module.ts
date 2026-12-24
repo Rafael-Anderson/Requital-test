@@ -5,10 +5,12 @@ import { DriversModule } from '../drivers/drivers.module';
 import { PushModule } from '../push/push.module';
 import { OrderOffersService } from './order-offers.service';
 import { RiderSettingsService } from './rider-settings.service';
+import { RiderLocationService } from './rider-location.service';
 import { RiderService } from './rider.service';
 import {
   OrderOffersController,
   RiderController,
+  RiderLocationController,
   RiderSettingsController,
 } from './riders.controller';
 
@@ -20,7 +22,13 @@ import {
     OrderOffersController,
     RiderSettingsController,
     RiderController,
+    RiderLocationController,
   ],
-  providers: [OrderOffersService, RiderSettingsService, RiderService],
+  providers: [
+    OrderOffersService,
+    RiderSettingsService,
+    RiderLocationService,
+    RiderService,
+  ],
 })
 export class RidersModule {}
