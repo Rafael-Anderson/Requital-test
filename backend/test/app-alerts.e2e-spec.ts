@@ -87,7 +87,7 @@ describe('Alerts in the phone app', () => {
     shop = await fx.f.setupShop('appalerts');
     second = await fx.secondOutlet(shop);
     Object.assign(process.env, KEYS);
-    globalThis.fetch = ((url: string, init: RequestInit) => {
+    globalThis.fetch = (url: string, init: RequestInit) => {
       if (url === 'https://oauth2.googleapis.com/token') {
         passes++;
         const note = new URLSearchParams(init.body as string).get('assertion')!;
@@ -121,7 +121,7 @@ describe('Alerts in the phone app', () => {
       }
       browser.push(url);
       return Promise.resolve(new Response(null, { status: 201 }));
-    }) as unknown as typeof fetch;
+    };
   });
   afterAll(async () => {
     globalThis.fetch = nativeFetch;
@@ -399,13 +399,13 @@ describe('Alerts in the phone app', () => {
     const p = await person('order_manager');
     await appOn((await login(p.email)).accessToken);
     await new Promise((r) => setTimeout(r, 20));
-    const con = (await fx.db.execute(
+    const con = await fx.db.execute(
       `INSERT INTO channelconnection (shopId, outletId, provider) VALUES (?, ?, 'talabat')`,
       [shop.shopId, shop.outletId],
-    )) as ResultSetHeader;
+    );
     const waiting = async (minutes: number) =>
       (
-        (await fx.db.execute(
+        await fx.db.execute(
           `INSERT INTO channelorder (shopId, connectionId, outletId, provider, externalOrderId, state, externalStatus, acceptBy, currency, payloadHash, receivedAt, updatedAt)
            VALUES (?, ?, ?, 'talabat', ?, 'needs_mapping', 'new', NOW(3) + INTERVAL ? SECOND, 'AED', 'x', NOW(3), NOW(3))`,
           [
@@ -415,7 +415,7 @@ describe('Alerts in the phone app', () => {
             `t-${randomBytes(4).toString('hex')}`,
             minutes * 60 + 20,
           ],
-        )) as ResultSetHeader
+        )
       ).insertId;
     const id = await waiting(7);
     await waiting(-1);

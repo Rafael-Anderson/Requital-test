@@ -1,24 +1,21 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
-import { Banknote, Bell, Clock, Package, Store, VolumeX, type LucideIcon } from "lucide-react";
+import { Banknote, Bell, Clock, CloudUpload, Package, Store, VolumeX, type LucideIcon } from "lucide-react";
 import { ApiError, rider } from "@/lib/api";
 import { clockTime, DECLINE_REASONS, keepTrying } from "@/lib/rider";
 import { clock } from "@/lib/riders";
+import { buzz, LINK_OPENED } from "@/lib/native";
+import { OFFER_OVER } from "@/lib/rider-queue";
 import { stopRinging } from "@/lib/ring";
+import { useGo } from "@/lib/useGo";
+import { useIsApp } from "@/lib/useIsApp";
 import Money from "@/components/Money";
 import Spinner from "@/components/ui/Spinner";
 import { useRider, type LiveOffer } from "@/components/rider/RiderProvider";
 import ReasonSheet from "@/components/rider/ReasonSheet";
 import { useRouteMap } from "@/components/rider/RouteMap";
-import { MAIN, SOFT, TITLE } from "@/components/rider/parts";
-
-const GONE: Record<string, string> = {
-  taken: "Already taken",
-  cancelled: "The shop took it back",
-  expired: "The time to accept is over",
-};
+import { MAIN, SOFT, TILE, TITLE } from "@/components/rider/parts";
 
 function useSecondsLeft(endsAt: number) {
   const [now, setNow] = useState(() => Date.now());
@@ -46,8 +43,35 @@ export default function OfferScreen() {
   // Held while an answer is on its way, so a poll cannot pull it away first.
   const [held, setHeld] = useState<LiveOffer | null>(null);
   const [over, setOver] = useState<string | null>(null);
-  const offer = held ?? offers[0] ?? null;
+  const [wanted, setWanted] = useState<number | null>(null);
+  // An alert was tapped: the order it was about comes first.
+  useEffect(() => {
+    let live = true;
+    const look = () => {
+      const url = new URL(window.location.href);
+      const id = Number(url.searchParams.get("offer"));
+      if (!id) return;
+      url.searchParams.delete("offer");
+      window.history.replaceState(null, "", url.pathname + url.search);
+      rider
+        .offers()
+        .then((r) => {
+          if (!live) return;
+          if (r.offers.some((o) => o.id === id)) setWanted(id);
+          else setOver("This order is no longer on offer");
+        })
+        .catch(() => undefined);
+    };
+    look();
+    window.addEventListener(LINK_OPENED, look);
+    return () => {
+      live = false;
+      window.removeEventListener(LINK_OPENED, look);
+    };
+  }, []);
+  const offer = held ?? offers.find((o) => o.id === wanted) ?? offers[0] ?? null;
 
+  if (over === UNCONFIRMED) return <UnconfirmedScreen onClose={() => setOver(null)} />;
   if (over) return <OverScreen text={over} onClose={() => setOver(null)} />;
   if (!offer) return null;
   return (
@@ -62,6 +86,25 @@ export default function OfferScreen() {
         if (text) setOver(text);
       }}
     />
+  );
+}
+
+// Accepted with no signal: the answer waits on the phone, and nothing is promised.
+const UNCONFIRMED = "unconfirmed";
+function UnconfirmedScreen({ onClose }: { onClose: () => void }) {
+  return (
+    <div role="alertdialog" aria-labelledby="unconfirmed" className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-page px-6 text-center dark:bg-zinc-950">
+      <span className={`${TILE} size-[72px] rounded-full`}>
+        <CloudUpload className="size-9" strokeWidth={1.8} aria-hidden="true" />
+      </span>
+      <h1 id="unconfirmed" className={`mt-5 text-[28px] font-extrabold tracking-[-0.02em] ${TITLE}`}>
+        Not confirmed yet
+      </h1>
+      <p className={`mt-2 max-w-xs text-base ${SOFT}`}>Your phone got no answer. It sends your yes again by itself as soon as there is a signal. The order is yours only when this phone tells you so.</p>
+      <button type="button" onClick={onClose} className={`${MAIN} mt-8 max-w-xs`}>
+        OK
+      </button>
+    </div>
   );
 }
 
@@ -86,8 +129,9 @@ function OverScreen({ text, onClose }: { text: string; onClose: () => void }) {
 }
 
 function Offer({ offer, more, onHold, onDone }: { offer: LiveOffer; more: number; onHold: (on: boolean) => void; onDone: (text?: string) => void }) {
-  const { me, soundOn, refresh } = useRider();
-  const router = useRouter();
+  const { me, soundOn, refresh, queue } = useRider();
+  const app = useIsApp();
+  const go = useGo();
   const left = useSecondsLeft(offer.endsAt);
   const { box, state: map } = useRouteMap(offer.branch.pin, offer.areaPin, false);
   const [busy, setBusy] = useState<"accept" | "decline" | null>(null);
@@ -106,18 +150,21 @@ function Offer({ offer, more, onHold, onDone }: { offer: LiveOffer; more: number
     stopRinging();
     try {
       if (kind === "accept") {
-        const { stopId } = await keepTrying(() => rider.accept(offer.id), () => setRetrying(true));
+        const said = app ? await queue.put(offer.area ?? "New order", { kind: "accept", offerId: offer.id }) : await keepTrying(() => rider.accept(offer.id), () => setRetrying(true));
+        if ("is" in said && said.is === "waiting") return onDone(UNCONFIRMED);
+        buzz();
+        const { stopId } = said as { stopId?: number | null };
         await refresh();
         onDone();
-        router.push(stopId ? `/deliveries/orders/${stopId}` : "/deliveries/orders");
+        go(stopId ? `/deliveries/orders/${stopId}` : "/deliveries/orders");
       } else {
         await keepTrying(() => rider.decline(offer.id, reason), () => setRetrying(true));
         onDone();
       }
     } catch (err) {
       const code = err instanceof ApiError ? err.code : undefined;
-      if (code && GONE[code]) return onDone(GONE[code]);
-      if (err instanceof ApiError && err.status === 404) return onDone(GONE.cancelled);
+      if (code && OFFER_OVER[code]) return onDone(OFFER_OVER[code]);
+      if (err instanceof ApiError && err.status === 404) return onDone(OFFER_OVER.cancelled);
       setProblem(err instanceof Error ? err.message : "That did not work. Try again");
       // From here the clock and the next poll decide.
       onHold(false);

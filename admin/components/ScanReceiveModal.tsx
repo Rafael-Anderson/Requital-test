@@ -5,6 +5,7 @@ import { Minus } from "lucide-react";
 import { receivePurchaseOrder, scanPurchaseOrderLine } from "@/lib/api";
 import type { PurchaseOrderDetail } from "@/lib/types";
 import { addToTally, removeFromTally, tallyEntries, tallyTotal, type Tally } from "@/lib/scan-tally";
+import ScanButton from "@/components/BarcodeCamera";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import Modal from "@/components/ui/Modal";
@@ -42,23 +43,31 @@ export default function ScanReceiveModal({
     setTally(next);
   }
 
-  async function handleScan(e: FormEvent) {
-    e.preventDefault();
-    const value = code.trim();
-    if (!value || scanning) return;
+  async function add(value: string) {
     setScanning(true);
     setError(null);
     try {
       const res = await scanPurchaseOrderLine(po.id, { code: value, pending: tallyEntries(tally) });
-      changeTally(addToTally(tally, res.line.id, res.quantity));
-      setCode("");
+      const next = addToTally(tally, res.line.id, res.quantity);
+      changeTally(next);
+      const line = po.lines.find((l) => l.id === res.line.id);
+      return { good: true, text: `${line?.description ?? "Item"}: ${tallyEntries(next).find((e) => e.lineId === res.line.id)?.quantity ?? 1} scanned` };
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Scan failed");
-      setCode("");
+      const text = err instanceof Error ? err.message : "Scan failed";
+      setError(text);
+      return { good: false, text };
     } finally {
       setScanning(false);
-      inputRef.current?.focus();
     }
+  }
+
+  async function handleScan(e: FormEvent) {
+    e.preventDefault();
+    const value = code.trim();
+    if (!value || scanning) return;
+    await add(value);
+    setCode("");
+    inputRef.current?.focus();
   }
 
   async function handleCommit() {
@@ -93,6 +102,7 @@ export default function ScanReceiveModal({
                 inputMode="text"
               />
             </div>
+            <ScanButton keep label="Scan with the camera" title={`Receive ${po.poNumber}`} onCode={add} />
             <Button type="submit" variant="secondary" disabled={scanning || code.trim() === ""} loading={scanning}>
               Add
             </Button>

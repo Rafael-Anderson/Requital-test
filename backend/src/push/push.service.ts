@@ -303,7 +303,7 @@ export class PushService {
     const res = await outboundFetch('web_push')(request.endpoint, {
       method: 'POST',
       headers,
-      body: new Uint8Array(request.body as Buffer),
+      body: new Uint8Array(request.body),
       redirect: 'error',
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });

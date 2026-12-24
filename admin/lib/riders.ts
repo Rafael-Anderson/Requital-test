@@ -53,8 +53,23 @@ export interface RiderState {
     attention: Attention | null;
     riders: { driverId: number; name: string; status: "offered" | "declined" | "accepted" | "missed"; reason: string | null }[];
   } | null;
-  assigned: { driverId: number; name: string; pickedUp: boolean } | null;
+  assigned: { driverId: number; name: string; pickedUp: boolean; place: RiderPlace | null } | null;
 }
+
+// Where a rider was last seen. Only while a delivery is under way, and only when they share it.
+export interface RiderPlace {
+  lat: number;
+  lng: number;
+  accuracy: number | null;
+  secondsAgo: number;
+}
+export interface RiderOnTheWay {
+  driverId: number;
+  name: string;
+  place: RiderPlace | null;
+  orders: { orderId: number; orderNumber: number; area: string | null; pickedUpAt: string | null; pin: { lat: number; lng: number } | null }[];
+}
+export const placeAge = (seconds: number) => (seconds < 60 ? "just now" : `${Math.round(seconds / 60)} min ago`);
 
 export interface LiveOffer {
   id: number;

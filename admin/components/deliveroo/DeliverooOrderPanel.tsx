@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Card from "@/components/ui/Card";
+import ScanButton from "@/components/BarcodeCamera";
+import { sameCode } from "@/lib/barcode";
 import Button from "@/components/ui/Button";
 import Checkbox from "@/components/ui/Checkbox";
 import Input from "@/components/ui/Input";
@@ -115,6 +117,7 @@ export default function DeliverooOrderPanel({
     shownKey.current = itemsKey;
   }, [itemsKey]);
 
+  const scanned = useRef(new Map<string, number>());
   if (!info) return null;
 
   const subItem = subs ? info.items.find((i) => i.id === subs.itemId) : undefined;
@@ -132,6 +135,25 @@ export default function DeliverooOrderPanel({
       setBusy(null);
     }
   }
+
+  // Each piece is scanned; the item counts as picked with the last one.
+  const scan = async (code: string) => {
+    const left = info.items.filter((i) => i.codes?.some((c) => sameCode(c, code)));
+    if (!left.length) return { good: false, text: `${code} is not in this order` };
+    const item = left.find((i) => !i.picked);
+    if (!item) return { good: false, text: `${left[0].name} is picked already` };
+    const n = (scanned.current.get(item.id) ?? 0) + 1;
+    scanned.current.set(item.id, n);
+    if (n < item.quantity) return { good: true, text: `${item.name}: ${n} of ${item.quantity}` };
+    try {
+      await setDeliverooItemPicked(orderId, item.id, true);
+      await load();
+      return { good: true, text: `${item.name}: picked` };
+    } catch (e) {
+      scanned.current.set(item.id, n - 1);
+      return { good: false, text: e instanceof Error ? e.message : "Deliveroo did not accept that" };
+    }
+  };
 
   // Deliveroo lets each item be changed once, so the final quantity is chosen in
   // one go.
@@ -278,6 +300,7 @@ export default function DeliverooOrderPanel({
       )}
       {info.canAmend && canManage && info.items.length > 0 && (
         <div className="space-y-2">
+          <ScanButton keep label="Pick with the camera" title="Scan what you pick" onCode={scan} className="flex min-h-12 w-full cursor-pointer items-center justify-center rounded-[14px] bg-accent-tint text-accent-text dark:bg-accent/20 dark:text-brand-mint" />
           <p className="text-xs text-text-faint">Tick what you have picked. Out of stock? Change or replace it before you accept the order.</p>
           <ul className="space-y-2">
             {info.items.map((it) => (

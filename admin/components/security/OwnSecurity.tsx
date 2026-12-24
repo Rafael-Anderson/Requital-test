@@ -2,6 +2,7 @@
 
 import { useMemo, type ReactNode } from "react";
 import ActiveSessionsCard from "@/components/security/ActiveSessionsCard";
+import { AppLockRow } from "@/components/AppLock";
 import PasswordCard from "@/components/security/PasswordCard";
 import TwoFactorCard, { type TwoFactorAdapter } from "@/components/security/TwoFactorCard";
 import { useAuth } from "@/lib/auth-context";
@@ -28,6 +29,9 @@ export default function OwnSecurity({ policy, access }: { policy?: ReactNode; ac
           Two-factor authentication is required on your account. Set it up below to keep using Requital.
         </div>
       )}
+      <div className="overflow-hidden rounded-[18px] border border-border bg-surface empty:hidden dark:border-white/10 dark:bg-zinc-900">
+        <AppLockRow />
+      </div>
       <TwoFactorCard adapter={adapter} onChanged={() => void refreshUser()} />
       {policy}
       <PasswordCard />

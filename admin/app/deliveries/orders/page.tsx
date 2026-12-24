@@ -6,7 +6,7 @@ import { rider } from "@/lib/api";
 import { clockTime, dayName, failureText, isNoAnswer, joined, type RiderHistoryItem } from "@/lib/rider";
 import Money from "@/components/Money";
 import { useRider } from "@/components/rider/RiderProvider";
-import OrderRow from "@/components/rider/OrderRow";
+import OrderRow, { UnconfirmedRow } from "@/components/rider/OrderRow";
 import { RiderFailed, RiderLoading } from "@/components/rider/RiderState";
 import { CARD, EmptyCard, PLAIN, RiderScreen, SOFT, TITLE } from "@/components/rider/parts";
 
@@ -87,7 +87,9 @@ function History({ timezone }: { timezone: string }) {
 }
 
 export default function MyOrdersPage() {
-  const { me, orders, failed, refresh } = useRider();
+  const { me, orders, queue, failed, refresh } = useRider();
+  const unconfirmed = queue.steps.filter((s) => s.kind === "accept" && !s.sent);
+  const open = orders?.filter((o) => !o.done).length ?? 0;
   const [tab, setTab] = useState<"todo" | "done">("todo");
   const tabClass = (on: boolean) =>
     `flex h-11 flex-1 cursor-pointer items-center justify-center rounded-[12px] text-[15px] font-bold transition-colors ${on ? `bg-white shadow-sm dark:bg-zinc-700 ${TITLE}` : SOFT}`;
@@ -96,7 +98,7 @@ export default function MyOrdersPage() {
       <h1 className={`px-1 text-[25px] font-extrabold leading-tight tracking-[-0.02em] ${TITLE}`}>My orders</h1>
       <div role="tablist" aria-label="My orders" className="mb-4 mt-4 flex gap-1 rounded-[15px] bg-[#e9eceb] p-1 dark:bg-zinc-900">
         <button type="button" role="tab" aria-selected={tab === "todo"} className={tabClass(tab === "todo")} onClick={() => setTab("todo")}>
-          To do{orders?.length ? ` (${orders.length})` : ""}
+          To do{open ? ` (${open})` : ""}
         </button>
         <button type="button" role="tab" aria-selected={tab === "done"} className={tabClass(tab === "done")} onClick={() => setTab("done")}>
           Done
@@ -110,8 +112,13 @@ export default function MyOrdersPage() {
         )
       ) : tab === "done" ? (
         <History timezone={me.timezone} />
-      ) : orders.length ? (
+      ) : orders.length + unconfirmed.length ? (
         <ul className="space-y-3.5">
+          {unconfirmed.map((s) => (
+            <li key={`a${s.id}`}>
+              <UnconfirmedRow step={s} />
+            </li>
+          ))}
           {orders.map((o) => (
             <li key={o.id}>
               <OrderRow order={o} timezone={me.timezone} />

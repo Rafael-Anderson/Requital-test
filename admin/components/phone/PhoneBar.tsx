@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { ComponentType, ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 
 export interface PhoneBarItem {
@@ -10,8 +11,10 @@ export interface PhoneBarItem {
   count?: number;
 }
 
+type BarLink = ComponentType<{ href: string; className?: string; children?: ReactNode; "aria-current"?: "page"; "aria-label"?: string }>;
+
 // The bar at the bottom of the phone, for shop staff and for riders.
-export default function PhoneBar({ label, items, active, className = "", wide = "max-w-md" }: { label: string; items: PhoneBarItem[]; active: string; className?: string; wide?: string }) {
+export default function PhoneBar({ label, items, active, className = "", wide = "max-w-md", link: To = Link as BarLink }: { label: string; items: PhoneBarItem[]; active: string; className?: string; wide?: string; link?: BarLink }) {
   return (
     <nav aria-label={label} className={`phone-bar fixed inset-x-0 bottom-0 z-20 border-t border-border bg-white pb-[env(safe-area-inset-bottom)] dark:border-white/10 dark:bg-zinc-900 ${className}`}>
       <ul className={`mx-auto flex h-[74px] items-center px-2 min-[360px]:px-3 ${wide}`}>
@@ -19,7 +22,7 @@ export default function PhoneBar({ label, items, active, className = "", wide = 
           const on = active === href;
           return (
             <li key={href} className="min-w-0 flex-1">
-              <Link
+              <To
                 href={href}
                 aria-current={on ? "page" : undefined}
                 aria-label={count > 0 ? `${name}, ${count} waiting` : undefined}
@@ -34,7 +37,7 @@ export default function PhoneBar({ label, items, active, className = "", wide = 
                   )}
                 </span>
                 <span className="max-w-full truncate">{name}</span>
-              </Link>
+              </To>
             </li>
           );
         })}

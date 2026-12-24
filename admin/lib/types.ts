@@ -5120,7 +5120,7 @@ export interface DeliverooOrderInfo {
   justInTime: boolean;
   prepareFor: string | null;
   moreTimeMinutes: number | null;
-  items: { id: string; name: string; quantity: number; picked: boolean }[];
+  items: { id: string; name: string; quantity: number; picked: boolean; codes?: string[] }[];
   // Deliveroo confirmed a change this order does not show yet, and why.
   itemsPending: boolean;
   itemsError: string | null;

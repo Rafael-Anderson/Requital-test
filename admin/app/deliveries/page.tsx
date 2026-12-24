@@ -6,7 +6,8 @@ import { andList, joined } from "@/lib/rider";
 import { useShopCurrency } from "@/lib/useShopCurrency";
 import { useToast } from "@/components/ui/Toast";
 import { useRider } from "@/components/rider/RiderProvider";
-import OrderRow from "@/components/rider/OrderRow";
+import OrderRow, { UnconfirmedRow } from "@/components/rider/OrderRow";
+import { SharingLine } from "@/components/rider/PlaceSharing";
 import { PushCard } from "@/components/rider/PushCard";
 import { RiderFailed, RiderLoading } from "@/components/rider/RiderState";
 import { Amounts, EmptyCard, InkCard, MAIN, RiderScreen, SOFT, TITLE } from "@/components/rider/parts";
@@ -14,7 +15,7 @@ import { Amounts, EmptyCard, InkCard, MAIN, RiderScreen, SOFT, TITLE } from "@/c
 const FIRST = 3;
 
 export default function TodayPage() {
-  const { me, orders, failed, soundOn, refresh, setOnline } = useRider();
+  const { me, orders, queue, failed, soundOn, refresh, setOnline } = useRider();
   const currency = useShopCurrency();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -37,7 +38,10 @@ export default function TodayPage() {
   const figure = "text-[23px] font-extrabold leading-tight tracking-[-0.02em] tabular-nums";
   const label = "mt-0.5 text-[13.5px] text-white/70";
   // What is already in the bag comes before what still has to be fetched.
-  const next = [...orders].sort((a, b) => Number(b.pickedUp) - Number(a.pickedUp) || (a.latestAt ?? "9").localeCompare(b.latestAt ?? "9"));
+  const open = orders.filter((o) => !o.done);
+  const unconfirmed = queue.steps.filter((s) => s.kind === "accept" && !s.sent);
+  const unsent = orders.filter((o) => o.done);
+  const next = [...open].sort((a, b) => Number(b.pickedUp) - Number(a.pickedUp) || (a.latestAt ?? "9").localeCompare(b.latestAt ?? "9"));
   return (
     <RiderScreen>
       <h1 className={`px-1 text-[25px] font-extrabold leading-tight tracking-[-0.02em] ${TITLE}`}>Hi {me.name.split(" ")[0]}</h1>
@@ -51,7 +55,7 @@ export default function TodayPage() {
             </div>
             <div className="flex flex-col-reverse justify-end">
               <dt className={label}>To do</dt>
-              <dd className={figure}>{orders.length}</dd>
+              <dd className={figure}>{open.length}</dd>
             </div>
             <div className="flex flex-col-reverse justify-end">
               <dt className={label}>Cash with you</dt>
@@ -62,7 +66,25 @@ export default function TodayPage() {
           </dl>
         </InkCard>
       </div>
+      <SharingLine />
       <PushCard />
+      {unconfirmed.length + unsent.length > 0 && (
+        <section className="mt-5">
+          <h2 className={`px-1 text-[17px] font-bold ${TITLE}`}>Waiting to be sent</h2>
+          <ul className="mt-3 space-y-3.5">
+            {unconfirmed.map((s) => (
+              <li key={`a${s.id}`}>
+                <UnconfirmedRow step={s} />
+              </li>
+            ))}
+            {unsent.map((o) => (
+              <li key={o.id}>
+                <OrderRow order={o} timezone={me.timezone} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {next.length > 0 && (
         <section className="mt-5">
           <h2 className={`px-1 text-[17px] font-bold ${TITLE}`}>Next up</h2>

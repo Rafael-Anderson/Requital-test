@@ -1,8 +1,10 @@
-import { isApp, stowSession, withSession } from "./native";
+import { buzz, isApp, stowSession, withSession } from "./native";
+import { smallerProductPhoto } from "./smaller-photo";
 import { ORDERS_CHANGED } from "./order-view";
 import { saveFile } from "./save-file";
 import type { RiderCash, RiderHistoryItem, RiderMe, RiderOffers, RiderOrder } from "./rider";
-import type { RiderBoard, LiveOffer, RiderSettings, RiderSettingsAnswer, RiderState, SendMode } from "./riders";
+import type { RiderBoard, LiveOffer, RiderOnTheWay, RiderSettings, RiderSettingsAnswer, RiderState, SendMode } from "./riders";
+import type { AlertChoices, AlertSettings, AlertTopic } from "./alerts";
 import type { OrderListSort, OrderSource } from "./order-sources";
 import type {
   UdoraFilterShop,
@@ -995,7 +997,7 @@ export function sendToRider(data: {
   return apiFetch<RiderState>("/order-offers", { method: "POST", body: JSON.stringify(data) });
 }
 export function riderOrderAction(orderId: number, action: "cancel" | "take-back" | "ready") {
-  return apiFetch<RiderState>(`/order-offers/order/${orderId}/${action}`, { method: "POST" });
+  return felt(apiFetch<RiderState>(`/order-offers/order/${orderId}/${action}`, { method: "POST" }));
 }
 // ---- the rider's own side. Every one of these can be sent again safely.
 // A phone on the road can hang on a dead connection: give up and let the caller retry.
@@ -1019,8 +1021,11 @@ export const rider = {
     form.append("photo", file);
     return apiFetch<unknown>(`/rider/orders/${id}/photo`, { method: "POST", body: form, signal: within(90_000) });
   },
-  deliver: (id: number, data: { code?: string; cashCollected?: string }) => act<unknown>(`orders/${id}/deliver`, data),
-  fail: (id: number, reason: string) => act<unknown>(`orders/${id}/fail`, { reason }),
+  // agoSeconds: it happened that long ago, with no signal.
+  deliver: (id: number, data: { code?: string; cashCollected?: string; agoSeconds?: number }) => act<{ idempotent?: boolean; cashDiffers?: boolean }>(`orders/${id}/deliver`, data),
+  fail: (id: number, reason: string, agoSeconds?: number) => act<unknown>(`orders/${id}/fail`, { reason, ...(agoSeconds ? { agoSeconds } : {}) }),
+  locationOn: () => act<{ key: string; seconds: number }>("location"),
+  locationOff: () => apiFetch<unknown>("/rider/location", { method: "DELETE", signal: within(15_000) }),
   pushOn: (keys: { endpoint: string; p256dh: string; auth: string }) => apiFetch<{ on: boolean }>("/rider/push", { method: "PUT", body: JSON.stringify(keys) }),
   pushOff: () => apiFetch<{ on: boolean }>("/rider/push", { method: "DELETE" }),
   pushTest: () => act<{ sent: boolean }>("push/test"),
@@ -1032,6 +1037,17 @@ export const staffPush = {
   pushOff: () => apiFetch<{ on: boolean }>("/push", { method: "DELETE" }),
   pushTest: () => apiFetch<{ sent: boolean }>("/push/test", { method: "POST" }),
 };
+// The person's own alerts, on every device they use, and this phone's address for them.
+export const alerts = {
+  get: () => apiFetch<AlertSettings>("/alerts", { signal: within(15_000) }),
+  choose: (data: { off?: AlertTopic[]; muteMinutes?: number }) => apiFetch<AlertChoices>("/alerts", { method: "PUT", body: JSON.stringify(data) }),
+  deviceOn: (device: { platform: "android" | "ios"; address: string; test?: boolean }) => apiFetch<unknown>("/alerts/device", { method: "PUT", body: JSON.stringify(device) }),
+  deviceOff: () => apiFetch<unknown>("/alerts/device", { method: "DELETE" }),
+  test: () => apiFetch<{ sent: boolean }>("/alerts/test", { method: "POST" }),
+};
+export const confirmPassword = (currentPassword: string) => apiFetch<unknown>("/auth/confirm-password", { method: "POST", body: JSON.stringify({ currentPassword }) });
+export const ridersOnTheWay = (outletId?: number | null) => apiFetch<RiderOnTheWay[]>(`/order-offers/on-the-way${outletId ? `?outletId=${outletId}` : ""}`);
+
 export function getRiderSettings(outletId?: number) {
   return apiFetch<RiderSettingsAnswer>(`/rider-settings${outletId ? `?outletId=${outletId}` : ""}`);
 }
@@ -1401,6 +1417,13 @@ async function thenRecount<T>(work: Promise<T>): Promise<T> {
   return done;
 }
 
+// In the phone app: a short tap under the finger once it is really done.
+const felt = <T>(work: Promise<T>) =>
+  work.then((done) => {
+    buzz();
+    return done;
+  });
+
 export interface ListOrdersParams {
   page?: number;
   pageSize?: number;
@@ -1441,10 +1464,10 @@ export function getOrderHistory(id: number) {
 }
 
 export function updateOrderStatus(id: number, status: OrderStatus) {
-  return thenRecount(apiFetch<Order>(`/orders/${id}/status`, {
+  return felt(thenRecount(apiFetch<Order>(`/orders/${id}/status`, {
     method: "PATCH",
     body: JSON.stringify({ status }),
-  }));
+  })));
 }
 
 // Orders that can't legally make this jump (per the same state machine
@@ -1922,9 +1945,10 @@ export function duplicateProduct(id: number) {
   });
 }
 
-export function uploadProductImage(file: File) {
+export async function uploadProductImage(file: File) {
   const formData = new FormData();
-  formData.append("file", file);
+  // A photo straight from a phone is several megabytes.
+  formData.append("file", isApp() ? await smallerProductPhoto(file) : file);
   return apiFetch<{ url: string }>("/products/upload", {
     method: "POST",
     body: formData,
@@ -3389,7 +3413,7 @@ export function listChannelOrders(params: { state?: ChannelOrderState; outletId?
 }
 
 export function acceptChannelOrder(id: number) {
-  return thenRecount(apiFetch<ChannelOrder>(`/channels/orders/${id}/accept`, { method: "POST" }));
+  return felt(thenRecount(apiFetch<ChannelOrder>(`/channels/orders/${id}/accept`, { method: "POST" })));
 }
 
 // Closes late orders in Requital only. The marketplace is asked what became of each
@@ -3729,10 +3753,10 @@ export function updateDeliverooItems(orderId: number, amendments: { itemId: stri
   });
 }
 export function setDeliverooItemPicked(orderId: number, itemId: string, picked: boolean) {
-  return apiFetch<{ ok: boolean }>(`/deliveroo/orders/${orderId}/items/${encodeURIComponent(itemId)}/picked`, {
+  return felt(apiFetch<{ ok: boolean }>(`/deliveroo/orders/${orderId}/items/${encodeURIComponent(itemId)}/picked`, {
     method: "POST",
     body: JSON.stringify({ picked }),
-  });
+  }));
 }
 export function askDeliverooMoreTime(orderId: number, minutes: number) {
   return apiFetch<{ ok: boolean }>(`/deliveroo/orders/${orderId}/more-time`, {

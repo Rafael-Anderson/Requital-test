@@ -22,6 +22,7 @@ import PageShell from "@/components/ui/PageShell";
 import Skeleton from "@/components/ui/Skeleton";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/Table";
 import OrdersTabs from "@/components/OrdersTabs";
+import OnTheWay from "@/components/riders/OnTheWay";
 import CashReceivedModal from "@/components/riders/CashReceivedModal";
 
 const POLL_MS = 15_000;
@@ -192,6 +193,7 @@ export default function RiderBoardView({ reloadKey, onAdd, onEdit }: { reloadKey
                   }
                 />
               </dl>
+              <OnTheWay outletId={selectedOutletId} />
 
               <ul aria-label="Riders" className="mt-4 space-y-3 md:hidden">
                 {riders.map((r) => (

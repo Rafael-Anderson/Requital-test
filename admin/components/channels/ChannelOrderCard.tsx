@@ -25,6 +25,7 @@ export default function ChannelOrderCard({
   onConfirmScheduled,
   capabilities,
   now,
+  found = false,
 }: {
   order: ChannelOrder;
   outletName?: string;
@@ -39,6 +40,8 @@ export default function ChannelOrderCard({
   // (not loaded, or a provider that was removed) offers neither button.
   capabilities?: Record<string, boolean>;
   now?: number;
+  // An alert about this one was tapped.
+  found?: boolean;
 }) {
   const waiting = order.state === "pending_acceptance";
   const needsMapping = order.state === "needs_mapping";
@@ -50,8 +53,10 @@ export default function ChannelOrderCard({
   const canReady = accepted && order.orderId !== null && order.readyAt === null && (order.canMarkReady ?? !!capabilities?.markReady) && !!onReady;
   return (
     <article
+      id={`channel-order-${order.id}`}
+      data-found={found || undefined}
       aria-label={`${order.provider} order ${label}`}
-      className={`rounded-2xl border bg-surface p-4 dark:bg-zinc-900 ${
+      className={`rounded-2xl border bg-surface p-4 dark:bg-zinc-900 ${found ? "scroll-mt-24 outline-3 outline-offset-2 outline-accent dark:outline-brand-mint " : ""}${
         waiting
           ? "border-amber-400 shadow-[0_0_0_3px_rgba(245,158,11,0.12)] dark:border-amber-500/60"
           : "border-border dark:border-white/10"

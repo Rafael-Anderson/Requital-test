@@ -14,6 +14,8 @@ import {
 import { commitStockChanges } from "@/lib/stock";
 import type { Ingredient, IngredientCategory, Product, ProductImage, ProductVariant } from "@/lib/types";
 import type { GalleryImage } from "@/components/ProductMediaGallery";
+import { useIsApp } from "@/lib/useIsApp";
+import ScanButton from "@/components/BarcodeCamera";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import OutletQuantityTable from "@/components/ui/OutletQuantityTable";
@@ -61,6 +63,8 @@ export default function VariantEditModal({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [uploadingVariantImage, setUploadingVariantImage] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const app = useIsApp();
   const [stockValues, setStockValues] = useState<Record<number, string>>({});
   const [ingredientsList, setIngredientsList] = useState<Ingredient[]>([]);
   const [ingredientCategories, setIngredientCategories] = useState<IngredientCategory[]>([]);
@@ -233,6 +237,31 @@ export default function VariantEditModal({
                   >
                     {uploadingVariantImage ? "Uploading…" : "Upload new image"}
                   </button>
+                  {app && (
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => cameraRef.current?.click()}
+                        disabled={uploadingVariantImage}
+                        className="w-full cursor-pointer rounded px-2 py-1.5 text-start text-sm disabled:opacity-50"
+                      >
+                        Take a photo
+                      </button>
+                      <input
+                        ref={cameraRef}
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) handleUploadNewImage(file);
+                          e.target.value = "";
+                        }}
+                      />
+                    </>
+                  )}
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -316,7 +345,10 @@ export default function VariantEditModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input label="SKU" value={sku} onChange={(e) => setSku(e.target.value)} placeholder={product.sku} />
-            <Input label="Barcode" value={barcode} onChange={(e) => setBarcode(e.target.value)} />
+            <div className="flex items-end gap-2">
+              <Input wrapperClassName="min-w-0 flex-1" label="Barcode" value={barcode} onChange={(e) => setBarcode(e.target.value)} />
+              <ScanButton label="Scan the barcode" title="Scan the barcode" onCode={(code) => setBarcode(code)} />
+            </div>
           </div>
 
           {product.physicalProduct && (

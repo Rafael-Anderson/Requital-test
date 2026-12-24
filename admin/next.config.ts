@@ -56,6 +56,11 @@ const CSP = [
   "form-action 'self'",
 ].join('; ');
 
+// The phone app reads barcodes with its camera, through a small WebAssembly reader. Only
+// the app gets this; the website's policy stays as it is.
+const APP_CSP = CSP.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'");
+const APP_AGENT = { type: "header" as const, key: "user-agent", value: ".*RequitalApp/.*" };
+
 const nextConfig: NextConfig = {
   // Deploy builds land in a FRESH directory that tools/deploy then renames to
   // .next (lib/common.sh build_next_app / swap_next_app), so a deploy never
@@ -158,6 +163,7 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      { source: "/:path*", has: [APP_AGENT], headers: [{ key: "Content-Security-Policy", value: APP_CSP }] },
     ];
   },
 };

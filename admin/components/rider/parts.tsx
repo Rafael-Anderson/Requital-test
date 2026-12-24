@@ -1,11 +1,14 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { Banknote, ChevronLeft, Home, Motorbike, User, WifiOff, type LucideIcon } from "lucide-react";
+import { Banknote, ChevronLeft, CloudUpload, Home, Motorbike, User, WifiOff, type LucideIcon } from "lucide-react";
 import RequitalLogo from "@/components/brand/RequitalLogo";
 import Money from "@/components/Money";
+import { useGo } from "@/lib/useGo";
+import { useIsApp } from "@/lib/useIsApp";
 import PhoneBar from "@/components/phone/PhoneBar";
+import RiderLink from "@/components/rider/RiderLink";
 import { CARD, MAIN, PLAIN, SOFT, TILE, TITLE } from "@/components/phone/look";
 import { useToast } from "@/components/ui/Toast";
 import { useRider } from "@/components/rider/RiderProvider";
@@ -41,12 +44,16 @@ export function OnlineSwitch() {
 }
 
 export function NoConnection() {
-  const { noConnection } = useRider();
-  if (!noConnection) return null;
+  const { noConnection, queue } = useRider();
+  const app = useIsApp();
+  const n = queue.waiting;
+  if (!noConnection && !n) return null;
+  const steps = `${n} ${n === 1 ? "step waits" : "steps wait"} on this phone`;
+  const Icon = noConnection ? WifiOff : CloudUpload;
   return (
-    <div role="status" className="flex items-center justify-center gap-2 bg-warning-bg px-4 py-2.5 text-sm font-semibold text-warning-text dark:bg-amber-500/15 dark:text-amber-300">
-      <WifiOff className="size-4 shrink-0" aria-hidden="true" />
-      No connection. Trying again by itself
+    <div role="status" className="flex items-center justify-center gap-2 bg-warning-bg px-4 py-2.5 text-center text-sm font-semibold text-warning-text dark:bg-amber-500/15 dark:text-amber-300">
+      <Icon className="size-4 shrink-0" aria-hidden="true" />
+      {!noConnection ? `Sending. ${steps}` : n ? `No connection. ${steps}` : app ? "No connection. You can carry on with your deliveries" : "No connection. Trying again by itself"}
     </div>
   );
 }
@@ -59,7 +66,7 @@ const TABS: { href: string; label: string; icon: LucideIcon }[] = [
 ];
 
 function BottomBar() {
-  return <PhoneBar label="Rider" items={TABS} active={usePathname()} />;
+  return <PhoneBar label="Rider" items={TABS} active={usePathname()} link={RiderLink} />;
 }
 
 // The four main screens. The switch is on every one: going offline must never
@@ -81,12 +88,12 @@ export function RiderScreen({ children }: { children: ReactNode }) {
 }
 
 export function InnerScreen({ title, back, children }: { title: string; back: string; children: ReactNode }) {
-  const router = useRouter();
+  const go = useGo();
   return (
     <div className="flex min-h-dvh flex-col bg-page dark:bg-zinc-950">
       <header className="sticky top-0 z-10 border-b border-border bg-white pt-[env(safe-area-inset-top)] dark:border-white/10 dark:bg-zinc-900">
         <div className="mx-auto flex h-16 max-w-md items-center gap-2 px-3">
-          <button type="button" aria-label="Back" onClick={() => router.push(back)} className={`flex size-12 cursor-pointer items-center justify-center rounded-full ${TITLE}`}>
+          <button type="button" aria-label="Back" onClick={() => go(back)} className={`flex size-12 cursor-pointer items-center justify-center rounded-full ${TITLE}`}>
             <ChevronLeft className="size-6 rtl:rotate-180" aria-hidden="true" />
           </button>
           <h1 className={`text-lg font-bold ${TITLE}`}>{title}</h1>

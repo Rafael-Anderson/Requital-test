@@ -9,6 +9,7 @@ import Button from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import ManageDeliveryModal from "@/components/ManageDeliveryModal";
 import OfferProgress from "@/components/riders/OfferProgress";
+import RiderWhere from "@/components/riders/RiderWhere";
 import SendToRiderSheet from "@/components/riders/SendToRiderSheet";
 
 // The rider part of an open order (pop-up and full page): who has it, what
@@ -66,10 +67,13 @@ export default function RiderPanel({ order, onChanged, className = "rounded-lg p
         </p>
       )}
       {assigned ? (
-        <p className="text-sm">
-          <span className="font-medium">{assigned.name}</span>
-          <span className="text-text-muted">, {assigned.pickedUp ? "on the way" : "not picked up yet"}</span>
-        </p>
+        <>
+          <p className="text-sm">
+            <span className="font-medium">{assigned.name}</span>
+            <span className="text-text-muted">, {assigned.pickedUp ? "on the way" : "not picked up yet"}</span>
+          </p>
+          {assigned.pickedUp && <RiderWhere name={assigned.name} place={assigned.place ?? null} />}
+        </>
       ) : offer && offer.status !== "accepted" && offer.riders.length > 0 && offer.status !== "cancelled" ? (
         <OfferProgress offer={offer} />
       ) : running ? (

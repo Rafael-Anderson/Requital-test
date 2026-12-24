@@ -29,6 +29,7 @@ import BranchBar from "@/components/BranchBar";
 import OrdersTabs from "@/components/OrdersTabs";
 import ChannelOrderCard from "@/components/channels/ChannelOrderCard";
 import PageTitle from "@/components/ui/PageTitle";
+import { LINK_OPENED } from "@/lib/native";
 
 // A minute is long next to a seven-minute acceptance window.
 const POLL_INTERVAL_MS = 15_000;
@@ -47,6 +48,28 @@ export default function MarketplaceOrdersPage() {
   const [asking, setAsking] = useState<{ order: ChannelOrder; kind: "ready" | "confirm" } | null>(null);
   const [clearing, setClearing] = useState<null | "asking" | "busy">(null);
   const visible = marketplaceDeskVisible(availability);
+
+  // ?order=12: an alert about that order was tapped. It is brought into view and marked.
+  const [wanted, setWanted] = useState<number | null>(null);
+  const shown = useRef<number | null>(null);
+  useEffect(() => {
+    const look = () => {
+      shown.current = null;
+      setWanted(Number(new URLSearchParams(window.location.search).get("order")) || null);
+    };
+    const first = setTimeout(look, 0);
+    window.addEventListener(LINK_OPENED, look);
+    return () => {
+      clearTimeout(first);
+      window.removeEventListener(LINK_OPENED, look);
+    };
+  }, []);
+  useEffect(() => {
+    if (!wanted || shown.current === wanted || !orders?.some((o) => o.id === wanted)) return;
+    shown.current = wanted;
+    document.getElementById(`channel-order-${wanted}`)?.scrollIntoView({ block: "center" });
+  }, [wanted, orders]);
+  const missing = wanted !== null && orders !== null && !orders.some((o) => o.id === wanted);
 
   const latest = useRef(0);
   const refresh = useCallback(() => {
@@ -131,6 +154,7 @@ export default function MarketplaceOrdersPage() {
   const card = (o: ChannelOrder) => (
     <ChannelOrderCard
       key={o.id}
+      found={o.id === wanted}
       order={o}
       outletName={outletName.get(o.outletId)}
       isAdmin={isAdmin}
@@ -171,6 +195,11 @@ export default function MarketplaceOrdersPage() {
         <div className="space-y-6">
           {decision.error && <InlineErrorMessage>{decision.error}</InlineErrorMessage>}
           {actionError && !asking && !clearing && <InlineErrorMessage>{actionError}</InlineErrorMessage>}
+          {missing && (
+            <p role="status" className="rounded-xl bg-warning-bg px-3.5 py-2.5 text-sm font-semibold text-warning-text dark:bg-amber-500/15 dark:text-amber-300">
+              The order from that alert is not in this list. It may belong to another branch, or be older than the last 100.
+            </p>
+          )}
           {error && orders !== null && <InlineErrorMessage>{error}</InlineErrorMessage>}
           {orders === null ? (
             error ? (
