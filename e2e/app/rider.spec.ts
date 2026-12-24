@@ -24,7 +24,9 @@ async function online() {
 }
 const button = (name: string) => page.getByRole('button', { name, exact: true });
 const offered = () => page.getByRole('dialog', { name: /^New order/ });
-const moving = () => shop<{ name: string; place: { lat: number; lng: number } | null }[]>('/order-offers/on-the-way');
+// Only this order's rider: one that failed before may have left another on the road.
+const moving = async (order: number) =>
+  (await shop<{ name: string; place: { lat: number; lng: number } | null; orders: { orderId: number }[] }[]>('/order-offers/on-the-way')).filter((r) => r.orders.some((o) => o.orderId === order));
 async function accept() {
   await expect(offered()).toBeVisible({ timeout: 60_000 });
   await button('Accept').click();
@@ -47,18 +49,18 @@ test('offer, pick up, photo and cash with a signal; the shop sees the rider only
 
   // Why, before the phone's own question.
   await expect(page.getByText('Show your shop where you are?')).toBeVisible();
-  expect(await moving()).toMatchObject([{ place: null }]);
+  expect(await moving(o.id)).toMatchObject([{ place: null }]);
   await shot('32-location-why');
   await button('Share my location').click();
   await wait(1500);
   await shot('33-location-question');
   await tapOn(/permission_allow_foreground_only_button|^While using the app$/i);
   await expect(page.getByText('Your shop sees where you are until this delivery ends')).toBeVisible({ timeout: 60_000 });
-  await expect.poll(async () => { adb('emu', 'geo', 'fix', '55.1393', '25.0772'); return (await moving())[0]?.place?.lat ?? 0; }, { timeout: 90_000, intervals: [3000] }).toBeCloseTo(25.0772, 2);
+  await expect.poll(async () => { adb('emu', 'geo', 'fix', '55.1393', '25.0772'); return (await moving(o.id))[0]?.place?.lat ?? 0; }, { timeout: 90_000, intervals: [3000] }).toBeCloseTo(25.0772, 2);
   await shot('34-on-the-way');
   // Also with the phone in a pocket.
   await sh('input keyevent KEYCODE_HOME');
-  await expect.poll(async () => { adb('emu', 'geo', 'fix', '55.1500', '25.0900'); return (await moving())[0]?.place?.lat ?? 0; }, { timeout: 90_000, intervals: [3000] }).toBeCloseTo(25.09, 2);
+  await expect.poll(async () => { adb('emu', 'geo', 'fix', '55.1500', '25.0900'); return (await moving(o.id))[0]?.place?.lat ?? 0; }, { timeout: 90_000, intervals: [3000] }).toBeCloseTo(25.09, 2);
   expect(await shown()).toContain('Delivery under way');
   await sh('am start -n io.requital.app/.MainActivity');
 
@@ -73,7 +75,7 @@ test('offer, pick up, photo and cash with a signal; the shop sees the rider only
   await expect(page.getByText(`#${o.number} delivered`)).toBeVisible();
   expect(await stateOf(o.id)).toBe('delivered');
   // Over: nothing runs on the phone and nothing is kept at the shop.
-  expect(await moving()).toEqual([]);
+  expect(await moving(o.id)).toEqual([]);
   await expect.poll(shown, { timeout: 30_000 }).not.toContain('Delivery under way');
   await shot('38-delivered');
 });
@@ -139,7 +141,7 @@ test('refusing the location holds nothing up; an order the shop took back is tol
   expect(await stateOf(o.id)).toBe('cancelled');
   await button('I have read it').click();
   await expect(said).toHaveCount(0);
-  expect(await moving()).toEqual([]);
+  expect(await moving(o.id)).toEqual([]);
 });
 
 test('signing out with steps still waiting asks first', async () => {
@@ -149,6 +151,7 @@ test('signing out with steps still waiting asks first', async () => {
   await signal(false);
   await button('I have picked it up').click();
   await expect(page.getByText('The shop does not have your last step yet', { exact: false })).toBeVisible({ timeout: 40_000 });
+  await button('Not now').click();
   await button('Back').click();
   await bar().getByRole('link', { name: 'Me' }).click();
   await shot('45-rider-me');

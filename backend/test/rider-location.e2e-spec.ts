@@ -2,6 +2,7 @@
 import 'dotenv/config';
 import { bootDriverFixture, type W5Shop } from './helpers/driver-fixture';
 import { enableRiders } from './helpers/staff-login';
+import { STAFF_ACCESS_COOKIE } from '../src/auth/auth.constants';
 import { RiderLocationService } from '../src/riders/rider-location.service';
 
 jest.setTimeout(300000);
@@ -92,6 +93,11 @@ describe('Where a rider is, and steps sent late', () => {
     const quiet = await call('get', a.adminToken, board).expect(200);
     expect(quiet.body[0]).toMatchObject({ driverId: r.driverId, place: null });
     await report(key).expect(200).expect({ on: true });
+    // On a real phone the page's own login cookie comes along; it changes nothing.
+    await report(key)
+      .set('Cookie', `${STAFF_ACCESS_COOKIE}=${r.token}`)
+      .expect(200)
+      .expect({ on: true });
     await report(key, { ...HERE, lat: 25.21, agoSeconds: 30 }).expect(200);
     const seen = await call('get', a.adminToken, board).expect(200);
     expect(seen.body).toHaveLength(1);

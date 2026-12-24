@@ -90,7 +90,7 @@ test('the camera reads a barcode and finds the product', async () => {
 });
 
 test('fingerprint: off by default, turned on in the settings, asked at the next start, with the password as the way round', async () => {
-  test.setTimeout(300_000);
+  test.setTimeout(480_000);
   await fresh();
   await signIn();
   await expect(bar()).toBeVisible();
@@ -106,9 +106,11 @@ test('fingerprint: off by default, turned on in the settings, asked at the next 
   await sh('locksettings set-pin 1111');
   try {
     await sh('am start -a android.settings.FINGERPRINT_ENROLL');
-    await wait(3000);
+    await expect.poll(() => find(/pin/i), { timeout: 40_000 }).not.toBeNull();
+    await wait(1000);
     await sh('input text 1111; input keyevent KEYCODE_ENTER');
-    for (let i = 0; i < 14; i++) {
+    await wait(2000);
+    for (const end = Date.now() + 150_000; Date.now() < end; ) {
       const next = await find(/^(more|i agree|agree|next|start|continue)$/i);
       if (next) await sh(`input tap ${Math.round(next.x)} ${Math.round(next.y)}`);
       else await touch();
