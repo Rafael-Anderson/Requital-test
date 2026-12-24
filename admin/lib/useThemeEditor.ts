@@ -57,6 +57,7 @@ export interface Proposal {
 
 const SAVE_AFTER_MS = 1200;
 const STEP_MS = 900;
+const OWN_BACK_MS = 2000;
 const MAX_STEPS = 100;
 /** Browsers drop a "keepalive" request above 64 KB, so a bigger draft asks before the page closes. */
 const KEEPALIVE_LIMIT = 60_000;
@@ -429,6 +430,7 @@ export function useThemeEditor(themeId: number) {
   // --- what is open, mirrored in the address so a link and the browser's back button work ---
 
   const pushed = useRef(false);
+  const leftAt = useRef(0);
   const open = view.tab === "sections" ? view.node : view.page;
   useEffect(() => {
     if (loading || !configRef.current) return;
@@ -453,6 +455,13 @@ export function useThemeEditor(themeId: number) {
     function onPop() {
       if (!configRef.current) return;
       pushed.current = false;
+      // Our own Back button, arriving late: something else may be open by now. Keep that, and only
+      // write it into the address again.
+      if (Date.now() - leftAt.current < OWN_BACK_MS) {
+        leftAt.current = 0;
+        setView((v) => ({ ...v }));
+        return;
+      }
       setView(viewFromQuery(new URLSearchParams(window.location.search), configRef.current));
     }
     window.addEventListener("popstate", onPop);
@@ -470,11 +479,13 @@ export function useThemeEditor(themeId: number) {
   const back = useCallback(() => {
     if (pushed.current) {
       pushed.current = false;
+      leftAt.current = Date.now();
       window.history.back();
-      // A link followed inside the preview is a step of its own, so Back may not reach us: close anyway.
-      window.setTimeout(() => setView((v) => (v.tab === view.tab && v.node === view.node && v.page === view.page ? { ...CLOSED, tab: v.tab } : v)), 120);
-    } else setView((v) => ({ ...CLOSED, tab: v.tab }));
-  }, [view]);
+    }
+    // Close now, not when the browser gets there: it can be slow, and a link followed inside the
+    // preview is a step of its own, so the browser's Back may not reach us at all.
+    setView((v) => ({ ...CLOSED, tab: v.tab }));
+  }, []);
   const pointAt = useCallback((path: string) => setSpotlight((s) => ({ path, nonce: (s?.nonce ?? 0) + 1 })), []);
 
   // --- sections ---
