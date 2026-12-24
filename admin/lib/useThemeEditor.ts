@@ -464,7 +464,7 @@ export function useThemeEditor(themeId: number) {
     const found = configRef.current && locate(configRef.current, id);
     if (found) setView({ ...CLOSED, ...found });
   }, []);
-  const openPart = useCallback((part: string | null) => setView((v) => ({ ...v, part })), []);
+  const openPart = useCallback((part: string | null) => setView((v) => (v.part === part ? v : { ...v, part })), []);
   const openTab = useCallback((tab: BuilderTab) => setView({ ...CLOSED, tab }), []);
   const openPage = useCallback((page: string | null) => setView({ ...CLOSED, tab: "design", page }), []);
   const back = useCallback(() => {
@@ -472,7 +472,7 @@ export function useThemeEditor(themeId: number) {
       pushed.current = false;
       window.history.back();
       // A link followed inside the preview is a step of its own, so Back may not reach us: close anyway.
-      window.setTimeout(() => setView((v) => (v === view ? { ...CLOSED, tab: v.tab } : v)), 120);
+      window.setTimeout(() => setView((v) => (v.tab === view.tab && v.node === view.node && v.page === view.page ? { ...CLOSED, tab: v.tab } : v)), 120);
     } else setView((v) => ({ ...CLOSED, tab: v.tab }));
   }, [view]);
   const pointAt = useCallback((path: string) => setSpotlight((s) => ({ path, nonce: (s?.nonce ?? 0) + 1 })), []);

@@ -211,4 +211,19 @@ describe("opening a theme", () => {
     const { result } = await open();
     expect(result.current.view).toMatchObject({ tab: "sections", node: "a", part: heading });
   });
+
+  it("closes on Back even when the preview takes the browser's step and reports in between", async () => {
+    const { result } = await open();
+    act(() => result.current.openPage("product"));
+    const step = vi.spyOn(window.history, "back").mockImplementation(() => undefined); // it went to a page inside the preview
+    const again = result.current.view;
+    act(() => result.current.openPart(null)); // a preview page that has loaded says "nothing is selected"
+    expect(result.current.view).toBe(again);
+    act(() => result.current.back());
+    act(() => result.current.openPart("x")); // and something about the same page changed meanwhile
+    await pause(200);
+    expect(step).toHaveBeenCalledOnce();
+    expect(result.current.view.page).toBeNull();
+    step.mockRestore();
+  });
 });
