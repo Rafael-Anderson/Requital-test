@@ -45,6 +45,13 @@ async function signIn() {
   await page.getByLabel('Password').fill(seed.adminPassword);
   await page.getByRole('button', { name: 'Sign in' }).click();
 }
+// Android's web view has no browser contexts, so page.context().cookies() does not work.
+async function cookies(): Promise<string[]> {
+  const cdp = await page.context().newCDPSession(page);
+  const { cookies: all } = (await cdp.send('Network.getCookies', { urls: ['http://10.0.2.2:3000/', 'http://10.0.2.2:3000/auth/refresh'] })) as { cookies: { name: string }[] };
+  await cdp.detach();
+  return all.map((c) => c.name);
+}
 const bar = () => page.getByRole('navigation', { name: 'Main' });
 const orderTitle = () => page.getByText(seed.customerName).first();
 
@@ -86,8 +93,7 @@ test('stays signed in, with the long-lived token only in the secure storage', as
   await signIn();
   await expect(bar()).toBeVisible();
   await shot('03-home');
-  const names = async () => (await page.context().cookies('http://10.0.2.2:3000/auth/refresh')).map((c) => c.name);
-  await expect.poll(names).not.toContain(TOKEN);
+  await expect.poll(cookies).not.toContain(TOKEN);
   expect(await vault()).toMatch(/name="session">[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+</);
 
   // The phone was off for a day: the short-lived cookie is gone, only the vault is left.
@@ -96,7 +102,7 @@ test('stays signed in, with the long-lived token only in the secure storage', as
   await start();
   await expect(bar()).toBeVisible({ timeout: 60_000 });
   expect(page.url()).toBe(`${ADMIN}/`);
-  await expect.poll(names).not.toContain(TOKEN);
+  await expect.poll(cookies).not.toContain(TOKEN);
   await new Promise((r) => setTimeout(r, 35_000)); // the browser writes its cookie file every 30 seconds
   expect(await cookieFile()).toBe('0');
 });
@@ -142,7 +148,6 @@ test('a link opens the right order: app open, app closed, and signed out', async
   await page.waitForURL(`**/orders/${seed.seededOrderId}`, { timeout: 60_000 });
   await expect(orderTitle()).toBeVisible();
 
-  await page.context().clearCookies();
   await sh(`am force-stop ${APP}`);
   await sh(`pm clear ${APP}`);
   await start(link);
@@ -227,7 +232,7 @@ test('signing out leaves nothing on the phone and ends the session on the server
   await expect(page.getByLabel('Email or phone')).toBeVisible();
   expect(await sessions()).toBe(before - 1);
   expect(await vault()).not.toContain('name="session"');
-  expect((await page.context().cookies(['http://10.0.2.2:3000/', 'http://10.0.2.2:3000/auth/refresh'])).map((c) => c.name)).not.toContain('req-staff-at');
+  expect(await cookies()).not.toContain('req-staff-at');
   await start();
   await expect(page.getByLabel('Email or phone')).toBeVisible({ timeout: 60_000 });
 });

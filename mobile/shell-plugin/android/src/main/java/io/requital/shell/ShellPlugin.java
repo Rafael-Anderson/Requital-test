@@ -12,11 +12,16 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+import com.getcapacitor.JSExport;
+import com.getcapacitor.JSExportException;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.Collections;
 
 /**
  * What the admin's phone screens cannot do from a web page. Called from
@@ -35,8 +40,25 @@ public class ShellPlugin extends Plugin {
         adminUrl = getConfig().getString("adminUrl");
         vault = new SessionVault(getContext(), getConfig().getString("apiUrl"));
         bridge.setWebViewClient(new ShellWebViewClient(bridge, this));
+        openToAdmin();
         dark = true;
         bridge.getWebView().post(this::paint);
+    }
+
+    /**
+     * Capacitor puts its half of the bridge only into pages stored in the app. The admin
+     * is a website, so without this it would find no phone to talk to and act as in a
+     * browser. The script runs on the admin's own address and nowhere else.
+     */
+    private void openToAdmin() {
+        // An older web view: Capacitor writes the script into the page itself.
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return;
+        try {
+            String script = JSExport.getGlobalJS(getContext(), false, false) + "\n" + JSExport.getBridgeJS(getContext());
+            WebViewCompat.addDocumentStartJavaScript(bridge.getWebView(), script, Collections.singleton(adminUrl));
+        } catch (JSExportException e) {
+            throw new IllegalStateException("The bridge script is missing from the app", e);
+        }
     }
 
     /** The app's own start screen: it waits for the connection, then opens the page again. */
