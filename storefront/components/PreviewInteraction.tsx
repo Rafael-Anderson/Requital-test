@@ -467,6 +467,7 @@ function PreviewOverlay({
     <>
       {rect && (
         <div
+          data-preview-chrome
           className="pointer-events-none fixed z-[2147483000] rounded-sm"
           style={{
             top: rect.top,
@@ -480,6 +481,7 @@ function PreviewOverlay({
       )}
       {rect && selected && (
         <div
+          data-preview-chrome
           className="fixed z-[2147483001] flex items-center gap-2 rounded-md bg-[#008080] px-2 py-1 text-xs font-medium text-white shadow-lg"
           style={{ top: Math.max(4, rect.top - 32), left: rect.left }}
         >
@@ -497,6 +499,7 @@ function PreviewOverlay({
       )}
       {dropIndicator && (
         <div
+          data-preview-chrome
           className="pointer-events-none fixed z-[2147483000] rounded-full bg-[#008080]"
           style={{
             top: dropIndicator.rect.top,

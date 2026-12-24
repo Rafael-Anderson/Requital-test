@@ -43,7 +43,7 @@ export function look(): string {
   }
   const out: string[] = [getComputedStyle(document.documentElement).scrollBehavior];
   const visit = (el: Element) => {
-    if (['SCRIPT', 'STYLE', 'NEXTJS-PORTAL', 'NOSCRIPT', 'NEXT-ROUTE-ANNOUNCER'].includes(el.tagName) || el.closest('[data-testid="preview-section-outline"],[data-testid="preview-section-chip"],[aria-label="Drag to reorder section"],[data-product-card-link]')) return;
+    if (['SCRIPT', 'STYLE', 'NEXTJS-PORTAL', 'NOSCRIPT', 'NEXT-ROUTE-ANNOUNCER'].includes(el.tagName) || el.closest('[data-preview-chrome],[data-testid="preview-section-outline"],[data-testid="preview-section-chip"],[aria-label="Drag to reorder section"],[data-product-card-link]')) return;
     const style = getComputedStyle(el);
     const box = el.getBoundingClientRect();
     const row = [el.tagName, Math.round(box.x), Math.round(box.y), Math.round(box.width), Math.round(box.height)].join(' ');

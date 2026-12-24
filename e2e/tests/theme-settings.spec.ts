@@ -1,6 +1,6 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { ADMIN_URL, STOREFRONT_URL } from '../urls';
-import { api, seedShop, type SeedState } from '../seed';
+import { api, seedShopOnce, type SeedState } from '../seed';
 import { look, PHOTOS, prepared, ShopFrame, valuesFor, written, type ProbeData } from '../theme-probe';
 import {
   ANNOUNCEMENT_FIELDS, blockFields, DESIGN_PAGES, FOOTER_FIELDS, FOOTER_ID, HEADER_FIELDS, HEADER_ID, isShown, makeCtx, SCHEME_COLOURS, sectionFields,
@@ -33,17 +33,18 @@ const REVIEWS = [5, 5, 4, 3, 5, 4, 5, 5].map((rating, i) => ({ id: i + 1, rating
 
 test.beforeAll(async ({ browser }: { browser: Browser }) => {
   test.setTimeout(200_000);
-  seed = await seedShop();
+  seed = await seedShopOnce('plain');
   const call = <T = { id: number; slug: string }>(path: string, method = 'GET', body?: unknown) =>
     api<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) }, seed.session!);
+  const run = Date.now(); // a retry fills the same shop again
   const second = await call('/collections', 'POST', { name: 'Guard gifts' });
   const brands = [await call('/brands', 'POST', { name: 'Guard brand A', logoUrl: '/uploads/guard-a.png' }), await call('/brands', 'POST', { name: 'Guard brand B', logoUrl: '/uploads/guard-b.png' })];
   const product = await call('/products', 'POST', {
-    name: 'Guard bouquet', price: 90, compareAtPrice: 120, isNew: true, sku: `GUARD-${seed.runId}-1`, status: 'Available', thumbnail: '/uploads/guard-1.png', brandId: brands[0].id,
+    name: 'Guard bouquet', price: 90, compareAtPrice: 120, isNew: true, sku: `GUARD-${run}-1`, status: 'Available', thumbnail: '/uploads/guard-1.png', brandId: brands[0].id,
     images: [{ url: '/uploads/guard-1.png' }, { url: '/uploads/guard-2.png' }, { url: '/uploads/guard-3.png' }], shortSummary: 'A short line', description: '<p>Longer words</p>',
     collectionIds: [seed.collectionId, second.id], trackInventory: true, vendor: 'Guard studio', estimatedDeliveryTimeFrom: 1, estimatedDeliveryTimeTo: 2, estimatedDeliveryTimeUnit: 'days',
   });
-  const gone = await call('/products', 'POST', { name: 'Guard sold out', price: 50, sku: `GUARD-${seed.runId}-2`, status: 'Available', thumbnail: '/uploads/guard-2.png', images: [{ url: '/uploads/guard-2.png' }, { url: '/uploads/guard-3.png' }], collectionIds: [seed.collectionId], trackInventory: true });
+  const gone = await call('/products', 'POST', { name: 'Guard sold out', price: 50, sku: `GUARD-${run}-2`, status: 'Available', thumbnail: '/uploads/guard-2.png', images: [{ url: '/uploads/guard-2.png' }, { url: '/uploads/guard-3.png' }], collectionIds: [seed.collectionId], trackInventory: true });
   await call('/menu-items', 'POST', { label: 'Guard menu', type: 'LINK', collectionId: seed.collectionId });
   await call('/menu-items', 'POST', { label: 'Guard more', type: 'DROPDOWN', collections: [{ collectionId: second.id, sortOrder: 0 }] });
   await call('/menu-items', 'POST', { label: 'Guard big', type: 'MEGA', columns: [{ title: 'Guard column', sortOrder: 0, links: [{ label: 'Guard link', linkType: 'COLLECTION', collectionId: second.id, sortOrder: 0 }] }] });
@@ -53,7 +54,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   await call(`/outlets/${seed.outletId}`, 'PATCH', { deliveryEnabled: true, pickupEnabled: true, deliveryRadiusKm: 50, latitude: 25.2, longitude: 55.27 });
   // More than one page of products.
   const long = await call('/collections', 'POST', { name: 'Guard many' });
-  for (let i = 0; i < 13; i++) await call('/products', 'POST', { name: `Guard many ${i}`, price: 10 + i, sku: `GUARD-${seed.runId}-many-${i}`, status: 'Available', thumbnail: '/uploads/guard-3.png', collectionIds: [long.id] });
+  for (let i = 0; i < 13; i++) await call('/products', 'POST', { name: `Guard many ${i}`, price: 10 + i, sku: `GUARD-${run}-many-${i}`, status: 'Available', thumbnail: '/uploads/guard-3.png', collectionIds: [long.id] });
   await call('/shop', 'PATCH', { sameDayCutoffTime: '23:59', whatsappNumber: '+971501234567', socialLinks: { instagram: 'https://instagram.com/guard' } });
   data = { collectionId: seed.collectionId, otherCollectionId: second.id, brandIds: brands.map((b) => b.id) };
   productSlug = product.slug;
@@ -114,6 +115,8 @@ async function shopAt(page: string, phone: boolean): Promise<ShopFrame> {
   await dress(tab);
   const src = `${STOREFRONT_URL}/${seed.subdomain}${path}?preview=true&themeId=${themeId}&previewToken=${encodeURIComponent(token)}`;
   const shop = await ShopFrame.open(tab, ADMIN_URL, src, phone ? { width: 390, height: 2600 } : { width: 1440, height: 2600 });
+  // The menu comes with its own request; a setting of the menu looked at before that changes nothing.
+  await shop.frame.getByText('Guard menu').first().waitFor({ state: 'attached', timeout: 30_000 });
   shops.set(key, shop);
   return shop;
 }

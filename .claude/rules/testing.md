@@ -22,7 +22,7 @@ paths:
 
 **Playwright (`e2e/README.md`)**
 - Needs all three apps running. One worker, because the kanban spec moves the one seeded order.
-- Signup is limited to 5 a minute per IP and `seedShop()` waits it out: call `test.setTimeout(150_000)` in a `beforeAll` that seeds. `00-merchant-onboarding` must stay first.
+- Signup is limited to 5 a minute per IP and `seedShop()` waits it out: call `test.setTimeout(150_000)` in a `beforeAll` that seeds. The whole suite is also limited to 20 signups an hour and uses 18: a new spec should share a shop with `seedShopOnce(name)`, which a retry reuses as well. `00-merchant-onboarding` must stay first.
 - A confirmation URL ends in 32 hex characters, not a number.
 - Test overflow as `documentElement.scrollWidth <= clientWidth`. Judge fixed elements from viewport screenshots, never `fullPage`.
 - `theme-settings.spec.ts` checks every theme setting on the real storefront (about four minutes). Its iframe must be held by a page from the admin's own address: Chromium refuses a made-up page that frames localhost.

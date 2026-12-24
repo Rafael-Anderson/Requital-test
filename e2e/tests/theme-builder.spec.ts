@@ -1,6 +1,6 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import { ADMIN_URL, API_URL, STOREFRONT_URL } from '../urls';
-import { seedShop, type SeedState } from '../seed';
+import { seedShopOnce, type SeedState } from '../seed';
 
 // The theme builder in a real browser: one panel with two lists (Sections and Design), a preview that
 // opens the same panels when it is tapped, search, the menu editor, templates and earlier versions that
@@ -19,7 +19,7 @@ test.beforeAll(async () => {
   // hook gets its own timeout, the file-level one is not it.
   test.setTimeout(150_000);
   // Its own shop: the shared fixture's admin password is changed by password-reset.spec.ts.
-  seed = await seedShop();
+  seed = await seedShopOnce('theme-builder');
 });
 
 // Signed in once (the API allows ten logins a minute) and the session is shared by every test.
