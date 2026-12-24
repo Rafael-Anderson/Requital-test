@@ -179,8 +179,14 @@ export default function FeaturedCollectionsSection({ sectionId, settings, blocks
                   className="w-full h-full object-cover theme-hover-zoom"
                 />
               ) : (
-                <div className="w-full h-full flex items-center justify-center text-zinc-600 text-xs px-2 text-center">
-                  {c.name}
+                // No photo yet: the first letter on a tint of the shop's colour. The name is already
+                // written on or under the tile.
+                <div
+                  aria-hidden="true"
+                  className="w-full h-full flex items-center justify-center text-5xl font-semibold uppercase text-accent-text"
+                  style={{ background: "color-mix(in srgb, var(--color-accent) 14%, var(--background))", fontFamily: "var(--theme-heading-font, inherit)" }}
+                >
+                  {c.name.charAt(0)}
                 </div>
               )}
               {overlayText && (

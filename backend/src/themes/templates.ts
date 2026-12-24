@@ -256,7 +256,7 @@ const atelier: ThemeConfig = (() => {
 
   c.sections = [
     announcementOff(0),
-    hero(1, 'Flowers for the occasions that matter', 'Enquire', { entrance: 'mask-reveal', settings: { contentPosition: 'bottom-left', height: 'large', heroLayout: 'full_bleed', showSlideIndicators: false, kenBurns: true } }), // §8.13.C item 10
+    hero(1, 'Flowers for the occasions that matter', 'See the flowers', { entrance: 'mask-reveal', settings: { contentPosition: 'bottom-left', height: 'large', heroLayout: 'full_bleed', showSlideIndicators: false, kenBurns: true } }), // §8.13.C item 10
     richText(2, '<p>Seasonal stems and considered arrangements, for the days you want to remember.</p>', { entrance: 'fade-in', schemeId: 'scheme-2', settings: { contentWidth: 'narrow' } }),
     featuredCollections(3, 'Collections', { entrance: 'mask-reveal', settings: { columns: 3, aspectRatio: 'landscape', overlayText: true, motion: { stagger: true } } }),
     productGrid(4, { entrance: 'fade-in', settings: { columns: 2, cardStyle: 'minimal', imageAspect: 'portrait', motion: { stagger: true } } }),

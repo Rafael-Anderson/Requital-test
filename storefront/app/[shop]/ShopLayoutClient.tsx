@@ -148,7 +148,15 @@ function Header() {
     >
       {!announcementBelow && <AnnouncementBar />}
       <TopBar shopSlug={shopSlug} shop={shop} customer={customer} count={count} overlay={onPhoto && overlay.light} />
-      {showMenuBar(shop, themeConfig) && <MenuBar />}
+      {showMenuBar(shop, themeConfig) &&
+        // Over a photo a phone keeps one slim bar: the links are in the menu button beside the logo.
+        (overlay.active && (mobileNavMode === "drawer" || mobileNavMode === "fullscreen") ? (
+          <div className="max-md:hidden">
+            <MenuBar />
+          </div>
+        ) : (
+          <MenuBar />
+        ))}
       {shop?.cartLayout === "drawer" && <CartDrawer />}
       {announcementBelow && <AnnouncementBar />}
       {mobileNavMode && mobileNavMode !== "scroll" && <MobileNav mode={mobileNavMode} />}
