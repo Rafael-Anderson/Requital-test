@@ -23,6 +23,10 @@ on:
         description: Also run the app on a virtual Android phone (about 20 minutes)
         type: boolean
         default: false
+      phone_only:
+        description: Only the phone tests whose name has this in it (empty is all of them)
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -240,10 +244,13 @@ jobs:
         working-directory: e2e
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          npx playwright test --config=app/playwright.config.ts
+          adb logcat -G 16M && adb logcat -c
+          npx playwright test --config=app/playwright.config.ts ${ONLY:+-g "$ONLY"}
+        env:
+          ONLY: ${{ inputs.phone_only }}
       - name: Phone log
         if: always()
-        run: '"$ANDROID_HOME/platform-tools/adb" logcat -d -t 4000 > /tmp/phone.log 2>&1 || true'
+        run: '"$ANDROID_HOME/platform-tools/adb" logcat -d 2>&1 | grep -iE "requital|AndroidRuntime|Capacitor|chromium" | grep -v WindowManagerShell > /tmp/phone.log || true'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

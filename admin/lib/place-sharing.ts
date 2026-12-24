@@ -63,8 +63,10 @@ async function match(carrying: boolean) {
   if (now.on) return set("on");
   try {
     const { key, seconds } = await rider.locationOn();
-    const started = await trackOn({ key, seconds, title: "Delivery under way", text: "Your shop sees where you are until it ends" });
-    set(started ? "on" : "off");
+    await trackOn({ key, seconds, title: "Delivery under way", text: "Your shop sees where you are until it ends" });
+    // Android starts it a moment later, and may refuse: say it only when it runs.
+    await new Promise((r) => setTimeout(r, 500));
+    set((await trackState())?.on ? "on" : "off");
   } catch (err) {
     // No signal, or the shop does not have the pick-up yet: tried again with the next change.
     if (err instanceof ApiError) set("off");

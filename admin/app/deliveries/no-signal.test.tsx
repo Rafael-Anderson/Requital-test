@@ -118,6 +118,19 @@ describe("a rider with no signal", () => {
     await waitFor(() => expect(saved.notices.size).toBe(0));
   });
 
+  it("does not call a delivery closed when the list is only old", async () => {
+    answer([]);
+    await open("/deliveries/orders/7");
+    expect(await screen.findByText("This delivery is closed")).toBeInTheDocument();
+    rider.me.mockRejectedValue(noSignal());
+    await back();
+    expect(await screen.findAllByText(/No connection/)).not.toHaveLength(0);
+    expect(screen.queryByText("This delivery is closed")).toBeNull();
+    answer([order()]);
+    await back();
+    expect(await screen.findByText("Layla Hassan", { exact: false })).toBeInTheDocument();
+  });
+
   it("never promises an order it could not confirm", async () => {
     answer([], [offer]);
     rider.accept.mockRejectedValue(noSignal());
@@ -179,9 +192,11 @@ describe("the rider's place", () => {
     rider.locationOn.mockResolvedValue({ key: "k", seconds: 20 });
     answer([order()]);
     await open("/deliveries");
-    expect(await screen.findByText("Your shop sees where you are until this delivery ends")).toBeInTheDocument();
-    expect(phone.options("RequitalShell.trackOn")).toMatchObject({ key: "k", seconds: 20 });
+    await waitFor(() => expect(phone.options("RequitalShell.trackOn")).toMatchObject({ key: "k", seconds: 20 }));
+    // Said only once the phone really runs it.
+    expect(screen.queryByText("Your shop sees where you are until this delivery ends")).toBeNull();
     phone.answer("RequitalShell.trackState", { permission: "on", gps: true, on: true });
+    expect(await screen.findByText("Your shop sees where you are until this delivery ends")).toBeInTheDocument();
     answer([]);
     await back();
     await waitFor(() => expect(phone.calls).toContain("RequitalShell.trackOff"));

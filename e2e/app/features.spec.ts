@@ -127,7 +127,7 @@ test('fingerprint: off by default, turned on in the settings, asked at the next 
     await shot('72-lock-on');
 
     await start();
-    const lock = page.getByRole('dialog', { name: 'Requital is locked' });
+    let lock = page.getByRole('dialog', { name: 'Requital is locked' });
     await expect(lock).toBeVisible({ timeout: 60_000 });
     await wait(1500);
     await shot('73-lock-question');
@@ -141,6 +141,7 @@ test('fingerprint: off by default, turned on in the settings, asked at the next 
     await expect(lock).toHaveCount(0);
 
     await start();
+    lock = page.getByRole('dialog', { name: 'Requital is locked' });
     await expect(lock).toBeVisible({ timeout: 60_000 });
     await wait(1500);
     await touch();

@@ -13,6 +13,14 @@
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.fingerprint" android:required="false" />
 
+    <!-- Android hides the phone's camera app from an app that does not ask for it here;
+         "Take photo" would then open the gallery. -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
+
     <application>
         <!-- Nothing is registered with Google until the person turns alerts on. -->
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />

@@ -1,5 +1,5 @@
 import { execFileSync } from 'child_process';
-import { mkdirSync } from 'fs';
+import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { _android, expect, type AndroidDevice, type Page } from '@playwright/test';
 import { readSeedState } from '../state';
@@ -7,7 +7,7 @@ import { readSeedState } from '../state';
 // The virtual phone, and what a hand can do with it.
 export const APP = 'io.requital.app';
 // `adb reverse` gives the phone this machine's ports as its own. A page there may use the
-// camera like a real https page, and taking the ports away is a real loss of signal.
+// camera like a real https page.
 export const ADMIN = 'http://127.0.0.1:3001';
 export const TOKEN = 'req-staff-rt';
 const SHOTS = join(__dirname, '..', 'test-results', 'app-shots');
@@ -26,10 +26,13 @@ export const shot = async (name: string) => {
 };
 export const backend = (...args: string[]) => execFileSync('bash', [join(__dirname, 'backend.sh'), ...args], { stdio: 'inherit' });
 
-const PORTS = ['tcp:3000', 'tcp:3001'];
+// Flight mode does not touch the phone's own address, so that is closed as well: also for
+// connections that are open already, as when a real signal goes.
 export async function signal(on: boolean) {
-  const there = adb('reverse', '--list');
-  for (const p of PORTS) if (there.includes(` ${p} `) !== on) adb('reverse', ...(on ? [p, p] : ['--remove', p]));
+  const rule = 'OUTPUT -p tcp -d 127.0.0.1 -m multiport --dports 3000,3001 -j REJECT --reject-with tcp-reset';
+  await sh(`while iptables -D ${rule} 2>/dev/null; do true; done`);
+  if (!on) await sh(`iptables -I ${rule}`);
+  else for (const p of ['tcp:3000', 'tcp:3001']) adb('reverse', p, p);
   await sh(`cmd connectivity airplane-mode ${on ? 'disable' : 'enable'}`);
 }
 
@@ -47,18 +50,29 @@ export async function setUp() {
   await sh('cmd uimode night no');
 }
 export async function tidy(title: string, failed: boolean) {
-  if (failed) await shot(`FAILED-${title.replace(/\W+/g, '-').slice(0, 60)}`).catch(() => undefined);
+  if (failed) {
+    const name = `FAILED-${title.replace(/\W+/g, '-').slice(0, 60)}`;
+    await shot(name).catch(() => undefined);
+    const about = await sh(`dumpsys activity services ${APP}; dumpsys location | head -120; iptables -S OUTPUT | head`).catch(String);
+    writeFileSync(join(SHOTS, `${name}.txt`), [...said, about].join('\n'));
+  }
   await sh('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; cmd statusbar collapse');
   await signal(true);
   await sh('cmd uimode night no');
 }
 
+// For a test that failed: what the page was refused, and what it complained about.
+const said: string[] = [];
 export async function attach(): Promise<Page> {
   const view = await phone.webView({ pkg: APP }, { timeout: 60_000 });
   page = await view.page();
+  page.on('response', (r) => {
+    if (r.status() >= 400 || r.url().includes('/rider/location')) said.push(`${r.request().method()} ${new URL(r.url()).pathname} ${r.status()}`);
+  });
+  page.on('console', (m) => m.type() === 'error' && said.push(`console: ${m.text().slice(0, 300)}`));
   return page;
 }
-export async function start(command = `am start -W -n ${APP}/.MainActivity`) {
+export async function start(command = `timeout 40 am start -W -n ${APP}/.MainActivity`) {
   await sh(`am force-stop ${APP}`);
   await sh(command);
   return attach();

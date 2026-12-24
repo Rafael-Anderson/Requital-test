@@ -105,6 +105,6 @@ cd android && ./gradlew assembleDebug
 
 `adb reverse tcp:3001 tcp:3001` and `adb reverse tcp:3000 tcp:3000` give the phone your computer's ports. Start the admin with `NEXT_PUBLIC_API_URL=http://127.0.0.1:3000` and the backend with that admin address in `ADMIN_ORIGINS` (see `e2e/app/backend.sh`). Run `npx cap sync` again without the two addresses before you commit.
 
-The phone tests in `e2e/app/`: `shell` (sign-in and out, links, back button), `alerts` (app closed, tap, sign-out), `rider` (offer to cash, no signal, a cancelled order, location), `features` (every role's first screen, camera, barcode, lock). An alert there is a message handed to the app the way Google's own service hands it over; Google itself is not part of the test. No signal means the reversed ports are taken away.
+The phone tests in `e2e/app/`: `shell` (sign-in and out, links, back button), `alerts` (app closed, tap, sign-out), `rider` (offer to cash, no signal, a cancelled order, location), `features` (every role's first screen, camera, barcode, lock). An alert there is a message handed to the app the way Google's own service hands it over; Google itself is not part of the test. No signal is flight mode plus a closed door to those two ports.
 
 A new version: change `version` in `mobile/package.json`, and `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in the Xcode project. Icons and splash come from `brand/`: `npm run assets`.

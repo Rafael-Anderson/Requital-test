@@ -31,10 +31,11 @@ export default function DeliveryScreen({ id }: { id: string }) {
   if (order) return <Delivery key={order.id} order={order} />;
   return (
     <InnerScreen title="Delivery" back="/deliveries">
-      {orders ? (
-        <EmptyCard icon={PackageCheck} title="This delivery is closed" text="It was finished, or the shop took it back" />
-      ) : failed ? (
+      {failed ? (
+        // Also with an older list on the screen: a delivery accepted a moment ago is not in it.
         <RiderFailed text={failed} onRetry={refresh} />
+      ) : orders ? (
+        <EmptyCard icon={PackageCheck} title="This delivery is closed" text="It was finished, or the shop took it back" />
       ) : (
         <RiderLoading />
       )}
