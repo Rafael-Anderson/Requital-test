@@ -6,7 +6,6 @@ import {
   generateKeyPairSync,
   randomBytes,
 } from 'node:crypto';
-import type { ResultSetHeader } from 'mysql2';
 import { generateVAPIDKeys } from 'web-push';
 import { bootDriverFixture, type W5Shop } from './helpers/driver-fixture';
 import { enableRiders } from './helpers/staff-login';
