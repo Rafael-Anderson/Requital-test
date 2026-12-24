@@ -4,6 +4,11 @@
 
 // Everything a cashier can call besides their own account pages.
 export const CASHIER_ROUTES = [
+  'GET /alerts',
+  'PUT /alerts',
+  'PUT /alerts/device',
+  'DELETE /alerts/device',
+  'POST /alerts/test',
   'GET /brands',
   'GET /channels/availability',
   'GET /channels/orders',
@@ -35,6 +40,7 @@ export const CASHIER_ROUTES = [
   'POST /noon/order/:orderId/shipment',
   'GET /order-offers',
   'POST /order-offers',
+  'GET /order-offers/on-the-way',
   'GET /order-offers/order/:orderId',
   'POST /order-offers/order/:orderId/cancel',
   'POST /order-offers/order/:orderId/ready',
@@ -262,6 +268,7 @@ export const OWN_ACCOUNT_ROUTES = [
   'POST /auth/resend-verification',
   'GET /auth/me',
   'POST /auth/change-password',
+  'POST /auth/confirm-password',
   'GET /auth/sessions',
   'DELETE /auth/sessions',
   'DELETE /auth/sessions/:id',
@@ -275,6 +282,11 @@ export const OWN_ACCOUNT_ROUTES = [
 // The ONLY routes a rider account may open. Add one here only when it was made
 // for riders and answers nothing but the rider's own work.
 export const RIDER_ROUTES = [
+  'GET /alerts',
+  'PUT /alerts',
+  'PUT /alerts/device',
+  'DELETE /alerts/device',
+  'POST /alerts/test',
   'GET /shop/basics',
   'GET /rider/me',
   'PUT /rider/online',
@@ -290,6 +302,8 @@ export const RIDER_ROUTES = [
   'POST /rider/orders/:stopId/photo',
   'POST /rider/orders/:stopId/deliver',
   'POST /rider/orders/:stopId/fail',
+  'POST /rider/location',
+  'DELETE /rider/location',
   'PUT /rider/push',
   'DELETE /rider/push',
   'POST /rider/push/test',

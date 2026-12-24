@@ -1,16 +1,28 @@
 import { Transform } from 'class-transformer';
 import {
+  IsInt,
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
+  Min,
   MinLength,
 } from 'class-validator';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
 
-export class DeliverStopDto {
+// Done this long ago, with no signal, and only sent now.
+class DoneEarlierDto {
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(3 * 24 * 60 * 60)
+  agoSeconds?: number;
+}
+
+export class DeliverStopDto extends DoneEarlierDto {
   // The customer's one-time code, exactly six digits.
   @IsOptional()
   @Transform(trim)
@@ -32,7 +44,7 @@ export class DeliverStopDto {
   cashCollected?: string;
 }
 
-export class FailStopDto {
+export class FailStopDto extends DoneEarlierDto {
   @Transform(trim)
   @IsString()
   @MinLength(3)

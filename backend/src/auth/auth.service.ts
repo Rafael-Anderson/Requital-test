@@ -492,6 +492,15 @@ export class AuthService {
     return this.issueTokenPair(user, { meta });
   }
 
+  async confirmPassword(ctx: TenantContext, password: string) {
+    const user = await this.findByIdOrThrow(ctx.userId);
+    if (!(await bcrypt.compare(password, user.passwordHash))) {
+      // Not a 401: that would look like the session is over.
+      throw new BadRequestException('Your password is incorrect');
+    }
+    return { ok: true };
+  }
+
   async changePassword(ctx: TenantContext, dto: ChangePasswordDto) {
     const user = await this.findByIdOrThrow(ctx.userId);
     if (user.email && !user.emailVerified) {

@@ -36,6 +36,7 @@ export class PushController {
       ctx.shopId,
       [ctx.userId],
       {
+        topic: 'test',
         title: 'Notifications work',
         body: 'New orders will show here like this',
         url: '/orders',

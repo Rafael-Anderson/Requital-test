@@ -27,7 +27,10 @@ import {
   UpdateStaffUserDto,
 } from './dto/update-staff-user.dto';
 import { StaffAccountsService } from './staff-accounts.service';
-import { ChangePasswordDto } from './dto/change-password.dto';
+import {
+  ChangePasswordDto,
+  ConfirmPasswordDto,
+} from './dto/change-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { VerifyEmailDto } from './dto/verify-email.dto';
@@ -267,6 +270,18 @@ export class AuthController {
       staffCsrf.issue(req, res, accessToken, { reuseExisting: true });
     }
     return this.authService.me(ctx);
+  }
+
+  // Opens the phone app's own lock when the finger or face does not work.
+  @AnyStaff()
+  @Post('confirm-password')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  confirmPassword(
+    @CurrentUser() ctx: TenantContext,
+    @Body() dto: ConfirmPasswordDto,
+  ) {
+    return this.authService.confirmPassword(ctx, dto.currentPassword);
   }
 
   @AnyStaff()

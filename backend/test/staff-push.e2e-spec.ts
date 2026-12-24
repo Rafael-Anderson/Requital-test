@@ -102,7 +102,7 @@ describe('New order notifications for staff', () => {
     const branch = await staff('branch', [second]);
     const viewer = await staff('viewer');
     await order();
-    await sweeper.sweep();
+    await sweeper.sweep(shop.shopId);
     expect(sent).toEqual([]);
 
     const key = await fx.r().get('/push').set(fx.h(anyone.token)).expect(200);
@@ -111,15 +111,15 @@ describe('New order notifications for staff', () => {
     await on(branch.token).expect(200);
     await on(viewer.token).expect(403);
     // The order from before anybody asked stays quiet.
-    await sweeper.sweep();
+    await sweeper.sweep(shop.shopId);
     expect(sent).toEqual([]);
 
     await new Promise((r) => setTimeout(r, 20));
     const main = await order();
     const other = await order(second);
     // Two servers at once: still one message per order.
-    await Promise.all([sweeper.sweep(), sweeper.sweep()]);
-    await sweeper.sweep();
+    await Promise.all([sweeper.sweep(shop.shopId), sweeper.sweep(shop.shopId)]);
+    await sweeper.sweep(shop.shopId);
     expect(sent).toHaveLength(2);
     const of = (id: number) =>
       sent.find((m) => m.url === `/orders?orderId=${id}`)!;
@@ -133,7 +133,7 @@ describe('New order notifications for staff', () => {
     await fx.r().delete('/push').set(fx.h(anyone.token)).expect(200);
     sent.length = 0;
     await order();
-    await sweeper.sweep();
+    await sweeper.sweep(shop.shopId);
     expect(sent).toEqual([]);
   });
 });

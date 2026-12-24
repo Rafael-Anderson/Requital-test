@@ -17,7 +17,7 @@ import { OrderNotificationsService } from '../orders/order-notifications.service
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { StorageService } from '../storage/storage.service';
 import { createLogger } from '../common/logging/logger';
-import { minorToDecimal, parseCashInput } from './cash';
+import { decimalToMinor, minorToDecimal, parseCashInput } from './cash';
 import { amountDueDecimal, amountDueMinor } from '../common/amount-due';
 import { JobsService } from '../jobs/jobs.service';
 import { scheduleProofDeletion } from './proof-photo-cleanup';
@@ -59,9 +59,42 @@ export type DriverAuth = string | undefined | RiderStopAuth;
 // One identical 404 for every way a link can be unusable: malformed, unknown,
 // expired, revoked, run finished, driver deactivated, shop suspended. Nothing
 // distinguishes them, so a probe learns nothing.
+function closed(): ConflictException {
+  return new ConflictException({
+    statusCode: 409,
+    code: 'closed',
+    message: 'This stop is already closed',
+  });
+}
+
 function notFound(): NotFoundException {
   return new NotFoundException('Not found');
 }
+
+// When it really happened: a step taken with no signal arrives later. Never before the
+// order left the shop.
+const DONE_AT = `GREATEST(NOW(3) - INTERVAL ? SECOND,
+  LEAST(NOW(3), COALESCE((SELECT x.dispatchedAt FROM deliveryrun x WHERE x.id = runId), NOW(3))))`;
+
+// A step sent again finds the stop delivered. When it was somebody else who closed it,
+// the cash this driver entered was not saved, and they have to hear that.
+const cashDiffers = (stop: RowDataPacket, entered: string | undefined) => {
+  if (entered === undefined || stop.paymentMethod !== 'cash_on_delivery')
+    return false;
+  const currency = stop.orderCurrency as string;
+  const mine = parseCashInput(entered, currency);
+  const saved =
+    stop.cashCollectedAmount == null
+      ? null
+      : parseCashInput(
+          minorToDecimal(
+            decimalToMinor(String(stop.cashCollectedAmount), currency) ?? 0,
+            currency,
+          ),
+          currency,
+        );
+  return mine !== null && mine !== saved;
+};
 
 @Injectable()
 export class DriverAppService {
@@ -400,7 +433,7 @@ export class DriverAppService {
     }
     const stop = await this.loadStop(link, stopId);
     if (stop.status !== 'pending') {
-      throw new ConflictException('This stop is already closed');
+      throw closed();
     }
     const saved = await this.storage.uploadProof(link.shopId, file);
     const res = await this.db.execute(
@@ -411,7 +444,7 @@ export class DriverAppService {
     if (res.affectedRows === 0) {
       // The stop closed while we were uploading: do not leave an orphan.
       await scheduleProofDeletion(this.jobs, link.shopId, saved.key);
-      throw new ConflictException('This stop is already closed');
+      throw closed();
     }
     const old = stop.proofPhotoKey as string | null;
     if (old) await scheduleProofDeletion(this.jobs, link.shopId, old);
@@ -465,10 +498,13 @@ export class DriverAppService {
 
     if (stop.status === 'delivered') {
       // Idempotent: nothing is recomputed. Only finish what a crash may have left.
-      return this.finishDelivery(link, stop, true);
+      return {
+        ...(await this.finishDelivery(link, stop, true)),
+        cashDiffers: cashDiffers(stop, dto.cashCollected),
+      };
     }
     if (stop.status !== 'pending') {
-      throw new ConflictException('This stop is already closed');
+      throw closed();
     }
     if (stop.orderStatus !== 'out_for_delivery') {
       throw new ConflictException({
@@ -552,11 +588,12 @@ export class DriverAppService {
 
     const claimed = await this.db.execute(
       `UPDATE deliveryrunstop
-          SET status = 'delivered', deliveredAt = NOW(3), activeOrderId = NULL, proofType = ?,
+          SET status = 'delivered', deliveredAt = ${DONE_AT}, activeOrderId = NULL, proofType = ?,
               codExpected = ?, cashCollectedAmount = ?, cashCurrency = ?, cashDiscrepancy = ?, cashHeld = ?,
               otpHash = NULL, otpSalt = NULL, updatedAt = NOW(3)
         WHERE id = ? AND runId = ? AND shopId = ? AND status = 'pending'`,
       [
+        dto.agoSeconds ?? 0,
         proofType,
         codExpected,
         collected,
@@ -573,8 +610,11 @@ export class DriverAppService {
     if (claimed.affectedRows === 0) {
       // Lost a race. If the winner delivered it, this is the idempotent path.
       if (after.status === 'delivered')
-        return this.finishDelivery(link, after, true);
-      throw new ConflictException('This stop is already closed');
+        return {
+          ...(await this.finishDelivery(link, after, true)),
+          cashDiffers: cashDiffers(after, dto.cashCollected),
+        };
+      throw closed();
     }
     if (discrepancy) {
       await this.audit.logCtx(this.driverCtx(link), {
@@ -685,13 +725,13 @@ export class DriverAppService {
       };
     }
     if (stop.status !== 'pending') {
-      throw new ConflictException('This stop is already closed');
+      throw closed();
     }
     const res = await this.db.execute(
-      `UPDATE deliveryrunstop SET status = 'failed', failureReason = ?, failedAt = NOW(3),
+      `UPDATE deliveryrunstop SET status = 'failed', failureReason = ?, failedAt = ${DONE_AT},
               activeOrderId = NULL, otpHash = NULL, otpSalt = NULL, updatedAt = NOW(3)
         WHERE id = ? AND runId = ? AND shopId = ? AND status = 'pending'`,
-      [dto.reason, stopId, link.runId, link.shopId],
+      [dto.reason, dto.agoSeconds ?? 0, stopId, link.runId, link.shopId],
     );
     if (res.affectedRows === 0) {
       const again = await this.loadStop(link, stopId);
@@ -703,7 +743,7 @@ export class DriverAppService {
           runCompleted: false,
         };
       }
-      throw new ConflictException('This stop is already closed');
+      throw closed();
     }
     // The order is NOT moved: it stays out_for_delivery so staff can put it on a
     // new run (or cancel it). Stock is untouched. The attempt goes on the

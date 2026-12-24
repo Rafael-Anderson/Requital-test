@@ -33,6 +33,9 @@ export const OUTBOUND_PROVIDERS = [
   'snapchat_ads',
   // Browsers' own push services (phone notifications).
   'web_push',
+  // The same in the phone app: Google for Android, Apple for iPhone.
+  'firebase',
+  'apple_push',
 ] as const;
 export type OutboundProvider = (typeof OUTBOUND_PROVIDERS)[number];
 
