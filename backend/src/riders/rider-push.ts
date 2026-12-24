@@ -1,20 +1,20 @@
 import { orderTag, type PushMessage } from '../push/push.service';
 
 export interface OfferSummary {
-  area: string | null;
+  region: string | null;
   distanceKm: number | null;
 }
 
 const where = (o: OfferSummary) =>
   [
-    o.area || 'New delivery',
+    o.region || 'New delivery',
     o.distanceKm === null ? null : `${o.distanceKm} km`,
   ]
     .filter(Boolean)
     .join(', ');
 
-// What a locked phone shows. The area and the distance, never who or where
-// exactly: that needs an accepted order and an open app.
+// What a locked phone shows: our own name of the region and the distance. Not the
+// order's `area`, which the customer typed and can hold a whole address.
 export function offerMessage(
   orderId: number,
   offerId: number,

@@ -8,7 +8,7 @@ pid=/tmp/requital-app-backend.pid
 rm -f "$pid"
 [ "$1" = stop ] && exit 0
 shift
-env ADMIN_ORIGINS="http://10.0.2.2:3001,http://localhost:3001" PASSWORD_BREACH_CHECK=off TRUST_PROXY=loopback "$@" \
+env ADMIN_ORIGINS="http://127.0.0.1:3001,http://localhost:3001" PASSWORD_BREACH_CHECK=off TRUST_PROXY=loopback "$@" \
   nohup node dist/main.js >> /tmp/backend.log 2>&1 < /dev/null &
 echo $! > "$pid"
 for _ in $(seq 1 60); do curl -sf -o /dev/null http://localhost:3000/health && exit 0; sleep 1; done

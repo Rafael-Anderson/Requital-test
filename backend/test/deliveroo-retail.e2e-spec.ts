@@ -831,6 +831,29 @@ describe('Deliveroo Retail Platform Suite', () => {
         .expect(400);
     });
 
+    it('gives the barcode and SKU of each linked product, for picking with the phone', async () => {
+      const { o, url } = await placed();
+      const plu = (o.items[0] as unknown as { pos_item_id: string })
+        .pos_item_id;
+      const [link] = await db.query<RowDataPacket[]>(
+        `SELECT productId FROM channelitemmapping WHERE shopId = ? AND provider = 'deliveroo' AND externalItemId = ?`,
+        [a.shopId, plu],
+      );
+      await db.execute('UPDATE product SET barcode = ?, sku = ? WHERE id = ?', [
+        '0628110001',
+        'ROSE-1',
+        link.productId,
+      ]);
+      expect((await panelOf(url)).items[0].codes).toEqual([
+        '0628110001',
+        'ROSE-1',
+      ]);
+      await db.execute('UPDATE product SET barcode = NULL WHERE id = ?', [
+        link.productId,
+      ]);
+      expect((await panelOf(url)).items[0].codes).toEqual(['ROSE-1']);
+    });
+
     it('more time: only for a just-in-time order without a rider, and kept once given', async () => {
       const standard = await placed();
       expect((await panelOf(standard.url)).canAskMoreTime).toBe(false);

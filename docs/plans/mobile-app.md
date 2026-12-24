@@ -24,16 +24,15 @@ Decisions:
 | Follows the phone's dark mode until the person picks one | What a phone app is expected to do. |
 | Versions are separate: 1.0.0 = build 10000 | One number for both phones, in `mobile/package.json`. |
 
-## Step 2: phone features
+## Step 2: phone features (built)
 
-- **Push alerts that ring when the app is closed.** The main reason it is more than a website. Needs a Firebase project (free) for Android and an APNs key from the Apple account. New orders with the shop's sound, a rider's new offer, tap opens the order. Nothing private in the text of an alert. Until then the app rings only while it is open.
-- **Camera** in the delivery-photo and product-photo steps (today the phone's own picker opens, which already offers the camera).
-- Fingerprint or face to open the app; vibration on accept, scan and pack; barcode scanning for stock.
-- Links from emails and WhatsApp open the app: fill in `admin/lib/app-links.ts` once the accounts exist.
+Alerts with the app closed, camera, barcode scanning, vibration, fingerprint or face. How it works: `docs/reference/mobile-app.md`.
 
-## Step 3: riders
+Still waiting for accounts: the Firebase project (Android alerts), the Apple key and a signed build (iPhone alerts), and links from emails and WhatsApp that open the app (`admin/lib/app-links.ts`).
 
-Location only while a delivery is under way, with the reason shown before the phone asks. Accept, picked up, delivered and cash wait on the phone when there is no signal and are sent once, each with its own key so a repeat does nothing.
+## Step 3: riders (built)
+
+Accept, picked up, delivered and cash without a signal, and location during a delivery.
 
 ## Step 4: trial and stores
 
@@ -44,7 +43,7 @@ Location only while a delivery is under way, with the reason shown before the ph
 ## Store rules this plan is built around (checked December 2026)
 
 **Apple**
-- 4.2: an app has to be more than a repackaged website, and 4.2.2 not mainly web pages. This is the biggest risk. Do not submit before step 2: push, camera, face or fingerprint, vibration and the rider's offline actions are the answer to it. Describe them in the review notes.
+- 4.2: an app has to be more than a repackaged website, and 4.2.2 not mainly web pages. This is the biggest risk. Not before alerts work with real keys: push, camera, face or fingerprint, vibration and the rider's offline actions are the answer to it. Describe them in the review notes.
 - 2.1: reviewers need a working demo login with sample data, no 2FA, while the backend is up.
 - 5.1.1(i): a privacy policy link in the store and in the app (it is on the app's login page).
 - 5.1.1(v): deleting an account in the app is needed only if the app creates accounts.
@@ -57,6 +56,6 @@ Location only while a delivery is under way, with the reason shown before the ph
 - New apps must target Android 16 (API 36). This one does.
 - A personal account opened after 13 November 2023 must first run a closed test with at least 12 people for 14 days in a row. A company account does not.
 - The spam policy also refuses an app that only shows a website.
-- A data safety form and a link to the privacy policy.
+- A data safety form and a link to the privacy policy. It has to name location (riders, during a delivery). The app asks for location only while in use and keeps it going with a visible notice, so the "location all the time" permission and its video review are not needed; the "location" foreground service still has to be declared in the Play Console.
 
 **Costs:** Apple 99 USD a year. Google 25 USD once. A company account on either needs a D-U-N-S number, which is free. Firebase push is free.

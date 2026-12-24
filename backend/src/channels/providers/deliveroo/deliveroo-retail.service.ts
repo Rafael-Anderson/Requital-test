@@ -1508,11 +1508,12 @@ export class DeliverooRetailService implements OnModuleInit {
       id: string;
       quantity: number;
       name: string;
+      plu?: string | null;
     }[];
     const picked = (r.pickedJson ?? {}) as Record<string, boolean>;
     const codes = await this.barcodesOf(
       ctx.shopId,
-      items.map((i) => i.id),
+      items.flatMap((i) => i.plu ?? []),
     );
     return {
       externalOrderId: r.externalOrderId as string,
@@ -1542,7 +1543,7 @@ export class DeliverooRetailService implements OnModuleInit {
         quantity: i.quantity,
         picked: picked[i.id] === true,
         // What a scanner reads on it, for picking with the phone.
-        codes: codes.get(i.id) ?? [],
+        codes: (i.plu && codes.get(i.plu)) || [],
       })),
       // Why a change Deliveroo confirmed is not on the Requital order yet.
       itemsError: (r.syncError as string | null) ?? null,

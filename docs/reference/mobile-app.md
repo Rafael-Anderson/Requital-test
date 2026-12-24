@@ -32,6 +32,47 @@ No answer, a 429 or a 5xx keeps the person signed in. Only a 401 from the renewa
 
 `AppBridge` watches the phone's connection and failed requests, then asks the backend. No answer shows "No connection" over the page, with "Keep reading this page". It asks again every few seconds and closes by itself; `LoadFailed` tries again at the same moment. If the app is opened without a connection, the start screen does the same job.
 
+## Alerts
+
+They ring with the app closed and the phone locked. `backend/src/push/` decides who hears what; the phone only shows it.
+
+- **Keys:** Platform admin > Settings > Environment variables > Phone notifications. Android: `FIREBASE_SERVICE_ACCOUNT` and `FIREBASE_ANDROID_CONFIG`. iPhone: `APPLE_PUSH_KEY`, `APPLE_PUSH_KEY_ID`, `APPLE_TEAM_ID`. Without them the switch says it is not available yet and everything else works. There is no key in the app: it gets the public part of the Firebase project when a person turns alerts on.
+- **Who:** the person is still signed in on that phone, active, and may see that order in that branch. All of it is read again for every message, so signing out, removing somebody or a new role counts at once.
+- **What each person wants:** `alertchoice` holds the topics they switched off (`marketplace`, `orders`, `offers`, `deliveries`) and a mute with an end. It counts on every device, the website too.
+- **Once:** an order is claimed before it is announced (`staffPushedAt`), and every message about one order has the same tag. A person with the app and the website on one kind of phone hears the app only; if the app cannot be reached the website still gets it.
+- **Text:** number, items, pickup or delivery, branch, minutes left to accept. Never a name, phone, address or amount.
+- **Tap:** opens that order, that marketplace order, or that offer.
+- Android: a "ring" channel for orders and offers, a quiet one for the rest. The person can change both in the phone's own settings; the app says so when alerts are blocked or silent. An app that was "Force stopped" in the phone's settings gets nothing until it is opened.
+- iPhone alerts need the paid Apple account and a signed build.
+
+## Lock
+
+Fingerprint, face or the phone's own code, off by default (Settings > Security, or Me for a rider). The switch is kept on the phone. The lock is asked at start and after 5 minutes away. The Requital password always works too (`POST /auth/confirm-password`, the same limit on wrong tries as signing in), and so does signing out.
+
+## Camera, barcodes, vibration
+
+- Photos: "Take photo" opens the phone's camera, "Choose from gallery" the pictures. `lib/smaller-photo.ts` shrinks a large one before it is sent and removes its location.
+- Barcodes: `BarcodeCamera` reads from the live picture on the phone; nothing is uploaded. Used for finding a product, receiving stock, filling in a barcode, and picking a Deliveroo order.
+- `buzz()` in `lib/native.ts`: a short tick on accept, scan and pack, a longer one on a refusal.
+
+## A rider without a signal
+
+Accept, picked up, photo, delivered, failed and cash are first written down on the phone (`lib/rider-queue.ts`, IndexedDB, one list per person), then sent in order. The screens say "Waiting for signal" until the server has answered.
+
+- The server answers a repeat with what already happened, so a step whose answer got lost is sent again without harm. When it really happened is sent as "seconds ago", because a phone clock can be wrong.
+- An accept without a signal says "Not yours yet" until the server confirms it. If it was too late, the rider is told who won.
+- A refusal (the order was cancelled, given to somebody else, closed by the shop) drops the later steps of that delivery and tells the rider in plain words. Nothing on the server is overwritten. If the shop had already closed it with different cash, the rider is told that too.
+- Signing out with steps still waiting asks first.
+- Only in the app. The website works as before.
+
+## Where a rider is
+
+- Asked with the reason first, at the first pick-up. "Not now" is remembered and nothing depends on it; Me changes it.
+- From "picked up" until the last delivery ends, every 20 seconds, also with the screen off (Android shows a permanent notice, as it must). The phone reports with a key of its own that can do nothing else (`driverlocation.keyHash`).
+- One row per rider with the newest place only: no route, no history. It is deleted when the delivery ends, at sign-out, and after 60 minutes at the latest. Staff see it for at most 15 minutes without news.
+- Staff who may see that branch's deliveries see it on Orders > Riders and on the order. Customers do not.
+- The same promise is on the rider's screen (`PlaceSharing.tsx`), in the app's permission texts and on `/legal/privacy`. Change them together.
+
 ## An old version
 
 Platform settings, group "Phone app": `APP_MIN_VERSION_ANDROID`, `APP_MIN_VERSION_IOS`, `APP_STORE_URL_ANDROID`, `APP_STORE_URL_IOS`. Empty means every version is fine. A lower version sees "Update Requital" at start and within 15 minutes of coming back to the app. Raise it only once the new version is in that store.
@@ -58,10 +99,12 @@ On your own machine, with Android Studio or the SDK:
 ```bash
 cd mobile && npm ci
 npm test
-REQUITAL_ADMIN_URL=http://10.0.2.2:3001 REQUITAL_API_URL=http://10.0.2.2:3000 npx cap sync android
+REQUITAL_ADMIN_URL=http://127.0.0.1:3001 REQUITAL_API_URL=http://127.0.0.1:3000 npx cap sync android
 cd android && ./gradlew assembleDebug
 ```
 
-10.0.2.2 is your computer as the emulator sees it. Start the admin with `NEXT_PUBLIC_API_URL=http://10.0.2.2:3000` and the backend with that admin address in `ADMIN_ORIGINS` (see `e2e/app/backend.sh`). Run `npx cap sync` again without the two addresses before you commit.
+`adb reverse tcp:3001 tcp:3001` and `adb reverse tcp:3000 tcp:3000` give the phone your computer's ports. Start the admin with `NEXT_PUBLIC_API_URL=http://127.0.0.1:3000` and the backend with that admin address in `ADMIN_ORIGINS` (see `e2e/app/backend.sh`). Run `npx cap sync` again without the two addresses before you commit.
+
+The phone tests in `e2e/app/`: `shell` (sign-in and out, links, back button), `alerts` (app closed, tap, sign-out), `rider` (offer to cash, no signal, a cancelled order, location), `features` (every role's first screen, camera, barcode, lock). An alert there is a message handed to the app the way Google's own service hands it over; Google itself is not part of the test. No signal means the reversed ports are taken away.
 
 A new version: change `version` in `mobile/package.json`, and `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in the Xcode project. Icons and splash come from `brand/`: `npm run assets`.

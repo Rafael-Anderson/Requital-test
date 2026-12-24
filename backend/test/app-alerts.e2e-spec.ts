@@ -506,6 +506,10 @@ describe('Alerts in the phone app', () => {
       200,
     );
     const o = await fx.deliveryOrder(shop, { outletId: second });
+    // A customer can type anything in the area field, their whole address too.
+    await fx.db.execute(`UPDATE \`order\` SET area = 'Villa 12' WHERE id = ?`, [
+      o.id,
+    ]);
     await req('post', shop.adminToken, '/order-offers', {
       orderId: o.id,
       mode: 'all',

@@ -568,10 +568,9 @@ export class OrderOffersService {
     return (rows[0]?.id as number) ?? null;
   }
 
-  // What a phone may show before the order is the rider's.
   private summaryOf(o: SendableOrder) {
     return {
-      area: o.area || o.region,
+      region: o.region,
       distanceKm: distanceKm(
         { lat: o.outletLat, lng: o.outletLng },
         { lat: o.dropoffLatitude, lng: o.dropoffLongitude },
@@ -862,7 +861,7 @@ export class OrderOffersService {
     const asked = await this.tx((conn) => this.closeRound(conn, offerId));
     if (!asked.length) return;
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT f.shopId, f.acceptSeconds, o.id, o.area, g.nameEn AS region, o.dropoffLatitude, o.dropoffLongitude,
+      `SELECT f.shopId, f.acceptSeconds, o.id, g.nameEn AS region, o.dropoffLatitude, o.dropoffLongitude,
               t.latitude AS outletLat, t.longitude AS outletLng
          FROM orderoffer f JOIN \`order\` o ON o.id = f.orderId JOIN outlet t ON t.id = f.outletId
          LEFT JOIN region g ON g.id = o.regionId WHERE f.id = ?`,

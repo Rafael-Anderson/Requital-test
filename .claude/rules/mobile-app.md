@@ -21,4 +21,7 @@ Full page: `docs/reference/mobile-app.md`. Plan: `docs/plans/mobile-app.md`.
 - No sign-up, price or "buy" link in the app (Apple 3.1.3 and 5.1.1). It talks only to our own hosts; every other address opens outside it.
 - `linkPath` is mirrored by hand in `admin/lib/native.ts` and `mobile/www/start.js` (a test compares them).
 - Signing keys, `google-services.json` and Apple files never go in the repository.
+- An alert is read on a locked screen: never a customer's name, phone, address or an amount. Who may hear it is decided again for every message (`push.service.ts`).
+- A rider's step is written on the phone first and may arrive twice or hours late: a new step needs a server route that answers a repeat, refuses with a `code`, and never overwrites what the shop did meanwhile.
+- A rider's place is kept only while a delivery is under way, newest only, and is never shown to a customer. The times are said on the rider's screen, in the docs and on the privacy page.
 - Mac minutes count ten times: `tools/ci/mobile-scope.js` decides what is built. Labels on a pull request: `iphone-build`, `phone-test`.

@@ -1,5 +1,5 @@
 // The one place the app's addresses are set. A local test build points at your own
-// machine: REQUITAL_ADMIN_URL=http://10.0.2.2:3001 REQUITAL_API_URL=http://10.0.2.2:3000 npx cap sync
+// machine: REQUITAL_ADMIN_URL=http://127.0.0.1:3001 REQUITAL_API_URL=http://127.0.0.1:3000 npx cap sync
 const { version } = require("./package.json");
 
 const adminUrl = process.env.REQUITAL_ADMIN_URL || "https://admin.requital.io";

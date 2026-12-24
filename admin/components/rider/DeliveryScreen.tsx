@@ -87,27 +87,23 @@ function Delivery({ order }: { order: WaitingOrder }) {
   // The app writes a step down first, so it also counts with no signal. The website asks the
   // server and waits for it.
   const step = (next: NewStep, direct: () => Promise<unknown>) => (app ? queue.put(`#${order.orderNumber}`, next) : direct());
-  const waits = (done: unknown) => app && (done as { is?: string }).is === "waiting";
-  const LATER = "Saved on this phone. It is sent as soon as there is a signal";
+  const waits = (done: unknown) => app && (done as { is?: string } | null)?.is === "waiting";
 
-  async function leave(message: string) {
-    toast(message);
+  // A step that waits is said by the screen the rider comes to.
+  async function leave(done: unknown, message: string) {
+    if (!waits(done)) toast(message);
     go("/deliveries", "replace");
     await refresh();
   }
 
   async function pickup() {
     const done = await run("pickup", () => step({ kind: "pickup", stopId: order.id }, () => rider.pickup(order.id)));
-    if (!done) return;
-    if (waits(done)) toast(LATER);
-    else await refresh();
+    if (done && !waits(done)) await refresh();
   }
   async function photo(picked: File) {
     const small = await smallerPhoto(picked);
     const saved = await run("photo", async () => (await step({ kind: "photo", stopId: order.id, photo: small }, () => rider.photo(order.id, small))) ?? true);
-    if (!saved) return;
-    if (waits(saved)) toast(LATER);
-    else await refresh();
+    if (saved && !waits(saved)) await refresh();
   }
   async function deliver(cashCollected?: string) {
     const direct = async () => {
@@ -124,16 +120,16 @@ function Delivery({ order }: { order: WaitingOrder }) {
       if (byCode) return direct();
       return (await step({ kind: "deliver", stopId: order.id, ...(cash && cashCollected !== undefined ? { cash: { amount: cashCollected, currency: cash.currency } } : {}) }, direct)) ?? true;
     });
-    if (done) await leave(waits(done) ? LATER : `#${order.orderNumber} delivered`);
+    if (done) await leave(done, `#${order.orderNumber} delivered`);
     else setSheet(null);
   }
   async function fail(reason: string) {
     const done = await run("fail", async () => (await step({ kind: "fail", stopId: order.id, reason }, () => rider.fail(order.id, reason))) ?? true);
-    if (done) await leave(waits(done) ? LATER : "The shop knows. Bring the order back unless they say otherwise");
+    if (done) await leave(done, "The shop knows. Bring the order back unless they say otherwise");
   }
   async function handBack() {
     if (!(await confirmDialog({ title: "Give this order back?", message: "The shop sends it to somebody else.", confirmLabel: "Give it back" }))) return;
-    if (await run("back", () => rider.handBack(order.id))) await leave("Order given back");
+    if (await run("back", () => rider.handBack(order.id))) await leave(null, "Order given back");
   }
 
   function finish() {

@@ -935,6 +935,8 @@ This project's migrations are hand-authored `migration.sql` files applied by `np
 | `20270105110000_staff_order_push` | Safe to leave in place | One nullable column, `order.staffPushedAt`. Older code ignores it and sends no new-order notifications |
 | `20270106100000_theme_versions` | Safe to leave in place | One new table and `theme.revision` (default 0). Older code ignores both; publishing still works there and keeps no history |
 | `20270108100000_cart_note_and_swatches` | Safe to leave in place | Two nullable columns, `order.cartNote` and `productoptionvalue.color`. Older code ignores both |
+| `20270112100000_app_alerts` | Safe to leave in place | Additive: `pushsubscription.kind` (default 'web'), `channelorder.staffPushedAt`, table `alertchoice`. Older code would treat a phone app's row as a browser's: before running it, `DELETE FROM pushsubscription WHERE kind <> 'web'`; people turn alerts on again in the app |
+| `20270112110000_rider_location` | Safe to leave in place | One new table, `driverlocation`. Older code ignores it and no longer clears it: `DELETE FROM driverlocation` |
 
 For any "Data-loss revert" row above, the actually-safe rollback procedure is: **restore from a backup taken before the migration was applied** (see Backup/Restore above), not attempt the down-path against a live database that already has real post-migration data in it. The down-paths listed are what you'd run to make the *schema* match a pre-migration state, not to un-lose the data that lived in the tables/columns being dropped.
 
