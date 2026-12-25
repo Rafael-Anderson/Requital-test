@@ -2436,6 +2436,14 @@ export class PublicService {
             email: dto.customerEmail,
           });
 
+    const person = discount
+      ? await this.discountsService.customersWithSamePhone(
+          shop.id,
+          discount,
+          customer.id,
+        )
+      : [];
+
     // Resolved before the transaction (doesn't need order.id), applied
     // inside it (needs the order to exist) — an invalid/expired/blocked
     // code resolves to null and checkout proceeds with no attribution,
@@ -2454,23 +2462,25 @@ export class PublicService {
       // The day's lock comes before every other one, and nothing holding another
       // lock ever waits for it except a move of an existing order (order first).
       if (place) await this.fulfilmentLimits.lockDay(conn, place);
+      // Every lock first, then the counts: the first plain read fixes what this
+      // transaction can see. The person's rows (lowest id first) come before the credit
+      // lock, which is one of them.
+      if (discount) {
+        await this.discountsService.lockPerson(conn, shop.id, discount, person);
+      }
       // Store credit: lock the customer row before the stock and ledger rows, so
       // every flow that touches one customer's credit (checkout, cancel, return,
-      // admin adjustment, merge) takes locks in the same order. It is the same
-      // row assertPerCustomerLimit locks. With a day to count, it is taken here for
-      // a discount too: every lock first, then the counts, because the first plain
-      // read fixes what this transaction can see.
-      if (storeCreditMinor > 0 || (place && discount)) {
+      // admin adjustment, merge) takes locks in the same order.
+      if (storeCreditMinor > 0) {
         await this.storeCreditService.lockCustomer(conn, shop.id, customer.id);
       }
       if (place) await this.fulfilmentLimits.assertPlaceLeft(conn, place);
-      // Must come before any other plain read: see assertPerCustomerLimit.
       if (discount) {
         await this.discountsService.assertPerCustomerLimit(
           conn,
           shop.id,
           discount,
-          customer.id,
+          person,
         );
       }
       const capturedRate = await this.currencyRatesService.resolveForCapture(

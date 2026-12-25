@@ -145,21 +145,36 @@ export class HomeService {
       0,
       timezone,
     );
-    const params: QueryParam[] = [shopId, currency];
+    const params: QueryParam[] = [shopId];
     if (outletId !== undefined) params.push(outletId);
     const load = (from: Date, to: Date) =>
       this.db.query<RowDataPacket[]>(
-        `SELECT total, status, createdAt FROM \`order\`
-          WHERE shopId = ? AND currency = ? ${outletId === undefined ? '' : 'AND outletId = ?'}
+        `SELECT total, currency, status, createdAt FROM \`order\`
+          WHERE shopId = ? ${outletId === undefined ? '' : 'AND outletId = ?'}
             AND status <> 'cancelled' AND createdAt >= ? AND createdAt < ?`,
         [...params, from, to],
       );
-    const [today, before] = await Promise.all([
+    const [placed, before] = await Promise.all([
       load(start, now),
       load(weekAgo, new Date(now.getTime() - 7 * DAY)),
     ]);
+    // Only the shop's own currency makes a number here; the rest is listed apart.
+    const own = (rows: RowDataPacket[]) =>
+      rows.filter((r) => r.currency === currency);
     const sum = (rows: RowDataPacket[]) =>
       rows.reduce((total, r) => total + Number(r.total), 0);
+    const today = own(placed);
+    const others = [...new Set(placed.map((r) => r.currency as string))]
+      .filter((code) => code !== currency)
+      .sort()
+      .map((code) => {
+        const rows = placed.filter((r) => r.currency === code);
+        return {
+          currency: code,
+          revenue: roundMoney(sum(rows), code),
+          orders: rows.length,
+        };
+      });
     const hours = Math.floor((now.getTime() - start.getTime()) / 3_600_000) + 1;
     const byHour = Array.from({ length: hours }, () => 0);
     for (const r of today) {
@@ -169,9 +184,10 @@ export class HomeService {
       byHour[Math.min(Math.max(h, 0), hours - 1)] += Number(r.total);
     }
     const revenue = sum(today);
-    const last = sum(before);
+    const last = sum(own(before));
     return {
       revenue: roundMoney(revenue, currency),
+      otherCurrencies: others,
       orders: today.length,
       average: today.length
         ? roundMoney(revenue / today.length, currency)

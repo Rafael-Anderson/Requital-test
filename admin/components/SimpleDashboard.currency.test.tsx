@@ -18,6 +18,7 @@ vi.mock("@/lib/useShopCurrency", () => ({
 vi.mock("@/lib/api", () => ({
   getDashboardSummary: vi.fn(),
   getTopProducts: vi.fn(),
+  getShopBasics: vi.fn().mockResolvedValue({ timezone: "Asia/Dubai" }),
 }));
 
 vi.mock("@/lib/outlet-context", () => ({

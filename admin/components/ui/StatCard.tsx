@@ -20,7 +20,7 @@ export default function StatCard({
   value: ReactNode;
   icon?: ReactNode;
   change?: { pct: number | null };
-  subtext?: string;
+  subtext?: ReactNode;
 }) {
   return (
     <div className="rounded-2xl border border-border bg-surface p-5 max-md:min-w-0 max-md:rounded-[18px] max-md:p-3.5 dark:border-white/10 dark:bg-zinc-900">

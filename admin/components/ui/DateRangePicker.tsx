@@ -3,22 +3,18 @@ export interface DateRange {
   to: string;
 }
 
-// UAE/Gulf merchants run on UTC+4 year-round — "today" here must match the
-// backend's UAE-local day boundary (DashboardService.resolveRange), not the
-// browser/server's UTC calendar date. Without the shift, "today" can read as
-// yesterday for several hours a day (any time before 4am UTC = before
-// midnight UAE... inverted: UTC evening is already the next UAE day), and
-// the default range silently excludes same-day orders.
-const UAE_OFFSET_MS = 4 * 60 * 60 * 1000;
+// Days are the shop's own, like the server counts them (DashboardService.resolveRange),
+// not the browser's or UTC's: "today" must be the same day in both places.
+const DEFAULT_TIMEZONE = "Asia/Dubai";
 
-function toDateKey(d: Date): string {
-  return new Date(d.getTime() + UAE_OFFSET_MS).toISOString().slice(0, 10);
+function toDateKey(d: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 }
 
-export function defaultDateRange(days = 30): DateRange {
-  const to = new Date();
-  const from = new Date(to.getTime() - (days - 1) * 24 * 60 * 60 * 1000);
-  return { from: toDateKey(from), to: toDateKey(to) };
+export function defaultDateRange(days = 30, timeZone = DEFAULT_TIMEZONE): DateRange {
+  const to = toDateKey(new Date(), timeZone);
+  const from = new Date(Date.parse(`${to}T00:00:00Z`) - (days - 1) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return { from, to };
 }
 
 const dateInputClass =
@@ -27,11 +23,13 @@ const dateInputClass =
 export default function DateRangePicker({
   value,
   onChange,
+  timeZone = DEFAULT_TIMEZONE,
 }: {
   value: DateRange;
   onChange: (range: DateRange) => void;
+  timeZone?: string;
 }) {
-  const today = toDateKey(new Date());
+  const today = toDateKey(new Date(), timeZone);
   return (
     <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 max-md:grid max-md:w-full max-md:grid-cols-[1fr_auto_1fr] max-[374px]:grid-cols-1">
       <input

@@ -10,6 +10,8 @@ import StatCard from "@/components/ui/StatCard";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import LoadFailed from "@/components/ui/LoadFailed";
 import { useShopCurrency } from "@/lib/useShopCurrency";
+import { useShopTimezone } from "@/lib/useShopTimezone";
+import OtherCurrencies from "@/components/OtherCurrencies";
 import Money from "@/components/Money";
 
 // Simple-mode counterpart to the full DashboardPage (see admin/app/dashboard/
@@ -20,6 +22,7 @@ import Money from "@/components/Money";
 // Customers in simple mode (see admin/lib/useShopMode.ts's own doc comment).
 export default function SimpleDashboard() {
   const currency = useShopCurrency();
+  const timeZone = useShopTimezone();
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [topProducts, setTopProducts] = useState<TopProduct[] | null>(null);
   const { selectedOutletId } = useOutletFilter();
@@ -35,7 +38,7 @@ export default function SimpleDashboard() {
   useEffect(() => {
     let live = true;
     setSummary(null);
-    getDashboardSummary({ ...defaultDateRange(1), outletId: selectedOutletId ?? undefined })
+    getDashboardSummary({ ...defaultDateRange(1, timeZone), outletId: selectedOutletId ?? undefined })
       .then((s) => {
         if (!live) return;
         setSummary(s);
@@ -47,12 +50,12 @@ export default function SimpleDashboard() {
     return () => {
       live = false;
     };
-  }, [selectedOutletId, reloadSummary]);
+  }, [selectedOutletId, timeZone, reloadSummary]);
 
   useEffect(() => {
     let live = true;
     setTopProducts(null);
-    getTopProducts({ ...defaultDateRange(1), outletId: selectedOutletId ?? undefined, limit: 3 })
+    getTopProducts({ ...defaultDateRange(1, timeZone), outletId: selectedOutletId ?? undefined, limit: 3 })
       .then((p) => {
         if (!live) return;
         setTopProducts(p);
@@ -64,7 +67,7 @@ export default function SimpleDashboard() {
     return () => {
       live = false;
     };
-  }, [selectedOutletId, reloadTop]);
+  }, [selectedOutletId, timeZone, reloadTop]);
 
   const retrySummary = () => {
     setSummaryError(null);
@@ -85,6 +88,7 @@ export default function SimpleDashboard() {
             label="Revenue Today"
             value={<Money amount={summary.revenue.current} currency={currency} />}
             icon={<Wallet className="size-4" />}
+            subtext={summary.otherCurrencies?.length ? <OtherCurrencies of={summary.otherCurrencies} /> : undefined}
           />
           <StatCard label="Orders Today" value={String(summary.totalOrders)} icon={<ClipboardList className="size-4" />} />
         </>

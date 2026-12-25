@@ -711,6 +711,14 @@ export class OrdersService {
       },
     );
 
+    const person = discount
+      ? await this.discountsService.customersWithSamePhone(
+          ctx.shopId,
+          discount,
+          customer.id,
+        )
+      : [];
+
     const attribution = await this.affiliateService.resolveAttribution(
       ctx.shopId,
       dto.referralCode,
@@ -722,10 +730,11 @@ export class OrdersService {
       if (place) {
         await this.fulfilmentLimits.lockDay(conn, place);
         if (discount)
-          await this.storeCreditService.lockCustomer(
+          await this.discountsService.lockPerson(
             conn,
             ctx.shopId,
-            customer.id,
+            discount,
+            person,
           );
         // Free when staff looked, taken by a shopper since.
         if (!overLimit.length)
@@ -737,7 +746,7 @@ export class OrdersService {
           conn,
           ctx.shopId,
           discount,
-          customer.id,
+          person,
         );
       }
       // Read on the transaction's own connection so a platform admin editing a

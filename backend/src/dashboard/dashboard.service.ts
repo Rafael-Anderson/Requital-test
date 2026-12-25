@@ -6,23 +6,17 @@ import type { TenantContext } from '../common/tenant-context';
 import { resolveOutletFilter } from '../common/outlet-scope';
 import { BranchRolesService } from '../branch-roles/branch-roles.service';
 import { dateKeyInTimezone } from '../outlets/outlet-status';
+import { roundMoney } from '../common/currency-minor-units';
+import { zonedTimeToUtc } from '../riders/slot-time';
 import { averageRatingOneDecimal } from './experience-rating';
 
-// UAE/Gulf merchants run on UTC+4 year-round (no DST) — day boundaries are
-// computed in that offset rather than server-local/UTC time.
-const UAE_OFFSET_MS = 4 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_WINDOW_DAYS = 30;
 
-function startOfDayUAE(reference: Date): Date {
-  const shifted = new Date(reference.getTime() + UAE_OFFSET_MS);
-  shifted.setUTCHours(0, 0, 0, 0);
-  return new Date(shifted.getTime() - UAE_OFFSET_MS);
-}
-
-function uaeDateKey(instant: Date): string {
-  return new Date(instant.getTime() + UAE_OFFSET_MS).toISOString().slice(0, 10);
-}
+const addDays = (dateKey: string, days: number) =>
+  new Date(Date.parse(`${dateKey}T00:00:00Z`) + days * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
 
 @Injectable()
 export class DashboardService {
@@ -31,25 +25,46 @@ export class DashboardService {
     private readonly branchRolesService: BranchRolesService,
   ) {}
 
-  // Resolves the requested [from, to] into UAE-day-aligned instants, plus the
+  private async shopLocale(shopId: number) {
+    const [shop] = await this.db.query<RowDataPacket[]>(
+      `SELECT timezone, currency FROM shop WHERE id = ?`,
+      [shopId],
+    );
+    return {
+      timezone: (shop?.timezone as string | null) || 'Asia/Dubai',
+      currency: shop?.currency as string,
+    };
+  }
+
+  // Resolves the requested [from, to] into the shop's own calendar days, plus the
   // immediately preceding period of equal length for period-over-period
   // comparisons. `toExclusive` is the start of the day after `to`, so range
   // checks are always `createdAt >= from && createdAt < toExclusive` — no
-  // off-by-one from end-of-day time components.
-  private resolveRange(fromParam?: string, toParam?: string) {
-    const to = toParam
-      ? startOfDayUAE(new Date(toParam))
-      : startOfDayUAE(new Date());
-    const toExclusive = new Date(to.getTime() + DAY_MS);
-    const from = fromParam
-      ? startOfDayUAE(new Date(fromParam))
-      : new Date(to.getTime() - (DEFAULT_WINDOW_DAYS - 1) * DAY_MS);
+  // off-by-one from end-of-day time components. Days are counted on the calendar and
+  // turned into instants one by one, so a clock change never shifts a boundary.
+  private resolveRange(timezone: string, fromParam?: string, toParam?: string) {
+    // "2026-02-14" is that day where the shop is; a full timestamp is an instant.
+    const key = (value: string) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(value)
+        ? value
+        : dateKeyInTimezone(new Date(value), timezone);
+    const toDate = key(toParam ?? new Date().toISOString());
+    const fromDate = fromParam
+      ? key(fromParam)
+      : addDays(toDate, -(DEFAULT_WINDOW_DAYS - 1));
+    const days =
+      Math.round((Date.parse(toDate) - Date.parse(fromDate)) / DAY_MS) + 1;
+    const start = (date: string) => zonedTimeToUtc(date, 0, timezone);
 
-    const periodMs = toExclusive.getTime() - from.getTime();
-    const prevToExclusive = from;
-    const prevFrom = new Date(from.getTime() - periodMs);
-
-    return { from, toExclusive, prevFrom, prevToExclusive };
+    return {
+      fromDate,
+      toDate,
+      days,
+      from: start(fromDate),
+      toExclusive: start(addDays(toDate, 1)),
+      prevFrom: start(addDays(fromDate, -days)),
+      prevToExclusive: start(fromDate),
+    };
   }
 
   private changePct(current: number, previous: number): number | null {
@@ -57,26 +72,39 @@ export class DashboardService {
     return ((current - previous) / previous) * 100;
   }
 
+  // Money is only ever the shop's own currency. Orders in another one (a marketplace,
+  // or from before the shop changed currency) are listed apart, never added in.
   private async revenueAndCount(
     shopId: number,
     outletId: number | undefined,
+    currency: string,
     from: Date,
     toExclusive: Date,
   ) {
-    const conditions = ["shopId = ?", "status != 'cancelled'", 'createdAt >= ?', 'createdAt < ?'];
-    const params: QueryParam[] = [shopId, from, toExclusive];
-    if (outletId !== undefined) {
-      conditions.push('outletId = ?');
-      params.push(outletId);
-    }
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT COALESCE(SUM(total), 0) AS revenue, COUNT(*) AS orderCount
-       FROM \`order\` WHERE ${conditions.join(' AND ')}`,
-      params,
+      `SELECT currency, COALESCE(SUM(total), 0) AS revenue, COUNT(*) AS orderCount
+         FROM \`order\`
+        WHERE shopId = ? AND status != 'cancelled' AND createdAt >= ? AND createdAt < ?
+          ${outletId !== undefined ? 'AND outletId = ?' : ''}
+        GROUP BY currency ORDER BY currency`,
+      [
+        shopId,
+        from,
+        toExclusive,
+        ...(outletId !== undefined ? [outletId] : []),
+      ],
     );
+    const own = rows.find((r) => r.currency === currency);
     return {
-      revenue: Number(rows[0].revenue),
-      orderCount: Number(rows[0].orderCount),
+      revenue: Number(own?.revenue ?? 0),
+      orderCount: Number(own?.orderCount ?? 0),
+      others: rows
+        .filter((r) => r !== own)
+        .map((r) => ({
+          currency: r.currency as string,
+          revenue: Number(r.revenue),
+          orders: Number(r.orderCount),
+        })),
     };
   }
 
@@ -86,10 +114,9 @@ export class DashboardService {
     toParam?: string,
     requestedOutletId?: number,
   ) {
-    const { from, toExclusive, prevFrom, prevToExclusive } = this.resolveRange(
-      fromParam,
-      toParam,
-    );
+    const { timezone, currency } = await this.shopLocale(ctx.shopId);
+    const { fromDate, toDate, from, toExclusive, prevFrom, prevToExclusive } =
+      this.resolveRange(timezone, fromParam, toParam);
     const outletId = resolveOutletFilter(ctx, requestedOutletId);
     // A branch-role override only ever matters when a single concrete
     // outlet is in view — the "all branches" aggregate (outletId
@@ -116,8 +143,14 @@ export class DashboardService {
       outlets,
       ratingRows,
     ] = await Promise.all([
-      this.revenueAndCount(ctx.shopId, outletId, from, toExclusive),
-      this.revenueAndCount(ctx.shopId, outletId, prevFrom, prevToExclusive),
+      this.revenueAndCount(ctx.shopId, outletId, currency, from, toExclusive),
+      this.revenueAndCount(
+        ctx.shopId,
+        outletId,
+        currency,
+        prevFrom,
+        prevToExclusive,
+      ),
       this.db.query<RowDataPacket[]>(
         `SELECT COUNT(*) AS c FROM \`order\`
          WHERE shopId = ? ${outletConditionSql} AND createdAt >= ? AND createdAt < ?`,
@@ -229,10 +262,10 @@ export class DashboardService {
       .sort((a, b) => b.orderCount - a.orderCount);
 
     return {
-      period: {
-        from: uaeDateKey(from),
-        to: uaeDateKey(new Date(toExclusive.getTime() - 1)),
-      },
+      period: { from: fromDate, to: toDate },
+      currency,
+      // This period's sales in any other currency.
+      otherCurrencies: current.others,
       revenue: {
         current: current.revenue,
         previous: previous.revenue,
@@ -268,7 +301,12 @@ export class DashboardService {
     toParam?: string,
     requestedOutletId?: number,
   ) {
-    const { from, toExclusive } = this.resolveRange(fromParam, toParam);
+    const { timezone, currency } = await this.shopLocale(ctx.shopId);
+    const { fromDate, days, from, toExclusive } = this.resolveRange(
+      timezone,
+      fromParam,
+      toParam,
+    );
     const outletId = resolveOutletFilter(ctx, requestedOutletId);
     if (outletId !== undefined) {
       await this.branchRolesService.assertPermission(
@@ -278,31 +316,43 @@ export class DashboardService {
       );
     }
     const outletFilter = outletId !== undefined ? 'AND outletId = ?' : '';
-    const params: QueryParam[] = [ctx.shopId, from, toExclusive];
+    const params: QueryParam[] = [from, ctx.shopId, currency, from, toExclusive];
     if (outletId !== undefined) params.push(outletId);
 
+    // Quarter hours, because every time zone starts its day on one. The day each belongs
+    // to is decided below from the shop's own midnights.
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT DATE(DATE_ADD(createdAt, INTERVAL 4 HOUR)) AS day, SUM(total) AS revenue
+      `SELECT TIMESTAMPDIFF(MINUTE, ?, createdAt) DIV 15 AS quarter, SUM(total) AS revenue
        FROM \`order\`
-       WHERE shopId = ? AND status != 'cancelled'
+       WHERE shopId = ? AND currency = ? AND status != 'cancelled'
          AND createdAt >= ? AND createdAt < ?
          ${outletFilter}
-       GROUP BY day
-       ORDER BY day ASC`,
+       GROUP BY quarter
+       ORDER BY quarter ASC`,
       params,
-    );
-    const byDay = new Map(
-      rows.map((r) => [
-        new Date(r.day as Date).toISOString().slice(0, 10),
-        Number(r.revenue ?? 0),
-      ]),
     );
 
     const series: { date: string; revenue: number }[] = [];
-    const days = Math.round((toExclusive.getTime() - from.getTime()) / DAY_MS);
+    let next = 0;
     for (let i = 0; i < days; i++) {
-      const date = uaeDateKey(new Date(from.getTime() + i * DAY_MS));
-      series.push({ date, revenue: byDay.get(date) ?? 0 });
+      const date = addDays(fromDate, i);
+      // Nothing left, or nothing near this day: a long empty range costs nothing.
+      if (
+        next >= rows.length ||
+        Number(rows[next].quarter) * 900_000 > (i + 2) * DAY_MS
+      ) {
+        series.push({ date, revenue: 0 });
+        continue;
+      }
+      const end =
+        zonedTimeToUtc(addDays(date, 1), 0, timezone).getTime() -
+        from.getTime();
+      let revenue = 0;
+      for (; next < rows.length; next++) {
+        if (Number(rows[next].quarter) * 900_000 >= end) break;
+        revenue += Number(rows[next].revenue);
+      }
+      series.push({ date, revenue: roundMoney(revenue, currency) });
     }
     return series;
   }
@@ -314,7 +364,12 @@ export class DashboardService {
     limit = 5,
     requestedOutletId?: number,
   ) {
-    const { from, toExclusive } = this.resolveRange(fromParam, toParam);
+    const { timezone, currency } = await this.shopLocale(ctx.shopId);
+    const { from, toExclusive } = this.resolveRange(
+      timezone,
+      fromParam,
+      toParam,
+    );
     const outletId = resolveOutletFilter(ctx, requestedOutletId);
     if (outletId !== undefined) {
       await this.branchRolesService.assertPermission(
@@ -324,7 +379,7 @@ export class DashboardService {
       );
     }
     const outletFilter = outletId !== undefined ? 'AND o.outletId = ?' : '';
-    const params: QueryParam[] = [ctx.shopId, from, toExclusive];
+    const params: QueryParam[] = [ctx.shopId, currency, from, toExclusive];
     if (outletId !== undefined) params.push(outletId);
     params.push(limit);
 
@@ -337,7 +392,7 @@ export class DashboardService {
               SUM(oi.quantity) AS unitsSold
        FROM orderitem oi
        JOIN \`order\` o ON o.id = oi.orderId
-       WHERE o.shopId = ? AND o.status != 'cancelled'
+       WHERE o.shopId = ? AND o.currency = ? AND o.status != 'cancelled'
          AND o.createdAt >= ? AND o.createdAt < ?
          ${outletFilter}
        GROUP BY oi.productId
@@ -395,11 +450,7 @@ export class DashboardService {
       );
     }
 
-    const shopRows = await this.db.query<RowDataPacket[]>(
-      `SELECT timezone FROM shop WHERE id = ?`,
-      [ctx.shopId],
-    );
-    const timezone = (shopRows[0]?.timezone as string | null) ?? 'Asia/Dubai';
+    const { timezone, currency } = await this.shopLocale(ctx.shopId);
     const today = dateKeyInTimezone(new Date(), timezone);
 
     const outletSql = outletId !== undefined ? 'AND outletId = ?' : '';
@@ -413,7 +464,7 @@ export class DashboardService {
     const windowStart = `${today} 00:00:00`;
     const [placedRows, slotRows] = await Promise.all([
       this.db.query<RowDataPacket[]>(
-        `SELECT o.id, o.status, o.total, o.createdAt
+        `SELECT o.id, o.status, o.total, o.currency, o.createdAt
            FROM \`order\` o
           WHERE o.shopId = ? ${outletSqlAliased}
             AND o.createdAt >= DATE_SUB(?, INTERVAL 1 DAY)
@@ -446,17 +497,29 @@ export class DashboardService {
       byStatus[status] = (byStatus[status] ?? 0) + 1;
     }
 
-    const revenue = countable.reduce(
-      (sum, r) => sum + (Number(r.total) || 0),
-      0,
-    );
+    const byCurrency = new Map<string, { revenue: number; orders: number }>();
+    for (const r of countable) {
+      const code = r.currency as string;
+      const sum = byCurrency.get(code) ?? { revenue: 0, orders: 0 };
+      sum.revenue += Number(r.total) || 0;
+      sum.orders += 1;
+      byCurrency.set(code, sum);
+    }
 
     return {
       date: today,
       timezone,
       orders: countable.length,
       cancelledOrders: placedToday.length - countable.length,
-      revenue: Math.round(revenue * 100) / 100,
+      currency,
+      revenue: roundMoney(byCurrency.get(currency)?.revenue ?? 0, currency),
+      otherCurrencies: [...byCurrency]
+        .filter(([code]) => code !== currency)
+        .map(([code, sum]) => ({
+          currency: code,
+          revenue: roundMoney(sum.revenue, code),
+          orders: sum.orders,
+        })),
       ordersByStatus: byStatus,
       slots: slotRows
         .filter((r) => r.deliveryTimeSlot !== null)

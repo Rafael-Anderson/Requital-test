@@ -196,6 +196,85 @@ describe('Discount per-customer limit (e2e)', () => {
     expect(await f.productStock(shop.outletId, product.id)).toBe(19);
   });
 
+  // One number typed five ways makes five customer rows; the limit is one person's.
+  const spellings = (local: string) => {
+    const rest = local.slice(1);
+    return [
+      local,
+      `+971${rest}`,
+      `00971 ${rest}`,
+      `${local.slice(0, 3)} ${local.slice(3, 6)} ${local.slice(6)}`,
+      `971-${rest}`,
+    ];
+  };
+
+  it('the same number typed another way shares the limit, on every path, and no customer is merged or changed', async () => {
+    const { shop, product } = await shopWithStock('pcl-spell');
+    const d = await f.createDiscount(shop, { usageLimitPerCustomer: 1 });
+    const typed = spellings(newPhone());
+    const items = [{ productId: product.id, quantity: 1 }];
+
+    const first = await f.storefrontOrderRaw(shop, items, {
+      customerPhone: typed[0],
+      discountCode: d.code,
+    });
+    expect(first.status).toBe(201);
+    for (const phone of typed.slice(1)) {
+      const again = await f.storefrontOrderRaw(shop, items, {
+        customerPhone: phone,
+        discountCode: d.code,
+      });
+      expect(again.status).toBe(409);
+      expect(msg(again)).toContain('maximum number of times');
+    }
+    const byStaff = await request(f.http())
+      .post('/orders')
+      .set(f.auth(shop))
+      .send({
+        customerName: 'Again',
+        customerPhone: typed[1],
+        customerAddress: 'Pickup',
+        outletId: shop.outletId,
+        orderType: 'pickup',
+        items,
+        discountCode: d.code,
+      });
+    expect(byStaff.status).toBe(409);
+    expect(await redemptions(d.id)).toHaveLength(1);
+
+    // Another number that only ends the same way is another person.
+    const other = await f.storefrontOrderRaw(shop, items, {
+      customerPhone: `+9665${typed[0].slice(2)}`,
+      discountCode: d.code,
+    });
+    expect(other.status).toBe(201);
+
+    const customers = await db.query<RowDataPacket[]>(
+      `SELECT phone FROM customer WHERE shopId = ? ORDER BY id`,
+      [shop.shopId],
+    );
+    expect(customers.map((c) => c.phone as string)).toEqual([
+      ...typed,
+      `+9665${typed[0].slice(2)}`,
+    ]);
+  });
+
+  it('concurrency: five spellings of one new number at the same moment, exactly one wins', async () => {
+    const { shop, product } = await shopWithStock('pcl-spellrace');
+    const d = await f.createDiscount(shop, { usageLimitPerCustomer: 1 });
+    const res = await Promise.all(
+      spellings(newPhone()).map((customerPhone) =>
+        f.storefrontOrderRaw(shop, [{ productId: product.id, quantity: 1 }], {
+          customerPhone,
+          discountCode: d.code,
+        }),
+      ),
+    );
+    expect(res.map((r) => r.status).sort()).toEqual([201, 409, 409, 409, 409]);
+    expect(await redemptions(d.id)).toHaveLength(1);
+    expect(await timesUsed(d.id)).toBe(1);
+  });
+
   it('concurrency with limit 2: five simultaneous orders, exactly two win', async () => {
     const { shop, product } = await shopWithStock('pcl-race2');
     const d = await f.createDiscount(shop, { usageLimitPerCustomer: 2 });
