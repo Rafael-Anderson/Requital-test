@@ -27,6 +27,7 @@ import Thumbnail from "@/components/ui/Thumbnail";
 import { useToast } from "@/components/ui/Toast";
 import OrderNotesSection from "@/components/OrderNotesSection";
 import TruncatedRef from "@/components/ui/TruncatedRef";
+import MoveOrderDialog, { canMove, OverLimitNote } from "@/components/orders/MoveOrder";
 import DeliveryPhotoCard, { DELIVERY_PHOTO_ROLES } from "@/components/orders/DeliveryPhotoCard";
 import OrderSourceCard from "@/components/OrderSourceCard";
 import AddressUnverifiedNotice from "@/components/AddressUnverifiedNotice";
@@ -86,6 +87,7 @@ function DesktopOrderModal({ orderId, onClose, onChanged }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [taxDisplayText, setTaxDisplayText] = useState<string | null>(null);
   const [editingFee, setEditingFee] = useState(false);
+  const [moving, setMoving] = useState(false);
   const [settingPin, setSettingPin] = useState(false);
   const [feeInput, setFeeInput] = useState("");
   const [savingFee, setSavingFee] = useState(false);
@@ -309,7 +311,14 @@ function DesktopOrderModal({ orderId, onClose, onChanged }: Props) {
                   {order.deliveryTimeSlot ? ` · ${order.deliveryTimeSlot}` : ""}
                 </span>
               )}
+              {canWorkOrders(user) && canMove(order) && (
+                <button type="button" onClick={() => setMoving(true)} className="cursor-pointer font-medium text-accent-text hover:underline dark:text-accent">
+                  Change date or time
+                </button>
+              )}
             </div>
+            <OverLimitNote order={order} onMove={canWorkOrders(user) && canMove(order) ? () => setMoving(true) : undefined} />
+            {moving && <MoveOrderDialog order={order} onClose={() => setMoving(false)} onMoved={() => void refetch()} />}
 
             <div className="mb-4">
               <SegmentedToggle

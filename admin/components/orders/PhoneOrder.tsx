@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Bike, ClipboardList, CornerUpLeft, CreditCard, FileText, History, MapPin, MessageCircle, MoreVertical, Phone, Share2, StickyNote, Truck } from "lucide-react";
+import { Bike, CalendarClock, ClipboardList, CornerUpLeft, CreditCard, FileText, History, MapPin, MessageCircle, MoreVertical, Phone, Share2, StickyNote, Truck } from "lucide-react";
 import { collectCash, generatePaymentLink, getOrder, getShopBasics, riderOrderAction, updateOrderDeliveryFee, updateOrderStatus } from "@/lib/api";
 import { getNextAction, type Order } from "@/lib/types";
 import { useAuth } from "@/lib/auth-context";
@@ -33,6 +33,7 @@ import NoonOrderPanel from "@/components/noon/NoonOrderPanel";
 import CancelOrderDialog from "@/components/orders/CancelOrderDialog";
 import DeliveryPhotoCard, { DELIVERY_PHOTO_ROLES } from "@/components/orders/DeliveryPhotoCard";
 import ExternalDeliveryCard from "@/components/orders/ExternalDeliveryCard";
+import MoveOrderDialog, { canMove, OverLimitNote } from "@/components/orders/MoveOrder";
 import OrderSteps from "@/components/orders/OrderSteps";
 import ActionBar from "@/components/phone/ActionBar";
 import Fold from "@/components/phone/Fold";
@@ -62,7 +63,7 @@ const MENU = "flex w-full items-center gap-3 px-3 text-start font-semibold";
 // Matches backend EDITABLE_ORDER_STATUSES.
 const EDITABLE = ["pending", "confirmed"];
 
-type Dialog = "cancel" | "items" | "send" | "slider" | "pin" | "fee" | "link" | null;
+type Dialog = "cancel" | "items" | "send" | "slider" | "pin" | "fee" | "link" | "move" | null;
 
 // One order, full screen: where it stands, who it is for, what is in it, and the next
 // step fixed under the thumb. Everything the desktop pop-up can do is here as well.
@@ -164,6 +165,7 @@ export default function PhoneOrder({ orderId }: { orderId: number }) {
   const source = orderSourceEntry(order.source);
   const from = order.udoraShop ? udoraShopTag(order.udoraShop.name) : (source?.label ?? "Order");
   const menu = [
+    works && canMove(order) && { label: "Change date or time", icon: CalendarClock, run: () => setDialog("move") },
     canEditItems && { label: "Edit items", icon: ClipboardList, run: () => setDialog("items") },
     canEditFee && deliveryFee !== null && { label: "Change delivery fee", icon: Truck, run: () => setDialog("fee") },
     sendable && action && { label: action.label, icon: Truck, run: () => advance() },
@@ -272,6 +274,8 @@ export default function PhoneOrder({ orderId }: { orderId: number }) {
 
       <div className="space-y-3">
         <OrderSteps order={{ ...order, readyAt: rider.state?.readyAt ?? order.readyAt }} withReady={ridersOn && order.orderType === "delivery"} />
+
+        <OverLimitNote order={order} onMove={works && canMove(order) ? () => setDialog("move") : undefined} />
 
         {order.marketplace && (
           <section className={`${CARD} px-4 py-3.5`}>
@@ -449,6 +453,7 @@ export default function PhoneOrder({ orderId }: { orderId: number }) {
           }}
         />
       )}
+      {dialog === "move" && <MoveOrderDialog order={order} onClose={() => setDialog(null)} onMoved={() => void refresh()} />}
       {dialog === "items" && <EditOrderItemsModal order={order} onClose={() => setDialog(null)} onSaved={() => void refresh()} />}
       {dialog === "send" && (
         <SendToRiderSheet

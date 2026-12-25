@@ -2,7 +2,7 @@ import { BarChart3, FileText, Gift, History, LayoutDashboard, Link2, Mail, Motor
 import { canOpen } from "@/lib/access";
 import type { AuthUser } from "@/lib/types";
 import { searchSettings } from "@/lib/settings-registry";
-import { ALL_TABS as ORDER_TABS, MARKETPLACE_TAB, RIDERS_TAB } from "@/components/OrdersTabs";
+import { ALL_TABS as ORDER_TABS, FULLNESS_TAB, MARKETPLACE_TAB, RIDERS_TAB } from "@/components/OrdersTabs";
 import { TABS as PRODUCT_TABS } from "@/components/ProductsTabs";
 import { TABS as INVENTORY_TABS } from "@/components/InventoryTabs";
 import { TABS as REPORT_TABS } from "@/components/ReportsTabs";
@@ -64,7 +64,7 @@ const PAGES: MenuPage[] = [
   ...GROUPS.flat().map(({ href, label }) => ({ href, label, where: "" })),
   { href: "/orders/draft-orders/new", label: "New order", where: "Orders" },
   { href: "/products/new", label: "New product", where: "Products" },
-  ...from("Orders", [...ORDER_TABS, MARKETPLACE_TAB, RIDERS_TAB]),
+  ...from("Orders", [...ORDER_TABS, FULLNESS_TAB, MARKETPLACE_TAB, RIDERS_TAB]),
   ...from("Products", PRODUCT_TABS),
   ...from("Inventory", INVENTORY_TABS),
   ...from("Customers", [...CUSTOMER_TABS, SEGMENTS_TAB, REVIEWS_TAB]),

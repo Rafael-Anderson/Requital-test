@@ -2,6 +2,7 @@ import { buzz, isApp, stowSession, withSession } from "./native";
 import { smallerProductPhoto } from "./smaller-photo";
 import { ORDERS_CHANGED } from "./order-view";
 import { saveFile } from "./save-file";
+import type { FullnessAnswer, LimitProblem, LimitValues, OrderLimits, SpecialDayInput, Way } from "./order-limits";
 import type { RiderCash, RiderHistoryItem, RiderMe, RiderOffers, RiderOrder } from "./rider";
 import type { RiderBoard, LiveOffer, RiderOnTheWay, RiderSettings, RiderSettingsAnswer, RiderState, SendMode } from "./riders";
 import type { AlertChoices, AlertSettings, AlertTopic } from "./alerts";
@@ -1547,6 +1548,34 @@ export function collectCash(id: number) {
   return apiFetch<Order>(`/orders/${id}/collect-cash`, { method: "POST" });
 }
 
+// ---- how many orders a shop takes, and when (docs/reference/order-limits.md)
+export function getOrderLimits() {
+  return apiFetch<OrderLimits>("/shop/fulfilment-limits");
+}
+export function saveOrderLimits(data: { outletId?: number } & Record<Way, LimitValues>) {
+  return apiFetch<OrderLimits>("/shop/fulfilment-limits", { method: "PUT", body: JSON.stringify(data) }).finally(forgetShopBasics);
+}
+export function saveSpecialDay(data: SpecialDayInput) {
+  return apiFetch<OrderLimits>("/shop/fulfilment-limits/days", { method: "PUT", body: JSON.stringify(data) }).finally(forgetShopBasics);
+}
+export function removeSpecialDay(day: string, outletId: number | null) {
+  return apiFetch<OrderLimits>(`/shop/fulfilment-limits/days/${day}${outletId ? `?outletId=${outletId}` : ""}`, { method: "DELETE" }).finally(forgetShopBasics);
+}
+export function getFullness(outletId: number, from?: string, days = 14) {
+  return apiFetch<FullnessAnswer>(`/shop/fulfilment-limits/overview?${new URLSearchParams({ outletId: String(outletId), days: String(days), ...(from ? { from } : {}) })}`);
+}
+export function checkOrderLimits(input: { outletId: number; orderType: Way; day?: string; slot?: string }) {
+  const query = new URLSearchParams({ outletId: String(input.outletId), orderType: input.orderType });
+  if (input.day) query.set("day", input.day);
+  if (input.slot) query.set("slot", input.slot);
+  return apiFetch<{ problems: LimitProblem[] }>(`/shop/fulfilment-limits/check?${query}`);
+}
+export function moveOrder(id: number, data: { deliveryDate: string; deliveryTimeSlot: string; allowOverLimit?: boolean }) {
+  return apiFetch<{ ok: true }>(`/orders/${id}/schedule`, { method: "PATCH", body: JSON.stringify(data) });
+}
+// A 409 that only asks "are you sure": staff may go over a limit.
+export const isOverLimit = (err: unknown): err is ApiError => err instanceof ApiError && err.code === "over_limit";
+
 export function updateOrderDeliveryFee(id: number, deliveryFee: number) {
   return apiFetch<Order>(`/orders/${id}/delivery-fee`, {
     method: "PATCH",
@@ -2824,8 +2853,8 @@ export function cancelDraftOrder(id: number) {
 }
 
 // Creates (or re-sends) the card payment link; no order until the customer pays.
-export function sendDraftPaymentLink(id: number) {
-  return apiFetch<DraftOrder>(`/shop/draft-orders/${id}/payment-link`, { method: "POST" });
+export function sendDraftPaymentLink(id: number, allowOverLimit?: boolean) {
+  return apiFetch<DraftOrder>(`/shop/draft-orders/${id}/payment-link`, { method: "POST", body: JSON.stringify({ allowOverLimit }) });
 }
 
 export function cancelDraftPaymentLink(id: number) {
@@ -2836,11 +2865,11 @@ export function emailDraftInvoice(id: number) {
   return apiFetch<{ sent: boolean }>(`/shop/draft-orders/${id}/email-invoice`, { method: "POST" });
 }
 
-export function convertDraftCod(id: number) {
-  return apiFetch<DraftOrder>(`/shop/draft-orders/${id}/cod`, { method: "POST" });
+export function convertDraftCod(id: number, allowOverLimit?: boolean) {
+  return apiFetch<DraftOrder>(`/shop/draft-orders/${id}/cod`, { method: "POST", body: JSON.stringify({ allowOverLimit }) });
 }
 
-export function markDraftPaid(id: number, data: { method: ManualPaymentMethod; reference?: string }) {
+export function markDraftPaid(id: number, data: { method: ManualPaymentMethod; reference?: string; allowOverLimit?: boolean }) {
   return apiFetch<DraftOrder>(`/shop/draft-orders/${id}/mark-paid`, { method: "POST", body: JSON.stringify(data) });
 }
 

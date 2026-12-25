@@ -10,6 +10,7 @@ import {
   convertDraftCod,
   emailDraftInvoice,
   getDraftOrder,
+  isOverLimit,
   markDraftPaid,
   sendDraftPaymentLink,
 } from "@/lib/api";
@@ -67,10 +68,18 @@ export default function DraftOrderDetailPage() {
     void refresh();
   }, [refresh]);
 
-  async function run(key: string, action: () => Promise<unknown>, done: string) {
+  // An action that goes over one of the shop's order limits is asked about, then sent
+  // again with staff's yes.
+  async function run(key: string, action: (allowOverLimit?: boolean) => Promise<unknown>, done: string) {
     setBusy(key);
     try {
-      await action();
+      try {
+        await action();
+      } catch (err) {
+        if (!isOverLimit(err)) throw err;
+        if (!(await confirmDialog({ title: "Over your limit", message: `${err.message} Take this order anyway?`, confirmLabel: "Take it anyway" }))) return;
+        await action(true);
+      }
       toast(done);
       await refresh();
     } catch (err) {
@@ -253,7 +262,7 @@ export default function DraftOrderDetailPage() {
                   disabled={!draft.cardAvailable}
                   loading={busy === "link"}
                   onClick={() =>
-                    void run("link", () => sendDraftPaymentLink(draftId), draft.payLink ? "Payment link re-sent" : "Payment link created")
+                    void run("link", (anyway) => sendDraftPaymentLink(draftId, anyway), draft.payLink ? "Payment link re-sent" : "Payment link created")
                   }
                 >
                   {draft.payLink ? "Refresh payment link" : "Card payment link"}
@@ -263,7 +272,7 @@ export default function DraftOrderDetailPage() {
                   loading={busy === "cod"}
                   onClick={async () => {
                     if (!(await confirmDialog({ message: "Place this as a cash order now? It goes to the kanban with payment pending.", confirmLabel: "Place order" }))) return;
-                    void run("cod", () => convertDraftCod(draftId), "Order placed, cash on " + (draft.orderType === "pickup" ? "pickup" : "delivery"));
+                    void run("cod", (anyway) => convertDraftCod(draftId, anyway), "Order placed, cash on " + (draft.orderType === "pickup" ? "pickup" : "delivery"));
                   }}
                 >
                   Cash on {draft.orderType === "pickup" ? "pickup" : "delivery"}
@@ -376,7 +385,7 @@ export default function DraftOrderDetailPage() {
                 setMarkPaidOpen(false);
                 void run(
                   "paid",
-                  () => markDraftPaid(draftId, { method: paidMethod, reference: paidReference.trim() || undefined }),
+                  (anyway) => markDraftPaid(draftId, { method: paidMethod, reference: paidReference.trim() || undefined, allowOverLimit: anyway }),
                   "Order placed and marked paid",
                 );
               }}

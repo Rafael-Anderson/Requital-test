@@ -3,9 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { CalendarClock, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { CalendarClock, CalendarDays, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import LoadFailed from "@/components/ui/LoadFailed";
 import Skeleton from "@/components/ui/Skeleton";
+import { useOrderLimitsOn } from "@/lib/order-limits";
 import PhoneOrderCard, { type CardActions } from "@/components/orders/PhoneOrderCard";
 import { CARD, SOFT, TITLE } from "@/components/phone/look";
 import { listOrders } from "@/lib/api";
@@ -55,6 +56,7 @@ export default function PhoneOrders({
   const [text, setText] = useState("");
   const [found, setFound] = useState<{ q: string; rows: Order[] } | null>(null);
 
+  const limitsOn = useOrderLimitsOn();
   const go = (key: OrderList) => {
     const next = new URLSearchParams(params.toString());
     next.set("show", key);
@@ -179,6 +181,13 @@ export default function PhoneOrders({
           </span>
           <ChevronRight className="size-5 shrink-0 text-text-faint rtl:rotate-180" aria-hidden="true" />
         </button>
+      )}
+      {limitsOn && show === "later" && (
+        <Link href="/orders/schedule" className={`${CARD} mb-4 flex min-h-[60px] items-center gap-3 px-3.5 text-[15px] font-bold active:bg-border-light dark:active:bg-white/5 ${TITLE}`}>
+          <CalendarDays className="size-6 shrink-0 text-accent dark:text-brand-mint" strokeWidth={1.8} aria-hidden="true" />
+          <span className="flex-1">How full each day is</span>
+          <ChevronRight className="size-5 shrink-0 text-text-faint rtl:rotate-180" aria-hidden="true" />
+        </Link>
       )}
       {error && (!orders || show !== "done") ? (
         orders ? (

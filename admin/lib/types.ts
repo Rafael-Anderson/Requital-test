@@ -99,6 +99,8 @@ export interface Order {
   area: string | null;
   deliveryDate: string | null;
   deliveryTimeSlot: string | null;
+  // Over the shop's own order limits, and why: staff | paid_late | payment_link.
+  overLimit?: string | null;
   deliveryNotes: string | null;
   receiverMessage: string | null;
   // Written by the shopper in the cart.
@@ -1116,6 +1118,8 @@ export interface Product {
   estimatedDeliveryTimeFrom?: number | null;
   estimatedDeliveryTimeTo?: number | null;
   estimatedDeliveryTimeUnit?: "minutes" | "hours" | "days" | null;
+  // Longer notice than the shop's own, for this product only. null = none.
+  leadMinutes?: number | null;
   isGiftCard: boolean;
   giftCardDenominations: number[];
   // Per-product opt-in gating the Variants/Attributes/FAQs sections of the
@@ -1400,6 +1404,8 @@ export interface ShopBasics {
   customDomain: string | null;
   customDomainStatus: Shop["customDomainStatus"];
   riderAccounts: boolean;
+  // The owner has set an order limit or a special date.
+  orderLimits?: boolean;
 }
 
 // Fixed vocabulary — mirrors backend/src/common/permissions.ts exactly.

@@ -62,7 +62,22 @@ function buildService(db: DatabaseService) {
     unused, // newsletterConfirm
     unused, // collectionRules
     unused, // nomodConfirm
-    unused, // fulfilmentLimits
+    {
+      publicSummary: (_shop: unknown, ids: number[]) =>
+        Promise.resolve(
+          new Map(
+            ids.map((id) => [
+              id,
+              {
+                managedDates: [],
+                minOrder: { delivery: null, pickup: null },
+                minOrderAreasUpTo: null,
+                openToday: false,
+              },
+            ]),
+          ),
+        ),
+    } as never, // fulfilmentLimits
   );
   return { service, jwtService };
 }
