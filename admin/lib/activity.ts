@@ -265,6 +265,7 @@ export function subjectOf(e: AuditLogEntry): string {
   if (e.entityType === "order" && e.entityName) return `Order #${e.entityName}`;
   if (e.entityName) return e.entityName;
   if (e.entityType === "shop") return "Whole shop";
+  if (e.entityType === "auth") return "";
   return KIND_NAMES[e.entityType] ?? words(e.entityType);
 }
 

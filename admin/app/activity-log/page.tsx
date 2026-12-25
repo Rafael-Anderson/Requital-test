@@ -166,12 +166,12 @@ export default function ActivityLogPage() {
             entries.map((e) => (
               <TR key={e.id}>
                 <TD className="text-[13.5px] font-semibold text-text-primary dark:text-zinc-100">{actionLabel(e.action)}</TD>
-                <TD className="text-text-muted text-[13px]">
+                <TD className="text-text-muted text-[13px] max-md:text-sm">
                   {subjectOf(e)}
                 </TD>
-                <TD className="text-[13px] text-text-muted">{describeChange(e, currency)}</TD>
-                <TD className="text-text-muted text-[13px]">{e.actorName}</TD>
-                <TD className="text-xs text-text-faint">{when(e.createdAt)}</TD>
+                <TD className="text-[13px] max-md:text-sm text-text-muted">{describeChange(e, currency)}</TD>
+                <TD className="text-text-muted text-[13px] max-md:text-sm">{e.actorName}</TD>
+                <TD className="text-xs max-md:text-sm text-text-faint">{when(e.createdAt)}</TD>
               </TR>
             ))
           )}
@@ -179,7 +179,7 @@ export default function ActivityLogPage() {
       </Table>
 
       {entries !== null && entries.length > 0 && (
-        <div className="flex items-center justify-between mt-3 text-[13px] text-text-faint">
+        <div className="flex items-center justify-between mt-3 text-[13px] max-md:text-sm text-text-faint">
           <span>
             {(page - 1) * PAGE_SIZE + 1} to {Math.min(page * PAGE_SIZE, total)} of {total}
           </span>

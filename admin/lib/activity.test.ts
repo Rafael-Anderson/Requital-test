@@ -25,6 +25,7 @@ describe("the activity log in plain words", () => {
   it("calls things what people call them and never shows our own id as an order number", () => {
     expect(subjectOf(entry({ entityName: "1024" }))).toBe("Order #1024");
     expect(subjectOf(entry({ entityName: null }))).toBe("Order");
+    expect(subjectOf(entry({ entityType: "auth", entityName: null }))).toBe("");
     expect(subjectOf(entry({ entityType: "product", entityName: "Red roses" }))).toBe("Red roses");
   });
 
