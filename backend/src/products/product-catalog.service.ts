@@ -13,7 +13,10 @@ import type { TenantContext } from '../common/tenant-context';
 import { resolveOutletFilter } from '../common/outlet-scope';
 import { slugify, slugifyText } from '../common/slugify';
 import { normalizeTagNames } from './product-tags';
-import { isUploadName, ProductImageNamingService } from './product-image-naming';
+import {
+  isUploadName,
+  ProductImageNamingService,
+} from './product-image-naming';
 import { redirectOldProductHandle } from '../url-redirects/product-handle-redirect';
 import { CreateProductDto, ProductImageInput } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
@@ -257,8 +260,8 @@ export class ProductCatalogService {
             isCheckoutAddon, showVariants, showAttributes, showFaqs, usesIngredients,
             vendor, productType, physicalProduct, weight, weightUnit, dimensions,
             isGiftCard, giftCardDenominations, giftCardCustomAmountMin, giftCardCustomAmountMax,
-            additionalInfo, brandId, taxClassId
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            additionalInfo, brandId, taxClassId, leadMinutes
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             ctx.shopId,
             dto.name,
@@ -303,6 +306,7 @@ export class ProductCatalogService {
             dto.additionalInfo ? JSON.stringify(dto.additionalInfo) : null,
             dto.brandId ?? null,
             dto.taxClassId ?? null,
+            dto.leadMinutes || null,
           ],
         );
         const newId = (result as { insertId: number }).insertId;
@@ -459,8 +463,8 @@ export class ProductCatalogService {
             compareAtPrice, costPrice, sku, barcode, status, trackInventory,
             continueSellingOutOfStock, chargeTax, isCheckoutAddon, showVariants,
             showAttributes, showFaqs, vendor, productType, physicalProduct, weight,
-            weightUnit, dimensions, slug, metaTitle, metaDescription, brandId, taxClassId
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            weightUnit, dimensions, slug, metaTitle, metaDescription, brandId, taxClassId, leadMinutes
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             ctx.shopId,
             newName,
@@ -494,6 +498,7 @@ export class ProductCatalogService {
             // Inherited, like brandId and chargeTax: a duplicate is the same
             // goods, so it carries the same VAT treatment.
             original.taxClassId ?? null,
+            original.leadMinutes ?? null,
           ],
         );
         const newProduct = {
@@ -757,7 +762,10 @@ export class ProductCatalogService {
             const order = img.order ?? i;
             const existing = existingByUrl.get(img.url);
             if (existing) {
-              const alt = img.alt === undefined ? (existing.alt as string | null) : cleanAlt(img.alt);
+              const alt =
+                img.alt === undefined
+                  ? (existing.alt as string | null)
+                  : cleanAlt(img.alt);
               if (existing.order !== order || existing.alt !== alt) {
                 await conn.query(
                   `UPDATE productimage SET \`order\` = ?, alt = ? WHERE id = ?`,
@@ -863,6 +871,8 @@ export class ProductCatalogService {
             : undefined,
           brandId: dto.brandId,
           taxClassId: dto.taxClassId,
+          leadMinutes:
+            dto.leadMinutes === undefined ? undefined : dto.leadMinutes || null,
         });
         // A published product's handle changed: keep the old URL working
         // (the admin checkbox, on by default). Drafts never get one: their
@@ -1664,11 +1674,18 @@ export class ProductCatalogService {
       await this.db.transaction(async (conn) => {
         for (const r of images) {
           const next = map.get(r.url as string);
-          if (next) await conn.query(`UPDATE productimage SET url = ? WHERE id = ?`, [next, r.id]);
+          if (next)
+            await conn.query(`UPDATE productimage SET url = ? WHERE id = ?`, [
+              next,
+              r.id,
+            ]);
         }
         const thumb = map.get(current.thumbnail as string);
         if (thumb) {
-          await conn.query(`UPDATE product SET thumbnail = ? WHERE id = ? AND shopId = ?`, [thumb, id, ctx.shopId]);
+          await conn.query(
+            `UPDATE product SET thumbnail = ? WHERE id = ? AND shopId = ?`,
+            [thumb, id, ctx.shopId],
+          );
         }
       });
       await this.auditLogService.logCtx(ctx, {
@@ -1770,7 +1787,8 @@ export class ProductCatalogService {
       );
       return rows.length > 0;
     };
-    if (!(await taken(slug))) return { slug, available: true, suggestion: null };
+    if (!(await taken(slug)))
+      return { slug, available: true, suggestion: null };
     for (let n = 2; n < 1000; n += 1) {
       const candidate = `${slug}-${n}`;
       if (!(await taken(candidate))) {

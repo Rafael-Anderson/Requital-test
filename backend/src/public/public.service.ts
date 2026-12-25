@@ -152,6 +152,8 @@ import {
 import { withShopOrderNumber } from '../orders/order-number';
 import { loadVisibleProductMetafields } from '../metafields/metafields.service';
 import type { OrderSource } from '../orders/order-sources';
+import { FulfilmentLimitsService } from '../fulfilment-limits/fulfilment-limits.service';
+import type { AvailabilityQueryDto } from '../fulfilment-limits/dto/queries.dto';
 
 // Meta descriptions render best under ~160 characters (Google truncates
 // around there) — cuts at the last whole word rather than mid-word.
@@ -207,7 +209,18 @@ const ORDER_STAFF_COLUMNS = [
   'manualPaymentReference',
   'adminSource',
   'deliveryPhotoHiddenAt',
+  'overLimit',
 ] as const;
+
+function minimumOrderMessage(
+  type: 'delivery' | 'pickup',
+  minimum: number,
+  subtotal: number,
+  currency: string,
+): string {
+  const money = (n: number) => `${currency} ${roundMoney(n, currency)}`;
+  return `The minimum order for ${type} is ${money(minimum)}. Add ${money(minimum - subtotal)} more.`;
+}
 
 function omitKeys<T extends Record<string, unknown>>(
   row: T,
@@ -249,6 +262,7 @@ export class PublicService {
     private readonly newsletterConfirm: NewsletterConfirmService,
     private readonly collectionRules: CollectionRulesService,
     private readonly nomodConfirm: NomodConfirmService,
+    private readonly fulfilmentLimits: FulfilmentLimitsService,
   ) {}
 
   // Backs the theme builder's live preview for a shop that hasn't published
@@ -331,8 +345,14 @@ export class PublicService {
     const preview = await this.isAuthorizedPreview(shop.id, previewToken);
     if (!preview) {
       this.assertPublished(shop);
-      const config = await this.themesService.getPublicConfig(shop.id, { preview: false });
-      const shown = config?.sections.some((s) => s.visible && s.blocks.some((b) => b.type === 'rating_badge' && b.visible));
+      const config = await this.themesService.getPublicConfig(shop.id, {
+        preview: false,
+      });
+      const shown = config?.sections.some(
+        (s) =>
+          s.visible &&
+          s.blocks.some((b) => b.type === 'rating_badge' && b.visible),
+      );
       if (!shown) return { summary: null };
     }
     return { summary: await this.reviewsService.ratingSummary(shop.id) };
@@ -1235,7 +1255,12 @@ export class PublicService {
           id: number;
           name: string;
           order: number;
-          values: { id: number; value: string; order: number; color: string | null }[];
+          values: {
+            id: number;
+            value: string;
+            order: number;
+            color: string | null;
+          }[];
         }
       >
     >();
@@ -1397,7 +1422,13 @@ export class PublicService {
       `SELECT * FROM outlet WHERE shopId = ? AND active = 1 ORDER BY id ASC`,
       [shop.id],
     );
-    const withRegion = await attachRegion(this.db, outlets);
+    const [withRegion, rules] = await Promise.all([
+      attachRegion(this.db, outlets),
+      this.fulfilmentLimits.publicSummary(
+        shop,
+        outlets.map((o) => o.id),
+      ),
+    ]);
     return withRegion.map((o) => ({
       id: o.id,
       name: o.name,
@@ -1412,12 +1443,30 @@ export class PublicService {
       deliveryRadiusKm: o.deliveryRadiusKm,
       businessHours: o.businessHours,
       isOpen: computeIsOpen(
-        o.businessHours,
+        rules.get(o.id)!.openToday ? null : o.businessHours,
         o.closedOverride,
         o.closedOverrideSetAt,
         shop.timezone,
       ),
+      managedDates: rules.get(o.id)!.managedDates,
+      minOrder: rules.get(o.id)!.minOrder,
+      minOrderAreasUpTo: rules.get(o.id)!.minOrderAreasUpTo,
     }));
+  }
+
+  // The dates and times a shopper can choose, for a shop that manages them.
+  async availability(shopSlug: string, query: AvailabilityQueryDto) {
+    const shop = await this.resolveShop(shopSlug);
+    this.assertPublished(shop);
+    await this.assertOutletBelongsToShop(shop.id, query.outletId);
+    return this.fulfilmentLimits.availability(
+      shop,
+      query.outletId,
+      query.orderType,
+      query.productIds ?? [],
+      query.from ?? '',
+      query.days ?? 31,
+    );
   }
 
   async listDeliveryZones(shopSlug: string, outletId: number) {
@@ -2147,9 +2196,22 @@ export class PublicService {
       dto.orderType,
       dto.paymentMethod,
     );
-    this.assertFulfillmentOpen(shop, outlet, dto.orderType);
+    await this.assertTakingOrders(shop, outlet, dto.orderType);
     if (dto.deliveryDate) {
       this.assertWithinAcceptanceWindow(shop, dto.deliveryDate);
+    }
+    // null unless the shop set limits, closed dates or notice for its dates.
+    const place = await this.fulfilmentLimits.prepareClaim(
+      shop,
+      outlet.id,
+      dto.orderType,
+      dto.items.map((i) => i.productId),
+      dto.deliveryDate
+        ? dateKeyInTimezone(new Date(dto.deliveryDate), shop.timezone)
+        : undefined,
+      dto.deliveryTimeSlot,
+    );
+    if (!place && dto.deliveryDate) {
       this.assertValidTimeSlot(
         shop,
         dto.orderType,
@@ -2336,15 +2398,20 @@ export class PublicService {
     const attributionData = sanitizeAttribution(dto.attribution);
 
     const orderId = await this.db.transaction(async (conn) => {
-      // Store credit: lock the customer row before ANY other locking step, so
+      // The day's lock comes before every other one, and nothing holding another
+      // lock ever waits for it except a move of an existing order (order first).
+      if (place) await this.fulfilmentLimits.lockDay(conn, place);
+      // Store credit: lock the customer row before the stock and ledger rows, so
       // every flow that touches one customer's credit (checkout, cancel, return,
       // admin adjustment, merge) takes locks in the same order. It is the same
-      // row assertPerCustomerLimit locks, so that statement is still effectively
-      // first for its COUNT's snapshot.
-      if (storeCreditMinor > 0) {
+      // row assertPerCustomerLimit locks. With a day to count, it is taken here for
+      // a discount too: every lock first, then the counts, because the first plain
+      // read fixes what this transaction can see.
+      if (storeCreditMinor > 0 || (place && discount)) {
         await this.storeCreditService.lockCustomer(conn, shop.id, customer.id);
       }
-      // Must stay the first statement: see assertPerCustomerLimit.
+      if (place) await this.fulfilmentLimits.assertPlaceLeft(conn, place);
+      // Must come before any other plain read: see assertPerCustomerLimit.
       if (discount) {
         await this.discountsService.assertPerCustomerLimit(
           conn,
@@ -2703,6 +2770,7 @@ export class PublicService {
       | 'latitude'
       | 'longitude'
       | 'discountCode'
+      | 'deliveryDate'
     > & { addressManual?: boolean; customerAddress?: string },
     resolvedItems: Awaited<ReturnType<ProductsService['resolveOrderItems']>>,
     // Already checked against the shop's own country by the caller
@@ -2710,7 +2778,8 @@ export class PublicService {
     region: { regionId: number | null; regionName: string | null },
     // A quote is re-asked on every debounced address change: it must not write
     // the "matched no zone" warning createOrder logs once per real order.
-    opts: { quiet?: boolean; clientIp?: string } = {},
+    // staff: a manual order is warned about a minimum, never refused for it.
+    opts: { quiet?: boolean; clientIp?: string; staff?: boolean } = {},
   ) {
     const lines = resolvedItems.map((r) => ({
       productId: r.product.id as number,
@@ -2726,6 +2795,7 @@ export class PublicService {
     let zoneName: string | null = null;
     let deliveryFee = 0;
     let addressUnverified = false;
+    let areaMinimum = 0;
     if (input.orderType !== 'pickup') {
       const resolved = await this.resolveDeliveryFee(
         shop,
@@ -2752,6 +2822,40 @@ export class PublicService {
       deliveryFee = Number(resolved.fee);
       zoneName = resolved.zoneName;
       addressUnverified = resolved.addressUnverified;
+      areaMinimum = resolved.areaMinimum;
+    }
+    const rules = await this.fulfilmentLimits.pricing(
+      shop.id,
+      outlet.id,
+      input.orderType === 'pickup' ? 'pickup' : 'delivery',
+      input.deliveryDate
+        ? dateKeyInTimezone(new Date(input.deliveryDate), shop.timezone)
+        : undefined,
+      shop,
+    );
+    // An area with a minimum of its own was checked with its fee, and stands in for
+    // the shop's. A special date's minimum holds everywhere.
+    if (
+      rules.minOrder !== null &&
+      !opts.staff &&
+      (rules.minimumOfDay || !areaMinimum) &&
+      subtotal < rules.minOrder
+    ) {
+      throw new BadRequestException(
+        minimumOrderMessage(
+          input.orderType === 'pickup' ? 'pickup' : 'delivery',
+          rules.minOrder,
+          subtotal,
+          shop.currency,
+        ),
+      );
+    }
+    if (rules.fee) {
+      deliveryFee = roundMoney(
+        (rules.fee.mode === 'extra' ? deliveryFee : 0) +
+          Number(rules.fee.amount),
+        shop.currency,
+      );
     }
 
     // Resolved before any write - an invalid/expired/exhausted code throws here
@@ -2864,6 +2968,7 @@ export class PublicService {
       area?: string;
       discountCode?: string;
       customerAddress?: string;
+      deliveryDate?: string;
     },
     resolvedItems: Awaited<ReturnType<ProductsService['resolveOrderItems']>>,
     staffKey: string,
@@ -2889,10 +2994,11 @@ export class PublicService {
         discountCode: input.discountCode,
         addressManual: true,
         customerAddress: input.customerAddress,
+        deliveryDate: input.deliveryDate,
       },
       resolvedItems,
       { regionId: input.regionId, regionName: input.regionName },
-      { quiet: true, clientIp: staffKey },
+      { quiet: true, clientIp: staffKey, staff: true },
     );
   }
 
@@ -3069,6 +3175,8 @@ export class PublicService {
     fee: string;
     zoneName: string | null;
     addressUnverified: boolean;
+    // The matched area's own minimum order (already checked), 0 = it has none.
+    areaMinimum: number;
   }> {
     let lat = dto.latitude ?? null;
     let lng = dto.longitude ?? null;
@@ -3162,10 +3270,15 @@ export class PublicService {
     if (zone) {
       if (subtotal < Number(zone.minOrderAmount)) {
         throw new BadRequestException(
-          `Minimum order amount for this area is ${zone.minOrderAmount}`,
+          `Minimum order amount for this area is ${trimDecimal(zone.minOrderAmount)}`,
         );
       }
-      return { fee: zone.fee, zoneName: zone.name, addressUnverified };
+      return {
+        fee: zone.fee,
+        zoneName: zone.name,
+        addressUnverified,
+        areaMinimum: Number(zone.minOrderAmount),
+      };
     }
 
     if (zones.length > 0) {
@@ -3206,6 +3319,7 @@ export class PublicService {
       fee: shop.defaultDeliveryFee,
       zoneName: null,
       addressUnverified,
+      areaMinimum: 0,
     };
   }
 
@@ -3256,6 +3370,35 @@ export class PublicService {
         throw new BadRequestException(
           'Online card payment is not currently available',
         );
+      }
+    }
+  }
+
+  // Open now by the usual hours, or by the hours the shop gave this very date. A
+  // branch that staff closed by hand stays closed either way.
+  private async assertTakingOrders(
+    shop: ShopRow,
+    outlet: OutletRow,
+    orderType: 'delivery' | 'pickup',
+  ) {
+    try {
+      this.assertFulfillmentOpen(shop, outlet, orderType);
+    } catch (err) {
+      const shutByHand = !computeIsOpen(
+        null,
+        outlet.closedOverride,
+        outlet.closedOverrideSetAt,
+        shop.timezone,
+      );
+      if (
+        shutByHand ||
+        !(await this.fulfilmentLimits.openBySpecialHours(
+          shop,
+          outlet.id,
+          orderType,
+        ))
+      ) {
+        throw err;
       }
     }
   }

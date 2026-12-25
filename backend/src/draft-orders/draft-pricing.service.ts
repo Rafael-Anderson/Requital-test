@@ -79,6 +79,8 @@ export interface PricingInput {
   orderDiscountValue?: number | null;
   orderDiscountReason?: string | null;
   deliveryFeeOverride?: number | null;
+  // Some dates have their own delivery fee.
+  deliveryDate?: string | null;
   // An existing draft's stored size: one saved before the order limits can
   // still be priced (and edited down) as it stands.
   sizeBaseline?: OrderSize;
@@ -254,6 +256,7 @@ export class DraftPricingService {
           area: input.area ?? undefined,
           discountCode: input.discountCode ?? undefined,
           customerAddress: input.customerAddress ?? undefined,
+          deliveryDate: input.deliveryDate ?? undefined,
         },
         resolved,
         staffKey,

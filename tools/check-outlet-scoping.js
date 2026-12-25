@@ -45,6 +45,23 @@ const OWNERSHIP_MARKERS = [
 ];
 
 const ALLOWLIST = [
+  // Order limits. overview goes through assertOutlet (which calls assertOwnOutlet); the
+  // others get the outlet their caller already resolved for this shop, or only touch rows
+  // that also match the shopId.
+  "fulfilment-limits/fulfilment-limits.service.ts:rules",
+  "fulfilment-limits/fulfilment-limits.service.ts:managesDates",
+  "fulfilment-limits/fulfilment-limits.service.ts:availability",
+  "fulfilment-limits/fulfilment-limits.service.ts:prepareClaim",
+  "fulfilment-limits/fulfilment-limits.service.ts:ensureLockRow",
+  "fulfilment-limits/fulfilment-limits.service.ts:pricing",
+  "fulfilment-limits/fulfilment-limits.service.ts:openBySpecialHours",
+  "fulfilment-limits/fulfilment-limits.service.ts:withinSpecialHours",
+  "fulfilment-limits/fulfilment-limits.service.ts:planDay",
+  "fulfilment-limits/fulfilment-limits.service.ts:staffClaim",
+  "fulfilment-limits/fulfilment-limits.service.ts:staffOf",
+  "fulfilment-limits/fulfilment-limits.service.ts:overview",
+  "fulfilment-limits/fulfilment-limits.service.ts:removeDay",
+  "fulfilment-limits/fulfilment-limits.service.ts:assertOutlet",
   // New-order notifications, READ only. The outletId is the one on the order row, and the
   // caller has already matched the person's shop to the order's shop.
   "push/new-order-push.service.ts:maySee",

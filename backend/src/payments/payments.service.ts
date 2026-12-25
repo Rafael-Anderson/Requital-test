@@ -42,6 +42,8 @@ export function amountStillDue(order: Record<string, unknown>): number {
   );
 }
 
+import { FulfilmentLimitsService } from '../fulfilment-limits/fulfilment-limits.service';
+
 const logger = createLogger('PaymentsService');
 
 const LINK_EXPIRY_DAYS = 3;
@@ -59,6 +61,7 @@ export class PaymentsService {
     private readonly conversionEventsService: ConversionEventsService,
     private readonly orderNotificationsService: OrderNotificationsService,
     private readonly giftCardsService: GiftCardsService,
+    private readonly fulfilmentLimits: FulfilmentLimitsService,
   ) {}
 
   // Pre-flight for a caller that is about to CREATE an order and then mint a
@@ -600,6 +603,15 @@ export class PaymentsService {
         paid: true,
       });
       await this.sendPaidGiftCardCodes(order);
+      // The money came after its place was given away: the order stays, the shop is
+      // told. Never throws.
+      await this.fulfilmentLimits.afterPayment({
+        id: order.id as number,
+        shopId: order.shopId as number,
+        createdAt: order.createdAt as Date,
+        paymentSessionAt: order.paymentSessionAt as Date | null,
+        draftOrderId: order.draftOrderId as number | null,
+      });
     }
 
     if (result.advanceOrderStatus) {

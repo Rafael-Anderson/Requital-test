@@ -1,6 +1,6 @@
 ---
 paths:
-  - "backend/src/{orders,public,returns,invoices,draft-orders,discounts,gift-cards,store-credit,tax-classes,loyalty,purchase-orders,ingredients,reports,analytics,dashboard}/**"
+  - "backend/src/{orders,public,returns,invoices,draft-orders,discounts,fulfilment-limits,gift-cards,store-credit,tax-classes,loyalty,purchase-orders,ingredients,reports,analytics,dashboard}/**"
   - "backend/src/products/product-{order-items,stock,bom}.service.ts"
   - "storefront/lib/{cart,order-tax,auto-discounts,slots,payment-methods}*"
 ---
@@ -26,6 +26,11 @@ Background: `docs/reference/tax-invoices-currency.md`, `discounts-returns-credit
 - Credit notes together never exceed the invoice total, checked under a row lock.
 
 **What is owed.** Gateways, slips and drivers ask for `amountDue*` (`common/amount-due.ts`), which subtracts gift card and store credit. Not `order.total`.
+
+**Order limits** (`docs/reference/order-limits.md`)
+- A place in a slot is counted from the orders, never stored. Anything that writes a shopper's order takes the day lock (`prepareClaim`, then `lockDay` and `assertPlaceLeft` on the same `conn`) first.
+- A paid order is never refused, moved or cancelled over a limit: `flagIfOver` marks it. Marketplace orders are never refused. Staff may go over with `allowOverLimit`.
+- NULL = not set here, 0 = no limit. A shop with no rows must behave as if this did not exist.
 
 **When stock moves**
 - Storefront checkout and draft completion reserve at creation with a floor (`stockQuantity >= qty`). An admin-created order takes stock on confirm and may go negative.

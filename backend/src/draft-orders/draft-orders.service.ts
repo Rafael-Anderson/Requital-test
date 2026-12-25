@@ -1,4 +1,5 @@
 import { CollectionRulesService } from '../collections/collection-rules.service';
+import { FulfilmentLimitsService } from '../fulfilment-limits/fulfilment-limits.service';
 import {
   BadRequestException,
   ConflictException,
@@ -87,8 +88,13 @@ export interface DraftSnapshot {
 }
 
 type ConversionMode =
-  | { kind: 'cod' }
-  | { kind: 'marked_paid'; method: string; reference: string | null }
+  | { kind: 'cod'; allowOverLimit?: boolean }
+  | {
+      kind: 'marked_paid';
+      method: string;
+      reference: string | null;
+      allowOverLimit?: boolean;
+    }
   | { kind: 'card'; paymentLinkToken: string; expiresAt: Date };
 
 interface AssembledDraftItem extends DraftorderitemRow {
@@ -121,6 +127,7 @@ export class DraftOrdersService {
     private readonly auditLog: AuditLogService,
     private readonly jobs: JobsService,
     private readonly notifications: OrderNotificationsService,
+    private readonly limits: FulfilmentLimitsService,
   ) {}
 
   // ---------------------------------------------------------------- reads
@@ -476,7 +483,7 @@ export class DraftOrdersService {
 
   // Creates the payment link (or re-sends the existing one) and freezes the
   // priced snapshot. The draft stays a draft: no order, no stock held.
-  async sendLink(ctx: TenantContext, id: number) {
+  async sendLink(ctx: TenantContext, id: number, allowOverLimit?: boolean) {
     await this.syncStatuses(ctx.shopId, id);
     const draft = await this.loadFor(ctx, id);
     if (
@@ -519,6 +526,21 @@ export class DraftOrdersService {
         'There is nothing to pay on this order: use Mark as paid',
       );
     }
+    await this.limits.assertStaffMay(
+      ctx.shopId,
+      {
+        outletId: draft.outletId,
+        orderType: draft.orderType,
+        day: draft.deliveryDate,
+        slot: draft.deliveryTimeSlot,
+        productIds: items.map((i) => i.productId),
+        subtotal: bill.lines.reduce(
+          (sum, l) => sum + Number(l.unitPrice) * l.quantity,
+          0,
+        ),
+      },
+      allowOverLimit,
+    );
     const snapshot = await this.buildSnapshot(
       ctx.shopId,
       this.mergeFields(draft, {}),
@@ -624,9 +646,9 @@ export class DraftOrdersService {
   }
 
   // Cash on delivery / pickup: converts now into a normal pending order.
-  async convertCod(ctx: TenantContext, id: number) {
+  async convertCod(ctx: TenantContext, id: number, allowOverLimit?: boolean) {
     const draft = await this.prepareStaffConversion(ctx, id);
-    await this.convert(ctx, draft, { kind: 'cod' });
+    await this.convert(ctx, draft, { kind: 'cod', allowOverLimit });
     return this.findOne(ctx, id);
   }
 
@@ -635,6 +657,7 @@ export class DraftOrdersService {
     const draft = await this.prepareStaffConversion(ctx, id);
     await this.convert(ctx, draft, {
       kind: 'marked_paid',
+      allowOverLimit: dto.allowOverLimit,
       method: dto.method,
       reference: dto.reference?.trim() || null,
     });
@@ -938,6 +961,8 @@ export class DraftOrdersService {
           receiverName: draft.receiverName ?? undefined,
           receiverPhone: draft.receiverPhone ?? undefined,
           channel: 'draft_order',
+          allowOverLimit:
+            mode.kind === 'card' ? undefined : mode.allowOverLimit,
           discountCode,
           deliveryFee,
           items: items.map((i) => ({
@@ -1245,6 +1270,7 @@ export class DraftOrdersService {
       orderDiscountValue: f.orderDiscountValue ?? null,
       orderDiscountReason: f.orderDiscountReason ?? null,
       deliveryFeeOverride: f.deliveryFeeOverride ?? null,
+      deliveryDate: f.deliveryDate ?? null,
     };
   }
 

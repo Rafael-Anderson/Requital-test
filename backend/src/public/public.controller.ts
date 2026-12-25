@@ -17,6 +17,7 @@ import { Public } from '../auth/decorators/public.decorator';
 import { QuoteDeliveryDto } from './dto/quote-delivery.dto';
 import { CreatePublicOrderDto } from './dto/create-public-order.dto';
 import { ValidateDiscountDto } from '../discounts/dto/validate-discount.dto';
+import { AvailabilityQueryDto } from '../fulfilment-limits/dto/queries.dto';
 import { CaptureAbandonedCartDto } from '../abandoned-carts/dto/capture-abandoned-cart.dto';
 import { ValidateGiftCardDto } from '../gift-cards/dto/validate-gift-card.dto';
 import { SubscribeNewsletterDto } from './dto/subscribe-newsletter.dto';
@@ -197,6 +198,16 @@ export class PublicController {
     @Query('previewToken') previewToken?: string,
   ) {
     return this.publicService.listOutlets(shopSlug, previewToken);
+  }
+
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  @Public()
+  @Get('availability')
+  availability(
+    @Param('shopSlug') shopSlug: string,
+    @Query() query: AvailabilityQueryDto,
+  ) {
+    return this.publicService.availability(shopSlug, query);
   }
 
   // Registered before 'products/:id' resolution order doesn't matter here

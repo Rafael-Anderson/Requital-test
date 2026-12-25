@@ -4,6 +4,7 @@ import {
   ArrayNotEmpty,
   IsArray,
   IsDateString,
+  IsBoolean,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -155,6 +156,11 @@ export class CreateOrderDto {
   @IsNumber()
   @Min(0)
   deliveryFee?: number;
+
+  // Staff saw that the date is full, closed or too soon, and takes it anyway.
+  @IsOptional()
+  @IsBoolean()
+  allowOverLimit?: boolean;
 
   @IsArray()
   @ArrayNotEmpty()

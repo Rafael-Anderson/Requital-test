@@ -6,6 +6,7 @@ import { useShop } from "@/lib/shop-context";
 import { quoteCartTax } from "@/lib/order-tax";
 import { useMapsFailure } from "@/lib/maps-status";
 import { buildQuoteRequest, quoteBlocksSubmit, useDeliveryQuote } from "@/lib/useDeliveryQuote";
+import { useAvailability } from "@/lib/useAvailability";
 import { useCart } from "@/lib/cart";
 import { useAuth } from "@/lib/auth";
 import { captureAbandonedCart, createOrder, HttpError, listMyAddresses } from "@/lib/api";
@@ -134,6 +135,21 @@ export function useCheckoutForm() {
     return () => window.removeEventListener("pageshow", onPageShow);
   }, []);
 
+  // The shop's own "today" (see nowTick below for why it is not the browser's).
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNowTick(Date.now()), 60000);
+    return () => clearInterval(id);
+  }, []);
+  const now = new Date(nowTick);
+  const shopTodayKey = dateKeyInTimezone(now, shop?.timezone);
+  // An unusable timezone string fails closed: the calendar still needs a lower
+  // bound (the browser's own day), but no same-day slot is offered.
+  const minDate = shopTodayKey ?? localDateKey(now);
+  // Full and closed dates, notice, special hours: only for a shop that uses them.
+  const managedDates = !!orderType && !!selectedOutlet?.managedDates?.includes(orderType);
+  const availability = useAvailability(shopSlug, managedDates && items.length > 0, { outletId, orderType, from: minDate, productIds: items.map((i) => i.productId) });
+
   // begin_checkout, once per visit to this page, as soon as the cart (restored
   // from localStorage after mount) actually has something in it. A ref, not state:
   // nothing renders from it.
@@ -151,7 +167,7 @@ export function useCheckoutForm() {
   const addressManual = useMapsFailure(shopSlug) !== null;
   const { state: deliveryQuote, retry: retryDeliveryQuote } = useDeliveryQuote(
     shopSlug,
-    buildQuoteRequest({ items, outletId, orderType, regionId, area, coords, discountCode, addressManual }),
+    buildQuoteRequest({ items, outletId, orderType, regionId, area, coords, discountCode, addressManual, deliveryDate: managedDates ? deliveryDate : undefined }),
   );
   const quoteBlocked = quoteBlocksSubmit(deliveryQuote);
 
@@ -204,16 +220,6 @@ export function useCheckoutForm() {
   // than only ever being caught at submit time (the server independently
   // re-validates regardless - see backend PublicService.assertValidTimeSlot -
   // this is just so the UI doesn't keep offering something already-stale).
-  const [nowTick, setNowTick] = useState(() => Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNowTick(Date.now()), 60000);
-    return () => clearInterval(id);
-  }, []);
-  const now = new Date(nowTick);
-  const shopTodayKey = dateKeyInTimezone(now, shop?.timezone);
-  // An unusable timezone string fails closed: the calendar still needs a lower
-  // bound (the browser's own day), but no same-day slot is offered.
-  const minDate = shopTodayKey ?? localDateKey(now);
   const shopNowMinutes = minutesSinceMidnightInTimezone(now, shop?.timezone);
   const nowMinutes = shopNowMinutes ?? 24 * 60;
   const dateForSlots = deliveryDate || minDate;
@@ -223,7 +229,7 @@ export function useCheckoutForm() {
 
   // Only meaningful (passed through) when the target date is genuinely
   // today - a future date's slots are never cutoff-filtered.
-  const timeSlots = useMemo(
+  const usualSlots = useMemo(
     () => generateTimeSlots(dateForSlots, relevantHours, gapMinutes, dateIsToday || !deliveryDate ? nowMinutes : undefined),
     [dateForSlots, relevantHours, gapMinutes, dateIsToday, deliveryDate, nowMinutes],
   );
@@ -234,7 +240,12 @@ export function useCheckoutForm() {
     () => generateTimeSlots(minDate, relevantHours, gapMinutes, nowMinutes).length === 0,
     [minDate, relevantHours, gapMinutes, nowMinutes],
   );
-  const dateBlocked = isDateBlocked(deliveryDate, minDate, shop?.allowSameDayOrders, shop?.allowNextDayOrders);
+  const chosenDay = availability.days?.get(deliveryDate);
+  const timeSlots = chosenDay ? chosenDay.slots.map((s) => s.slot) : availability.days ? [] : usualSlots;
+  const fullSlots = chosenDay ? chosenDay.slots.filter((s) => s.full).map((s) => s.slot) : [];
+  // The chosen date and time can be had, as far as this page knows.
+  const placeFree = !availability.days || !deliveryDate || (chosenDay?.state === "open" && timeSlots.includes(deliveryTimeSlot) && !fullSlots.includes(deliveryTimeSlot));
+  const dateBlocked = !availability.days && isDateBlocked(deliveryDate, minDate, shop?.allowSameDayOrders, shop?.allowNextDayOrders);
 
   function useMyLocation() {
     if (!navigator.geolocation) {
@@ -370,6 +381,8 @@ export function useCheckoutForm() {
       // new attempt with a new key. Any other failure, a dropped connection included,
       // keeps the key, so retrying cannot create a second order if the first did land.
       if (err instanceof HttpError && attemptEnded(err.code)) discardCheckoutAttempt(shopSlug);
+      // Somebody else took the last place: show what is left, with the next free time.
+      if (err instanceof HttpError && (err.code === "slot_full" || err.code === "day_full")) availability.reload();
       setError(err instanceof Error ? err.message : "Could not place order");
     } finally {
       if (!redirecting) {
@@ -390,7 +403,8 @@ export function useCheckoutForm() {
     !!paymentMethod &&
     availablePaymentMethods.includes(paymentMethod) &&
     !dateBlocked &&
-    (!deliveryDate || !!deliveryTimeSlot) &&
+    (deliveryDate ? !!deliveryTimeSlot : !availability.required) &&
+    placeFree &&
     // A ticked "Receiver is someone else" needs both a name and a valid phone.
     (!receiverIsOther || (!!receiverName.trim() && RECEIVER_PHONE_PATTERN.test(receiverPhone.trim()))) &&
     (selectedOutlet ? selectedOutlet.isOpen : false);
@@ -404,9 +418,11 @@ export function useCheckoutForm() {
       ? null
       : availablePaymentMethods.length === 0
         ? "No payment method is available for this order."
-        : deliveryDate && !deliveryTimeSlot
-          ? "Choose a time slot to place your order."
-          : null;
+        : !deliveryDate && availability.required
+          ? `Choose a ${orderType === "pickup" ? "pickup" : "delivery"} date to place your order.`
+          : deliveryDate && (!deliveryTimeSlot || !placeFree)
+            ? availability.days ? "Choose a free time slot to place your order." : "Choose a time slot to place your order."
+            : null;
 
   return {
     shopSlug,
@@ -476,6 +492,9 @@ export function useCheckoutForm() {
     dateIsToday,
     dateBlocked,
     todayFullyBooked,
+    availability,
+    fullSlots,
+    placeFree,
     canSubmit,
     blockedReason,
   };

@@ -14,6 +14,7 @@ import { ValidateDiscountDto } from '../discounts/dto/validate-discount.dto';
 import { CreateDraftOrderDto } from './dto/create-draft-order.dto';
 import { UpdateDraftOrderDto } from './dto/update-draft-order.dto';
 import { PreviewDraftOrderDto } from './dto/preview-draft-order.dto';
+import { TakeAnywayDto } from './dto/take-anyway.dto';
 import { MarkDraftPaidDto } from './dto/mark-paid.dto';
 import { ListDraftOrdersDto } from './dto/list-draft-orders.dto';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -85,8 +86,9 @@ export class DraftOrdersController {
   sendLink(
     @CurrentUser() ctx: TenantContext,
     @Param('id', ParseIntPipe) id: number,
+    @Body() dto: TakeAnywayDto,
   ) {
-    return this.draftOrdersService.sendLink(ctx, id);
+    return this.draftOrdersService.sendLink(ctx, id, dto?.allowOverLimit);
   }
 
   @Post(':id/payment-link/cancel')
@@ -110,8 +112,9 @@ export class DraftOrdersController {
   cod(
     @CurrentUser() ctx: TenantContext,
     @Param('id', ParseIntPipe) id: number,
+    @Body() dto: TakeAnywayDto,
   ) {
-    return this.draftOrdersService.convertCod(ctx, id);
+    return this.draftOrdersService.convertCod(ctx, id, dto?.allowOverLimit);
   }
 
   @Post(':id/mark-paid')

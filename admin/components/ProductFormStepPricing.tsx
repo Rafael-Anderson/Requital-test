@@ -8,6 +8,7 @@ import Select from "@/components/ui/Select";
 import Toggle from "@/components/ui/Toggle";
 import Button from "@/components/ui/Button";
 import Tooltip from "@/components/ui/Tooltip";
+import NoticeField from "@/components/order-limits/NoticeField";
 import OutletQuantityTable from "@/components/ui/OutletQuantityTable";
 import IngredientRecipeEditor from "@/components/IngredientRecipeEditor";
 import ProductFeatureSection from "@/components/ProductFeatureSection";
@@ -258,6 +259,16 @@ export default function ProductFormStepPricing({ form, only }: { form: ProductFo
               )}
             </div>
           )}
+        </Card>
+      )}
+
+      {show("delivery") && !form.isGiftCard && (
+        <Card className="space-y-3">
+          <h3 className="text-sm font-semibold">Notice for this product</h3>
+          <p className="text-xs text-text-muted">
+            For something that takes longer to make. Customers with this product in the cart cannot choose a time sooner than this. Leave it empty to use your shop&apos;s own notice.
+          </p>
+          <NoticeField label="Notice needed" minutes={form.leadMinutes} onChange={form.setLeadMinutes} />
         </Card>
       )}
 

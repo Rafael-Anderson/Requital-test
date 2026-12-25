@@ -100,7 +100,19 @@ export class ShopService {
         ctx.shopId,
         'rider_accounts',
       ),
+      orderLimits: await this.usesOrderLimits(ctx.shopId),
     };
+  }
+
+  // Has the owner set any order limit or special date? The other screens only
+  // mention limits when they have.
+  private async usesOrderLimits(shopId: number) {
+    const rows = await this.db.query<RowDataPacket[]>(
+      `SELECT EXISTS (SELECT 1 FROM fulfilmentlimit WHERE shopId = ?)
+           OR EXISTS (SELECT 1 FROM fulfilmentday WHERE shopId = ?) AS used`,
+      [shopId, shopId],
+    );
+    return Boolean(rows[0]?.used);
   }
 
   // Same proxy the migration backfill used for existing shops (see

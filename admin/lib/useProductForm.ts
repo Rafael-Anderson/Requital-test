@@ -92,6 +92,8 @@ export function useProductForm(initialProduct: Product | undefined) {
   const [deliveryTimeUnit, setDeliveryTimeUnit] = useState<"minutes" | "hours" | "days">(
     product?.estimatedDeliveryTimeUnit ?? "minutes",
   );
+  // Minutes. null = nothing beyond the shop's own notice.
+  const [leadMinutes, setLeadMinutes] = useState<number | null>(product?.leadMinutes || null);
   const [costPrice, setCostPrice] = useState("");
   const [chargeTax, setChargeTax] = useState(product?.chargeTax ?? true);
   const [isCheckoutAddon, setIsCheckoutAddon] = useState(product?.isCheckoutAddon ?? false);
@@ -365,6 +367,8 @@ export function useProductForm(initialProduct: Product | undefined) {
         estimatedDeliveryTimeFrom: deliveryTimeOverride ? deliveryTimeValue : null,
         estimatedDeliveryTimeTo: deliveryTimeOverride ? deliveryTimeValue : null,
         estimatedDeliveryTimeUnit: deliveryTimeOverride ? deliveryTimeUnit : null,
+        // 0 clears it.
+        ...(leadMinutes || product?.leadMinutes ? { leadMinutes: leadMinutes ?? 0 } : {}),
         chargeTax,
         isCheckoutAddon,
         isGiftCard,
@@ -485,6 +489,7 @@ export function useProductForm(initialProduct: Product | undefined) {
     physicalProduct, setPhysicalProduct,
     weight, setWeight,
     weightUnit, setWeightUnit,
+    leadMinutes, setLeadMinutes,
     dimensions, setDimensions,
     vendor, setVendor,
     productType, setProductType,

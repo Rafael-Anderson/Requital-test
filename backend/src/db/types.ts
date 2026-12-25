@@ -85,6 +85,9 @@ export interface OrderRow {
   addressUnverified: boolean;
   // Staff hid the delivery photo from the buyer. NULL = not hidden.
   deliveryPhotoHiddenAt: Date | null;
+  // Accepted although its day or slot was full (migration 20270116100000): 'paid_late',
+  // 'payment_link' or 'staff'. NULL = within the limits. Staff only.
+  overLimit: string | null;
   // Staff marked a preparing order ready to leave. Not a status.
   readyAt: Date | null;
   // F1 (migration 20261129100000): the customer's map pin at checkout, used as the
@@ -416,6 +419,8 @@ export interface PaymenttransactionRow {
 }
 
 export interface ProductRow {
+  // Notice this product needs before a slot. NULL = the shop's own.
+  leadMinutes?: number | null;
   // 'custom_item' | 'custom_item_untaxed' for the system carriers of draft-order
   // custom lines (migration 20261206100000); NULL for every real product.
   systemRole?: string | null;

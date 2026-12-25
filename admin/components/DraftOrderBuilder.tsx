@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2, Search } from "lucide-react";
 import {
+  checkOrderLimits,
   createDraftOrder,
   getCustomer,
   getRegions,
@@ -34,6 +35,7 @@ import Combobox from "@/components/ui/Combobox";
 import SegmentedToggle from "@/components/ui/SegmentedToggle";
 import Toggle from "@/components/ui/Toggle";
 import Money from "@/components/Money";
+import { useOrderLimitsOn } from "@/lib/order-limits";
 
 // One builder line: a catalogue product (optionally with a changed price, which
 // needs a reason) or a custom item (name + price, not tracked in inventory).
@@ -323,6 +325,23 @@ export default function DraftOrderBuilder({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payloadKey]);
 
+  // Said here already, and asked again when the order is placed.
+  const limitsOn = useOrderLimitsOn();
+  const [limitWarning, setLimitWarning] = useState<string | null>(null);
+  useEffect(() => {
+    if (!limitsOn || !outletId) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      checkOrderLimits({ outletId, orderType, day: deliveryDate || undefined, slot: deliveryTimeSlot.trim() || undefined })
+        .then((r) => live && setLimitWarning(r.problems.map((p) => p.message).join(" ") || null))
+        .catch(() => live && setLimitWarning(null));
+    }, 400);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [limitsOn, outletId, orderType, deliveryDate, deliveryTimeSlot]);
+
   const regions = regionsRes?.regions ?? [];
   const regionLabel = regionsRes?.country?.regionLabel ?? "Region";
   const currency = bill?.currency ?? draft?.currency ?? "AED";
@@ -592,6 +611,11 @@ export default function DraftOrderBuilder({
             onChange={(e) => setDeliveryTimeSlot(e.target.value)}
           />
         </div>
+        {limitWarning && (
+          <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-3 text-sm font-medium text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+            {limitWarning} You can still take this order.
+          </p>
+        )}
         {orderType === "delivery" && (
           <div className="space-y-3">
             <div className="flex items-center gap-3">

@@ -1,4 +1,5 @@
 import type {
+  AvailableDay,
   AbandonedCartItemInput,
   AutoDiscount,
   BioLink,
@@ -351,6 +352,8 @@ export interface DeliveryQuoteRequest {
   // Maps was unavailable and no pin was given: the typed address stands in.
   addressManual?: boolean;
   discountCode?: string;
+  // Only for a shop with managed dates: some have their own delivery fee.
+  deliveryDate?: string;
   items: { productId: number; variantId?: number; quantity: number; giftCardAmount?: number }[];
 }
 export function quoteDelivery(shopSlug: string, payload: DeliveryQuoteRequest, signal?: AbortSignal) {
@@ -362,6 +365,12 @@ export function quoteDelivery(shopSlug: string, payload: DeliveryQuoteRequest, s
     body: JSON.stringify(payload),
     signal,
   });
+}
+
+export function getAvailability(shopSlug: string, q: { outletId: number; orderType: "delivery" | "pickup"; from: string; days: number; productIds: number[] }, signal?: AbortSignal) {
+  const params = new URLSearchParams({ outletId: String(q.outletId), orderType: q.orderType, from: q.from, days: String(q.days) });
+  if (q.productIds.length) params.set("productIds", q.productIds.join(","));
+  return get<{ required: boolean; days: AvailableDay[] }>(`/public/${shopSlug}/availability?${params}`, { signal, cache: "no-store" });
 }
 
 export function createOrder(shopSlug: string, payload: CreateOrderPayload) {

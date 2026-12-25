@@ -19,6 +19,8 @@ import { AuditLogModule } from '../audit-log/audit-log.module';
 import { JobsModule } from '../jobs/jobs.module';
 import { OrderNotificationsModule } from '../orders/order-notifications.module';
 
+import { FulfilmentLimitsModule } from '../fulfilment-limits/fulfilment-limits.module';
+
 @Module({
   imports: [
     ProductsModule,
@@ -32,6 +34,7 @@ import { OrderNotificationsModule } from '../orders/order-notifications.module';
     AuditLogModule,
     JobsModule,
     OrderNotificationsModule,
+    FulfilmentLimitsModule,
   ],
   controllers: [
     DraftOrdersController,

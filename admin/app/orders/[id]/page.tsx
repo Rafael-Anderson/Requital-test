@@ -27,6 +27,7 @@ import OrderNotesSection from "@/components/OrderNotesSection";
 import TruncatedRef from "@/components/ui/TruncatedRef";
 import OrderReturnsSection from "@/components/OrderReturnsSection";
 import EditOrderItemsModal from "@/components/EditOrderItemsModal";
+import MoveOrderDialog, { canMove, OverLimitNote } from "@/components/orders/MoveOrder";
 import DeliveryPhotoCard, { DELIVERY_PHOTO_ROLES } from "@/components/orders/DeliveryPhotoCard";
 import RiderPanel from "@/components/riders/RiderPanel";
 import SliderDeliveryPanel from "@/components/SliderDeliveryPanel";
@@ -65,6 +66,7 @@ function DesktopOrder({ orderId }: { orderId: number }) {
   const [linkResult, setLinkResult] = useState<{ url: string; expiresAt: string } | null>(
     null,
   );
+  const [moving, setMoving] = useState(false);
   const [editingItems, setEditingItems] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [collectingCash, setCollectingCash] = useState(false);
@@ -269,7 +271,14 @@ function DesktopOrder({ orderId }: { orderId: number }) {
             : "No delivery date set"}
           {order.deliveryTimeSlot ? ` · ${order.deliveryTimeSlot}` : ""}
         </p>
+        {canWorkOrders(user) && canMove(order) && (
+          <Button size="sm" className="mt-3" onClick={() => setMoving(true)}>
+            Change date or time
+          </Button>
+        )}
       </Card>
+      <OverLimitNote className="mb-4" order={order} />
+      {moving && <MoveOrderDialog order={order} onClose={() => setMoving(false)} onMoved={() => void refresh()} />}
 
       <RiderPanel order={order} onChanged={refresh} className="mb-4 rounded-2xl bg-surface p-6 dark:bg-zinc-900" />
 

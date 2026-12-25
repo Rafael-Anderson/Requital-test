@@ -58,6 +58,8 @@ function paymentProviderRegistryFactory(
   return registry;
 }
 
+import { FulfilmentLimitsModule } from '../fulfilment-limits/fulfilment-limits.module';
+
 @Module({
   imports: [
     JobsModule,
@@ -69,6 +71,7 @@ function paymentProviderRegistryFactory(
     GiftCardsModule,
     WebhookLogModule,
     ShopAnalyticsModule,
+    FulfilmentLimitsModule,
   ],
   controllers: [
     PaymentLinkController,

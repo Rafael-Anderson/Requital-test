@@ -8,6 +8,7 @@ import { AcceptDeadline } from "@/components/channels/ChannelBadges";
 import OrderSourceTag from "@/components/OrderSourceTag";
 import DeliveryAssignmentTag from "@/components/orders/DeliveryAssignmentTag";
 import ItemPhotos from "@/components/orders/ItemPhotos";
+import { OverLimitTag } from "@/components/orders/MoveOrder";
 import RiderOfferTag from "@/components/riders/RiderOfferTag";
 import { CARD, SOFT, TITLE } from "@/components/phone/look";
 import { isMarketplaceChannel } from "@/lib/channels";
@@ -53,6 +54,7 @@ export default function PhoneOrderCard({ order, offer, ridersOn, canWork, on }: 
       <div className="flex min-h-6 items-center gap-2">
         <span className={`shrink-0 text-[17px] font-extrabold tabular-nums ${TITLE}`}>#{order.shopOrderNumber}</span>
         <OrderSourceTag order={order} always />
+        <OverLimitTag order={order} />
         <span
           className={`ms-auto flex shrink-0 items-center gap-1 text-sm font-semibold tabular-nums ${
             list === "new" ? (wait.late ? "text-danger-text dark:text-red-400" : "text-warning-text dark:text-amber-300") : SOFT
