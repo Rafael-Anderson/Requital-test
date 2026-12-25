@@ -8,6 +8,7 @@ import type { RiderOffer, RiderOrder } from "@/lib/rider";
 const nav = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), path: "/deliveries" }));
 vi.mock("next/navigation", () => ({ useRouter: () => nav, usePathname: () => nav.path }));
 vi.mock("@/components/rider/RouteMap", () => ({ useRouteMap: () => ({ box: { current: null }, state: "none" }) }));
+const PERSON = vi.hoisted(() => ({ id: 9, name: "Test Rider", role: "rider" }));
 const rider = vi.hoisted(() => ({
   me: vi.fn(), orders: vi.fn(), offers: vi.fn(), accept: vi.fn(), pickup: vi.fn(), photo: vi.fn(), deliver: vi.fn(), fail: vi.fn(),
   locationOn: vi.fn(), locationOff: vi.fn(),
@@ -15,7 +16,7 @@ const rider = vi.hoisted(() => ({
 const alerts = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("@/lib/api", async (real) => ({ ...(await real<typeof import("@/lib/api")>()), rider, alerts }));
 vi.mock("@/lib/useShopCurrency", () => ({ useShopCurrency: () => "AED" }));
-vi.mock("@/lib/auth-context", () => ({ useUserId: () => 9, useAuth: () => ({ user: { id: 9, name: "Test Rider", role: "rider" }, logout: vi.fn() }) }));
+vi.mock("@/lib/auth-context", () => ({ useUserId: () => 9, usePerson: () => PERSON, useAuth: () => ({ user: { id: 9, name: "Test Rider", role: "rider" }, logout: vi.fn() }) }));
 
 import { ApiError } from "@/lib/api";
 import { fakeIndexedDb } from "@/lib/idb-test";
@@ -69,6 +70,34 @@ afterEach(() => {
   cleanup();
   notInTheApp();
   localStorage.clear();
+});
+
+describe("the app opened with no signal", () => {
+  const nothing = () => [rider.me, rider.orders, rider.offers].forEach((f) => f.mockRejectedValue(noSignal()));
+  const last = (userId: number) => ({ data: JSON.stringify({ at: Date.now() - 600_000, user: { id: userId }, me, orders: [order()] }) });
+
+  it("shows the deliveries as last saved, says so, and lets the rider carry on", async () => {
+    nothing();
+    phone.answer("RequitalShell.riderKept", last(9));
+    rider.deliver.mockRejectedValue(noSignal());
+    await open("/deliveries");
+    expect(await screen.findByText(/No connection\. Deliveries as saved .*You can carry on with them/)).toBeInTheDocument();
+    expect(screen.getByText("No new orders without a signal")).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("link", { name: /1042/ }));
+    expect(window.location.pathname).toBe("/deliveries/orders/7");
+
+    answer([]);
+    await back();
+    await waitFor(() => expect(screen.queryByText(/as saved/)).toBeNull());
+  });
+
+  it("never shows what another person left on this phone", async () => {
+    nothing();
+    phone.answer("RequitalShell.riderKept", last(10));
+    await open("/deliveries");
+    expect((await screen.findAllByText("No connection")).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("link", { name: /1042/ })).toBeNull();
+  });
 });
 
 describe("a rider with no signal", () => {

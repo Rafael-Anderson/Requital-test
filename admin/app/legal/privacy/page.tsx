@@ -126,13 +126,18 @@ export default function PrivacyPage() {
             Alerts are delivered by Google (Android), Apple (iPhone) or the browser maker, and never contain a customer&apos;s name,
             phone number, address or an amount.
           </li>
+          <li>
+            Deliveries on a rider&apos;s phone: so that a rider can carry on with no signal, the app keeps their current deliveries on
+            the phone, encrypted, for one day at most. Signing out deletes them.
+          </li>
           <li>Fingerprint and face are checked by the phone itself. Requital never receives them.</li>
         </ul>
 
         <H2>Service providers</H2>
         <p>
           Requital uses service providers to host the service, store backups, send email and WhatsApp notifications, and read supplier
-          invoices for Scan to Stock (Anthropic). They process data only to provide those services to Requital.
+          invoices for Scan to Stock (Anthropic). Alerts on a phone are delivered by Google (Firebase Cloud Messaging) and Apple
+          (Apple Push Notification service). They process data only to provide those services to Requital.
         </p>
 
         <H2>Contact</H2>

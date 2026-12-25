@@ -40,6 +40,7 @@ They ring with the app closed and the phone locked. `backend/src/push/` decides 
 - **Who:** the person is still signed in on that phone, active, and may see that order in that branch. All of it is read again for every message, so signing out, removing somebody or a new role counts at once.
 - **What each person wants:** `alertchoice` holds the topics they switched off (`marketplace`, `orders`, `offers`, `deliveries`) and a mute with an end. It counts on every device, the website too.
 - **Once:** an order is claimed before it is announced (`staffPushedAt`), and every message about one order has the same tag. A person with the app and the website on one kind of phone hears the app only; if the app cannot be reached the website still gets it.
+- **Again:** a marketplace order nobody has answered rings a second time when half of the marketplace's time is gone (`channelorder.staffRungAgainAt`). Not after it was accepted, rejected or cancelled, and not where the marketplace gives no deadline (Talabat).
 - **Text:** number, items, pickup or delivery, branch, minutes left to accept. Never a name, phone, address or amount.
 - **Tap:** opens that order, that marketplace order, or that offer.
 - Android: a "ring" channel for orders and offers, a quiet one for the rest. The person can change both in the phone's own settings; the app says so when alerts are blocked or silent. An app that was "Force stopped" in the phone's settings gets nothing until it is opened.
@@ -64,6 +65,7 @@ Accept, picked up, photo, delivered, failed and cash are first written down on t
 - A refusal (the order was cancelled, given to somebody else, closed by the shop) drops the later steps of that delivery and tells the rider in plain words. Nothing on the server is overwritten. If the shop had already closed it with different cash, the rider is told that too.
 - Signing out with steps still waiting asks first.
 - Only in the app. The website works as before.
+- **Opened with no signal** (Android, app 1.2): the start screen opens `/deliveries?saved=1`. The empty screens come from the app's own worker (`/sw.js?app=1`), the deliveries as last loaded from the encrypted vault (`admin/lib/saved-rider.ts`, `SessionVault`), marked "Deliveries as saved 2:05 pm". They are at most a day old, and signing out, or an ended session, deletes them. A shop owner who delivers starts there only while they have deliveries. iPhone: not yet, its web view allows such a worker only with App-Bound Domains, which needs a signed build to try.
 
 ## Where a rider is
 

@@ -19,14 +19,14 @@ test("a link opens the page it names, and only ours", () => {
   ]) assert.equal(linkPath(link, ADMIN), path, link);
 });
 
-function setup({ answers, link, query = "", seen = {} }) {
+function setup({ answers, link, query = "", seen = {}, saved }) {
   const shown = [];
   const gone = [];
   const timers = [];
   const store = { ...seen };
   const screen = startScreen({
     native: async (plugin, method) => {
-      if (method === "settings") return { platform: "android", version: "1.0.0", adminUrl: ADMIN, apiUrl: "https://api.requital.io" };
+      if (method === "settings") return { platform: "android", version: "1.0.0", adminUrl: ADMIN, apiUrl: "https://api.requital.io", saved };
       if (method === "getLaunchUrl") return link ? { url: link } : {};
       const next = answers.shift();
       if (next instanceof Error) throw next;
@@ -56,6 +56,20 @@ test("no connection: says so, then carries on by itself to the page that failed"
   assert.deepEqual(s.gone, []);
   await s.timers[0]();
   assert.deepEqual(s.gone, [`${ADMIN}/orders/12`]);
+});
+
+test("a rider with no connection gets their saved deliveries, once", async () => {
+  const s = setup({ answers: [new Error("offline")], saved: true });
+  await s.screen.open();
+  assert.deepEqual(s.gone, [`${ADMIN}/deliveries?saved=1`]);
+  assert.deepEqual(s.shown, []);
+  // They could not be opened after all: the ordinary screen, and no going back and forth.
+  const back = setup({ answers: [new Error("offline"), ok], saved: true, query: "reason=offline&to=%2Fdeliveries%3Fsaved%3D1" });
+  await back.screen.open();
+  assert.equal(back.shown[0][0], "offline");
+  assert.deepEqual(back.gone, []);
+  await back.timers[0]();
+  assert.deepEqual(back.gone, [`${ADMIN}/`]);
 });
 
 test("a server that is down is not called a missing connection", async () => {

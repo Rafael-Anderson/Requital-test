@@ -25,8 +25,10 @@ function startScreen({ native, params, storage, go, show, timer = setTimeout }) 
   const SEEN = "requital_link";
   let waiting = null;
   let busy = false;
+  // Sent back from the saved deliveries: they did not open, so do not try them again.
+  let tried = /[?&]saved=1\b/.test(params.get("to") || "");
   let to = params.get("to");
-  if (to !== null && !to.startsWith("/")) to = "/";
+  if (to !== null && (tried || !to.startsWith("/"))) to = "/";
   let settings;
 
   // The link the app was opened with counts once: the phone keeps it for as long as the
@@ -69,6 +71,11 @@ function startScreen({ native, params, storage, go, show, timer = setTimeout }) 
   }
 
   function later(reason) {
+    // A rider on the road: their deliveries as last saved, kept in this app by the admin.
+    if (settings.saved && !tried) {
+      tried = true;
+      return go(settings.adminUrl + "/deliveries?saved=1");
+    }
     show(reason, {});
     waiting = timer(open, RETRY_MS);
   }

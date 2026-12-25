@@ -2,9 +2,11 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { rider } from "@/lib/api";
+import { usePerson } from "@/lib/auth-context";
 import { onShell, onPhone } from "@/lib/native";
 import { isNoAnswer, keepTrying, type RiderMe, type RiderOffer } from "@/lib/rider";
 import { withSteps, type WaitingOrder } from "@/lib/rider-queue";
+import { savedRider, saveRider } from "@/lib/saved-rider";
 import { clearNotifications, readPush, registerWorker, type PushState } from "@/lib/push";
 import { useQueue, type Queue } from "@/components/rider/useQueue";
 import { soundReady, startRinging, stopRinging, unlockSound } from "@/lib/ring";
@@ -26,6 +28,8 @@ interface RiderContextValue {
   failed: string | null;
   // The last question to the server got no answer.
   noConnection: boolean;
+  // The app was opened with no signal: what is shown was saved then. Null = from the server.
+  savedAt: number | null;
   soundOn: boolean;
   push: PushState | null;
   setPush: (state: PushState) => void;
@@ -53,6 +57,12 @@ export function RiderProvider({ children }: { children: React.ReactNode }) {
   const [offers, setOffers] = useState<LiveOffer[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
   const [noConnection, setNoConnection] = useState(false);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const user = usePerson();
+  const person = useRef(user);
+  useEffect(() => {
+    person.current = user;
+  }, [user]);
   const [soundOn, setSoundOn] = useState(false);
   const [push, setPush] = useState<PushState | null>(null);
   const gone = useRef(new Set<number>());
@@ -74,12 +84,31 @@ export function RiderProvider({ children }: { children: React.ReactNode }) {
       known.current = idKey(o.map((x) => x.id));
       setFailed(null);
       setNoConnection(false);
+      setSavedAt(null);
+      if (person.current) saveRider({ user: person.current, me: m, orders: o });
     } catch (err) {
       if (mine !== latest.current) return;
       if (isNoAnswer(err)) setNoConnection(true);
       setFailed(isNoAnswer(err) ? "No connection" : err instanceof Error ? err.message : "Something went wrong");
     }
   }, []);
+
+  // Opened with no signal: what was last saved, until the server answers.
+  const lost = noConnection && !me;
+  const userId = user?.id;
+  useEffect(() => {
+    if (!lost || userId === undefined) return;
+    let live = true;
+    void savedRider().then((s) => {
+      if (!live || s?.user.id !== userId) return;
+      setMe((now) => now ?? s.me);
+      setOrders((now) => now ?? s.orders);
+      setSavedAt(s.at);
+    });
+    return () => {
+      live = false;
+    };
+  }, [lost, userId]);
 
   const queue = useQueue(refresh);
   useEffect(() => {
@@ -196,8 +225,8 @@ export function RiderProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ me, orders, queue, offers, failed, noConnection, soundOn, push, setPush, refresh, setOnline, dropOffer }),
-    [me, orders, queue, offers, failed, noConnection, soundOn, push, refresh, setOnline, dropOffer],
+    () => ({ me, orders, queue, offers, failed, noConnection, savedAt, soundOn, push, setPush, refresh, setOnline, dropOffer }),
+    [me, orders, queue, offers, failed, noConnection, savedAt, soundOn, push, refresh, setOnline, dropOffer],
   );
   return <RiderContext.Provider value={value}>{children}</RiderContext.Provider>;
 }

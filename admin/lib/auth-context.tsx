@@ -9,6 +9,7 @@ import { homeFor } from "./access";
 import { forgetPerson } from "./push";
 import { forgetSteps } from "./rider-queue";
 import { isApp, openStart } from "./native";
+import { allowRider, forgetRider, openedSaved, savedRider } from "./saved-rider";
 import { openPage, reloadPage } from "./page-load";
 
 // Who used this browser last, by account id only.
@@ -82,22 +83,43 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // just 401s fast (same pattern as the platform tier's own bootstrap, see
   // platform-auth-context.tsx).
   useEffect(() => {
+    // The app was opened with no signal: a rider starts with what was last saved, and the
+    // answer below decides as soon as there is one.
+    let answered = false;
+    const saved = openedSaved()
+      ? savedRider().then((s) => {
+          if (!s) return false;
+          if (!answered) {
+            setUser(s.user);
+            setLoading(false);
+          }
+          return true;
+        })
+      : Promise.resolve(false);
     api
       .me()
       // A dead access cookie still gets one silent-refresh attempt inside
       // api.me() itself (apiFetch's 401 handling) before this ever rejects —
       // reaching .catch() here means the refresh cookie is gone/expired too.
-      .then(setUser)
-      .catch((err: unknown) => {
+      .then((me) => {
+        answered = true;
+        setUser(me);
+      })
+      .catch(async (err: unknown) => {
         // The phone app: no answer does not mean signed out. Its own first screen
         // waits for the connection and opens this page again.
         if (isApp() && !(err instanceof api.ApiError && (err.status === 401 || err.status === 403))) {
+          if (await saved) return;
           void openStart(err instanceof api.ApiError ? "server" : "offline", window.location.pathname + window.location.search);
           return new Promise<void>(() => {});
         }
+        answered = true;
+        void forgetRider();
         setUser(null);
       })
       .finally(() => setLoading(false));
+    // Once, when the app opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Any API call, anywhere in the app, that ends up fully logged out (both
@@ -108,7 +130,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // RequireAuth's existing logic, instead of leaving the merchant stuck on
   // a broken page until they happen to reload.
   useEffect(() => {
-    return api.onUnauthorized(() => setUser(null));
+    return api.onUnauthorized(() => {
+      // Signed out from elsewhere, or no longer on the team: their customers go too.
+      void forgetRider();
+      setUser(null);
+    });
   }, []);
 
   // Backstop for RequireAuth's impersonation-expiry handling (see
@@ -162,6 +188,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         openPage(homeFor(next));
         return;
       }
+      allowRider();
       setUser(next);
     },
     [setUser],
@@ -220,6 +247,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // server cannot be reached they are still signed in, so nothing is cleared.
   const logout = useCallback(async () => {
     await api.logout();
+    void forgetRider();
     if (isApp() && user) await forgetSteps(user.id).catch(() => undefined);
     await forgetPerson();
     openPage("/login");
@@ -233,6 +261,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+/** Whoever is signed in, also where no provider is around. */
+export const usePerson = () => useContext(AuthContext)?.user ?? null;
 export const useUserId = () => useContext(AuthContext)?.user?.id ?? null;
 
 export function useAuth() {

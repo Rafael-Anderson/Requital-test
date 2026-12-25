@@ -16,6 +16,8 @@ import { orderTag, PushService } from './push.service';
 const logger = createLogger('NewOrderPush');
 // A marketplace gives a shop minutes, so a few seconds matter.
 const SWEEP_MS = 4_000;
+// Somebody told late does not hear it twice within a minute.
+const AGAIN_AFTER_SECONDS = 60;
 const STAFF = `'admin', 'manager', 'branch', 'order_manager', 'cashier'`;
 
 // Sold on somebody else's platform, with their deadline. Shopify is the shop's own.
@@ -74,6 +76,7 @@ export class NewOrderPushService {
     if (!people.length) return;
     await this.newOrders(people);
     await this.notMatched(people);
+    await this.stillWaiting(people);
   }
 
   // Who may see an order of this branch, and was already asking when it came in.
@@ -187,6 +190,66 @@ export class NewOrderPushService {
           url: `/orders/marketplace?order=${c.id}`,
           tag: `marketplace-${c.id}`,
           ttlSeconds: 1800,
+        },
+      );
+    }
+  }
+
+  // Half the marketplace's time is gone and nobody has answered: once more. Only where
+  // the marketplace gave a deadline; without one there is no "half".
+  private async stillWaiting(people: RowDataPacket[]): Promise<void> {
+    const shops = [...new Set(people.map((p) => p.shopId as number))];
+    const now = new Date();
+    // Its own order may be cancelled here while the marketplace still waits.
+    const waiting = `c.staffRungAgainAt IS NULL AND c.acceptBy > ?
+          AND (c.state = 'needs_mapping' OR (c.state = 'pending_acceptance'
+               AND EXISTS (SELECT 1 FROM \`order\` o WHERE o.id = c.orderId AND o.shopId = c.shopId AND o.status = 'pending')))`;
+    const rows = await this.db.query<RowDataPacket[]>(
+      `SELECT c.id, c.shopId, c.outletId, c.provider, c.state, c.acceptBy, c.receivedAt, o.id AS orderId, o.shopOrderNumber
+         FROM channelorder c LEFT JOIN \`order\` o ON o.id = c.orderId AND o.shopId = c.shopId
+        WHERE c.shopId IN (${shops.map(() => '?').join(', ')}) AND ${waiting}
+          AND TIMESTAMPDIFF(SECOND, ?, c.acceptBy) * 2 <= TIMESTAMPDIFF(SECOND, c.receivedAt, c.acceptBy)
+          AND COALESCE(c.staffPushedAt, o.staffPushedAt) < NOW(3) - INTERVAL ${AGAIN_AFTER_SECONDS} SECOND
+          AND c.provider NOT IN ${OWN_SCREEN_PROVIDERS_SQL}
+        ORDER BY c.acceptBy LIMIT 100`,
+      [...shops, now, now],
+    );
+    for (const c of rows) {
+      // Accepted, rejected or cancelled a moment ago: the update finds nothing.
+      const mine = await this.db.execute(
+        `UPDATE channelorder c SET c.staffRungAgainAt = NOW(3) WHERE c.id = ? AND c.shopId = ? AND ${waiting}`,
+        [c.id, c.shopId, now],
+      );
+      if (mine.affectedRows !== 1) continue;
+      const name = MARKETPLACES.get(c.provider as string) ?? 'Marketplace';
+      const matched = c.state === 'pending_acceptance';
+      this.push.notify(
+        c.shopId as number,
+        await this.whoFor(
+          people,
+          c.shopId as number,
+          c.outletId as number,
+          c.receivedAt as Date,
+        ),
+        {
+          topic: 'marketplace',
+          title: matched
+            ? `${name} order #${c.shopOrderNumber} is still waiting`
+            : `${name} order still needs you`,
+          body: [
+            matched ? 'Nobody has accepted it yet' : 'Match its items to accept it',
+            minutesLeft(c.acceptBy as Date | null),
+          ]
+            .filter(Boolean)
+            .join(', '),
+          url: matched
+            ? `/orders?orderId=${c.orderId}`
+            : `/orders/marketplace?order=${c.id}`,
+          // The same tag: it takes the place of the first one and rings again.
+          tag: matched
+            ? orderTag(c.orderId as number)
+            : `marketplace-${c.id}`,
+          ttlSeconds: 600,
         },
       );
     }
