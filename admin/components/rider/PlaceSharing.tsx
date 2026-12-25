@@ -55,7 +55,7 @@ export function WhySheet({ onClose, onYes }: { onClose: () => void; onYes: () =>
 /** In the app: runs with the first pick-up and stops with the last delivery. */
 export default function PlaceSharing() {
   const app = useIsApp();
-  const { queue } = useRider();
+  const { queue, noConnection } = useRider();
   const carrying = useCarrying();
   const [asking, setAsking] = useState(false);
   // The shop has to have the pick-up first.
@@ -77,7 +77,8 @@ export default function PlaceSharing() {
     };
   }, [app, carrying, settled]);
 
-  if (!asking || !carrying) return null;
+  // With no signal the shop could not see it anyway: asked when there is one.
+  if (!asking || !carrying || noConnection) return null;
   return (
     <WhySheet
       onClose={() => {
