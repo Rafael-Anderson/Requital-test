@@ -15,7 +15,7 @@ import { Amounts, EmptyCard, InkCard, MAIN, RiderScreen, SOFT, TITLE } from "@/c
 const FIRST = 3;
 
 export default function TodayPage() {
-  const { me, orders, queue, failed, soundOn, refresh, setOnline } = useRider();
+  const { me, orders, queue, failed, savedAt, soundOn, refresh, setOnline } = useRider();
   const currency = useShopCurrency();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -98,7 +98,9 @@ export default function TodayPage() {
         </section>
       )}
       <div className="mt-4">
-        {me.isOnline ? (
+        {savedAt !== null ? (
+          <EmptyCard icon={Radio} title="No new orders without a signal" text="They come in as soon as your phone is connected" />
+        ) : me.isOnline ? (
           <EmptyCard icon={Radio} title="Waiting for new orders" text={soundOn ? "Your phone rings when one comes in" : "Tap once so your phone can ring"} />
         ) : (
           <EmptyCard icon={Moon} title="You are offline" text="New orders do not come to you now">

@@ -194,6 +194,10 @@ export const lockOpen = (title: string) => ask<{ result: LockAnswer }>("lockOpen
 export const lockDone = () => ask("lockOpen", { done: true });
 export const lockShown = () => ask("lockShown");
 
+// Since app 1.2, Android: null in every other app.
+export const riderKeep = (data: string | null, opens: boolean) => ask("riderKeep", data === null ? {} : { data, opens });
+export const riderKept = () => ask<{ data?: string }>("riderKept");
+
 /** A short tap under the finger: "it is done", or "no" for a refusal. */
 export const buzz = (kind?: "no") => void ask("buzz", kind ? { kind } : {});
 

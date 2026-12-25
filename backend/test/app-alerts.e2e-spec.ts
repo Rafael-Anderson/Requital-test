@@ -438,6 +438,68 @@ describe('Alerts in the phone app', () => {
     expect(app).toEqual([]);
   });
 
+  it('rings a second time at half the marketplace time, and only while nobody has answered', async () => {
+    const p = await person('order_manager');
+    await appOn((await login(p.email)).accessToken);
+    const con = await fx.db.execute(
+      `INSERT INTO channelconnection (shopId, outletId, provider) VALUES (?, ?, 'deliveroo')`,
+      [shop.shopId, second],
+    );
+    await fx.db.execute(
+      `UPDATE pushsubscription SET createdAt = NOW(3) - INTERVAL 1 HOUR WHERE shopId = ?`,
+      [shop.shopId],
+    );
+    // Told `told` seconds ago, with `left` of its seconds still to go.
+    const waiting = async (
+      left: number | null,
+      told: number,
+      state: string,
+      status = 'pending',
+    ) => {
+      const orderId = await order({ source: 'deliveroo' });
+      await fx.db.execute(
+        `UPDATE \`order\` SET status = ?, staffPushedAt = NOW(3) - INTERVAL ? SECOND WHERE id = ?`,
+        [status, told, orderId],
+      );
+      await fx.db.execute(
+        `INSERT INTO channelorder (shopId, connectionId, outletId, provider, externalOrderId, orderId, state, externalStatus, acceptBy, currency, payloadHash, receivedAt, updatedAt)
+         VALUES (?, ?, ?, 'deliveroo', ?, ?, ?, 'new', NOW(3) + INTERVAL ? SECOND, 'AED', 'x', NOW(3) - INTERVAL ? SECOND, NOW(3))`,
+        [
+          shop.shopId,
+          con.insertId,
+          shop.outletId,
+          `d-${randomBytes(4).toString('hex')}`,
+          orderId,
+          state,
+          left,
+          told,
+        ],
+      );
+      return orderId;
+    };
+    await waiting(300, 120, 'pending_acceptance'); // more than half is left
+    await waiting(100, 320, 'accepted', 'confirmed');
+    await waiting(100, 320, 'rejected', 'cancelled');
+    await waiting(100, 320, 'cancelled_upstream', 'cancelled');
+    await waiting(100, 320, 'pending_acceptance', 'cancelled');
+    await waiting(-5, 425, 'pending_acceptance'); // too late to help
+    await waiting(null, 320, 'pending_acceptance'); // no deadline known
+    await waiting(20, 30, 'pending_acceptance'); // told half a minute ago
+    const due = await waiting(200, 220, 'pending_acceptance');
+    await Promise.all([sweep(), sweep()]);
+    await sweep();
+    expect(app).toHaveLength(1);
+    expect(app[0].data).toMatchObject({
+      url: `/orders?orderId=${due}`,
+      tag: `order-${due}`,
+      topic: 'marketplace',
+      body: 'Nobody has accepted it yet, 3 minutes to accept',
+    });
+    expect(app[0].data.title).toMatch(
+      /^Deliveroo order #\d+ is still waiting$/,
+    );
+  });
+
   it('reaches an iPhone through Apple', async () => {
     const seen: AppleRequest[] = [];
     let answer: { status: number; reason: string | null } = {

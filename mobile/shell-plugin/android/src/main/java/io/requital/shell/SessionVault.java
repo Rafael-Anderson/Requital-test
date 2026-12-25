@@ -19,6 +19,10 @@ import javax.crypto.spec.GCMParameterSpec;
  * cookie jar only for the moment the page renews its session, and taken out again.
  *
  * The page never sees the token, and nothing here writes it to a log.
+ *
+ * The same key also locks away a rider's deliveries as last seen, so that they are there
+ * when the app is opened with no signal. They name customers: they go with the session,
+ * and after a day.
  */
 final class SessionVault {
 
@@ -26,6 +30,10 @@ final class SessionVault {
     private static final String STORE = "requital_vault";
     private static final String VALUE = "session";
     private static final String PATH = "/auth/refresh";
+    private static final String RIDER = "rider";
+    private static final String RIDER_AT = "riderAt";
+    private static final String RIDER_OPENS = "riderOpens";
+    private static final long A_DAY = 24 * 60 * 60 * 1000L;
 
     private final SharedPreferences prefs;
     private final CookieManager jar = CookieManager.getInstance();
@@ -46,7 +54,7 @@ final class SessionVault {
         // A token already in the jar is newer: the app was closed between a renewal
         // and stow(). Keep that one, or the server would see an old token used twice.
         stow();
-        String token = read();
+        String token = read(VALUE);
         if (token != null) jar.setCookie(url, name + "=" + token + attributes(60));
     }
 
@@ -55,15 +63,31 @@ final class SessionVault {
         String token = inJar();
         if (token == null) return;
         // If the Keystore refuses, the token stays in the jar: signed in, as in a browser.
-        if (!write(token)) return;
+        if (!write(VALUE, token)) return;
         jar.setCookie(url, name + "=" + attributes(0));
         jar.flush();
     }
 
     synchronized void forget() {
-        prefs.edit().remove(VALUE).commit();
+        prefs.edit().clear().commit();
         jar.removeAllCookies(null);
         jar.flush();
+    }
+
+    /** `opens`: the app may start with these when there is no signal. Null takes them away. */
+    synchronized boolean keepRider(String data, boolean opens) {
+        if (data == null) return prefs.edit().remove(RIDER).remove(RIDER_AT).remove(RIDER_OPENS).commit();
+        return write(RIDER, data) && prefs.edit().putLong(RIDER_AT, System.currentTimeMillis()).putBoolean(RIDER_OPENS, opens).commit();
+    }
+
+    synchronized String rider() {
+        long age = System.currentTimeMillis() - prefs.getLong(RIDER_AT, 0);
+        if (age < 0 || age > A_DAY) keepRider(null, false);
+        return read(RIDER);
+    }
+
+    boolean riderOpens() {
+        return prefs.getBoolean(RIDER_OPENS, false) && rider() != null;
     }
 
     private String attributes(int seconds) {
@@ -96,20 +120,20 @@ final class SessionVault {
         return maker.generateKey();
     }
 
-    private boolean write(String token) {
+    private boolean write(String name, String text) {
         try {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.ENCRYPT_MODE, key());
-            byte[] sealed = cipher.doFinal(token.getBytes(StandardCharsets.UTF_8));
+            byte[] sealed = cipher.doFinal(text.getBytes(StandardCharsets.UTF_8));
             String value = Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP) + ":" + Base64.encodeToString(sealed, Base64.NO_WRAP);
-            return prefs.edit().putString(VALUE, value).commit();
+            return prefs.edit().putString(name, value).commit();
         } catch (Exception e) {
             return false;
         }
     }
 
-    private String read() {
-        String value = prefs.getString(VALUE, null);
+    private String read(String name) {
+        String value = prefs.getString(name, null);
         if (value == null) return null;
         try {
             String[] parts = value.split(":");
@@ -118,7 +142,7 @@ final class SessionVault {
             return new String(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)), StandardCharsets.UTF_8);
         } catch (Exception e) {
             // The key is gone (phone restored, lock screen reset): sign in again.
-            prefs.edit().remove(VALUE).commit();
+            prefs.edit().remove(name).commit();
             return null;
         }
     }

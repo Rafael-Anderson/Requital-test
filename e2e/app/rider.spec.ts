@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN, adb, APP, bar, fresh, page, setUp, sh, shot, signal, signIn, start, tapOn, takePicture, tidy, wait } from './phone';
+import { ADMIN, adb, APP, bar, fresh, kept, page, setUp, sh, shot, signal, signIn, start, tapOn, takePicture, tidy, wait } from './phone';
 import { offer, openShop, person, shop, sql, stateOf } from './people';
 
 // A rider's whole day, with and without a signal.
@@ -113,15 +113,50 @@ test('every step without a signal waits, says so, survives a restart and is sent
   await shot('43-waiting-to-be-sent');
   expect(await stateOf(o.id)).not.toBe('delivered');
 
-  // The phone was switched off meanwhile.
-  await signal(true);
+  // The phone was switched off meanwhile, and there is still no signal.
   await start();
+  await expect(page.getByText('Not sent yet').first()).toBeVisible({ timeout: 60_000 });
+  await signal(true);
   await expect.poll(() => stateOf(o.id), { timeout: 90_000 }).toBe('delivered');
   await expect(page.getByText('Waiting to be sent')).toHaveCount(0, { timeout: 30_000 });
   // Once: one delivery, one photo, the cash one time.
   const stops = await sql('SELECT status, cashCollectedAmount, codExpected FROM deliveryrunstop WHERE orderId = ?', [o.id]);
   expect(stops).toHaveLength(1);
   expect(stops[0].cashCollectedAmount).toBe(stops[0].codExpected);
+});
+
+test('opened from closed with no signal: the deliveries as last saved, and the rider carries on', async () => {
+  const o = await offer(true);
+  await accept();
+  await button('I have picked it up').click();
+  await button('Not now').click();
+  await expect(button('Mark as delivered')).toBeVisible();
+  await expect.poll(() => kept('requital_vault'), { timeout: 60_000 }).toContain('name="riderOpens" value="true"');
+  const vault = await kept('requital_vault');
+  expect(vault).toMatch(/name="rider">[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+</);
+  expect(vault).not.toMatch(/Layla|Jumeirah/);
+
+  await signal(false);
+  await start();
+  await expect(page.getByText(/No connection\. Deliveries as saved/)).toBeVisible({ timeout: 60_000 });
+  await shot('47-opened-with-no-signal');
+  await page.getByRole('link', { name: new RegExp(`#${o.number}`) }).click();
+  await expect(button('Mark as delivered')).toBeVisible();
+  await shot('48-saved-delivery');
+  await picture();
+  await button('Mark as delivered').click();
+  await button('Yes, all of it').click();
+  await expect(page.getByText('Not sent yet').first()).toBeVisible({ timeout: 40_000 });
+  await signal(true);
+  await expect.poll(() => stateOf(o.id), { timeout: 90_000 }).toBe('delivered');
+  await expect(page.getByText(/as saved/)).toHaveCount(0, { timeout: 30_000 });
+
+  // Signed out: nothing of it is left on the phone.
+  await bar().getByRole('link', { name: 'Me' }).click();
+  await page.getByText('Sign out').first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByLabel('Email or phone')).toBeVisible({ timeout: 60_000 });
+  expect(await kept('requital_vault')).not.toContain('rider');
 });
 
 test('refusing the location holds nothing up; an order the shop took back is told, not overwritten', async () => {
@@ -153,7 +188,8 @@ test('signing out with steps still waiting asks first', async () => {
   await signal(false);
   await button('I have picked it up').click();
   await expect(page.getByText('The shop does not have your last step yet', { exact: false })).toBeVisible({ timeout: 40_000 });
-  await button('Not now').click();
+  // The question about the phone's place waits for a signal.
+  await expect(page.getByText('Show your shop where you are?')).toHaveCount(0);
   await button('Back').click();
   await bar().getByRole('link', { name: 'Me' }).click();
   await shot('45-rider-me');

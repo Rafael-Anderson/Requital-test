@@ -119,6 +119,8 @@ public class ShellPlugin extends Plugin {
         out.put("platform", "android");
         out.put("adminUrl", adminUrl);
         out.put("apiUrl", getConfig().getString("apiUrl"));
+        // With no signal the start screen opens the rider's deliveries as last saved.
+        out.put("saved", vault.riderOpens());
         try {
             out.put("version", getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0).versionName);
         } catch (PackageManager.NameNotFoundException e) {
@@ -188,6 +190,21 @@ public class ShellPlugin extends Plugin {
             bridge.getWebView().clearCache(true);
         });
         call.resolve();
+    }
+
+    /** A rider's deliveries for an app opened with no signal: admin/lib/saved-rider.ts. */
+    @PluginMethod
+    public void riderKeep(PluginCall call) {
+        if (vault.keepRider(call.getString("data"), Boolean.TRUE.equals(call.getBoolean("opens", false)))) call.resolve();
+        else call.reject("not saved");
+    }
+
+    @PluginMethod
+    public void riderKept(PluginCall call) {
+        JSObject out = new JSObject();
+        String data = vault.rider();
+        if (data != null) out.put("data", data);
+        call.resolve(out);
     }
 
     @PluginMethod

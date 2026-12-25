@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { Banknote, ChevronLeft, CloudUpload, Home, Motorbike, User, WifiOff, type LucideIcon } from "lucide-react";
 import RequitalLogo from "@/components/brand/RequitalLogo";
 import Money from "@/components/Money";
+import { clockTime } from "@/lib/rider";
 import { useGo } from "@/lib/useGo";
 import { useIsApp } from "@/lib/useIsApp";
 import PhoneBar from "@/components/phone/PhoneBar";
@@ -44,16 +45,17 @@ export function OnlineSwitch() {
 }
 
 export function NoConnection() {
-  const { noConnection, queue } = useRider();
+  const { me, noConnection, savedAt, queue } = useRider();
   const app = useIsApp();
   const n = queue.waiting;
   if (!noConnection && !n) return null;
   const steps = `${n} ${n === 1 ? "step waits" : "steps wait"} on this phone`;
+  const asOf = savedAt !== null && me ? `. Deliveries as saved ${clockTime(new Date(savedAt), me.timezone)}` : "";
   const Icon = noConnection ? WifiOff : CloudUpload;
   return (
     <div role="status" className="flex items-center justify-center gap-2 bg-warning-bg px-4 py-2.5 text-center text-sm font-semibold text-warning-text dark:bg-amber-500/15 dark:text-amber-300">
       <Icon className="size-4 shrink-0" aria-hidden="true" />
-      {!noConnection ? `Sending. ${steps}` : n ? `No connection. ${steps}` : app ? "No connection. You can carry on with your deliveries" : "No connection. Trying again by itself"}
+      {!noConnection ? `Sending. ${steps}` : n ? `No connection. ${steps}${asOf}` : asOf ? `No connection${asOf}. You can carry on with them` : app ? "No connection. You can carry on with your deliveries" : "No connection. Trying again by itself"}
     </div>
   );
 }
