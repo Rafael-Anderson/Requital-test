@@ -154,6 +154,7 @@ test('opened from closed with no signal: the deliveries as last saved, and the r
   // Signed out: nothing of it is left on the phone.
   await bar().getByRole('link', { name: 'Me' }).click();
   await page.getByText('Sign out').first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByLabel('Email or phone')).toBeVisible({ timeout: 60_000 });
   expect(await kept('requital_vault')).not.toContain('rider');
 });
@@ -187,7 +188,8 @@ test('signing out with steps still waiting asks first', async () => {
   await signal(false);
   await button('I have picked it up').click();
   await expect(page.getByText('The shop does not have your last step yet', { exact: false })).toBeVisible({ timeout: 40_000 });
-  await button('Not now').click();
+  // The question about the phone's place waits for a signal.
+  await expect(page.getByText('Show your shop where you are?')).toHaveCount(0);
   await button('Back').click();
   await bar().getByRole('link', { name: 'Me' }).click();
   await shot('45-rider-me');
