@@ -13,6 +13,7 @@ import { CurrencyRatesModule } from '../currency-rates/currency-rates.module';
 import { RegionsModule } from '../regions/regions.module';
 import { GiftCardsModule } from '../gift-cards/gift-cards.module';
 import { StoreCreditModule } from '../store-credit/store-credit.module';
+import { FulfilmentLimitsModule } from '../fulfilment-limits/fulfilment-limits.module';
 import { LoyaltyModule } from '../loyalty/loyalty.module';
 
 @Module({
@@ -29,6 +30,7 @@ import { LoyaltyModule } from '../loyalty/loyalty.module';
     RegionsModule,
     StoreCreditModule,
     LoyaltyModule,
+    FulfilmentLimitsModule,
     GiftCardsModule,
   ],
   controllers: [OrdersController],

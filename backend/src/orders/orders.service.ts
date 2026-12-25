@@ -75,6 +75,7 @@ import { releaseDiscountRedemption } from '../discounts/release-redemption';
 import { markInvoicesSuperseded } from '../invoices/invoice-superseded';
 import { computeOrderTotals } from '../public/order-pricing';
 import { CurrencyRatesService } from '../currency-rates/currency-rates.service';
+import { FulfilmentLimitsService } from '../fulfilment-limits/fulfilment-limits.service';
 import { LoyaltyService } from '../loyalty/loyalty.service';
 import { StoreCreditService } from '../store-credit/store-credit.service';
 import { RegionsService, attachRegion } from '../regions/regions.service';
@@ -191,6 +192,7 @@ export class OrdersService {
     private readonly storeCreditService: StoreCreditService,
     private readonly giftCardsService: GiftCardsService,
     private readonly loyaltyService: LoyaltyService,
+    private readonly fulfilmentLimits: FulfilmentLimitsService,
   ) {}
 
   async findAll(ctx: TenantContext, query: ListOrdersQueryDto) {
@@ -670,6 +672,36 @@ export class OrdersService {
       );
     });
 
+    // The shop's own limits: staff are warned, and may go over. A customer paying the
+    // shop's link is never stopped here (the shop is told, see afterPayment).
+    const byCustomer = draft?.adminSource === 'payment_link';
+    const overLimit = byCustomer
+      ? []
+      : await this.fulfilmentLimits.assertStaffMay(
+          ctx.shopId,
+          {
+            outletId,
+            orderType: dto.orderType,
+            day: dto.deliveryDate?.slice(0, 10),
+            slot: dto.deliveryTimeSlot,
+            productIds: itemsData.map((d) => d.productId),
+            subtotal: itemsData.reduce(
+              (sum, d) => sum + Number(d.priceAtPurchase) * d.quantity,
+              0,
+            ),
+          },
+          dto.allowOverLimit,
+        );
+    const place = byCustomer
+      ? null
+      : await this.fulfilmentLimits.staffClaim(
+          ctx.shopId,
+          outletId,
+          dto.orderType,
+          dto.deliveryDate?.slice(0, 10),
+          dto.deliveryTimeSlot,
+        );
+
     const customer = await this.customersService.findOrCreateForOrder(
       ctx.shopId,
       {
@@ -686,7 +718,20 @@ export class OrdersService {
     );
 
     const orderId = await this.db.transaction(async (conn) => {
-      // Must stay the first statement: see assertPerCustomerLimit.
+      // Locks first, counts after (see PublicService.placeOrder).
+      if (place) {
+        await this.fulfilmentLimits.lockDay(conn, place);
+        if (discount)
+          await this.storeCreditService.lockCustomer(
+            conn,
+            ctx.shopId,
+            customer.id,
+          );
+        // Free when staff looked, taken by a shopper since.
+        if (!overLimit.length)
+          await this.fulfilmentLimits.assertPlaceLeft(conn, place);
+      }
+      // Must come before any other plain read: see assertPerCustomerLimit.
       if (discount) {
         await this.discountsService.assertPerCustomerLimit(
           conn,
@@ -838,6 +883,12 @@ export class OrdersService {
         consumedRows,
       );
 
+      if (overLimit.length) {
+        await conn.query(
+          `UPDATE \`order\` SET overLimit = 'staff' WHERE id = ? AND shopId = ?`,
+          [newOrderId, ctx.shopId],
+        );
+      }
       if (draft) {
         await conn.query(
           `UPDATE \`order\` SET draftOrderId = ?, createdByUserId = ?, adminSource = ?,

@@ -12,6 +12,7 @@ import {
   IsPositive,
   IsString,
   Matches,
+  Max,
   MaxLength,
   Min,
   ValidateNested,
@@ -161,7 +162,9 @@ export class CreateProductDto {
   isNew?: boolean;
 
   @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'newUntil must be a YYYY-MM-DD date' })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'newUntil must be a YYYY-MM-DD date',
+  })
   newUntil?: string | null;
 
   // Per-product override of shop.estimatedDeliveryTime{From,To,Unit} (PDP
@@ -246,6 +249,14 @@ export class CreateProductDto {
   @IsOptional()
   @IsIn(WEIGHT_UNITS)
   weightUnit?: WeightUnit;
+
+  // Minutes of notice this product needs. 0 = none of its own.
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(60 * 24 * 60)
+  leadMinutes?: number;
 
   // Single free-text field, not Shopify's full package-profile system
   // (explicitly descoped in the task) — e.g. "20 x 15 x 10 cm".

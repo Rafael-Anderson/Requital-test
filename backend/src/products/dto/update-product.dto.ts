@@ -12,6 +12,7 @@ import {
   IsPositive,
   IsString,
   Matches,
+  Max,
   MaxLength,
   Min,
   ValidateNested,
@@ -85,7 +86,9 @@ export class UpdateProductDto {
   isNew?: boolean;
 
   @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'newUntil must be a YYYY-MM-DD date' })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'newUntil must be a YYYY-MM-DD date',
+  })
   newUntil?: string | null;
 
   // Per-product estimated-delivery-time override — see CreateProductDto's
@@ -160,6 +163,14 @@ export class UpdateProductDto {
   @IsOptional()
   @IsIn(WEIGHT_UNITS)
   weightUnit?: WeightUnit;
+
+  // Minutes of notice this product needs. 0 = none of its own.
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(60 * 24 * 60)
+  leadMinutes?: number;
 
   @IsOptional()
   @IsString()

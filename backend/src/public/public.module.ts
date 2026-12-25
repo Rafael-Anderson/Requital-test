@@ -31,6 +31,7 @@ import { ReviewsModule } from '../reviews/reviews.module';
 import { CustomerAuthModule } from '../customer-auth/customer-auth.module';
 import { StoreCreditModule } from '../store-credit/store-credit.module';
 import { StorageModule } from '../storage/storage.module';
+import { FulfilmentLimitsModule } from '../fulfilment-limits/fulfilment-limits.module';
 import { NewsletterModule } from '../newsletter/newsletter.module';
 
 @Module({
@@ -63,6 +64,7 @@ import { NewsletterModule } from '../newsletter/newsletter.module';
     CustomerAuthModule,
     StoreCreditModule,
     NewsletterModule,
+    FulfilmentLimitsModule,
     StorageModule,
   ],
   controllers: [

@@ -62,6 +62,7 @@ function buildService(db: DatabaseService) {
     unused, // newsletterConfirm
     unused, // collectionRules
     unused, // nomodConfirm
+    unused, // fulfilmentLimits
   );
   return { service, jwtService };
 }

@@ -17,6 +17,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { IsCalendarDay } from '../../fulfilment-limits/dto/is-calendar-day';
 import { MAX_LINE_QUANTITY, MAX_ORDER_LINES } from '../../common/order-limits';
 
 class QuoteItemInput {
@@ -79,6 +80,11 @@ export class QuoteDeliveryDto {
   @IsString()
   @MaxLength(64)
   discountCode?: string;
+
+  // The chosen date: some dates have their own delivery fee and minimum.
+  @IsOptional()
+  @IsCalendarDay()
+  deliveryDate?: string;
 
   @IsArray()
   @ArrayNotEmpty()
