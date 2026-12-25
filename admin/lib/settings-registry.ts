@@ -50,6 +50,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { href: "/settings/business/tax-classes", label: "Tax Classes", description: "Standard, zero-rated and exempt tax treatments" },
       { href: "/settings/selling/products-stock", label: "Products and stock", description: "Auto-deduct ingredient stock and how the product editor opens" },
       { href: "/settings/selling/loyalty", label: "Loyalty", description: "Points customers earn on delivered orders" },
+      { href: "/settings/selling/gifts", label: "Gifts", description: "Gift options at checkout, saved recipients and date reminders" },
       { href: "/integrations/payments", label: "Payments", description: "Card processor and gateway credentials", external: true },
     ],
   },
@@ -158,6 +159,8 @@ const SETTINGS: SettingEntry[] = [
   { label: "Weekly sales digest", page: "/settings/notifications", keywords: "report monday email" },
   { label: "Low-stock summary email", page: "/settings/notifications", keywords: "digest inventory" },
   { label: "Auto-deduct ingredient stock", page: "/settings/selling/products-stock", keywords: "inventory" },
+  { label: "Gift options at checkout", page: "/settings/selling/gifts", keywords: "hide prices surprise recipient present card message" },
+  { label: "Date reminders", page: "/settings/selling/gifts", keywords: "occasion birthday anniversary email recipient" },
   { label: "Product editor mode", page: "/settings/selling/products-stock", keywords: "simple advanced" },
   // Domain
   { label: "Custom domain", page: "/settings/business/domain", keywords: "dns verification subdomain" },

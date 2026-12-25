@@ -319,6 +319,7 @@ export default function DeliveryRunDetailPage() {
                 <div className="text-xs max-md:text-sm text-text-muted">
                   {[s.order.customerAddress, s.order.area, s.order.regionName].filter(Boolean).join(", ")} &middot; {s.order.contactPhone ?? s.order.customerPhone}
                 </div>
+                {s.order.giftNote && <div className="text-xs max-md:text-sm font-medium text-accent-text dark:text-accent">{s.order.giftNote}</div>}
                 {s.order.deliveryNotes && <div className="text-xs max-md:text-sm text-text-muted">Notes: {s.order.deliveryNotes}</div>}
                 {s.status === "failed" && s.failureReason && (
                   <div className="text-xs text-red-600 dark:text-red-400">{FAILURE_LABEL[s.failureReason] ?? s.failureReason}</div>

@@ -97,6 +97,16 @@ describe("driver page", () => {
     expect(screen.getByTestId("driver-customer-line")).toHaveTextContent("0501112233");
   });
 
+  it("never names a sender who asked to stay secret, and says it is a surprise", async () => {
+    api.driverGetRun.mockResolvedValue(
+      view([stop({ customerName: "", customerPhone: "", contactName: "Sara", contactPhone: "0502223344", contactIsReceiver: true, giftNote: "Surprise gift. Do not tell them who it is from" })]),
+    );
+    render(<Page />);
+    await screen.findByText("Sara");
+    expect(screen.queryByTestId("driver-customer-line")).toBeNull();
+    expect(screen.getByTestId("gift-note")).toHaveTextContent("Surprise gift");
+  });
+
   it("falls back to the customer as the contact when there is no receiver", async () => {
     api.driverGetRun.mockResolvedValue(view([stop({ contactName: "Layla", contactPhone: "0501112233", contactIsReceiver: false })]));
     render(<Page />);

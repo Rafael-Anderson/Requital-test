@@ -48,7 +48,9 @@ export interface RiderOrder {
   contactName: string;
   contactPhone: string;
   contactIsReceiver: boolean;
+  // Empty when the sender asked to stay secret.
   customerName: string;
+  giftNote?: string | null;
   address: string;
   street: string | null;
   areaName: string | null;

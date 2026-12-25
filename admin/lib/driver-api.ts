@@ -22,8 +22,10 @@ export interface DriverStop {
   status: "pending" | "delivered" | "failed";
   failureReason: string | null;
   orderNumber: number;
+  // Both empty when the sender asked to stay secret.
   customerName: string;
   customerPhone: string;
+  giftNote?: string | null;
   // The person who gets the order, when it is not the customer. contact* is who the
   // driver calls and hands over to: the receiver, else the customer.
   receiverName?: string | null;

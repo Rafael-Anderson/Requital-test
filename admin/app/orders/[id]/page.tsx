@@ -1,5 +1,7 @@
 "use client";
 
+import GiftBanner from "@/components/GiftBanner";
+import { giftNote } from "@/lib/gift";
 import AdminOrderSource from "@/components/AdminOrderSource";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -223,6 +225,7 @@ function DesktopOrder({ orderId }: { orderId: number }) {
         {order.customerEmail && (
           <p className="text-sm text-text-muted">{order.customerEmail}</p>
         )}
+        <GiftBanner note={giftNote(order)} className="mt-3" />
         {order.receiverName && order.receiverPhone && (
           <div className="mt-3" data-testid="order-receiver">
             <h3 className="text-sm font-medium">Receiver</h3>

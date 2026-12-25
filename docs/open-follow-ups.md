@@ -63,7 +63,7 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 - No merchant screen: `GET /audit-log`, `/channels/stats`, channel prep time (no provider implements it), replaying a channel event, deleting a channel mapping.
 - No staff screen: the currency-rates editor, `zone-mapping-status`, shops without a subscription.
 - The draft-order routes `/complete` and `/send-invoice` have no caller.
-- Decided but not built: gift mode at checkout (D13), saved recipients and occasion reminders (D13), WhatsApp merchant alerts with Confirm and Reject buttons (D15, needs Meta templates), benchmarking between shops (D12, needs a lawyer).
+- Decided but not built: marketing to gift recipients who agree on a landing page (the rest of D13, needs a lawyer), reminders by WhatsApp, WhatsApp merchant alerts with Confirm and Reject buttons (D15, needs Meta templates), benchmarking between shops (D12, needs a lawyer).
 
 ## Security and platform
 

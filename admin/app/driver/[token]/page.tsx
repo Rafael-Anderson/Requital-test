@@ -1,5 +1,6 @@
 "use client";
 
+import GiftBanner from "@/components/GiftBanner";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import {
@@ -101,11 +102,12 @@ function StopCard({
           <a href={`tel:${stop.contactPhone ?? stop.customerPhone}`} className="inline-block py-1 text-base font-medium text-accent-text underline">
             {stop.contactPhone ?? stop.customerPhone}
           </a>
-          {stop.contactIsReceiver && (
+          {stop.contactIsReceiver && stop.customerName && (
             <p className="text-xs text-zinc-500" data-testid="driver-customer-line">
               Ordered by {stop.customerName} (<span dir="ltr">{stop.customerPhone}</span>)
             </p>
           )}
+          <GiftBanner note={stop.giftNote} className="my-2" />
           <p className="text-sm">{stop.address}</p>
           <a href={mapsUrl(stop.address)} target="_blank" rel="noopener noreferrer" className="inline-block py-1 text-sm font-medium text-accent-text underline">
             Open in Maps

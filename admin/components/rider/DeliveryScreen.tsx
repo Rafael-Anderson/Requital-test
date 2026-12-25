@@ -1,5 +1,6 @@
 "use client";
 
+import GiftBanner from "@/components/GiftBanner";
 import { useEffect, useRef, useState } from "react";
 import { Banknote, Camera, Check, ChevronLeft, CloudUpload, Images, MapPin, MessageCircleMore, Navigation, Package, PackageCheck, Phone, Store } from "lucide-react";
 import { ApiError, rider } from "@/lib/api";
@@ -173,7 +174,7 @@ function Delivery({ order }: { order: WaitingOrder }) {
             <div className="min-w-0 flex-1">
               <h1 className={`line-clamp-2 text-[23px] font-extrabold leading-tight tracking-[-0.02em] ${TITLE}`}>{order.contactName}</h1>
               <p className={`mt-1 text-[15px] ${SOFT}`}>
-                {joined([`#${order.orderNumber}`, order.latestAt && `by ${clockTime(order.latestAt, timezone)}`, order.contactIsReceiver && `from ${order.customerName}`])}
+                {joined([`#${order.orderNumber}`, order.latestAt && `by ${clockTime(order.latestAt, timezone)}`, order.contactIsReceiver && order.customerName && `from ${order.customerName}`])}
               </p>
             </div>
             <a href={`tel:${order.contactPhone}`} aria-label={`Call ${order.contactName}`} className={`${TILE} size-[52px] rounded-[15px]`}>
@@ -198,6 +199,7 @@ function Delivery({ order }: { order: WaitingOrder }) {
             <p className={`min-w-0 text-[15px] leading-snug ${SOFT}`}>{order.items.join(", ")}</p>
           </div>
 
+          <GiftBanner note={order.giftNote} className="mt-4" />
           {order.cod && (
             <div className="mt-4 flex min-h-[58px] items-center justify-between gap-3 rounded-[15px] bg-warning-bg px-4 dark:bg-amber-500/15">
               <span className="flex items-center gap-2.5 text-base font-bold text-warning-text dark:text-amber-300">

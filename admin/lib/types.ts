@@ -93,6 +93,9 @@ export interface Order {
   // = the customer is the receiver.
   receiverName?: string | null;
   receiverPhone?: string | null;
+  isGift?: boolean;
+  giftHidePrices?: boolean;
+  giftHideSender?: boolean;
   // Typed address with no map pin (the shopper's Google Maps was unavailable).
   addressUnverified?: boolean;
   region?: Region | null;
@@ -1548,6 +1551,8 @@ export interface Shop {
   notifyDailySalesSummary: boolean;
   notifyWeeklyDigest: boolean;
   autoDeductIngredientStock: boolean;
+  giftOptionsEnabled: boolean;
+  occasionRemindersEnabled: boolean;
 
   // Store Configuration — functional
   businessType: string | null;
@@ -4199,6 +4204,7 @@ export interface DeliveryRunStop {
     contactName?: string;
     contactPhone?: string;
     contactIsReceiver?: boolean;
+    giftNote?: string | null;
     customerAddress: string;
     area: string | null;
     regionName: string | null;

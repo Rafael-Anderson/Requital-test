@@ -114,6 +114,25 @@ export default function PrivacyPage() {
           </li>
         </ul>
 
+        <H2>People who receive a gift</H2>
+        <ul className="list-disc space-y-1 ps-5">
+          <li>
+            When a shopper sends a gift, the shop keeps the name, phone number and address of the person who receives it, and the
+            card message, to deliver that order. They are never used for marketing, and neither the shop&apos;s campaigns nor
+            its advertising tools receive them.
+          </li>
+          <li>
+            A shopper with an account can save the people they send gifts to and dates such as a birthday (day and month, no
+            year). Reminders of those dates go only to the shopper, by email, only when the shopper asked for them, and every
+            email has a link to stop.
+          </li>
+          <li>
+            These details are part of the shopper&apos;s own data: they are in the copy a shopper can download, and deleting the
+            account deletes the saved people and clears them from finished orders. A person who received a gift can ask the shop,
+            or Requital, to remove their details.
+          </li>
+        </ul>
+
         <H2>The phone app</H2>
         <ul className="list-disc space-y-1 ps-5">
           <li>

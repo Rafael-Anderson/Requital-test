@@ -1,5 +1,7 @@
 "use client";
 
+import GiftBanner from "@/components/GiftBanner";
+import { giftNote } from "@/lib/gift";
 import { orderTypeLabel } from "@/lib/delivery-assignment";
 import AdminOrderSource from "@/components/AdminOrderSource";
 import { useEffect, useState } from "react";
@@ -332,7 +334,7 @@ function DesktopOrderModal({ orderId, onClose, onChanged }: Props) {
             </div>
 
             {tab === "invoice" ? (
-              <OrderInvoiceTab orderId={order.id} canManage={canChangeOrders(user)} />
+              <OrderInvoiceTab orderId={order.id} canManage={canChangeOrders(user)} giftSecrets={Boolean(order.giftHidePrices || order.giftHideSender)} />
             ) : (
             <div className="space-y-4">
             <RiderPanel order={order} onChanged={refetch} />
@@ -641,6 +643,7 @@ function DesktopOrderModal({ orderId, onClose, onChanged }: Props) {
                   )}
                 </section>
 
+                <GiftBanner note={giftNote(order)} />
                 {order.receiverName && order.receiverPhone && (
                   <section className="border border-gray-200 rounded-lg p-4 dark:border-white/10" data-testid="order-receiver">
                     <h3 className="font-medium mb-2">Receiver</h3>

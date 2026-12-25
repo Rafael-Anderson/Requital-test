@@ -19,4 +19,5 @@ Background: `docs/reference/customers-marketing.md`.
 - Loyalty redeem must stay off until the owner chooses what happens when clawed-back points were already spent (`docs/open-follow-ups.md`).
 - Reviews shown on a storefront need the shopper's explicit consent and the merchant's approval. Never invent one.
 - Customer WhatsApp confirmations need an approved template: free text only arrives inside a 24-hour window. The merchant alert is a separate, platform-owned account and falls back to email. Never email a driver message to the owner.
+- A gift recipient never signed up: use their details only to deliver, never for campaigns, segments or pixels. A gift's hidden prices and sender stay off every paper, message and rider screen (`docs/reference/gifts.md`).
 - New customer-owned data joins the PDPL export and the anonymiser.
