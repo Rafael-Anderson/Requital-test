@@ -29,11 +29,14 @@ export default function DeliveryDateCalendar({
   onChange,
   minDate,
   isDateGrayedOut,
+  noteOf,
 }: {
   value: string;
   onChange: (date: string) => void;
   minDate: string;
   isDateGrayedOut?: (date: string) => boolean;
+  // Said with the date to a screen reader: "full", "closed".
+  noteOf?: (date: string) => string | null;
 }) {
   const today = useMemo(() => parseDateStr(minDate), [minDate]);
   const [viewMonth, setViewMonth] = useState(() =>
@@ -155,14 +158,14 @@ export default function DeliveryDateCalendar({
               onClick={() => selectDate(d)}
               onFocus={() => setFocusedDate(dateStr)}
               aria-selected={isSelected}
-              aria-label={d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
+              aria-label={[d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }), noteOf?.(dateStr)].filter(Boolean).join(", ")}
               className={`aspect-square max-md:aspect-auto max-md:h-11 rounded-md text-sm cursor-pointer transition-colors flex items-center justify-center ${
                 isSelected
                   ? "bg-accent text-accent-foreground font-medium"
                   : isPast
                     ? "text-zinc-300 cursor-not-allowed"
                     : isGrayed
-                      ? "text-zinc-400"
+                      ? `text-zinc-400 ${noteOf?.(dateStr) ? "line-through" : ""}`
                       : isToday
                         ? "ring-1 ring-accent text-foreground hover:bg-black/5"
                         : "text-foreground hover:bg-black/5"

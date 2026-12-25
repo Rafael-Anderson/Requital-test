@@ -15,10 +15,13 @@ import { FIELD_CLASS } from "./checkout-field-styles";
 // control to represent once it's actually rendered.
 export default function TimeSlotPicker({
   slots,
+  full = [],
   value,
   onChange,
 }: {
   slots: string[];
+  // Shown, and cannot be chosen.
+  full?: string[];
   value: string;
   onChange: (slot: string) => void;
 }) {
@@ -75,14 +78,15 @@ export default function TimeSlotPicker({
               type="button"
               role="option"
               aria-selected={s === value}
+              disabled={full.includes(s)}
               onClick={() => {
                 onChange(s);
                 setOpen(false);
               }}
-              className="flex w-full items-center justify-between gap-2 px-3 py-1.5 max-md:min-h-11 text-start text-sm text-foreground hover:bg-black/5 transition-colors cursor-pointer"
+              className="disabled:cursor-not-allowed disabled:text-zinc-500 disabled:hover:bg-transparent flex w-full items-center justify-between gap-2 px-3 py-1.5 max-md:min-h-11 text-start text-sm text-foreground hover:bg-black/5 transition-colors cursor-pointer"
             >
               <span>{s}</span>
-              {s === value && <Check className="size-3.5 shrink-0 text-accent-text" />}
+              {full.includes(s) ? <span className="text-xs">Full</span> : s === value && <Check className="size-3.5 shrink-0 text-accent-text" />}
             </button>
           ))}
         </div>

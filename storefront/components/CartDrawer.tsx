@@ -13,6 +13,7 @@ import { storeButtonClassName } from "@/lib/button-style";
 import { useAnimatedNumber } from "@/lib/use-animated-number";
 import CurrencySymbol from "@/components/CurrencySymbol";
 import { iconStyleProps } from "@/lib/icon-style";
+import MinimumOrderNote from "@/components/MinimumOrderNote";
 import CartNote from "@/components/CartNote";
 import CartLineItems from "@/components/CartLineItems";
 import EmptyCartState from "@/components/EmptyCartState";
@@ -123,6 +124,7 @@ export default function CartDrawer() {
                 <span className="text-zinc-500">Delivery</span>
                 <span className="text-zinc-500">Calculated at checkout</span>
               </div>
+              <MinimumOrderNote subtotal={subtotal} />
               <Link
                 href={`${shopBasePath}/checkout`}
                 onClick={closeDrawer}

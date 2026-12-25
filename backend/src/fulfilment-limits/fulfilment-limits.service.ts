@@ -294,7 +294,9 @@ export class FulfilmentLimitsService {
     ]);
     const lead = leadMinutesFor(rules, outletId, type, productLead);
     const tomorrow = addDays(today, 1);
-    return Array.from({ length: days }, (_, i) => addDays(start, i)).map(
+    // Whether this cart cannot be ordered without a date.
+    const required = this.managesDates(rules, outletId, type, productLead);
+    const list = Array.from({ length: days }, (_, i) => addDays(start, i)).map(
       (day) => {
         const plan = planDay(shop, rules, outletId, type, day, now, {
           leadMinutes: lead,
@@ -321,6 +323,7 @@ export class FulfilmentLimitsService {
         };
       },
     );
+    return { required, days: list };
   }
 
   // ------------------------------------------------------- taking a place

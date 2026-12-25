@@ -1459,16 +1459,14 @@ export class PublicService {
     const shop = await this.resolveShop(shopSlug);
     this.assertPublished(shop);
     await this.assertOutletBelongsToShop(shop.id, query.outletId);
-    return {
-      days: await this.fulfilmentLimits.availability(
-        shop,
-        query.outletId,
-        query.orderType,
-        query.productIds ?? [],
-        query.from ?? '',
-        query.days ?? 31,
-      ),
-    };
+    return this.fulfilmentLimits.availability(
+      shop,
+      query.outletId,
+      query.orderType,
+      query.productIds ?? [],
+      query.from ?? '',
+      query.days ?? 31,
+    );
   }
 
   async listDeliveryZones(shopSlug: string, outletId: number) {

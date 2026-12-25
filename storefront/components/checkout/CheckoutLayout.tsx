@@ -16,6 +16,8 @@ import CheckoutSummary, { CheckoutTotalCompact } from "./CheckoutSummary";
 import CheckoutOrderItems from "./CheckoutOrderItems";
 import PaymentMethodPicker from "./PaymentMethodPicker";
 import DeliveryDateCalendar from "./DeliveryDateCalendar";
+import DateNotice from "./DateNotice";
+import MinimumOrderNote from "@/components/MinimumOrderNote";
 import TimeSlotPicker from "./TimeSlotPicker";
 import { FIELD_CLASS, TEXTAREA_CLASS } from "./checkout-field-styles";
 
@@ -66,6 +68,7 @@ export default function CheckoutLayout(state: CheckoutFormState) {
     dateIsToday,
     dateBlocked,
     todayFullyBooked,
+    availability,
   } = state;
   const { shopBasePath, regions, regionLabel } = useShop();
   const { customer } = useAuth();
@@ -205,17 +208,24 @@ export default function CheckoutLayout(state: CheckoutFormState) {
             </div>
             <div className="grid sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-sm font-medium block mb-1">{isPickup ? "Pickup date (optional)" : "Delivery date (optional)"}</label>
+                <label className="text-sm font-medium block mb-1">{isPickup ? "Pickup date" : "Delivery date"}
+                  {availability.required ? "" : " (optional)"}</label>
                 <DeliveryDateCalendar
                   value={deliveryDate}
                   onChange={setDeliveryDate}
                   minDate={minDate}
+                  noteOf={(d) => {
+                    const s = availability.days?.get(d)?.state;
+                    return !availability.days || s === "open" ? null : s === "full" ? "full" : s === "closed" ? "closed" : "not available";
+                  }}
                   isDateGrayedOut={(d) =>
+                    availability.days ? availability.days.get(d)?.state !== "open" :
                     isDateBlocked(d, minDate, shop?.allowSameDayOrders, shop?.allowNextDayOrders) ||
                     (d === minDate && todayFullyBooked)
                   }
                 />
-                {dateBlocked ? (
+                <DateNotice state={state} />
+                {availability.days ? null : dateBlocked ? (
                   <p className="text-xs text-red-600 mt-1">
                     {dateIsToday ? "Same-day orders aren't available right now." : "Next-day orders aren't available right now."}
                   </p>
@@ -224,10 +234,10 @@ export default function CheckoutLayout(state: CheckoutFormState) {
                   todayFullyBooked && <p className="text-xs text-red-600 mt-1">No time slots left today. Pick another date.</p>
                 )}
               </div>
-              {deliveryDate && (
+              {deliveryDate && (!availability.days || availability.days.get(deliveryDate)?.state === "open") && (
                 <div>
                   <label className="text-sm font-medium block mb-1">Time slot</label>
-                  <TimeSlotPicker slots={timeSlots} value={deliveryTimeSlot} onChange={setDeliveryTimeSlot} />
+                  <TimeSlotPicker slots={timeSlots} full={state.fullSlots} value={availability.days && !timeSlots.includes(deliveryTimeSlot) ? "" : deliveryTimeSlot} onChange={setDeliveryTimeSlot} />
                 </div>
               )}
             </div>
@@ -281,6 +291,7 @@ export default function CheckoutLayout(state: CheckoutFormState) {
             />
           </div>
 
+          <MinimumOrderNote subtotal={state.subtotal} outlet={state.selectedOutlet} orderType={orderType} />
           <CheckoutSummary state={state} />
 
           <div>
@@ -303,6 +314,7 @@ export default function CheckoutLayout(state: CheckoutFormState) {
                 {error}
               </p>
             )}
+            {error && !state.placeFree && <DateNotice state={state} />}
             {state.blockedReason && <p className="text-sm text-zinc-600">{state.blockedReason}</p>}
             {missing.length > 0 && !submitting && (
               <p className="text-sm text-zinc-600" data-testid="checkout-missing">

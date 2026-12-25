@@ -7,6 +7,7 @@ import { useShop } from "@/lib/shop-context";
 import { useCart } from "@/lib/cart";
 import { quoteCartTax } from "@/lib/order-tax";
 import PromoCodeField from "@/components/PromoCodeField";
+import MinimumOrderNote from "@/components/MinimumOrderNote";
 import CartNote from "@/components/CartNote";
 import CartLineItems from "@/components/CartLineItems";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
@@ -92,6 +93,7 @@ export default function CartPage() {
           </span>
         </div>
       </div>
+      <MinimumOrderNote subtotal={subtotal} className="mt-4" />
       {/* Tabby "pay in 4" banner on the cart total (before delivery, which is
           only known at checkout), above the checkout button. */}
       <TabbyPromoBanner

@@ -463,6 +463,21 @@ export interface Outlet {
   deliveryRadiusKm: number | null;
   businessHours: DayHours | null;
   isOpen: boolean;
+  // Ways of ordering whose dates the shop manages (limits, closed dates, notice). Empty
+  // for a shop that never set any: its checkout then works as it always did.
+  managedDates?: OrderType[];
+  minOrder?: Record<OrderType, string | null>;
+  // Some delivery areas ask for more, up to this.
+  minOrderAreasUpTo?: string | null;
+}
+
+// One day of GET /public/:shop/availability.
+export interface AvailableDay {
+  day: string;
+  state: "open" | "full" | "closed" | "late";
+  name: string | null;
+  fee: { mode: "fixed" | "extra"; amount: string } | null;
+  slots: { slot: string; full: boolean }[];
 }
 
 export interface DeliveryZone {
