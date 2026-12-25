@@ -20,6 +20,8 @@ import {
 } from "@/lib/slots";
 import { resolvePaymentMethods } from "@/lib/payment-methods";
 import { effectiveOrderType, resolveFulfilmentOptions } from "@/lib/fulfilment";
+import { forgetGiftFor } from "@/lib/gift";
+import { useGift } from "@/lib/useGift";
 import { getStoredReferralCode } from "@/lib/referral";
 import { sanitizePhoneInput } from "@/lib/phone";
 import { RECEIVER_PHONE_PATTERN } from "@/lib/checkout-validation";
@@ -110,10 +112,30 @@ export function useCheckoutForm() {
   const [receiverMessage, setReceiverMessage] = useState("");
   // A separate RECEIVER. Off = the customer is the receiver and nothing extra is
   // stored or sent; on = a receiver name and phone are required and sent together.
-  const [receiverIsOther, setReceiverIsOther] = useState(false);
+  const [receiverTicked, setReceiverIsOther] = useState(false);
   const [receiverName, setReceiverName] = useState("");
   const [receiverPhone, setReceiverPhoneRaw] = useState("");
   const setReceiverPhone = (value: string) => setReceiverPhoneRaw(sanitizePhoneInput(value));
+  const gift = useGift({
+    shopSlug,
+    offered: shop?.giftOptions === true,
+    signedIn: !!customer,
+    orderType,
+    methods: orderType === "pickup" ? pickupPaymentMethods : deliveryPaymentMethods,
+    onPick: (person) => {
+      setReceiverIsOther(true);
+      setReceiverName(person.name);
+      setReceiverPhone(person.phone);
+      if (!person.address) return;
+      setCustomerAddress(person.address);
+      setRegionId(person.regionId);
+      setArea(person.area ?? "");
+      setCoords(person.latitude !== null && person.longitude !== null ? { latitude: person.latitude, longitude: person.longitude } : null);
+    },
+  });
+  const receiverIsOther = receiverTicked || gift.needsReceiver;
+  // Where a gift can be marked as one, the message belongs to the gift.
+  const giftMessage = !gift.offered || gift.isGift ? receiverMessage.trim() : "";
   const [deliveryDate, setDeliveryDate] = useState("");
   const [deliveryTimeSlot, setDeliveryTimeSlot] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | "">("");
@@ -204,7 +226,7 @@ export function useCheckoutForm() {
     }
   }
 
-  const availablePaymentMethods = orderType === "pickup" ? pickupPaymentMethods : deliveryPaymentMethods;
+  const availablePaymentMethods = gift.methods;
   useEffect(() => {
     if (!paymentMethod || !availablePaymentMethods.includes(paymentMethod)) {
       setPaymentMethod(availablePaymentMethods[0] ?? "");
@@ -323,7 +345,14 @@ export function useCheckoutForm() {
         deliveryDate: deliveryDate || undefined,
         deliveryTimeSlot: deliveryTimeSlot || undefined,
         deliveryNotes: deliveryNotes || undefined,
-        receiverMessage: receiverMessage.trim() || undefined,
+        receiverMessage: giftMessage || undefined,
+        ...(gift.isGift && {
+          isGift: true,
+          giftHidePrices: gift.hidePrices,
+          giftHideSender: gift.hideSender,
+          recipientId: gift.recipientId ?? undefined,
+          saveRecipient: (gift.canSave && receiverIsOther && gift.saveRecipient) || undefined,
+        }),
         cartNote: cartNote || undefined,
         // Only when "Receiver is someone else" is ticked. Unticked sends neither field,
         // even if something was typed before the box was cleared.
@@ -367,6 +396,7 @@ export function useCheckoutForm() {
       }
       track("purchase", purchase);
       discardCheckoutAttempt(shopSlug);
+      forgetGiftFor(shopSlug);
       clear();
       // The confirmation page reads the order with its tracking token, never its
       // sequential id (an id in a URL must not open an order).
@@ -466,6 +496,7 @@ export function useCheckoutForm() {
     deliveryNotes,
     setDeliveryNotes,
     cartNote,
+    gift,
     receiverMessage,
     setReceiverMessage,
     receiverIsOther,

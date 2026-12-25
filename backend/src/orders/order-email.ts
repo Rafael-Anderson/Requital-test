@@ -55,6 +55,8 @@ export interface OrderEmailData {
   deliveryTimeSlot: string | null;
   deliveryNotes: string | null;
   giftMessage: string | null;
+  // What the buyer asked to keep from the recipient; '' or absent = nothing.
+  giftPromises?: string;
   // What the shopper wrote in the cart.
   cartNote?: string | null;
   pickupOutletName: string | null;
@@ -429,6 +431,7 @@ export function renderOrderConfirmationHtml(d: OrderEmailData): string {
   if (d.deliveryNotes && d.deliveryNotes.trim()) {
     fulfilment.push(detailRow('Delivery notes', userHtml(d.deliveryNotes), start));
   }
+  if (d.giftPromises) fulfilment.push(detailRow('Gift', esc(d.giftPromises), start));
   if (d.giftMessage && d.giftMessage.trim()) {
     fulfilment.push(detailRow('Gift message', userHtml(d.giftMessage), start));
   }
@@ -528,6 +531,7 @@ export function renderOrderConfirmationText(d: OrderEmailData): string {
   if (d.deliveryDateText) out.push(`${isPickup ? 'Pickup' : 'Delivery'} date: ${d.deliveryDateText}`);
   if (d.deliveryTimeSlot) out.push(`${isPickup ? 'Pickup' : 'Delivery'} time: ${oneLine(d.deliveryTimeSlot)}`);
   if (d.deliveryNotes && d.deliveryNotes.trim()) out.push(`Delivery notes: ${oneLine(d.deliveryNotes)}`);
+  if (d.giftPromises) out.push(`Gift: ${d.giftPromises}`);
   if (d.giftMessage && d.giftMessage.trim()) out.push(`Gift message: ${oneLine(d.giftMessage)}`);
   if (d.cartNote?.trim()) out.push(`Order note: ${oneLine(d.cartNote)}`);
   out.push('');

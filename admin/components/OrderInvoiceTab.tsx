@@ -30,7 +30,16 @@ const TYPES: InvoiceType[] = ["INVOICE", "PACKING_SLIP"];
 // endpoint requires the same Authorization: Bearer header every other admin
 // request does, which a plain iframe src can't attach (see
 // lib/api.ts's apiFetchText).
-export default function OrderInvoiceTab({ orderId, canManage = true }: { orderId: number; canManage?: boolean }) {
+export default function OrderInvoiceTab({
+  orderId,
+  canManage = true,
+  giftSecrets = false,
+}: {
+  orderId: number;
+  canManage?: boolean;
+  // A gift whose prices or sender must not reach the person who receives it.
+  giftSecrets?: boolean;
+}) {
   const toast = useToast();
   const [invoices, setInvoices] = useState<Invoice[] | null>(null);
   const [generating, setGenerating] = useState<InvoiceType | null>(null);
@@ -62,7 +71,7 @@ export default function OrderInvoiceTab({ orderId, canManage = true }: { orderId
   // preview immediately instead of requiring an extra click.
   useEffect(() => {
     if (invoices && invoices.length > 0 && !selected) {
-      setSelected(invoices.find((i) => i.type === "INVOICE") ?? invoices[0]);
+      setSelected(invoices.find((i) => i.type === (giftSecrets ? "PACKING_SLIP" : "INVOICE")) ?? invoices[0]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invoices]);
@@ -161,6 +170,13 @@ export default function OrderInvoiceTab({ orderId, canManage = true }: { orderId
           );
         })}
       </div>
+
+      {giftSecrets && (
+        <p data-testid="gift-paper-warning" className="text-[13px] max-md:text-sm rounded-lg px-3 py-2 bg-amber-50 text-amber-900 border border-amber-200">
+          This is a gift. Put only the packing slip in the parcel: it leaves out what the buyer asked to hide. The
+          invoice shows prices and the buyer&apos;s name, so it is for the buyer only.
+        </p>
+      )}
 
       {/* C2. The document is frozen at issue, so it stays a correct record of
           what was issued - it just no longer matches the order after an edit,

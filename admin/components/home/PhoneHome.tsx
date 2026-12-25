@@ -1,5 +1,6 @@
 "use client";
 
+import OtherCurrencies from "@/components/OtherCurrencies";
 import { useCallback, useEffect, useState, type ReactNode, useRef } from "react";
 import Link from "next/link";
 import { BarChart3, ChevronRight, Package, Plus, Tag, type LucideIcon } from "lucide-react";
@@ -107,6 +108,7 @@ export default function PhoneHome({ greeting, published }: { greeting: string; p
                 )}
               </span>
               <Amount value={sales.revenue} currency={home.currency} />
+              <OtherCurrencies of={sales.otherCurrencies} className="mt-1 text-sm text-white/75" />
               <Sparkline values={sales.byHour} />
               <span className="mt-3 flex justify-between gap-3 border-t border-white/15 pt-3">
                 <Fact value={String(sales.orders)} name="Orders" />

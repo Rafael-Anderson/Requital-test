@@ -93,6 +93,9 @@ export interface Order {
   // = the customer is the receiver.
   receiverName?: string | null;
   receiverPhone?: string | null;
+  isGift?: boolean;
+  giftHidePrices?: boolean;
+  giftHideSender?: boolean;
   // Typed address with no map pin (the shopper's Google Maps was unavailable).
   addressUnverified?: boolean;
   region?: Region | null;
@@ -1548,6 +1551,8 @@ export interface Shop {
   notifyDailySalesSummary: boolean;
   notifyWeeklyDigest: boolean;
   autoDeductIngredientStock: boolean;
+  giftOptionsEnabled: boolean;
+  occasionRemindersEnabled: boolean;
 
   // Store Configuration — functional
   businessType: string | null;
@@ -2657,8 +2662,16 @@ interface PeriodMetric {
   changePct: number | null;
 }
 
+// Sales in a currency that is not the shop's own. Shown beside the total, never added in.
+export interface OtherCurrency {
+  currency: string;
+  revenue: number;
+  orders: number;
+}
+
 export interface DashboardSummary {
   period: { from: string; to: string };
+  otherCurrencies?: OtherCurrency[];
   revenue: PeriodMetric;
   avgBasketValue: PeriodMetric;
   totalOrders: number;
@@ -3425,6 +3438,8 @@ export interface AuditLogEntry {
   action: string;
   entityType: string;
   entityId: number | null;
+  // An order's own number, a product's name. Null when it is gone or has no name.
+  entityName?: string | null;
   before: unknown;
   after: unknown;
   metadata: unknown;
@@ -3676,6 +3691,7 @@ export interface HomeAnswer {
   low: { count: number; first: { name: string; left: number } | null } | null;
   sales: {
     revenue: number;
+    otherCurrencies?: OtherCurrency[];
     orders: number;
     average: number | null;
     delivered: number;
@@ -3691,6 +3707,7 @@ export interface TodaySnapshot {
   orders: number;
   cancelledOrders: number;
   revenue: number;
+  otherCurrencies?: OtherCurrency[];
   ordersByStatus: Record<string, number>;
   slots: { slot: string; orders: number }[];
   unslotted: number;
@@ -4199,6 +4216,7 @@ export interface DeliveryRunStop {
     contactName?: string;
     contactPhone?: string;
     contactIsReceiver?: boolean;
+    giftNote?: string | null;
     customerAddress: string;
     area: string | null;
     regionName: string | null;

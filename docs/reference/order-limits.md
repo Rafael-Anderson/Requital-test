@@ -30,3 +30,13 @@ NULL means "not set here": a date looks at its branch, then the shop's date, the
 Shoppers are told full or free, never a number (`GET /public/:shop/availability`).
 
 Tests: `fulfilment-limits.e2e-spec.ts` (including many shoppers for the last place), `managed-dates.test.tsx`, `MoveOrder.test.tsx`.
+
+## How much it can take
+
+Load test, 2026-12-25, on a four-core development machine that also ran the shoppers: one shop, one branch, everyone booking 14 February, 23,000 past orders and 3,000 already booked for the day. Each shopper opened the list and a product, read the free slots, asked for a price and placed a gift order with cash on delivery.
+
+- 600 orders a minute for a minute, none refused: half took 53 ms, 95% under 214 ms. At most about 740 full visits a minute.
+- With 200 places left and 60 shoppers at once, exactly 200 got one.
+- Not covered: the payment gateways, the storefront's own page rendering, and the live server, which was not tested.
+
+Two things were in the way and are fixed. MySQL read the shop's whole history to count one day (now `FORCE INDEX (order_outletId_deliveryDate_idx)`; keep it). The job worker did at most 120 jobs a minute for all shops together, so messages fell behind (now `JobsWorkerService.drain`).

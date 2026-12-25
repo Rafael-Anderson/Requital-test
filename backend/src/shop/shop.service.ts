@@ -307,6 +307,8 @@ export class ShopService {
       pickupPreparationPlusTimeMinutes: dto.pickupPreparationPlusTimeMinutes,
       allowSameDayOrders: dto.allowSameDayOrders,
       allowNextDayOrders: dto.allowNextDayOrders,
+      giftOptionsEnabled: dto.giftOptionsEnabled,
+      occasionRemindersEnabled: dto.occasionRemindersEnabled,
       taxRate: dto.taxRate,
       taxInclusive: dto.taxInclusive,
       taxOnDelivery: dto.taxOnDelivery,

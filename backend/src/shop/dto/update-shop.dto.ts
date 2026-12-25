@@ -415,6 +415,14 @@ export class UpdateShopDto {
   allowNextDayOrders?: boolean;
 
   @IsOptional()
+  @IsBoolean()
+  giftOptionsEnabled?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  occasionRemindersEnabled?: boolean;
+
+  @IsOptional()
   @Type(() => Number)
   @IsNumber()
   @Min(0)

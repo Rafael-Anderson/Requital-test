@@ -1,7 +1,7 @@
 ﻿"use client";
 
 import PhoneFilter from "@/components/phone/PhoneFilter";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { listAuditLog, listAuditLogActors } from "@/lib/api";
 import type { AuditLogEntry } from "@/lib/types";
 import { Table, THead, TBody, TH, TR, TD } from "@/components/ui/Table";
@@ -12,72 +12,22 @@ import Button from "@/components/ui/Button";
 import BackButton from "@/components/ui/BackButton";
 import InlineErrorMessage from "@/components/ui/InlineErrorMessage";
 import PageShell from "@/components/ui/PageShell";
-import { formatAmount } from "@/lib/money";
-import Money from "@/components/Money";
+import { AREAS, actionLabel, describeChange, subjectOf } from "@/lib/activity";
+import { useShopTimezone } from "@/lib/useShopTimezone";
 import { useShopCurrency } from "@/lib/useShopCurrency";
 import PageTitle from "@/components/ui/PageTitle";
 
 const PAGE_SIZE = 25;
 
-const ACTION_LABELS: Record<string, string> = {
-  "auth.login": "Logged in",
-  "product.price_changed": "Changed price",
-  "product.status_changed": "Changed status",
-  "product.deleted": "Deleted product",
-  "product.bulk_status_changed": "Bulk status change",
-  "product.bulk_price_changed": "Bulk price change",
-  "order.status_changed": "Changed order status",
-  "collection.deleted": "Deleted collection",
-  "discount.deleted": "Deleted discount",
-  "biolink.deleted": "Deleted bio link",
-};
-
-const ENTITY_TYPES = ["auth", "product", "order", "collection", "discount", "biolink"];
-
-// currency is a parameter, not a hook: describe() is pure and module-level, and
-// an audit entry stores only the before/after values, no currency.
-function describe(entry: AuditLogEntry, currency: string | null): ReactNode {
-  const before = entry.before as Record<string, unknown> | null;
-  const after = entry.after as Record<string, unknown> | null;
-  const metadata = entry.metadata as Record<string, unknown> | null;
-
-  switch (entry.action) {
-    case "product.price_changed":
-      return (
-        <>
-          {formatAmount(before?.price as string, currency) || "?"} →{" "}
-          {after?.price != null && after.price !== "" ? <Money amount={after.price as string} currency={currency} /> : "?"}
-        </>
-      );
-    case "product.status_changed":
-      return `${before?.status ?? "?"} → ${after?.status ?? "?"}`;
-    case "product.deleted":
-      return `"${before?.name ?? "?"}" (${before?.sku ?? "no sku"})`;
-    case "product.bulk_status_changed":
-      return `${(metadata?.updated as number) ?? "?"} product(s) → ${after?.status ?? "?"}`;
-    case "product.bulk_price_changed": {
-      const ids = metadata?.updated as number[] | undefined;
-      return `${ids?.length ?? "?"} product(s), ${metadata?.field} ${metadata?.mode} ${metadata?.value}`;
-    }
-    case "order.status_changed":
-      return `${before?.status ?? "?"} → ${after?.status ?? "?"}`;
-    case "collection.deleted":
-      return `"${before?.name ?? "?"}"`;
-    case "discount.deleted":
-      return `"${before?.code ?? "?"}"`;
-    case "biolink.deleted":
-      return `"${before?.label ?? "?"}"`;
-    default:
-      return "";
-  }
-}
-
 export default function ActivityLogPage() {
   const currency = useShopCurrency();
+  const timeZone = useShopTimezone();
   const [entries, setEntries] = useState<AuditLogEntry[] | null>(null);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [entityType, setEntityType] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [actorFilter, setActorFilter] = useState("");
   const [actors, setActors] = useState<{ id: number | null; name: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -91,6 +41,8 @@ export default function ActivityLogPage() {
         page,
         pageSize: PAGE_SIZE,
         entityType: entityType || undefined,
+        from: from || undefined,
+        to: to || undefined,
         // "u<id>" is a staff member, "l<label>" an actor with no user (system, driver).
         actorUserId: actorFilter.startsWith("u") ? Number(actorFilter.slice(1)) : undefined,
         actorLabel: actorFilter.startsWith("l") ? actorFilter.slice(1) : undefined,
@@ -105,11 +57,7 @@ export default function ActivityLogPage() {
         if (mine !== latest.current) return;
         setError(err instanceof Error ? err.message : "Failed to load activity log");
       });
-  }, [page, entityType, actorFilter]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [entityType, actorFilter]);
+  }, [page, entityType, actorFilter, from, to]);
 
   useEffect(() => {
     refresh();
@@ -119,6 +67,17 @@ export default function ActivityLogPage() {
     listAuditLogActors().then(setActors).catch(() => setActors([]));
   }, []);
 
+  const filtered = Boolean(entityType || actorFilter || from || to);
+  // Every filter starts again at the first page.
+  const change = (set: (value: string) => void) => (e: { target: { value: string } }) => {
+    set(e.target.value);
+    setPage(1);
+  };
+  const clear = () => {
+    for (const set of [setEntityType, setActorFilter, setFrom, setTo]) set("");
+    setPage(1);
+  };
+  const when = (at: string) => new Date(at).toLocaleString("en-GB", { timeZone, day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
@@ -126,32 +85,47 @@ export default function ActivityLogPage() {
       <BackButton href="/" />
       <div className="flex items-center justify-between mb-6 flex-wrap gap-2">
         <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Activity Log</PageTitle>
-        <PhoneFilter active={Boolean(entityType || actorFilter)}>
-        <div className="flex items-center gap-2.5 max-md:flex-col max-md:items-stretch">
+        <PhoneFilter active={filtered}>
+        <div className="flex flex-wrap items-center gap-2.5 max-md:flex-col max-md:items-stretch">
           <select
             value={entityType}
-            onChange={(e) => setEntityType(e.target.value)}
+            onChange={change(setEntityType)}
+            aria-label="What was changed"
             className="h-9 border border-border dark:border-white/15 rounded-[10px] px-3 text-[13.5px] font-semibold bg-surface dark:bg-zinc-900 transition-colors hover:border-[#D3D8D7] dark:hover:border-white/30 cursor-pointer"
           >
-            <option value="">All entities</option>
-            {ENTITY_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {t}
+            <option value="">Everything</option>
+            {AREAS.map((a) => (
+              <option key={a.label} value={a.kinds.join(",")}>
+                {a.label}
               </option>
             ))}
           </select>
           <select
             value={actorFilter}
-            onChange={(e) => setActorFilter(e.target.value)}
+            onChange={change(setActorFilter)}
+            aria-label="Who changed it"
             className="h-9 border border-border dark:border-white/15 rounded-[10px] px-3 text-[13.5px] font-semibold bg-surface dark:bg-zinc-900 transition-colors hover:border-[#D3D8D7] dark:hover:border-white/30 cursor-pointer"
           >
-            <option value="">All staff</option>
+            <option value="">Everyone</option>
             {actors.map((a) => (
               <option key={a.id ?? `l${a.name}`} value={a.id !== null ? `u${a.id}` : `l${a.name}`}>
                 {a.name}
               </option>
             ))}
           </select>
+          <label className="flex items-center gap-2 text-[13px] text-text-muted max-md:justify-between max-md:text-[15px]">
+            From
+            <input type="date" value={from} max={to || undefined} onChange={change(setFrom)} className={"h-9 border border-border dark:border-white/15 rounded-[10px] px-3 text-[13.5px] font-semibold bg-surface dark:bg-zinc-900 transition-colors hover:border-[#D3D8D7] dark:hover:border-white/30 cursor-pointer"} />
+          </label>
+          <label className="flex items-center gap-2 text-[13px] text-text-muted max-md:justify-between max-md:text-[15px]">
+            To
+            <input type="date" value={to} min={from || undefined} onChange={change(setTo)} className={"h-9 border border-border dark:border-white/15 rounded-[10px] px-3 text-[13.5px] font-semibold bg-surface dark:bg-zinc-900 transition-colors hover:border-[#D3D8D7] dark:hover:border-white/30 cursor-pointer"} />
+          </label>
+          {filtered && (
+            <Button size="sm" variant="secondary" onClick={clear}>
+              Clear filters
+            </Button>
+          )}
         </div>
         </PhoneFilter>
       </div>
@@ -160,11 +134,11 @@ export default function ActivityLogPage() {
       <Table stickyFirst>
         <THead>
           <tr>
-            <TH>Action</TH>
-            <TH>Entity</TH>
+            <TH>What happened</TH>
+            <TH>To</TH>
             <TH>Details</TH>
-            <TH className="w-32">By</TH>
-            <TH className="w-40">When</TH>
+            <TH className="w-40">By</TH>
+            <TH className="w-48">When</TH>
           </tr>
         </THead>
         <TBody>
@@ -185,20 +159,19 @@ export default function ActivityLogPage() {
           ) : entries.length === 0 && !error ? (
             <tr>
               <td colSpan={5}>
-                <EmptyState title="No activity yet" description="Meaningful admin actions will show up here." />
+                {filtered ? <EmptyState title="Nothing matches" description="Try other dates or clear the filters." /> : <EmptyState title="No activity yet" description="Changes you and your team make show up here." />}
               </td>
             </tr>
           ) : (
             entries.map((e) => (
               <TR key={e.id}>
-                <TD className="text-[13.5px] font-semibold text-text-primary dark:text-zinc-100">{ACTION_LABELS[e.action] ?? e.action}</TD>
-                <TD className="text-text-muted text-[13px]">
-                  {e.entityType}
-                  {e.entityId ? ` #${e.entityId}` : ""}
+                <TD className="text-[13.5px] font-semibold text-text-primary dark:text-zinc-100">{actionLabel(e.action)}</TD>
+                <TD className="text-text-muted text-[13px] max-md:text-sm">
+                  {subjectOf(e)}
                 </TD>
-                <TD className="text-[13px] text-text-muted">{describe(e, currency)}</TD>
-                <TD className="text-text-muted text-[13px]">{e.actorName}</TD>
-                <TD className="text-xs text-text-faint">{new Date(e.createdAt).toLocaleString()}</TD>
+                <TD className="text-[13px] max-md:text-sm text-text-muted">{describeChange(e, currency)}</TD>
+                <TD className="text-text-muted text-[13px] max-md:text-sm">{e.actorName}</TD>
+                <TD className="text-xs max-md:text-sm text-text-faint">{when(e.createdAt)}</TD>
               </TR>
             ))
           )}
@@ -206,9 +179,9 @@ export default function ActivityLogPage() {
       </Table>
 
       {entries !== null && entries.length > 0 && (
-        <div className="flex items-center justify-between mt-3 text-[13px] text-text-faint">
+        <div className="flex items-center justify-between mt-3 text-[13px] max-md:text-sm text-text-faint">
           <span>
-            {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total}
+            {(page - 1) * PAGE_SIZE + 1} to {Math.min(page * PAGE_SIZE, total)} of {total}
           </span>
           <div className="flex items-center gap-2">
             <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>

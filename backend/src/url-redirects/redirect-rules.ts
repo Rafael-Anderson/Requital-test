@@ -448,6 +448,7 @@ export const STOREFRONT_ROUTE_SEGMENTS: ReadonlySet<string> = new Set([
   'sitemaps',
   'feeds',
   'unsubscribe',
+  'reminders',
   'search',
   'pages',
   'blogs',

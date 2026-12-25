@@ -1,5 +1,7 @@
 "use client";
 
+import GiftBanner from "@/components/GiftBanner";
+import { giftNote } from "@/lib/gift";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Bike, CalendarClock, ClipboardList, CornerUpLeft, CreditCard, FileText, History, MapPin, MessageCircle, MoreVertical, Phone, Share2, StickyNote, Truck } from "lucide-react";
@@ -318,6 +320,7 @@ export default function PhoneOrder({ orderId }: { orderId: number }) {
           </section>
         )}
 
+        <GiftBanner note={giftNote(order)} />
         <section className={CARD}>
           <Person name={order.customerName} phone={order.customerPhone} hint={(order.customerOrderCount ?? 1) > 1 ? `${order.customerOrderCount! - 1} ${order.customerOrderCount === 2 ? "order" : "orders"} before this` : "First order"} />
           {order.receiverName && order.receiverPhone && (
@@ -407,7 +410,7 @@ export default function PhoneOrder({ orderId }: { orderId: number }) {
           )}
         </Fold>
         <Fold title="Invoice" icon={FileText}>
-          <OrderInvoiceTab orderId={order.id} canManage={canChangeOrders(user)} />
+          <OrderInvoiceTab orderId={order.id} canManage={canChangeOrders(user)} giftSecrets={Boolean(order.giftHidePrices || order.giftHideSender)} />
         </Fold>
         {order.orderType !== "pickup" && (
           <Fold title="Outside courier" icon={Truck} open={!!order.externaldelivery} hint={order.externaldelivery?.carrier}>

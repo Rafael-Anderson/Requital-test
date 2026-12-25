@@ -31,6 +31,8 @@ const WRITE = /INSERT INTO|\bUPDATE\b|buildSetClause|replaceZoneRegions\(/;
 // caller (create / update / setMapping in the same file) is itself checked above,
 // because it mentions regionIds next to a SQL write and so must resolve them.
 const ALLOWLIST = new Set([
+  // Hands the id to save(), which resolves it. Its own UPDATE only sets lastOrderId.
+  "gift-recipients/gift-recipients.service.ts:afterOrder",
   // READ-only: LEFT JOINs region to name an offer's area. Its UPDATE touches the
   // driver's lastSeenAt.
   "riders/rider.service.ts:openOffers",

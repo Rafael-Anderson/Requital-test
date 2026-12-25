@@ -71,7 +71,7 @@ export async function loadOrderEmailData(
 ): Promise<OrderEmailData | null> {
   const rows = await db.query<RowDataPacket[]>(
     `SELECT o.id, o.shopId, o.shopOrderNumber, o.outletId, o.customerName,
-            o.customerPhone, o.customerEmail, o.receiverName, o.receiverPhone, o.customerAddress, o.regionId,
+            o.customerPhone, o.customerEmail, o.receiverName, o.receiverPhone, o.isGift, o.giftHidePrices, o.giftHideSender, o.customerAddress, o.regionId,
             o.area, DATE_FORMAT(o.deliveryDate, '%Y-%m-%d') AS deliveryDate,
             o.deliveryTimeSlot, o.deliveryNotes, o.receiverMessage, o.cartNote,
             o.orderType, o.paymentMethod, o.paymentStatus, o.deliveryFee,
@@ -165,6 +165,12 @@ export async function loadOrderEmailData(
     deliveryTimeSlot: o.deliveryTimeSlot as string | null,
     deliveryNotes: o.deliveryNotes as string | null,
     giftMessage: o.receiverMessage as string | null,
+    giftPromises: [
+      Number(o.giftHidePrices) ? 'prices are not shown' : null,
+      Number(o.giftHideSender) ? 'they are not told who it is from' : null,
+    ]
+      .filter(Boolean)
+      .join(', '),
     cartNote: o.cartNote as string | null,
     pickupOutletName: outlet
       ? ((rtl ? outlet.nameAr : outlet.name) as string | null) ??

@@ -184,6 +184,31 @@ export class CreatePublicOrderDto {
   })
   receiverPhone?: string;
 
+  // Gift options (common/order-gift.ts). The two promises count only with isGift.
+  @IsOptional()
+  @IsBoolean()
+  isGift?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  giftHidePrices?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  giftHideSender?: boolean;
+
+  // A signed-in customer's saved recipient, or "save this person". Without a
+  // session both are ignored: they never stop an order.
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  recipientId?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  saveRecipient?: boolean;
+
   // MKT-14: first/last-touch UTM + referrer + click ids and the cookie-consent
   // state, captured client-side. Deliberately a bare object here, not a nested
   // validated DTO: attribution is untrusted marketing metadata and must never

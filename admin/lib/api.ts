@@ -1746,7 +1746,11 @@ export function setLowStockThreshold(data: {
 }
 
 export function listAuditLog(params: {
+  // One kind, or several separated by commas.
   entityType?: string;
+  // Whole days where the shop is, both included ("2026-02-14").
+  from?: string;
+  to?: string;
   actorUserId?: number;
   // A system, driver or marketplace actor has no user: filter by its label.
   actorLabel?: string;

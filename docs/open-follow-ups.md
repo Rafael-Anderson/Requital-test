@@ -30,11 +30,11 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 
 ## Money and orders
 
-- Phones are stored as typed, so a guest can beat a per-customer discount limit by spelling the number differently. Normalise when the customer is created.
+- Phones are stored as typed, so one person can have two customer records. Discount limits count them as one (`customersWithSamePhone`); the customer list, segments and loyalty do not.
 - `ReturnsService` infers tax-inclusive or exclusive from the order's figures, because the mode is not captured on the order.
 - Which currency a refund sends to the gateway is checked by types and review only; there is no behavioural test.
-- Dashboard, rollup and customer lifetime sums ignore `order.currency`.
-- The dashboard hardcodes UTC+4, and signup does not set timezone or currency from the country.
+- Report rollups and customer lifetime sums ignore `order.currency`. The dashboard does not.
+- Signup does not set timezone or currency from the country.
 - Editing a part-paid order down releases credit but starts no gateway refund.
 - `updateDeliveryFee` re-checks only the status under its lock, so a total from stale items can win.
 - Orders older than migration `20261010100000` have no consumption record and keep the old stock behaviour, on purpose.
@@ -60,10 +60,10 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 ## Settings and routes that lead nowhere (audit, 2026-12-23)
 
 - The settings nobody read were taken off the screens on 2026-12-23. Values are kept. Full list, and settings worth building: `docs/reference/settings-audit.md`.
-- No merchant screen: `GET /audit-log`, `/channels/stats`, channel prep time (no provider implements it), replaying a channel event, deleting a channel mapping.
+- No merchant screen: `/channels/stats`, channel prep time (no provider implements it), replaying a channel event, deleting a channel mapping.
 - No staff screen: the currency-rates editor, `zone-mapping-status`, shops without a subscription.
 - The draft-order routes `/complete` and `/send-invoice` have no caller.
-- Decided but not built: gift mode at checkout (D13), saved recipients and occasion reminders (D13), WhatsApp merchant alerts with Confirm and Reject buttons (D15, needs Meta templates), benchmarking between shops (D12, needs a lawyer).
+- Decided but not built: marketing to gift recipients who agree on a landing page (the rest of D13, needs a lawyer), reminders by WhatsApp, WhatsApp merchant alerts with Confirm and Reject buttons (D15, needs Meta templates), benchmarking between shops (D12, needs a lawyer).
 
 ## Security and platform
 

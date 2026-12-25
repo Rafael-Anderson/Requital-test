@@ -12,6 +12,7 @@ import { buildSetClause } from '../database/update.util';
 import { isDuplicateKeyError } from '../database/mysql-errors';
 import { trimDecimal } from '../database/decimal.util';
 import type { DiscountRow } from '../db/types';
+import { normalizePhoneToE164 } from '../common/phone';
 import type { TenantContext } from '../common/tenant-context';
 import { CreateDiscountDto } from './dto/create-discount.dto';
 import { UpdateDiscountDto } from './dto/update-discount.dto';
@@ -423,9 +424,15 @@ export class DiscountsService {
       discount.usageLimitPerCustomer !== null &&
       input.customerId !== undefined
     ) {
+      const person = await this.customersWithSamePhone(
+        discount.shopId,
+        discount,
+        input.customerId,
+      );
       const rows = await this.db.query<RowDataPacket[]>(
-        `SELECT COUNT(*) AS c FROM discountredemption WHERE discountId = ? AND customerId = ? AND orderId <> ?`,
-        [discount.id, input.customerId, input.excludeOrderId ?? 0],
+        `SELECT COUNT(*) AS c FROM discountredemption
+          WHERE discountId = ? AND customerId IN (${person.map(() => '?').join(', ')}) AND orderId <> ?`,
+        [discount.id, ...person, input.excludeOrderId ?? 0],
       );
       const usedByCustomer = Number(rows[0].c);
       if (usedByCustomer >= discount.usageLimitPerCustomer) {
@@ -457,16 +464,73 @@ export class DiscountsService {
     };
   }
 
+  // Everyone in the shop who is the same person for a per-customer limit: customers
+  // whose phone is the same number typed another way ("050 123 4567" and
+  // "+971501234567" are two customer rows). The rows themselves are never merged or
+  // changed. Runs on the pool, so call it BEFORE the order's transaction and AFTER the
+  // customer row exists: two checkouts with two spellings each create their row first,
+  // so whichever looks second always sees both, and the two share a lock.
+  async customersWithSamePhone(
+    shopId: number,
+    discount: { usageLimitPerCustomer: number | null },
+    customerId: number,
+  ): Promise<number[]> {
+    if (discount.usageLimitPerCustomer === null) return [customerId];
+    const [own] = await this.db.query<RowDataPacket[]>(
+      `SELECT c.phone, s.countryCode FROM customer c JOIN shop s ON s.id = c.shopId
+        WHERE c.id = ? AND c.shopId = ?`,
+      [customerId, shopId],
+    );
+    const country = own?.countryCode as string | null | undefined;
+    const phone = own && normalizePhoneToE164(own.phone as string, country);
+    if (!phone) return [customerId];
+    // Spellings differ in separators and in how the number starts, never in how it ends,
+    // so SQL narrows by the ending and normalizePhoneToE164 decides.
+    const rows = await this.db.query<RowDataPacket[]>(
+      `SELECT id, phone FROM customer
+        WHERE shopId = ? AND phone LIKE ? AND REGEXP_REPLACE(phone, '[^0-9]', '') LIKE ?`,
+      [shopId, `%${phone.slice(-1)}%`, `%${phone.slice(-7)}`],
+    );
+    return rows
+      .filter((r) => normalizePhoneToE164(r.phone as string, country) === phone)
+      .map((r) => r.id as number)
+      .concat(customerId)
+      .filter((id, i, all) => all.indexOf(id) === i)
+      .sort((x, y) => x - y);
+  }
+
+  // Locks every customer row of `person` (from customersWithSamePhone), lowest id first so
+  // two spellings can never wait for each other. Nothing to lock without a limit.
+  async lockPerson(
+    conn: PoolConnection,
+    shopId: number,
+    discount: { usageLimitPerCustomer: number | null },
+    person: number[],
+  ) {
+    if (discount.usageLimitPerCustomer === null) return;
+    let found = 0;
+    for (const id of person) {
+      const [rows] = await conn.query<RowDataPacket[]>(
+        `SELECT id FROM customer WHERE id = ? AND shopId = ? FOR UPDATE`,
+        [id, shopId],
+      );
+      found += rows.length;
+    }
+    if (found === 0) {
+      throw new ConflictException('Customer could not be resolved, please retry');
+    }
+  }
+
   // Enforces usageLimitPerCustomer authoritatively, inside the order's own
   // transaction (evaluate() only sees committed rows and runs before the
   // customer exists, so it is advisory). Call it as the FIRST statement of the
-  // transaction, after the customer row is resolved (findOrCreateForOrder).
+  // transaction, or right after other locks.
   //
-  // Race safety: locking the customer row FOR UPDATE serialises every order by
-  // the same customer for this shop, so the count below cannot interleave with
-  // a sibling's INSERT INTO discountredemption. It must be the first statement
-  // because the COUNT is a plain (snapshot) read: under REPEATABLE READ the
-  // snapshot is taken at the transaction's first consistent read, so taking the
+  // Race safety: locking the person's customer rows FOR UPDATE serialises every
+  // order by the same phone number for this shop, so the count below cannot
+  // interleave with a sibling's INSERT INTO discountredemption. No plain read may
+  // come before it: the COUNT is a plain (snapshot) read, and under REPEATABLE READ
+  // the snapshot is taken at the transaction's first consistent read, so taking the
   // lock before any read means the snapshot is taken after the winner committed.
   // A locking COUNT (FOR UPDATE) was rejected: it next-key/gap-locks the
   // (discountId, customerId) index, and two different customers inserting into
@@ -477,21 +541,15 @@ export class DiscountsService {
     conn: PoolConnection,
     shopId: number,
     discount: { id: number; usageLimitPerCustomer: number | null },
-    customerId: number,
+    person: number[],
   ) {
     if (discount.usageLimitPerCustomer === null) return;
-    const [locked] = await conn.query<RowDataPacket[]>(
-      `SELECT id FROM customer WHERE id = ? AND shopId = ? FOR UPDATE`,
-      [customerId, shopId],
-    );
-    if (locked.length === 0) {
-      throw new ConflictException('Customer could not be resolved, please retry');
-    }
+    await this.lockPerson(conn, shopId, discount, person);
     const [rows] = await conn.query<RowDataPacket[]>(
       `SELECT COUNT(*) AS c FROM discountredemption dr
          JOIN discount d ON d.id = dr.discountId AND d.shopId = ?
-        WHERE dr.discountId = ? AND dr.customerId = ?`,
-      [shopId, discount.id, customerId],
+        WHERE dr.discountId = ? AND dr.customerId IN (?)`,
+      [shopId, discount.id, person],
     );
     if (Number(rows[0].c) >= discount.usageLimitPerCustomer) {
       throw new ConflictException(

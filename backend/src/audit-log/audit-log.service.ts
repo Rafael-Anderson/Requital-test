@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { TenantContext } from '../common/tenant-context';
+import { zonedTimeToUtc } from '../riders/slot-time';
 import { ListAuditLogQueryDto } from './dto/list-audit-log-query.dto';
 
 interface LogEntry {
@@ -32,6 +33,19 @@ function rowOf(
     toJson(entry.metadata),
   ];
 }
+
+// Fixed table and column names, never from a request.
+const NAMED_ENTITIES: Record<string, { table: string; column: string }> = {
+  order: { table: '`order`', column: 'shopOrderNumber' },
+  product: { table: 'product', column: 'name' },
+  collection: { table: 'collection', column: 'name' },
+  driver: { table: 'driver', column: 'name' },
+  supplier: { table: 'supplier', column: 'name' },
+  outlet: { table: 'outlet', column: 'name' },
+  user: { table: 'user', column: 'name' },
+  campaign: { table: 'campaign', column: 'name' },
+  brand: { table: 'brand', column: 'name' },
+};
 
 @Injectable()
 export class AuditLogService {
@@ -109,10 +123,30 @@ export class AuditLogService {
     const pageSize = Math.min(query.pageSize ?? 20, 100);
 
     const conditions = ['al.shopId = ?'];
-    const params: (string | number)[] = [ctx.shopId];
-    if (query.entityType) {
-      conditions.push('al.entityType = ?');
-      params.push(query.entityType);
+    const params: (string | number | Date)[] = [ctx.shopId];
+    const kinds = (query.entityType ?? '').split(',').filter(Boolean);
+    if (kinds.length > 0) {
+      conditions.push(`al.entityType IN (${kinds.map(() => '?').join(', ')})`);
+      params.push(...kinds);
+    }
+    if (query.from || query.to) {
+      const [shop] = await this.db.query<RowDataPacket[]>(
+        `SELECT timezone FROM shop WHERE id = ?`,
+        [ctx.shopId],
+      );
+      const timezone = (shop?.timezone as string | null) || 'Asia/Dubai';
+      if (query.from) {
+        conditions.push('al.createdAt >= ?');
+        params.push(zonedTimeToUtc(query.from, 0, timezone));
+      }
+      if (query.to) {
+        // The first moment of the next day, so the whole last day is in.
+        const next = new Date(Date.parse(`${query.to}T00:00:00Z`) + 86_400_000);
+        conditions.push('al.createdAt < ?');
+        params.push(
+          zonedTimeToUtc(next.toISOString().slice(0, 10), 0, timezone),
+        );
+      }
     }
     if (query.actorUserId) {
       conditions.push('al.actorUserId = ?');
@@ -138,17 +172,21 @@ export class AuditLogService {
        FROM auditlog al
        LEFT JOIN user u ON u.id = al.actorUserId
        WHERE ${whereClause}
-       ORDER BY al.createdAt DESC
+       ORDER BY al.createdAt DESC, al.id DESC
        LIMIT ? OFFSET ?`,
       [...params, pageSize, (page - 1) * pageSize],
     );
 
+    const names = await this.namesFor(ctx.shopId, rows);
     return {
       data: rows.map((r) => ({
         id: r.id as number,
         action: r.action as string,
         entityType: r.entityType as string,
         entityId: r.entityId as number | null,
+        // What people call it: an order's own number, a product's name. Null when it is
+        // gone, or is not something with a name.
+        entityName: names.get(`${r.entityType}:${r.entityId}`) ?? null,
         before: r.before,
         after: r.after,
         metadata: r.metadata,
@@ -160,6 +198,29 @@ export class AuditLogService {
       page,
       pageSize,
     };
+  }
+
+  private async namesFor(shopId: number, rows: RowDataPacket[]) {
+    const names = new Map<string, string>();
+    await Promise.all(
+      Object.entries(NAMED_ENTITIES).map(async ([kind, { table, column }]) => {
+        const ids = [
+          ...new Set(
+            rows
+              .filter((r) => r.entityType === kind && r.entityId !== null)
+              .map((r) => r.entityId as number),
+          ),
+        ];
+        if (ids.length === 0) return;
+        const found = await this.db.query<RowDataPacket[]>(
+          `SELECT id, ${column} AS name FROM ${table}
+            WHERE shopId = ? AND id IN (${ids.map(() => '?').join(', ')})`,
+          [shopId, ...ids],
+        );
+        for (const f of found) names.set(`${kind}:${f.id}`, String(f.name));
+      }),
+    );
+    return names;
   }
 
   // Ascending (oldest first) — unlike list() above, this backs a timeline

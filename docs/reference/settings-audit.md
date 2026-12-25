@@ -38,6 +38,7 @@ The screens now say so.
 | Selling > Products and stock | Auto-deduct ingredient stock, product editor mode |
 | Fulfilment > Delivery | Default fee, same and next day, payment methods, hours, slot gap, preparation, estimated time, cutoff, delivery photo |
 | Fulfilment > Pickup | Payment methods, hours, slot gap, preparation |
+| Selling > Gifts | Gift options at checkout with saved recipients; date reminders by email (`gifts.md`). Both off until the owner turns them on |
 | Fulfilment > Order limits | Orders per slot and day, notice, smallest order, closed and special dates (`order-limits.md`) |
 | Fulfilment > Delivery and riders | How orders go to riders, accept, time, limits, proof (`order-offers.md`) |
 | Outlets | Zones, areas, opening hours and availability per branch |

@@ -1,4 +1,5 @@
 import type { DatabaseService } from '../database/database.service';
+import { deleteSavedRecipients } from '../gift-recipients/recipient-privacy';
 
 // PDPL anonymisation of the CRM data hung off a customer (called from
 // CustomerAccountService.anonymiseCustomer, after the profile scrub).
@@ -24,6 +25,7 @@ export async function anonymiseCustomerCrm(
   shopId: number,
   customerId: number,
 ): Promise<void> {
+  await deleteSavedRecipients(db, shopId, customerId);
   await db.execute(
     `DELETE FROM customernote WHERE customerId = ? AND shopId = ?`,
     [customerId, shopId],

@@ -192,6 +192,19 @@ export async function seedPhoneShop(): Promise<PhoneSeed> {
     const bcrypt = backendModule<{ hash(p: string, r: number): Promise<string> }>('bcryptjs');
     // Registering would need a phone code (every feature is on), so the shopper who placed ids.order gets a password here.
     await db.query('UPDATE customer SET passwordHash = ?, registeredAt = NOW(3) WHERE shopId = ? AND phone = ?', [await bcrypt.hash(STAFF_PASSWORD, 4), shopId, SHOPPER.phone]);
+    // A shop with gift options, a shopper with somebody saved, and two orders that are surprise gifts.
+    await db.query('UPDATE shop SET giftOptionsEnabled = 1, occasionRemindersEnabled = 1 WHERE id = ?', [shopId]);
+    await db.query(
+      'UPDATE `order` SET isGift = 1, giftHidePrices = 1, giftHideSender = 1, receiverName = ?, receiverPhone = ? WHERE id IN (?, ?)',
+      [PEOPLE[1], '+971 50 123 4567', orders[2], orders[5]],
+    );
+    const [saved] = await db.query(
+      `INSERT INTO giftrecipient (customerId, shopId, name, phone, address, area, lastOrderId, createdAt, updatedAt)
+       SELECT id, shopId, ?, '+971 50 123 4567', 'Villa 12, Street 4B, Al Wasl Road, near the community centre', 'Jumeirah 1', ?, NOW(3), NOW(3)
+         FROM customer WHERE shopId = ? AND phone = ?`,
+      [PEOPLE[1], orders[5], shopId, SHOPPER.phone],
+    );
+    await db.query("INSERT INTO giftoccasion (recipientId, shopId, name, month, day, remind, remindDaysBefore) VALUES (?, ?, 'Birthday of the youngest daughter', 9, 30, 1, 14)", [saved.insertId, shopId]);
     const email = `platform-${seed.runId}@example.com`;
     await db.query('INSERT INTO platformadmin (email, passwordHash, name, failedLoginAttempts, createdAt) VALUES (?, ?, ?, 0, NOW(3))', [email, await bcrypt.hash(STAFF_PASSWORD, 4), 'Platform Operations Administrator']);
     logins.platform = stateOf(await sessionFrom('/platform-auth/login', { email, password: STAFF_PASSWORD }));

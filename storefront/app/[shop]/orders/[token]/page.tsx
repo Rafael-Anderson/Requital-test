@@ -26,6 +26,7 @@ import {
 import { discardCheckoutAttempt } from "@/lib/checkout-attempt";
 import type { OrderLookupResult } from "@/lib/types";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
+import GiftOrderNote from "@/components/GiftOrderNote";
 import DeliveryPhoto from "@/components/DeliveryPhoto";
 import CurrencySymbol from "@/components/CurrencySymbol";
 
@@ -292,6 +293,7 @@ function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupRes
               </div>
             )
           )}
+          <GiftOrderNote order={order} />
           {order.receiverName && order.receiverPhone && (
             <Row label="Receiver">
               <span data-testid="order-receiver">

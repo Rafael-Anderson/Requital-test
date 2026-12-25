@@ -15,10 +15,11 @@ import type {
 
 const logger = createLogger('JobsWorker');
 const POLL_INTERVAL_MS = 5000;
-// ponytail: fixed per-tick cap rather than draining the whole due-queue in
-// one tick — bounds how long a single @Interval tick can run. Raise (or
-// switch to a real drain loop) if throughput ever measurably falls short.
-const MAX_JOBS_PER_TICK = 10;
+// Jobs done one after another before looking at the clock. A tick keeps taking batches
+// until nothing is due or the next tick starts, so a rush is not held to one batch every
+// five seconds (that was 120 jobs a minute for all shops together: messages fell behind at
+// about 40 orders a minute). Still one at a time, so no provider is called any faster.
+const JOBS_PER_BATCH = 10;
 
 // Each handler is only ever invoked with the payload shape matching its own
 // job.type (processJob below looks the handler up by that same type), so
@@ -80,7 +81,7 @@ export class JobsWorkerService {
   @Interval(POLL_INTERVAL_MS)
   async tick(): Promise<void> {
     if (process.env.NODE_ENV === 'test') return;
-    await this.pollOnce();
+    await this.drain(POLL_INTERVAL_MS);
   }
 
   // Returns how many jobs it actually processed this tick — the live
@@ -104,9 +105,20 @@ export class JobsWorkerService {
     return true;
   }
 
+  // Batches until nothing is due or `ms` has passed; always at least one.
+  async drain(ms: number): Promise<number> {
+    const until = Date.now() + ms;
+    let total = 0;
+    for (;;) {
+      const done = await this.pollOnce();
+      total += done;
+      if (done < JOBS_PER_BATCH || Date.now() >= until) return total;
+    }
+  }
+
   async pollOnce(): Promise<number> {
     let processed = 0;
-    for (let i = 0; i < MAX_JOBS_PER_TICK; i++) {
+    for (let i = 0; i < JOBS_PER_BATCH; i++) {
       const job = await this.jobsService.claimNextJob();
       if (!job) return processed;
       await this.processJob(job);

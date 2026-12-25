@@ -208,9 +208,12 @@ export class FulfilmentLimitsService {
     const which = `o.shopId = ? AND o.outletId = ? AND o.status <> 'cancelled' AND o.id <> ?
       AND COALESCE(o.orderType, 'delivery') ${type === 'pickup' ? '=' : '<>'} 'pickup' AND NOT ${lapsedSql('o')}`;
     const base = [shop.id, outletId, exceptOrderId];
+    // FORCE INDEX: left alone MySQL reads the shop's whole order history through a
+    // shopId key (25 ms and growing at 20,000 orders, inside the day's lock) instead of
+    // the few orders of these days.
     const dated = await query(
       `SELECT DATE_FORMAT(o.deliveryDate, '%Y-%m-%d') AS day, o.deliveryTimeSlot AS slot, COUNT(*) AS n
-         FROM \`order\` o
+         FROM \`order\` o FORCE INDEX (order_outletId_deliveryDate_idx)
         WHERE ${which} AND o.deliveryDate >= ? AND o.deliveryDate < ?
         GROUP BY day, slot`,
       [...base, `${from} 00:00:00`, `${addDays(to, 1)} 00:00:00`],

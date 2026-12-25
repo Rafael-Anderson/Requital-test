@@ -16,6 +16,7 @@ import CheckoutSummary, { CheckoutTotalCompact } from "./CheckoutSummary";
 import CheckoutOrderItems from "./CheckoutOrderItems";
 import PaymentMethodPicker from "./PaymentMethodPicker";
 import DeliveryDateCalendar from "./DeliveryDateCalendar";
+import { GiftChoices, GiftToggle, SavedPeople } from "./GiftFields";
 import DateNotice from "./DateNotice";
 import MinimumOrderNote from "@/components/MinimumOrderNote";
 import TimeSlotPicker from "./TimeSlotPicker";
@@ -45,6 +46,7 @@ export default function CheckoutLayout(state: CheckoutFormState) {
     setCustomerEmail,
     deliveryNotes,
     setDeliveryNotes,
+    gift,
     receiverMessage,
     setReceiverMessage,
     receiverIsOther,
@@ -153,7 +155,9 @@ export default function CheckoutLayout(state: CheckoutFormState) {
             {/* The receiver: who gets it, when that is not the customer. Unticked, the
                 customer above is the receiver and nothing here is stored or sent. */}
             <div className="space-y-3" data-testid="checkout-receiver">
-              <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
+              {gift.offered && <GiftToggle gift={gift} />}
+              {gift.isGift && <SavedPeople gift={gift} />}
+              {!gift.needsReceiver && <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
                 <input
                   id="checkout-receiver-other"
                   type="checkbox"
@@ -162,7 +166,7 @@ export default function CheckoutLayout(state: CheckoutFormState) {
                   className="size-4 accent-accent"
                 />
                 Receiver is someone else
-              </label>
+              </label>}
               {receiverIsOther && (
                 <div className="grid sm:grid-cols-2 gap-3" data-testid="checkout-receiver-fields">
                   <div>
@@ -173,7 +177,10 @@ export default function CheckoutLayout(state: CheckoutFormState) {
                       required
                       maxLength={191}
                       value={receiverName}
-                      onChange={(e) => setReceiverName(e.target.value)}
+                      onChange={(e) => {
+                        setReceiverName(e.target.value);
+                        gift.detach();
+                      }}
                       className={FIELD_CLASS}
                     />
                   </div>
@@ -187,15 +194,18 @@ export default function CheckoutLayout(state: CheckoutFormState) {
                       inputMode="tel"
                       maxLength={20}
                       value={receiverPhone}
-                      onChange={(e) => setReceiverPhone(e.target.value)}
+                      onChange={(e) => {
+                        setReceiverPhone(e.target.value);
+                        gift.detach();
+                      }}
                       className={FIELD_CLASS}
                     />
                   </div>
                 </div>
               )}
               {/* The gift message belongs to the receiver (order.receiverMessage), so it sits with them. */}
-              <div>
-                <label htmlFor="checkout-gift-message" className="text-sm font-medium block mb-1">Gift message (optional)</label>
+              {(!gift.offered || gift.isGift) && <div>
+                <label htmlFor="checkout-gift-message" className="text-sm font-medium block mb-1">{gift.isGift ? "Card message (optional)" : "Gift message (optional)"}</label>
                 <textarea
                   id="checkout-gift-message"
                   value={receiverMessage}
@@ -204,7 +214,8 @@ export default function CheckoutLayout(state: CheckoutFormState) {
                   maxLength={500}
                   className={TEXTAREA_CLASS}
                 />
-              </div>
+              </div>}
+              {gift.isGift && <GiftChoices gift={gift} hasReceiver={receiverIsOther} />}
             </div>
             <div className="grid sm:grid-cols-2 gap-3">
               <div>

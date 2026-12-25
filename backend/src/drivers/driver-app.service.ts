@@ -23,6 +23,7 @@ import { JobsService } from '../jobs/jobs.service';
 import { scheduleProofDeletion } from './proof-photo-cleanup';
 import { generateOtp, hashOtp, newOtpSalt, otpMatches } from './otp';
 import { completeRunIfDone, poolExec } from './run-lifecycle';
+import { giftNote } from '../common/order-gift';
 import { contactFor, type ContactRow } from '../common/order-receiver';
 import type { DeliverStopDto, FailStopDto } from './dto/driver-app.dto';
 import { nameWithVariant } from '../common/variant-label';
@@ -249,7 +250,7 @@ export class DriverAppService {
               (s.proofPhotoKey IS NOT NULL) AS hasPhoto,
               (s.otpHash IS NOT NULL AND s.otpExpiresAt > NOW(3) AND s.otpAttempts < ${MAX_OTP_ATTEMPTS}) AS codActive,
               s.otpSendCount, s.cashCollectedAmount, s.cashDiscrepancy,
-              o.id AS orderId, o.shopOrderNumber, o.customerName, o.customerPhone, o.receiverName, o.receiverPhone, o.customerAddress,
+              o.id AS orderId, o.shopOrderNumber, o.customerName, o.customerPhone, o.receiverName, o.receiverPhone, o.isGift, o.giftHidePrices, o.giftHideSender, o.customerAddress,
               o.area, o.deliveryNotes, o.deliveryTimeSlot, o.status AS orderStatus,
               o.paymentMethod, o.total, o.giftCardAmount, o.storeCreditAmount, o.currency, o.cashCollectedAt, rg.nameEn AS regionName
          FROM deliveryrunstop s
@@ -283,8 +284,14 @@ export class DriverAppService {
         failureReason: s.failureReason as string | null,
         // The customer's own details, as the job needs them.
         orderNumber: s.shopOrderNumber as number,
-        customerName: s.customerName as string,
-        customerPhone: s.customerPhone as string,
+        // A secret sender stays secret: what a rider never saw, a rider cannot say.
+        customerName: Number(s.giftHideSender)
+          ? ''
+          : (s.customerName as string),
+        customerPhone: Number(s.giftHideSender)
+          ? ''
+          : (s.customerPhone as string),
+        giftNote: giftNote(s),
         // The person who gets the order, when it is not the customer. contact*
         // is who the driver should call and hand over to: the receiver, else the customer.
         receiverName: (s.receiverName as string | null) ?? null,

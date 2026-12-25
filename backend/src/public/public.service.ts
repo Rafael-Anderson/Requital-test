@@ -9,6 +9,8 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { assertOrderWithinLimits } from '../common/order-limits';
+import { giftColumns, PAID_AT_THE_DOOR } from '../common/order-gift';
+import { GiftRecipientsService } from '../gift-recipients/gift-recipients.service';
 import { resolveOrderReceiver } from '../common/order-receiver';
 import {
   CODE_GUESS_LOCKED_MESSAGE,
@@ -263,6 +265,7 @@ export class PublicService {
     private readonly collectionRules: CollectionRulesService,
     private readonly nomodConfirm: NomodConfirmService,
     private readonly fulfilmentLimits: FulfilmentLimitsService,
+    private readonly giftRecipients: GiftRecipientsService,
   ) {}
 
   // Backs the theme builder's live preview for a shop that hasn't published
@@ -541,6 +544,7 @@ export class PublicService {
       taxDisplayText: shop.taxDisplayText,
       allowSameDayOrders: shop.allowSameDayOrders,
       allowNextDayOrders: shop.allowNextDayOrders,
+      giftOptions: Boolean(shop.giftOptionsEnabled),
       defaultDeliveryFee: trimDecimal(shop.defaultDeliveryFee),
       deliveryTimeSlotGapMinutes: shop.deliveryTimeSlotGapMinutes,
       pickupTimeSlotGapMinutes: shop.pickupTimeSlotGapMinutes,
@@ -1708,6 +1712,43 @@ export class PublicService {
     return rows[0];
   }
 
+  // Keeps the recipient of an order just placed, when the buyer is signed in and
+  // chose or saved one. The order stands whatever happens here.
+  async rememberRecipient(
+    customer: CustomerContext | null,
+    shopSlug: string,
+    orderId: number,
+    dto: CreatePublicOrderDto,
+  ) {
+    if (!customer || !dto.receiverName || !dto.receiverPhone) return;
+    try {
+      const shop = await this.resolveShop(shopSlug);
+      if (customer.shopId !== shop.id || !shop.giftOptionsEnabled) return;
+      await this.giftRecipients.afterOrder(
+        customer,
+        { id: orderId, isPickup: dto.orderType === 'pickup' },
+        {
+          recipientId: dto.recipientId,
+          saveRecipient: dto.saveRecipient,
+          name: dto.receiverName.trim(),
+          phone: dto.receiverPhone.trim(),
+          address: dto.customerAddress,
+          regionId: dto.regionId ?? null,
+          area: dto.area,
+          ...(!dto.addressManual && {
+            latitude: dto.latitude,
+            longitude: dto.longitude,
+          }),
+        },
+      );
+    } catch (err) {
+      logger.warn(`order #${orderId}: recipient not saved`, {
+        orderId,
+        error: err instanceof Error ? err.message.slice(0, 200) : 'unknown',
+      });
+    }
+  }
+
   // F8: idempotent checkout. A request carrying an idempotencyKey is looked up
   // BEFORE anything is validated or written, so a replay never re-spends a gift
   // card, store credit or discount and never re-reserves stock; it also never
@@ -2173,6 +2214,18 @@ export class PublicService {
   ) {
     // A separate receiver: both or neither (400 otherwise); NULL/NULL = the customer.
     const receiver = resolveOrderReceiver(dto);
+    if (dto.isGift && dto.orderType === 'delivery') {
+      if (!receiver) {
+        throw new BadRequestException(
+          'Enter the name and phone of the person who gets the gift',
+        );
+      }
+      if (dto.giftHidePrices && PAID_AT_THE_DOOR.includes(dto.paymentMethod)) {
+        throw new BadRequestException(
+          'Paying at the door would show them the price. Pay online, or untick "Do not show prices"',
+        );
+      }
+    }
     const outletRows = await this.db.query<(OutletRow & RowDataPacket)[]>(
       `SELECT * FROM outlet WHERE id = ? AND shopId = ? AND active = 1 LIMIT 1`,
       [dto.outletId, shop.id],
@@ -2383,6 +2436,14 @@ export class PublicService {
             email: dto.customerEmail,
           });
 
+    const person = discount
+      ? await this.discountsService.customersWithSamePhone(
+          shop.id,
+          discount,
+          customer.id,
+        )
+      : [];
+
     // Resolved before the transaction (doesn't need order.id), applied
     // inside it (needs the order to exist) — an invalid/expired/blocked
     // code resolves to null and checkout proceeds with no attribution,
@@ -2401,23 +2462,25 @@ export class PublicService {
       // The day's lock comes before every other one, and nothing holding another
       // lock ever waits for it except a move of an existing order (order first).
       if (place) await this.fulfilmentLimits.lockDay(conn, place);
+      // Every lock first, then the counts: the first plain read fixes what this
+      // transaction can see. The person's rows (lowest id first) come before the credit
+      // lock, which is one of them.
+      if (discount) {
+        await this.discountsService.lockPerson(conn, shop.id, discount, person);
+      }
       // Store credit: lock the customer row before the stock and ledger rows, so
       // every flow that touches one customer's credit (checkout, cancel, return,
-      // admin adjustment, merge) takes locks in the same order. It is the same
-      // row assertPerCustomerLimit locks. With a day to count, it is taken here for
-      // a discount too: every lock first, then the counts, because the first plain
-      // read fixes what this transaction can see.
-      if (storeCreditMinor > 0 || (place && discount)) {
+      // admin adjustment, merge) takes locks in the same order.
+      if (storeCreditMinor > 0) {
         await this.storeCreditService.lockCustomer(conn, shop.id, customer.id);
       }
       if (place) await this.fulfilmentLimits.assertPlaceLeft(conn, place);
-      // Must come before any other plain read: see assertPerCustomerLimit.
       if (discount) {
         await this.discountsService.assertPerCustomerLimit(
           conn,
           shop.id,
           discount,
-          customer.id,
+          person,
         );
       }
       const capturedRate = await this.currencyRatesService.resolveForCapture(
@@ -2481,13 +2544,13 @@ export class PublicService {
               `INSERT INTO \`order\` (
           shopId, ingredientsConsumedAt, consumptionRecordedAt, outletId, customerId, customerName, customerPhone, customerEmail,
           customerAddress, regionId, area, deliveryDate, deliveryTimeSlot, deliveryNotes, receiverMessage, cartNote,
-          receiverName, receiverPhone,
+          receiverName, receiverPhone, isGift, giftHidePrices, giftHideSender,
           channel, source, orderType, paymentMethod, deliveryFee, taxAmount, discountId, discountCode, discountAmount,
           giftCardId, giftCardCode, giftCardAmount, storeCreditAmount, total, paymentStatus, trackingToken, shopOrderNumber,
           currency, rateBaseCurrency, exchangeRate, attributionJson, addressUnverified,
           dropoffLatitude, dropoffLongitude,
           idempotencyKey, idempotencyFingerprint
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
               [
                 shop.id,
                 ingredientsConsumed ? new Date() : null,
@@ -2509,6 +2572,7 @@ export class PublicService {
                 dto.cartNote?.trim() || null,
                 receiver?.name ?? null,
                 receiver?.phone ?? null,
+                ...giftColumns(dto),
                 'storefront',
                 // orders/order-sources.ts: the shop's own Requital storefront.
                 'website' satisfies OrderSource,

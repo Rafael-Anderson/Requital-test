@@ -185,6 +185,11 @@ for (const who of ['guest', ...ROLES, 'platform'] as const) {
 // The shop front. A shopper with a full basket and an account: every page in the classic
 // layout, and in each template the pages whose look the template changes.
 const SIGNED_OUT = /^\/account\/(login|register|forgot-password|reset-password|verify-email)/;
+// Pages with a part that only shows after a tap.
+const STORE_MORE: Record<string, (page: Page) => Promise<unknown>> = {
+  '/checkout': (page) => page.getByLabel('This is a gift').check({ timeout: 10_000 }),
+  '/account/recipients': (page) => page.getByRole('button', { name: /^Edit / }).first().click({ timeout: 10_000 }),
+};
 const STORE_OPENS = ['Open menu', 'Search', 'Cart', 'Open cart', 'Filters', 'Filter', 'Sort', 'Gifts', 'Occasions', 'Show all menu'];
 
 // The theme builder is one address with many screens: every section and every setting is opened.
@@ -289,6 +294,15 @@ async function checkShop(browser: Browser, look: Look, found: Found[]) {
               await page.setViewportSize({ width, height: 812 });
               await page.waitForTimeout(80);
               for (const p of await phoneProblems(page)) found.push({ ...p, at: `shop ${look} ${route} at ${width}px` });
+            }
+            const more = STORE_MORE[route];
+            if (more) {
+              await more(page);
+              for (const width of WIDTHS) {
+                await page.setViewportSize({ width, height: 812 });
+                await page.waitForTimeout(80);
+                for (const p of await phoneProblems(page)) found.push({ ...p, at: `shop ${look} ${route}, opened, at ${width}px` });
+              }
             }
             if (SHOTS) {
               mkdirSync(SHOTS, { recursive: true });

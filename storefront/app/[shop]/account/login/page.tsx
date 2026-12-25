@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useShop } from "@/lib/shop-context";
+import { accountReturnPath } from "@/lib/return-path";
 import { useAuth } from "@/lib/auth";
 import { FIELD_CLASS, BUTTON_PRIMARY_CLASS, AUTH_CARD_CLASS, AUTH_HEADING_CLASS } from "@/lib/form-styles";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
@@ -23,7 +24,8 @@ export default function LoginPage() {
     setError(null);
     try {
       await login(identifier, password);
-      router.push(`${shopBasePath}/account`);
+      // Read here, not with useSearchParams, which would need its own Suspense.
+      router.push(`${shopBasePath}${accountReturnPath(new URLSearchParams(window.location.search).get("next"))}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not sign in");
     } finally {

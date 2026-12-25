@@ -35,6 +35,8 @@ export interface Shop {
   taxRate: string;
   taxInclusive: boolean;
   taxDisplayText: string | null;
+  // The shop offers gift options at checkout and keeps saved recipients.
+  giftOptions?: boolean;
   allowSameDayOrders: boolean;
   allowNextDayOrders: boolean;
   defaultDeliveryFee: string;
@@ -530,6 +532,12 @@ export interface CreateOrderPayload {
   // "Receiver is someone else".
   receiverName?: string;
   receiverPhone?: string;
+  // Gift options, sent only when the shopper ticked "This is a gift".
+  isGift?: boolean;
+  giftHidePrices?: boolean;
+  giftHideSender?: boolean;
+  recipientId?: number;
+  saveRecipient?: boolean;
   // Captured from ?ref=<code> and persisted — see lib/referral.ts. An
   // unknown/expired/blocked code is silently ignored server-side, never
   // blocks checkout.
@@ -597,6 +605,9 @@ export interface OrderLookupResult {
   // The person who gets the order when it is not the customer; both null = the customer.
   receiverName: string | null;
   receiverPhone: string | null;
+  isGift?: boolean;
+  giftHidePrices?: boolean;
+  giftHideSender?: boolean;
   status: string;
   orderType: string | null;
   createdAt: string;
@@ -789,6 +800,53 @@ export interface CustomerAddress {
   longitude?: number;
 }
 
+export interface Occasion {
+  id?: number;
+  name: string;
+  month: number;
+  day: number;
+  remind: boolean;
+  remindDaysBefore: number;
+}
+
+// Someone the customer sends gifts to (backend GiftRecipientsService).
+export interface SavedRecipient {
+  id: number;
+  name: string;
+  phone: string;
+  address: string | null;
+  regionId: number | null;
+  regionName: string | null;
+  area: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  hasOrder: boolean;
+  occasions: Occasion[];
+}
+
+export interface SaveRecipientInput {
+  name: string;
+  phone: string;
+  address?: string;
+  regionId?: number;
+  area?: string;
+  latitude?: number;
+  longitude?: number;
+  occasions?: Occasion[];
+}
+
+export interface MyRecipients {
+  recipients: SavedRecipient[];
+  // null while the shop sends no reminders. The wording is what they agree to.
+  reminders: { wording: string } | null;
+}
+
+export interface LastGiftOrder {
+  outletId: number;
+  items: { productId: number; variantId: number | null; quantity: number }[];
+  products: Product[];
+}
+
 export interface CustomerOrderSummary {
   id: number;
   // Per-shop display number. `id` remains the identity used for URLs and every
@@ -806,6 +864,9 @@ export interface CustomerOrderSummary {
   customerAddress: string;
   receiverName?: string | null;
   receiverPhone?: string | null;
+  isGift?: boolean;
+  giftHidePrices?: boolean;
+  giftHideSender?: boolean;
   items: { productName: string; variantLabel: string | null; quantity: number; priceAtPurchase: string }[];
   deliveryFee: string | null;
   taxAmount: string | null;

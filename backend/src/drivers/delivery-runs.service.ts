@@ -26,6 +26,7 @@ import { amountDueDecimal } from '../common/amount-due';
 import { completeRunIfDone, connExec } from './run-lifecycle';
 import { shopOrderNumberLabel } from '../orders/order-number';
 import { renderRunSheetHtml } from './run-sheet-html';
+import { giftNote } from '../common/order-gift';
 import { contactFor, type ContactRow } from '../common/order-receiver';
 import {
   AddStopsDto,
@@ -353,6 +354,8 @@ export class DeliveryRunsService {
         customerPhone: s.order.customerPhone,
         receiverName: s.order.receiverName,
         receiverPhone: s.order.receiverPhone,
+        giftNote: s.order.giftNote,
+        secretSender: s.order.secretSender,
         address: [s.order.customerAddress, s.order.area, s.order.regionName]
           .filter((x): x is string => typeof x === 'string' && x.length > 0)
           .join(', '),
@@ -378,7 +381,7 @@ export class DeliveryRunsService {
       `SELECT s.id, s.position, s.status, s.failureReason, s.deliveredAt, s.failedAt,
               s.proofType, (s.proofPhotoKey IS NOT NULL) AS hasProofPhoto, s.codExpected, s.cashCollectedAmount, s.cashCurrency, s.cashDiscrepancy,
               s.otpSentAt, s.otpSendCount,
-              o.id AS orderId, o.shopOrderNumber, o.customerName, o.customerPhone, o.receiverName, o.receiverPhone, o.customerAddress,
+              o.id AS orderId, o.shopOrderNumber, o.customerName, o.customerPhone, o.receiverName, o.receiverPhone, o.isGift, o.giftHidePrices, o.giftHideSender, o.customerAddress,
               o.area, o.deliveryNotes, o.deliveryTimeSlot, o.status AS orderStatus,
               o.paymentMethod, o.paymentStatus, o.total AS orderTotal, o.giftCardAmount, o.storeCreditAmount, o.currency AS orderCurrency,
               o.cashCollectedAt, rg.nameEn AS regionName
@@ -416,6 +419,8 @@ export class DeliveryRunsService {
         // the customer). contact* is the one to call: the receiver, else the customer.
         receiverName: (r.receiverName as string | null) ?? null,
         receiverPhone: (r.receiverPhone as string | null) ?? null,
+        giftNote: giftNote(r),
+        secretSender: Boolean(r.giftHideSender),
         contactName: contactFor(r as ContactRow).name,
         contactPhone: contactFor(r as ContactRow).phone,
         contactIsReceiver: contactFor(r as ContactRow).isReceiver,
@@ -603,7 +608,7 @@ export class DeliveryRunsService {
       throw new BadRequestException('outletId is invalid for this shop');
     await this.branchRoles.assertPermission(ctx, outletId, 'deliveries.view');
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT o.id, o.shopOrderNumber, o.customerName, o.customerPhone, o.receiverName, o.receiverPhone, o.customerAddress, o.area,
+      `SELECT o.id, o.shopOrderNumber, o.customerName, o.customerPhone, o.receiverName, o.receiverPhone, o.isGift, o.giftHidePrices, o.giftHideSender, o.customerAddress, o.area,
               o.deliveryDate, o.deliveryTimeSlot, o.status, o.paymentMethod, o.total, o.currency,
               rg.nameEn AS regionName
          FROM \`order\` o LEFT JOIN region rg ON rg.id = o.regionId

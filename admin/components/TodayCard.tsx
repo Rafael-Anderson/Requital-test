@@ -10,6 +10,7 @@ import Skeleton from "@/components/ui/Skeleton";
 import LoadFailed from "@/components/ui/LoadFailed";
 import { useShopCurrency } from "@/lib/useShopCurrency";
 import Money from "@/components/Money";
+import OtherCurrencies from "@/components/OtherCurrencies";
 
 // ANL-9. Reads the live endpoint, not the nightly rollups: the rollup job runs
 // at 01:00 for YESTERDAY, so a rollup-backed card would be empty all day and
@@ -96,6 +97,8 @@ export default function TodayCard() {
           </p>
         </div>
       </div>
+
+      <OtherCurrencies of={snapshot.otherCurrencies} className="mt-3 text-xs text-text-muted max-md:text-sm" />
 
       {snapshot.slots.length > 0 && (
         <div className="mt-4">

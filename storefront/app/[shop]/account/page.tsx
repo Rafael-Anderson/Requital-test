@@ -16,7 +16,7 @@ import LoyaltyCard from "@/components/LoyaltyCard";
 
 export default function AccountDashboardPage() {
   const router = useRouter();
-  const { shopSlug, shopBasePath, themeConfig } = useShop();
+  const { shopSlug, shopBasePath, themeConfig, shop } = useShop();
   const { customer, loading, logout, refreshProfile } = useAuth();
 
   useEffect(() => {
@@ -244,6 +244,15 @@ export default function AccountDashboardPage() {
           <p className="font-medium">Saved addresses</p>
           <p className="text-sm text-zinc-500">Manage delivery addresses</p>
         </Link>
+        {shop?.giftOptions && (
+          <Link
+            href={`${shopBasePath}/account/recipients`}
+            className="rounded-lg border border-black/10 p-4 hover:border-accent/50 transition-colors"
+          >
+            <p className="font-medium">People you send gifts to</p>
+            <p className="text-sm text-zinc-500">Their addresses and dates to remember</p>
+          </Link>
+        )}
         {wishlistEnabled(themeConfig) && (
           <Link
             href={`${shopBasePath}/account/wishlist`}

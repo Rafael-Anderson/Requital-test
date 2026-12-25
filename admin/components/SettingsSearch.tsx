@@ -3,7 +3,7 @@
 import { usePhone } from "@/lib/usePhone";
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRightLeft, BadgeCheck, BadgePercent, Bell, Boxes, Briefcase, ChartLine, CreditCard, FileText, Globe, LayoutGrid, Link2, ListPlus, Mail, MapPin, MessageCircle, Motorbike, Package, Palette, Percent, Plug, ReceiptText, Search, Share2, Shield, ShoppingBag, SlidersHorizontal, Star, Stethoscope, Store, Truck, Users, type LucideIcon } from "lucide-react";
+import { ArrowRightLeft, BadgeCheck, BadgePercent, Bell, Boxes, Briefcase, ChartLine, CreditCard, FileText, Gift, Globe, LayoutGrid, Link2, ListPlus, Mail, MapPin, MessageCircle, Motorbike, Package, Palette, Percent, Plug, ReceiptText, Search, Share2, Shield, ShoppingBag, SlidersHorizontal, Star, Stethoscope, Store, Truck, Users, type LucideIcon } from "lucide-react";
 import Card from "@/components/ui/Card";
 import MenuCard from "@/components/phone/MenuCard";
 import { searchSettings, settingsGroupsFor } from "@/lib/settings-registry";
@@ -35,6 +35,7 @@ const PAGE_ICONS: Record<string, LucideIcon> = {
   "/settings/business/tax-classes": Percent,
   "/settings/selling/products-stock": Boxes,
   "/settings/selling/loyalty": Star,
+  "/settings/selling/gifts": Gift,
   "/integrations/payments": CreditCard,
   "/settings/fulfilment/pickup": Package,
   "/settings/fulfilment/riders": Motorbike,

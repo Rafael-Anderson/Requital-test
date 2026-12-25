@@ -10,6 +10,7 @@ import { useShop } from "@/lib/shop-context";
 import { useAuth } from "@/lib/auth";
 import { getMyInvoiceHtml, getMyOrder } from "@/lib/api";
 import type { CustomerOrderSummary } from "@/lib/types";
+import GiftOrderNote from "@/components/GiftOrderNote";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
 import CurrencySymbol from "@/components/CurrencySymbol";
 
@@ -87,6 +88,7 @@ export default function OrderDetailPage() {
               <span className="text-zinc-500">Delivery address</span>
               <span className="text-end max-w-56">{order.customerAddress}</span>
             </div>
+            <GiftOrderNote order={order} />
             {order.receiverName && order.receiverPhone && (
               <div className="flex justify-between">
                 <span className="text-zinc-500">Receiver</span>

@@ -54,6 +54,19 @@ const invoice: Invoice = {
 };
 
 describe("OrderInvoiceTab", () => {
+  it("opens the packing slip of a gift first, and warns about the invoice", async () => {
+    vi.mocked(listInvoicesForOrder).mockResolvedValue([invoice, { ...invoice, id: 11, type: "PACKING_SLIP", invoiceNumber: "PS-0001" }]);
+    vi.mocked(getInvoiceHtml).mockResolvedValue("<p>slip</p>");
+    render(
+      <ToastProvider>
+        <OrderInvoiceTab orderId={1} giftSecrets />
+      </ToastProvider>,
+    );
+    expect(await screen.findByTestId("gift-paper-warning")).toHaveTextContent("Put only the packing slip in the parcel");
+    await waitFor(() => expect(getInvoiceHtml).toHaveBeenCalledWith(11));
+    expect(getInvoiceHtml).not.toHaveBeenCalledWith(10);
+  });
+
   it("shows Generate buttons for both types when no invoice exists yet", async () => {
     vi.mocked(listInvoicesForOrder).mockResolvedValue([]);
     renderTab();

@@ -21,6 +21,8 @@ import PageShell from "@/components/ui/PageShell";
 import EmptyState from "@/components/ui/EmptyState";
 import LoadFailed from "@/components/ui/LoadFailed";
 import { useShopCurrency } from "@/lib/useShopCurrency";
+import { useShopTimezone } from "@/lib/useShopTimezone";
+import OtherCurrencies from "@/components/OtherCurrencies";
 import Money from "@/components/Money";
 import PageTitle from "@/components/ui/PageTitle";
 
@@ -34,7 +36,10 @@ const STAGES: { key: keyof DashboardSummary["ordersByStage"]; label: string }[] 
 
 export default function DashboardPage() {
   const currency = useShopCurrency();
-  const [range, setRange] = useState<DateRange>(() => defaultDateRange(30));
+  const timeZone = useShopTimezone();
+  // Null until someone picks dates: the last 30 days where the shop is.
+  const [picked, setRange] = useState<DateRange | null>(null);
+  const range = useMemo(() => picked ?? defaultDateRange(30, timeZone), [picked, timeZone]);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [daily, setDaily] = useState<DailyRevenuePoint[] | null>(null);
   const [topProducts, setTopProducts] = useState<TopProduct[] | null>(null);
@@ -127,7 +132,7 @@ export default function DashboardPage() {
 
   return (
     <PageShell>
-      <BranchBar left={<BackButton href="/" />} right={<DateRangePicker value={range} onChange={setRange} />} />
+      <BranchBar left={<BackButton href="/" />} right={<DateRangePicker value={range} onChange={setRange} timeZone={timeZone} />} />
       <PageTitle className="mb-6 text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Sales dashboard</PageTitle>
 
       {/* ANL-9: live today, above the date-ranged cards below it. Deliberately
@@ -191,6 +196,8 @@ export default function DashboardPage() {
           </>
         )}
       </div>
+
+      <OtherCurrencies of={summary?.otherCurrencies} className="-mt-3 mb-5 text-sm text-text-muted" />
 
       {/* Sale overview */}
       <Card className="mb-5">

@@ -352,12 +352,24 @@ export class PublicController {
     const customer = dto.useStoreCredit
       ? await this.customerAuth.authenticate(req)
       : null;
-    return this.publicService.createOrder(
+    const placed = await this.publicService.createOrder(
       shopSlug,
       dto,
       customer,
       throttleKey(req.ip),
     );
+    // Saved recipients belong to the signed-in customer too, but a session that
+    // has just ended must not cost anyone their order.
+    if (dto.recipientId || dto.saveRecipient) {
+      await this.publicService.rememberRecipient(
+        customer ??
+          (await this.customerAuth.authenticate(req).catch(() => null)),
+        shopSlug,
+        placed.order.id,
+        dto,
+      );
+    }
+    return placed;
   }
 
   // Read-only delivery-fee + totals quote for the cart/checkout summary (see

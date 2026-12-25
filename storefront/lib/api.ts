@@ -15,6 +15,10 @@ import type {
   CreateOrderResponse,
   ConsentChannel,
   MyConsent,
+  MyRecipients,
+  LastGiftOrder,
+  SavedRecipient,
+  SaveRecipientInput,
   MyStoreCredit,
   MyLoyalty,
   Customer,
@@ -488,6 +492,12 @@ export function lookupCampaignUnsubscribe(token: string) {
 export function confirmCampaignUnsubscribe(token: string) {
   return post<{ unsubscribed: boolean }>(`/public/campaigns/unsubscribe?token=${encodeURIComponent(token)}`, {});
 }
+export function lookupReminders(token: string) {
+  return get<{ shopName: string }>(`/public/reminders/stop?token=${encodeURIComponent(token)}`);
+}
+export function stopReminders(token: string) {
+  return post<{ unsubscribed: boolean }>(`/public/reminders/stop?token=${encodeURIComponent(token)}`, {});
+}
 export function lookupNewsletterConfirm(token: string) {
   return get<{ shopName: string; confirmed: boolean }>(`/public/newsletter/confirm?token=${encodeURIComponent(token)}`);
 }
@@ -866,6 +876,26 @@ export function deleteMyAddress(shopSlug: string, addressId: string) {
   return authedFetch<{ id: string; deleted: boolean }>(shopSlug, `/public/${shopSlug}/account/addresses/${addressId}`, {
     method: "DELETE",
   });
+}
+
+// The people a customer sends gifts to.
+export function listMyRecipients(shopSlug: string) {
+  return authedFetch<MyRecipients>(shopSlug, `/public/${shopSlug}/account/recipients`);
+}
+
+export function saveMyRecipient(shopSlug: string, id: number | null, data: SaveRecipientInput) {
+  return authedFetch<SavedRecipient>(shopSlug, `/public/${shopSlug}/account/recipients${id === null ? "" : `/${id}`}`, {
+    method: id === null ? "POST" : "PUT",
+    body: JSON.stringify(data),
+  });
+}
+
+export function deleteMyRecipient(shopSlug: string, id: number) {
+  return authedFetch<{ deleted: boolean }>(shopSlug, `/public/${shopSlug}/account/recipients/${id}`, { method: "DELETE" });
+}
+
+export function getLastGiftOrder(shopSlug: string, id: number) {
+  return authedFetch<LastGiftOrder>(shopSlug, `/public/${shopSlug}/account/recipients/${id}/last-order`);
 }
 
 // The payment-link pages. getPaymentLinkSummary is safe to call on mount;
