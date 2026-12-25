@@ -13,6 +13,8 @@ export interface RunSheetStop {
   // the sheet names the receiver as the contact and keeps the customer beneath.
   receiverName?: string | null;
   receiverPhone?: string | null;
+  giftNote?: string | null;
+  secretSender?: boolean;
   address: string;
   deliveryNotes: string | null;
   timeSlot: string | null;
@@ -50,11 +52,12 @@ export function renderRunSheetHtml(d: RunSheetData): string {
   <div class="head"><span class="n">${esc(s.position)}</span><strong>Order #${esc(s.orderNumber)}</strong>${s.status !== 'pending' ? `<span class="tag">${esc(s.status)}</span>` : ''}${s.timeSlot ? `<span class="slot">${esc(s.timeSlot)}</span>` : ''}</div>
   ${
     s.receiverName && s.receiverPhone
-      ? `<p class="who">Receiver: ${esc(s.receiverName)} &middot; ${esc(s.receiverPhone)}</p>
-  <p class="cust">Customer: ${esc(s.customerName)} &middot; ${esc(s.customerPhone)}</p>`
+      ? `<p class="who">Receiver: ${esc(s.receiverName)} &middot; ${esc(s.receiverPhone)}</p>${s.secretSender ? '' : `
+  <p class="cust">Customer: ${esc(s.customerName)} &middot; ${esc(s.customerPhone)}</p>`}`
       : `<p class="who">${esc(s.customerName)} &middot; ${esc(s.customerPhone)}</p>`
   }
   <p class="addr">${esc(s.address)}</p>
+  ${s.giftNote ? `<p class="cust">${esc(s.giftNote)}</p>` : ''}
   ${s.deliveryNotes ? `<p class="notes">Notes: ${esc(s.deliveryNotes)}</p>` : ''}
   ${s.items.length ? `<p class="items">${s.items.map(esc).join('; ')}</p>` : ''}
   ${s.cod ? `<p class="cash">CASH TO COLLECT: ${esc(s.cod.amount)} ${esc(s.cod.currency)}</p>` : ''}

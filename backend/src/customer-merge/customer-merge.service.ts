@@ -303,6 +303,15 @@ export class CustomerMergeService {
        ON DUPLICATE KEY UPDATE customertagassignment.customerId = customertagassignment.customerId`,
       [p, d, shopId],
     );
+    // Saved recipients move over; reminders go on if either of the two asked for them.
+    await conn.query(
+      `UPDATE giftrecipient SET customerId = ? WHERE customerId = ? AND shopId = ?`,
+      [p, d, shopId],
+    );
+    await conn.query(
+      `UPDATE IGNORE giftreminderconsent SET customerId = ? WHERE customerId = ? AND shopId = ? AND withdrawnAt IS NULL`,
+      [p, d, shopId],
+    );
     const consentEvents = await this.mergeConsent(conn, shopId, p, d, run);
     // Custom-field values: keep the primary's where both have one.
     await conn.query(

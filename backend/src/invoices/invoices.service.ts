@@ -90,6 +90,7 @@ type OrderForInvoiceV1 = Omit<OrderForInvoice, 'regionName'> & {
 interface SlipMessages {
   giftMessage: string | null;
   cartNote: string | null;
+  gift: { hidePrices: boolean; hideSender: boolean } | null;
 }
 
 @Injectable()
@@ -244,12 +245,18 @@ export class InvoicesService {
     shopId: number,
   ): Promise<SlipMessages> {
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT receiverMessage, cartNote FROM \`order\` WHERE id = ? AND shopId = ?`,
+      `SELECT receiverMessage, cartNote, isGift, giftHidePrices, giftHideSender FROM \`order\` WHERE id = ? AND shopId = ?`,
       [orderId, shopId],
     );
     return {
       giftMessage: (rows[0]?.receiverMessage as string | null) ?? null,
       cartNote: (rows[0]?.cartNote as string | null) ?? null,
+      gift: Number(rows[0]?.isGift)
+        ? {
+            hidePrices: Boolean(rows[0].giftHidePrices),
+            hideSender: Boolean(rows[0].giftHideSender),
+          }
+        : null,
     };
   }
 

@@ -47,6 +47,8 @@ export interface InvoiceHtmlData {
   giftMessage?: string | null;
   // What the shopper wrote in the cart. Packing slip only, like the gift message.
   cartNote?: string | null;
+  // Packing slip only: it goes in the parcel, so the recipient of a gift reads it.
+  gift?: { hidePrices: boolean; hideSender: boolean } | null;
   notes: string | null;
   shopName: string;
   shopAddress: string | null;
@@ -169,8 +171,9 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
   // than a reason to flip showMoney itself. Non-COD orders render neither
   // block, on either document type.
   const due = data.amountDue ?? data.total;
+  const slipGift = data.type === 'PACKING_SLIP' ? data.gift : null;
   const codBlock =
-    !isCod || data.type === 'CREDIT_NOTE'
+    !isCod || slipGift?.hidePrices || data.type === 'CREDIT_NOTE'
       ? ''
       : data.type === 'PACKING_SLIP'
         ? isPaid || Number(due) === 0
@@ -178,6 +181,20 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
           : `<div class="cash-block cash-block-due">CASH TO COLLECT: ${money(due, data.currency)}</div>`
         : `<div class="cash-due-box"><span class="cash-due-label">Cash Due</span><span class="cash-due-amount">${money(due, data.currency)}</span></div>`;
 
+  const line = (v: string | null | undefined) =>
+    v ? `${escapeHtml(v)}<br />` : '';
+  const buyer = [
+    data.order.customerName,
+    data.order.customerPhone,
+    data.order.customerEmail,
+  ]
+    .map(line)
+    .join('\n        ');
+  // A gift's slip never carries the buyer's phone or email, and says who sent it
+  // only when they agreed to that.
+  const giftAddressee = data.order.receiverName
+    ? line(data.order.receiverName) + line(data.order.receiverPhone)
+    : '';
   const giftMessage = data.giftMessage?.trim();
   const giftBlock =
     data.type === 'PACKING_SLIP' && giftMessage
@@ -185,7 +202,7 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
       : '';
   const cartNote = data.cartNote?.trim();
   const noteBlock =
-    data.type === 'PACKING_SLIP' && cartNote
+    data.type === 'PACKING_SLIP' && cartNote && !slipGift
       ? `<div class="gift-message"><h3>Customer note</h3><p dir="auto">${escapeHtml(cartNote)}</p></div>`
       : '';
 
@@ -299,16 +316,18 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
 
   <div class="addresses">
     <div>
-      <h3>Bill To</h3>
+      <h3>${slipGift ? 'Deliver to' : 'Bill To'}</h3>
       <p class="muted">
-        ${escapeHtml(data.order.customerName)}<br />
-        ${escapeHtml(data.order.customerPhone)}<br />
-        ${data.order.customerEmail ? `${escapeHtml(data.order.customerEmail)}<br />` : ''}
+        ${slipGift ? giftAddressee : buyer}
         ${escapeHtml(data.order.customerAddress)}<br />
         ${escapeHtml([data.order.area, data.order.regionName].filter(Boolean).join(', '))}
       </p>
       ${
-        data.order.receiverName && data.order.receiverPhone
+        slipGift
+          ? slipGift.hideSender
+            ? ''
+            : `<h3>From</h3><p class="muted">${escapeHtml(data.order.customerName)}</p>`
+          : data.order.receiverName && data.order.receiverPhone
           ? `<h3>Receiver</h3><p class="muted"><strong>${escapeHtml(data.order.receiverName)}</strong><br />${escapeHtml(data.order.receiverPhone)}</p>`
           : ''
       }

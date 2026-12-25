@@ -78,6 +78,7 @@ function buildService(db: DatabaseService) {
           ),
         ),
     } as never, // fulfilmentLimits
+    unused, // giftRecipients
   );
   return { service, jwtService };
 }

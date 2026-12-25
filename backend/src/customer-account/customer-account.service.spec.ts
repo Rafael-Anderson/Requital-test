@@ -142,6 +142,9 @@ describe('CustomerAccountService.exportData', () => {
       {
         exportFor: jest.fn().mockResolvedValue({ balance: 0, entries: [] }),
       } as never, // loyaltyService
+      {
+        exportFor: () => Promise.resolve({ recipients: [], reminderConsent: null }),
+      } as never, // giftRecipients
     );
 
     const result = await service.exportData(ctx);
@@ -207,6 +210,9 @@ describe('CustomerAccountService.exportData', () => {
       {
         exportFor: jest.fn().mockResolvedValue({ balance: 0, entries: [] }),
       } as never, // loyaltyService
+      {
+        exportFor: () => Promise.resolve({ recipients: [], reminderConsent: null }),
+      } as never, // giftRecipients
     );
 
     await expect(service.exportData(ctx)).rejects.toThrow(BadRequestException);
@@ -239,6 +245,9 @@ describe('CustomerAccountService.exportData', () => {
       {
         exportFor: jest.fn().mockResolvedValue({ balance: 0, entries: [] }),
       } as never, // loyaltyService
+      {
+        exportFor: () => Promise.resolve({ recipients: [], reminderConsent: null }),
+      } as never, // giftRecipients
     );
 
     await expect(service.exportData(ctx)).resolves.toBeDefined();
@@ -266,6 +275,9 @@ describe('CustomerAccountService.requestDeletion / confirmDeletion', () => {
       {
         exportFor: jest.fn().mockResolvedValue({ balance: 0, entries: [] }),
       } as never, // loyaltyService
+      {
+        exportFor: () => Promise.resolve({ recipients: [], reminderConsent: null }),
+      } as never, // giftRecipients
     );
 
     const result = await service.requestDeletion(ctx);
@@ -315,6 +327,9 @@ describe('CustomerAccountService.requestDeletion / confirmDeletion', () => {
       {
         exportFor: jest.fn().mockResolvedValue({ balance: 0, entries: [] }),
       } as never, // loyaltyService
+      {
+        exportFor: () => Promise.resolve({ recipients: [], reminderConsent: null }),
+      } as never, // giftRecipients
     );
 
     const result = await service.confirmDeletion(ctx, raw);
@@ -382,6 +397,9 @@ describe('CustomerAccountService.requestDeletion / confirmDeletion', () => {
       {
         exportFor: jest.fn().mockResolvedValue({ balance: 0, entries: [] }),
       } as never, // loyaltyService
+      {
+        exportFor: () => Promise.resolve({ recipients: [], reminderConsent: null }),
+      } as never, // giftRecipients
     );
 
     await expect(service.confirmDeletion(ctx, raw)).rejects.toThrow(
@@ -421,6 +439,9 @@ describe('CustomerAccountService.requestDeletion / confirmDeletion', () => {
       {
         exportFor: jest.fn().mockResolvedValue({ balance: 0, entries: [] }),
       } as never, // loyaltyService
+      {
+        exportFor: () => Promise.resolve({ recipients: [], reminderConsent: null }),
+      } as never, // giftRecipients
     );
 
     await expect(service.confirmDeletion(ctx, raw)).rejects.toThrow(
@@ -451,6 +472,9 @@ describe('CustomerAccountService.requestDeletion / confirmDeletion', () => {
       {
         exportFor: jest.fn().mockResolvedValue({ balance: 0, entries: [] }),
       } as never, // loyaltyService
+      {
+        exportFor: () => Promise.resolve({ recipients: [], reminderConsent: null }),
+      } as never, // giftRecipients
     );
 
     const requestResult = await service.requestDeletion(ctx);
@@ -530,6 +554,9 @@ describe('CustomerAccountService.requestDeletion / confirmDeletion', () => {
       {
         exportFor: jest.fn().mockResolvedValue({ balance: 0, entries: [] }),
       } as never, // loyaltyService
+      {
+        exportFor: () => Promise.resolve({ recipients: [], reminderConsent: null }),
+      } as never, // giftRecipients
     );
 
     const first = await service.confirmDeletion(ctx, raw);

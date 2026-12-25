@@ -26,6 +26,8 @@ import { PublicService } from '../public/public.service';
 import { RegionsService, attachRegion } from '../regions/regions.service';
 import { generateOpaqueToken, hashToken } from '../common/token-hash';
 import { LoyaltyService } from '../loyalty/loyalty.service';
+import { clearRecipientsOnOrders } from '../gift-recipients/recipient-privacy';
+import { GiftRecipientsService } from '../gift-recipients/gift-recipients.service';
 import { anonymiseCustomerCrm } from '../customer-crm/crm-anonymise';
 import { JobsService } from '../jobs/jobs.service';
 import { anonymiseCustomerDeliveryProofs } from '../drivers/proof-photo-cleanup';
@@ -74,6 +76,10 @@ interface OrderWithItems extends RowDataPacket {
   // The person who gets the order when it is not the customer (NULL/NULL = the customer).
   receiverName: string | null;
   receiverPhone: string | null;
+  receiverMessage: string | null;
+  isGift: number;
+  giftHidePrices: number;
+  giftHideSender: number;
   deliveryFee: string | null;
   taxAmount: string | null;
   discountAmount: string | null;
@@ -101,6 +107,7 @@ export class CustomerAccountService {
     private readonly jobs: JobsService,
     private readonly emailVerification: CustomerEmailVerificationService,
     private readonly loyaltyService: LoyaltyService,
+    private readonly giftRecipients: GiftRecipientsService,
   ) {}
 
   getInvoiceHtml(ctx: CustomerContext, orderId: number) {
@@ -252,6 +259,8 @@ export class CustomerAccountService {
       // When the holder last proved control of the phone with a one-time code.
       phoneVerifiedAt: customer.phoneVerifiedAt,
       addresses: (customer.addresses as CustomerAddress[] | null) ?? [],
+      // The people they send gifts to, and the reminders they asked for.
+      ...(await this.giftRecipients.exportFor(ctx)),
       wishlist: this.readWishlist(customer),
       // Custom-field values the merchant holds on this customer (personal
       // data, so part of the export whatever its storefront visibility).
@@ -260,7 +269,10 @@ export class CustomerAccountService {
         ctx.shopId,
         ctx.customerId,
       ),
-      orders: orders.map((o) => this.toOrderSummary(o, false)),
+      orders: orders.map((o) => ({
+        ...this.toOrderSummary(o, false),
+        receiverMessage: o.receiverMessage ?? null,
+      })),
       // What the customer agreed to receive, when, and under which wording
       // (CUS-11). Staff notes and tags are the merchant's internal working data
       // and are deliberately not part of this customer-facing export.
@@ -471,6 +483,9 @@ export class CustomerAccountService {
     // CRM data: notes deleted, marketing consent withdrawn, ledger/merge text
     // scrubbed. See customer-crm/crm-anonymise.ts.
     await anonymiseCustomerCrm(this.db, shopId, customerId);
+    // The people they sent gifts to never signed up: gone from the finished orders
+    // too (the saved ones go with the CRM data above).
+    await clearRecipientsOnOrders(this.db, { shopId, customerId });
     // SHP-5: proof-of-delivery photos of this customer's orders are removed.
     await anonymiseCustomerDeliveryProofs(
       this.db,
@@ -864,6 +879,9 @@ export class CustomerAccountService {
       customerAddress: order.customerAddress,
       receiverName: order.receiverName ?? null,
       receiverPhone: order.receiverPhone ?? null,
+      isGift: Boolean(order.isGift),
+      giftHidePrices: Boolean(order.giftHidePrices),
+      giftHideSender: Boolean(order.giftHideSender),
       items: order.orderitem,
       deliveryFee: order.deliveryFee,
       // trimDecimal, like the public tracking route already did. Without it this

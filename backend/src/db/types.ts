@@ -32,6 +32,10 @@ export interface OrderRow {
   // The person who gets the order, when it is not the customer. NULL both = the customer.
   receiverName: string | null;
   receiverPhone: string | null;
+  // Gift options (migration 20270117100000); see common/order-gift.ts.
+  isGift: boolean;
+  giftHidePrices: boolean;
+  giftHideSender: boolean;
   channel: string | null;
   // Where the order came from (migration 20261208100000, orders/order-sources.ts).
   // NULL = unknown (orders before the column); read through effectiveOrderSourceSql.
@@ -723,6 +727,9 @@ export interface ShopRow {
   customerSurveyEnabled: boolean;
   // The buyer sees the delivery photo (tracking page, delivered email). Default off.
   sendDeliveryPhotoToCustomer: boolean;
+  // Gift options at checkout with saved recipients, and emails before a saved date. Default off.
+  giftOptionsEnabled: boolean;
+  occasionRemindersEnabled: boolean;
   disableStoreCart: boolean;
   cartDisabledMode: string;
   dynamicThemeBuilderEnabled: boolean;
