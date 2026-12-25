@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { logout, me, onNoAnswer, onUnauthorized } from "./api";
+import { logout, me, onNoAnswer, onUnauthorized, rider } from "./api";
 import { inTheApp, notInTheApp } from "./native-test";
 
 const fetchMock = vi.fn();
@@ -66,6 +66,25 @@ describe("a session that has to be renewed", () => {
     renewalSays(async () => answer(401));
     await expect(me()).rejects.toMatchObject({ status: 401 });
     expect(signedOut).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a page that never got its CSRF token (the app was opened with no signal)", () => {
+  const badToken = () => answer(403, { message: "invalid csrf token" });
+  it("fetches one and sends the step again, once", async () => {
+    fetchMock.mockResolvedValueOnce(badToken()).mockResolvedValueOnce(answer(200, {}, { "X-CSRF-Token": "fresh" })).mockResolvedValueOnce(answer(201));
+    await rider.pickup(7);
+    expect(paths()).toEqual([paths()[0], "/auth/me", paths()[0]]);
+    expect((fetchMock.mock.calls[2][1] as { headers: Record<string, string> }).headers["X-CSRF-Token"]).toBe("fresh");
+  });
+  it("no signal meanwhile is no answer, never a refusal", async () => {
+    fetchMock.mockResolvedValueOnce(badToken()).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await expect(rider.pickup(7)).rejects.toThrow("Failed to fetch");
+  });
+  it("gives up after one try", async () => {
+    fetchMock.mockImplementation(async (url: string) => (String(url).endsWith("/auth/me") ? answer(200) : badToken()));
+    await expect(rider.pickup(7)).rejects.toMatchObject({ status: 403 });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });
 

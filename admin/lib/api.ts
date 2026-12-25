@@ -445,6 +445,13 @@ async function apiFetch<T>(path: string, init?: RequestInit, isRetry = false): P
       notifyUnauthorized();
     }
     const body = await res.json().catch(() => null);
+    // This page has no CSRF token yet, or an old one (the app was opened with no signal,
+    // another tab renewed the session): GET /auth/me hands out a fresh one. No answer to
+    // that is no answer to this either, so it is thrown as it is.
+    if (res.status === 403 && body?.message === "invalid csrf token" && !isRetry) {
+      await apiFetch<unknown>("/auth/me");
+      return apiFetch<T>(path, init, true);
+    }
     throw new ApiError(
       body?.message ?? `Request failed (${res.status})`,
       res.status,
