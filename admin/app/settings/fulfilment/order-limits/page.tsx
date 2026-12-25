@@ -244,8 +244,8 @@ function summary(v: SpecialDayValues, currency: string): string {
   if (v.closed) return "closed";
   const parts = [
     v.openTime && v.closeTime && `${v.openTime} to ${v.closeTime}`,
-    v.maxPerSlot && `${v.maxPerSlot} orders a slot`,
-    v.maxPerDay && `${v.maxPerDay} orders that day`,
+    v.maxPerSlot && `${v.maxPerSlot} ${v.maxPerSlot === 1 ? "order" : "orders"} a slot`,
+    v.maxPerDay && `${v.maxPerDay} ${v.maxPerDay === 1 ? "order" : "orders"} that day`,
     v.orderBy && `order by ${dayName(v.orderBy.slice(0, 10))} ${v.orderBy.slice(11, 16)}`,
     v.minOrderAmount && Number(v.minOrderAmount) > 0 && `from ${formatMoney(v.minOrderAmount, currency)}`,
     v.feeMode && `${v.feeMode === "extra" ? "delivery fee plus" : "delivery"} ${formatMoney(v.feeAmount, currency)}`,

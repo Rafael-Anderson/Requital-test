@@ -317,7 +317,7 @@ function DesktopOrderModal({ orderId, onClose, onChanged }: Props) {
                 </button>
               )}
             </div>
-            <OverLimitNote order={order} onMove={canWorkOrders(user) && canMove(order) ? () => setMoving(true) : undefined} />
+            <OverLimitNote className="mb-4" order={order} onMove={canWorkOrders(user) && canMove(order) ? () => setMoving(true) : undefined} />
             {moving && <MoveOrderDialog order={order} onClose={() => setMoving(false)} onMoved={() => void refetch()} />}
 
             <div className="mb-4">

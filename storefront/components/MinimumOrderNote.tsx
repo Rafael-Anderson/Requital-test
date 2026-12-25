@@ -3,7 +3,7 @@
 import { useShop } from "@/lib/shop-context";
 import CurrencySymbol from "@/components/CurrencySymbol";
 import { formatPriceAmount } from "@/lib/currency";
-import type { Outlet, OrderType } from "@/lib/types";
+import type { AvailableDay, Outlet, OrderType } from "@/lib/types";
 
 const TYPES = ["delivery", "pickup"] as const;
 
@@ -19,10 +19,12 @@ export function minimums(outlets: Outlet[]): Partial<Record<OrderType, number>> 
 }
 
 /** What is still missing to order, while the cart is below the shop's minimum. */
-export default function MinimumOrderNote({ subtotal, outlet, orderType, className = "" }: { subtotal: number; outlet?: Outlet | null; orderType?: OrderType | null; className?: string }) {
+export default function MinimumOrderNote({ subtotal, outlet, orderType, day, className = "" }: { subtotal: number; outlet?: Outlet | null; orderType?: OrderType | null; day?: AvailableDay; className?: string }) {
   const { shop, outlets } = useShop();
   const from = outlet ? [outlet] : (outlets ?? []);
   const min = minimums(from);
+  // A chosen date may ask for more, or less, than other days.
+  if (day && orderType) min[orderType] = Number(day.minOrder ?? 0);
   const short = TYPES.filter((t) => (!orderType || t === orderType) && (min[t] ?? 0) > subtotal);
   const areas = Math.max(0, ...from.map((o) => Number(o.minOrderAreasUpTo ?? 0)));
   const areaNote = orderType !== "pickup" && areas > Math.max(subtotal, min.delivery ?? 0);

@@ -42,7 +42,7 @@ const today = dateKeyInTimezone(new Date(), "Asia/Dubai")!;
 const TEN = "10:00 AM - 11:00 AM";
 const ELEVEN = "11:00 AM - 12:00 PM";
 const day = (n: number, over: Partial<AvailableDay> = {}): AvailableDay => ({
-  day: addDaysToDateKey(today, n), state: "open", name: null, fee: null, slots: [{ slot: TEN, full: false }, { slot: ELEVEN, full: false }], ...over,
+  day: addDaysToDateKey(today, n), state: "open", name: null, fee: null, minOrder: null, slots: [{ slot: TEN, full: false }, { slot: ELEVEN, full: false }], ...over,
 });
 const days = (list: AvailableDay[], required = true) => api.availability.mockResolvedValue({ required, days: list });
 // The cell of a day, whatever month is on screen.
@@ -69,6 +69,17 @@ describe("a shop that manages its dates", () => {
     await waitFor(() => expect(api.quote).toHaveBeenCalled());
     expect(api.availability).not.toHaveBeenCalled();
     expect(api.quote.mock.calls[0][1]).not.toHaveProperty("deliveryDate", expect.anything());
+  });
+
+  it("uses the chosen date's own minimum", async () => {
+    days([day(1, { minOrder: "150" }), day(2)]);
+    render(<Page />);
+    await screen.findByText("Choose a pickup date to place your order.");
+    expect(screen.queryByTestId("minimum-order")).not.toBeInTheDocument();
+    pick(day(1));
+    expect((await screen.findAllByTestId("minimum-order"))[0]).toHaveTextContent(/Minimum order for pickup: 150.*Add 50.* more/);
+    pick(day(2));
+    await waitFor(() => expect(screen.queryByTestId("minimum-order")).not.toBeInTheDocument());
   });
 
   it("wants a date, and shows a full slot as full", async () => {

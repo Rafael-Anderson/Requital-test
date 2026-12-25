@@ -105,9 +105,17 @@ export default function SpecialDayModal({
   }
 
   return (
-    <Modal title={group ? "Change this date" : "Add a date"} onClose={onClose} tall trapFocus>
+    <Modal title={group ? "Change this date" : "Add a date"} onClose={onClose} tall trapFocus footer={(close) => (
+        <>
+          <Button onClick={close}>Cancel</Button>
+          <Button type="submit" form="special-day" variant="primary" loading={saving} disabled={saving || !day}>
+            Save
+          </Button>
+        </>
+      )}>
       {(close) => (
         <form
+          id="special-day"
           className="space-y-5"
           onSubmit={(e) => {
             e.preventDefault();
@@ -128,8 +136,9 @@ export default function SpecialDayModal({
               <Input {...props} label={label} value={form.text[key]} onChange={(e) => type(way, key, e.target.value)} />
             );
             return (
-              <fieldset key={way} className="space-y-4 rounded-2xl border border-border p-4 dark:border-white/10">
+              <fieldset key={way} className="rounded-2xl border border-border px-4 pb-4 pt-2 dark:border-white/10">
                 <legend className="px-1 text-sm font-semibold">{word}</legend>
+                <div className="space-y-4">
                 <div className="max-w-xs">
                   <Select aria-label={`${word} on this date`} value={form.kind} onChange={(e) => change(way, { kind: e.target.value as Kind })}>
                     <option value="usual">{outletId ? "Same as the whole shop" : "As on any other day"}</option>
@@ -169,19 +178,12 @@ export default function SpecialDayModal({
                     )}
                   </>
                 )}
+                </div>
               </fieldset>
             );
           })}
 
           {error && <InlineErrorMessage>{error}</InlineErrorMessage>}
-          <div className="sticky bottom-0 -mx-1 flex justify-end gap-2 bg-surface px-1 py-3 max-md:[&>button]:min-h-[52px] max-md:[&>button]:flex-1 dark:bg-zinc-900">
-            <Button type="button" onClick={close}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" loading={saving} disabled={saving || !day}>
-              Save
-            </Button>
-          </div>
         </form>
       )}
     </Modal>

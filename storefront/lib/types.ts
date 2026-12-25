@@ -477,6 +477,8 @@ export interface AvailableDay {
   state: "open" | "full" | "closed" | "late";
   name: string | null;
   fee: { mode: "fixed" | "extra"; amount: string } | null;
+  // The smallest order for this date: its own, or the shop's.
+  minOrder: string | null;
   slots: { slot: string; full: boolean }[];
 }
 

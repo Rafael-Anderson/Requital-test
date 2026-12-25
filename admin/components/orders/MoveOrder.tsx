@@ -17,10 +17,10 @@ import type { Order } from "@/lib/types";
 export const canMove = (order: Pick<Order, "status" | "channel">) => ["pending", "confirmed", "preparing"].includes(order.status) && !isMarketplaceChannel(order.channel);
 
 // Over the shop's own limits, and what to do about it.
-export function OverLimitNote({ order, onMove }: { order: Pick<Order, "overLimit" | "status">; onMove?: () => void }) {
+export function OverLimitNote({ order, onMove, className = "" }: { order: Pick<Order, "overLimit" | "status">; onMove?: () => void; className?: string }) {
   if (!order.overLimit || order.status === "cancelled" || order.status === "delivered") return null;
   return (
-    <div role="note" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-3 text-sm font-medium text-amber-900 max-md:mb-0 max-md:text-[15px] dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200" data-testid="over-limit">
+    <div role="note" className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-3 text-sm font-medium text-amber-900 max-md:text-[15px] dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200 ${className}`} data-testid="over-limit">
       <TriangleAlert className="size-5 shrink-0" aria-hidden="true" />
       <span className="min-w-0 flex-1 basis-48">{OVER_LIMIT_TEXT[order.overLimit] ?? OVER_LIMIT_TEXT.staff}</span>
       {onMove && (
@@ -136,7 +136,7 @@ export default function MoveOrderDialog({ order, onClose, onMoved }: { order: Or
               setWarning(null);
             }}
           >
-            <option value="">{load ? "Choose a time" : "Loading times"}</option>
+            <option value="">{load ? "Choose a time" : day ? "Loading times" : "Choose a date first"}</option>
             {slots.map((s) => (
               <option key={s.slot} value={s.slot}>
                 {s.slot}

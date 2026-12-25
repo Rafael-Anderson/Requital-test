@@ -105,7 +105,7 @@ export default function HowFullPage() {
           </div>
         ) : (
           <>
-            <ul className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
               {data.days.map((d) => (
                 <Day key={`${d.day}-${way}`} day={d.day} today={data.today} load={d[way]} />
               ))}
@@ -145,12 +145,13 @@ function Bar({ orders, limit }: { orders: number; limit: number }) {
 }
 
 function Day({ day, today, load }: { day: string; today: string; load: DayLoad }) {
-  const slots = load.slots.filter((s) => s.limit !== null || s.orders > 0);
-  const more = slots.length > 0 || load.otherTimes > 0;
-  // On a phone only today is open; a computer always shows every slot.
-  const [open, setOpen] = useState(day === today);
+  const [open, setOpen] = useState(false);
+  // Closed up, only the times that already have orders; opened, the free ones as well.
+  const all = load.slots.filter((s) => s.limit !== null || s.orders > 0);
+  const busy = all.filter((s) => s.orders > 0);
+  const slots = open ? all : busy;
   const head = (
-    <span className="flex w-full items-center gap-3">
+    <span className="flex w-full min-w-0 items-center gap-3">
       <span className="min-w-0 flex-1 text-start">
         <span className={`block text-base font-bold ${TITLE}`}>{nearDayName(day, today)}</span>
         {load.name && <span className={`block truncate text-sm ${SOFT}`}>{load.name}</span>}
@@ -160,22 +161,19 @@ function Day({ day, today, load }: { day: string; today: string; load: DayLoad }
     </span>
   );
   return (
-    <li>
-      <Card className="!p-4">
-        {more ? (
-          <>
-            <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex min-h-11 w-full cursor-pointer items-center gap-2 md:hidden">
-              {head}
-              <ChevronDown className={`size-5 shrink-0 transition-transform ${SOFT} ${open ? "rotate-180" : ""}`} aria-hidden="true" />
-            </button>
-            <div className="hidden md:block">{head}</div>
-          </>
+    <li className="min-w-0">
+      <Card className="h-full !p-4">
+        {all.length > busy.length ? (
+          <button type="button" aria-expanded={open} title={open ? "Show only times with orders" : "Show every time"} onClick={() => setOpen((v) => !v)} className="flex min-h-11 w-full cursor-pointer items-center gap-2">
+            {head}
+            <ChevronDown className={`size-5 shrink-0 transition-transform ${SOFT} ${open ? "rotate-180" : ""}`} aria-hidden="true" />
+          </button>
         ) : (
-          head
+          <div className="flex min-h-11 items-center">{head}</div>
         )}
         {!load.closed && load.limit !== null && load.limit > 0 && <Bar orders={load.orders} limit={load.limit} />}
-        {more && (
-          <ul className={`mt-3 space-y-2.5 border-t border-border-light pt-3 dark:border-white/10 ${open ? "" : "max-md:hidden"}`}>
+        {(slots.length > 0 || load.otherTimes > 0) && (
+          <ul className="mt-3 space-y-2.5 border-t border-border-light pt-3 dark:border-white/10">
             {slots.map((s) => (
               <li key={s.slot}>
                 <span className="flex items-baseline justify-between gap-3">

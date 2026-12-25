@@ -38,6 +38,7 @@ The screens now say so.
 | Selling > Products and stock | Auto-deduct ingredient stock, product editor mode |
 | Fulfilment > Delivery | Default fee, same and next day, payment methods, hours, slot gap, preparation, estimated time, cutoff, delivery photo |
 | Fulfilment > Pickup | Payment methods, hours, slot gap, preparation |
+| Fulfilment > Order limits | Orders per slot and day, notice, smallest order, closed and special dates (`order-limits.md`) |
 | Fulfilment > Delivery and riders | How orders go to riders, accept, time, limits, proof (`order-offers.md`) |
 | Outlets | Zones, areas, opening hours and availability per branch |
 | Storefront > Display, Redirects | Product layout, zoom, collection menu, old addresses |
@@ -48,7 +49,4 @@ Business Information and Store Configuration keep a "Moved" card for what left t
 
 ## Missing and worth building
 
-- Lead time: block slots earlier than the shop can prepare.
-- Closed dates and holidays.
-- Minimum order amount.
 - Storefront language.

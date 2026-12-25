@@ -123,6 +123,18 @@ export async function seedPhoneShop(): Promise<PhoneSeed> {
       for (const status of flow.slice(0, i % 5)) await call(`/orders/${order.id}/status`, 'PATCH', { status });
     }
 
+    // Order limits and a busy date, so the pages about them have something to fit.
+    const inDays = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+    const none = { maxPerSlot: null, maxPerDay: null, leadMinutes: null, minOrderAmount: null };
+    await call('/shop/fulfilment-limits', 'PUT', { delivery: { maxPerSlot: 5, maxPerDay: 8, leadMinutes: 180, minOrderAmount: 149.5 }, pickup: { ...none, maxPerSlot: 1200 } });
+    await call('/shop/fulfilment-limits/days', 'PUT', {
+      day: inDays(5), name: 'Valentine’s Day and the weekend after it',
+      delivery: { openTime: '08:00', closeTime: '23:00', slotMinutes: 60, maxPerSlot: 1, maxPerDay: 12, orderBy: `${inDays(4)}T18:00`, minOrderAmount: 299, feeMode: 'extra', feeAmount: 25.5 },
+      pickup: { closed: true },
+    });
+    await call('/shop/fulfilment-limits/days', 'PUT', { day: inDays(8), lastDay: inDays(10), name: 'Eid Al Fitr', delivery: { closed: true }, pickup: { closed: true } });
+    await db.query("UPDATE `order` SET overLimit = 'paid_late' WHERE id IN (?, ?)", [orders[5], orders[1]]);
+
     for (const name of ['Anniversary and wedding flowers', 'Get well soon', 'Same day delivery bouquets under 200']) await call('/collections', 'POST', { name });
     await call('/shop/policy-pages/REFUND', 'PATCH', { content: '<h2>Refunds</h2><p>Tell us within 24 hours of delivery and send a photo. We replace the flowers or pay you back.</p>' });
 

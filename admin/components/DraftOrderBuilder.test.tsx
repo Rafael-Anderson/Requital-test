@@ -9,7 +9,10 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push }),
 }));
 
+const limits = vi.hoisted(() => ({ on: false, check: vi.fn() }));
+vi.mock("@/lib/order-limits", () => ({ useOrderLimitsOn: () => limits.on }));
 vi.mock("@/lib/api", () => ({
+  checkOrderLimits: limits.check,
   listOutlets: vi.fn(),
   listProductsPage: vi.fn(),
   listCustomers: vi.fn(),
@@ -178,5 +181,13 @@ describe("DraftOrderBuilder", () => {
     fireEvent.change(screen.getByLabelText("Add a product"), { target: { value: "Rose" } });
     fireEvent.click(await screen.findByRole("button", { name: "Add" }));
     expect(await screen.findByText(/5 requested, 3 in stock/, {}, { timeout: 2000 })).toBeInTheDocument();
+  });
+
+  it("warns when the chosen time is full", async () => {
+    limits.on = true;
+    limits.check.mockResolvedValue({ problems: [{ code: "slot_full", message: "This time is full (3 of 3)." }] });
+    renderBuilder();
+    expect(await screen.findByText(/This time is full \(3 of 3\)\. You can still take this order\./, {}, { timeout: 2000 })).toBeInTheDocument();
+    limits.on = false;
   });
 });

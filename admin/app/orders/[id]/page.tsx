@@ -277,7 +277,7 @@ function DesktopOrder({ orderId }: { orderId: number }) {
           </Button>
         )}
       </Card>
-      <OverLimitNote order={order} />
+      <OverLimitNote className="mb-4" order={order} />
       {moving && <MoveOrderDialog order={order} onClose={() => setMoving(false)} onMoved={() => void refresh()} />}
 
       <RiderPanel order={order} onChanged={refresh} className="mb-4 rounded-2xl bg-surface p-6 dark:bg-zinc-900" />

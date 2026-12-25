@@ -314,6 +314,7 @@ export class FulfilmentLimitsService {
           fee: plan.fee
             ? { mode: plan.fee.mode, amount: trimDecimal(plan.fee.amount) }
             : null,
+          minOrder: plan.minOrder === null ? null : String(plan.minOrder),
           slots: bookable
             ? plan.slots.map((s) => ({
                 slot: s.label,

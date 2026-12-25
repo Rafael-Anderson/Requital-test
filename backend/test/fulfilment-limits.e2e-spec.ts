@@ -210,6 +210,7 @@ describe('Fulfilment limits (e2e)', () => {
       expect(Object.keys(day).sort()).toEqual([
         'day',
         'fee',
+        'minOrder',
         'name',
         'slots',
         'state',

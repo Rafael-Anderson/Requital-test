@@ -291,7 +291,7 @@ export default function CheckoutLayout(state: CheckoutFormState) {
             />
           </div>
 
-          <MinimumOrderNote subtotal={state.subtotal} outlet={state.selectedOutlet} orderType={orderType} />
+          <MinimumOrderNote subtotal={state.subtotal} outlet={state.selectedOutlet} orderType={orderType} day={state.availability.days?.get(state.deliveryDate)} />
           <CheckoutSummary state={state} />
 
           <div>

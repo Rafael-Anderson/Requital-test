@@ -59,11 +59,14 @@ function fakeForm(overrides: Partial<ProductFormState> = {}): ProductFormState {
   } as unknown as ProductFormState;
 }
 
+// The step has a second picker now (the notice field's unit), so this one is found by what it shows.
+const weightUnit = () => screen.getAllByRole("combobox").find((el) => el.textContent?.trim() === "kg")!;
+
 describe("ProductFormStepPricing — weight unit picker", () => {
   it("renders the Unit picker as a Combobox, not a native select", () => {
     render(<ProductFormStepPricing form={fakeForm()} />);
-    expect(screen.getByRole("combobox")).toHaveTextContent("kg");
-    expect(document.querySelector("select")).not.toBeInTheDocument();
+    expect(weightUnit()).toHaveTextContent("kg");
+    expect(weightUnit().tagName).not.toBe("SELECT");
   });
 
   it("selecting a new unit calls form.setWeightUnit", async () => {
@@ -71,7 +74,7 @@ describe("ProductFormStepPricing — weight unit picker", () => {
     const setWeightUnit = vi.fn();
     render(<ProductFormStepPricing form={fakeForm({ setWeightUnit })} />);
 
-    await user.click(screen.getByRole("combobox"));
+    await user.click(weightUnit());
     await user.click(await screen.findByRole("option", { name: "g" }));
 
     expect(setWeightUnit).toHaveBeenCalledWith("g");
