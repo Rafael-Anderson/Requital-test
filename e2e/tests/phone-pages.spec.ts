@@ -323,7 +323,15 @@ async function checkShop(browser: Browser, look: Look, found: Found[], arabic = 
               await page.waitForTimeout(80);
               for (const p of await phoneProblems(page)) found.push({ ...p, at: `${shop} ${route} at ${width}px` });
             }
-            if (arabic) for (const what of await englishLeft(page)) found.push({ rule: 'still-english', what, size: '', at: `${shop} ${route}` });
+            if (arabic) {
+              let left = await englishLeft(page);
+              // A cart filled in English asks for its Arabic names once the page runs. What stays is a finding.
+              for (let tries = 0; left.length && tries < 20; tries++) {
+                await page.waitForTimeout(500);
+                left = await englishLeft(page);
+              }
+              for (const what of left) found.push({ rule: 'still-english', what, size: '', at: `${shop} ${route}` });
+            }
             const more = STORE_MORE[route];
             if (more) {
               await more(page, said);
