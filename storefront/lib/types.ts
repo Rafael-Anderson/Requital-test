@@ -42,9 +42,10 @@ export interface Shop {
   defaultDeliveryFee: string;
   deliveryTimeSlotGapMinutes: number;
   pickupTimeSlotGapMinutes: number;
-  estimatedDeliveryTimeFrom: number;
-  estimatedDeliveryTimeTo: number;
-  estimatedDeliveryTimeUnit: string;
+  // Null = the shop promises no delivery time.
+  estimatedDeliveryTimeFrom: number | null;
+  estimatedDeliveryTimeTo: number | null;
+  estimatedDeliveryTimeUnit: string | null;
   // #13 — shop timezone + optional "HH:MM" same-day cutoff. The storefront
   // resolves the "Earliest Delivery: Today / Tomorrow" label from these
   // (lib/earliest-delivery.ts); null cutoff ⇒ the feature is off.
@@ -411,6 +412,8 @@ export interface Product {
   estimatedDeliveryTimeFrom: number | null;
   estimatedDeliveryTimeTo: number | null;
   estimatedDeliveryTimeUnit: string | null;
+  // How long before delivery this product must be ordered.
+  noticeMinutes?: number | null;
   sku: string;
   status: string;
   trackInventory: boolean;
@@ -468,6 +471,8 @@ export interface Outlet {
   // Ways of ordering whose dates the shop manages (limits, closed dates, notice). Empty
   // for a shop that never set any: its checkout then works as it always did.
   managedDates?: OrderType[];
+  // How long before delivery any order must be placed.
+  deliveryNoticeMinutes?: number | null;
   minOrder?: Record<OrderType, string | null>;
   // Some delivery areas ask for more, up to this.
   minOrderAreasUpTo?: string | null;

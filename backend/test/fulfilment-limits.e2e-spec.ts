@@ -104,6 +104,52 @@ describe('Fulfilment limits (e2e)', () => {
     });
   });
 
+  describe('the delivery time a shop promises', () => {
+    it('is nothing until the owner sets it, and the notice is told beside it', async () => {
+      const { shop, item } = await shopWithProduct('fl-promise');
+      const read = async () => ({
+        shop: body<Record<string, unknown>>(
+          await request(http()).get(`/public/${shop.slug}`).expect(200),
+        ),
+        outlet: body<Record<string, unknown>[]>(
+          await request(http()).get(`/public/${shop.slug}/outlets`).expect(200),
+        )[0],
+        product: body<Record<string, unknown>>(
+          await request(http())
+            .get(`/public/${shop.slug}/products/${item[0].productId}`)
+            .expect(200),
+        ),
+      });
+      const before = await read();
+      expect(before.shop).toMatchObject({
+        estimatedDeliveryTimeFrom: null,
+        estimatedDeliveryTimeTo: null,
+        estimatedDeliveryTimeUnit: null,
+      });
+      expect(before.outlet.deliveryNoticeMinutes).toBeNull();
+      expect(before.product.noticeMinutes).toBeNull();
+
+      await fx.setShop(shop, {
+        showDeliveryTime: true,
+        estimatedDeliveryTimeFrom: 2,
+        estimatedDeliveryTimeTo: 3,
+        estimatedDeliveryTimeUnit: 'hours',
+      });
+      await setLimits(shop, { delivery: { leadMinutes: 240 } });
+      await db.execute(`UPDATE product SET leadMinutes = 90 WHERE id = ?`, [
+        item[0].productId,
+      ]);
+      const after = await read();
+      expect(after.shop).toMatchObject({
+        estimatedDeliveryTimeFrom: 2,
+        estimatedDeliveryTimeTo: 3,
+        estimatedDeliveryTimeUnit: 'hours',
+      });
+      expect(after.outlet.deliveryNoticeMinutes).toBe(240);
+      expect(after.product.noticeMinutes).toBe(90);
+    });
+  });
+
   describe('the last place', () => {
     it('goes to exactly as many shoppers as there are places, whoever asks at once', async () => {
       const { shop, item } = await shopWithProduct('fl-race');

@@ -40,6 +40,7 @@ const MANAGER_SHOP_FIELDS: ReadonlySet<string> = new Set<keyof UpdateShopDto>([
   'allowSameDayOrders',
   'allowNextDayOrders',
   'sendDeliveryPhotoToCustomer',
+  'showDeliveryTime',
 ]);
 
 function assertManagerMayEdit(dto: UpdateShopDto) {

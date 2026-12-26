@@ -43,6 +43,32 @@ describe("resolveDeliveryTimeEstimate", () => {
   });
 });
 
+describe("a promise the shop did not make, or cannot keep", () => {
+  const unset = { estimatedDeliveryTimeFrom: null, estimatedDeliveryTimeTo: null, estimatedDeliveryTimeUnit: null };
+  const branch = (deliveryNoticeMinutes: number | null, deliveryEnabled = true) => ({ deliveryEnabled, deliveryNoticeMinutes });
+
+  it("is nothing while neither the shop nor the product has a time", () => {
+    expect(resolveDeliveryTimeEstimate(fakeProduct(), fakeShop(unset))).toBeNull();
+    const own = fakeProduct({ estimatedDeliveryTimeFrom: 2, estimatedDeliveryTimeTo: 2, estimatedDeliveryTimeUnit: "hours" });
+    expect(resolveDeliveryTimeEstimate(own, fakeShop(unset))).toEqual({ from: 2, to: 2, unit: "hours" });
+  });
+
+  it("goes away when the shop or the product asks for more notice", () => {
+    expect(resolveDeliveryTimeEstimate(fakeProduct({ noticeMinutes: 120 }), fakeShop())).toBeNull();
+    expect(resolveDeliveryTimeEstimate(fakeProduct({ noticeMinutes: 30 }), fakeShop())).not.toBeNull();
+    expect(resolveDeliveryTimeEstimate(fakeProduct(), fakeShop(), [branch(null), branch(120)])).toBeNull();
+    expect(resolveDeliveryTimeEstimate(fakeProduct(), fakeShop(), [branch(null), branch(120, false)])).not.toBeNull();
+  });
+
+  it("compares days with minutes, and knows there is no same-day delivery", () => {
+    const days = { estimatedDeliveryTimeFrom: 1, estimatedDeliveryTimeTo: 2, estimatedDeliveryTimeUnit: "days" };
+    expect(resolveDeliveryTimeEstimate(fakeProduct({ noticeMinutes: 1440 }), fakeShop(days))).not.toBeNull();
+    expect(resolveDeliveryTimeEstimate(fakeProduct({ noticeMinutes: 2880 }), fakeShop(days))).toBeNull();
+    expect(resolveDeliveryTimeEstimate(fakeProduct(), fakeShop({ allowSameDayOrders: false }))).toBeNull();
+    expect(resolveDeliveryTimeEstimate(fakeProduct(), fakeShop({ ...days, allowSameDayOrders: false }))).not.toBeNull();
+  });
+});
+
 describe("formatDeliveryTimeLabel", () => {
   it("30 minutes", () => {
     expect(formatDeliveryTimeLabel({ from: 30, to: 30, unit: "minutes" })).toBe("Delivered in 30 mins");

@@ -118,7 +118,7 @@ export async function lookupOrderView(
                 o.paymentStatus, o.deliveryFee, o.taxAmount, o.discountCode,
                 o.discountAmount, o.giftCardAmount, o.storeCreditAmount,
                 o.total, o.currency, o.createdAt,
-                s.name AS shopName, s.estimatedDeliveryTimeFrom,
+                s.name AS shopName, s.showDeliveryTime, s.estimatedDeliveryTimeFrom,
                 s.estimatedDeliveryTimeTo, s.estimatedDeliveryTimeUnit,
                 s.pickupPreparationTimeMinutes
            FROM \`order\` o JOIN shop s ON s.id = o.shopId
@@ -201,7 +201,9 @@ export async function lookupOrderView(
 
   const estimatedTime =
     order.orderType === 'delivery'
-      ? `${order.estimatedDeliveryTimeFrom}-${order.estimatedDeliveryTimeTo} ${order.estimatedDeliveryTimeUnit}`
+      ? order.showDeliveryTime
+        ? `${order.estimatedDeliveryTimeFrom}-${order.estimatedDeliveryTimeTo} ${order.estimatedDeliveryTimeUnit}`
+        : null
       : isPickup
         ? `${order.pickupPreparationTimeMinutes} minutes`
         : null;

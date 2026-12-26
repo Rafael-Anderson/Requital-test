@@ -284,6 +284,10 @@ export class UpdateShopDto {
 
   @IsOptional()
   @IsBoolean()
+  showDeliveryTime?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
   dynamicThemeBuilderEnabled?: boolean;
 
   @IsOptional()

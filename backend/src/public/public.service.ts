@@ -558,9 +558,16 @@ export class PublicService {
       defaultDeliveryFee: trimDecimal(shop.defaultDeliveryFee),
       deliveryTimeSlotGapMinutes: shop.deliveryTimeSlotGapMinutes,
       pickupTimeSlotGapMinutes: shop.pickupTimeSlotGapMinutes,
-      estimatedDeliveryTimeFrom: shop.estimatedDeliveryTimeFrom,
-      estimatedDeliveryTimeTo: shop.estimatedDeliveryTimeTo,
-      estimatedDeliveryTimeUnit: shop.estimatedDeliveryTimeUnit,
+      // Null for a shop that promises no time: the columns hold a default then.
+      estimatedDeliveryTimeFrom: shop.showDeliveryTime
+        ? shop.estimatedDeliveryTimeFrom
+        : null,
+      estimatedDeliveryTimeTo: shop.showDeliveryTime
+        ? shop.estimatedDeliveryTimeTo
+        : null,
+      estimatedDeliveryTimeUnit: shop.showDeliveryTime
+        ? shop.estimatedDeliveryTimeUnit
+        : null,
       // #13 — the storefront resolves the "Today / Tomorrow" earliest-
       // delivery label against these two, in the shop's timezone.
       timezone: shop.timezone,
@@ -1356,6 +1363,7 @@ export class PublicService {
         estimatedDeliveryTimeFrom: p.estimatedDeliveryTimeFrom,
         estimatedDeliveryTimeTo: p.estimatedDeliveryTimeTo,
         estimatedDeliveryTimeUnit: p.estimatedDeliveryTimeUnit,
+        noticeMinutes: p.leadMinutes ?? null,
         showAttributes: p.showAttributes,
         showFaqs: p.showFaqs,
         isGiftCard: p.isGiftCard,
@@ -1463,6 +1471,7 @@ export class PublicService {
         shop.timezone,
       ),
       managedDates: rules.get(o.id)!.managedDates,
+      deliveryNoticeMinutes: rules.get(o.id)!.deliveryNoticeMinutes,
       minOrder: rules.get(o.id)!.minOrder,
       minOrderAreasUpTo: rules.get(o.id)!.minOrderAreasUpTo,
     }));

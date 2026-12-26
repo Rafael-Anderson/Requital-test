@@ -1,4 +1,4 @@
-import type { Product, Shop } from "./types";
+import type { Outlet, Product, Shop } from "./types";
 
 // PDP "Delivered in X" line — replaces the plain "In stock" text. Pure,
 // client-side resolution (unlike product-is-new.ts's server-side
@@ -10,27 +10,30 @@ export interface DeliveryTimeEstimate {
   unit: string;
 }
 
-// A product override is only used when all three fields are set (the
-// backend enforces they're saved together or not at all) — otherwise falls
-// back to the shop-wide default, which always has real values (NOT NULL
-// DEFAULT columns).
-export function resolveDeliveryTimeEstimate(product: Product, shop: Shop): DeliveryTimeEstimate {
-  if (
-    product.estimatedDeliveryTimeFrom != null &&
-    product.estimatedDeliveryTimeTo != null &&
-    product.estimatedDeliveryTimeUnit
-  ) {
-    return {
-      from: product.estimatedDeliveryTimeFrom,
-      to: product.estimatedDeliveryTimeTo,
-      unit: product.estimatedDeliveryTimeUnit,
-    };
-  }
-  return {
-    from: shop.estimatedDeliveryTimeFrom,
-    to: shop.estimatedDeliveryTimeTo,
-    unit: shop.estimatedDeliveryTimeUnit,
-  };
+const MINUTES: Record<string, number> = { minutes: 1, hours: 60, days: 1440 };
+
+type Times = Pick<Product, "estimatedDeliveryTimeFrom" | "estimatedDeliveryTimeTo" | "estimatedDeliveryTimeUnit">;
+function promised(t: Times): DeliveryTimeEstimate | null {
+  const { estimatedDeliveryTimeFrom: from, estimatedDeliveryTimeTo: to, estimatedDeliveryTimeUnit: unit } = t;
+  return from != null && to != null && unit ? { from, to, unit } : null;
+}
+
+// The product's own time, else the shop's, else null: a time nobody set is never
+// promised. Nor is one the shop cannot keep, because it (any branch that delivers) or
+// the product asks for more notice, or the shop does not deliver the same day.
+export function resolveDeliveryTimeEstimate(
+  product: Product,
+  shop: Shop,
+  outlets: Pick<Outlet, "deliveryEnabled" | "deliveryNoticeMinutes">[] = [],
+): DeliveryTimeEstimate | null {
+  const estimate = promised(product) ?? promised(shop);
+  if (!estimate) return null;
+  if (estimate.unit !== "days" && shop.allowSameDayOrders === false) return null;
+  const notice = Math.max(
+    product.noticeMinutes ?? 0,
+    ...outlets.filter((o) => o.deliveryEnabled).map((o) => o.deliveryNoticeMinutes ?? 0),
+  );
+  return notice > estimate.from * (MINUTES[estimate.unit] ?? 1) ? null : estimate;
 }
 
 export function formatDeliveryTimeLabel(estimate: DeliveryTimeEstimate): string {

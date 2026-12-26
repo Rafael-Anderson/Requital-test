@@ -842,9 +842,16 @@ theme_report() {
 # (notice, no same-day delivery) makes it untrue. 30 60 minutes is the column default.
 delivery_time_report() {
   local phase="$1" out
-  echo "delivery time report ($phase) (read-only; shop ids, settings and counts only):"
+  echo "delivery time report ($phase) (read-only; shop ids, public shop names, settings and counts only):"
   echo "  published shops [shopId from to unit noticeMinutes sameDay branchesDelivering products productsWithOwnTime productsWithNotice]:"
   if out="$(db_query "SELECT s.id, s.estimatedDeliveryTimeFrom, s.estimatedDeliveryTimeTo, s.estimatedDeliveryTimeUnit, IFNULL((SELECT MAX(l.leadMinutes) FROM fulfilmentlimit l WHERE l.shopId = s.id AND l.orderType = 'delivery'), 0), s.allowSameDayOrders, (SELECT COUNT(*) FROM outlet o WHERE o.shopId = s.id AND o.active = 1 AND o.deliveryEnabled = 1), COUNT(p.id), IFNULL(SUM(p.estimatedDeliveryTimeFrom IS NOT NULL), 0), IFNULL(SUM(p.leadMinutes > 0), 0) FROM shop s LEFT JOIN product p ON p.shopId = s.id AND p.isGiftCard = 0 WHERE s.published = 1 GROUP BY s.id ORDER BY s.id" 2>/dev/null)"; then
+    if [ -n "$out" ]; then printf '%s\n' "$out" | tr '\t' ' ' | sed 's/^/    /'; else echo "    (none)"; fi
+  else
+    echo "    (query failed)"
+  fi
+  # The name and address are what the shop itself shows the public; nothing about a person.
+  echo "  their public shop fronts [shopId subdomain customDomain name]:"
+  if out="$(db_query "SELECT s.id, s.subdomain, IFNULL(IF(s.customDomainStatus = 'verified', s.customDomain, NULL), '-'), IFNULL(NULLIF(s.displayName, ''), s.name) FROM shop s WHERE s.published = 1 ORDER BY s.id" 2>/dev/null)"; then
     if [ -n "$out" ]; then printf '%s\n' "$out" | tr '\t' ' ' | sed 's/^/    /'; else echo "    (none)"; fi
   else
     echo "    (query failed)"
