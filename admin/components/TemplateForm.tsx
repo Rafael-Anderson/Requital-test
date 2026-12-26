@@ -23,6 +23,8 @@ import {
   type TemplateType,
   type Product,
 } from "@/lib/types";
+import ArabicSection from "@/components/arabic/ArabicSection";
+import { useArabicEditor } from "@/lib/useArabicEditor";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import Textarea from "@/components/ui/Textarea";
@@ -182,6 +184,8 @@ export default function TemplateForm({ template: initial }: { template?: Templat
     setCollectionMembers((prev) => prev.filter((m) => m.collectionId !== collectionId));
   }
 
+  const arabic = useArabicEditor("template", initial?.id ?? null);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim() || !slug.trim()) return;
@@ -219,6 +223,7 @@ export default function TemplateForm({ template: initial }: { template?: Templat
           displayOrder: Number(displayOrder) || 0,
           ...(image !== undefined && { image }),
         });
+        await arabic.save();
         toast(`"${title}" updated`);
       } else {
         saved = await createTemplate({
@@ -305,6 +310,8 @@ export default function TemplateForm({ template: initial }: { template?: Templat
             onChange={(e) => setDisplayOrder(e.target.value)}
           />
         </Card>
+
+        <ArabicSection editor={arabic} />
 
         <Card className="space-y-3.5">
           <h3 className="text-sm font-semibold">Membership</h3>

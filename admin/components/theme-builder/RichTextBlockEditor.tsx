@@ -326,6 +326,7 @@ export default function RichTextBlockEditor({
   colorPresets,
   hideLabel,
   placeholder,
+  arabic,
 }: {
   blockId: string;
   value: string;
@@ -336,6 +337,8 @@ export default function RichTextBlockEditor({
   /** The label is drawn by the caller; here it only names the box. */
   hideLabel?: boolean;
   placeholder?: string;
+  /** Typed from right to left. */
+  arabic?: boolean;
 }) {
   const syncedBlockId = useRef<string | null>(null);
   // The last text this editor sent up. A different `value` was changed elsewhere (undo, a template).
@@ -347,7 +350,7 @@ export default function RichTextBlockEditor({
     extensions: mode === "inline" ? INLINE_EXTENSIONS : FULL_EXTENSIONS,
     content: value || "",
     editorProps: {
-      attributes: { class: `${mode === "inline" ? INLINE_CLASS : FULL_CLASS} max-md:text-base`, "aria-label": label, role: "textbox" },
+      attributes: { class: `${mode === "inline" ? INLINE_CLASS : FULL_CLASS} max-md:text-base`, "aria-label": label, role: "textbox", ...(arabic ? { dir: "rtl", lang: "ar" } : {}) },
       ...(mode === "inline"
         ? {
             // Single-line: Enter never splits, pasted newlines collapse to
@@ -386,7 +389,11 @@ export default function RichTextBlockEditor({
       {editor && <Toolbar editor={editor} mode={mode} colorPresets={colorPresets} />}
       <div className="relative">
         <EditorContent editor={editor} />
-        {placeholder && editor?.isEmpty && <span className="pointer-events-none absolute start-3 top-2 text-sm text-text-faint max-md:text-base">{placeholder}</span>}
+        {placeholder && editor?.isEmpty && (
+          <span dir={arabic ? "rtl" : undefined} lang={arabic ? "ar" : undefined} className="pointer-events-none absolute inset-x-3 top-2 text-start text-sm text-text-faint max-md:text-base">
+            {placeholder}
+          </span>
+        )}
       </div>
     </div>
   );

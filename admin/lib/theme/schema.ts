@@ -133,7 +133,7 @@ export function getPath(root: unknown, path: string): unknown {
 /** A copy of `root` with `path` set. `undefined` removes the key. */
 export function setPath<T>(root: T, path: string, value: unknown): T {
   const [key, ...rest] = path.split(".");
-  const base: Obj = root && typeof root === "object" ? { ...(root as Obj) } : {};
+  const base = (Array.isArray(root) ? [...root] : root && typeof root === "object" ? { ...(root as Obj) } : {}) as Obj;
   if (rest.length === 0) {
     if (value === undefined) delete base[key];
     else base[key] = value;
@@ -878,6 +878,17 @@ export const FOOTER_FIELDS: Field[] = [
 
 const bar = (c: Ctx) => (h(c).announcementBar ?? {}) as Obj;
 const barOn = (c: Ctx) => bar(c).enabled === true;
+/** The Arabic messages are a list beside the English one: a moved or deleted message takes its own along. */
+function withArabicMessages(next: Obj, before: unknown, after: unknown): Obj {
+  const arabic = getPath(next, "ar.messages");
+  if (!Array.isArray(arabic) || !Array.isArray(before) || !Array.isArray(after)) return next;
+  const moved = after.map((m, i) => {
+    const from = before.indexOf(m);
+    return arabic[from >= 0 ? from : before.length === after.length ? i : -1] ?? "";
+  });
+  return setPath(next, "ar.messages", moved);
+}
+
 const barField = (key: string, f: Omit<Field, "path">, when: (c: Ctx) => boolean = barOn): Field => ({
   ...f,
   path: `announcementBar.${key}`,
@@ -885,7 +896,8 @@ const barField = (key: string, f: Omit<Field, "path">, when: (c: Ctx) => boolean
   when,
   // Saving anything marks the bar as managed here, so the shop's older notification bar stays out of it.
   write: (c, v) => {
-    const next = setPath({ enabled: false, messages: [], ...bar(c) }, key, v) as Obj;
+    let next = setPath({ enabled: false, messages: [], ...bar(c) }, key, v) as Obj;
+    if (key === "messages") next = withArabicMessages(next, bar(c).messages, v);
     return headerSettings(c.config, { announcementBar: { ...next, managed: true } });
   },
 });

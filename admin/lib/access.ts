@@ -47,6 +47,8 @@ const PAGES: Record<string, UserRole[]> = {
   "/settings": A,
   "/settings/fulfilment": AM,
   "/settings/outlets": AM,
+  // The texts. Turning Arabic on and off is the owner's (admin only).
+  "/settings/storefront/arabic": AM,
   "/settings/users": AM,
   "/settings/security": STAFF,
   // The switch for this phone. The emails on the same page are the owner's (admin only).

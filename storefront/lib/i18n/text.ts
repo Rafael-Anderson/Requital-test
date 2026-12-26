@@ -60,6 +60,9 @@ export function slotText(slot: string, language: Language): string {
   return slot.replace(/\bAM\b/gi, "ص").replace(/\bPM\b/gi, "م");
 }
 
+/** Between two things in a row. */
+export const comma = (language: Language) => (language === "ar" ? "، " : ", ");
+
 // Arabic month and day names, always with the digits 0 to 9.
 export const localeFor = (language: Language, english = "en-GB") => (language === "ar" ? "ar-AE-u-nu-latn" : english);
 

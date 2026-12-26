@@ -114,7 +114,11 @@ export default function StoreConfigurationPage() {
               ]}
             />
             <p className="text-xs text-text-faint mt-1.5">
-              Arabic makes order emails read right to left and picks your Arabic WhatsApp template. The store and the email wording stay in English.
+              Arabic picks your Arabic WhatsApp template and lays order emails out from right to left. To show your shop and its emails in Arabic, use{" "}
+              <Link href="/settings/storefront/arabic" className="text-accent-text dark:text-accent hover:underline">
+                Storefront &gt; Arabic
+              </Link>
+              .
             </p>
           </Field>
         </Section>

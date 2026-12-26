@@ -77,7 +77,7 @@ export default function CartPage() {
           <div className="flex items-center justify-between">
             <span className="text-zinc-600">
               {shop?.taxInclusive ? t("Includes tax") : t("Tax")}
-              {taxQuote.estimated ? " (estimated)" : ""}
+              {taxQuote.estimated ? ` ${t("(estimated)")}` : ""}
             </span>
             <span>
               {formatPriceAmount(taxQuote.taxAmount, shop?.currency)} <CurrencySymbol code={shop?.currency} />

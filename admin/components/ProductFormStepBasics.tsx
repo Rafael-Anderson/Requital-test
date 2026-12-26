@@ -1,5 +1,6 @@
 "use client";
 
+import ArabicSection from "@/components/arabic/ArabicSection";
 import Card from "@/components/ui/Card";
 import Input from "@/components/ui/Input";
 import RichTextEditor from "@/components/ui/RichTextEditor";
@@ -20,6 +21,8 @@ export default function ProductFormStepBasics({ form, only }: { form: ProductFor
         {only !== "name" && <RichTextEditor label="Description" value={form.description} onChange={form.setDescription} />}
       </Card>
       )}
+
+      {(!only || only === "description") && <ArabicSection editor={form.arabic} hint="Sizes, colours and details are in" />}
 
       {(!only || only === "photos") && (
       <Card>

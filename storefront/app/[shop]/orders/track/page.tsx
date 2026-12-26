@@ -163,7 +163,7 @@ function TrackOrderContent() {
             </div>
             <div className="flex justify-between">
               <span className="text-zinc-500">{t("Location")}</span>
-              <span>{order.outletName}</span>
+              <span><bdi>{order.outletName}</bdi></span>
             </div>
             {order.estimatedTime && (
               <div className="flex justify-between">

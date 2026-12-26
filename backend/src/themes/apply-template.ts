@@ -163,7 +163,13 @@ export function applyTemplateToConfig(current: ThemeConfig, template: ThemeConfi
       productPage: own.productPage,
       collectionPage: own.collectionPage,
       ...(own.floatingElements ? { floatingElements: own.floatingElements } : {}),
-      badges: { ...look.globalSettings.badges, saleLabel: own.badges.saleLabel, newLabel: own.badges.newLabel },
+      badges: {
+        ...look.globalSettings.badges,
+        saleLabel: own.badges.saleLabel,
+        newLabel: own.badges.newLabel,
+        // Their Arabic (docs/reference/arabic.md).
+        ...('ar' in own.badges ? { ar: own.badges.ar } : {}),
+      } as ThemeConfig['globalSettings']['badges'],
     },
     header: restyleHeader(current.header, look.header),
     footer: restyleFooter(current.footer, look.footer),

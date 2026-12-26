@@ -115,7 +115,9 @@ export async function seedPhoneShop(): Promise<PhoneSeed> {
         customerAddress: 'Villa 12, Street 4B, Al Wasl Road, near the community centre, Jumeirah 1',
         receiverMessage: i % 2 ? 'Happy birthday Mum. We are so proud of you and wish we could be there today. Love, all of us.' : undefined,
         deliveryNotes: i % 4 === 1 ? 'Please call before arriving, the gate code changes daily.' : undefined,
-        deliveryDate: i % 5 === 4 ? new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10) : undefined,
+        // orders[2] and orders[5] are the ones the shopper opens: a slot reads wrong first in Arabic.
+        ...(i === 2 || i === 5 ? { deliveryTimeSlot: '5:00 PM - 7:00 PM' } : {}),
+        deliveryDate: i % 5 === 4 || i === 2 || i === 5 ? new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10) : undefined,
         deliveryFee: 35.5,
         items: [{ productId: products[(i % 5) + 2], quantity: 1 }, ...(i % 2 ? [{ productId: products[0], quantity: 3 }] : [])],
       });
@@ -143,6 +145,7 @@ export async function seedPhoneShop(): Promise<PhoneSeed> {
     await call('/shop/ingredients', 'POST', { name: 'Satin ribbon', unit: 'metre', costPerUnit: 1.1, trackInventory: true });
     const po = await call('/purchase-orders', 'POST', { supplierId: supplier.id, outletId: seed.outletId, notes: 'Deliver before 7 am to the cold room entrance.', lines: [{ ingredientId: ingredient.id, quantity: 25_000, unitCost: 4.255 }] });
     const draft = await call('/shop/draft-orders', 'POST', { outletId: seed.outletId, customerName: PEOPLE[0], customerPhone: '0501112233', items: [{ productId: products[2], quantity: 2 }, { customName: 'Hand written calligraphy card with gold leaf', price: 85, quantity: 1 }] });
+    const payToken = await payLink(seed, session);
     const campaign = await call('/campaigns', 'POST', { name: 'Eid Al Adha preview for returning customers', subject: 'Something special for the ones who came back this year', bodyHtml: '<p>Hello</p>' });
     await call('/customer-segments', 'POST', { name: 'Ordered at least once in the last ninety days', rules: { field: 'orderCount', cmp: 'gte', value: 1 } });
     await call('/shop/discounts', 'POST', { code: `RAMADAN-KAREEM-${seed.runId.slice(-6)}`, type: 'PERCENTAGE', value: 15 });
@@ -214,7 +217,7 @@ export async function seedPhoneShop(): Promise<PhoneSeed> {
       ids: {
         product: String(products[2]), order: String(orders[5]), orderConfirmed: String(orders[1]), supplier: String(supplier.id), purchaseOrder: String(po.id),
         draftOrder: String(draft.id), campaign: String(campaign.id), template: String(template.id), run: String(run.id), theme: String(theme.id),
-        brand: String(brand.id), collectionSlug: String(collection.slug), trackingToken: String(tracked.trackingToken), surveyToken: String(survey?.token ?? 'none'), productSlug: String(longProduct.slug),
+        brand: String(brand.id), collectionSlug: String(collection.slug), trackingToken: String(tracked.trackingToken), surveyToken: String(survey?.token ?? 'none'), payToken, productSlug: String(longProduct.slug),
         customer: String(customer.id), outlet: String(seed.outletId), secondOutlet: String(second.id),
       },
     };
@@ -246,10 +249,25 @@ const ARABIC: Record<string, string> = {
   'Mother’s Day pre order page with two delivery dates': 'طلبات عيد الأم المسبقة بموعدين للتوصيل',
 };
 
+// A custom order waiting to be paid: the token of its /pay page.
+export async function payLink(seed: Pick<PhoneSeed, 'outletId' | 'simpleProduct'>, session: AdminSession): Promise<string> {
+  // A made-up key: the page only shows what is due, nothing here ever calls the provider.
+  await api('/payment-settings/stripe', { method: 'PATCH', body: JSON.stringify({ enabled: false }) }, session);
+  await api('/payment-settings/nomod', { method: 'PATCH', body: JSON.stringify({ enabled: true, credentials: { apiKey: 'phone-check-not-a-key', webhookSecret: `whsec_${Buffer.from('phone-check-not-a-secret').toString('base64')}` } }) }, session);
+  const draft = await api<{ id: number }>('/shop/draft-orders', { method: 'POST', body: JSON.stringify({
+    outletId: seed.outletId, customerName: PEOPLE[1], customerPhone: '0501112244', customerEmail: 'pay-link@example.com', orderType: 'pickup',
+    deliveryDate: new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10), deliveryTimeSlot: '5:00 PM - 7:00 PM',
+    items: [{ productId: seed.simpleProduct.id, quantity: 2 }],
+  }) }, session);
+  const { payLink: link } = await api<{ payLink: { url: string } }>(`/shop/draft-orders/${draft.id}/send-invoice`, { method: 'POST', body: '{}' }, session);
+  return link.url.split('/').pop()!;
+}
+
 // Turns Arabic on and writes it for everything in the seeded shop.
 export async function speakArabic(seed: PhoneSeed): Promise<void> {
   const session = await renewLogin(seed, 'admin');
   await api('/shop', { method: 'PATCH', body: JSON.stringify({ arabicEnabled: true }) }, session);
+  await api(`/outlets/${seed.outletId}`, { method: 'PATCH', body: JSON.stringify({ nameAr: 'الفرع الرئيسي في جميرا بيتش ريزيدنس' }) }, session);
   const { groups } = await api<{ groups: { key: string; missing: number }[] }>('/translations/summary', {}, session);
   const items: { key: string; ar: string }[] = [];
   for (const group of groups.filter((g) => g.missing)) {

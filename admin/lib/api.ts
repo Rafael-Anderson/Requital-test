@@ -86,6 +86,11 @@ import type {
   UrlRedirectInput,
   UrlRedirectSettings,
   UrlRedirectList,
+  TranslatedType,
+  TranslationImportReport,
+  TranslationItem,
+  TranslationList,
+  TranslationSummary,
   RedirectImportReport,
   NotFoundLogList,
   ShopifyImportOptions,
@@ -3821,4 +3826,44 @@ export function substituteDeliverooItem(orderId: number, itemId: string, substit
 // show. Admin only.
 export function getIntegrationReadiness() {
   return apiFetch<IntegrationReadiness[]>("/integrations/readiness");
+}
+
+// Arabic for shoppers.
+export const getTranslationSummary = () => apiFetch<TranslationSummary>("/translations/summary");
+
+export function listTranslations(params: { group: string; search?: string; missing?: boolean; page: number; pageSize: number }) {
+  const qs = new URLSearchParams({ group: params.group, page: String(params.page), pageSize: String(params.pageSize) });
+  if (params.search) qs.set("search", params.search);
+  if (params.missing) qs.set("missing", "true");
+  return apiFetch<TranslationList>(`/translations?${qs}`);
+}
+
+export const getEntityTranslations = (type: TranslatedType, id: number) =>
+  apiFetch<{ enabled: boolean; items: TranslationItem[] }>(`/translations/entity?type=${type}&id=${id}`);
+
+export const saveTranslations = (items: { key: string; ar: string }[]) =>
+  apiFetch<{ saved: number }>("/translations", { method: "PUT", body: JSON.stringify({ items }) });
+
+// The Arabic of every product name and description, by translation key. None for a role that may not
+// write Arabic: a file without those columns leaves the Arabic alone when it is imported.
+export async function listProductArabic(): Promise<Map<string, string>> {
+  const found = new Map<string, string>();
+  try {
+    for (let page = 1; ; page++) {
+      const list = await listTranslations({ group: "products", page, pageSize: 100 });
+      for (const i of list.data) if (i.ar) found.set(i.key, i.ar);
+      if (page * 100 >= list.total) return found;
+    }
+  } catch {
+    return new Map();
+  }
+}
+
+export const previewTranslationImport = (file: File) =>
+  apiFetch<TranslationImportReport>("/translations/import/preview", { method: "POST", body: importForm(file) });
+export const confirmTranslationImport = (file: File) =>
+  apiFetch<TranslationImportReport>("/translations/import/confirm", { method: "POST", body: importForm(file) });
+
+export async function downloadTranslations(): Promise<void> {
+  await saveFile(await (await apiFetchRaw("/translations/export")).blob(), "arabic.csv");
 }

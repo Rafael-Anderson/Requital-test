@@ -122,6 +122,8 @@ export function useThemeEditor(themeId: number) {
   const [view, setView] = useState<OpenView>(CLOSED);
   const [device, setDevice] = useState<DevicePreview>("desktop");
   const [previewPath, setPreviewPath] = useState("");
+  // The preview in Arabic, with the Arabic texts in the panel.
+  const [arabic, setArabic] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [publishing, setPublishing] = useState(false);
   // Remounts the preview, so it reads what is saved instead of what was sent to it.
@@ -641,6 +643,8 @@ export function useThemeEditor(themeId: number) {
     setDevice,
     previewPath,
     setPreviewPath,
+    arabic,
+    setArabic,
     previewKey,
     refreshPreview: () => setPreviewKey((v) => v + 1),
     isDragging,

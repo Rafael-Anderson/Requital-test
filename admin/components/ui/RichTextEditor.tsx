@@ -15,6 +15,8 @@ interface RichTextEditorProps {
   label: string;
   value: string;
   onChange: (html: string) => void;
+  // Arabic is typed from right to left; the admin around it stays as it is.
+  arabic?: boolean;
 }
 
 const BUTTONS = [
@@ -26,7 +28,7 @@ const BUTTONS = [
   { command: "insertOrderedList", icon: ListOrdered, label: "Numbered list" },
 ] as const;
 
-export default function RichTextEditor({ label, value, onChange }: RichTextEditorProps) {
+export default function RichTextEditor({ label, value, onChange, arabic }: RichTextEditorProps) {
   const ref = useRef<HTMLDivElement>(null);
   // Tracks the last value we ourselves pushed via onChange, so an external
   // reset (e.g. loading a different product) re-syncs the DOM, but our own
@@ -104,6 +106,10 @@ export default function RichTextEditor({ label, value, onChange }: RichTextEdito
         <div
           ref={ref}
           contentEditable
+          role="textbox"
+          aria-multiline="true"
+          aria-label={label}
+          {...(arabic ? { dir: "rtl", lang: "ar" } : {})}
           suppressContentEditableWarning
           onInput={handleInput}
           className="px-3 py-2 text-sm min-h-32 max-md:min-h-24 outline-none [&_h2]:text-base [&_h2]:font-semibold [&_ul]:list-disc [&_ul]:ps-5 [&_ol]:list-decimal [&_ol]:ps-5 [&_a]:text-accent-text [&_a]:underline"

@@ -17,6 +17,7 @@ function myShop(): ThemeConfig {
   c.globalSettings.logo.defaultLogoUrl = '/uploads/logo.png';
   c.globalSettings.customCss = { css: '.x{}' };
   c.globalSettings.badges.saleLabel = 'Offer';
+  Object.assign(c.globalSettings.badges, { ar: { saleLabel: 'عرض' } });
   c.header.settings.announcementBar = { enabled: true, messages: ['Open on Fridays'] };
   c.header.blocks.push(block('mine-contact', 'contact_bar_item', { kind: 'phone', value: '+971500000001', label: 'Shop' }));
   c.footer.blocks = [block('f1', 'footer_column', { title: 'About', links: [{ label: 'Us', url: '/about' }], color: '#f00' })];
@@ -61,6 +62,7 @@ describe.each([...TEMPLATE_KEYS])('applyTemplateToConfig: %s', (key) => {
     expect(result.globalSettings.logo.defaultLogoUrl).toBe('/uploads/logo.png');
     expect(result.globalSettings.customCss).toEqual(before.globalSettings.customCss);
     expect(result.globalSettings.badges.saleLabel).toBe('Offer');
+    expect(result.globalSettings.badges).toHaveProperty('ar.saleLabel', 'عرض');
     expect(result.header.settings.announcementBar).toEqual({ enabled: true, messages: ['Open on Fridays'] });
     expect(result.header.blocks.find((b) => b.id === 'mine-contact')?.settings.value).toBe('+971500000001');
     expect(result.footer.blocks).toHaveLength(1);

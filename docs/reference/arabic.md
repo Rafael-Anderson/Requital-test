@@ -9,6 +9,7 @@ Every text a shopper reads is in one file, `i18n/shopper-arabic.json`, with its 
 - In the code the English is the key: `t('Add to cart')`. `tn(n, 'one item', '{n} items')` for counts (Arabic has up to six forms), `msg('...')` for a text that is stored first and said later. `Home||address` tells two meanings of one English word apart; the part after `||` is never shown.
 - After changing the file run `node tools/arabic-texts.js --write`. It writes `backend/src/common/arabic.generated.ts` and `storefront/lib/i18n/arabic.generated.ts`, each with only the texts that app uses.
 - `node tools/arabic-texts.js --missing` lists texts without Arabic. A unit test in both apps fails when there is one, when a `{placeholder}` differs, or when a copy is out of date.
+- `storefront/lib/i18n/untranslated.test.ts` fails when a text is written straight into a page instead of going through `t()`.
 - `node tools/arabic-texts.js --from-csv FILE` takes a corrected csv back.
 - A value put into an Arabic text is wrapped in Unicode isolates, so a price, a phone number or an English name keeps its own order. Digits are always 0 to 9.
 
@@ -47,5 +48,13 @@ Arabic is searched with its usual spelling differences folded together (`src/tra
 - Words a theme template came with are ours, so their Arabic is in the texts file too (`THEME_TEXTS`) and used until the owner writes their own.
 - Payment pages: Tabby and Tamara are told the language, for a shop with Arabic on only. PayPal, Stripe and Nomod choose theirs themselves. The shopper comes back to the Arabic page.
 - `e2e/tests/phone-pages.spec.ts` opens every shop page in Arabic at phone widths and reports English left on it. `PHONE_ROLES=arabic-atelier` (or `-market`, `-bloom`, `-heritage`, `-classic`) runs one look.
+
+## The admin
+
+- Settings > Arabic (`/settings/storefront/arabic`): the switches (owner only) and every text of the owner's with its English, what is missing, and what changed in English since. A store manager can write texts but not turn Arabic on. Download and Upload move all of it as one CSV; an empty cell never removes Arabic.
+- The same Arabic is in the product, collection, page and option group forms (`useArabicEditor`, `ArabicSection`), saved by the form's own Save after the English. It shows only for a saved row in a shop with Arabic on.
+- The products CSV has `Name (Arabic)` and `Description (Arabic)`. Blank leaves the Arabic alone.
+- Theme builder: the language choice above the preview shows the shop in Arabic and lists every text of the theme with its English (`lib/theme/arabic.ts`). It is part of the draft: undo, history and publish work as for the English. Colours, photos and layout are shared.
+- "Not checked yet" shows until `reviewed` is `true` in `i18n/shopper-arabic.json`.
 
 Tests: `arabic.e2e-spec.ts`, `arabic-text.spec.ts`, `shopper-text.spec.ts`, `theme-arabic.spec.ts`, `invoice-html.spec.ts`.

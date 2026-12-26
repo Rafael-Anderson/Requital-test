@@ -242,7 +242,7 @@ function DesktopOrder({ orderId }: { orderId: number }) {
             </p>
           </div>
         )}
-        <p className="text-sm mt-2">{order.customerAddress}</p>
+        <p className="text-sm mt-2"><bdi>{order.customerAddress}</bdi></p>
         <p className="text-sm text-text-muted">
           {order.area ? `${order.area}, ` : ""}
           {order.region?.nameEn}

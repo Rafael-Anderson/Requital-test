@@ -27,6 +27,7 @@ export class PolicyPagesService {
     return POLICY_PAGE_TYPES.map((type) => {
       const row = byType.get(type);
       return {
+        id: row?.id ?? null,
         type,
         content: row?.content ?? null,
         metaTitle: row?.metaTitle ?? null,

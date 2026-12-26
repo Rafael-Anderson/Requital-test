@@ -116,6 +116,31 @@ describe('Arabic (e2e)', () => {
     expect((await one()).ar).toBeFalsy();
   });
 
+  it('gives a form the Arabic of the thing it edits, only for a shop that has Arabic on', async () => {
+    const forms = async (shop: W5Shop, id: number) =>
+      body<{ enabled: boolean; items: { key: string }[] }>(
+        await owner(
+          request(http()).get(`/translations/entity?type=product&id=${id}`),
+          shop,
+        ).expect(200),
+      );
+    const on = await arabicShop('ar-form');
+    const off = await arabicShop('ar-form-off', false);
+    const mine = await forms(on.shop, on.product.id);
+    expect(mine.enabled).toBe(true);
+    expect(mine.items.map((i) => i.key)).toContain(
+      `product:${on.product.id}:name`,
+    );
+    expect(await forms(off.shop, off.product.id)).toEqual({
+      enabled: false,
+      items: [],
+    });
+    // Another shop's product looks like one that does not exist.
+    const theirs = await forms(on.shop, off.product.id);
+    expect(theirs).toEqual(await forms(on.shop, 999999999));
+    expect(theirs.items).toEqual([]);
+  });
+
   it('refuses the texts of another shop, and does not say they exist', async () => {
     const mine = await arabicShop('ar-mine');
     const theirs = await arabicShop('ar-theirs');
@@ -152,6 +177,69 @@ describe('Arabic (e2e)', () => {
     );
     expect(back?.ar).toBe('ورد "أحمر"، كبير');
     await request(http()).get('/translations/summary').expect(401);
+  });
+
+  it('names the branch and a custom order to pay in Arabic, and never changes a figure', async () => {
+    const { shop, product } = await arabicShop('ar-pay');
+    await owner(request(http()).patch(`/outlets/${shop.outletId}`), shop)
+      .send({ nameAr: 'فرع المارينا' })
+      .expect(200);
+    const outlets = `/public/${shop.slug}/outlets`;
+    const named = async (path: string) =>
+      ((await read(path)) as unknown as { name: string }[])[0].name;
+    expect(await named(`${outlets}?lang=ar`)).toBe('فرع المارينا');
+    const english = await named(outlets);
+    expect(english).not.toBe('فرع المارينا');
+
+    await save(shop, [{ key: `product:${product.id}:name`, ar: 'ورد أحمر' }]);
+    await owner(request(http()).patch('/payment-settings/stripe'), shop)
+      .send({ enabled: false })
+      .expect(200);
+    await owner(request(http()).patch('/payment-settings/nomod'), shop)
+      .send({
+        enabled: true,
+        credentials: {
+          apiKey: 'not-a-key',
+          webhookSecret: `whsec_${Buffer.from('not-a-secret-at-all').toString('base64')}`,
+        },
+      })
+      .expect(200);
+    const draft = await owner(
+      request(http()).post('/shop/draft-orders'),
+      shop,
+    ).send({
+      outletId: shop.outletId,
+      customerName: 'Layla',
+      customerPhone: '0501234567',
+      orderType: 'pickup',
+      items: [
+        { productId: product.id, quantity: 2 },
+        { customName: 'Silk bow', price: 12.5, quantity: 1 },
+      ],
+    });
+    const sent = await owner(
+      request(http()).post(
+        `/shop/draft-orders/${(draft.body as { id: number }).id}/send-invoice`,
+      ),
+      shop,
+    ).expect(201);
+    const token = (sent.body as { payLink: { url: string } }).payLink.url
+      .split('/')
+      .pop();
+    interface Page {
+      bill: { total: string; lines: { name: string; lineTotal: string }[] };
+      fulfilment: { outletName: string };
+    }
+    const pay = `/public/${shop.slug}/custom-orders/pay/${token}`;
+    const [ar, en] = (await Promise.all([
+      read(`${pay}?lang=ar`),
+      read(pay),
+    ])) as unknown as Page[];
+    expect(ar.bill.lines.map((l) => l.name)).toEqual(['ورد أحمر', 'Silk bow']);
+    expect(en.bill.lines.map((l) => l.name)).toEqual(['Red Roses', 'Silk bow']);
+    expect(ar.fulfilment.outletName).toBe('فرع المارينا');
+    expect(en.fulfilment.outletName).toBe(english);
+    expect(ar.bill.total).toBe(en.bill.total);
   });
 
   it('finds Arabic words however they are spelled', async () => {

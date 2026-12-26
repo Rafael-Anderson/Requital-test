@@ -55,7 +55,7 @@ const STORE_IDS: Record<string, (s: PhoneSeed) => string> = {
   '/brands/[brandId]': (s) => s.ids.brand,
   '/collections/[slug]': (s) => s.ids.collectionSlug,
   '/orders/[token]': (s) => s.ids.trackingToken,
-  '/pay/[token]': () => 'not-a-real-link',
+  '/pay/[token]': (s) => s.ids.payToken,
   '/policies/[type]': () => 'refund',
   '/products/[slug]': (s) => s.ids.productSlug,
   '/account/orders/[id]': (s) => s.ids.order,

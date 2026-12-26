@@ -487,7 +487,7 @@ function DesktopOrderModal({ orderId, onClose, onChanged }: Props) {
                 {order.receiverMessage && (
                   <section className="border border-gray-200 rounded-lg p-4 dark:border-white/10">
                     <h3 className="font-medium mb-2">Receiver / greeting message</h3>
-                    <p className="text-sm whitespace-pre-wrap">{order.receiverMessage}</p>
+                    <p dir="auto" className="text-sm whitespace-pre-wrap">{order.receiverMessage}</p>
                   </section>
                 )}
 
@@ -503,7 +503,7 @@ function DesktopOrderModal({ orderId, onClose, onChanged }: Props) {
 
                 <section className="border border-gray-200 rounded-lg p-4 dark:border-white/10">
                   <h3 className="font-medium mb-2">Delivery address</h3>
-                  <p className="text-sm">{order.customerAddress}</p>
+                  <p className="text-sm"><bdi>{order.customerAddress}</bdi></p>
                   <p className="text-sm text-text-muted">
                     {order.area ? `${order.area}, ` : ""}
                     {order.region?.nameEn}
@@ -531,7 +531,7 @@ function DesktopOrderModal({ orderId, onClose, onChanged }: Props) {
                   {order.deliveryNotes && (
                     <p className="text-sm text-text-muted mt-2">
                       <span className="text-text-faint">Notes: </span>
-                      {order.deliveryNotes}
+                      <bdi>{order.deliveryNotes}</bdi>
                     </p>
                   )}
                 </section>

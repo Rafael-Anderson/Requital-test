@@ -256,7 +256,7 @@ async function checkBuilder(browser: Browser, found: Found[]) {
 const TEXTS = Object.assign({}, ...Object.values((JSON.parse(readFileSync(join(__dirname, '../../i18n/shopper-arabic.json'), 'utf8')) as { sections: Record<string, Record<string, string>> }).sections)) as Record<string, string>;
 
 // English left on an Arabic page. Names, codes and addresses people typed stay as they were typed.
-const TYPED = /@|https?:|\.com|^(AED|English|EN|WhatsApp|Apple|Google|Tabby|Tamara|Visa|TRN|cm)$|PHONE-|Villa 12|Jumeirah|Corniche|Lovely|Happy birthday|No card please|Please call|Mansoori|Hassan|Suwaidi|Rashid|Featherston|Noura|Playwright|\(SMS\)|^Birthday of|^[0-9A-F]{32}$/i;
+const TYPED = /@|https?:|\.com|^(AED|English|EN|WhatsApp|Apple|Google|Tabby|Tamara|Visa|TRN|cm)$|PHONE-|Villa 12|Jumeirah|Corniche|Lovely|Happy birthday|No card please|Please call|Mansoori|Hassan|Suwaidi|Rashid|Featherston|Noura|Playwright|\(SMS\)|\(Nomod\)|^Birthday of|^[0-9A-F]{32}$/i;
 const englishLeft = (page: Page) =>
   page.evaluate((typed) => {
     const skip = new RegExp(typed, 'i');

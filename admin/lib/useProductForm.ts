@@ -37,6 +37,7 @@ import type { AttributeDraft } from "@/components/AttributesSection";
 import type { FaqDraft } from "@/components/FaqsSection";
 import type { RecipeRowDraft } from "@/components/IngredientRecipeEditor";
 import { useToast } from "@/components/ui/Toast";
+import { useArabicEditor } from "@/lib/useArabicEditor";
 import { useMetafieldEditor } from "@/lib/useMetafieldEditor";
 
 export const PRODUCT_STATUSES = Object.keys(PRODUCT_STATUS_LABELS);
@@ -177,6 +178,7 @@ export function useProductForm(initialProduct: Product | undefined) {
   // Shop-defined custom fields (Settings > Custom fields). Saved right after the
   // product itself, only the ones that changed.
   const metafields = useMetafieldEditor("product", product?.id ?? null);
+  const arabic = useArabicEditor("product", product?.id ?? null);
   const [taxClasses, setTaxClasses] = useState<TaxClass[]>([]);
   // null means "use the shop default", which is a real choice, not an empty one.
   const [taxClassId, setTaxClassId] = useState<number | null>(
@@ -425,11 +427,12 @@ export function useProductForm(initialProduct: Product | undefined) {
 
       try {
         await metafields.save(saved.id);
+        await arabic.save();
       } catch (err) {
         // The product itself is already saved; land on its edit page (not the
         // list) so a retry updates it instead of trying to create it again.
         toast(
-          `Product saved, but custom fields were not: ${err instanceof Error ? err.message : "unknown error"}`,
+          `Product saved, but custom fields or Arabic were not: ${err instanceof Error ? err.message : "unknown error"}`,
           "error",
         );
         router.push(`/products/${saved.id}/edit`);
@@ -502,6 +505,7 @@ export function useProductForm(initialProduct: Product | undefined) {
     brands, setBrands,
     brandId, setBrandId,
     metafields,
+    arabic,
     taxClasses, setTaxClasses,
     taxClassId, setTaxClassId,
     productEditorMode,

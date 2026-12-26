@@ -22,6 +22,7 @@ import {
   type GroupKey,
   type Unit,
 } from './translation-groups';
+import { ARABIC_REVIEWED } from '../common/arabic.generated';
 import { sourceHash, type TranslatedType } from './translation-fields';
 
 export interface UnitWithArabic extends Unit {
@@ -61,6 +62,8 @@ export class TranslationsService {
     return {
       enabled: Boolean(shops[0]?.arabicEnabled),
       first: Boolean(shops[0]?.arabicFirst),
+      // Whether a native speaker has approved our own texts (i18n/shopper-arabic.json).
+      reviewed: ARABIC_REVIEWED,
       groups: GROUP_KEYS.map((key) => {
         const own = units.filter((u) => u.group === key && !u.optional);
         return {
@@ -95,11 +98,16 @@ export class TranslationsService {
   // The Arabic card of one product, collection or page. Another shop's id answers the
   // same as one that does not exist.
   async forEntity(ctx: TenantContext, type: TranslatedType, id: number) {
+    const shops = await this.db.query<RowDataPacket[]>(
+      `SELECT arabicEnabled FROM shop WHERE id = ?`,
+      [ctx.shopId],
+    );
+    if (!shops[0]?.arabicEnabled) return { enabled: false, items: [] };
     const units = await this.withArabic(
       ctx.shopId,
       await entityUnits(this.db, ctx.shopId, { type, id }),
     );
-    return { items: units };
+    return { enabled: true, items: units };
   }
 
   async save(ctx: TenantContext, items: TranslationInput[]) {

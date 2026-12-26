@@ -48,7 +48,7 @@ export const BLOCK_TYPE_LABELS: Record<string, string> = {
   // the default single-row header, same as any other header block.
   contact_bar_item: 'Contact item',
   social_row: 'Social links',
-  language_switcher: 'Language (coming soon)',
+  language_switcher: 'Language',
   trust_item: 'Trust item',
   rating_badge: 'Rating badge',
   footer_column: 'Column',

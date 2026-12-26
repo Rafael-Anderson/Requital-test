@@ -1,4 +1,5 @@
 import { languageFor } from '../common/shopper-text';
+import { draftInArabic } from './draft-in-arabic';
 import { shopNameIn } from '../translations/shop-name';
 import { CollectionRulesService } from '../collections/collection-rules.service';
 import { FulfilmentLimitsService } from '../fulfilment-limits/fulfilment-limits.service';
@@ -647,7 +648,10 @@ export class DraftOrdersService {
         ? `${(shop.whatsappCountryCode as string | null) ?? ''}${shop.whatsappNumber as string}`
         : null,
       payUrl: storefrontUrl(shop as never, `/pay/${draft.payToken}`, lang),
-      snapshot,
+      snapshot:
+        lang === 'ar'
+          ? await draftInArabic(this.db, ctx.shopId, snapshot)
+          : snapshot,
     });
     await this.jobs.enqueue(
       ctx.shopId,

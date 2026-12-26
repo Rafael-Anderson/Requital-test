@@ -11,7 +11,7 @@ import { useRatingSummary } from "@/lib/rating-summary";
 import PreviewEmpty from "./PreviewEmpty";
 import { useCountUp } from "@/lib/use-count-up";
 import type { SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
-import { useT } from "@/lib/i18n";
+import { tn, useT } from "@/lib/i18n";
 
 const TRUST_ICON: Record<string, LucideIcon> = {
   check: Check,
@@ -86,7 +86,7 @@ export default function TrustBarSection({
       <span {...editableAttrs(previewMode, { id: ratingBlock.id, sectionId, type: "rating_badge" })}>
       <RatingBadge
         rating={summary.average}
-        label={`${summary.count} ${summary.count === 1 ? "rating" : "ratings"}`}
+        label={tn(summary.count, "1 rating", "{n} ratings", t)}
         url={shopLink(ratingBlock.settings.url, shopBasePath) ?? ""}
         countUp={ratingBlock.settings.countUp === true}
       />

@@ -334,10 +334,10 @@ export default function PhoneOrder({ orderId }: { orderId: number }) {
               {order.orderType === "pickup" ? (
                 <p className={`text-base font-semibold ${TITLE}`}>{courier ?? "Pickup from the shop"}</p>
               ) : (
-                <p className={`break-words text-base font-semibold leading-snug ${TITLE}`}>{order.customerAddress || "No address"}</p>
+                <p className={`break-words text-base font-semibold leading-snug ${TITLE}`}><bdi>{order.customerAddress || "No address"}</bdi></p>
               )}
               <p className={`mt-0.5 text-[15px] ${SOFT}`}>{[order.orderType !== "pickup" && [order.area, order.region?.nameEn].filter(Boolean).join(", "), dueLabel(order) || "No delivery date set"].filter(Boolean).join(". ")}</p>
-              {order.deliveryNotes && <p className={`mt-1.5 break-words text-[15px] ${TITLE}`}>{order.deliveryNotes}</p>}
+              {order.deliveryNotes && <p className={`mt-1.5 break-words text-[15px] ${TITLE}`}><bdi>{order.deliveryNotes}</bdi></p>}
               {order.addressUnverified && <AddressUnverifiedNotice onConfirm={works ? () => setDialog("pin") : undefined} />}
             </div>
           </div>
@@ -365,7 +365,7 @@ export default function PhoneOrder({ orderId }: { orderId: number }) {
             ))}
           </ul>
           {order.cartNote && <p className={`mb-3 whitespace-pre-wrap break-words rounded-xl bg-page px-3.5 py-3 text-[15px] dark:bg-white/5 ${TITLE}`}>Customer note: {order.cartNote}</p>}
-          {order.receiverMessage && <p className={`mb-3 whitespace-pre-wrap break-words rounded-xl bg-page px-3.5 py-3 text-[15px] dark:bg-white/5 ${TITLE}`}>Card: {order.receiverMessage}</p>}
+          {order.receiverMessage && <p className={`mb-3 whitespace-pre-wrap break-words rounded-xl bg-page px-3.5 py-3 text-[15px] dark:bg-white/5 ${TITLE}`}>Card: <bdi>{order.receiverMessage}</bdi></p>}
           <dl className={`space-y-2 pt-3 text-[15px] ${LINE}`}>
             {(discount > 0 || order.orderitem.length > 1) && <Row name="Items" value={<Money amount={subtotal} currency={order.currency} />} />}
             {discount > 0 && <Row name="Discount" value={<>-<Money amount={discount} currency={order.currency} /></>} />}

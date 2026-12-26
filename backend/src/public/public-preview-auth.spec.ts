@@ -79,7 +79,7 @@ function buildService(db: DatabaseService) {
         ),
     } as never, // fulfilmentLimits
     unused, // giftRecipients
-    unused,
+    { forRequest: () => Promise.resolve(null) } as never, // arabic
   );
   return { service, jwtService };
 }

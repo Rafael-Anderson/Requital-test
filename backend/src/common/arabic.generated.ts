@@ -208,5 +208,9 @@ export const THEME_TEXTS: Record<string, string> = {
   "Track your order online": "تتبّع طلبك عبر الإنترنت",
   "Hear from us first": "كن أول من يعرف",
   "New arrivals and offers, by email.": "الجديد والعروض على بريدك الإلكتروني.",
-  "Sign up": "اشترك"
+  "Sign up": "اشترك",
+  "Our products": "منتجاتنا",
+  "Our brands": "علاماتنا التجارية"
 };
+
+export const ARABIC_REVIEWED: boolean = false;

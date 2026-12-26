@@ -134,7 +134,7 @@ export default function PreviewFrame({ editor, shop }: { editor: ThemeEditorStat
     };
   }, [themeId]);
 
-  const src = themeId && token ? previewUrl(shop, themeId, previewPath, token.value) : null;
+  const src = themeId && token ? previewUrl(shop, themeId, previewPath, token.value, editor.arabic) : null;
   const origin = useMemo(() => (src ? new URL(src).origin : null), [src]);
 
   // Until the new page has loaded, the frame still holds the old one, which must not get messages.

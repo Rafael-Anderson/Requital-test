@@ -17,11 +17,12 @@ function hostOf(url: string): string | null {
  * and a path would be added twice. `path` is a page of the shop ("" = home). Null when the shop's
  * address cannot be worked out, so the builder says so instead of showing an empty frame.
  */
-export function previewUrl(shop: Shop, themeId: number, path: string, token: string | null): string | null {
+export function previewUrl(shop: Shop, themeId: number, path: string, token: string | null, arabic = false): string | null {
   const query = `?preview=true&themeId=${themeId}${token ? `&previewToken=${encodeURIComponent(token)}` : ""}`;
+  const page = `${arabic ? "/ar" : ""}${path}`;
   const dev = hostOf(STOREFRONT_URL);
-  if (dev && isLocalHost(dev)) return `${STOREFRONT_URL}/${shop.subdomain}${path}${query}`;
+  if (dev && isLocalHost(dev)) return `${STOREFRONT_URL}/${shop.subdomain}${page}${query}`;
   const base = storefrontUrlFor(shop);
   const host = hostOf(base);
-  return host && !isLocalHost(host) ? `${base}${path}${query}` : null;
+  return host && !isLocalHost(host) ? `${base}${page}${query}` : null;
 }

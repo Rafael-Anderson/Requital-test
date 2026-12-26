@@ -1555,6 +1555,10 @@ export interface Shop {
   autoDeductIngredientStock: boolean;
   giftOptionsEnabled: boolean;
   occasionRemindersEnabled: boolean;
+  // Arabic for shoppers (Settings > Storefront > Arabic).
+  arabicEnabled: boolean;
+  arabicFirst: boolean;
+  invoiceBilingual: boolean;
 
   // Store Configuration — functional
   businessType: string | null;
@@ -2286,7 +2290,7 @@ export const BLOCK_TYPE_LABELS: Record<string, string> = {
   header_text: "Header Text",
   contact_bar_item: "Contact item",
   social_row: "Social links",
-  language_switcher: "Language (coming soon)",
+  language_switcher: "Language",
   trust_item: "Trust item",
   rating_badge: "Rating badge",
   footer_column: "Column",
@@ -3683,6 +3687,8 @@ export interface PrepTimeReport {
 }
 
 export interface PolicyPage {
+  // Null until the page is written.
+  id?: number | null;
   type: PolicyPageType;
   content: string | null;
   // Search engine listing; null = the page name and its own text.
@@ -5179,4 +5185,47 @@ export interface IntegrationReadiness {
   missing: string[];
   /** The one sentence telling the merchant which piece is missing (null when ready). */
   message: string | null;
+}
+
+// Arabic for shoppers: what the owner can write, group by group.
+export type TranslationGroup =
+  | "products" | "collections" | "options" | "details" | "menu" | "areas" | "pages" | "groups" | "shop";
+export type TranslatedType = "product" | "collection" | "policypage" | "template";
+
+export interface TranslationSummary {
+  enabled: boolean;
+  first: boolean;
+  // Whether a native speaker has approved the texts Requital wrote itself.
+  reviewed: boolean;
+  groups: { key: TranslationGroup; label: string; total: number; missing: number; outdated: number }[];
+}
+
+export interface TranslationItem {
+  key: string;
+  group: TranslationGroup;
+  where: string;
+  label: string;
+  en: string;
+  ar: string;
+  long: boolean;
+  html: boolean;
+  optional: boolean;
+  // The English was changed after this Arabic was written.
+  outdated: boolean;
+}
+
+export interface TranslationList {
+  data: TranslationItem[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface TranslationImportReport {
+  toSave: number;
+  empty: number;
+  same: number;
+  unknown: number;
+  changedEnglish: number;
+  tooLong: string[];
 }
