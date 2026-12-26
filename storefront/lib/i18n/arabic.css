@@ -188,29 +188,24 @@
   transform-origin: right;
 }
 [dir="rtl"] .theme-float-label > span {
-  left: auto;
-  right: 0.85rem;
+  inset-inline: 0.85rem auto;
 }
 
 /* A corner ribbon changes sides with the other badges. */
 [dir="rtl"] .theme-badge-ribbon--tr {
-  right: auto;
-  left: -1.9em;
+  inset-inline: auto -1.9em;
   transform: rotate(-45deg);
 }
 [dir="rtl"] .theme-badge-ribbon--tl {
-  left: auto;
-  right: -1.9em;
+  inset-inline: -1.9em auto;
   transform: rotate(45deg);
 }
 [dir="rtl"] .theme-badge-ribbon--br {
-  right: auto;
-  left: -1.9em;
+  inset-inline: auto -1.9em;
   transform: rotate(45deg);
 }
 [dir="rtl"] .theme-badge-ribbon--bl {
-  left: auto;
-  right: -1.9em;
+  inset-inline: -1.9em auto;
   transform: rotate(-45deg);
 }
 
