@@ -37,7 +37,7 @@ describe('NotifySubscriptionsService.subscribe', () => {
     expect(result.alreadySubscribed).toBe(false);
     expect(db.execute).toHaveBeenCalledWith(
       expect.stringContaining('INSERT INTO notifysubscription'),
-      [10, 1, null, 'a@b.com'],
+      [10, 1, null, 'a@b.com', 'en'],
     );
   });
 

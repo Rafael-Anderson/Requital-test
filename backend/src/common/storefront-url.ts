@@ -106,8 +106,14 @@ export function resolveCanonicalOrigin(shop: ShopUrlFields): string {
 //
 // `path` is root-relative and must start with '/' — it is the path WITHOUT the
 // shop slug, because on a real host the slug is the host. proxy.ts adds it back.
-export function storefrontUrl(shop: ShopUrlFields, path: string): string {
-  const suffix = path.startsWith('/') ? path : `/${path}`;
+// `language` 'ar' gives the Arabic address of the same page (/ar/...).
+export function storefrontUrl(
+  shop: ShopUrlFields,
+  path: string,
+  language: 'en' | 'ar' = 'en',
+): string {
+  const rooted = path.startsWith('/') ? path : `/${path}`;
+  const suffix = language === 'ar' ? `/ar${rooted}` : rooted;
   const devBase = devPathBase();
   // Dev keeps the slug in the path, because that is the only form a local host
   // serves. Production never does.

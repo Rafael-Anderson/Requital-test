@@ -103,6 +103,8 @@ import { UdoraModule } from './udora/udora.module';
 import { NoonModule } from './noon/noon.module';
 import { IntegrationsModule } from './integrations/integrations.module';
 import { PasswordPolicyModule } from './common/password-policy/password-policy.service';
+import { RequestLanguageMiddleware } from './common/request-language';
+import { TranslationsModule } from './translations/translations.module';
 import { skipThrottling } from './common/throttle-env';
 
 // What scopes `signupHourly` to the one route it is meant for. Matches on
@@ -184,6 +186,7 @@ function isSignupRequest(context: ExecutionContext): boolean {
     SendingDomainsModule,
     DeliveryZonesModule,
     RegionsModule,
+    TranslationsModule,
     PublicModule,
     MerchantFeedModule,
     CustomersModule,
@@ -274,6 +277,8 @@ export class AppModule implements NestModule, OnModuleInit {
 
   configure(consumer: MiddlewareConsumer) {
     consumer.apply(RequestContextMiddleware).forRoutes('*');
+    // The shopper's language (?lang=ar) of a storefront call.
+    consumer.apply(RequestLanguageMiddleware).forRoutes('*');
     // Registered here, not via app.use(cookieParser()) in main.ts, for the
     // same reason RequestContextMiddleware/AllExceptionsFilter are wired
     // this way: main.ts's bootstrap() never runs under Jest (see .claude/rules/backend.md),

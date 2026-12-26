@@ -1,3 +1,4 @@
+import { languageOfRequest, say } from '../common/shopper-text';
 import {
   BadRequestException,
   ConflictException,
@@ -8,6 +9,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { randomUUID } from 'crypto';
 import * as bcrypt from 'bcryptjs';
+import { requestLanguage } from '../common/request-language';
 import { DatabaseService } from '../database/database.service';
 import type { ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import type { CustomerRow, ShopRow } from '../db/types';
@@ -136,9 +138,9 @@ export class CustomerAuthService {
       customerId = existing.id;
     } else {
       const result = await this.db.execute(
-        `INSERT INTO customer (shopId, name, phone, email, passwordHash, registeredAt)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [shop.id, dto.name, dto.phone, dto.email ?? null, passwordHash, new Date()],
+        `INSERT INTO customer (shopId, name, phone, email, passwordHash, registeredAt, language)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [shop.id, dto.name, dto.phone, dto.email ?? null, passwordHash, new Date(), requestLanguage()],
       );
       customerId = result.insertId;
     }
@@ -207,6 +209,13 @@ export class CustomerAuthService {
       await this.db.execute(
         `UPDATE customer SET failedLoginAttempts = 0, lastFailedLoginAt = NULL WHERE id = ?`,
         [customer.id],
+      );
+    }
+    // Which language to write to them in, for an email no request of theirs starts.
+    if (customer.language !== requestLanguage()) {
+      await this.db.execute(
+        `UPDATE customer SET language = ? WHERE id = ? AND shopId = ?`,
+        [requestLanguage(), customer.id, customer.shopId],
       );
     }
     return this.issueTokenPair(customer);
@@ -304,26 +313,36 @@ export class CustomerAuthService {
         customer.verifiedEmail,
       ],
     );
+    const lang = languageOfRequest(shop);
+    const t = say(lang);
+    const minutes = RESET_TOKEN_LIFETIME_MINUTES;
     const resetLink = storefrontUrl(
       shop,
       `/account/reset-password?token=${raw}`,
+      lang,
     );
     const shopDisplayName = shop.displayName ?? shop.name;
     const resetHtml = renderCustomerLinkEmail({
       greetingName: customer.name,
       shopDisplayName,
-      intro: `We received a request to reset your ${shopDisplayName} account password. This link expires in ${RESET_TOKEN_LIFETIME_MINUTES} minutes.`,
-      buttonLabel: 'Reset password',
+      lang,
+      intro: t(
+        'We received a request to reset your {shop} account password. This link expires in {minutes} minutes.',
+        { shop: shopDisplayName, minutes },
+      ),
+      buttonLabel: t('Reset password'),
       link: resetLink,
-      ignoreNote: "If you didn't request a password reset, you can ignore this email.",
+      ignoreNote: t(
+        "If you didn't request a password reset, you can ignore this email.",
+      ),
     });
     await this.jobsService.enqueue(
       shop.id,
       'send_email',
       {
         to: customer.verifiedEmail,
-        subject: 'Reset your password',
-        bodyText: `Reset your password: ${resetLink}\nThis link expires in ${RESET_TOKEN_LIFETIME_MINUTES} minutes.`,
+        subject: t('Reset your password'),
+        bodyText: `${t('Reset your password')}: ${resetLink}\n${t('This link expires in {minutes} minutes.', { minutes })}`,
         html: resetHtml,
         fromName: shopDisplayName,
       },

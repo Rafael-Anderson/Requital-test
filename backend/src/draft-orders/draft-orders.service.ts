@@ -1,3 +1,5 @@
+import { languageFor } from '../common/shopper-text';
+import { shopNameIn } from '../translations/shop-name';
 import { CollectionRulesService } from '../collections/collection-rules.service';
 import { FulfilmentLimitsService } from '../fulfilment-limits/fulfilment-limits.service';
 import {
@@ -624,13 +626,27 @@ export class DraftOrdersService {
     await this.assertPermission(ctx, draft.outletId);
     const shop = await this.shopRow(ctx.shopId);
     const snapshot = draft.snapshotJson as DraftSnapshot;
+    const [known] = draft.customerEmail
+      ? await this.db.query<RowDataPacket[]>(
+          `SELECT language FROM customer WHERE shopId = ? AND email = ? AND language IS NOT NULL LIMIT 1`,
+          [ctx.shopId, draft.customerEmail],
+        )
+      : [];
+    const lang = languageFor(shop, known?.language as string | null);
+    const shopName = await shopNameIn(
+      (sql, params) => this.db.query<RowDataPacket[]>(sql, params),
+      ctx.shopId,
+      (shop.displayName as string | null) || (shop.name as string),
+      lang,
+    );
     const email = buildDraftInvoiceEmail({
-      shopName: (shop.displayName as string | null) || (shop.name as string),
+      lang,
+      shopName,
       shopEmail: (shop.email as string | null) ?? null,
       shopPhone: shop.whatsappNumber
         ? `${(shop.whatsappCountryCode as string | null) ?? ''}${shop.whatsappNumber as string}`
         : null,
-      payUrl: storefrontUrl(shop as never, `/pay/${draft.payToken}`),
+      payUrl: storefrontUrl(shop as never, `/pay/${draft.payToken}`, lang),
       snapshot,
     });
     await this.jobs.enqueue(
@@ -641,7 +657,7 @@ export class DraftOrdersService {
         subject: email.subject,
         bodyText: email.text,
         html: email.html,
-        fromName: (shop.displayName as string | null) || (shop.name as string),
+        fromName: shopName,
       },
       // One per link version: re-sending after a re-lock sends again.
       `draft:${id}:invoice-email:${draft.snapshotAt?.getTime() ?? 0}:${Date.now()}`,

@@ -3,6 +3,12 @@ import type { DatabaseService } from '../database/database.service';
 import { emailAssetUrl } from '../common/email-asset-url';
 import { storefrontApiUrl, storefrontUrl } from '../common/storefront-url';
 import { LEGACY_TRACKING_TOKEN_LENGTH } from '../common/token-hash';
+import type { ShopperLanguage } from '../common/request-language';
+import { languageFor, say } from '../common/shopper-text';
+import {
+  ArabicContentService,
+  type OrderedLine,
+} from '../translations/arabic-content.service';
 import type { OrderEmailData } from './order-email';
 import { meaningfulVariantLabel } from '../common/variant-label';
 
@@ -28,10 +34,11 @@ export function trackingLink(
     customDomain: string | null;
     customDomainStatus: string | null;
   },
+  lang: ShopperLanguage = 'en',
 ): string | null {
   if (typeof token !== 'string') return null;
   if (!/^[0-9A-Fa-f]{10}$|^[0-9A-Fa-f]{32}$/.test(token)) return null;
-  return storefrontUrl(shop, `/orders/${token}`);
+  return storefrontUrl(shop, `/orders/${token}`, lang);
 }
 
 function formatDateTime(date: Date, timeZone: string, locale: string): string {
@@ -77,7 +84,7 @@ export async function loadOrderEmailData(
             o.orderType, o.paymentMethod, o.paymentStatus, o.deliveryFee,
             o.taxAmount, o.discountCode, o.discountAmount, o.giftCardAmount,
             o.storeCreditAmount, o.total, o.currency, o.createdAt,
-            o.trackingToken,
+            o.trackingToken, o.language, s.arabicEnabled, s.arabicFirst,
             s.name AS shopName, s.displayName, s.email AS shopEmail,
             s.logoUrl AS shopLogoUrl, s.whatsappCountryCode, s.whatsappNumber,
             s.timezone, s.defaultLanguage, s.subdomain, s.domainType,
@@ -91,14 +98,19 @@ export async function loadOrderEmailData(
   const o = rows[0];
   if (!o) return null;
 
-  const rtl = o.defaultLanguage === 'ar';
+  const lang = languageFor(o, o.language as string | null);
+  // A shop with Arabic on is written to in the order's own language. One without it, but
+  // with Arabic as its default language, keeps the English laid out right to left.
+  const rtl =
+    lang === 'ar' || (!Number(o.arabicEnabled) && o.defaultLanguage === 'ar');
   const locale = rtl ? 'ar-AE-u-nu-latn' : 'en-GB';
+  const t = say(lang);
 
   const [items, outletRows, regionRows] = await Promise.all([
     // The image is the variant's own when it has one, else the product's first;
     // productimage has no shopId, so the shop is pinned through the product.
     db.query<RowDataPacket[]>(
-      `SELECT oi.productName, oi.variantLabel, oi.quantity, oi.priceAtPurchase, oi.note,
+      `SELECT oi.productId, oi.productName, oi.variantLabel, oi.quantity, oi.priceAtPurchase, oi.note,
               COALESCE(
                 (SELECT pi.url FROM productvariant pv
                    JOIN product pp ON pp.id = pv.productId AND pp.shopId = ?
@@ -126,12 +138,24 @@ export async function loadOrderEmailData(
       : Promise.resolve([] as RowDataPacket[]),
   ]);
 
-  const trackUrl = trackingLink(o.trackingToken as string | null, {
-    subdomain: o.subdomain as string,
-    domainType: o.domainType as string | null,
-    customDomain: o.customDomain as string | null,
-    customDomainStatus: o.customDomainStatus as string | null,
-  });
+  const arabic = lang === 'ar' ? ArabicContentService.on(db) : null;
+  const names = await arabic?.orderLineNames(
+    shopId,
+    items as unknown as OrderedLine[],
+  );
+  const phrase = await arabic?.phrases(shopId);
+  const shopName = (o.displayName as string | null) ?? (o.shopName as string);
+
+  const trackUrl = trackingLink(
+    o.trackingToken as string | null,
+    {
+      subdomain: o.subdomain as string,
+      domainType: o.domainType as string | null,
+      customDomain: o.customDomain as string | null,
+      customDomainStatus: o.customDomainStatus as string | null,
+    },
+    lang,
+  );
 
   const cc = (o.whatsappCountryCode as string | null) ?? '';
   const num = (o.whatsappNumber as string | null) ?? '';
@@ -166,19 +190,21 @@ export async function loadOrderEmailData(
     deliveryNotes: o.deliveryNotes as string | null,
     giftMessage: o.receiverMessage as string | null,
     giftPromises: [
-      Number(o.giftHidePrices) ? 'prices are not shown' : null,
-      Number(o.giftHideSender) ? 'they are not told who it is from' : null,
+      Number(o.giftHidePrices) ? t('prices are not shown') : null,
+      Number(o.giftHideSender) ? t('they are not told who it is from') : null,
     ]
       .filter(Boolean)
-      .join(', '),
+      .join(lang === 'ar' ? '، ' : ', '),
     cartNote: o.cartNote as string | null,
     pickupOutletName: outlet
       ? ((rtl ? outlet.nameAr : outlet.name) as string | null) ??
         (outlet.name as string)
       : null,
-    lines: items.map((i) => ({
-      name: i.productName as string,
-      variantLabel: meaningfulVariantLabel(i.productName as string, i.variantLabel as string | null),
+    lines: items.map((i, at) => ({
+      name: names?.[at].productName ?? (i.productName as string),
+      variantLabel: meaningfulVariantLabel(i.productName as string, i.variantLabel as string | null)
+        ? (names?.[at].variantLabel ?? (i.variantLabel as string))
+        : null,
       quantity: i.quantity as number,
       unitPrice: i.priceAtPurchase as string,
       note: i.note as string | null,
@@ -191,7 +217,7 @@ export async function loadOrderEmailData(
     giftCardAmount: o.giftCardAmount as string | null,
     storeCreditAmount: o.storeCreditAmount as string | null,
     total: o.total as string,
-    shopName: (o.displayName as string | null) ?? (o.shopName as string),
+    shopName: phrase ? phrase(shopName) : shopName,
     shopLogoUrl: emailAssetUrl(
       (o.themeLogoUrl as string | null) ?? (o.shopLogoUrl as string | null),
     ),
@@ -199,6 +225,7 @@ export async function loadOrderEmailData(
     shopPhone,
     trackUrl,
     rtl,
+    lang,
   };
 }
 
@@ -211,7 +238,8 @@ export async function loadTrackUrl(
   orderId: number,
 ): Promise<string | null> {
   const rows = await db.query<RowDataPacket[]>(
-    `SELECT o.trackingToken, s.subdomain, s.domainType, s.customDomain, s.customDomainStatus
+    `SELECT o.trackingToken, s.subdomain, s.domainType, s.customDomain, s.customDomainStatus,
+            o.language, s.arabicEnabled, s.arabicFirst
        FROM \`order\` o JOIN shop s ON s.id = o.shopId
       WHERE o.id = ? AND o.shopId = ? LIMIT 1`,
     [orderId, shopId],
@@ -226,6 +254,7 @@ export async function loadTrackUrl(
       customDomain: r.customDomain as string | null,
       customDomainStatus: r.customDomainStatus as string | null,
     },
+    languageFor(r, r.language as string | null),
   );
 }
 
@@ -239,7 +268,8 @@ export async function loadDeliveryPhotoLinks(
   orderId: number,
 ): Promise<{ trackUrl: string; photoUrl: string } | null> {
   const rows = await db.query<RowDataPacket[]>(
-    `SELECT o.trackingToken, s.subdomain, s.domainType, s.customDomain, s.customDomainStatus
+    `SELECT o.trackingToken, s.subdomain, s.domainType, s.customDomain, s.customDomainStatus,
+            o.language, s.arabicEnabled, s.arabicFirst
        FROM \`order\` o JOIN shop s ON s.id = o.shopId
       WHERE o.id = ? AND o.shopId = ? LIMIT 1`,
     [orderId, shopId],
@@ -254,7 +284,11 @@ export async function loadDeliveryPhotoLinks(
     customDomain: r.customDomain as string | null,
     customDomainStatus: r.customDomainStatus as string | null,
   };
-  const trackUrl = trackingLink(token, shop);
+  const trackUrl = trackingLink(
+    token,
+    shop,
+    languageFor(r, r.language as string | null),
+  );
   if (!trackUrl) return null;
   const query = new URLSearchParams({ token, shop: shop.subdomain });
   return {
@@ -278,5 +312,29 @@ export async function loadOrderReceiver(
   return {
     receiverName: (r?.receiverName as string | null) ?? null,
     receiverPhone: (r?.receiverPhone as string | null) ?? null,
+  };
+}
+
+// What an email about an order needs to be in the order's own language: the texts, and the
+// shop's name as it is written in that language.
+export async function loadOrderLanguage(
+  db: Pick<DatabaseService, 'query'>,
+  shopId: number,
+  orderId: number,
+): Promise<{ lang: ShopperLanguage; shopName: string }> {
+  const [r] = await db.query<RowDataPacket[]>(
+    `SELECT o.language, s.arabicEnabled, s.arabicFirst, s.name, s.displayName
+       FROM \`order\` o JOIN shop s ON s.id = o.shopId
+      WHERE o.id = ? AND o.shopId = ? LIMIT 1`,
+    [orderId, shopId],
+  );
+  const lang = languageFor(r ?? {}, r?.language as string | null | undefined);
+  const name = (r?.displayName ?? r?.name ?? '') as string;
+  return {
+    lang,
+    shopName:
+      lang === 'ar'
+        ? (await ArabicContentService.on(db).phrases(shopId))(name)
+        : name,
   };
 }

@@ -1,3 +1,5 @@
+import { languageFor, layOut, say, withoutMarks } from '../common/shopper-text';
+import { shopNameIn } from '../translations/shop-name';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import type { RowDataPacket } from 'mysql2/promise';
@@ -59,7 +61,8 @@ export class OccasionRemindersService {
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT oc.id, oc.name AS occasion, oc.month, oc.day, oc.remindDaysBefore, oc.remindedYear,
               r.id AS recipientId, r.name AS recipient, r.lastOrderId,
-              c.name AS customer, c.email, k.token,
+              c.name AS customer, c.email, c.language, k.token,
+              s.arabicEnabled, s.arabicFirst,
               s.id AS shopId, s.name AS shopName, s.displayName, s.timezone, s.email AS shopEmail,
               s.subdomain, s.domainType, s.customDomain, s.customDomainStatus
          FROM giftoccasion oc
@@ -114,45 +117,61 @@ export class OccasionRemindersService {
 
   private async send(o: RowDataPacket) {
     const shop = o as unknown as ShopUrlFields;
-    const shopName = (o.displayName as string | null) || (o.shopName as string);
-    const when = dayName(o.month as number, o.day as number);
-    const what = `${o.recipient as string}: ${o.occasion as string} on ${when}`;
+    const lang = languageFor(o, o.language as string | null);
+    const t = say(lang);
+    const shopName = await shopNameIn(
+      (sql, params) => this.db.query<RowDataPacket[]>(sql, params),
+      o.shopId as number,
+      (o.displayName as string | null) || (o.shopName as string),
+      lang,
+    );
+    const when = dayName(o.month as number, o.day as number, lang);
+    const what = t('{person}: {occasion} on {date}', {
+      person: o.recipient as string,
+      occasion: o.occasion as string,
+      date: when,
+    });
     const link = storefrontUrl(
       shop,
       `/account/recipients?gift=${o.recipientId as number}`,
+      lang,
     );
     const stop = storefrontUrl(
       shop,
       `/reminders/stop?token=${o.token as string}`,
+      lang,
     );
     const again = o.lastOrderId
-      ? 'Order the same again, or choose something new:'
-      : 'Choose a gift:';
-    const why = `You asked ${shopName} to remind you of this date. We have not written to anyone else.`;
+      ? t('Order the same again, or choose something new:')
+      : t('Choose a gift:');
+    const why = t(
+      'You asked {shop} to remind you of this date. We have not written to anyone else.',
+      { shop: shopName },
+    );
     const text = [
-      `Hi ${o.customer as string},`,
-      `A date you saved is coming up. ${what}.`,
+      t('Hi {name},', { name: o.customer as string }),
+      `${t('A date you saved is coming up.')} ${what}.`,
       `${again} ${link}`,
       why,
-      `Stop these reminders: ${stop}`,
+      `${t('Stop these reminders')}: ${stop}`,
     ].join('\n\n');
     const p = (inner: string, small = false) =>
       `<p style="margin:0 0 16px;font-size:${small ? 12 : 15}px;line-height:1.5;color:${small ? '#555555' : '#111111'};">${inner}</p>`;
     const html =
       `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:0 auto;padding:24px;">` +
-      p(`Hi ${escapeHtml(o.customer as string)},`) +
-      p('A date you saved is coming up.') +
-      `<p style="margin:0 0 20px;font-size:20px;line-height:1.35;font-weight:600;color:#111111;">${escapeHtml(o.recipient as string)}<br>${escapeHtml(`${o.occasion as string}, ${when}`)}</p>` +
-      `<p style="margin:0 0 24px;"><a href="${link}" style="display:inline-block;padding:14px 28px;border-radius:8px;background:#111111;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;">${o.lastOrderId ? 'Order again' : 'Choose a gift'}</a></p>` +
+      p(t('Hi {name},', { name: escapeHtml(o.customer as string) })) +
+      p(t('A date you saved is coming up.')) +
+      `<p style="margin:0 0 20px;font-size:20px;line-height:1.35;font-weight:600;color:#111111;">${escapeHtml(o.recipient as string)}<br>${escapeHtml(`${o.occasion as string}${lang === 'ar' ? '،' : ','} ${when}`)}</p>` +
+      `<p style="margin:0 0 24px;"><a href="${link}" style="display:inline-block;padding:14px 28px;border-radius:8px;background:#111111;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;">${o.lastOrderId ? t('Order again') : t('Choose a gift')}</a></p>` +
       `<hr style="border:0;border-top:1px solid #dddddd;margin:24px 0;">` +
       p(escapeHtml(why), true) +
       p(
-        `<a href="${stop}" style="color:#555555;">Stop these reminders</a>`,
+        `<a href="${stop}" style="color:#555555;">${t('Stop these reminders')}</a>`,
         true,
       ) +
       `</div>`;
-    await sendEmailOrThrow(o.email as string, what, text, {
-      html,
+    await sendEmailOrThrow(o.email as string, withoutMarks(what), text, {
+      html: layOut(lang, html),
       fromName: shopName,
       shopId: o.shopId as number,
       // The link can only stop reminders, but it is a token all the same.

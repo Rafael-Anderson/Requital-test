@@ -1,3 +1,5 @@
+import { requestLanguage } from '../common/request-language';
+import { themeConfigIn } from './theme-arabic';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type { PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
@@ -353,6 +355,11 @@ export class ThemesService {
       return backfillGlobalSettings(theme.config as ThemeConfig);
     }
 
+    const config = await this.publishedConfig(shopId);
+    return config && themeConfigIn(config, requestLanguage() === 'ar');
+  }
+
+  private async publishedConfig(shopId: number): Promise<ThemeConfig | null> {
     const cached = this.cache.get(shopId);
     if (cached.hit) return cached.config;
 

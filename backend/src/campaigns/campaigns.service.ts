@@ -22,6 +22,7 @@ import { audienceSql } from './campaign-audience';
 import { stopCampaign } from './campaign-stop';
 import {
   htmlToText,
+  campaignLanguage,
   renderCampaignEmail,
   unsubscribeHeaders,
 } from './campaign-email';
@@ -301,7 +302,7 @@ export class CampaignsService {
   private async shopFor(shopId: number) {
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT name, displayName, legalName, address, email, subdomain, domainType,
-              customDomain, customDomainStatus
+              customDomain, customDomainStatus, arabicEnabled
          FROM shop WHERE id = ?`,
       [shopId],
     );
@@ -338,6 +339,7 @@ export class CampaignsService {
       address: shop.address as string | null,
       contactEmail: shop.email as string | null,
       bodyHtml: sanitizeHtml(c.bodyHtml).html,
+      lang: campaignLanguage(shop, c.bodyHtml),
       unsubscribeUrl: link,
     });
     try {

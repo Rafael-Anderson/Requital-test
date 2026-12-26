@@ -98,6 +98,9 @@ import { ProductsService } from '../products/products.service';
 import { CollectionRulesService } from '../collections/collection-rules.service';
 import type { MatchMode } from '../collections/collection-rules';
 import type { ConsumedRow } from '../products/product-order-items.service';
+import { ArabicContentService } from '../translations/arabic-content.service';
+import { requestLanguage } from '../common/request-language';
+import { cartNames, menuInArabic, putProductsInArabic } from './arabic-products';
 import { buildVariantLabel } from '../products/variant-generator';
 import { DiscountsService } from '../discounts/discounts.service';
 import { OrderNotificationsService } from '../orders/order-notifications.service';
@@ -224,6 +227,32 @@ const ORDER_STAFF_COLUMNS = [
   'overLimit',
 ] as const;
 
+const SHOP_TEXTS = [
+  'name',
+  'displayName',
+  'description',
+  'taxDisplayText',
+  'heroText',
+  'footerDescription',
+  'metaTitle',
+  'metaDescription',
+] as const;
+
+// The announcement bar: a list of lines, which an old row may hold as JSON text.
+function phraseLines<T>(value: T, phrase: (t: string) => string): T {
+  let lines: unknown = value;
+  if (typeof lines === 'string') {
+    try {
+      lines = JSON.parse(lines);
+    } catch {
+      return phrase(lines as string) as T;
+    }
+  }
+  return Array.isArray(lines)
+    ? (lines.map((l: unknown) => (typeof l === 'string' ? phrase(l) : l)) as T)
+    : value;
+}
+
 function minimumOrderMessage(
   type: 'delivery' | 'pickup',
   minimum: number,
@@ -276,6 +305,7 @@ export class PublicService {
     private readonly nomodConfirm: NomodConfirmService,
     private readonly fulfilmentLimits: FulfilmentLimitsService,
     private readonly giftRecipients: GiftRecipientsService,
+    private readonly arabic: ArabicContentService,
   ) {}
 
   // Backs the theme builder's live preview for a shop that hasn't published
@@ -339,7 +369,17 @@ export class PublicService {
     if (!(POLICY_PAGE_TYPES as readonly string[]).includes(type)) {
       throw new BadRequestException(`Unknown policy page type '${type}'`);
     }
-    return this.policyPagesService.findPublic(shop.id, type as PolicyPageType);
+    const page = await this.policyPagesService.findPublic(
+      shop.id,
+      type as PolicyPageType,
+    );
+    const [localised] = await this.arabic.overlay(
+      shop.id,
+      'policypage',
+      [page],
+      ['content', 'metaTitle', 'metaDescription'],
+    );
+    return localised;
   }
 
   // Merchant-approved reviews only; see ReviewsService.listFeatured for the
@@ -507,7 +547,7 @@ export class PublicService {
     // data, so only the fields the storefront actually needs are exposed
     // (nothing that reads as internal/back-office, even though nothing on
     // this model is a secret today).
-    return {
+    const answer = {
       // Exposed (unlike most internal shop flags) specifically so the
       // storefront itself can render a "Coming soon" placeholder with the
       // shop's own branding for an unpublished shop, rather than the shop
@@ -658,7 +698,17 @@ export class PublicService {
         shop.logoUrl ??
         null,
       keywords: seo?.keywords ?? null,
+      // Null unless the owner turned Arabic on for shoppers.
+      arabic: shop.arabicEnabled ? { first: Boolean(shop.arabicFirst) } : null,
     };
+    const phrase = await this.arabic.forRequest(shop.id);
+    if (!phrase) return answer;
+    for (const field of SHOP_TEXTS) {
+      const text = answer[field];
+      if (typeof text === 'string') answer[field] = phrase(text);
+    }
+    answer.notificationText = phraseLines(answer.notificationText, phrase);
+    return answer;
   }
 
   async listCollections(shopSlug: string, previewToken?: string) {
@@ -666,11 +716,15 @@ export class PublicService {
     await this.assertPublishedOrPreview(shop, previewToken);
     // Explicit columns: the rule config (collectionType, matchMode), shopId and
     // createdAt are internal and the storefront renders none of them.
-    return this.db.query<(CollectionRow & RowDataPacket)[]>(
+    const rows = await this.db.query<(CollectionRow & RowDataPacket)[]>(
       `SELECT id, name, slug, displayOrder, image, icon, isFeatured, parentCollectionId, description, defaultSort
        FROM collection WHERE shopId = ? ORDER BY displayOrder ASC, name ASC`,
       [shop.id],
     );
+    return this.arabic.overlay(shop.id, 'collection', rows, [
+      'name',
+      'description',
+    ]);
   }
 
   // Storefront brand filter — only brands that have at least one Available
@@ -685,7 +739,7 @@ export class PublicService {
   async listPublicBrands(shopSlug: string, previewToken?: string) {
     const shop = await this.resolveShop(shopSlug);
     await this.assertPublishedOrPreview(shop, previewToken);
-    return this.db.query<RowDataPacket[]>(
+    const brands = await this.db.query<RowDataPacket[]>(
       `SELECT b.id, b.name, b.logoUrl
        FROM brand b
        WHERE b.shopId = ?
@@ -696,6 +750,9 @@ export class PublicService {
        ORDER BY b.name ASC`,
       [shop.id],
     );
+    const phrase = await this.arabic.forRequest(shop.id);
+    if (phrase) for (const b of brands) b.name = phrase(b.name as string);
+    return brands;
   }
 
   // Collection (taxonomy node) detail page — /[shop]/collections/[slug].
@@ -723,7 +780,12 @@ export class PublicService {
       `SELECT * FROM collection WHERE shopId = ? AND slug = ? LIMIT 1`,
       [shop.id, slug],
     );
-    const collection = collections[0];
+    const [collection] = await this.arabic.overlay(
+      shop.id,
+      'collection',
+      collections,
+      ['name', 'description', 'metaTitle', 'metaDescription'],
+    );
     if (!collection) {
       throw new NotFoundException(`Collection '${slug}' not found`);
     }
@@ -802,9 +864,14 @@ export class PublicService {
   async getHomepageTemplates(shopSlug: string, outletId?: number) {
     const shop = await this.resolveShop(shopSlug);
     this.assertPublished(shop);
-    const templates = await this.db.query<RowDataPacket[]>(
-      `SELECT * FROM template WHERE shopId = ? AND isActive = 1 ORDER BY displayOrder ASC, title ASC`,
-      [shop.id],
+    const templates = await this.arabic.overlay(
+      shop.id,
+      'template',
+      await this.db.query<(RowDataPacket & { id: number })[]>(
+        `SELECT * FROM template WHERE shopId = ? AND isActive = 1 ORDER BY displayOrder ASC, title ASC`,
+        [shop.id],
+      ),
+      ['title', 'description'],
     );
     const HOMEPAGE_SECTION_PRODUCT_CAP = 12;
     return Promise.all(
@@ -838,13 +905,20 @@ export class PublicService {
   async getMenu(shopSlug: string, previewToken?: string) {
     const shop = await this.resolveShop(shopSlug);
     await this.assertPublishedOrPreview(shop, previewToken);
-    return this.menuService.listPublic(shop.id);
+    const menu = await this.menuService.listPublic(shop.id);
+    return requestLanguage() === 'ar'
+      ? menuInArabic(this.arabic, shop.id, menu)
+      : menu;
   }
 
   async listBioLinks(shopSlug: string) {
     const shop = await this.resolveShop(shopSlug);
     this.assertPublished(shop);
-    return this.bioLinksService.listPublic(shop);
+    const links = await this.bioLinksService.listPublic(shop);
+    const phrase = await this.arabic.forRequest(shop.id);
+    return phrase
+      ? links.map((l) => ({ ...l, label: phrase(l.label) }))
+      : links;
   }
 
   // Raw bio-specific overrides only — the storefront resolves the
@@ -853,13 +927,24 @@ export class PublicService {
   async getBioPageConfig(shopSlug: string) {
     const shop = await this.resolveShop(shopSlug);
     this.assertPublished(shop);
-    return this.bioLinksService.getPublicPageConfig(shop.id);
+    const page = await this.bioLinksService.getPublicPageConfig(shop.id);
+    const phrase = await this.arabic.forRequest(shop.id);
+    if (phrase) {
+      for (const f of ['description', 'metaTitle', 'metaDescription'] as const)
+        if (page[f]) page[f] = phrase(page[f]);
+    }
+    return page;
   }
 
   async listTemplates(shopSlug: string) {
     const shop = await this.resolveShop(shopSlug);
     this.assertPublished(shop);
-    return this.templatesService.listPublic(shop.id);
+    return this.arabic.overlay(
+      shop.id,
+      'template',
+      await this.templatesService.listPublic(shop.id),
+      ['title', 'description'],
+    );
   }
 
   // Product formatting reuses loadPublicProductsWithRelations (the exact
@@ -868,6 +953,16 @@ export class PublicService {
   // (MANUAL's own order, or RULE_BASED's newest-first), see its own
   // resolveProductIds. WHERE id IN (...) doesn't preserve order, so results
   // are re-sorted here to match.
+  async cartNames(
+    shopSlug: string,
+    productIds: number[],
+    variantIds: number[],
+  ) {
+    const shop = await this.resolveShop(shopSlug);
+    this.assertPublished(shop);
+    return cartNames(this.db, this.arabic, shop.id, productIds, variantIds);
+  }
+
   async getTemplate(shopSlug: string, slug: string, outletId?: number) {
     const shop = await this.resolveShop(shopSlug);
     this.assertPublished(shop);
@@ -875,7 +970,13 @@ export class PublicService {
     if (!resolved) {
       throw new NotFoundException(`Template '${slug}' not found`);
     }
-    const { summary, productIds } = resolved;
+    const { productIds } = resolved;
+    const [summary] = await this.arabic.overlay(
+      shop.id,
+      'template',
+      [resolved.summary],
+      ['title', 'description'],
+    );
 
     const products = await this.loadPublicProductsWithRelations(
       productIds,
@@ -1434,6 +1535,12 @@ export class PublicService {
           p.metaDescription ?? truncateDescription(p.description),
       });
     }
+    await putProductsInArabic(
+      this.arabic,
+      shopId,
+      result,
+      truncateDescription,
+    );
     return result;
   }
 
@@ -1482,7 +1589,7 @@ export class PublicService {
     const shop = await this.resolveShop(shopSlug);
     this.assertPublished(shop);
     await this.assertOutletBelongsToShop(shop.id, query.outletId);
-    return this.fulfilmentLimits.availability(
+    const answer = await this.fulfilmentLimits.availability(
       shop,
       query.outletId,
       query.orderType,
@@ -1490,6 +1597,12 @@ export class PublicService {
       query.from ?? '',
       query.days ?? 31,
     );
+    const phrase = await this.arabic.forRequest(shop.id);
+    if (!phrase) return answer;
+    return {
+      ...answer,
+      days: answer.days.map((d) => ({ ...d, name: d.name && phrase(d.name) })),
+    };
   }
 
   async listDeliveryZones(shopSlug: string, outletId: number) {
@@ -1500,9 +1613,13 @@ export class PublicService {
       `SELECT id, name, fee, minOrderAmount FROM deliveryzone WHERE outletId = ? AND isActive = 1 ORDER BY id ASC`,
       [outletId],
     );
+    // The name is what the shopper's address is matched with, so it stays; `nameAr` is
+    // only shown.
+    const phrase = await this.arabic.forRequest(shop.id);
     return zones.map((z) => ({
       id: z.id,
       name: z.name,
+      ...(phrase && { nameAr: phrase(z.name) }),
       fee: trimDecimal(z.fee),
       minOrderAmount: trimDecimal(z.minOrderAmount),
     }));
@@ -1524,7 +1641,9 @@ export class PublicService {
     token?: string,
     shopSlug?: string,
   ): Promise<PublicOrderView> {
-    const view = await lookupOrderView(this.db, token, shopSlug);
+    const lookup = async () =>
+      this.orderInArabic(await lookupOrderView(this.db, token, shopSlug));
+    const view = await lookup();
     // A shopper polling an unpaid ONLINE order may be back from Nomod before its
     // webhook arrived: the return page is not proof of payment, so the server asks
     // Nomod itself (GET /v1/checkout/{id}), rate-limited per checkout. Only orders
@@ -1532,13 +1651,52 @@ export class PublicService {
     if (view.paymentStatus === 'unpaid' && view.onlinePayment) {
       try {
         if (await this.nomodConfirm.confirmForOrder(view.id)) {
-          return await lookupOrderView(this.db, token, shopSlug);
+          return await lookup();
         }
       } catch {
         // the poll simply tries again
       }
     }
     return view;
+  }
+
+  private async orderInArabic(view: PublicOrderView): Promise<PublicOrderView> {
+    if (requestLanguage() !== 'ar') return view;
+    const [order] = await this.db.query<RowDataPacket[]>(
+      `SELECT o.shopId, ot.nameAr AS outletNameAr FROM \`order\` o
+         LEFT JOIN outlet ot ON ot.id = o.outletId AND ot.shopId = o.shopId
+        WHERE o.id = ?`,
+      [view.id],
+    );
+    if (!order) return view;
+    const shopId = order.shopId as number;
+    // Same order as the view's own list (by id).
+    const lines = await this.db.query<
+      (RowDataPacket & { productId: number | null })[]
+    >(`SELECT productId FROM orderitem WHERE orderId = ? ORDER BY id ASC`, [
+      view.id,
+    ]);
+    const [names, phrase] = await Promise.all([
+      this.arabic.orderLineNames(
+        shopId,
+        view.items.map((item, i) => ({
+          ...item,
+          productId: lines[i]?.productId ?? null,
+        })),
+      ),
+      this.arabic.phrases(shopId),
+    ]);
+    const outletNameAr = order.outletNameAr as string | null;
+    return {
+      ...view,
+      shopName: phrase(view.shopName),
+      outletName: outletNameAr || view.outletName,
+      items: view.items.map((item, i) => ({ ...item, ...names[i] })),
+      pickupLocation: view.pickupLocation && {
+        ...view.pickupLocation,
+        name: outletNameAr || view.pickupLocation.name,
+      },
+    };
   }
 
   // Not shop-scoped, same reasoning as lookupOrder above — a survey token is
@@ -1561,8 +1719,11 @@ export class PublicService {
       [survey.shopId],
     );
     const shop = shops[0];
+    const phrase = await this.arabic.forRequest(survey.shopId);
+    const shopName =
+      (shop.displayName as string | null) ?? (shop.name as string);
     return {
-      shopName: (shop.displayName as string | null) ?? (shop.name as string),
+      shopName: phrase ? phrase(shopName) : shopName,
       rating: survey.rating,
       comment: survey.comment,
       respondedAt: survey.respondedAt,
@@ -2454,6 +2615,7 @@ export class PublicService {
       dto.useStoreCredit && sessionCustomer
         ? await this.sessionCustomerRow(shop.id, sessionCustomer.customerId)
         : await this.customersService.findOrCreateForOrder(shop.id, {
+            language: requestLanguage(),
             name: dto.customerName,
             phone: dto.customerPhone,
             email: dto.customerEmail,
@@ -2572,8 +2734,8 @@ export class PublicService {
           giftCardId, giftCardCode, giftCardAmount, storeCreditAmount, total, paymentStatus, trackingToken, shopOrderNumber,
           currency, rateBaseCurrency, exchangeRate, attributionJson, addressUnverified,
           dropoffLatitude, dropoffLongitude,
-          idempotencyKey, idempotencyFingerprint
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          idempotencyKey, idempotencyFingerprint, language
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
               [
                 shop.id,
                 ingredientsConsumed ? new Date() : null,
@@ -2644,6 +2806,7 @@ export class PublicService {
                   ? [dropoffPin.lat, dropoffPin.lng]
                   : [null, null]),
                 ...idemParams,
+                shop.arabicEnabled ? requestLanguage() : 'en',
               ],
             ),
           );

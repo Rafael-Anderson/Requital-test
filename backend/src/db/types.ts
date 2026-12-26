@@ -5,6 +5,8 @@
 export interface OrderRow {
   id: number;
   shopId: number;
+  // The language the shopper ordered in: 'en', 'ar', or NULL when not recorded.
+  language?: string | null;
   // Admin custom orders (migration 20261206100000); NULL on every other order.
   draftOrderId?: number | null;
   createdByUserId?: number | null;
@@ -530,6 +532,7 @@ export interface ProductAdditionalInfoBlock {
 export interface NotifysubscriptionRow {
   id: number;
   shopId: number;
+  language?: string | null;
   productId: number;
   variantId: number | null;
   email: string;
@@ -732,6 +735,10 @@ export interface ShopRow {
   // Gift options at checkout with saved recipients, and emails before a saved date. Default off.
   giftOptionsEnabled: boolean;
   occasionRemindersEnabled: boolean;
+  // Arabic for shoppers (migration 20270120100000). All default off.
+  arabicEnabled: boolean;
+  arabicFirst: boolean;
+  invoiceBilingual: boolean;
   disableStoreCart: boolean;
   cartDisabledMode: string;
   dynamicThemeBuilderEnabled: boolean;
@@ -1048,6 +1055,7 @@ export interface NewslettersubscriberRow {
 export interface CustomerRow {
   id: number;
   shopId: number;
+  language?: string | null;
   name: string;
   phone: string;
   email: string | null;
@@ -1524,6 +1532,7 @@ export interface DraftorderitemRow {
 export interface AbandonedcartRow {
   id: number;
   shopId: number;
+  language?: string | null;
   outletId: number | null;
   customerName: string;
   customerPhone: string;
@@ -2557,4 +2566,24 @@ export interface DeliveroowebhookcallRow {
   secretLabel: string | null;
   repeats: number;
   receivedAt: Date;
+}
+
+export interface ContenttranslationRow {
+  id: number;
+  shopId: number;
+  entityType: string;
+  entityId: number;
+  field: string;
+  value: string;
+  sourceHash: string;
+  updatedAt: Date;
+}
+
+export interface ShopphraseRow {
+  id: number;
+  shopId: number;
+  sourceHash: string;
+  source: string;
+  value: string;
+  updatedAt: Date;
 }

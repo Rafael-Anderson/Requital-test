@@ -1,3 +1,5 @@
+import type { ShopperLanguage } from '../common/request-language';
+import { layOut, say } from '../common/shopper-text';
 import { escapeHtml } from '../common/email';
 
 // MKT-1. Pure rendering of one campaign email. The body arrives ALREADY sanitised
@@ -14,7 +16,18 @@ export interface CampaignEmailInput {
   contactEmail?: string | null;
   bodyHtml: string;
   unsubscribeUrl: string;
+  // The footer follows the language the owner wrote the body in.
+  lang?: ShopperLanguage;
 }
+
+// The owner writes a campaign once, in one language.
+export const campaignLanguage = (
+  shop: object,
+  bodyHtml: string,
+): ShopperLanguage =>
+  Number((shop as { arabicEnabled?: unknown }).arabicEnabled ?? 0) && /[\u0600-\u06ff]/.test(bodyHtml)
+    ? 'ar'
+    : 'en';
 
 const ENTITIES: Record<string, string> = {
   '&amp;': '&',
@@ -52,8 +65,13 @@ export function renderCampaignEmail(input: CampaignEmailInput): {
   const identity = [input.legalName || input.shopName, input.address]
     .filter((p): p is string => !!p && p.trim() !== '')
     .map((p) => p.trim());
-  const reason = `You are receiving this email because you agreed to receive marketing emails from ${input.shopName}.`;
-  const unsub = `Unsubscribe: ${input.unsubscribeUrl}`;
+  const lang = input.lang ?? 'en';
+  const t = say(lang);
+  const reason = t(
+    'You are receiving this email because you agreed to receive marketing emails from {shop}.',
+    { shop: input.shopName },
+  );
+  const unsub = `${t('Unsubscribe')}: ${input.unsubscribeUrl}`;
 
   const footerHtml =
     `<hr style="border:0;border-top:1px solid #ddd;margin:24px 0;">` +
@@ -61,13 +79,16 @@ export function renderCampaignEmail(input: CampaignEmailInput): {
     `<p style="margin:0 0 8px;font-size:12px;line-height:1.5;color:#555;">${escapeHtml(identity.join(', '))}` +
     (input.contactEmail ? ` (${escapeHtml(input.contactEmail)})` : '') +
     `</p>` +
-    `<p style="margin:0;font-size:12px;line-height:1.5;"><a href="${escapeHtml(input.unsubscribeUrl).replace(/"/g, '&quot;')}" style="color:#555;">Unsubscribe</a></p>`;
+    `<p style="margin:0;font-size:12px;line-height:1.5;"><a href="${escapeHtml(input.unsubscribeUrl).replace(/"/g, '&quot;')}" style="color:#555;">${t('Unsubscribe')}</a></p>`;
 
-  const html =
+  const html = layOut(
+    lang,
     `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:600px;margin:0 auto;padding:24px;font-size:15px;line-height:1.5;color:#111;">` +
     input.bodyHtml +
     footerHtml +
-    `</div>`;
+    `</div>`,
+    false,
+  );
 
   const text = [
     htmlToText(input.bodyHtml),

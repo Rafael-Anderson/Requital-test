@@ -25,6 +25,8 @@ export const PRODUCT_IMPORT_HEADERS = [
   'Variant Price',
   'Variant Compare At Price',
   'Stock',
+  'Name (Arabic)',
+  'Description (Arabic)',
 ] as const;
 
 export const INGREDIENT_IMPORT_HEADERS = [

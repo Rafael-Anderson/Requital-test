@@ -1,3 +1,4 @@
+import { languageOfRequest, layOut, say } from '../common/shopper-text';
 import {
   BadRequestException,
   ConflictException,
@@ -81,22 +82,35 @@ export class CustomerEmailVerificationService {
         email,
       ],
     );
-    const link = storefrontUrl(shop, `/account/verify-email?token=${raw}`);
+    const lang = languageOfRequest(shop);
+    const t = say(lang);
+    const hours = VERIFY_TOKEN_LIFETIME_HOURS;
+    const link = storefrontUrl(
+      shop,
+      `/account/verify-email?token=${raw}`,
+      lang,
+    );
     const shopDisplayName = shop.displayName ?? shop.name;
     await this.jobs.enqueue(
       shop.id,
       'send_email',
       {
         to: email,
-        subject: 'Verify your email',
-        bodyText: `Verify your email address: ${link}\nThis link expires in ${VERIFY_TOKEN_LIFETIME_HOURS} hours.`,
+        subject: t('Verify your email'),
+        bodyText: `${t('Verify your email address')}: ${link}\n${t('This link expires in {hours} hours.', { hours })}`,
         html: renderCustomerLinkEmail({
           greetingName: customer.name,
           shopDisplayName,
-          intro: `Please confirm this email address for your ${shopDisplayName} account. It is the only address we will send a password reset to. This link expires in ${VERIFY_TOKEN_LIFETIME_HOURS} hours.`,
-          buttonLabel: 'Verify email',
+          lang,
+          intro: t(
+            'Please confirm this email address for your {shop} account. It is the only address we will send a password reset to. This link expires in {hours} hours.',
+            { shop: shopDisplayName, hours },
+          ),
+          buttonLabel: t('Verify email'),
           link,
-          ignoreNote: "If you didn't create this account, you can ignore this email.",
+          ignoreNote: t(
+            "If you didn't create this account, you can ignore this email.",
+          ),
         }),
         fromName: shopDisplayName,
       },
@@ -113,15 +127,23 @@ export class CustomerEmailVerificationService {
     oldVerifiedEmail: string,
   ): Promise<void> {
     const shopDisplayName = shop.displayName ?? shop.name;
-    const text = `The email address on your ${shopDisplayName} account was changed. Password resets still go to this address until the new one is verified. If this was not you, reset your password now.`;
+    const lang = languageOfRequest(shop);
+    const t = say(lang);
+    const text = t(
+      'The email address on your {shop} account was changed. Password resets still go to this address until the new one is verified. If this was not you, reset your password now.',
+      { shop: shopDisplayName },
+    );
     await this.jobs.enqueue(
       shop.id,
       'send_email',
       {
         to: oldVerifiedEmail,
-        subject: 'Your account email was changed',
+        subject: t('Your account email was changed'),
         bodyText: text,
-        html: `<p>Hi ${escapeHtml(name)},</p><p>${escapeHtml(text)}</p>`,
+        html: layOut(
+          lang,
+          `<p>${t('Hi {name},', { name: escapeHtml(name) })}</p><p>${escapeHtml(text)}</p>`,
+        ),
         fromName: shopDisplayName,
       },
       `customer-email-changed:${shop.id}:${generateOpaqueToken().slice(0, 16)}`,

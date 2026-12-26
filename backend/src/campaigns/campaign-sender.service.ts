@@ -13,7 +13,8 @@ import { sanitizeHtml } from '../common/sanitize-html';
 import { hashToken } from '../common/token-hash';
 import { storefrontUrl } from '../common/storefront-url';
 import { audienceSql } from './campaign-audience';
-import { renderCampaignEmail, unsubscribeHeaders } from './campaign-email';
+import { campaignLanguage,
+  renderCampaignEmail, unsubscribeHeaders } from './campaign-email';
 import { dailySendCap } from './campaigns.service';
 import { stopCampaign } from './campaign-stop';
 
@@ -122,7 +123,7 @@ export class CampaignSenderService implements OnModuleInit {
 
     const shopRows = await this.db.query<RowDataPacket[]>(
       `SELECT name, displayName, legalName, address, email, subdomain, domainType,
-              customDomain, customDomainStatus FROM shop WHERE id = ?`,
+              customDomain, customDomainStatus, arabicEnabled FROM shop WHERE id = ?`,
       [shopId],
     );
     const shop = shopRows[0];
@@ -232,6 +233,7 @@ export class CampaignSenderService implements OnModuleInit {
       address: c.shop.address as string | null,
       contactEmail: c.shop.email as string | null,
       bodyHtml: c.body,
+      lang: campaignLanguage(c.shop, c.body),
       unsubscribeUrl: storefrontUrl(
         c.shop as never,
         `/unsubscribe?token=${token}`,

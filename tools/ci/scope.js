@@ -36,10 +36,11 @@ const LINT_BASELINE = 'tools/check-lint-baseline.js';
 // checks the admin CSP does not allow Tabby.
 // admin's product-tags test compares its slugify and tag-limit mirrors with the backend.
 // admin's native test compares its link rule with the phone app's own start screen script.
+// The shopper texts (i18n/) are checked by a unit test of each of the two apps that use them.
 const RULES = {
-  backend: (f) => f.startsWith('backend/') || f === 'admin/lib/order-sources.ts' || f === 'storefront/lib/order-sources.ts' || f === LINT_BASELINE,
+  backend: (f) => f.startsWith('backend/') || f === 'admin/lib/order-sources.ts' || f === 'storefront/lib/order-sources.ts' || f.startsWith('i18n/') || f === 'tools/arabic-texts.js' || f === LINT_BASELINE,
   admin: (f) => f.startsWith('admin/') || f.startsWith('storefront/') || f === 'backend/src/common/slugify.ts' || f === 'backend/src/products/product-tags.ts' || f === 'mobile/www/start.js' || f === LINT_BASELINE,
-  storefront: (f) => f.startsWith('storefront/') || f === 'admin/lib/dirham-symbol.ts' || f === 'backend/src/url-redirects/redirect-rules.ts' || f === 'admin/next.config.ts' || f === LINT_BASELINE,
+  storefront: (f) => f.startsWith('storefront/') || f === 'admin/lib/dirham-symbol.ts' || f === 'backend/src/url-redirects/redirect-rules.ts' || f === 'admin/next.config.ts' || f.startsWith('i18n/') || f === 'tools/arabic-texts.js' || f === LINT_BASELINE,
   e2e: (f) => /^(backend|admin|storefront|e2e)\//.test(f),
 };
 

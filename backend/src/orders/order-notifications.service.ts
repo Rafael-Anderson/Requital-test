@@ -16,6 +16,8 @@ import { createLogger } from '../common/logging/logger';
 import { JobsService } from '../jobs/jobs.service';
 import { formatMoney } from '../common/money-format';
 import { storefrontUrl } from '../common/storefront-url';
+import type { ShopperLanguage } from '../common/request-language';
+import { layOut, say, withoutMarks } from '../common/shopper-text';
 import {
   orderMovedSubject,
   renderOrderConfirmationHtml,
@@ -31,6 +33,7 @@ import {
   formatDateKey,
   loadDeliveryPhotoLinks,
   loadOrderEmailData,
+  loadOrderLanguage,
   loadOrderReceiver,
   loadTrackUrl,
 } from './order-email-data';
@@ -113,19 +116,30 @@ export class OrderNotificationsService {
 
   async notifyOrderConfirmed(shopId: number, order: NotifiableOrder) {
     if (await this.isMarketplaceOrder(shopId, order.id)) return;
-    const bodyText = `Hi ${order.customerName}, we've received your order #${order.shopOrderNumber} (total ${formatMoney(order.total, order.currency)}). We'll message you again once it's on its way.`;
+    const { lang } = await loadOrderLanguage(this.db, shopId, order.id);
+    const t = say(lang);
+    const bodyText = t(
+      "Hi {name}, we've received your order #{number} (total {total}). We'll message you again once it's on its way.",
+      {
+        name: order.customerName,
+        number: order.shopOrderNumber,
+        total: formatMoney(order.total, order.currency),
+      },
+    );
     // The rich confirmation (items, bill, delivery details, Track button) is
     // rendered from the order's own captured columns. It must never be the reason
     // a customer gets no confirmation at all, so any failure to build it falls
     // back to the short message this method always sent.
     const email = order.customerEmail
-      ? await this.buildConfirmationEmail(shopId, order, bodyText)
-      : { html: this.fallbackConfirmationHtml(order), text: bodyText };
+      ? await this.buildConfirmationEmail(shopId, order, bodyText, lang)
+      : { html: this.fallbackConfirmationHtml(order, lang), text: bodyText };
     await Promise.all([
       this.sendEmail(
         shopId,
         order,
-        `Order confirmation #${order.shopOrderNumber}`,
+        withoutMarks(
+          t('Order confirmation #{number}', { number: order.shopOrderNumber }),
+        ),
         email.text,
         email.html,
         `order:${order.id}:confirmed-email`,
@@ -164,6 +178,7 @@ export class OrderNotificationsService {
     shopId: number,
     order: NotifiableOrder,
     fallbackText: string,
+    lang: ShopperLanguage,
   ): Promise<{ html: string; text: string }> {
     try {
       const data = await loadOrderEmailData(this.db, shopId, order.id);
@@ -183,24 +198,28 @@ export class OrderNotificationsService {
         },
       );
     }
-    return { html: this.fallbackConfirmationHtml(order), text: fallbackText };
+    return { html: this.fallbackConfirmationHtml(order, lang), text: fallbackText };
   }
 
   // The short confirmation, kept as the fallback for the rich one.
-  private fallbackConfirmationHtml(order: NotifiableOrder): string {
-    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f4;padding:32px 16px;"><tr><td align="center">
+  private fallbackConfirmationHtml(
+    order: NotifiableOrder,
+    lang: ShopperLanguage,
+  ): string {
+    const t = say(lang);
+    return layOut(lang, `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f4;padding:32px 16px;"><tr><td align="center">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background-color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
 <tr><td style="background-color:#0d9488;height:60px;text-align:center;vertical-align:middle;"><span style="color:#ffffff;font-size:22px;font-weight:600;">Requital</span></td></tr>
 <tr><td style="padding:40px;">
-<p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#111111;">Hi ${escapeHtml(order.customerName)},</p>
-<p style="margin:0;font-size:15px;line-height:1.5;color:#111111;">We've received your order <strong>#${order.shopOrderNumber}</strong> (total ${escapeHtml(formatMoney(order.total, order.currency))}). We'll message you again once it's on its way.</p>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#111111;">${t('Hi {name},', { name: escapeHtml(order.customerName) })}</p>
+<p style="margin:0;font-size:15px;line-height:1.5;color:#111111;">${t("We've received your order {number} (total {total}). We'll message you again once it's on its way.", { number: `<strong>#${order.shopOrderNumber}</strong>`, total: escapeHtml(formatMoney(order.total, order.currency)) })}</p>
 </td></tr>
 <tr><td style="padding:0 40px;"><hr style="border:none;border-top:1px solid #e5e5e5;margin:0;"></td></tr>
 <tr><td style="padding:24px 40px 40px;text-align:center;">
 <p style="margin:0;font-size:12px;color:#999999;">&copy; 2026 Requital</p>
 </td></tr>
 </table>
-</td></tr></table>`;
+</td></tr></table>`);
   }
 
   // Staff moved the order to another date or time and asked for the customer to be
@@ -260,28 +279,38 @@ export class OrderNotificationsService {
   ): Promise<{ email: boolean; whatsapp: boolean }> {
     const sent = { email: false, whatsapp: false };
     if (await this.isMarketplaceOrder(shopId, order.id)) return sent;
-    const bodyText = `Your order #${order.shopOrderNumber} is at your door. Give this code to the driver to confirm delivery: ${code}. Do not share it with anyone else.`;
+    const { lang, shopName } = await loadOrderLanguage(
+      this.db,
+      shopId,
+      order.id,
+    );
+    const t = say(lang);
+    const bodyText = t(
+      'Your order #{number} is at your door. Give this code to the driver to confirm delivery: {code}. Do not share it with anyone else.',
+      { number: order.shopOrderNumber, code },
+    );
     try {
       if (
         order.customerEmail &&
         (await this.features.isEnabled(shopId, 'notify_email'))
       ) {
-        const shopRows = await this.db.query<RowDataPacket[]>(
-          `SELECT name, displayName FROM shop WHERE id = ?`,
-          [shopId],
-        );
-        const shop = shopRows[0];
-        if (shop) {
+        if (shopName) {
           await this.jobsService.enqueue(
             shopId,
             'send_email',
             {
               to: order.customerEmail,
-              subject: `Your delivery code for order #${order.shopOrderNumber}`,
+              subject: withoutMarks(
+                t('Your delivery code for order #{number}', {
+                  number: order.shopOrderNumber,
+                }),
+              ),
               bodyText,
-              html: `<p style="font-size:15px;line-height:1.5;color:#111111;">Your order <strong>#${order.shopOrderNumber}</strong> is at your door. Give this code to the driver to confirm delivery:</p><p style="font-size:28px;letter-spacing:6px;font-weight:700;color:#111111;">${escapeHtml(code)}</p><p style="font-size:12px;color:#666666;">Do not share it with anyone else.</p>`,
-              fromName:
-                (shop.displayName as string | null) ?? (shop.name as string),
+              html: layOut(
+                lang,
+                `<p style="font-size:15px;line-height:1.5;color:#111111;">${t('Your order {number} is at your door. Give this code to the driver to confirm delivery:', { number: `<strong>#${order.shopOrderNumber}</strong>` })}</p><p style="font-size:28px;letter-spacing:6px;font-weight:700;color:#111111;">${escapeHtml(code)}</p><p style="font-size:12px;color:#666666;">${t('Do not share it with anyone else.')}</p>`,
+              ),
+              fromName: shopName,
             },
             idempotencyKey,
             // The code is scrubbed from the job row once it is sent or dead.
@@ -331,15 +360,30 @@ export class OrderNotificationsService {
   async notifyOutForDelivery(shopId: number, order: NotifiableOrder) {
     if (await this.isMarketplaceOrder(shopId, order.id)) return;
     const isPickup = order.orderType === 'pickup';
-    const subject = isPickup
-      ? `Your order #${order.shopOrderNumber} is ready for pickup`
-      : `Your order #${order.shopOrderNumber} is out for delivery`;
+    const { lang } = await loadOrderLanguage(this.db, shopId, order.id);
+    const t = say(lang);
+    const number = order.shopOrderNumber;
+    const name = order.customerName;
+    const strong = `<strong>#${number}</strong>`;
+    const subject = withoutMarks(
+      isPickup
+        ? t('Your order #{number} is ready for pickup', { number })
+        : t('Your order #{number} is out for delivery', { number }),
+    );
     const bodyText = isPickup
-      ? `Hi ${order.customerName}, order #${order.shopOrderNumber} is ready for pickup at your selected outlet.`
-      : `Hi ${order.customerName}, order #${order.shopOrderNumber} is on its way to you now.`;
+      ? t(
+          'Hi {name}, order #{number} is ready for pickup at your selected outlet.',
+          { name, number },
+        )
+      : t('Hi {name}, order #{number} is on its way to you now.', {
+          name,
+          number,
+        });
     const messageHtml = isPickup
-      ? `Order <strong>#${order.shopOrderNumber}</strong> is ready for pickup at your selected outlet.`
-      : `Order <strong>#${order.shopOrderNumber}</strong> is on its way to you now.`;
+      ? t('Order {number} is ready for pickup at your selected outlet.', {
+          number: strong,
+        })
+      : t('Order {number} is on its way to you now.', { number: strong });
     // The same Track your order block the confirmation carries (one shared partial,
     // so the two cannot drift). Null when the order has no tracking token.
     const trackUrl = order.customerEmail
@@ -355,30 +399,34 @@ export class OrderNotificationsService {
         receiverPhone: null,
       }))),
     };
-    const peopleText = renderPeopleBlockText(people);
+    const peopleText = renderPeopleBlockText(people, t);
     const emailText = [
       bodyText,
-      ...(trackUrl ? ['', renderTrackBlockText(trackUrl)] : []),
+      ...(trackUrl ? ['', renderTrackBlockText(trackUrl, t)] : []),
       ...(peopleText.length ? ['', ...peopleText] : []),
     ].join('\n');
     // Standalone literal (see notifyOrderConfirmed's own comment above) —
     // the pickup/delivery wording branch lives inside this one email type's
     // own template, not shared across types.
-    const html = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f4;padding:32px 16px;"><tr><td align="center">
+    const html = layOut(lang, `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f4;padding:32px 16px;"><tr><td align="center">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background-color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
 <tr><td style="background-color:#0d9488;height:60px;text-align:center;vertical-align:middle;"><span style="color:#ffffff;font-size:22px;font-weight:600;">Requital</span></td></tr>
 <tr><td style="padding:40px;">
-<p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#111111;">Hi ${escapeHtml(order.customerName)},</p>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#111111;">${t('Hi {name},', { name: escapeHtml(order.customerName) })}</p>
 <p style="margin:0;font-size:15px;line-height:1.5;color:#111111;">${messageHtml}</p>
-${trackUrl ? `<div style="margin:20px 0 0;">${renderTrackBlockHtml(trackUrl)}</div>` : ''}
-${renderPeopleBlockHtml(people, 'left')}
+${trackUrl ? `<div style="margin:20px 0 0;">${renderTrackBlockHtml(trackUrl, t)}</div>` : ''}
+${renderPeopleBlockHtml(
+  people,
+  lang === 'ar' ? 'right' : 'left',
+  t,
+)}
 </td></tr>
 <tr><td style="padding:0 40px;"><hr style="border:none;border-top:1px solid #e5e5e5;margin:0;"></td></tr>
 <tr><td style="padding:24px 40px 40px;text-align:center;">
 <p style="margin:0;font-size:12px;color:#999999;">&copy; 2026 Requital</p>
 </td></tr>
 </table>
-</td></tr></table>`;
+</td></tr></table>`, false);
     await Promise.all([
       this.sendEmail(
         shopId,
@@ -404,39 +452,49 @@ ${renderPeopleBlockHtml(people, 'left')}
     if (!(await buyerMaySeeDeliveryPhoto(this.db, shopId, order.id))) return;
     const links = await loadDeliveryPhotoLinks(this.db, shopId, order.id);
     if (!links) return;
+    const { lang } = await loadOrderLanguage(this.db, shopId, order.id);
+    const t = say(lang);
     const people = {
       customerName: order.customerName,
       customerEmail: order.customerEmail,
       ...(await loadOrderReceiver(this.db, shopId, order.id)),
     };
-    const peopleText = renderPeopleBlockText(people);
+    const peopleText = renderPeopleBlockText(people, t);
+    const number = order.shopOrderNumber;
     const text = [
-      `Hi ${order.customerName}, order #${order.shopOrderNumber} has been delivered. You can see the delivery photo on your order page.`,
+      t(
+        'Hi {name}, order #{number} has been delivered. You can see the delivery photo on your order page.',
+        { name: order.customerName, number },
+      ),
       '',
-      renderTrackBlockText(links.trackUrl),
+      renderTrackBlockText(links.trackUrl, t),
       ...(peopleText.length ? ['', ...peopleText] : []),
     ].join('\n');
-    const html = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f4;padding:32px 16px;"><tr><td align="center">
+    const html = layOut(lang, `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f4;padding:32px 16px;"><tr><td align="center">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background-color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
 <tr><td style="background-color:#0d9488;height:60px;text-align:center;vertical-align:middle;"><span style="color:#ffffff;font-size:22px;font-weight:600;">Requital</span></td></tr>
 <tr><td style="padding:32px 24px;">
-<p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#111111;">Hi ${escapeHtml(order.customerName)},</p>
-<p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#111111;">Order <strong>#${order.shopOrderNumber}</strong> has been delivered. Here is the photo taken at delivery.</p>
-<img src="${escapeHtml(links.photoUrl)}" alt="Delivery photo for order #${order.shopOrderNumber}" width="552" style="display:block;width:100%;max-width:552px;height:auto;border:0;border-radius:6px;font-size:13px;color:#666666;" />
-<div style="margin:24px 0 0;">${renderTrackBlockHtml(links.trackUrl)}</div>
-${renderPeopleBlockHtml(people, 'left')}
+<p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#111111;">${t('Hi {name},', { name: escapeHtml(order.customerName) })}</p>
+<p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#111111;">${t('Order {number} has been delivered. Here is the photo taken at delivery.', { number: `<strong>#${number}</strong>` })}</p>
+<img src="${escapeHtml(links.photoUrl)}" alt="${withoutMarks(t('Delivery photo for order #{number}', { number }))}" width="552" style="display:block;width:100%;max-width:552px;height:auto;border:0;border-radius:6px;font-size:13px;color:#666666;" />
+<div style="margin:24px 0 0;">${renderTrackBlockHtml(links.trackUrl, t)}</div>
+${renderPeopleBlockHtml(
+  people,
+  lang === 'ar' ? 'right' : 'left',
+  t,
+)}
 </td></tr>
 <tr><td style="padding:0 24px;"><hr style="border:none;border-top:1px solid #e5e5e5;margin:0;"></td></tr>
 <tr><td style="padding:24px 24px 32px;text-align:center;">
 <p style="margin:0;font-size:12px;color:#999999;">&copy; 2026 Requital</p>
 </td></tr>
 </table>
-</td></tr></table>`;
+</td></tr></table>`, false);
     await Promise.all([
       this.sendEmail(
         shopId,
         order,
-        `Your order #${order.shopOrderNumber} has been delivered`,
+        withoutMarks(t('Your order #{number} has been delivered', { number })),
         text,
         html,
         `order:${order.id}:delivery-photo-email`,
@@ -448,7 +506,10 @@ ${renderPeopleBlockHtml(people, 'left')}
       this.sendWhatsApp(
         shopId,
         order,
-        `Hi ${order.customerName}, order #${order.shopOrderNumber} has been delivered. See the delivery photo here: ${links.trackUrl}`,
+        t(
+          'Hi {name}, order #{number} has been delivered. See the delivery photo here: {link}',
+          { name: order.customerName, number, link: links.trackUrl },
+        ),
         { stub: false },
       ),
     ]);
@@ -500,6 +561,11 @@ ${renderPeopleBlockHtml(people, 'left')}
     }
 
     if (!flags.notify_email || !order.customerEmail) return;
+    const { lang, shopName: shopDisplayName } = await loadOrderLanguage(
+      this.db,
+      shopId,
+      order.id,
+    );
     const link = storefrontUrl(
       {
         subdomain: shop.subdomain as string,
@@ -508,33 +574,39 @@ ${renderPeopleBlockHtml(people, 'left')}
         customDomainStatus: shop.customDomainStatus as string | null,
       },
       `/survey?token=${token}`,
+      lang,
     );
-    const shopDisplayName =
-      (shop.displayName as string | null) ?? (shop.name as string);
-    const surveyHtml = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f4;padding:32px 16px;"><tr><td align="center">
+    const t = say(lang);
+    const number = order.shopOrderNumber;
+    const surveyHtml = layOut(lang, `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f4;padding:32px 16px;"><tr><td align="center">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background-color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
 <tr><td style="background-color:#0d9488;height:60px;text-align:center;vertical-align:middle;"><span style="color:#ffffff;font-size:22px;font-weight:600;">Requital</span></td></tr>
 <tr><td style="padding:40px;">
-<p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#111111;">Hi ${escapeHtml(order.customerName)},</p>
-<p style="margin:0 0 24px;font-size:15px;line-height:1.5;color:#111111;">We'd love your feedback on order <strong>#${order.shopOrderNumber}</strong> from ${escapeHtml(shopDisplayName)}.</p>
-<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px;"><tr><td style="border-radius:6px;background-color:#0d9488;"><a href="${link}" style="display:inline-block;padding:14px 32px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:6px;">Leave feedback</a></td></tr></table>
-<p style="margin:0 0 4px;font-size:13px;color:#666666;">Or copy this link into your browser:</p>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#111111;">${t('Hi {name},', { name: escapeHtml(order.customerName) })}</p>
+<p style="margin:0 0 24px;font-size:15px;line-height:1.5;color:#111111;">${t("We'd love your feedback on order {number} from {shop}.", { number: `<strong>#${number}</strong>`, shop: escapeHtml(shopDisplayName) })}</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px;"><tr><td style="border-radius:6px;background-color:#0d9488;"><a href="${link}" style="display:inline-block;padding:14px 32px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:6px;">${t('Leave feedback')}</a></td></tr></table>
+<p style="margin:0 0 4px;font-size:13px;color:#666666;">${t('Or copy this link into your browser:')}</p>
 <p style="margin:0;font-size:12px;color:#999999;font-family:monospace;word-break:break-all;">${link}</p>
 </td></tr>
 <tr><td style="padding:0 40px;"><hr style="border:none;border-top:1px solid #e5e5e5;margin:0;"></td></tr>
 <tr><td style="padding:24px 40px 40px;text-align:center;">
-<p style="margin:0 0 8px;font-size:12px;color:#999999;">This email was sent by ${escapeHtml(shopDisplayName)} via Requital.</p>
+<p style="margin:0 0 8px;font-size:12px;color:#999999;">${t('This email was sent by {shop} via Requital.', { shop: escapeHtml(shopDisplayName) })}</p>
 <p style="margin:0;font-size:12px;color:#999999;">&copy; 2026 Requital</p>
 </td></tr>
 </table>
-</td></tr></table>`;
+</td></tr></table>`);
     await this.jobsService.enqueue(
       shopId,
       'send_email',
       {
         to: order.customerEmail,
-        subject: `How was your order #${order.shopOrderNumber}?`,
-        bodyText: `Hi ${order.customerName}, we'd love your feedback on order #${order.shopOrderNumber}: ${link}`,
+        subject: withoutMarks(
+          t('How was your order #{number}?', { number }),
+        ),
+        bodyText: t(
+          "Hi {name}, we'd love your feedback on order #{number}: {link}",
+          { name: order.customerName, number, link },
+        ),
         html: surveyHtml,
         fromName: shopDisplayName,
       },
@@ -569,6 +641,11 @@ ${renderPeopleBlockHtml(people, 'left')}
     if (!row || !row.customerEmail) return;
     if (!(await this.features.isEnabled(shopId, 'notify_email'))) return;
 
+    const { lang, shopName: shopDisplayName } = await loadOrderLanguage(
+      this.db,
+      shopId,
+      orderId,
+    );
     const link = storefrontUrl(
       {
         subdomain: row.subdomain as string,
@@ -577,35 +654,41 @@ ${renderPeopleBlockHtml(people, 'left')}
         customDomainStatus: row.customDomainStatus as string | null,
       },
       `/survey?token=${row.token as string}`,
+      lang,
     );
-    const shopDisplayName =
-      (row.displayName as string | null) ?? (row.name as string);
+    const t = say(lang);
+    const number = row.shopOrderNumber as number;
     const customerName = row.customerName as string;
-    const html = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f4;padding:32px 16px;"><tr><td align="center">
+    const html = layOut(lang, `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f4;padding:32px 16px;"><tr><td align="center">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background-color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
 <tr><td style="background-color:#0d9488;height:60px;text-align:center;vertical-align:middle;"><span style="color:#ffffff;font-size:22px;font-weight:600;">Requital</span></td></tr>
 <tr><td style="padding:40px;">
-<p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#111111;">Hi ${escapeHtml(customerName)},</p>
-<p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#111111;">Thank you for your feedback on order <strong>#${row.shopOrderNumber as number}</strong> from ${escapeHtml(shopDisplayName)}.</p>
-<p style="margin:0 0 24px;font-size:15px;line-height:1.5;color:#111111;">You agreed that ${escapeHtml(shopDisplayName)} may show your feedback on its website, with your first name and last initial. You can withdraw that agreement at any time; it will stop being shown straight away.</p>
-<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px;"><tr><td style="border-radius:6px;background-color:#0d9488;"><a href="${link}" style="display:inline-block;padding:14px 32px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:6px;">Manage my feedback</a></td></tr></table>
-<p style="margin:0 0 4px;font-size:13px;color:#666666;">Or copy this link into your browser:</p>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#111111;">${t('Hi {name},', { name: escapeHtml(customerName) })}</p>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#111111;">${t('Thank you for your feedback on order {number} from {shop}.', { number: `<strong>#${number}</strong>`, shop: escapeHtml(shopDisplayName) })}</p>
+<p style="margin:0 0 24px;font-size:15px;line-height:1.5;color:#111111;">${t('You agreed that {shop} may show your feedback on its website, with your first name and last initial. You can withdraw that agreement at any time; it will stop being shown straight away.', { shop: escapeHtml(shopDisplayName) })}</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px;"><tr><td style="border-radius:6px;background-color:#0d9488;"><a href="${link}" style="display:inline-block;padding:14px 32px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:6px;">${t('Manage my feedback')}</a></td></tr></table>
+<p style="margin:0 0 4px;font-size:13px;color:#666666;">${t('Or copy this link into your browser:')}</p>
 <p style="margin:0;font-size:12px;color:#999999;font-family:monospace;word-break:break-all;">${link}</p>
 </td></tr>
 <tr><td style="padding:0 40px;"><hr style="border:none;border-top:1px solid #e5e5e5;margin:0;"></td></tr>
 <tr><td style="padding:24px 40px 40px;text-align:center;">
-<p style="margin:0 0 8px;font-size:12px;color:#999999;">This email was sent by ${escapeHtml(shopDisplayName)} via Requital.</p>
+<p style="margin:0 0 8px;font-size:12px;color:#999999;">${t('This email was sent by {shop} via Requital.', { shop: escapeHtml(shopDisplayName) })}</p>
 <p style="margin:0;font-size:12px;color:#999999;">&copy; 2026 Requital</p>
 </td></tr>
 </table>
-</td></tr></table>`;
+</td></tr></table>`, false);
     await this.jobsService.enqueue(
       shopId,
       'send_email',
       {
         to: row.customerEmail as string,
-        subject: `Your feedback on order #${row.shopOrderNumber as number}`,
-        bodyText: `Hi ${customerName}, thank you for your feedback. You agreed that ${shopDisplayName} may show it on its website, with your first name and last initial. You can withdraw that agreement at any time: ${link}`,
+        subject: withoutMarks(
+          t('Your feedback on order #{number}', { number }),
+        ),
+        bodyText: t(
+          'Hi {name}, thank you for your feedback. You agreed that {shop} may show it on its website, with your first name and last initial. You can withdraw that agreement at any time: {link}',
+          { name: customerName, shop: shopDisplayName, link },
+        ),
         html,
         fromName: shopDisplayName,
       },
@@ -623,12 +706,8 @@ ${renderPeopleBlockHtml(people, 'left')}
     options?: { sensitive: boolean },
   ) {
     if (!order.customerEmail) return;
-    const shopRows = await this.db.query<RowDataPacket[]>(
-      `SELECT name, displayName FROM shop WHERE id = ?`,
-      [shopId],
-    );
-    const shop = shopRows[0];
-    if (!shop || !(await this.features.isEnabled(shopId, 'notify_email')))
+    const { shopName } = await loadOrderLanguage(this.db, shopId, order.id);
+    if (!shopName || !(await this.features.isEnabled(shopId, 'notify_email')))
       return;
     await this.jobsService.enqueue(
       shopId,
@@ -638,7 +717,7 @@ ${renderPeopleBlockHtml(people, 'left')}
         subject,
         bodyText,
         html,
-        fromName: (shop.displayName as string | null) ?? (shop.name as string),
+        fromName: shopName,
       },
       idempotencyKey,
       ...(options ? [options] : []),
