@@ -1,3 +1,4 @@
+import { languageOfRequest, say, withoutMarks } from '../common/shopper-text';
 import {
   ConflictException,
   Injectable,
@@ -21,6 +22,7 @@ interface ShopForNewsletter extends ShopUrlFields {
   id: number;
   name: string;
   displayName: string | null;
+  arabicEnabled?: number | boolean;
 }
 
 // MKT-1. Double opt-in for NEW newsletter subscriptions, behind email_campaigns.
@@ -87,14 +89,30 @@ export class NewsletterConfirmService {
     );
     if (res.affectedRows === 0) return;
     const name = shop.displayName || shop.name;
-    const url = storefrontUrl(shop, `/newsletter/confirm?token=${token}`);
+    const lang = languageOfRequest(shop);
+    const t = say(lang);
+    const url = storefrontUrl(
+      shop,
+      `/newsletter/confirm?token=${token}`,
+      lang,
+    );
     await this.jobs.enqueue(
       shop.id,
       'send_email',
       {
         to: email,
-        subject: `Confirm your subscription to ${name}`,
-        bodyText: `Please confirm that you want to receive marketing emails from ${name}:\n\n${url}\n\nIf you did not ask for this, ignore this email and you will not be subscribed.`,
+        subject: withoutMarks(
+          t('Confirm your subscription to {shop}', { shop: name }),
+        ),
+        bodyText: [
+          t('Please confirm that you want to receive marketing emails from {shop}:', {
+            shop: name,
+          }),
+          url,
+          t(
+            'If you did not ask for this, ignore this email and you will not be subscribed.',
+          ),
+        ].join('\n\n'),
         fromName: name,
       },
       `newsletter-confirm:${id}:${tokenHash.slice(0, 16)}`,

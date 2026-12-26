@@ -339,3 +339,32 @@ describe('gift message', () => {
     }
   });
 });
+
+describe('in English and Arabic together', () => {
+  const words = { 'Test Florist': 'زهور الاختبار', 'Rose Bouquet': 'باقة ورد', Dubai: 'دبي' };
+
+  it('prints every label and every known name in both, with the registration number', () => {
+    const html = renderInvoiceHtml(data({ arabic: words, shopTrn: '100123456700003' }));
+    for (const [english, arabic] of [
+      ['Invoice', 'فاتورة'],
+      ['Subtotal', 'المجموع الفرعي'],
+      ['Total', 'الإجمالي'],
+      ['Test Florist', 'زهور الاختبار'],
+      ['Rose Bouquet', 'باقة ورد'],
+    ]) {
+      expect(html).toContain(`${english} <span class="ar" lang="ar" dir="rtl">${arabic}</span>`);
+    }
+    expect(html).toContain('TRN: 100123456700003');
+    expect(html).toContain('رقم التسجيل الضريبي: 100123456700003');
+  });
+
+  it('changes no figure', () => {
+    const figures = (h: string) => h.replace(/<style>[\s\S]*<\/style>/, '').match(/AED [\d.]+/g);
+    expect(figures(renderInvoiceHtml(data({ arabic: {} })))).toEqual(figures(renderInvoiceHtml(data())));
+  });
+
+  it('is the same document as ever without it', () => {
+    expect(renderInvoiceHtml(data({ arabic: null }))).toBe(renderInvoiceHtml(data()));
+    expect(renderInvoiceHtml(data())).not.toMatch(/[\u0600-\u06ff]|class="ar"/);
+  });
+});

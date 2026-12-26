@@ -1,4 +1,5 @@
 import { toMajorUnitString } from '../common/currency-minor-units';
+import { msg, say } from '../common/shopper-text';
 import { meaningfulVariantLabel } from '../common/variant-label';
 
 // Self-contained, printable HTML — no PDF library is installed in this repo
@@ -6,6 +7,9 @@ import { meaningfulVariantLabel } from '../common/variant-label';
 // this; see InvoicesController's own comment on the /pdf route). Serving
 // this directly as text/html gets the same "open it, print it, save it as
 // PDF from the browser" outcome without adding a new dependency.
+// The owner's Arabic for the names on this document, by their English.
+export type InvoiceArabic = Record<string, string>;
+
 export interface InvoiceHtmlData {
   invoiceNumber: string;
   // 'CREDIT_NOTE' reuses this renderer (same layout, same money helpers) rather
@@ -55,6 +59,8 @@ export interface InvoiceHtmlData {
   shopEmail: string | null;
   // Tax registration number; nothing is printed without one, or on a packing slip.
   shopTrn?: string | null;
+  // Set = the labels are printed in English and Arabic together.
+  arabic?: InvoiceArabic | null;
   currency: string;
   order: {
     id: number;
@@ -113,12 +119,23 @@ function money(amount: string | number, currency: string): string {
 }
 
 export function renderInvoiceHtml(data: InvoiceHtmlData): string {
+  const inArabic = say('ar');
+  const arabicSpan = (text: string) =>
+    ` <span class="ar" lang="ar" dir="rtl">${text}</span>`;
+  // A label, with its Arabic after it when the shop asked for both.
+  const both = (english: string) =>
+    data.arabic ? english + arabicSpan(inArabic(english)) : english;
+  // A name, escaped, with the owner's Arabic after it when there is one.
+  const named = (english: string) => {
+    const arabic = data.arabic?.[english];
+    return escapeHtml(english) + (arabic ? arabicSpan(escapeHtml(arabic)) : '');
+  };
   const title =
     data.type === 'PACKING_SLIP'
-      ? 'Packing Slip'
+      ? msg('Packing Slip')
       : data.type === 'CREDIT_NOTE'
-        ? 'Credit Note'
-        : 'Invoice';
+        ? msg('Credit Note')
+        : msg('Invoice');
   const showMoney = data.type !== 'PACKING_SLIP';
   const isCod = data.order.paymentMethod === 'cash_on_delivery';
   const isPaid = data.order.paymentStatus === 'paid';
@@ -127,6 +144,14 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
   // dropped entirely instead.
   const showTaxColumn =
     showMoney && data.order.orderitem.some((i) => i.taxAmount != null);
+  const arabicItem = (name: string, variant: string | null) => {
+    const words = data.arabic ?? {};
+    if (!words[name] && !(variant && words[variant])) return '';
+    const label = variant && (words[variant] ?? variant);
+    return arabicSpan(
+      escapeHtml((words[name] ?? name) + (label ? ` - ${label}` : '')),
+    );
+  };
   const itemRows = data.order.orderitem
     .map((item) => {
       const variant = meaningfulVariantLabel(
@@ -140,6 +165,7 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
         item.autoDiscountAmount !== null && Number(item.autoDiscountAmount) > 0;
       const name =
         escapeHtml(baseName) +
+        arabicItem(item.productName, variant) +
         (hasAutoDiscount
           ? `<br><span class="muted">Auto discount: -${money(item.autoDiscountAmount!, data.currency)} per item</span>`
           : '');
@@ -179,7 +205,7 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
         ? isPaid || Number(due) === 0
           ? `<div class="cash-block cash-block-paid">PAID &mdash; no collection required</div>`
           : `<div class="cash-block cash-block-due">CASH TO COLLECT: ${money(due, data.currency)}</div>`
-        : `<div class="cash-due-box"><span class="cash-due-label">Cash Due</span><span class="cash-due-amount">${money(due, data.currency)}</span></div>`;
+        : `<div class="cash-due-box"><span class="cash-due-label">${both(msg('Cash Due'))}</span><span class="cash-due-amount">${money(due, data.currency)}</span></div>`;
 
   const line = (v: string | null | undefined) =>
     v ? `${escapeHtml(v)}<br />` : '';
@@ -219,8 +245,8 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
   // way an inclusive-price VAT invoice states it. No number changes; what
   // changes is that the ones printed now add up.
   const taxRow = data.taxInclusive
-    ? `<tr class="tax-included"><td class="label">Includes tax</td><td class="num">${money(data.taxAmount, data.currency)}</td></tr>`
-    : `<tr><td class="label">Tax</td><td class="num">${money(data.taxAmount, data.currency)}</td></tr>`;
+    ? `<tr class="tax-included"><td class="label">${both(msg('Includes tax'))}</td><td class="num">${money(data.taxAmount, data.currency)}</td></tr>`
+    : `<tr><td class="label">${both(msg('Tax'))}</td><td class="num">${money(data.taxAmount, data.currency)}</td></tr>`;
 
   // The breakdown by rate. Zero-rated and exempt lines are listed too, with 0
   // tax: on a VAT return "what was zero-rated" is exactly as reportable as what
@@ -229,7 +255,9 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
     .map(
       (b) =>
         `<tr><td class="label">${
-          b.label ?? `Taxable at ${b.taxRate}%`
+          b.label
+            ? both(b.label)
+            : `Taxable at ${b.taxRate}%${data.arabic ? arabicSpan(inArabic('Taxable at {rate}%', { rate: b.taxRate })) : ''}`
         }</td><td class="num">${money(
           b.taxableAmount,
           data.currency,
@@ -241,7 +269,7 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
       ? `
     <table class="tax-breakdown">
       <thead>
-        <tr><th>Tax summary</th><th class="num">Net</th><th class="num">Tax</th></tr>
+        <tr><th>${both(msg('Tax summary'))}</th><th class="num">${both(msg('Net'))}</th><th class="num">${both('Tax')}</th></tr>
       </thead>
       <tbody>${breakdownRows}</tbody>
     </table>`
@@ -249,11 +277,11 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
 
   const totalsRows = showMoney
     ? `
-      <tr><td class="label">Subtotal</td><td class="num">${money(data.subtotal, data.currency)}</td></tr>
-      ${data.order.discountAmount && Number(data.order.discountAmount) > 0 ? `<tr><td class="label">Discount${data.order.discountCode ? ` (${escapeHtml(data.order.discountCode)})` : ''}</td><td class="num">-${money(data.order.discountAmount, data.currency)}</td></tr>` : ''}
-      ${data.order.deliveryFee && Number(data.order.deliveryFee) > 0 ? `<tr><td class="label">Delivery</td><td class="num">${money(data.order.deliveryFee, data.currency)}</td></tr>` : ''}
+      <tr><td class="label">${both(msg('Subtotal'))}</td><td class="num">${money(data.subtotal, data.currency)}</td></tr>
+      ${data.order.discountAmount && Number(data.order.discountAmount) > 0 ? `<tr><td class="label">${both(msg('Discount'))}${data.order.discountCode ? ` (${escapeHtml(data.order.discountCode)})` : ''}</td><td class="num">-${money(data.order.discountAmount, data.currency)}</td></tr>` : ''}
+      ${data.order.deliveryFee && Number(data.order.deliveryFee) > 0 ? `<tr><td class="label">${both(msg('Delivery'))}</td><td class="num">${money(data.order.deliveryFee, data.currency)}</td></tr>` : ''}
       ${data.taxInclusive ? '' : taxRow}
-      <tr class="grand-total"><td class="label">${data.type === 'CREDIT_NOTE' ? 'Total credited' : 'Total'}</td><td class="num">${money(data.total, data.currency)}</td></tr>
+      <tr class="grand-total"><td class="label">${both(data.type === 'CREDIT_NOTE' ? msg('Total credited') : msg('Total'))}</td><td class="num">${money(data.total, data.currency)}</td></tr>
       ${data.taxInclusive ? taxRow : ''}
     `
     : '';
@@ -296,19 +324,19 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
   .cash-block { margin-top: 16px; padding: 20px; border-radius: 8px; text-align: center; font-size: 26px; font-weight: 800; letter-spacing: 0.02em; }
   .cash-block-due { background: #18181b; color: #ffffff; }
   .cash-block-paid { background: #ecfdf5; color: #047857; border: 2px solid #047857; }
-  @media print { body { padding: 0; } .cash-block-due { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+  @media print { body { padding: 0; } .cash-block-due { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }${data.arabic ? "\n  .ar { display: block; font-family: 'Segoe UI', Tahoma, 'Noto Naskh Arabic', Arial, sans-serif; letter-spacing: 0; text-transform: none; line-height: 1.6; text-align: left; }\n  .num .ar, .doc-title .ar { text-align: right; }\n  .totals, .tax-breakdown, .cash-due-box { width: 340px; }" : ''}
 </style>
 </head>
 <body>
   <div class="header">
     <div>
-      <p class="shop-name">${escapeHtml(data.shopName)}</p>
+      <p class="shop-name">${named(data.shopName)}</p>
       ${data.shopAddress ? `<p class="muted">${escapeHtml(data.shopAddress)}</p>` : ''}
       ${data.shopEmail ? `<p class="muted">${escapeHtml(data.shopEmail)}</p>` : ''}
-      ${showMoney && data.shopTrn ? `<p class="muted">TRN: ${escapeHtml(data.shopTrn)}</p>` : ''}
+      ${showMoney && data.shopTrn ? `<p class="muted">TRN: ${escapeHtml(data.shopTrn)}${data.arabic ? arabicSpan(`${inArabic('Tax registration number')}: ${escapeHtml(data.shopTrn)}`) : ''}</p>` : ''}
     </div>
     <div>
-      <p class="doc-title">${title}</p>
+      <p class="doc-title">${both(title)}</p>
       <p class="doc-number">${escapeHtml(data.invoiceNumber)}</p>
       <p class="doc-number">${data.issuedAt.toLocaleDateString()}</p>
     </div>
@@ -316,11 +344,11 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
 
   <div class="addresses">
     <div>
-      <h3>${slipGift ? 'Deliver to' : 'Bill To'}</h3>
+      <h3>${slipGift ? 'Deliver to' : both(msg('Bill To'))}</h3>
       <p class="muted">
         ${slipGift ? giftAddressee : buyer}
         ${escapeHtml(data.order.customerAddress)}<br />
-        ${escapeHtml([data.order.area, data.order.regionName].filter(Boolean).join(', '))}
+        ${escapeHtml([data.order.area, data.order.regionName].filter(Boolean).join(', '))}${data.order.regionName && data.arabic?.[data.order.regionName] ? arabicSpan(escapeHtml(data.arabic[data.order.regionName])) : ''}
       </p>
       ${
         slipGift
@@ -328,7 +356,7 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
             ? ''
             : `<h3>From</h3><p class="muted">${escapeHtml(data.order.customerName)}</p>`
           : data.order.receiverName && data.order.receiverPhone
-          ? `<h3>Receiver</h3><p class="muted"><strong>${escapeHtml(data.order.receiverName)}</strong><br />${escapeHtml(data.order.receiverPhone)}</p>`
+          ? `<h3>${both(msg('Receiver'))}</h3><p class="muted"><strong>${escapeHtml(data.order.receiverName)}</strong><br />${escapeHtml(data.order.receiverPhone)}</p>`
           : ''
       }
       ${
@@ -338,7 +366,7 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
       }
     </div>
     <div>
-      <h3>Order</h3>
+      <h3>${both(msg('Order'))}</h3>
       <p class="muted">
         Order #${data.order.shopOrderNumber}<br />
         ${data.order.createdAt.toLocaleDateString()}
@@ -354,10 +382,10 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
   <table>
     <thead>
       <tr>
-        <th>Item</th>
-        <th class="num">Qty</th>
-        ${showMoney ? '<th class="num">Price</th><th class="num">Total</th>' : ''}
-        ${showTaxColumn ? '<th class="num">Tax</th>' : ''}
+        <th>${both(msg('Item'))}</th>
+        <th class="num">${both(msg('Qty'))}</th>
+        ${showMoney ? `<th class="num">${both(msg('Price'))}</th><th class="num">${both('Total')}</th>` : ''}
+        ${showTaxColumn ? `<th class="num">${both('Tax')}</th>` : ''}
       </tr>
     </thead>
     <tbody>

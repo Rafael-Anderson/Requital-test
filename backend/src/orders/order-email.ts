@@ -1,3 +1,14 @@
+import {
+  inEnglish,
+  isolate,
+  layOut,
+  say,
+  msg,
+  slotText,
+  withoutMarks,
+  type Say,
+} from '../common/shopper-text';
+import type { ShopperLanguage } from '../common/request-language';
 import { minorUnitDecimals } from '../common/currency-minor-units';
 import { formatMoney } from '../common/money-format';
 import { decimalToMinor, minorToDecimal } from '../drivers/cash';
@@ -19,10 +30,10 @@ import { decimalToMinor, minorToDecimal } from '../drivers/cash';
 // gift message, coupon code, product and variant names) goes through esc() before
 // it reaches markup, and esc() also escapes quotes so it is safe in attributes.
 //
-// LANGUAGE. There is no translation mechanism behind these emails (English only,
-// like every other email here), so an Arabic shop gets the same English labels
-// laid out right to left, and customer-typed values carry dir="auto" so Arabic
-// text renders correctly either way. No unreviewed Arabic copy is shipped.
+// LANGUAGE. `lang` is the language the order was placed in (order-email-data.ts); every
+// text goes through say(), whose Arabic lives in i18n/shopper-arabic.json. A shop whose
+// default language is Arabic but that has not turned Arabic on keeps what it always had:
+// the English labels, laid out right to left. Customer-typed values carry dir="auto".
 
 export interface OrderEmailLine {
   name: string;
@@ -75,6 +86,8 @@ export interface OrderEmailData {
   // null = the order has no tracking token (never invented from the order id).
   trackUrl: string | null;
   rtl: boolean;
+  // Absent = English.
+  lang?: ShopperLanguage;
 }
 
 const ACCENT = '#0d9488';
@@ -169,6 +182,9 @@ function isTaxInclusive(p: {
 export function buildBillRows(d: OrderEmailData): BillRow[] {
   const cur = d.currency;
   const rows: BillRow[] = [];
+  const t = say(d.lang);
+  // A price keeps its own reading order inside Arabic: "-10.00 AED", not "AED 10.00-".
+  const shown = (v: string) => (d.lang === 'ar' ? isolate(v) : v);
 
   let subtotal = 0;
   for (const l of d.lines) {
@@ -182,48 +198,50 @@ export function buildBillRows(d: OrderEmailData): BillRow[] {
   const gift = Math.max(minorOf(d.giftCardAmount, cur) ?? 0, 0);
   const credit = Math.max(minorOf(d.storeCreditAmount, cur) ?? 0, 0);
 
-  rows.push({ label: 'Subtotal', value: money(subtotal, cur), kind: 'normal' });
+  rows.push({ label: t('Subtotal'), value: shown(money(subtotal, cur)), kind: 'normal' });
   if (discount > 0) {
     rows.push({
-      label: d.discountCode ? `Discount (${d.discountCode})` : 'Discount',
-      value: `-${money(discount, cur)}`,
+      label: d.discountCode
+        ? t('Discount ({code})', { code: d.discountCode })
+        : t('Discount'),
+      value: shown(`-${money(discount, cur)}`),
       kind: 'discount',
     });
   }
   if (d.orderType === 'delivery' && deliveryKnown !== null) {
     rows.push({
-      label: 'Delivery fee',
-      value: delivery > 0 ? money(delivery, cur) : 'Free',
+      label: t('Delivery fee'),
+      value: delivery > 0 ? shown(money(delivery, cur)) : t('Free'),
       kind: 'normal',
     });
   }
   if (tax > 0) {
     const inclusive = isTaxInclusive({ subtotal, discount, delivery, tax, total });
     rows.push({
-      label: inclusive ? 'VAT (included in the prices)' : 'VAT',
-      value: money(tax, cur),
+      label: inclusive ? t('VAT (included in the prices)') : t('VAT'),
+      value: shown(money(tax, cur)),
       kind: 'normal',
     });
   }
-  rows.push({ label: 'Total', value: money(total, cur), kind: 'total' });
+  rows.push({ label: t('Total'), value: shown(money(total, cur)), kind: 'total' });
   if (gift > 0) {
-    rows.push({ label: 'Paid by gift card', value: `-${money(gift, cur)}`, kind: 'discount' });
+    rows.push({ label: t('Paid by gift card'), value: shown(`-${money(gift, cur)}`), kind: 'discount' });
   }
   if (credit > 0) {
-    rows.push({ label: 'Paid by store credit', value: `-${money(credit, cur)}`, kind: 'discount' });
+    rows.push({ label: t('Paid by store credit'), value: shown(`-${money(credit, cur)}`), kind: 'discount' });
   }
   const due = Math.max(total - gift - credit, 0);
   if (isPayAtDoor(d.paymentMethod)) {
     rows.push({
       label:
         d.orderType === 'pickup'
-          ? 'Amount due on pickup'
-          : 'Amount due on delivery',
-      value: money(due, cur),
+          ? t('Amount due on pickup')
+          : t('Amount due on delivery'),
+      value: shown(money(due, cur)),
       kind: 'due',
     });
   } else if (gift > 0 || credit > 0) {
-    rows.push({ label: 'Amount to pay', value: money(due, cur), kind: 'due' });
+    rows.push({ label: t('Amount to pay'), value: shown(money(due, cur)), kind: 'due' });
   }
   return rows;
 }
@@ -231,39 +249,43 @@ export function buildBillRows(d: OrderEmailData): BillRow[] {
 // ---- payment wording -------------------------------------------------------
 
 const METHOD_LABELS: Record<string, string> = {
-  card_online: 'Card (online)',
-  cash_on_delivery: 'Cash on delivery',
-  card_on_delivery: 'Card on delivery',
-  cash_on_pickup: 'Cash on pickup',
-  card_on_pickup: 'Card on pickup',
+  card_online: msg('Card (online)'),
+  cash_on_delivery: msg('Cash on delivery'),
+  card_on_delivery: msg('Card on delivery'),
+  cash_on_pickup: msg('Cash on pickup'),
+  card_on_pickup: msg('Card on pickup'),
   paypal: 'PayPal',
   tabby: 'Tabby',
   tamara: 'Tamara',
 };
 
-export function paymentMethodLabel(method: string | null): string | null {
+export function paymentMethodLabel(
+  method: string | null,
+  t: Say = inEnglish,
+): string | null {
   if (!method) return null;
-  return METHOD_LABELS[method] ?? method.replace(/_/g, ' ');
+  const label = METHOD_LABELS[method];
+  return label ? t(label) : method.replace(/_/g, ' ');
 }
 
 export function paymentStatusLabel(d: {
   paymentStatus: string;
   paymentMethod: string | null;
   orderType: string | null;
-}): string {
+}, t: Say = inEnglish): string {
   switch (d.paymentStatus) {
     case 'paid':
-      return 'Paid';
+      return t('Paid');
     case 'refunded':
-      return 'Refunded';
+      return t('Refunded');
     case 'partially_refunded':
-      return 'Partially refunded';
+      return t('Partially refunded');
     case 'unpaid':
       return isPayAtDoor(d.paymentMethod)
         ? d.orderType === 'pickup'
-          ? 'To be paid on pickup'
-          : 'To be paid on delivery'
-        : 'Awaiting payment';
+          ? t('To be paid on pickup')
+          : t('To be paid on delivery')
+        : t('Awaiting payment');
     default:
       return d.paymentStatus.replace(/_/g, ' ');
   }
@@ -274,15 +296,15 @@ export function paymentStatusLabel(d: {
 // A bulletproof button (a table cell, so it survives clients that drop CSS on a
 // link) with the plain URL beneath it. Shared by the confirmation and the status
 // emails so the block cannot drift between them.
-export function renderTrackBlockHtml(url: string): string {
+export function renderTrackBlockHtml(url: string, t: Say = inEnglish): string {
   const href = esc(url);
-  return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 12px;"><tr><td style="border-radius:6px;background-color:${ACCENT};"><a href="${href}" style="display:inline-block;padding:14px 32px;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:6px;">Track your order</a></td></tr></table>
-<p style="margin:0 0 4px;font-size:13px;color:#666666;">Or copy this link into your browser:</p>
-<p style="margin:0;font-size:12px;color:#666666;font-family:monospace;word-break:break-all;"><a href="${href}" style="color:#666666;text-decoration:underline;">${esc(url)}</a></p>`;
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 12px;"><tr><td style="border-radius:6px;background-color:${ACCENT};"><a href="${href}" style="display:inline-block;padding:14px 32px;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:6px;">${t('Track your order')}</a></td></tr></table>
+<p style="margin:0 0 4px;font-size:13px;color:#666666;">${t('Or copy this link into your browser:')}</p>
+<p style="margin:0;font-size:12px;color:#666666;font-family:monospace;word-break:break-all;"${t === inEnglish ? '' : ' dir="ltr"'}><a href="${href}" style="color:#666666;text-decoration:underline;">${esc(url)}</a></p>`;
 }
 
-export function renderTrackBlockText(url: string): string {
-  return `Track your order: ${url}`;
+export function renderTrackBlockText(url: string, t: Say = inEnglish): string {
+  return `${t('Track your order')}: ${url}`;
 }
 
 // ---- Customer and Receiver --------------------------------------------------
@@ -306,26 +328,39 @@ export function hasReceiver(p: {
 // confirmation and the out-for-delivery emails so they cannot drift. Empty string
 // when no receiver is set: an order for the customer themselves is unchanged.
 // Every value is customer-typed, so every value is escaped.
-export function renderPeopleBlockHtml(p: PeopleInput, align: string): string {
+export function renderPeopleBlockHtml(
+  p: PeopleInput,
+  align: string,
+  t: Say = inEnglish,
+): string {
   if (!hasReceiver(p)) return '';
-  const customer: string[] = [detailRow('Name', userHtml(p.customerName), align)];
-  if (p.customerEmail) customer.push(detailRow('Email', userHtml(p.customerEmail), align));
+  const customer: string[] = [detailRow(t('Name'), userHtml(p.customerName), align)];
+  if (p.customerEmail) customer.push(detailRow(t('Email'), userHtml(p.customerEmail), align));
   const receiver: string[] = [
-    detailRow('Name', userHtml(p.receiverName as string), align),
-    detailRow('Phone', userHtml(p.receiverPhone as string), align),
+    detailRow(t('Name'), userHtml(p.receiverName as string), align),
+    detailRow(t('Phone'), userHtml(p.receiverPhone as string), align),
   ];
-  return `${sectionTitle('Customer', align)}
+  return `${sectionTitle(t('Customer'), align)}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${customer.join('\n')}</table>
-${sectionTitle('Receiver', align)}
+${sectionTitle(t('Receiver'), align)}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${receiver.join('\n')}</table>`;
 }
 
-export function renderPeopleBlockText(p: PeopleInput): string[] {
+export function renderPeopleBlockText(
+  p: PeopleInput,
+  t: Say = inEnglish,
+): string[] {
   if (!hasReceiver(p)) return [];
-  const out = ['CUSTOMER', `Name: ${oneLine(p.customerName)}`];
-  if (p.customerEmail) out.push(`Email: ${oneLine(p.customerEmail)}`);
-  out.push('', 'RECEIVER', `Name: ${oneLine(p.receiverName as string)}`, `Phone: ${oneLine(p.receiverPhone as string)}`);
+  const out = [heading('Customer', t), `${t('Name')}: ${oneLine(p.customerName)}`];
+  if (p.customerEmail) out.push(`${t('Email')}: ${oneLine(p.customerEmail)}`);
+  out.push('', heading('Receiver', t), `${t('Name')}: ${oneLine(p.receiverName as string)}`, `${t('Phone')}: ${oneLine(p.receiverPhone as string)}`);
   return out;
+}
+
+// The plain-text part shouts its headings in English; Arabic has no capitals.
+function heading(english: string, t: Say): string {
+  const said = t(english);
+  return said === english ? english.toUpperCase() : said;
 }
 
 // ---- the confirmation email ------------------------------------------------
@@ -381,6 +416,7 @@ export function renderOrderConfirmationHtml(d: OrderEmailData): string {
   const end = d.rtl ? 'left' : 'right';
   const dir = d.rtl ? 'rtl' : 'ltr';
   const isPickup = d.orderType === 'pickup';
+  const t = say(d.lang);
 
   const header = d.shopLogoUrl && httpsOnly(d.shopLogoUrl)
     ? `<img src="${esc(d.shopLogoUrl)}" alt="${esc(d.shopName)}" height="44" style="display:inline-block;max-height:44px;max-width:240px;border:0;">`
@@ -398,93 +434,93 @@ export function renderOrderConfirmationHtml(d: OrderEmailData): string {
 
   const items = d.lines.map((l) => lineHtml(l, d.currency, start, end)).join('\n');
 
-  const method = paymentMethodLabel(d.paymentMethod);
+  const method = paymentMethodLabel(d.paymentMethod, t);
   const payment: string[] = [];
-  if (method) payment.push(detailRow('Payment method', esc(method), start));
-  payment.push(detailRow('Payment status', esc(paymentStatusLabel(d)), start));
+  if (method) payment.push(detailRow(t('Payment method'), esc(method), start));
+  payment.push(detailRow(t('Payment status'), esc(paymentStatusLabel(d, t)), start));
 
   // The Receiver section (name, phone) only when one is set. The Customer section
   // above keeps its own name, email and phone exactly as before.
   const receiverHtml = hasReceiver(d)
-    ? `${sectionTitle('Receiver', start)}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${detailRow('Name', userHtml(d.receiverName as string), start)}${detailRow('Phone', userHtml(d.receiverPhone as string), start)}</table>`
+    ? `${sectionTitle(t('Receiver'), start)}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${detailRow(t('Name'), userHtml(d.receiverName as string), start)}${detailRow(t('Phone'), userHtml(d.receiverPhone as string), start)}</table>`
     : '';
-  const customer: string[] = [detailRow('Name', userHtml(d.customerName), start)];
-  if (d.customerEmail) customer.push(detailRow('Email', userHtml(d.customerEmail), start));
-  if (d.customerPhone) customer.push(detailRow('Phone', userHtml(d.customerPhone), start));
+  const customer: string[] = [detailRow(t('Name'), userHtml(d.customerName), start)];
+  if (d.customerEmail) customer.push(detailRow(t('Email'), userHtml(d.customerEmail), start));
+  if (d.customerPhone) customer.push(detailRow(t('Phone'), userHtml(d.customerPhone), start));
 
   const fulfilment: string[] = [];
   if (isPickup) {
-    fulfilment.push(detailRow('Method', 'Pickup', start));
-    if (d.pickupOutletName) fulfilment.push(detailRow('Pickup location', userHtml(d.pickupOutletName), start));
+    fulfilment.push(detailRow(t('Method'), t('Pickup'), start));
+    if (d.pickupOutletName) fulfilment.push(detailRow(t('Pickup location'), userHtml(d.pickupOutletName), start));
   } else {
-    fulfilment.push(detailRow('Method', 'Delivery', start));
+    fulfilment.push(detailRow(t('Method'), t('Delivery'), start));
     const address = deliveryAddressText(d);
-    if (address) fulfilment.push(detailRow('Delivery address', userHtml(address), start));
+    if (address) fulfilment.push(detailRow(t('Delivery address'), userHtml(address), start));
   }
   if (d.deliveryDateText) {
-    fulfilment.push(detailRow(isPickup ? 'Pickup date' : 'Delivery date', esc(d.deliveryDateText), start));
+    fulfilment.push(detailRow(isPickup ? t('Pickup date') : t('Delivery date'), esc(d.deliveryDateText), start));
   }
   if (d.deliveryTimeSlot) {
-    fulfilment.push(detailRow(isPickup ? 'Pickup time' : 'Delivery time', userHtml(d.deliveryTimeSlot), start));
+    fulfilment.push(detailRow(isPickup ? t('Pickup time') : t('Delivery time'), userHtml(slotText(d.deliveryTimeSlot, d.lang ?? 'en')), start));
   }
   if (d.deliveryNotes && d.deliveryNotes.trim()) {
-    fulfilment.push(detailRow('Delivery notes', userHtml(d.deliveryNotes), start));
+    fulfilment.push(detailRow(t('Delivery notes'), userHtml(d.deliveryNotes), start));
   }
-  if (d.giftPromises) fulfilment.push(detailRow('Gift', esc(d.giftPromises), start));
+  if (d.giftPromises) fulfilment.push(detailRow(t('Gift'), esc(d.giftPromises), start));
   if (d.giftMessage && d.giftMessage.trim()) {
-    fulfilment.push(detailRow('Gift message', userHtml(d.giftMessage), start));
+    fulfilment.push(detailRow(t('Gift message'), userHtml(d.giftMessage), start));
   }
   if (d.cartNote?.trim()) {
-    fulfilment.push(detailRow('Order note', userHtml(d.cartNote), start));
+    fulfilment.push(detailRow(t('Order note'), userHtml(d.cartNote), start));
   }
 
   const contactBits: string[] = [];
   if (d.shopEmail) contactBits.push(esc(d.shopEmail));
   if (d.shopPhone) contactBits.push(esc(d.shopPhone));
   const contact = contactBits.length
-    ? `<p style="margin:24px 0 0;font-size:13px;color:#666666;text-align:${start};">Questions about your order? Contact ${esc(d.shopName)}: ${contactBits.join(' &middot; ')}</p>`
+    ? `<p style="margin:24px 0 0;font-size:13px;color:#666666;text-align:${start};">${t('Questions about your order? Contact {shop}: {contact}', { shop: esc(d.shopName), contact: contactBits.join(' &middot; ') })}</p>`
     : '';
 
   const track = d.trackUrl
-    ? `<div style="margin:20px 0 4px;text-align:${start};">${renderTrackBlockHtml(d.trackUrl)}</div>`
+    ? `<div style="margin:20px 0 4px;text-align:${start};">${renderTrackBlockHtml(d.trackUrl, t)}</div>`
     : '';
 
-  return `<span style="display:none;max-height:0;overflow:hidden;opacity:0;">Order #${d.orderNumber} from ${esc(d.shopName)}</span>
+  return layOut(d.lang, `<span style="display:none;max-height:0;overflow:hidden;opacity:0;">${t('Order #{number} from {shop}', { number: d.orderNumber, shop: esc(d.shopName) })}</span>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="${dir}" style="background-color:#f4f4f4;padding:24px 8px;direction:${dir};"><tr><td align="center">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background-color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
 <tr><td style="background-color:${headerBg};height:60px;text-align:center;vertical-align:middle;padding:8px 16px;border-bottom:3px solid ${ACCENT};">${header}</td></tr>
 <tr><td style="padding:28px 24px 8px;text-align:${start};">
-<p style="margin:0 0 12px;font-size:15px;line-height:1.5;color:#111111;">Hi ${userHtml(d.customerName)},</p>
-<p style="margin:0;font-size:15px;line-height:1.5;color:#111111;">Thanks for your order. We've received it.</p>
-<p style="margin:12px 0 0;font-size:14px;color:#444444;">Order <strong>#${d.orderNumber}</strong> &middot; ${esc(d.createdAtText)}</p>
+<p style="margin:0 0 12px;font-size:15px;line-height:1.5;color:#111111;">${t('Hi {name},', { name: userHtml(d.customerName) })}</p>
+<p style="margin:0;font-size:15px;line-height:1.5;color:#111111;">${t("Thanks for your order. We've received it.")}</p>
+<p style="margin:12px 0 0;font-size:14px;color:#444444;">${t('Order {number}', { number: `<strong>#${d.orderNumber}</strong>` })} &middot; ${esc(d.createdAtText)}</p>
 ${track}
 </td></tr>
 <tr><td style="padding:0 24px;">
-${sectionTitle('Your items', start)}
+${sectionTitle(t('Your items'), start)}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
 ${items}
 </table>
-${sectionTitle('Order summary', start)}
+${sectionTitle(t('Order summary'), start)}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
 ${rows}
 </table>
-${sectionTitle('Payment', start)}
+${sectionTitle(t('Payment'), start)}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${payment.join('\n')}</table>
-${sectionTitle(isPickup ? 'Pickup details' : 'Delivery details', start)}
+${sectionTitle(isPickup ? t('Pickup details') : t('Delivery details'), start)}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${fulfilment.join('\n')}</table>
-${sectionTitle('Customer', start)}
+${sectionTitle(t('Customer'), start)}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${customer.join('\n')}</table>
 ${receiverHtml}
 ${contact}
 </td></tr>
 <tr><td style="padding:24px 24px 0;"><hr style="border:none;border-top:1px solid #e5e5e5;margin:0;"></td></tr>
 <tr><td style="padding:20px 24px 32px;text-align:center;">
-<p style="margin:0 0 8px;font-size:12px;color:#999999;">This email was sent by ${esc(d.shopName)} via Requital.</p>
+<p style="margin:0 0 8px;font-size:12px;color:#999999;">${t('This email was sent by {shop} via Requital.', { shop: esc(d.shopName) })}</p>
 <p style="margin:0;font-size:12px;color:#999999;">&copy; 2026 Requital</p>
 </td></tr>
 </table>
-</td></tr></table>`;
+</td></tr></table>`, false);
 }
 
 // ---- the date or time changed ------------------------------------------------
@@ -497,31 +533,41 @@ export interface OrderMovedWas {
 }
 
 function movedRows(d: OrderEmailData, was: OrderMovedWas): [string, string][] {
+  const t = say(d.lang);
+  const slot = (v: string) => slotText(oneLine(v), d.lang ?? 'en');
   const rows: [string, string][] = [];
-  if (d.deliveryDateText) rows.push(['New date', d.deliveryDateText]);
-  if (d.deliveryTimeSlot) rows.push(['New time', oneLine(d.deliveryTimeSlot)]);
-  const before = [was.dateText, was.slot ? oneLine(was.slot) : null]
+  if (d.deliveryDateText) rows.push([t('New date'), d.deliveryDateText]);
+  if (d.deliveryTimeSlot) rows.push([t('New time'), slot(d.deliveryTimeSlot)]);
+  const before = [was.dateText, was.slot ? slot(was.slot) : null]
     .filter(Boolean)
-    .join(', ');
-  if (before) rows.push(['Before', before]);
+    .join(d.lang === 'ar' ? '، ' : ', ');
+  if (before) rows.push([t('Before'), before]);
   return rows;
 }
 
 export function orderMovedSubject(d: OrderEmailData): string {
-  return d.orderType === 'pickup'
-    ? `New pickup time for your order #${d.orderNumber}`
-    : `New delivery time for your order #${d.orderNumber}`;
+  const t = say(d.lang);
+  const number = d.orderNumber;
+  return withoutMarks(
+    d.orderType === 'pickup'
+      ? t('New pickup time for your order #{number}', { number })
+      : t('New delivery time for your order #{number}', { number }),
+  );
 }
 
-const movedLine = (d: OrderEmailData) =>
-  d.orderType === 'pickup'
-    ? `The pickup time of your order #${d.orderNumber} from ${d.shopName} has changed.`
-    : `The delivery time of your order #${d.orderNumber} from ${d.shopName} has changed.`;
+const movedLine = (d: OrderEmailData) => {
+  const t = say(d.lang);
+  const p = { number: d.orderNumber, shop: d.shopName };
+  return d.orderType === 'pickup'
+    ? t('The pickup time of your order #{number} from {shop} has changed.', p)
+    : t('The delivery time of your order #{number} from {shop} has changed.', p);
+};
 
 export function renderOrderMovedHtml(
   d: OrderEmailData,
   was: OrderMovedWas,
 ): string {
+  const t = say(d.lang);
   const start = d.rtl ? 'right' : 'left';
   const dir = d.rtl ? 'rtl' : 'ltr';
   const logo = httpsOnly(d.shopLogoUrl);
@@ -529,40 +575,41 @@ export function renderOrderMovedHtml(
     ? `<img src="${esc(logo)}" alt="${esc(d.shopName)}" height="44" style="display:inline-block;max-height:44px;max-width:240px;border:0;">`
     : `<span style="color:#ffffff;font-size:22px;font-weight:600;">${esc(d.shopName)}</span>`;
   const contact = [d.shopEmail, d.shopPhone].filter((v): v is string => !!v);
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="${dir}" style="background-color:#f4f4f4;padding:24px 8px;direction:${dir};"><tr><td align="center">
+  return layOut(d.lang, `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="${dir}" style="background-color:#f4f4f4;padding:24px 8px;direction:${dir};"><tr><td align="center">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background-color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
 <tr><td style="background-color:${logo ? '#ffffff' : ACCENT};height:60px;text-align:center;vertical-align:middle;padding:8px 16px;border-bottom:3px solid ${ACCENT};">${header}</td></tr>
 <tr><td style="padding:28px 24px 8px;text-align:${start};">
-<p style="margin:0 0 12px;font-size:15px;line-height:1.5;color:#111111;">Hi ${userHtml(d.customerName)},</p>
+<p style="margin:0 0 12px;font-size:15px;line-height:1.5;color:#111111;">${t('Hi {name},', { name: userHtml(d.customerName) })}</p>
 <p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#111111;">${esc(movedLine(d))}</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${movedRows(d, was)
     .map(([label, value]) => detailRow(label, userHtml(value), start))
     .join('')}</table>
-${d.trackUrl ? `<div style="margin:20px 0 0;">${renderTrackBlockHtml(d.trackUrl)}</div>` : ''}
-${contact.length ? `<p style="margin:20px 0 0;font-size:13px;color:#666666;">If this does not suit you, contact ${esc(d.shopName)}: ${contact.map(esc).join(' &middot; ')}</p>` : ''}
+${d.trackUrl ? `<div style="margin:20px 0 0;">${renderTrackBlockHtml(d.trackUrl, t)}</div>` : ''}
+${contact.length ? `<p style="margin:20px 0 0;font-size:13px;color:#666666;">${t('If this does not suit you, contact {shop}: {contact}', { shop: esc(d.shopName), contact: contact.map(esc).join(' &middot; ') })}</p>` : ''}
 </td></tr>
 <tr><td style="padding:24px 24px 32px;text-align:center;">
-<p style="margin:0 0 8px;font-size:12px;color:#999999;">This email was sent by ${esc(d.shopName)} via Requital.</p>
+<p style="margin:0 0 8px;font-size:12px;color:#999999;">${t('This email was sent by {shop} via Requital.', { shop: esc(d.shopName) })}</p>
 <p style="margin:0;font-size:12px;color:#999999;">&copy; 2026 Requital</p>
 </td></tr>
 </table>
-</td></tr></table>`;
+</td></tr></table>`, false);
 }
 
 export function renderOrderMovedText(
   d: OrderEmailData,
   was: OrderMovedWas,
 ): string {
+  const t = say(d.lang);
   const contact = [d.shopEmail, d.shopPhone].filter((v): v is string => !!v);
   return [
-    `Hi ${oneLine(d.customerName)},`,
+    t('Hi {name},', { name: oneLine(d.customerName) }),
     '',
     movedLine(d),
     '',
     ...movedRows(d, was).map(([label, value]) => `${label}: ${value}`),
-    ...(d.trackUrl ? ['', renderTrackBlockText(d.trackUrl)] : []),
+    ...(d.trackUrl ? ['', renderTrackBlockText(d.trackUrl, t)] : []),
     ...(contact.length
-      ? ['', `If this does not suit you, contact ${d.shopName}: ${contact.join(' | ')}`]
+      ? ['', t('If this does not suit you, contact {shop}: {contact}', { shop: d.shopName, contact: contact.join(' | ') })]
       : []),
   ].join('\n');
 }
@@ -572,63 +619,64 @@ function oneLine(value: string): string {
 }
 
 export function renderOrderConfirmationText(d: OrderEmailData): string {
+  const t = say(d.lang);
   const out: string[] = [];
-  out.push(`Hi ${oneLine(d.customerName)},`);
+  out.push(t('Hi {name},', { name: oneLine(d.customerName) }));
   out.push('');
-  out.push(`Thanks for your order. We've received it.`);
-  out.push(`Order #${d.orderNumber} - ${d.createdAtText} - ${d.shopName}`);
+  out.push(t("Thanks for your order. We've received it."));
+  out.push(`${t('Order {number}', { number: `#${d.orderNumber}` })} - ${d.createdAtText} - ${d.shopName}`);
   if (d.trackUrl) {
     out.push('');
-    out.push(renderTrackBlockText(d.trackUrl));
+    out.push(renderTrackBlockText(d.trackUrl, t));
   }
   out.push('');
-  out.push('YOUR ITEMS');
+  out.push(heading('Your items', t));
   for (const l of d.lines) {
     const total = lineMinor(l.unitPrice, l.quantity, d.currency);
     const variant = l.variantLabel ? ` (${oneLine(l.variantLabel)})` : '';
     out.push(
       `- ${oneLine(l.name)}${variant}: ${l.quantity} x ${formatMoney(l.unitPrice, d.currency)}${total === null ? '' : ` = ${money(total, d.currency)}`}`,
     );
-    if (l.note) out.push(`  Note: ${oneLine(l.note)}`);
+    if (l.note) out.push(`  ${t('Note')}: ${oneLine(l.note)}`);
   }
   out.push('');
-  out.push('ORDER SUMMARY');
+  out.push(heading('Order summary', t));
   for (const r of buildBillRows(d)) out.push(`${r.label}: ${r.value}`);
   out.push('');
-  out.push('PAYMENT');
-  const method = paymentMethodLabel(d.paymentMethod);
-  if (method) out.push(`Payment method: ${method}`);
-  out.push(`Payment status: ${paymentStatusLabel(d)}`);
+  out.push(heading('Payment', t));
+  const method = paymentMethodLabel(d.paymentMethod, t);
+  if (method) out.push(`${t('Payment method')}: ${method}`);
+  out.push(`${t('Payment status')}: ${paymentStatusLabel(d, t)}`);
   out.push('');
   const isPickup = d.orderType === 'pickup';
-  out.push(isPickup ? 'PICKUP DETAILS' : 'DELIVERY DETAILS');
+  out.push(isPickup ? heading('Pickup details', t) : heading('Delivery details', t));
   if (isPickup) {
-    if (d.pickupOutletName) out.push(`Pickup location: ${oneLine(d.pickupOutletName)}`);
+    if (d.pickupOutletName) out.push(`${t('Pickup location')}: ${oneLine(d.pickupOutletName)}`);
   } else {
     const address = deliveryAddressText(d);
-    if (address) out.push(`Delivery address: ${oneLine(address)}`);
+    if (address) out.push(`${t('Delivery address')}: ${oneLine(address)}`);
   }
-  if (d.deliveryDateText) out.push(`${isPickup ? 'Pickup' : 'Delivery'} date: ${d.deliveryDateText}`);
-  if (d.deliveryTimeSlot) out.push(`${isPickup ? 'Pickup' : 'Delivery'} time: ${oneLine(d.deliveryTimeSlot)}`);
-  if (d.deliveryNotes && d.deliveryNotes.trim()) out.push(`Delivery notes: ${oneLine(d.deliveryNotes)}`);
-  if (d.giftPromises) out.push(`Gift: ${d.giftPromises}`);
-  if (d.giftMessage && d.giftMessage.trim()) out.push(`Gift message: ${oneLine(d.giftMessage)}`);
-  if (d.cartNote?.trim()) out.push(`Order note: ${oneLine(d.cartNote)}`);
+  if (d.deliveryDateText) out.push(`${isPickup ? t('Pickup date') : t('Delivery date')}: ${d.deliveryDateText}`);
+  if (d.deliveryTimeSlot) out.push(`${isPickup ? t('Pickup time') : t('Delivery time')}: ${slotText(oneLine(d.deliveryTimeSlot), d.lang ?? 'en')}`);
+  if (d.deliveryNotes && d.deliveryNotes.trim()) out.push(`${t('Delivery notes')}: ${oneLine(d.deliveryNotes)}`);
+  if (d.giftPromises) out.push(`${t('Gift')}: ${d.giftPromises}`);
+  if (d.giftMessage && d.giftMessage.trim()) out.push(`${t('Gift message')}: ${oneLine(d.giftMessage)}`);
+  if (d.cartNote?.trim()) out.push(`${t('Order note')}: ${oneLine(d.cartNote)}`);
   out.push('');
-  out.push('CUSTOMER');
-  out.push(`Name: ${oneLine(d.customerName)}`);
-  if (d.customerEmail) out.push(`Email: ${oneLine(d.customerEmail)}`);
-  if (d.customerPhone) out.push(`Phone: ${oneLine(d.customerPhone)}`);
+  out.push(heading('Customer', t));
+  out.push(`${t('Name')}: ${oneLine(d.customerName)}`);
+  if (d.customerEmail) out.push(`${t('Email')}: ${oneLine(d.customerEmail)}`);
+  if (d.customerPhone) out.push(`${t('Phone')}: ${oneLine(d.customerPhone)}`);
   if (hasReceiver(d)) {
     out.push('');
-    out.push('RECEIVER');
-    out.push(`Name: ${oneLine(d.receiverName as string)}`);
-    out.push(`Phone: ${oneLine(d.receiverPhone as string)}`);
+    out.push(heading('Receiver', t));
+    out.push(`${t('Name')}: ${oneLine(d.receiverName as string)}`);
+    out.push(`${t('Phone')}: ${oneLine(d.receiverPhone as string)}`);
   }
   const contactBits = [d.shopEmail, d.shopPhone].filter((v): v is string => !!v);
   if (contactBits.length) {
     out.push('');
-    out.push(`Questions about your order? Contact ${d.shopName}: ${contactBits.join(' | ')}`);
+    out.push(t('Questions about your order? Contact {shop}: {contact}', { shop: d.shopName, contact: contactBits.join(' | ') }));
   }
   return out.join('\n');
 }

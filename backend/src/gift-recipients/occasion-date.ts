@@ -1,3 +1,6 @@
+import type { ShopperLanguage } from '../common/request-language';
+import { localeFor } from '../common/shopper-text';
+
 import { addDays } from '../fulfilment-limits/day-plan';
 
 const DAYS_IN = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -42,5 +45,15 @@ export function reminderDue(
     : null;
 }
 
-export const dayName = (month: number, day: number) =>
-  `${day} ${MONTHS[month - 1]}`;
+export const dayName = (
+  month: number,
+  day: number,
+  language: ShopperLanguage = 'en',
+) =>
+  language === 'ar'
+    ? new Intl.DateTimeFormat(localeFor('ar'), {
+        day: 'numeric',
+        month: 'long',
+        timeZone: 'UTC',
+      }).format(new Date(Date.UTC(2024, month - 1, day)))
+    : `${day} ${MONTHS[month - 1]}`;

@@ -11,6 +11,8 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 
 ## Owner decisions
 
+- The invoice is titled "Invoice". Article 59 of the UAE VAT Executive Regulation asks for the words "Tax Invoice" on one. Whether a registered shop's document should carry that title is the owner's call, with their tax adviser.
+- The Arabic in `i18n/shopper-arabic.json` is not approved yet (`reviewed: false`): a native speaker must read `i18n/shopper-arabic.csv`.
 - Registering with a phone claims an existing guest row with no proof of owning the phone, and shows its history. A phone taken by someone else cannot be recovered; it needs a merchant "release this account" action.
 - Automatic discounts and typed codes stack. A per-discount "combines with" setting is audit item DSC-5.
 - Cancelling does not restore a gift card's balance (store credit is restored).
@@ -92,4 +94,3 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 
 - Bio-links reorder is drag only and does not work by touch.
 - `storefront-api-ip-chain.e2e-spec.ts` can fail to start under a full local run and passes alone.
-- Not built from the spec: Arabic and RTL.

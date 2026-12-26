@@ -323,7 +323,14 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
       const stockParams: QueryParam[] =
         outletId !== undefined ? [outletId] : [];
 
-      const [variants, collections, tags, productStock, variantStock] =
+      const [
+        variants,
+        collections,
+        tags,
+        productStock,
+        variantStock,
+        arabic,
+      ] =
         await Promise.all([
           db.query<RowDataPacket[]>(
             `SELECT v.id, v.productId, v.sku, v.price, v.compareAtPrice,
@@ -377,7 +384,17 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
               GROUP BY ing.shadowVariantId`,
             [...stockParams, ...ids],
           ),
+          db.query<RowDataPacket[]>(
+            `SELECT entityId, field, value FROM contenttranslation
+              WHERE shopId = ? AND entityType = 'product' AND field IN ('name', 'description')
+                AND entityId IN (${placeholders})`,
+            [ctx.shopId, ...ids],
+          ),
         ]);
+      const arabicOf = (id: number, field: string) =>
+        (arabic.find((a) => a.entityId === id && a.field === field)?.value as
+          | string
+          | undefined) ?? '';
 
       const groupBy = <T extends RowDataPacket>(rows: T[], key: string) => {
         const map = new Map<number, T[]>();
@@ -429,7 +446,16 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
 
         const productVariants = variantsBy.get(id) ?? [];
         if (productVariants.length === 0) {
-          out.push([...base, '', '', '', '', productStockBy.get(id) ?? '']);
+          out.push([
+            ...base,
+            '',
+            '',
+            '',
+            '',
+            productStockBy.get(id) ?? '',
+            arabicOf(id, 'name'),
+            arabicOf(id, 'description'),
+          ]);
           continue;
         }
         for (const v of productVariants) {
@@ -445,6 +471,8 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
             v.price ?? '',
             v.compareAtPrice ?? '',
             variantStockBy.get(v.id as number) ?? '',
+            arabicOf(id, 'name'),
+            arabicOf(id, 'description'),
           ]);
         }
       }

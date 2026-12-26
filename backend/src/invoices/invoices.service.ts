@@ -9,7 +9,11 @@ import { OrdersService } from '../orders/orders.service';
 import { CreateInvoiceDto } from './dto/create-invoice.dto';
 import type { InvoiceType } from './invoices.constants';
 import { CREDIT_NOTE_COUNTER_TYPE } from './invoices.constants';
-import { renderInvoiceHtml } from './invoice-html';
+import { renderInvoiceHtml, type InvoiceArabic } from './invoice-html';
+import {
+  ArabicContentService,
+  type OrderedLine,
+} from '../translations/arabic-content.service';
 import { buildTaxBreakdown } from './invoice-tax';
 
 // The shape version written into invoice.snapshotVersion. Bump it whenever
@@ -68,6 +72,9 @@ export interface OrderForInvoice {
   // The tax registration number on the day of issue. Optional: an older snapshot has
   // none, and the document then prints none (it was issued without one).
   shopTrn?: string | null;
+  // Present when the shop asked for English and Arabic together on the day of issue, and
+  // frozen with the rest. Absent = English only, as every earlier document is.
+  arabic?: InvoiceArabic | null;
   shopCurrency: string;
   orderitem: {
     productName: string;
@@ -301,7 +308,7 @@ export class InvoicesService {
     const orderRows = await this.db.query<RowDataPacket[]>(
       `SELECT o.*, s.name AS shopName, s.displayName AS shopDisplayName,
               s.address AS shopAddress, s.email AS shopEmail, s.trn AS shopTrn, o.currency AS shopCurrency,
-              r.nameEn AS regionName
+              r.nameEn AS regionName, r.nameAr AS regionNameAr, s.invoiceBilingual
        FROM \`order\` o JOIN shop s ON s.id = o.shopId
        LEFT JOIN region r ON r.id = o.regionId
        WHERE ${conditions.join(' AND ')}`,
@@ -310,12 +317,16 @@ export class InvoicesService {
     const order = orderRows[0];
     if (!order) return null;
     const items = await this.db.query<RowDataPacket[]>(
-      `SELECT productName, variantLabel, quantity, priceAtPurchase,
+      `SELECT productId, productName, variantLabel, quantity, priceAtPurchase,
               autoDiscountAmount, taxRate, taxAmount
          FROM orderitem WHERE orderId = ?`,
       [orderId],
     );
+    const arabic = Number(order.invoiceBilingual)
+      ? await this.inArabic(shopId, order, items)
+      : null;
     return {
+      ...(arabic && { arabic }),
       id: order.id as number,
       shopOrderNumber: order.shopOrderNumber as number,
       customerName: order.customerName as string,
@@ -356,6 +367,32 @@ export class InvoicesService {
         taxAmount: i.taxAmount as string | null,
       })),
     };
+  }
+
+  private async inArabic(
+    shopId: number,
+    order: RowDataPacket,
+    items: RowDataPacket[],
+  ): Promise<InvoiceArabic> {
+    const content = ArabicContentService.on(this.db);
+    const phrase = await content.phrases(shopId);
+    const names = await content.orderLineNames(
+      shopId,
+      items as unknown as OrderedLine[],
+    );
+    const words: InvoiceArabic = {};
+    const add = (english: unknown, arabic: unknown) => {
+      if (english && arabic && english !== arabic)
+        words[english as string] = arabic as string;
+    };
+    const shopName = (order.shopDisplayName ?? order.shopName) as string;
+    add(shopName, phrase(shopName));
+    add(order.regionName, order.regionNameAr);
+    items.forEach((item, at) => {
+      add(item.productName, names[at].productName);
+      add(item.variantLabel, names[at].variantLabel);
+    });
+    return words;
   }
 
   // What the document is rendered FROM.
@@ -442,6 +479,7 @@ export class InvoicesService {
       shopAddress: order.shopAddress,
       shopEmail: order.shopEmail,
       shopTrn: order.shopTrn,
+      arabic: invoice.type === 'PACKING_SLIP' ? null : order.arabic,
       currency: invoice.currency,
       // What is still owed in cash: the total less the gift card and the store
       // credit the order was paid with. A packing slip reads the order LIVE; an

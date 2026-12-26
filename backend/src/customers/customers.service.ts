@@ -63,7 +63,7 @@ export class CustomersService {
   // not rewritable by strangers. Only a brand-new phone creates a row.
   async findOrCreateForOrder(
     shopId: number,
-    data: { name: string; phone: string; email?: string | null },
+    data: { name: string; phone: string; email?: string | null; language?: string },
   ) {
     const existingRows = await this.db.query<(CustomerRow & RowDataPacket)[]>(
       `SELECT * FROM customer WHERE shopId = ? AND phone = ?`,
@@ -86,8 +86,8 @@ export class CustomersService {
     }
     try {
       const result = await this.db.execute(
-        `INSERT INTO customer (shopId, name, phone, email) VALUES (?, ?, ?, ?)`,
-        [shopId, data.name, data.phone, data.email ?? null],
+        `INSERT INTO customer (shopId, name, phone, email, language) VALUES (?, ?, ?, ?, ?)`,
+        [shopId, data.name, data.phone, data.email ?? null, data.language ?? null],
       );
       const rows = await this.db.query<(CustomerRow & RowDataPacket)[]>(
         `SELECT * FROM customer WHERE id = ?`,

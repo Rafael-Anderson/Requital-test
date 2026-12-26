@@ -17,6 +17,7 @@ import { Public } from '../auth/decorators/public.decorator';
 import { QuoteDeliveryDto } from './dto/quote-delivery.dto';
 import { CreatePublicOrderDto } from './dto/create-public-order.dto';
 import { ValidateDiscountDto } from '../discounts/dto/validate-discount.dto';
+import { CartNamesQueryDto } from './dto/cart-names-query.dto';
 import { AvailabilityQueryDto } from '../fulfilment-limits/dto/queries.dto';
 import { CaptureAbandonedCartDto } from '../abandoned-carts/dto/capture-abandoned-cart.dto';
 import { ValidateGiftCardDto } from '../gift-cards/dto/validate-gift-card.dto';
@@ -198,6 +199,19 @@ export class PublicController {
     @Query('previewToken') previewToken?: string,
   ) {
     return this.publicService.listOutlets(shopSlug, previewToken);
+  }
+
+  @Public()
+  @Get('cart-names')
+  cartNames(
+    @Param('shopSlug') shopSlug: string,
+    @Query() query: CartNamesQueryDto,
+  ) {
+    return this.publicService.cartNames(
+      shopSlug,
+      query.products ?? [],
+      query.variants ?? [],
+    );
   }
 
   @Throttle({ default: { limit: 60, ttl: 60000 } })

@@ -13,6 +13,7 @@ import {
   splitList,
 } from './products-import';
 import { DatabaseService } from '../database/database.service';
+import { TranslationsService } from '../translations/translations.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import {
   NotifySubscriptionsService,
@@ -57,6 +58,8 @@ interface ResolvedProductGroup {
     collectionIds?: number[];
     tagNames?: string[];
   };
+  // Empty cell = leave the Arabic as it is, like every other column.
+  arabic: { name?: string; description?: string };
   stock?: number;
   variants: ResolvedVariantRow[];
 }
@@ -71,6 +74,7 @@ export class ProductImportService {
     private readonly notifySubscriptionsService: NotifySubscriptionsService,
     private readonly bom: ProductBomService,
     private readonly stock: ProductStockService,
+    private readonly translations: TranslationsService,
   ) {}
 
   // CSV bulk import — see products-import.ts for the header/type contract
@@ -251,6 +255,24 @@ export class ProductImportService {
               trackInventory: group.data.trackInventory,
               costPrice: group.data.costPrice,
             },
+          );
+        }
+
+        if (group.arabic.name || group.arabic.description) {
+          const [rows] = await conn.query<RowDataPacket[]>(
+            `SELECT name, description FROM product WHERE id = ? AND shopId = ?`,
+            [productId, ctx.shopId],
+          );
+          await this.translations.writeEntityTexts(
+            conn,
+            ctx.shopId,
+            'product',
+            productId,
+            (['name', 'description'] as const).map((field) => ({
+              field,
+              en: rows[0]?.[field] as string | null,
+              ar: group.arabic[field],
+            })),
           );
         }
 
@@ -572,6 +594,10 @@ export class ProductImportService {
           productType: raw['Product Type']?.trim() || undefined,
           collectionIds: collectionNames.length > 0 ? collectionIds : undefined,
           tagNames,
+        },
+        arabic: {
+          name: raw['Name (Arabic)']?.trim() || undefined,
+          description: raw['Description (Arabic)']?.trim() || undefined,
         },
         stock: variantRows.length === 0 ? stock : undefined,
         variants: [],

@@ -1,8 +1,11 @@
+import { languageFor, layOut, say, withoutMarks } from '../common/shopper-text';
+import { ArabicContentService } from '../translations/arabic-content.service';
 import {
   BadRequestException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { requestLanguage } from '../common/request-language';
 import { DatabaseService } from '../database/database.service';
 import type { RowDataPacket } from 'mysql2/promise';
 import type { NotifysubscriptionRow } from '../db/types';
@@ -70,8 +73,8 @@ export class NotifySubscriptionsService {
     }
 
     const result = await this.db.execute(
-      `INSERT INTO notifysubscription (shopId, productId, variantId, email) VALUES (?, ?, ?, ?)`,
-      [shopId, dto.productId, variantId, email],
+      `INSERT INTO notifysubscription (shopId, productId, variantId, email, language) VALUES (?, ?, ?, ?, ?)`,
+      [shopId, dto.productId, variantId, email, requestLanguage()],
     );
     const subscription = await this.findById(result.insertId);
     return { subscription, alreadySubscribed: false };
@@ -107,7 +110,7 @@ export class NotifySubscriptionsService {
       `SELECT p.id, p.name, p.thumbnail, p.slug, s.subdomain AS shopSubdomain, s.name AS shopName,
               s.customDomain AS shopCustomDomain,
               s.customDomainStatus AS shopCustomDomainStatus,
-              s.domainType AS shopDomainType
+              s.domainType AS shopDomainType, s.arabicEnabled, s.arabicFirst
        FROM product p JOIN shop s ON s.id = p.shopId
        WHERE p.id = ?`,
       [productId],
@@ -128,49 +131,68 @@ export class NotifySubscriptionsService {
       customDomain: product.shopCustomDomain as string | null,
       customDomainStatus: product.shopCustomDomainStatus as string | null,
     };
-    const productUrl = storefrontUrl(
-      shopUrlFields,
-      `/products/${product.slug as string}`,
-    );
+    const arabic = new ArabicContentService(this.db);
+    const arabicName = Number(product.arabicEnabled)
+      ? (await arabic.entities(shopId, 'product', [productId])).get(productId)
+          ?.name
+      : undefined;
 
     for (let i = 0; i < subscriptions.length; i += NOTIFY_CHUNK_SIZE) {
       const chunk = subscriptions.slice(i, i + NOTIFY_CHUNK_SIZE);
       await Promise.allSettled(
         chunk.map(async (sub) => {
+          const lang = languageFor(product, sub.language);
+          const t = say(lang);
           const unsubscribeUrl = storefrontUrl(
             shopUrlFields,
             `/unsubscribe-notify?email=${encodeURIComponent(sub.email)}&productId=${productId}`,
+            lang,
           );
-          const productName = product.name as string;
-          const shopName = product.shopName as string;
-          const backInStockHtml = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f4;padding:32px 16px;"><tr><td align="center">
+          const productUrl = storefrontUrl(
+            shopUrlFields,
+            `/products/${product.slug as string}`,
+            lang,
+          );
+          const productName =
+            (lang === 'ar' && arabicName) || (product.name as string);
+          const englishName = product.shopName as string;
+          const shopName =
+            lang === 'ar'
+              ? (await arabic.phrases(shopId))(englishName)
+              : englishName;
+          const backInStockHtml = layOut(lang, `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f4;padding:32px 16px;"><tr><td align="center">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background-color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
 <tr><td style="background-color:#0d9488;height:60px;text-align:center;vertical-align:middle;"><span style="color:#ffffff;font-size:22px;font-weight:600;">Requital</span></td></tr>
 <tr><td style="padding:40px;">
-<p style="margin:0 0 24px;font-size:15px;line-height:1.5;color:#111111;">Good news! ${escapeHtml(productName)} is back in stock at ${escapeHtml(shopName)}.</p>
-<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px;"><tr><td style="border-radius:6px;background-color:#0d9488;"><a href="${productUrl}" style="display:inline-block;padding:14px 32px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:6px;">View product</a></td></tr></table>
-<p style="margin:0 0 4px;font-size:13px;color:#666666;">Or copy this link into your browser:</p>
+<p style="margin:0 0 24px;font-size:15px;line-height:1.5;color:#111111;">${t('Good news! {product} is back in stock at {shop}.', { product: escapeHtml(productName), shop: escapeHtml(shopName) })}</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px;"><tr><td style="border-radius:6px;background-color:#0d9488;"><a href="${productUrl}" style="display:inline-block;padding:14px 32px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:6px;">${t('View product')}</a></td></tr></table>
+<p style="margin:0 0 4px;font-size:13px;color:#666666;">${t('Or copy this link into your browser:')}</p>
 <p style="margin:0;font-size:12px;color:#999999;font-family:monospace;word-break:break-all;">${productUrl}</p>
 </td></tr>
 <tr><td style="padding:0 40px;"><hr style="border:none;border-top:1px solid #e5e5e5;margin:0;"></td></tr>
 <tr><td style="padding:24px 40px 40px;text-align:center;">
-<p style="margin:0 0 8px;font-size:12px;color:#999999;">This email was sent by ${escapeHtml(shopName)} via Requital. Don't want these emails? <a href="${unsubscribeUrl}" style="color:#999999;">Unsubscribe</a>.</p>
+<p style="margin:0 0 8px;font-size:12px;color:#999999;">${t('This email was sent by {shop} via Requital.', { shop: escapeHtml(shopName) })} ${t("Don't want these emails?")} <a href="${unsubscribeUrl}" style="color:#999999;">${t('Unsubscribe')}</a>.</p>
 <p style="margin:0;font-size:12px;color:#999999;">&copy; 2026 Requital</p>
 </td></tr>
 </table>
-</td></tr></table>`;
+</td></tr></table>`);
           await this.jobsService.enqueue(
             shopId,
             'send_email',
             {
               to: sub.email,
-              subject: `${productName} is back in stock!`,
+              subject: withoutMarks(
+                t('{product} is back in stock!', { product: productName }),
+              ),
               bodyText: [
-                `Good news! ${productName} is back in stock at ${shopName}.`,
+                t('Good news! {product} is back in stock at {shop}.', {
+                  product: productName,
+                  shop: shopName,
+                }),
                 '',
-                `View it here: ${productUrl}`,
+                `${t('View it here')}: ${productUrl}`,
                 '',
-                `Don't want these emails? Unsubscribe: ${unsubscribeUrl}`,
+                `${t("Don't want these emails?")} ${t('Unsubscribe')}: ${unsubscribeUrl}`,
               ].join('\n'),
               html: backInStockHtml,
               fromName: shopName,

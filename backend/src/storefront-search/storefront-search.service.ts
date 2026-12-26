@@ -1,6 +1,9 @@
 import { htmlToPlainText } from '../common/plain-text';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import Fuse from 'fuse.js';
+import { requestLanguage } from '../common/request-language';
+import { arabicQueryForms, foldArabic } from '../translations/arabic-text';
+import { ArabicContentService } from '../translations/arabic-content.service';
 import { DatabaseService } from '../database/database.service';
 import { trimDecimal } from '../database/decimal.util';
 import type { RowDataPacket } from 'mysql2/promise';
@@ -26,6 +29,11 @@ interface SearchDoc {
   description: string;
   tags: string;
   templates: string;
+  // Everything the product says in Arabic, spelled one way (foldArabic). Searched for every
+  // shopper, so an Arabic word typed on the English shop finds it too.
+  arabic: string;
+  nameAr: string | null;
+  nameArFolded: string;
 }
 
 export interface SearchResult {
@@ -64,7 +72,10 @@ export class StorefrontSearchService {
   // runs under real multi-instance load.
   private cache = new Map<string, CacheEntry>();
 
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly arabicContent: ArabicContentService,
+  ) {}
 
   async search(
     shopSlug: string,
@@ -91,7 +102,7 @@ export class StorefrontSearchService {
     }
     const shopId = shop.id as number;
 
-    const cacheKey = `${shopId}:${trimmed.toLowerCase()}`;
+    const cacheKey = `${requestLanguage()}:${shopId}:${trimmed.toLowerCase()}`;
     let entry = this.cache.get(cacheKey);
     if (!entry || entry.expiresAt < Date.now()) {
       entry = {
@@ -137,7 +148,7 @@ export class StorefrontSearchService {
     // that joining two separate one-to-many relations at once would cause.
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT p.id, p.name, p.slug, p.thumbnail, p.price, p.sku, p.description, p.shortSummary,
-              (SELECT GROUP_CONCAT(t.name SEPARATOR ' ')
+              (SELECT GROUP_CONCAT(t.name SEPARATOR '\n')
                  FROM producttag pt JOIN tag t ON t.id = pt.tagId
                 WHERE pt.productId = p.id) AS tags,
               (SELECT GROUP_CONCAT(tpl.title SEPARATOR ' ')
@@ -147,7 +158,26 @@ export class StorefrontSearchService {
        WHERE p.shopId = ? AND p.status = ?`,
       [shopId, 'Available'],
     );
+    const [arabic, phrase] = await Promise.all([
+      this.arabicContent.entities(
+        shopId,
+        'product',
+        rows.map((p) => p.id as number),
+      ),
+      this.arabicContent.phrases(shopId),
+    ]);
     return rows.map((p) => ({
+      nameAr: arabic.get(p.id as number)?.name ?? null,
+      nameArFolded: foldArabic(arabic.get(p.id as number)?.name ?? ''),
+      arabic: foldArabic(
+        [
+          p.name as string,
+          ...['name', 'shortSummary', 'description'].map((f) =>
+            htmlToPlainText(arabic.get(p.id as number)?.[f] ?? ''),
+          ),
+          ...((p.tags as string | null) ?? '').split('\n').map(phrase),
+        ].join(' '),
+      ),
       id: p.id as number,
       name: p.name as string,
       slug: p.slug as string,
@@ -163,7 +193,7 @@ export class StorefrontSearchService {
           .filter(Boolean)
           .join(' '),
       ),
-      tags: (p.tags as string | null) ?? '',
+      tags: ((p.tags as string | null) ?? '').replace(/\n/g, ' '),
       templates: (p.templates as string | null) ?? '',
     }));
   }
@@ -174,6 +204,9 @@ export class StorefrontSearchService {
   ): Promise<ComputedResults> {
     const docs = await this.loadDocs(shopId);
     const q = query.toLowerCase();
+    const forms = arabicQueryForms(query);
+    const inArabic = requestLanguage() === 'ar';
+    const toResult = (doc: SearchDoc) => searchResult(doc, inArabic);
 
     const exactMatches = docs.filter(
       (d) =>
@@ -181,7 +214,8 @@ export class StorefrontSearchService {
         d.sku.toLowerCase().includes(q) ||
         d.description.toLowerCase().includes(q) ||
         d.tags.toLowerCase().includes(q) ||
-        d.templates.toLowerCase().includes(q),
+        d.templates.toLowerCase().includes(q) ||
+        forms.some((f) => d.arabic.includes(f)),
     );
     if (exactMatches.length > 0) {
       return {
@@ -200,9 +234,11 @@ export class StorefrontSearchService {
         { name: 'templates', weight: 1.5 },
         { name: 'sku', weight: 1 },
         { name: 'description', weight: 1 },
+        // Only for an Arabic word: one more key would change every score.
+        ...(forms.length ? [{ name: 'nameArFolded', weight: 3 }] : []),
       ],
     });
-    const fuzzyMatches = fuse.search(query);
+    const fuzzyMatches = fuse.search(forms[0] ?? query);
     if (fuzzyMatches.length === 0) {
       return { allResults: [], matchType: 'none', suggestion: null };
     }
@@ -210,7 +246,7 @@ export class StorefrontSearchService {
     const best = fuzzyMatches[0];
     const suggestion =
       best.score !== undefined && best.score <= SUGGESTION_THRESHOLD
-        ? best.item.name
+        ? toResult(best.item).name
         : null;
 
     return {
@@ -221,10 +257,10 @@ export class StorefrontSearchService {
   }
 }
 
-function toResult(doc: SearchDoc): SearchResult {
+function searchResult(doc: SearchDoc, inArabic: boolean): SearchResult {
   return {
     id: doc.id,
-    name: doc.name,
+    name: (inArabic && doc.nameAr) || doc.name,
     slug: doc.slug,
     thumbnail: doc.thumbnail,
     price: doc.price,

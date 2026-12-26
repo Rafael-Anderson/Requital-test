@@ -21,7 +21,7 @@ import {
   computeReturnCredit,
   CreditNoteTaxUnknownError,
 } from './credit-note-amounts';
-import { renderInvoiceHtml } from './invoice-html';
+import { renderInvoiceHtml, type InvoiceArabic } from './invoice-html';
 import { buildTaxBreakdown } from './invoice-tax';
 
 export const CREDIT_NOTE_SNAPSHOT_VERSION = 1;
@@ -39,6 +39,7 @@ interface CreditNoteSnapshot {
   shopAddress: string | null;
   shopEmail: string | null;
   shopTrn?: string | null;
+  arabic?: InvoiceArabic | null;
   customerName: string;
   customerPhone: string;
   customerEmail: string | null;
@@ -240,6 +241,7 @@ export class CreditNotesService {
       shopAddress: source.shopAddress,
       shopEmail: source.shopEmail,
       shopTrn: source.shopTrn ?? null,
+      ...(source.arabic && { arabic: source.arabic }),
       customerName: source.customerName,
       customerPhone: source.customerPhone,
       customerEmail: source.customerEmail,
@@ -416,6 +418,7 @@ export class CreditNotesService {
       shopAddress: snap.shopAddress,
       shopEmail: snap.shopEmail,
       shopTrn: snap.shopTrn,
+      arabic: snap.arabic,
       // The credit note's OWN captured currency, never the shop's live one.
       currency: note.currency,
       order: {

@@ -1,3 +1,8 @@
+import { requestLanguage } from '../common/request-language';
+import {
+  ArabicContentService,
+  type OrderedLine,
+} from '../translations/arabic-content.service';
 import {
   BadRequestException,
   ConflictException,
@@ -604,7 +609,7 @@ export class CustomerAccountService {
       params.push(onlyOrderId);
     }
     const orders = await this.db.query<RowDataPacket[]>(
-      `SELECT o.*, otl.name AS outletName
+      `SELECT o.*, otl.name AS outletName, otl.nameAr AS outletNameAr
        FROM \`order\` o
        JOIN outlet otl ON otl.id = o.outletId
        WHERE ${conditions.join(' AND ')}
@@ -615,10 +620,18 @@ export class CustomerAccountService {
 
     const orderIds = orders.map((o) => o.id as number);
     const items = await this.db.query<RowDataPacket[]>(
-      `SELECT orderId, productName, variantLabel, quantity, priceAtPurchase
+      `SELECT orderId, productId, productName, variantLabel, quantity, priceAtPurchase
        FROM orderitem WHERE orderId IN (${orderIds.map(() => '?').join(', ')})`,
       orderIds,
     );
+    const inArabic = requestLanguage() === 'ar';
+    if (inArabic) {
+      const names = await ArabicContentService.on(this.db).orderLineNames(
+        shopId,
+        items as unknown as OrderedLine[],
+      );
+      items.forEach((item, i) => Object.assign(item, names[i]));
+    }
     const itemsByOrder = new Map<number, OrderWithItems['orderitem']>();
     for (const item of items) {
       const list = itemsByOrder.get(item.orderId as number) ?? [];
@@ -635,7 +648,7 @@ export class CustomerAccountService {
       (o) =>
         ({
           ...o,
-          outletName: o.outletName as string,
+          outletName: ((inArabic && o.outletNameAr) || o.outletName) as string,
           orderitem: itemsByOrder.get(o.id as number) ?? [],
         }) as OrderWithItems,
     );

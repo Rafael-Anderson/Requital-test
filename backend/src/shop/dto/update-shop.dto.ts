@@ -426,6 +426,19 @@ export class UpdateShopDto {
   @IsBoolean()
   occasionRemindersEnabled?: boolean;
 
+  // Arabic for shoppers; see docs/reference/arabic.md.
+  @IsOptional()
+  @IsBoolean()
+  arabicEnabled?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  arabicFirst?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  invoiceBilingual?: boolean;
+
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
