@@ -30,6 +30,7 @@ function fakeShop(): Shop {
     deliveryTimeSlotGapMinutes: 30,
     deliveryPreparationTimeMinutes: 15,
     deliveryPreparationPlusDeliveryTimeMinutes: 45,
+    showDeliveryTime: true,
     estimatedDeliveryTimeFrom: 30,
     estimatedDeliveryTimeTo: 60,
     estimatedDeliveryTimeUnit: "minutes",

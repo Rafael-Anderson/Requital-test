@@ -727,6 +727,8 @@ export interface ShopRow {
   customerSurveyEnabled: boolean;
   // The buyer sees the delivery photo (tracking page, delivered email). Default off.
   sendDeliveryPhotoToCustomer: boolean;
+  // The shop promises a delivery time (estimatedDeliveryTime*). Default off.
+  showDeliveryTime: boolean;
   // Gift options at checkout with saved recipients, and emails before a saved date. Default off.
   giftOptionsEnabled: boolean;
   occasionRemindersEnabled: boolean;

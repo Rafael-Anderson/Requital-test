@@ -25,6 +25,7 @@ const shop = {
   estimatedDeliveryTimeUnit: "minutes",
   sameDayCutoffTime: null,
   sendDeliveryPhotoToCustomer: false,
+  showDeliveryTime: true,
   defaultDeliveryFee: "15",
   pickupPaymentCardOnline: true,
   pickupPaymentCashOnPickup: true,
@@ -101,9 +102,21 @@ describe("ShopDeliverySettingsForm", () => {
       estimatedDeliveryTimeUnit: "minutes",
       sameDayCutoffTime: "14:30",
       sendDeliveryPhotoToCustomer: false,
+      showDeliveryTime: true,
       defaultDeliveryFee: 15,
     });
     expect(screen.queryByText("This changes every outlet")).not.toBeInTheDocument();
+  });
+
+  it("asks for a delivery time only once the shop wants to show one", async () => {
+    const user = userEvent.setup();
+    renderWithToast(<ShopDeliverySettingsForm />);
+    const toggle = await screen.findByRole("switch", { name: "Show a delivery time" });
+    expect(screen.getByLabelText("From")).toBeInTheDocument();
+    await user.click(toggle);
+    expect(screen.queryByLabelText("From")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Save changes/ }));
+    await waitFor(() => expect(updateShop).toHaveBeenCalledWith(expect.objectContaining({ showDeliveryTime: false })));
   });
 
   it("sends a blank cutoff as null, as before", async () => {

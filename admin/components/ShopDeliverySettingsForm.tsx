@@ -37,6 +37,7 @@ export default function ShopDeliverySettingsForm() {
   // "HH:MM" shop-level same-day cutoff; "" means off.
   const [sameDayCutoff, setSameDayCutoff] = useState("");
   const [sendPhoto, setSendPhoto] = useState(false);
+  const [showTime, setShowTime] = useState(false);
   const [defaultDeliveryFee, setDefaultDeliveryFee] = useState("0");
   const [saving, setSaving] = useState(false);
   const toast = useToast();
@@ -64,6 +65,7 @@ export default function ShopDeliverySettingsForm() {
         setEstimatedUnit(s.estimatedDeliveryTimeUnit);
         setSameDayCutoff(s.sameDayCutoffTime ?? "");
         setSendPhoto(s.sendDeliveryPhotoToCustomer);
+        setShowTime(s.showDeliveryTime);
         setDefaultDeliveryFee(s.defaultDeliveryFee);
         setLoaded(true);
       })
@@ -90,6 +92,7 @@ export default function ShopDeliverySettingsForm() {
         estimatedDeliveryTimeUnit: estimatedUnit,
         sameDayCutoffTime: sameDayCutoff || null,
         sendDeliveryPhotoToCustomer: sendPhoto,
+        showDeliveryTime: showTime,
         defaultDeliveryFee: Number(defaultDeliveryFee) || 0,
       });
       toast("Delivery settings saved");
@@ -185,12 +188,15 @@ export default function ShopDeliverySettingsForm() {
           </div>
 
           <div>
-            <h3 className="text-sm font-semibold mb-2">Estimated Delivery Time</h3>
-            <p className="text-xs text-text-faint mb-2">
-              The default shown on the order-tracking page and on a product page for any product with no
-              delivery-time override of its own.
+            <div className="mb-2 flex items-start justify-between gap-4">
+              <h3 className="text-sm font-semibold">Show a delivery time</h3>
+              <Toggle label="Show a delivery time" describedBy="delivery-time-help" checked={showTime} onChange={setShowTime} />
+            </div>
+            <p id="delivery-time-help" className="text-xs text-text-faint mb-2">
+              Product pages say &ldquo;Delivered in ...&rdquo;, and so does the order page. Turn it on only if you can
+              keep it. It stays hidden where you or the product ask for more notice. A product can have its own time.
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {showTime && <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <Input
                 label="From"
                 type="number"
@@ -215,7 +221,7 @@ export default function ShopDeliverySettingsForm() {
                   { value: "days", label: "Days" },
                 ]}
               />
-            </div>
+            </div>}
           </div>
 
           <div>

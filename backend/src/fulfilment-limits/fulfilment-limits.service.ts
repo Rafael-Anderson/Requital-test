@@ -178,6 +178,9 @@ export class FulfilmentLimitsService {
             managedDates: (['delivery', 'pickup'] as const).filter((t) =>
               this.managesDates(rules, id, t, lead.length ? 1 : 0),
             ),
+            // The shop's own notice, without any product's. Null when it asks for none.
+            deliveryNoticeMinutes:
+              leadMinutesFor(rules, id, 'delivery', 0) || null,
             minOrder: { delivery: min('delivery'), pickup: min('pickup') },
             // Areas with a minimum of their own. Only told once the shop uses these
             // settings, so a shop that does not looks the same as before.

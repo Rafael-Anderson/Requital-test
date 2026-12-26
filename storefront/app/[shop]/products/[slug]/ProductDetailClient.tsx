@@ -196,10 +196,9 @@ export default function ProductDetailClient({
   // Replaces the old stock-status text (● In stock / Only N left) — see
   // the stock+fulfillment line below. Out of stock keeps its own message
   // instead; a delivery estimate is meaningless for something unavailable.
-  const deliveryTimeLabel =
-    shop && !product.isGiftCard && !outOfStock
-      ? formatDeliveryTimeLabel(resolveDeliveryTimeEstimate(product, shop))
-      : null;
+  const deliveryTime =
+    shop && !product.isGiftCard && !outOfStock ? resolveDeliveryTimeEstimate(product, shop, outlets) : null;
+  const deliveryTimeLabel = deliveryTime && formatDeliveryTimeLabel(deliveryTime);
   const tamaraKey = tamaraWidgetPublicKey(product, shop);
 
   // Theme builder > Theme settings > Product page — toggles/colors for the

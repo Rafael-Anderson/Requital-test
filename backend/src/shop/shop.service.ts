@@ -275,6 +275,7 @@ export class ShopService {
       productEditorMode: dto.productEditorMode,
       customerSurveyEnabled: dto.customerSurveyEnabled,
       sendDeliveryPhotoToCustomer: dto.sendDeliveryPhotoToCustomer,
+      showDeliveryTime: dto.showDeliveryTime,
       dynamicThemeBuilderEnabled: dto.dynamicThemeBuilderEnabled,
       disableStoreCart: dto.disableStoreCart,
       cartDisabledMode: dto.cartDisabledMode,

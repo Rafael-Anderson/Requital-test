@@ -72,7 +72,7 @@ export default function OutletDeliveryTab({
             { label: "Opening hours", value: summarizeHours(shop.deliveryHours) },
             { label: "Time slot gap", value: `${shop.deliveryTimeSlotGapMinutes} min` },
             { label: "Preparation time", value: `${shop.deliveryPreparationTimeMinutes} min` },
-            { label: "Estimated delivery time", value: `${shop.estimatedDeliveryTimeFrom} to ${shop.estimatedDeliveryTimeTo} ${shop.estimatedDeliveryTimeUnit}` },
+            { label: "Estimated delivery time", value: shop.showDeliveryTime ? `${shop.estimatedDeliveryTimeFrom} to ${shop.estimatedDeliveryTimeTo} ${shop.estimatedDeliveryTimeUnit}` : "Not shown" },
             { label: "Same-day cutoff", value: shop.sameDayCutoffTime ?? "Off" },
           ]}
           links={[{ href: "/settings/fulfilment/delivery", label: "Change for all outlets" }]}

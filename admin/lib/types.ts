@@ -1585,6 +1585,8 @@ export interface Shop {
   customerSurveyEnabled: boolean;
   // The buyer sees the delivery photo (order page and delivered email).
   sendDeliveryPhotoToCustomer: boolean;
+  // Off = no delivery time is promised, whatever the three estimatedDeliveryTime fields hold.
+  showDeliveryTime: boolean;
   disableStoreCart: boolean;
   cartDisabledMode: "buy_now" | "contact_to_order";
 
