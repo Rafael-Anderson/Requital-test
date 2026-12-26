@@ -281,6 +281,7 @@ export function subjectOf(e: AuditLogEntry): string {
 
 type Values = Record<string, unknown>;
 const FIELDS: Record<string, string> = {
+  customerTold: "Customer emailed",
   name: "Name",
   label: "Name",
   code: "Code",

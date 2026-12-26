@@ -319,6 +319,46 @@ describe('Fulfilment limits (e2e)', () => {
       expect((await order(second)).overLimit).toBe('staff');
     });
 
+    it('emails the new time to the buyer when staff ask, never to the receiver', async () => {
+      const { shop, item } = await shopWithProduct('fl-told');
+      const mails = async (id: number) =>
+        (
+          await db.query<RowDataPacket[]>(
+            `SELECT payload FROM job WHERE shopId = ? AND type = 'send_email' AND idempotencyKey LIKE ?`,
+            [shop.shopId, `order:${id}:moved-email:%`],
+          )
+        ).map((r) => JSON.stringify(r.payload));
+      const id = placedId(
+        await fx.storefrontOrder(shop, item, {
+          customerEmail: 'buyer@example.com',
+          receiverName: 'Secret Receiver',
+          receiverPhone: '0507776655',
+        }),
+      );
+      const move = async (orderId: number, extra: Values) =>
+        body<{ told?: string }>(
+          await request(http())
+            .patch(`/orders/${orderId}/schedule`)
+            .set(fx.auth(shop))
+            .send({ ...at(on(4), '14:00-16:00'), ...extra })
+            .expect(200),
+        ).told;
+      expect(await move(id, { allowOverLimit: true })).toBeUndefined();
+      expect(await mails(id)).toHaveLength(0);
+      expect(await move(id, { allowOverLimit: true, tellCustomer: true })).toBe(
+        'sent',
+      );
+      const [mail] = await mails(id);
+      expect(mail).toContain('buyer@example.com');
+      expect(mail).toContain('14:00-16:00');
+      expect(mail).not.toContain('Secret Receiver');
+      expect(mail).not.toContain('0507776655');
+      const silent = placedId(await fx.storefrontOrder(shop, item));
+      expect(
+        await move(silent, { allowOverLimit: true, tellCustomer: true }),
+      ).toBe('no_email');
+    });
+
     it('another shop or another branch cannot move it', async () => {
       const { shop, item } = await shopWithProduct('fl-move-a');
       const other = await shopWithProduct('fl-move-b');

@@ -20,4 +20,9 @@ export class RescheduleOrderDto {
   @IsOptional()
   @IsBoolean()
   allowOverLimit?: boolean;
+
+  // Email the new date and time to the customer who placed the order.
+  @IsOptional()
+  @IsBoolean()
+  tellCustomer?: boolean;
 }

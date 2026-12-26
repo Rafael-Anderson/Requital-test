@@ -487,6 +487,86 @@ ${contact}
 </td></tr></table>`;
 }
 
+// ---- the date or time changed ------------------------------------------------
+
+// To the BUYER only. It names the new date and time and nothing about who the order
+// is for: a gift's receiver is never written to and never mentioned here.
+export interface OrderMovedWas {
+  dateText: string | null;
+  slot: string | null;
+}
+
+function movedRows(d: OrderEmailData, was: OrderMovedWas): [string, string][] {
+  const rows: [string, string][] = [];
+  if (d.deliveryDateText) rows.push(['New date', d.deliveryDateText]);
+  if (d.deliveryTimeSlot) rows.push(['New time', oneLine(d.deliveryTimeSlot)]);
+  const before = [was.dateText, was.slot ? oneLine(was.slot) : null]
+    .filter(Boolean)
+    .join(', ');
+  if (before) rows.push(['Before', before]);
+  return rows;
+}
+
+export function orderMovedSubject(d: OrderEmailData): string {
+  return d.orderType === 'pickup'
+    ? `New pickup time for your order #${d.orderNumber}`
+    : `New delivery time for your order #${d.orderNumber}`;
+}
+
+const movedLine = (d: OrderEmailData) =>
+  d.orderType === 'pickup'
+    ? `The pickup time of your order #${d.orderNumber} from ${d.shopName} has changed.`
+    : `The delivery time of your order #${d.orderNumber} from ${d.shopName} has changed.`;
+
+export function renderOrderMovedHtml(
+  d: OrderEmailData,
+  was: OrderMovedWas,
+): string {
+  const start = d.rtl ? 'right' : 'left';
+  const dir = d.rtl ? 'rtl' : 'ltr';
+  const logo = httpsOnly(d.shopLogoUrl);
+  const header = logo
+    ? `<img src="${esc(logo)}" alt="${esc(d.shopName)}" height="44" style="display:inline-block;max-height:44px;max-width:240px;border:0;">`
+    : `<span style="color:#ffffff;font-size:22px;font-weight:600;">${esc(d.shopName)}</span>`;
+  const contact = [d.shopEmail, d.shopPhone].filter((v): v is string => !!v);
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="${dir}" style="background-color:#f4f4f4;padding:24px 8px;direction:${dir};"><tr><td align="center">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background-color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+<tr><td style="background-color:${logo ? '#ffffff' : ACCENT};height:60px;text-align:center;vertical-align:middle;padding:8px 16px;border-bottom:3px solid ${ACCENT};">${header}</td></tr>
+<tr><td style="padding:28px 24px 8px;text-align:${start};">
+<p style="margin:0 0 12px;font-size:15px;line-height:1.5;color:#111111;">Hi ${userHtml(d.customerName)},</p>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#111111;">${esc(movedLine(d))}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${movedRows(d, was)
+    .map(([label, value]) => detailRow(label, userHtml(value), start))
+    .join('')}</table>
+${d.trackUrl ? `<div style="margin:20px 0 0;">${renderTrackBlockHtml(d.trackUrl)}</div>` : ''}
+${contact.length ? `<p style="margin:20px 0 0;font-size:13px;color:#666666;">If this does not suit you, contact ${esc(d.shopName)}: ${contact.map(esc).join(' &middot; ')}</p>` : ''}
+</td></tr>
+<tr><td style="padding:24px 24px 32px;text-align:center;">
+<p style="margin:0 0 8px;font-size:12px;color:#999999;">This email was sent by ${esc(d.shopName)} via Requital.</p>
+<p style="margin:0;font-size:12px;color:#999999;">&copy; 2026 Requital</p>
+</td></tr>
+</table>
+</td></tr></table>`;
+}
+
+export function renderOrderMovedText(
+  d: OrderEmailData,
+  was: OrderMovedWas,
+): string {
+  const contact = [d.shopEmail, d.shopPhone].filter((v): v is string => !!v);
+  return [
+    `Hi ${oneLine(d.customerName)},`,
+    '',
+    movedLine(d),
+    '',
+    ...movedRows(d, was).map(([label, value]) => `${label}: ${value}`),
+    ...(d.trackUrl ? ['', renderTrackBlockText(d.trackUrl)] : []),
+    ...(contact.length
+      ? ['', `If this does not suit you, contact ${d.shopName}: ${contact.join(' | ')}`]
+      : []),
+  ].join('\n');
+}
+
 function oneLine(value: string): string {
   return value.replace(/\s+/g, ' ').trim();
 }
