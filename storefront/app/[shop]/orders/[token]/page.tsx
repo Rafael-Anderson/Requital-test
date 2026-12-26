@@ -29,6 +29,7 @@ import StorefrontPageShell from "@/components/StorefrontPageShell";
 import GiftOrderNote from "@/components/GiftOrderNote";
 import DeliveryPhoto from "@/components/DeliveryPhoto";
 import CurrencySymbol from "@/components/CurrencySymbol";
+import { useT, rich, localeFor, useLanguage } from "@/lib/i18n";
 
 const CARD = "rounded-2xl border border-foreground/10 bg-background p-4 sm:p-6";
 const BUTTON_PRIMARY =
@@ -36,10 +37,10 @@ const BUTTON_PRIMARY =
 const BUTTON_OUTLINE =
   "inline-flex h-11 items-center justify-center rounded-lg border border-foreground/20 bg-background px-5 font-medium text-foreground transition-colors hover:bg-foreground/5";
 
-function Money({ value, currency }: { value: string; currency: string }) {
+function Money({ value, currency, minus }: { value: string; currency: string; minus?: boolean }) {
   return (
     <span className="whitespace-nowrap">
-      {formatPriceAmount(value, currency)} <CurrencySymbol code={currency} />
+      {minus ? <bdi dir="ltr">-{formatPriceAmount(value, currency)}</bdi> : formatPriceAmount(value, currency)} <CurrencySymbol code={currency} />
     </span>
   );
 }
@@ -54,8 +55,9 @@ function Row({ label, children, strong }: { label: string; children: React.React
 }
 
 function ConfirmationSkeleton() {
+  const t = useT();
   return (
-    <div className="space-y-4" role="status" aria-label="Loading your order">
+    <div className="space-y-4" role="status" aria-label={t("Loading your order")}>
       <div className="mx-auto h-8 w-2/3 rounded-lg bg-foreground/10 motion-safe:animate-pulse" />
       <div className="mx-auto h-4 w-1/3 rounded bg-foreground/10 motion-safe:animate-pulse" />
       <div className="h-24 rounded-2xl bg-foreground/10 motion-safe:animate-pulse" />
@@ -67,23 +69,24 @@ function ConfirmationSkeleton() {
 // What we know about payment, in words. Every branch is a function of the
 // server's order, never of the URL (see derivePaymentView).
 function PaymentBanner({ view, onCheckAgain }: { view: PaymentView; onCheckAgain: () => void }) {
+  const t = useT();
   switch (view.kind) {
     case "paid":
       return (
         <p className="flex items-center gap-2 text-accent-text">
-          <CheckCircle2 className="size-5 shrink-0" aria-hidden="true" /> Payment received.
+          <CheckCircle2 className="size-5 shrink-0" aria-hidden="true" /> {t("Payment received.")}
         </p>
       );
     case "refunded":
       return (
         <p className="flex items-center gap-2 text-foreground/70">
-          <CircleAlert className="size-5 shrink-0" aria-hidden="true" /> This payment was refunded.
+          <CircleAlert className="size-5 shrink-0" aria-hidden="true" /> {t("This payment was refunded.")}
         </p>
       );
     case "confirming":
       return (
         <p className="flex items-center gap-2 text-foreground/80">
-          <Loader2 className="size-5 shrink-0 motion-safe:animate-spin" aria-hidden="true" /> Confirming your payment...
+          <Loader2 className="size-5 shrink-0 motion-safe:animate-spin" aria-hidden="true" /> {t("Confirming your payment...")}
         </p>
       );
     case "unconfirmed":
@@ -92,12 +95,11 @@ function PaymentBanner({ view, onCheckAgain }: { view: PaymentView; onCheckAgain
           <p className="flex items-start gap-2 text-foreground/80">
             <CircleAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
             <span>
-              We have not received confirmation of your payment yet. This can take a few minutes. Your order is placed, and we will
-              update it here once the payment clears.
+              {t("We have not received confirmation of your payment yet. This can take a few minutes. Your order is placed, and we will update it here once the payment clears.")}
             </span>
           </p>
           <button type="button" onClick={onCheckAgain} className="tap text-sm font-medium text-accent-text hover:underline">
-            Check again
+            {t("Check again")}
           </button>
         </div>
       );
@@ -105,29 +107,30 @@ function PaymentBanner({ view, onCheckAgain }: { view: PaymentView; onCheckAgain
       return (
         <p className="flex items-start gap-2 text-red-600">
           <XCircle className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-          <span>Your payment did not go through. Please contact the shop below to complete this order.</span>
+          <span>{t("Your payment did not go through. Please contact the shop below to complete this order.")}</span>
         </p>
       );
     case "cancelled":
       return (
         <p className="flex items-start gap-2 text-red-600">
           <XCircle className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-          <span>This order was cancelled. If you have questions about your payment, please contact the shop below.</span>
+          <span>{t("This order was cancelled. If you have questions about your payment, please contact the shop below.")}</span>
         </p>
       );
     case "on_delivery":
-      return <p className="text-foreground/80">You will pay when your order is delivered.</p>;
+      return <p className="text-foreground/80">{t("You will pay when your order is delivered.")}</p>;
     case "on_pickup":
-      return <p className="text-foreground/80">You will pay when you collect your order.</p>;
+      return <p className="text-foreground/80">{t("You will pay when you collect your order.")}</p>;
     default:
-      return <p className="text-foreground/80">Payment has not been taken yet.</p>;
+      return <p className="text-foreground/80">{t("Payment has not been taken yet.")}</p>;
   }
 }
 
 function Timeline({ order }: { order: OrderLookupResult }) {
-  const steps = timelineSteps(order.status, order.orderType);
+  const t = useT();
+  const steps = timelineSteps(order.status, order.orderType, t);
   return (
-    <ol className="grid grid-cols-5 gap-1" aria-label="Order progress">
+    <ol className="grid grid-cols-5 gap-1" aria-label={t("Order progress")}>
       {steps.map((s) => (
         <li key={s.key} className="min-w-0 text-center" aria-current={s.state === "current" ? "step" : undefined}>
           <div className="flex items-center">
@@ -149,12 +152,14 @@ function Timeline({ order }: { order: OrderLookupResult }) {
 }
 
 function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupResult; token: string; view: PaymentView; onCheckAgain: () => void }) {
+  const t = useT();
+  const language = useLanguage();
   const { shop, shopBasePath } = useShop();
   const c = order.currency;
   const isPickup = order.orderType === "pickup";
-  const dateText = formatDeliveryDate(order.deliveryDate);
-  const methodLabel = paymentMethodLabel(order.paymentMethod);
-  const wa = buildWhatsAppUrl(shop?.whatsappCountryCode ?? null, shop?.whatsappNumber ?? null, `Hi, I have a question about order #${order.shopOrderNumber}`);
+  const dateText = formatDeliveryDate(order.deliveryDate, language === "ar" ? localeFor(language) : undefined);
+  const methodLabel = paymentMethodLabel(order.paymentMethod, t);
+  const wa = buildWhatsAppUrl(shop?.whatsappCountryCode ?? null, shop?.whatsappNumber ?? null, t("Hi, I have a question about order #{number}", { number: order.shopOrderNumber }));
   const phone = parseJsonField<string[]>(shop?.contactNumbers, [])[0];
   const email = shop?.email ?? null;
   const showTimeline = view.kind !== "cancelled";
@@ -165,10 +170,13 @@ function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupRes
     <div className="space-y-4">
       <header className="text-center">
         <h1 className="text-2xl font-semibold sm:text-3xl">
-          {view.kind === "cancelled" ? "This order was cancelled" : view.kind === "failed" ? "Your payment did not go through" : "Thank you for your order"}
+          {view.kind === "cancelled" ? t("This order was cancelled") : view.kind === "failed" ? t("Your payment did not go through") : t("Thank you for your order")}
         </h1>
         <p className="mt-2 text-foreground/70">
-          Order <span className="font-semibold text-foreground">#{order.shopOrderNumber}</span> from {order.shopName}
+          {rich(t("Order {number} from {shop}"), {
+            number: <span dir="ltr" className="font-semibold text-foreground">#{order.shopOrderNumber}</span>,
+            shop: order.shopName,
+          })}
         </p>
       </header>
 
@@ -185,7 +193,7 @@ function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupRes
       {order.hasDeliveryPhoto && <DeliveryPhoto token={token} orderNumber={order.shopOrderNumber} className={CARD} />}
 
       <section className={CARD}>
-        <h2 className="mb-3 text-base font-semibold">Your items</h2>
+        <h2 className="mb-3 text-base font-semibold">{t("Your items")}</h2>
         <ul className="divide-y divide-foreground/10">
           {order.items.map((item, i) => {
             const img = resolveImageUrl(item.imageUrl);
@@ -202,9 +210,9 @@ function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupRes
                 <div className="min-w-0 flex-1">
                   <p className="font-medium [overflow-wrap:anywhere]">{item.productName}</p>
                   {item.variantLabel && <p className="text-sm text-foreground/75 [overflow-wrap:anywhere]">{item.variantLabel}</p>}
-                  {item.note && <p className="text-sm text-foreground/75 [overflow-wrap:anywhere]">Note: {item.note}</p>}
+                  {item.note && <p className="text-sm text-foreground/75 [overflow-wrap:anywhere]">{t("Note: {note}", { note: item.note })}</p>}
                   <p className="text-sm text-foreground/75">
-                    {item.quantity} x <Money value={item.priceAtPurchase} currency={c} />
+                    {item.quantity} {language === "ar" ? "×" : "x"} <Money value={item.priceAtPurchase} currency={c} />
                   </p>
                 </div>
                 <p className="shrink-0 text-sm font-medium">
@@ -215,37 +223,37 @@ function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupRes
           })}
         </ul>
         <div className="mt-4 space-y-2 border-t border-foreground/10 pt-4">
-          <Row label="Subtotal">
+          <Row label={t("Subtotal")}>
             <Money value={order.subtotal} currency={c} />
           </Row>
           {hasAmount(order.discountAmount) && (
-            <Row label={`Discount${order.discountCode ? ` (${order.discountCode})` : ""}`}>
-              -<Money value={order.discountAmount!} currency={c} />
+            <Row label={order.discountCode ? t("Discount ({code})", { code: order.discountCode }) : t("Discount")}>
+              <Money minus value={order.discountAmount!} currency={c} />
             </Row>
           )}
           {showDeliveryRow && (
-            <Row label="Delivery fee">{hasAmount(order.deliveryFee) ? <Money value={order.deliveryFee!} currency={c} /> : "Free"}</Row>
+            <Row label={t("Delivery fee")}>{hasAmount(order.deliveryFee) ? <Money value={order.deliveryFee!} currency={c} /> : t("Free")}</Row>
           )}
           {hasAmount(order.taxAmount) && (
-            <Row label={order.taxInclusive ? "Includes tax" : "Tax"}>
+            <Row label={order.taxInclusive ? t("Includes tax") : t("Tax")}>
               <Money value={order.taxAmount!} currency={c} />
             </Row>
           )}
           {hasAmount(order.giftCardAmount) && (
-            <Row label="Gift card">
-              -<Money value={order.giftCardAmount!} currency={c} />
+            <Row label={t("Gift card")}>
+              <Money minus value={order.giftCardAmount!} currency={c} />
             </Row>
           )}
           {hasAmount(order.storeCreditAmount) && (
-            <Row label="Store credit">
-              -<Money value={order.storeCreditAmount!} currency={c} />
+            <Row label={t("Store credit")}>
+              <Money minus value={order.storeCreditAmount!} currency={c} />
             </Row>
           )}
-          <Row label="Total" strong>
+          <Row label={t("Total")} strong>
             <Money value={order.total} currency={c} />
           </Row>
           {usedCredit && hasAmount(order.amountDue) && (
-            <Row label="Amount due">
+            <Row label={t("Amount due")}>
               <Money value={order.amountDue} currency={c} />
             </Row>
           )}
@@ -253,7 +261,7 @@ function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupRes
       </section>
 
       <section className={CARD}>
-        <h2 className="mb-3 text-base font-semibold">{isPickup ? "Pickup" : "Delivery"}</h2>
+        <h2 className="mb-3 text-base font-semibold">{isPickup ? t("Pickup") : t("Delivery")}</h2>
         <div className="space-y-3 text-sm">
           {isPickup && order.pickupLocation ? (
             <div className="flex gap-2">
@@ -274,7 +282,7 @@ function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupRes
                       rel="noopener noreferrer"
                       className="text-accent-text hover:underline"
                     >
-                      Open in maps
+                      {t("Open in maps")}
                     </a>
                   </p>
                 )}
@@ -295,7 +303,7 @@ function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupRes
           )}
           <GiftOrderNote order={order} />
           {order.receiverName && order.receiverPhone && (
-            <Row label="Receiver">
+            <Row label={t("Receiver")}>
               <span data-testid="order-receiver">
                 {order.receiverName}
                 <span className="block text-foreground/70" dir="ltr">
@@ -305,21 +313,21 @@ function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupRes
             </Row>
           )}
           {(dateText || order.deliveryTimeSlot) && (
-            <Row label={isPickup ? "Pickup time" : "Delivery time"}>
+            <Row label={isPickup ? t("Pickup time") : t("Delivery time")}>
               {[dateText, order.deliveryTimeSlot].filter(Boolean).join(", ")}
             </Row>
           )}
-          {methodLabel && <Row label="Payment method">{methodLabel}</Row>}
+          {methodLabel && <Row label={t("Payment method")}>{methodLabel}</Row>}
         </div>
       </section>
 
       {(wa || phone || email) && (
         <section className={CARD}>
-          <h2 className="mb-3 text-base font-semibold">Questions about your order?</h2>
+          <h2 className="mb-3 text-base font-semibold">{t("Questions about your order?")}</h2>
           <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
             {wa && (
               <a href={wa} target="_blank" rel="noopener noreferrer" className="tap inline-flex items-center gap-2 text-accent-text hover:underline">
-                <MessageCircle className="size-4" aria-hidden="true" /> WhatsApp
+                <MessageCircle className="size-4" aria-hidden="true" /> {t("WhatsApp")}
               </a>
             )}
             {phone && (
@@ -337,17 +345,17 @@ function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupRes
       )}
 
       <section className={CARD}>
-        <p className="text-sm font-medium">Your tracking code</p>
-        <p className="mt-1 text-xs text-foreground/75">Use it to check this order any time, no account needed.</p>
+        <p className="text-sm font-medium">{t("Your tracking code")}</p>
+        <p className="mt-1 text-xs text-foreground/75">{t("Use it to check this order any time, no account needed.")}</p>
         <p className="mt-2 break-all font-mono text-sm tracking-wide">{token}</p>
       </section>
 
       <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:justify-center">
         <Link href={`${shopBasePath}/orders/track?token=${encodeURIComponent(token)}`} className={BUTTON_OUTLINE}>
-          Track order
+          {t("Track order")}
         </Link>
         <Link href={shopBasePath || "/"} className={BUTTON_PRIMARY}>
-          Continue shopping
+          {t("Continue shopping")}
         </Link>
       </div>
     </div>
@@ -359,20 +367,20 @@ function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupRes
 // URLs) opens nothing: no request is made, no order data is shown, and nothing
 // is said about payment either way.
 function CannotOpen() {
+  const t = useT();
   const { shopBasePath } = useShop();
   return (
     <div className={`${CARD} text-center`}>
-      <h1 className="text-xl font-semibold">This order link is out of date</h1>
+      <h1 className="text-xl font-semibold">{t("This order link is out of date")}</h1>
       <p className="mt-2 text-sm text-foreground/70">
-        Links that use an order number can no longer open an order. Use the link in your order confirmation email or message, or
-        look the order up with your tracking code.
+        {t("Links that use an order number can no longer open an order. Use the link in your order confirmation email or message, or look the order up with your tracking code.")}
       </p>
       <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:justify-center">
         <Link href={`${shopBasePath}/orders/track`} className={BUTTON_PRIMARY}>
-          Track an order
+          {t("Track an order")}
         </Link>
         <Link href={shopBasePath || "/"} className={BUTTON_OUTLINE}>
-          Continue shopping
+          {t("Continue shopping")}
         </Link>
       </div>
     </div>
@@ -380,17 +388,18 @@ function CannotOpen() {
 }
 
 function LoadError({ notFound, message, onRetry }: { notFound: boolean; message: string; onRetry: () => void }) {
+  const t = useT();
   const { shopBasePath } = useShop();
   return (
     <div className={`${CARD} text-center`} role="alert">
-      <h1 className="text-xl font-semibold">{notFound ? "We could not find that order" : "We could not load your order"}</h1>
-      <p className="mt-2 text-sm text-foreground/70">{notFound ? "Check the link or tracking code and try again." : message}</p>
+      <h1 className="text-xl font-semibold">{notFound ? t("We could not find that order") : t("We could not load your order")}</h1>
+      <p className="mt-2 text-sm text-foreground/70">{notFound ? t("Check the link or tracking code and try again.") : message}</p>
       <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:justify-center">
         <button type="button" onClick={onRetry} className={BUTTON_PRIMARY}>
-          Try again
+          {t("Try again")}
         </button>
         <Link href={`${shopBasePath}/orders/track`} className={BUTTON_OUTLINE}>
-          Track an order
+          {t("Track an order")}
         </Link>
       </div>
     </div>
@@ -398,6 +407,7 @@ function LoadError({ notFound, message, onRetry }: { notFound: boolean; message:
 }
 
 export default function OrderConfirmationPage() {
+  const t = useT();
   const params = useParams<{ shop: string; token: string }>();
   const { shopSlug } = useShop();
   const { clear } = useCart();
@@ -423,7 +433,7 @@ export default function OrderConfirmationPage() {
         if (cancelled) return;
         setError({
           status: err instanceof HttpError ? err.status : null,
-          message: err instanceof Error ? err.message : "Something went wrong",
+          message: err instanceof Error ? err.message : t("Something went wrong"),
         });
       })
       .finally(() => {
@@ -514,7 +524,7 @@ export default function OrderConfirmationPage() {
         ) : order && view ? (
           <OrderBody order={order} token={token} view={view} onCheckAgain={checkAgain} />
         ) : (
-          <LoadError notFound={error?.status === 404} message={error?.message ?? "Something went wrong"} onRetry={retry} />
+          <LoadError notFound={error?.status === 404} message={error?.message ?? t("Something went wrong")} onRetry={retry} />
         )}
       </div>
     </StorefrontPageShell>

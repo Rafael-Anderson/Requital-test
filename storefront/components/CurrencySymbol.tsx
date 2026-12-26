@@ -1,5 +1,6 @@
 import { currencySymbol } from "@/lib/currency";
 import { DIRHAM_SYMBOL_PATH, DIRHAM_SYMBOL_VIEWBOX_WIDTH } from "@/lib/dirham-symbol";
+import { useT } from "@/lib/i18n";
 
 // The ONE place the UAE Dirham symbol is drawn. An inline SVG (traced from the official
 // symbol: a bold D whose stem is crossed by two horizontal bars) because no installed
@@ -10,11 +11,12 @@ import { DIRHAM_SYMBOL_PATH, DIRHAM_SYMBOL_VIEWBOX_WIDTH } from "@/lib/dirham-sy
 //
 // `size` scales the whole glyph relative to the surrounding font size (default 1em).
 export function DirhamSymbol({ className, size = "1em" }: { className?: string; size?: string }) {
+  const t = useT();
   const ratio = DIRHAM_SYMBOL_VIEWBOX_WIDTH / 1000;
   return (
     <svg
       role="img"
-      aria-label="AED"
+      aria-label={t("AED")}
       data-currency-symbol="AED"
       viewBox={`0 0 ${DIRHAM_SYMBOL_VIEWBOX_WIDTH} 1000`}
       className={className}

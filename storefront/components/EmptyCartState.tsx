@@ -9,6 +9,7 @@ import { storeButtonClassName } from "@/lib/button-style";
 import { iconStyleProps } from "@/lib/icon-style";
 import type { Collection, Product } from "@/lib/types";
 import ProductCard from "@/components/ProductCard";
+import { useT } from "@/lib/i18n";
 
 const MAX_COLLECTIONS = 6;
 const MAX_PRODUCTS = 4;
@@ -27,6 +28,7 @@ const skeletonBlock = { background: "color-mix(in srgb, var(--color-header-fg, #
 // final layout, so the content above never moves; if the shop has neither
 // collections nor products the block simply disappears.
 function EmptyCartSuggestions() {
+  const t = useT();
   const { shopSlug, shopBasePath } = useShop();
   const [data, setData] = useState<{ collections: Collection[]; products: Product[] } | null>(null);
 
@@ -69,7 +71,7 @@ function EmptyCartSuggestions() {
   return (
     <div className="mt-12 w-full">
       {data.collections.length > 0 && (
-        <nav aria-label="Shop by collection" className="flex flex-wrap justify-center gap-2">
+        <nav aria-label={t("Shop by collection")} className="flex flex-wrap justify-center gap-2">
           {data.collections.map((c) => (
             <Link
               key={c.id}
@@ -83,7 +85,7 @@ function EmptyCartSuggestions() {
       )}
       {data.products.length > 0 && (
         <div className="mt-10">
-          <h2 className="text-lg font-semibold mb-5 text-start">You might like</h2>
+          <h2 className="text-lg font-semibold mb-5 text-start">{t("You might like")}</h2>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-5 gap-y-9 text-start">
             {data.products.map((p) => (
               <ProductCard key={p.id} product={p} orientation="grid" />
@@ -100,6 +102,7 @@ function EmptyCartSuggestions() {
 // compact form (icon, message, one button) and closes the drawer instead of
 // navigating, since the shopper is already on a shop page.
 export default function EmptyCartState({ variant = "page", onContinue }: { variant?: "page" | "drawer"; onContinue?: () => void }) {
+  const t = useT();
   const { shop, shopBasePath } = useShop();
   const compact = variant === "drawer";
   const button = `inline-flex items-center justify-center h-11 px-6 font-medium ${storeButtonClassName(shop)}`;
@@ -114,18 +117,18 @@ export default function EmptyCartState({ variant = "page", onContinue }: { varia
           <ShoppingBag className={`${compact ? "size-6" : "size-9"} text-accent-text`} {...iconStyleProps(shop?.iconStyle, 1.5)} aria-hidden="true" />
         </span>
         {compact ? (
-          <h3 className="text-lg font-semibold">Your cart is empty</h3>
+          <h3 className="text-lg font-semibold">{t("Your cart is empty")}</h3>
         ) : (
-          <h1 className="text-2xl font-semibold">Your cart is empty</h1>
+          <h1 className="text-2xl font-semibold">{t("Your cart is empty")}</h1>
         )}
-        <p className="text-foreground/75 max-w-sm">Add something you love and it will show up here.</p>
+        <p className="text-foreground/75 max-w-sm">{t("Add something you love and it will show up here.")}</p>
         {onContinue ? (
           <button type="button" onClick={onContinue} className={button}>
-            Continue shopping
+            {t("Continue shopping")}
           </button>
         ) : (
           <Link href={shopBasePath || "/"} className={button}>
-            Continue shopping
+            {t("Continue shopping")}
           </Link>
         )}
       </div>

@@ -11,6 +11,7 @@ import { FIELD_CLASS, TEXTAREA_CLASS, BUTTON_PRIMARY_CLASS, BUTTON_OUTLINE_CLASS
 import StorefrontPageShell from "@/components/StorefrontPageShell";
 import MapPicker from "@/components/MapPicker";
 import RegionSelect from "@/components/checkout/RegionSelect";
+import { useT } from "@/lib/i18n";
 
 interface AddressFormState {
   label: string;
@@ -24,6 +25,7 @@ interface AddressFormState {
 const EMPTY_FORM: AddressFormState = { label: "", address: "", regionId: null, area: "", latitude: null, longitude: null };
 
 export default function AddressesPage() {
+  const t = useT();
   const router = useRouter();
   const { shopSlug, shopBasePath } = useShop();
   const { customer, loading: authLoading } = useAuth();
@@ -41,7 +43,7 @@ export default function AddressesPage() {
   function refresh() {
     return listMyAddresses(shopSlug)
       .then(setAddresses)
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load addresses"));
+      .catch((err) => setError(err instanceof Error ? err.message : t("Failed to load addresses")));
   }
 
   useEffect(() => {
@@ -87,7 +89,7 @@ export default function AddressesPage() {
       setEditingId(null);
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save this address");
+      setError(err instanceof Error ? err.message : t("Could not save this address"));
     } finally {
       setSaving(false);
     }
@@ -98,24 +100,24 @@ export default function AddressesPage() {
       await deleteMyAddress(shopSlug, id);
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete this address");
+      setError(err instanceof Error ? err.message : t("Could not delete this address"));
     }
   }
 
   if (authLoading || !customer) {
-    return <p className="text-zinc-500">Loading…</p>;
+    return <p className="text-zinc-500">{t("Loading…")}</p>;
   }
 
   return (
     <StorefrontPageShell variant="medium">
       <Link href={`${shopBasePath}/account`} className="tap text-sm text-zinc-500 hover:text-accent-text mb-3 inline-block">
-        ← Back to account
+        {t("← Back to account")}
       </Link>
       <div className="flex items-center justify-between mb-4">
-        <h1 className="text-2xl font-semibold">Saved addresses</h1>
+        <h1 className="text-2xl font-semibold">{t("Saved addresses")}</h1>
         {editingId === null && (
           <button onClick={startNew} className={`h-9 max-md:h-11 px-3 rounded-lg text-sm cursor-pointer ${BUTTON_OUTLINE_CLASS}`}>
-            + Add address
+            {t("+ Add address")}
           </button>
         )}
       </div>
@@ -125,11 +127,11 @@ export default function AddressesPage() {
       {editingId !== null && (
         <form onSubmit={handleSave} className="rounded-lg border border-black/10 p-4 space-y-3 mb-4">
           <div>
-            <label className="text-sm font-medium block mb-1">Label (optional)</label>
+            <label className="text-sm font-medium block mb-1">{t("Label (optional)")}</label>
             <input
               value={form.label}
               onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))}
-              placeholder="e.g. Home, Office"
+              placeholder={t("e.g. Home, Office")}
               className={FIELD_CLASS}
             />
           </div>
@@ -148,7 +150,7 @@ export default function AddressesPage() {
             }
           />
           <div>
-            <label className="text-sm font-medium block mb-1">Address</label>
+            <label className="text-sm font-medium block mb-1">{t("Address")}</label>
             <textarea
               required
               rows={2}
@@ -160,20 +162,20 @@ export default function AddressesPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <RegionSelect value={form.regionId} onChange={(regionId) => setForm((f) => ({ ...f, regionId }))} />
             <div>
-              <label className="text-sm font-medium block mb-1">Area (optional)</label>
+              <label className="text-sm font-medium block mb-1">{t("Area (optional)")}</label>
               <input value={form.area} onChange={(e) => setForm((f) => ({ ...f, area: e.target.value }))} className={FIELD_CLASS} />
             </div>
           </div>
           <div className="flex gap-2">
             <button type="submit" disabled={saving} className={BUTTON_PRIMARY_CLASS}>
-              {saving ? "Saving…" : "Save address"}
+              {saving ? t("Saving…") : t("Save address")}
             </button>
             <button
               type="button"
               onClick={() => setEditingId(null)}
               className={`h-10 max-md:h-11 px-4 rounded-lg text-sm cursor-pointer ${BUTTON_OUTLINE_CLASS}`}
             >
-              Cancel
+              {t("Cancel")}
             </button>
           </div>
         </form>
@@ -181,7 +183,7 @@ export default function AddressesPage() {
 
       <div className="space-y-3">
         {addresses?.length === 0 && editingId === null && (
-          <p className="text-zinc-500">No saved addresses yet.</p>
+          <p className="text-zinc-500">{t("No saved addresses yet.")}</p>
         )}
         {addresses?.map((a) => (
           <div key={a.id} className="rounded-lg border border-black/10 p-4 flex justify-between gap-3">
@@ -195,10 +197,10 @@ export default function AddressesPage() {
             </div>
             <div className="flex flex-col gap-1 shrink-0">
               <button onClick={() => startEdit(a)} className="text-xs text-accent-text hover:underline cursor-pointer">
-                Edit
+                {t("Edit")}
               </button>
               <button onClick={() => handleDelete(a.id)} className="text-xs text-red-600 hover:underline cursor-pointer">
-                Delete
+                {t("Delete")}
               </button>
             </div>
           </div>

@@ -11,8 +11,11 @@ import { orderStatusLabel } from "@/lib/order-confirmation";
 import type { CustomerOrderSummary } from "@/lib/types";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
 import CurrencySymbol from "@/components/CurrencySymbol";
+import { useT, localeFor, useLanguage } from "@/lib/i18n";
 
 export default function OrderHistoryPage() {
+  const t = useT();
+  const language = useLanguage();
   const router = useRouter();
   const { shopSlug, shopBasePath } = useShop();
   const { customer, loading: authLoading } = useAuth();
@@ -28,24 +31,24 @@ export default function OrderHistoryPage() {
     if (!customer) return;
     getMyOrders(shopSlug)
       .then(setOrders)
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load orders"));
+      .catch((err) => setError(err instanceof Error ? err.message : t("Failed to load orders")));
   }, [shopSlug, customer]);
 
   if (authLoading || !customer) {
-    return <p className="text-zinc-500">Loading…</p>;
+    return <p className="text-zinc-500">{t("Loading…")}</p>;
   }
 
   return (
     <StorefrontPageShell variant="medium">
       <Link href={`${shopBasePath}/account`} className="tap text-sm text-zinc-500 hover:text-accent-text mb-3 inline-block">
-        ← Back to account
+        {t("← Back to account")}
       </Link>
-      <h1 className="text-2xl font-semibold mb-4">Order history</h1>
+      <h1 className="text-2xl font-semibold mb-4">{t("Order history")}</h1>
 
       {error && <p className="text-sm text-red-600">{error}</p>}
 
-      {orders === null && !error && <p className="text-zinc-500">Loading orders…</p>}
-      {orders !== null && orders.length === 0 && <p className="text-zinc-500">You haven&apos;t placed any orders yet.</p>}
+      {orders === null && !error && <p className="text-zinc-500">{t("Loading orders…")}</p>}
+      {orders !== null && orders.length === 0 && <p className="text-zinc-500">{t("You haven't placed any orders yet.")}</p>}
 
       <div className="space-y-3">
         {orders?.map((order) => (
@@ -56,11 +59,11 @@ export default function OrderHistoryPage() {
           >
             <div className="flex justify-between items-start">
               <div>
-                <p className="font-medium">Order #{order.shopOrderNumber}</p>
-                <p className="text-xs text-zinc-500">{new Date(order.createdAt).toLocaleDateString()}</p>
+                <p className="font-medium">{t("Order #{shopOrderNumber}", { shopOrderNumber: order.shopOrderNumber })}</p>
+                <p className="text-xs text-zinc-500">{new Date(order.createdAt).toLocaleDateString(language === "ar" ? localeFor(language) : undefined)}</p>
               </div>
               <div className="text-end">
-                <p className="text-sm">{orderStatusLabel(order.status, order.orderType)}</p>
+                <p className="text-sm">{orderStatusLabel(order.status, order.orderType, t)}</p>
                 <p className="font-medium">
                   {formatPriceAmount(order.total, order.currency)} <CurrencySymbol code={order.currency} />
                 </p>

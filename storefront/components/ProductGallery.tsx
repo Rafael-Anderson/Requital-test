@@ -5,6 +5,7 @@ import { X, ZoomIn } from "lucide-react";
 import { useShop } from "@/lib/shop-context";
 import { iconStyleProps } from "@/lib/icon-style";
 import StoreImage from "@/components/StoreImage";
+import { useT } from "@/lib/i18n";
 
 // Baymard's product-page research treats a real gallery (multiple angles +
 // a genuinely usable zoom) as close to non-negotiable — a shopper can't
@@ -30,6 +31,7 @@ export default function ProductGallery({
   altByUrl?: Record<string, string>;
   zoomEnabled: boolean;
 }) {
+  const t = useT();
   const { shop } = useShop();
   const [zoomed, setZoomed] = useState(false);
   const [hoverPos, setHoverPos] = useState<{ x: number; y: number } | null>(null);
@@ -70,7 +72,7 @@ export default function ProductGallery({
               key={`${url}-${i}`}
               type="button"
               onClick={() => onActiveIndexChange(i)}
-              aria-label={`View image ${i + 1}`}
+              aria-label={t("View image {n}", { n: i + 1 })}
               aria-current={i === activeIndex}
               className={`shrink-0 size-16 rounded-lg overflow-hidden border-2 transition-colors cursor-pointer ${
                 i === activeIndex ? "border-accent" : "border-transparent hover:border-black/15"
@@ -91,7 +93,7 @@ export default function ProductGallery({
             type="button"
             onClick={() => setZoomed(false)}
             className="tap absolute top-4 end-4 text-white cursor-pointer"
-            aria-label="Close"
+            aria-label={t("Close")}
           >
             <X className="size-6" {...iconStyleProps(shop?.iconStyle, 2)} />
           </button>

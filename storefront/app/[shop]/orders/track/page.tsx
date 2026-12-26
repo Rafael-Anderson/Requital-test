@@ -13,8 +13,11 @@ import DeliveryPhoto from "@/components/DeliveryPhoto";
 import CurrencySymbol from "@/components/CurrencySymbol";
 import { formatPriceAmount } from "@/lib/currency";
 import { orderStatusLabel } from "@/lib/order-confirmation";
+import { useT, rich, slotText, useLanguage } from "@/lib/i18n";
 
 function TrackOrderContent() {
+  const t = useT();
+  const language = useLanguage();
   const { shopSlug, shopBasePath, shop } = useShop();
   const { customer, loading: authLoading } = useAuth();
   const searchParams = useSearchParams();
@@ -32,16 +35,16 @@ function TrackOrderContent() {
   // PublicService.lookupOrder — no customerId/email/phone in that response).
   const [ownedByCurrentCustomer, setOwnedByCurrentCustomer] = useState(false);
 
-  async function handleLookup(t: string) {
-    if (!t.trim()) return;
+  async function handleLookup(code: string) {
+    if (!code.trim()) return;
     setLoading(true);
     setError(null);
     setOrder(null);
     try {
-      setOrder(await lookupOrder(t.trim()));
-      setOrderToken(t.trim());
+      setOrder(await lookupOrder(code.trim()));
+      setOrderToken(code.trim());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't find that order");
+      setError(err instanceof Error ? err.message : t("Couldn't find that order"));
     } finally {
       setLoading(false);
     }
@@ -83,24 +86,34 @@ function TrackOrderContent() {
   return (
     <StorefrontPageShell variant="narrow">
       <div className={AUTH_CARD_CLASS}>
-      <h1 className={`${AUTH_HEADING_CLASS} mb-2`}>Track your order</h1>
+      <h1 className={`${AUTH_HEADING_CLASS} mb-2`}>{t("Track your order")}</h1>
       {customer ? (
         <p className="text-sm text-zinc-500 mb-6">
-          Signed in as {customer.name}. Look up any order below by its tracking code, or see everything at once in
-          your{" "}
-          <Link href={`${shopBasePath}/account/orders`} className="text-accent-text hover:underline">
-            order history
-          </Link>
-          .
+          {rich(
+            t("Signed in as {name}. Look up any order below by its tracking code, or see everything at once in your {link}.", {
+              name: customer.name,
+            }),
+            {
+              link: (
+                <Link href={`${shopBasePath}/account/orders`} className="text-accent-text hover:underline">
+                  {t("order history")}
+                </Link>
+              ),
+            },
+          )}
         </p>
       ) : (
         <p className="text-sm text-zinc-500 mb-6">
-          Enter the tracking code from your order confirmation to check its status. No account needed. Already have
-          an account?{" "}
-          <Link href={`${shopBasePath}/account/login`} className="text-accent-text hover:underline">
-            Sign in
-          </Link>{" "}
-          to see your full order history instead of tracking one order at a time.
+          {rich(
+            t("Enter the tracking code from your order confirmation to check its status. No account needed. Already have an account? {link} to see your full order history instead of tracking one order at a time."),
+            {
+              link: (
+                <Link href={`${shopBasePath}/account/login`} className="text-accent-text hover:underline">
+                  {t("Sign in||in a sentence")}
+                </Link>
+              ),
+            },
+          )}
         </p>
       )}
 
@@ -114,18 +127,18 @@ function TrackOrderContent() {
         <input
           value={token}
           onChange={(e) => setToken(e.target.value)}
-          placeholder="Tracking code"
-          aria-label="Tracking code"
+          placeholder={t("Tracking code")}
+          aria-label={t("Tracking code")}
           className={`flex-1 ${FIELD_CLASS}`}
         />
         <button type="submit" disabled={loading} className={BUTTON_PRIMARY_CLASS}>
-          {loading ? "Looking up…" : "Track"}
+          {loading ? t("Looking up…") : t("Track")}
         </button>
       </form>
 
       {error && <p className="text-sm text-red-600 mt-4">{error}</p>}
       {!order && !error && shop && (
-        <p className="text-xs text-zinc-500 mt-4 max-md:text-sm">Orders from {shop.name} can be tracked here.</p>
+        <p className="text-xs text-zinc-500 mt-4 max-md:text-sm">{t("Orders from {name} can be tracked here.", { name: shop.name })}</p>
       )}
       </div>
 
@@ -133,35 +146,35 @@ function TrackOrderContent() {
         <div className="mt-6 rounded-lg border border-black/10 bg-background p-4 space-y-3">
           {ownedByCurrentCustomer && (
             <div className="flex items-center justify-between gap-3 -mt-1 -mx-1 mb-1 px-1 pb-3 border-b border-black/10">
-              <p className="text-xs text-accent-text">This is one of your orders.</p>
+              <p className="text-xs text-accent-text">{t("This is one of your orders.")}</p>
               <Link href={`${shopBasePath}/account/orders/${order.id}`} className="text-xs text-accent-text hover:underline shrink-0">
-                View full details →
+                {t("View full details →")}
               </Link>
             </div>
           )}
           <div>
-            <p className="text-xs text-zinc-500 uppercase tracking-wide">Order #{order.shopOrderNumber}</p>
-            <p className="font-medium">{orderStatusLabel(order.status, order.orderType)}</p>
+            <p className="text-xs text-zinc-500 uppercase tracking-wide">{t("Order #{shopOrderNumber}", { shopOrderNumber: order.shopOrderNumber })}</p>
+            <p className="font-medium">{orderStatusLabel(order.status, order.orderType, t)}</p>
           </div>
           <div className="text-sm space-y-1">
             <div className="flex justify-between">
-              <span className="text-zinc-500">Fulfillment</span>
-              <span className="capitalize">{order.orderType ?? "-"}</span>
+              <span className="text-zinc-500">{t("Fulfillment")}</span>
+              <span>{order.orderType ? (order.orderType === "pickup" ? t("Pickup") : t("Delivery")) : "-"}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-zinc-500">Location</span>
+              <span className="text-zinc-500">{t("Location")}</span>
               <span>{order.outletName}</span>
             </div>
             {order.estimatedTime && (
               <div className="flex justify-between">
-                <span className="text-zinc-500">Estimated time</span>
+                <span className="text-zinc-500">{t("Estimated time")}</span>
                 <span>{order.estimatedTime}</span>
               </div>
             )}
             {order.deliveryTimeSlot && (
               <div className="flex justify-between">
-                <span className="text-zinc-500">Time slot</span>
-                <span>{order.deliveryTimeSlot}</span>
+                <span className="text-zinc-500">{t("Time slot")}</span>
+                <span>{slotText(order.deliveryTimeSlot, language)}</span>
               </div>
             )}
           </div>
@@ -180,7 +193,7 @@ function TrackOrderContent() {
               </div>
             ))}
             <div className="flex justify-between font-medium pt-1">
-              <span>Total</span>
+              <span>{t("Total")}</span>
               <span>
                 {formatPriceAmount(order.total, order.currency)} <CurrencySymbol code={order.currency} />
               </span>
@@ -198,11 +211,18 @@ function TrackOrderContent() {
           {!customer && order.hasAccount && (
             <div className="border-t border-black/10 pt-3">
               <p className="text-xs text-zinc-500">
-                This order is linked to an account on {shop?.name ?? "this store"}.{" "}
-                <Link href={`${shopBasePath}/account/login`} className="text-accent-text hover:underline">
-                  Sign in
-                </Link>{" "}
-                to see all your orders in one place.
+                {rich(
+                  t("This order is linked to an account on {shop}. {link} to see all your orders in one place.", {
+                    shop: shop?.name ?? t("this store"),
+                  }),
+                  {
+                    link: (
+                      <Link href={`${shopBasePath}/account/login`} className="text-accent-text hover:underline">
+                        {t("Sign in||in a sentence")}
+                      </Link>
+                    ),
+                  },
+                )}
               </p>
             </div>
           )}
@@ -213,8 +233,9 @@ function TrackOrderContent() {
 }
 
 export default function TrackOrderPage() {
+  const t = useT();
   return (
-    <Suspense fallback={<p className="text-zinc-500">Loading…</p>}>
+    <Suspense fallback={<p className="text-zinc-500">{t("Loading…")}</p>}>
       <TrackOrderContent />
     </Suspense>
   );

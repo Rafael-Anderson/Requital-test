@@ -1,3 +1,4 @@
+import { inEnglish, type Say } from "./i18n/text";
 import { resolvePaymentMethods } from "./payment-methods";
 import type { Outlet, OrderType } from "./types";
 
@@ -46,13 +47,13 @@ export function effectiveOrderType(options: FulfilmentOptions, preferred: OrderT
   return null;
 }
 
-export function fulfilmentUnavailableMessage(reason: FulfilmentReason | undefined): string {
+export function fulfilmentUnavailableMessage(reason: FulfilmentReason | undefined, t: Say = inEnglish): string {
   switch (reason) {
     case "no_payment_methods":
-      return "No payment method is available right now, so orders cannot be placed.";
+      return t("No payment method is available right now, so orders cannot be placed.");
     case "no_outlet":
-      return "This shop is not taking orders right now.";
+      return t("This shop is not taking orders right now.");
     default:
-      return "Neither delivery nor pickup is available right now, so orders cannot be placed.";
+      return t("Neither delivery nor pickup is available right now, so orders cannot be placed.");
   }
 }

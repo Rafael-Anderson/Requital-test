@@ -6,6 +6,8 @@ import { isLocalHost } from "@/lib/is-local-host";
 import { CollectionSeedProvider, type CollectionSeed } from "./collection-seed";
 import { buildCollectionMetadata, canonicalUrlFor } from "@/lib/seo";
 import { breadcrumbJsonLd } from "@/lib/structured-data";
+import { textFor } from "@/lib/i18n/server";
+import { basePathOf, readShopParam } from "@/lib/i18n/address";
 import JsonLd from "@/components/JsonLd";
 import RenderWhenShopLoaded from "@/components/RenderWhenShopLoaded";
 import { notFoundIfMissing } from "@/lib/not-found-gate";
@@ -30,7 +32,7 @@ export async function generateMetadata({
   } catch {
     // Unknown slug or unreachable shop - the page body renders its own empty
     // state; metadata falls back rather than failing the render.
-    return { title: "Collection" };
+    return { title: textFor(shopSlug)("Collection") };
   }
 }
 
@@ -52,7 +54,8 @@ export default async function CollectionLayout({
     );
     if (missing) {
       const host = ((await headers()).get("host") ?? "").split(":")[0];
-      permanentRedirect(isLocalHost(host) ? `/${shopSlug}` : "/");
+      const { shopSlug: own, language } = readShopParam(shopSlug);
+      permanentRedirect(basePathOf(isLocalHost(host) ? `/${own}` : "/", own, language) || "/");
     }
   }
   // A missing collection is a real 404 (see lib/not-found-gate.ts); the probe
@@ -94,7 +97,7 @@ async function collectionBreadcrumb(shopSlug: string, slug: string) {
     const url = canonicalUrlFor(shop, `/collections/${collection.slug}`);
     if (!home || !url) return null;
     return breadcrumbJsonLd([
-      { name: "Home", url: home },
+      { name: textFor(shopSlug)("Home"), url: home },
       { name: collection.name, url },
     ]);
   } catch {

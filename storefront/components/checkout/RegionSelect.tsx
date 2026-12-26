@@ -2,6 +2,7 @@
 
 import { useShop } from "@/lib/shop-context";
 import { FIELD_CLASS } from "./checkout-field-styles";
+import { useT, useLanguage } from "@/lib/i18n";
 
 // The region (emirate, province, governorate...) picker. Its options and its
 // label come from the shop's own country via useShop(); nothing here knows which
@@ -22,11 +23,13 @@ export default function RegionSelect({
   required?: boolean;
   className?: string;
 }) {
+  const t = useT();
+  const language = useLanguage();
   const { regions, regionLabel } = useShop();
   if (regions.length === 0) return null;
   return (
     <div>
-      <label htmlFor="checkout-region" className="text-sm font-medium block mb-1">{regionLabel}</label>
+      <label htmlFor="checkout-region" className="text-sm font-medium block mb-1">{t(regionLabel)}</label>
       <select
         id="checkout-region"
         required={required}
@@ -35,11 +38,11 @@ export default function RegionSelect({
         className={className}
       >
         <option value="" disabled>
-          Select {regionLabel.toLowerCase()}
+          {t("Select {regionLabel}", { regionLabel: t(regionLabel).toLowerCase() })}
         </option>
         {regions.map((r) => (
           <option key={r.id} value={r.id}>
-            {r.nameEn}
+            {language === "ar" ? r.nameAr : r.nameEn}
           </option>
         ))}
       </select>

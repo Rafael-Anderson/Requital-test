@@ -10,6 +10,7 @@
 // the widget script fails to load (never a broken or blank row).
 import { useCallback, useState } from "react";
 import TamaraWidget from "./TamaraWidget";
+import { useT } from "@/lib/i18n";
 
 // TEMPORARY kill switch: the Tamara widget shipped (PR #129) verified only
 // via doc-matching + a live-script identifier check (cdn.tamara.co/widget-v2/tamara-widget.js
@@ -29,6 +30,7 @@ export default function BnplWidgetCard({
   tamaraPublicKey: string | null;
   price: string;
 }) {
+  const t = useT();
   const [tamaraFailed, setTamaraFailed] = useState(false);
   // Stable so the widget's own effect does not reload the script on every
   // unrelated parent re-render.
@@ -39,7 +41,7 @@ export default function BnplWidgetCard({
 
   return (
     <div className="mt-4 theme-round-lg border border-stroke p-4">
-      <p className="text-sm font-semibold text-product-name">Buy Now Pay Later!</p>
+      <p className="text-sm font-semibold text-product-name">{t("Buy Now Pay Later!")}</p>
       <div className="mt-2">
         <TamaraWidget publicKey={tamaraPublicKey!} price={price} onLoadError={onTamaraError} />
       </div>

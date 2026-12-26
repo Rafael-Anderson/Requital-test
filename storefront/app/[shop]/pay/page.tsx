@@ -12,6 +12,7 @@ import {
   AUTH_HEADING_CLASS,
   BUTTON_PRIMARY_CLASS,
 } from "@/lib/form-styles";
+import { useT } from "@/lib/i18n";
 
 // The landing page for a merchant-sent payment link, and the gateway's cancel
 // target. Lives under [shop] rather than at the app root because proxy.ts
@@ -23,6 +24,7 @@ import {
 // ([shop]/survey, [shop]/orders/track, [shop]/cart/recover) rather than
 // inventing a path segment.
 function PayContent() {
+  const t = useT();
   const searchParams = useSearchParams();
   const token = searchParams.get("token") ?? "";
 
@@ -36,7 +38,7 @@ function PayContent() {
   const [starting, setStarting] = useState(false);
   const shownError = token
     ? error
-    : "This payment link is missing its token.";
+    : t("This payment link is missing its token.");
 
   useEffect(() => {
     if (!token) return;
@@ -51,7 +53,7 @@ function PayContent() {
       .catch((err: unknown) => {
         if (!cancelled) {
           setError(
-            err instanceof Error ? err.message : "Couldn't find that payment link",
+            err instanceof Error ? err.message : t("Couldn't find that payment link"),
           );
         }
       })
@@ -76,7 +78,7 @@ function PayContent() {
       setSummary(await getPaymentLinkSummary(token));
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Couldn't start the payment",
+        err instanceof Error ? err.message : t("Couldn't start the payment"),
       );
       setStarting(false);
     }
@@ -91,16 +93,16 @@ function PayContent() {
   return (
     <StorefrontPageShell variant="narrow">
       <div className={AUTH_CARD_CLASS}>
-        <h1 className={`${AUTH_HEADING_CLASS} mb-2`}>Complete your payment</h1>
+        <h1 className={`${AUTH_HEADING_CLASS} mb-2`}>{t("Complete your payment")}</h1>
 
-        {loading && <p className="text-sm text-zinc-500">Loading…</p>}
+        {loading && <p className="text-sm text-zinc-500">{t("Loading…")}</p>}
 
         {!loading && shownError && (
           <div role="alert" className="space-y-3">
             <p className="text-sm text-red-600">{shownError}</p>
             {token && !summary && (
               <button type="button" onClick={retry} className="tap text-sm font-medium text-accent-text hover:underline cursor-pointer">
-                Try again
+                {t("Try again")}
               </button>
             )}
           </div>
@@ -109,8 +111,9 @@ function PayContent() {
         {!loading && summary && (
           <div className="space-y-4">
             <p className="text-sm text-zinc-500">
-              Order #{summary.shopOrderNumber}
-              {summary.shopName ? ` from ${summary.shopName}` : ""}
+              {summary.shopName
+                ? t("Order {number} from {shop}", { number: `#${summary.shopOrderNumber}`, shop: summary.shopName })
+                : t("Order #{shopOrderNumber}", { shopOrderNumber: summary.shopOrderNumber })}
             </p>
             <p className="text-2xl font-semibold">
               {formatPriceAmount(summary.total, summary.currency)}{" "}
@@ -119,14 +122,13 @@ function PayContent() {
 
             {summary.alreadyPaid && (
               <p className="text-sm text-green-700">
-                This order has already been paid. Nothing further is owed.
+                {t("This order has already been paid. Nothing further is owed.")}
               </p>
             )}
 
             {!summary.alreadyPaid && summary.expired && (
               <p className="text-sm text-red-600">
-                This payment link has expired. Ask the shop to send you a new
-                one.
+                {t("This payment link has expired. Ask the shop to send you a new one.")}
               </p>
             )}
 
@@ -137,7 +139,7 @@ function PayContent() {
                 disabled={starting}
                 className={BUTTON_PRIMARY_CLASS}
               >
-                {starting ? "Redirecting…" : "Pay now"}
+                {starting ? t("Redirecting…") : t("Pay now")}
               </button>
             )}
           </div>
@@ -148,8 +150,9 @@ function PayContent() {
 }
 
 export default function PayPage() {
+  const t = useT();
   return (
-    <Suspense fallback={<p className="text-zinc-500">Loading…</p>}>
+    <Suspense fallback={<p className="text-zinc-500">{t("Loading…")}</p>}>
       <PayContent />
     </Suspense>
   );

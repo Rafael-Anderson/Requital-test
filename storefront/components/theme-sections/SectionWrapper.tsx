@@ -9,6 +9,7 @@ import { isTrustedAdminOrigin } from "@/lib/theme-preview-origin";
 import { resolveScheme } from "@/lib/theme-color-scheme";
 import { sectionRect } from "@/lib/preview-section-selection";
 import type { SectionSettings } from "@/lib/theme-config-types";
+import { useT } from "@/lib/i18n";
 
 // Bug 9 fix: Header/Footer (ThemeDrivenHeader.tsx/ThemeDrivenFooter.tsx)
 // used to have their own bespoke, solid-only copy of this logic - a
@@ -113,6 +114,7 @@ export default function SectionWrapper({
   settings: SectionSettings;
   children: ReactNode;
 }) {
+  const t = useT();
   const { previewMode, themeConfig } = useShop();
   const spacing = settings.spacing ?? {};
   const visibility = settings.visibility ?? "both";
@@ -286,7 +288,7 @@ export default function SectionWrapper({
         <button
           ref={setHandleRef}
           type="button"
-          aria-label="Drag to reorder section"
+          aria-label={"Drag to reorder section"}
           onPointerDown={handleHandlePointerDown}
           className="absolute start-2 top-2 z-10 flex size-7 cursor-grab items-center justify-center rounded-md border border-black/10 bg-white/90 opacity-0 shadow-sm transition-opacity group-hover/section:opacity-100 active:cursor-grabbing"
           style={{ touchAction: "none" }}

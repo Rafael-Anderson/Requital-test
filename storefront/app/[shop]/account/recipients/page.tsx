@@ -12,22 +12,24 @@ import type { MyRecipients, SavedRecipient, SaveRecipientInput } from "@/lib/typ
 import { BUTTON_PRIMARY_CLASS, BUTTON_OUTLINE_CLASS } from "@/lib/form-styles";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
 import RecipientForm, { dayOfMonth } from "@/components/RecipientForm";
+import { useT, rich } from "@/lib/i18n";
 
 const SMALL = `h-9 max-md:h-11 px-3 rounded-lg text-sm cursor-pointer disabled:opacity-50 ${BUTTON_OUTLINE_CLASS}`;
 
 // Why a reminder that was asked for cannot be sent yet: they only go to a
 // confirmed address.
 function EmailNeeded({ shopSlug, email }: { shopSlug: string; email: string | null }) {
+  const t = useT();
   const [state, setState] = useState<"idle" | "sent" | "failed">("idle");
   return (
     <div className="rounded-lg border border-amber-300 bg-amber-50 text-amber-950 p-4 mb-4 text-sm space-y-2" data-testid="email-needed">
       {!email ? (
-        <p>Reminders come by email. Add your email address in your account to get them.</p>
+        <p>{t("Reminders come by email. Add your email address in your account to get them.")}</p>
       ) : state === "sent" ? (
-        <p role="status">Check your inbox and open the link to confirm your email.</p>
+        <p role="status">{t("Check your inbox and open the link to confirm your email.")}</p>
       ) : (
         <>
-          <p>Confirm your email so we can send your reminders to {email}.</p>
+          <p>{t("Confirm your email so we can send your reminders to {email}.", { email })}</p>
           <button
             type="button"
             onClick={() =>
@@ -38,9 +40,9 @@ function EmailNeeded({ shopSlug, email }: { shopSlug: string; email: string | nu
             }
             className={SMALL}
           >
-            Send me the link
+            {t("Send me the link")}
           </button>
-          {state === "failed" && <p role="alert">Could not send the link. Try again in a minute.</p>}
+          {state === "failed" && <p role="alert">{t("Could not send the link. Try again in a minute.")}</p>}
         </>
       )}
     </div>
@@ -48,6 +50,7 @@ function EmailNeeded({ shopSlug, email }: { shopSlug: string; email: string | nu
 }
 
 function Recipients() {
+  const t = useT();
   const router = useRouter();
   const forId = Number(useSearchParams().get("gift")) || null;
   const { shopSlug, shopBasePath, shop, autoDiscounts = [] } = useShop();
@@ -70,7 +73,7 @@ function Recipients() {
   const load = () =>
     listMyRecipients(shopSlug)
       .then(setData)
-      .catch((err) => setError(err instanceof Error ? err.message : "Could not load the people you saved"));
+      .catch((err) => setError(err instanceof Error ? err.message : t("Could not load the people you saved")));
 
   useEffect(() => {
     if (customer) void load();
@@ -100,7 +103,7 @@ function Recipients() {
       await deleteMyRecipient(shopSlug, id);
       setDeleting(null);
       await load();
-    }, "Could not delete this person");
+    }, t("Could not delete this person"));
 
   function chooseGift(id: number) {
     rememberGiftFor(shopSlug, id);
@@ -113,15 +116,15 @@ function Recipients() {
       const { lines, missing } = orderAgainLines(last, autoDiscounts);
       rememberGiftFor(shopSlug, person.id);
       if (lines.length === 0) {
-        setError(`What you sent ${person.name} last time is not available now. Choose something new.`);
+        setError(t("What you sent {name} last time is not available now. Choose something new.", { name: person.name }));
         return;
       }
       for (const l of lines) addItem(l.item, l.quantity, last.outletId);
       if (missing > 0) setPartial(true);
       else router.push(`${shopBasePath}/cart`);
-    }, "Could not open the last order");
+    }, t("Could not open the last order"));
 
-  if (authLoading || !customer) return <p className="text-zinc-500">Loading…</p>;
+  if (authLoading || !customer) return <p className="text-zinc-500">{t("Loading…")}</p>;
 
   const canEdit = shop?.giftOptions === true;
   const editedId = editing === null || editing === "new" ? null : editing.id;
@@ -131,23 +134,24 @@ function Recipients() {
   return (
     <StorefrontPageShell variant="medium">
       <Link href={`${shopBasePath}/account`} className="tap text-sm text-zinc-500 hover:text-accent-text mb-3 inline-block">
-        ← Back to account
+        {t("← Back to account")}
       </Link>
       <div className="flex items-center justify-between gap-3 mb-1">
-        <h1 className="text-2xl font-semibold">People you send gifts to</h1>
+        <h1 className="text-2xl font-semibold">{t("People you send gifts to")}</h1>
         {canEdit && editing === null && (
           <button type="button" onClick={() => setEditing("new")} className={`${SMALL} shrink-0`}>
-            Add someone
+            {t("Add someone")}
           </button>
         )}
       </div>
-      <p className="text-sm text-zinc-600 mb-4">Only for your own orders here. We never write to them.</p>
+      <p className="text-sm text-zinc-600 mb-4">{t("Only for your own orders here. We never write to them.")}</p>
 
       {error && <p role="alert" className="text-sm text-red-600 mb-3">{error}</p>}
       {partial && (
         <p role="status" className="text-sm rounded-lg border border-black/10 p-4 mb-4">
-          Some of last time&apos;s items are not available now. The rest are in your{" "}
-          <Link href={`${shopBasePath}/cart`} className="underline text-accent-text">cart</Link>.
+          {rich(t("Some of last time's items are not available now. The rest are in your {cart}."), {
+            cart: <Link href={`${shopBasePath}/cart`} className="underline text-accent-text">{t("cart||in a sentence")}</Link>,
+          })}
         </p>
       )}
       {wantsReminders && !customer.emailVerified && <EmailNeeded shopSlug={shopSlug} email={customer.email} />}
@@ -163,9 +167,9 @@ function Recipients() {
         />
       )}
 
-      {data === null && !error && <p className="text-zinc-500">Loading…</p>}
+      {data === null && !error && <p className="text-zinc-500">{t("Loading…")}</p>}
       {data !== null && people.length === 0 && editing === null && (
-        <p className="text-zinc-600">Nobody saved yet. Add someone here, or tick &quot;Save this person&quot; when you order a gift.</p>
+        <p className="text-zinc-600">{t("Nobody saved yet. Add someone here, or tick \"Save this person\" when you order a gift.")}</p>
       )}
 
       <ul className="space-y-3">
@@ -186,9 +190,9 @@ function Recipients() {
               <ul className="text-sm space-y-1">
                 {p.occasions.map((o) => (
                   <li key={o.id}>
-                    <span className="font-medium">{o.name}</span>, {dayOfMonth(o)}
+                    <span className="font-medium">{o.name}</span>, {dayOfMonth(o, t)}
                     {data?.reminders && o.remind && (
-                      <span className="text-zinc-600"> (reminder {o.remindDaysBefore} days before)</span>
+                      <span className="text-zinc-600"> {t("(reminder {remindDaysBefore} days before)", { remindDaysBefore: o.remindDaysBefore })}</span>
                     )}
                   </li>
                 ))}
@@ -196,9 +200,9 @@ function Recipients() {
             )}
             {deleting === p.id ? (
               <div className="flex flex-wrap items-center gap-2">
-                <p className="text-sm w-full">Delete {p.name} and their dates?</p>
-                <button type="button" disabled={busy} onClick={() => remove(p.id)} className={`${SMALL} text-red-600`}>Delete</button>
-                <button type="button" onClick={() => setDeleting(null)} className={SMALL}>Keep</button>
+                <p className="text-sm w-full">{t("Delete {name} and their dates?", { name: p.name })}</p>
+                <button type="button" disabled={busy} onClick={() => remove(p.id)} className={`${SMALL} text-red-600`}>{t("Delete")}</button>
+                <button type="button" onClick={() => setDeleting(null)} className={SMALL}>{t("Keep")}</button>
               </div>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
@@ -209,16 +213,16 @@ function Recipients() {
                     onClick={() => (p.hasOrder ? orderAgain(p) : chooseGift(p.id))}
                     className={BUTTON_PRIMARY_CLASS}
                   >
-                    {p.hasOrder ? "Order again" : "Choose a gift"}
+                    {p.hasOrder ? t("Order again") : t("Choose a gift")}
                   </button>
                 )}
                 {canEdit && p.hasOrder && (
-                  <button type="button" onClick={() => chooseGift(p.id)} className={SMALL}>Something new</button>
+                  <button type="button" onClick={() => chooseGift(p.id)} className={SMALL}>{t("Something new")}</button>
                 )}
                 {canEdit && (
-                  <button type="button" onClick={() => setEditing(p)} className={SMALL} aria-label={`Edit ${p.name}`}>Edit</button>
+                  <button type="button" onClick={() => setEditing(p)} className={SMALL} aria-label={t("Edit {name}", { name: p.name })}>{t("Edit")}</button>
                 )}
-                <button type="button" onClick={() => setDeleting(p.id)} className={`${SMALL} text-red-600`} aria-label={`Delete ${p.name}`}>Delete</button>
+                <button type="button" onClick={() => setDeleting(p.id)} className={`${SMALL} text-red-600`} aria-label={t("Delete {name}", { name: p.name })}>{t("Delete")}</button>
               </div>
             )}
           </li>
@@ -229,8 +233,9 @@ function Recipients() {
 }
 
 export default function RecipientsPage() {
+  const t = useT();
   return (
-    <Suspense fallback={<p className="text-zinc-500">Loading…</p>}>
+    <Suspense fallback={<p className="text-zinc-500">{t("Loading…")}</p>}>
       <Recipients />
     </Suspense>
   );

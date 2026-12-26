@@ -2,8 +2,12 @@
 
 import { useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useT, localeFor, useLanguage } from "@/lib/i18n";
 
-const WEEKDAY_LABELS = ["S", "M", "T", "W", "T", "F", "S"];
+const WEEKDAY_LABELS = {
+  en: ["S", "M", "T", "W", "T", "F", "S"],
+  ar: ["ح", "ن", "ث", "ر", "خ", "ج", "س"],
+};
 
 function toDateStr(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -38,6 +42,8 @@ export default function DeliveryDateCalendar({
   // Said with the date to a screen reader: "full", "closed".
   noteOf?: (date: string) => string | null;
 }) {
+  const t = useT();
+  const language = useLanguage();
   const today = useMemo(() => parseDateStr(minDate), [minDate]);
   const [viewMonth, setViewMonth] = useState(() =>
     startOfMonth(value ? parseDateStr(value) : today),
@@ -86,11 +92,11 @@ export default function DeliveryDateCalendar({
     switch (e.key) {
       case "ArrowRight":
         e.preventDefault();
-        moveFocus(1);
+        moveFocus(language === "ar" ? -1 : 1);
         break;
       case "ArrowLeft":
         e.preventDefault();
-        moveFocus(-1);
+        moveFocus(language === "ar" ? 1 : -1);
         break;
       case "ArrowDown":
         e.preventDefault();
@@ -115,25 +121,25 @@ export default function DeliveryDateCalendar({
           type="button"
           onClick={() => goToMonth(-1)}
           disabled={isCurrentMonth}
-          aria-label="Previous month"
+          aria-label={t("Previous month")}
           className="tap p-1 rounded-md hover:bg-black/5 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
         >
-          <ChevronLeft className="size-4" />
+          <ChevronLeft className="turns size-4" />
         </button>
         <span className="text-sm font-medium">
-          {viewMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" })}
+          {viewMonth.toLocaleDateString(language === "ar" ? localeFor(language) : undefined, { month: "long", year: "numeric" })}
         </span>
         <button
           type="button"
           onClick={() => goToMonth(1)}
-          aria-label="Next month"
+          aria-label={t("Next month")}
           className="tap p-1 rounded-md hover:bg-black/5 cursor-pointer"
         >
-          <ChevronRight className="size-4" />
+          <ChevronRight className="turns size-4" />
         </button>
       </div>
       <div className="grid grid-cols-7 gap-1 mb-1">
-        {WEEKDAY_LABELS.map((w, i) => (
+        {WEEKDAY_LABELS[language].map((w, i) => (
           <div key={i} className="text-center text-xs text-zinc-500">
             {w}
           </div>
@@ -158,7 +164,7 @@ export default function DeliveryDateCalendar({
               onClick={() => selectDate(d)}
               onFocus={() => setFocusedDate(dateStr)}
               aria-selected={isSelected}
-              aria-label={[d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }), noteOf?.(dateStr)].filter(Boolean).join(", ")}
+              aria-label={[d.toLocaleDateString(language === "ar" ? localeFor(language) : undefined, { weekday: "long", month: "long", day: "numeric" }), noteOf?.(dateStr)].filter(Boolean).join(", ")}
               className={`aspect-square max-md:aspect-auto max-md:h-11 rounded-md text-sm cursor-pointer transition-colors flex items-center justify-center ${
                 isSelected
                   ? "bg-accent text-accent-foreground font-medium"

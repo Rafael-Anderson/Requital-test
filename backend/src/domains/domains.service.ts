@@ -17,6 +17,9 @@ export interface ResolvedHost {
   subdomain: string;
   // Host (no scheme) every public storefront URL of this shop should be on.
   canonicalHost: string;
+  // Set only when the shop sells in Arabic: its pages are then also at /ar/...
+  // (first = the home page opens in Arabic). See docs/reference/arabic.md.
+  arabic?: { first: boolean };
 }
 
 // resolveSubdomain is hit on EVERY storefront request (storefront/proxy.ts) and
@@ -85,7 +88,7 @@ export class DomainsService {
     if (domain.endsWith(suffix)) {
       const subdomain = domain.slice(0, -suffix.length);
       const rows = await this.db.query<RowDataPacket[]>(
-        `SELECT subdomain, customDomain, domainType, customDomainStatus FROM shop WHERE subdomain = ? LIMIT 1`,
+        `SELECT subdomain, customDomain, domainType, customDomainStatus, arabicEnabled, arabicFirst FROM shop WHERE subdomain = ? LIMIT 1`,
         [subdomain],
       );
       return rows.length > 0 ? this.hitOf({ ...rows[0], subdomain }) : null;
@@ -101,7 +104,7 @@ export class DomainsService {
     for (const candidate of [domain, twin]) {
       if (!candidate.includes('.')) continue;
       const rows = await this.db.query<RowDataPacket[]>(
-        `SELECT subdomain, customDomain, domainType, customDomainStatus FROM shop
+        `SELECT subdomain, customDomain, domainType, customDomainStatus, arabicEnabled, arabicFirst FROM shop
          WHERE customDomain = ? AND domainType = 'custom' AND customDomainStatus = 'verified' LIMIT 1`,
         [candidate],
       );
@@ -120,6 +123,9 @@ export class DomainsService {
     return {
       subdomain: row.subdomain as string,
       canonicalHost: new URL(origin).host,
+      ...(row.arabicEnabled
+        ? { arabic: { first: Boolean(row.arabicFirst) } }
+        : {}),
     };
   }
 

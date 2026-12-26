@@ -3,7 +3,7 @@ import { join } from 'path';
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { ADMIN_URL, STOREFRONT_URL } from '../urls';
 import { phoneProblems as measure, type PhoneProblem } from '../phone-rules';
-import { LOOKS, ROLES, SHOPPER, flowerSvg, renewLogin, seedPhoneShop, wearLook, type Look, type PhoneSeed, type Role } from '../phone-seed';
+import { LOOKS, ROLES, SHOPPER, flowerSvg, renewLogin, seedPhoneShop, speakArabic, wearLook, type Look, type PhoneSeed, type Role } from '../phone-seed';
 import { adminRoutesFor, adminUrl, storefrontUrls } from '../phone-routes';
 
 // Every admin page, for every role that can open it, and the shop front in each of its
@@ -186,9 +186,9 @@ for (const who of ['guest', ...ROLES, 'platform'] as const) {
 // layout, and in each template the pages whose look the template changes.
 const SIGNED_OUT = /^\/account\/(login|register|forgot-password|reset-password|verify-email)/;
 // Pages with a part that only shows after a tap.
-const STORE_MORE: Record<string, (page: Page) => Promise<unknown>> = {
-  '/checkout': (page) => page.getByLabel('Someone else, as a gift').check({ timeout: 10_000 }),
-  '/account/recipients': (page) => page.getByRole('button', { name: /^Edit / }).first().click({ timeout: 10_000 }),
+const STORE_MORE: Record<string, (page: Page, said: (english: string) => string) => Promise<unknown>> = {
+  '/checkout': (page, said) => page.getByLabel(said('Someone else, as a gift')).check({ timeout: 10_000 }),
+  '/account/recipients': (page, said) => page.getByRole('button', { name: new RegExp(`^${said('Edit {name}').split('{')[0]}`) }).first().click({ timeout: 10_000 }),
 };
 const STORE_OPENS = ['Open menu', 'Search', 'Cart', 'Open cart', 'Filters', 'Filter', 'Sort', 'Gifts', 'Occasions', 'Show all menu'];
 
@@ -252,8 +252,36 @@ async function checkBuilder(browser: Browser, found: Found[]) {
   await context.close();
 }
 
-async function checkShop(browser: Browser, look: Look, found: Found[]) {
-  const urls = storefrontUrls(seed, look === 'classic' ? 'all' : 'main').filter((u) => !only || only.includes(u.route));
+// The Arabic of our own texts, to find a button by its name on an Arabic page.
+const TEXTS = Object.assign({}, ...Object.values((JSON.parse(readFileSync(join(__dirname, '../../i18n/shopper-arabic.json'), 'utf8')) as { sections: Record<string, Record<string, string>> }).sections)) as Record<string, string>;
+
+// English left on an Arabic page. Names, codes and addresses people typed stay as they were typed.
+const TYPED = /@|https?:|\.com|^(AED|English|EN|WhatsApp|Apple|Google|Tabby|Tamara|Visa|TRN|cm)$|PHONE-|Villa 12|Jumeirah|Corniche|Lovely|Happy birthday|No card please|Please call|Mansoori|Hassan|Suwaidi|Rashid|Featherston|Noura|Playwright|\(SMS\)|^Birthday of|^[0-9A-F]{32}$/i;
+const englishLeft = (page: Page) =>
+  page.evaluate((typed) => {
+    const skip = new RegExp(typed, 'i');
+    const left: string[] = [];
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const text = (node.textContent ?? '').replace(/\s+/g, ' ').trim();
+      const holder = node.parentElement;
+      if (!/[A-Za-z]{2}/.test(text) || skip.test(text) || !holder || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(holder.tagName) || !holder.checkVisibility()) continue;
+      left.push(text.slice(0, 80));
+    }
+    for (const e of document.querySelectorAll('[aria-label], [placeholder], [title], img[alt]'))
+      for (const name of ['aria-label', 'placeholder', 'title', 'alt']) {
+        const text = e.getAttribute(name) ?? '';
+        if (/[A-Za-z]{2}/.test(text) && !skip.test(text) && e.checkVisibility() && !e.closest('nextjs-portal')) left.push(`${name}: ${text.slice(0, 80)}`);
+      }
+    return [...new Set(left)];
+  }, TYPED.source);
+
+async function checkShop(browser: Browser, look: Look, found: Found[], arabic = false) {
+  const said = (english: string) => (arabic ? (TEXTS[english] ?? english) : english);
+  const shop = `${arabic ? 'arabic ' : ''}shop ${look}`;
+  const urls = storefrontUrls(seed, look === 'classic' ? 'all' : 'main')
+    .filter((u) => !only || only.includes(u.route))
+    .map((u) => (arabic ? { ...u, url: u.url.replace(`/${seed.subdomain}`, `/${seed.subdomain}/ar`) } : u));
   const cart = {
     outletId: seed.outletId, discountCode: null, giftCardCode: null,
     items: [
@@ -293,15 +321,16 @@ async function checkShop(browser: Browser, look: Look, found: Found[]) {
             for (const width of WIDTHS) {
               await page.setViewportSize({ width, height: 812 });
               await page.waitForTimeout(80);
-              for (const p of await phoneProblems(page)) found.push({ ...p, at: `shop ${look} ${route} at ${width}px` });
+              for (const p of await phoneProblems(page)) found.push({ ...p, at: `${shop} ${route} at ${width}px` });
             }
+            if (arabic) for (const what of await englishLeft(page)) found.push({ rule: 'still-english', what, size: '', at: `${shop} ${route}` });
             const more = STORE_MORE[route];
             if (more) {
-              await more(page);
+              await more(page, said);
               for (const width of WIDTHS) {
                 await page.setViewportSize({ width, height: 812 });
                 await page.waitForTimeout(80);
-                for (const p of await phoneProblems(page)) found.push({ ...p, at: `shop ${look} ${route}, opened, at ${width}px` });
+                for (const p of await phoneProblems(page)) found.push({ ...p, at: `${shop} ${route}, opened, at ${width}px` });
               }
             }
             if (SHOTS) {
@@ -309,22 +338,22 @@ async function checkShop(browser: Browser, look: Look, found: Found[]) {
               await page.setViewportSize({ width: 390, height: 844 });
               if (route !== '/') await page.getByRole('button', { name: /^(accept|decline)/i }).first().click({ timeout: 800 }).catch(() => undefined);
               await page.waitForTimeout(150);
-              await page.screenshot({ path: join(SHOTS, `${look}${route.replace(/\W+/g, '_')}.png`), fullPage: true });
+              await page.screenshot({ path: join(SHOTS, `${arabic ? 'ar_' : ''}${look}${route.replace(/\W+/g, '_')}.png`), fullPage: true });
             }
             if (route !== '/' && route !== '/collections/[slug]') continue;
             await page.setViewportSize({ width: 320, height: 640 });
             for (const name of STORE_OPENS) {
-              const button = page.getByRole('button', { name: new RegExp(`^${name}`, 'i') }).first();
+              const button = page.getByRole('button', { name: new RegExp(`^${said(name)}`, 'i') }).first();
               if (!(await button.isVisible().catch(() => false))) continue;
               await button.click({ timeout: 2_000 }).catch(() => undefined);
               await page.waitForTimeout(500);
-              for (const p of await phoneProblems(page)) found.push({ ...p, at: `shop ${look} ${route}, "${name}" open, at 320px` });
-              if (SHOTS) await page.screenshot({ path: join(SHOTS, `open_${look}${route.replace(/\W+/g, '_')}_${name.replace(' ', '_')}.png`) });
+              for (const p of await phoneProblems(page)) found.push({ ...p, at: `${shop} ${route}, "${name}" open, at 320px` });
+              if (SHOTS) await page.screenshot({ path: join(SHOTS, `open_${arabic ? 'ar_' : ''}${look}${route.replace(/\W+/g, '_')}_${name.replace(' ', '_')}.png`) });
               await page.goto(`${STOREFRONT_URL}${url}`, { waitUntil: 'domcontentloaded' });
               await settle(page);
             }
           } catch (error) {
-            found.push({ rule: 'runs-off-screen', what: `could not open: ${String(error).slice(0, 160)}`, size: '', at: `shop ${look} ${route}` });
+            found.push({ rule: 'runs-off-screen', what: `could not open: ${String(error).slice(0, 160)}`, size: '', at: `${shop} ${route}` });
             await page.goto('about:blank').catch(() => undefined);
           }
         }
@@ -353,6 +382,21 @@ for (const look of LOOKS) {
     const found: Found[] = [];
     await checkShop(browser, look, found);
     if (process.env.PHONE_JSON) writeFileSync(`${process.env.PHONE_JSON}-shop-${look}.json`, JSON.stringify(found));
+    expect(found.length, report(found)).toBe(0);
+  });
+}
+
+// The same pages in Arabic, right to left: the same rules, and no English left on them.
+for (const look of LOOKS) {
+  if (roles ? !roles.includes(`arabic-${look}`) : !['classic', 'market'].includes(look)) continue;
+  test(`the shop front fits a phone in Arabic: ${look}`, async ({ browser }) => {
+    test.setTimeout(900_000);
+    await wearLook(seed, look);
+    await speakArabic(seed);
+    if (process.env.PHONE_SEED) writeFileSync(process.env.PHONE_SEED, JSON.stringify(seed));
+    const found: Found[] = [];
+    await checkShop(browser, look, found, true);
+    if (process.env.PHONE_JSON) writeFileSync(`${process.env.PHONE_JSON}-arabic-${look}.json`, JSON.stringify(found));
     expect(found.length, report(found)).toBe(0);
   });
 }

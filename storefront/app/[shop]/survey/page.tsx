@@ -7,8 +7,10 @@ import { lookupSurvey, submitSurvey, withdrawSurveyConsent } from "@/lib/api";
 import type { SurveyLookupResult } from "@/lib/types";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
 import { AUTH_CARD_CLASS, AUTH_HEADING_CLASS, FIELD_CLASS, BUTTON_OUTLINE_CLASS, BUTTON_PRIMARY_CLASS } from "@/lib/form-styles";
+import { useT } from "@/lib/i18n";
 
 function SurveyContent() {
+  const t = useT();
   const { shop } = useShop();
   const searchParams = useSearchParams();
   const token = searchParams.get("token") ?? "";
@@ -28,14 +30,14 @@ function SurveyContent() {
 
   async function runLookup() {
     if (!token) {
-      setError("This survey link is missing its token.");
+      setError(t("This survey link is missing its token."));
       setLoading(false);
       return;
     }
     try {
       setSurvey(await lookupSurvey(token));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't find that survey");
+      setError(err instanceof Error ? err.message : t("Couldn't find that survey"));
     } finally {
       setLoading(false);
     }
@@ -55,7 +57,7 @@ function SurveyContent() {
       await submitSurvey(token, { rating, comment: comment.trim() || undefined, publishConsent });
       setSubmitted(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't submit your survey");
+      setError(err instanceof Error ? err.message : t("Couldn't submit your survey"));
     } finally {
       setSubmitting(false);
     }
@@ -70,7 +72,7 @@ function SurveyContent() {
       await withdrawSurveyConsent(token);
       setWithdrawn(true);
     } catch (err) {
-      setWithdrawError(err instanceof Error ? err.message : "Couldn't withdraw your consent. Please try again.");
+      setWithdrawError(err instanceof Error ? err.message : t("Couldn't withdraw your consent. Please try again."));
     } finally {
       setWithdrawing(false);
     }
@@ -85,37 +87,36 @@ function SurveyContent() {
   return (
     <StorefrontPageShell variant="narrow">
       <div className={AUTH_CARD_CLASS}>
-        <h1 className={`${AUTH_HEADING_CLASS} mb-2`}>How was your order?</h1>
+        <h1 className={`${AUTH_HEADING_CLASS} mb-2`}>{t("How was your order?")}</h1>
 
-        {loading && <p className="text-sm text-zinc-500">Loading…</p>}
+        {loading && <p className="text-sm text-zinc-500">{t("Loading…")}</p>}
 
         {!loading && error && <p className="text-sm text-red-600">{error}</p>}
 
         {!loading && survey && (alreadyResponded || submitted) && (
           <div>
             <p className="text-sm text-zinc-500 mb-3">
-              Thanks for your feedback{shop?.name ? `. ${shop.name} appreciates it!` : "!"}
+              {shop?.name ? t("Thanks for your feedback. {name} appreciates it!", { name: shop.name }) : t("Thanks for your feedback!")}
             </p>
-            {displayRating > 0 && <p className="text-sm">Rating: {displayRating}/5</p>}
+            {displayRating > 0 && <p className="text-sm">{t("Rating: {displayRating}/5", { displayRating })}</p>}
             {withdrawn ? (
               <p role="status" className="mt-4 text-sm">
-                Your feedback will no longer be shown on the store&apos;s website.
+                {t("Your feedback will no longer be shown on the store's website.")}
               </p>
             ) : consentGiven ? (
               <div className="mt-4 space-y-3">
                 <p className="text-sm">
-                  You agreed that {survey.shopName} may show your feedback on its website, with your first name and
-                  last initial. You can withdraw that at any time.
+                  {t("You agreed that {shopName} may show your feedback on its website, with your first name and last initial. You can withdraw that at any time.", { shopName: survey.shopName })}
                 </p>
                 <button type="button" onClick={handleWithdraw} disabled={withdrawing}
                   className={`min-h-11 px-4 rounded-lg font-medium hover:opacity-80 transition-opacity disabled:opacity-50 cursor-pointer ${BUTTON_OUTLINE_CLASS}`}
                 >
-                  {withdrawing ? "Withdrawing…" : "Withdraw my consent"}
+                  {withdrawing ? t("Withdrawing…") : t("Withdraw my consent")}
                 </button>
                 {withdrawError && <p className="text-sm text-red-600">{withdrawError}</p>}
               </div>
             ) : consentDeclined ? (
-              <p className="mt-4 text-sm text-zinc-500">Your feedback is not shown on the store&apos;s website.</p>
+              <p className="mt-4 text-sm text-zinc-500">{t("Your feedback is not shown on the store's website.")}</p>
             ) : null}
           </div>
         )}
@@ -123,10 +124,10 @@ function SurveyContent() {
         {!loading && survey && !alreadyResponded && !submitted && (
           <form onSubmit={handleSubmit} className="space-y-4">
             <p className="text-sm text-zinc-500 mb-2">
-              We&apos;d love to know how your experience with {survey.shopName} went.
+              {t("We'd love to know how your experience with {shopName} went.", { shopName: survey.shopName })}
             </p>
             <div>
-              <p className="text-sm font-medium mb-2">Rating</p>
+              <p className="text-sm font-medium mb-2">{t("Rating")}</p>
               <div className="flex gap-2 max-[374px]:gap-1">
                 {[1, 2, 3, 4, 5].map((n) => (
                   <button
@@ -145,7 +146,7 @@ function SurveyContent() {
             </div>
             <div>
               <label htmlFor="survey-comment" className="text-sm font-medium block mb-1.5">
-                Comment (optional)
+                {t("Comment (optional)")}
               </label>
               <textarea
                 id="survey-comment"
@@ -163,11 +164,11 @@ function SurveyContent() {
                 onChange={(e) => setPublishConsent(e.target.checked)}
                 className="mt-0.5 size-4 shrink-0 accent-accent"
               />
-              <span>You may show my feedback on the store&apos;s website.</span>
+              <span>{t("You may show my feedback on the store's website.")}</span>
             </label>
             {error && <p className="text-sm text-red-600">{error}</p>}
             <button type="submit" disabled={submitting || rating < 1} className={BUTTON_PRIMARY_CLASS}>
-              {submitting ? "Submitting…" : "Submit"}
+              {submitting ? t("Submitting…") : t("Submit")}
             </button>
           </form>
         )}
@@ -177,8 +178,9 @@ function SurveyContent() {
 }
 
 export default function SurveyPage() {
+  const t = useT();
   return (
-    <Suspense fallback={<p className="text-zinc-500">Loading…</p>}>
+    <Suspense fallback={<p className="text-zinc-500">{t("Loading…")}</p>}>
       <SurveyContent />
     </Suspense>
   );

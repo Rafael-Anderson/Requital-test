@@ -16,6 +16,42 @@ describe('TabbyPaymentProvider', () => {
   });
 
   describe('createCheckoutSession', () => {
+    it.each([
+      ['ar', 'ar'],
+      ['en', 'en'],
+      [undefined, undefined],
+    ] as const)(
+      'opens the page in the language of the shopper (%s)',
+      async (language, sent) => {
+        const http = jest.fn().mockResolvedValue({
+          ok: true,
+          json: async () => ({
+            id: 'p',
+            configuration: {
+              available_products: {
+                installments: [{ web_url: 'https://x' }],
+              },
+            },
+          }),
+        });
+        global.fetch = http;
+        await new TabbyPaymentProvider().createCheckoutSession({
+          orderId: 7,
+          orderNumber: 1,
+          amount: 250,
+          currency: 'AED',
+          language,
+          successUrl: 'https://shop.example/success',
+          cancelUrl: 'https://shop.example/cancel',
+          credentials: { secretKey: 'sk_test', publicKey: 'pk_test' },
+        });
+        const body = JSON.parse(
+          (http.mock.calls[0] as [string, { body: string }])[1].body,
+        ) as { lang?: string };
+        expect(body.lang).toBe(sent);
+      },
+    );
+
     it('returns the installments web_url as the checkout URL', async () => {
       global.fetch = jest.fn().mockResolvedValue({
         ok: true,

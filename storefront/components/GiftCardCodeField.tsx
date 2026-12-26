@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useCart } from "@/lib/cart";
 import { validateGiftCard } from "@/lib/api";
+import { useT, rich } from "@/lib/i18n";
 
 // Mirrors PromoCodeField exactly — same "code lives in cart state, amount
 // is never trusted client-side, re-validated on mount" shape. A gift card
@@ -17,6 +18,7 @@ export default function GiftCardCodeField({
   shopSlug: string;
   onAmountChange?: (amount: number | null) => void;
 }) {
+  const t = useT();
   const { giftCardCode, setGiftCardCode } = useCart();
   const [input, setInput] = useState("");
   const [checking, setChecking] = useState(false);
@@ -38,7 +40,7 @@ export default function GiftCardCodeField({
           setRemainingBalance(res.remainingBalance ?? null);
           onAmountChange?.(res.remainingBalance ?? 0);
         } else {
-          setError(res.message ?? "This gift card no longer applies");
+          setError(res.message ?? t("This gift card no longer applies"));
           setGiftCardCode(null);
           onAmountChange?.(null);
         }
@@ -68,10 +70,10 @@ export default function GiftCardCodeField({
         setRemainingBalance(res.remainingBalance ?? null);
         onAmountChange?.(res.remainingBalance ?? 0);
       } else {
-        setError(res.message ?? "This gift card code is not valid or cannot be applied");
+        setError(res.message ?? t("This gift card code is not valid or cannot be applied"));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not check this gift card");
+      setError(err instanceof Error ? err.message : t("Could not check this gift card"));
     } finally {
       setChecking(false);
     }
@@ -88,11 +90,17 @@ export default function GiftCardCodeField({
     return (
       <div className="flex items-center justify-between rounded-lg border border-stroke px-3 py-2 text-sm">
         <span>
-          Gift card <strong>{giftCardCode}</strong>{" "}
-          {checking ? "checking…" : remainingBalance !== null ? `applied (balance ${remainingBalance})` : "applied"}
+          {rich(
+            checking
+              ? t("Gift card {code} checking…")
+              : remainingBalance !== null
+                ? t("Gift card {code} applied (balance {remainingBalance})", { remainingBalance })
+                : t("Gift card {code} applied"),
+            { code: <strong dir="ltr">{giftCardCode}</strong> },
+          )}
         </span>
         <button type="button" onClick={remove} className="tap text-zinc-500 hover:text-red-600 cursor-pointer">
-          Remove
+          {t("Remove")}
         </button>
       </div>
     );
@@ -110,7 +118,7 @@ export default function GiftCardCodeField({
               apply();
             }
           }}
-          placeholder="Gift card code"
+          placeholder={t("Gift card code")}
           className="flex-1 min-w-0 h-9 max-md:h-11 rounded-lg border border-stroke bg-background px-3 text-sm outline-none focus:border-accent transition-colors"
         />
         <button
@@ -119,7 +127,7 @@ export default function GiftCardCodeField({
           disabled={checking || !input.trim()}
           className="h-9 max-md:h-11 px-3 rounded-lg border border-stroke text-sm cursor-pointer disabled:opacity-50 hover:bg-black/5 transition-colors"
         >
-          {checking ? "Checking…" : "Apply"}
+          {checking ? t("Checking…") : t("Apply")}
         </button>
       </div>
       {error && <p className="text-xs text-red-600 mt-1">{error}</p>}

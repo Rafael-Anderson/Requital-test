@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties, ReactNode } from "react";
+import { Fragment, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronDown, Globe, MessageCircle, Phone } from "lucide-react";
 import { ShoppingCart, User } from "lucide-react";
@@ -25,6 +25,8 @@ import type { HeaderFooterConfig, HeaderScrollBehavior, SectionSettings, ThemeBl
 import { businessName } from "@/lib/seo";
 import { cartIconLabel } from "@/lib/cart-label";
 import StoreImage from "@/components/StoreImage";
+import LanguageSwitch from "@/components/LanguageSwitch";
+import { useT } from "@/lib/i18n";
 
 const ROW_JUSTIFY: Record<string, string> = {
   left: "justify-start",
@@ -155,6 +157,7 @@ export default function ThemeDrivenHeader({
   // The header is lying on a darkened hero photo right now: use the light logo if there is one.
   overlay?: boolean;
 }) {
+  const t = useT();
   const { shopBasePath, previewMode, themeConfig } = useShop();
   const { openDrawer } = useCartDrawer();
   // §8.7 item 2 — precedence: scrollBehavior (when present) is the sole
@@ -263,7 +266,7 @@ export default function ThemeDrivenHeader({
         const cartContent = (
           <>
             <ShoppingCart className="size-5" {...iconProps} style={resolveIconElementStyle(block.settings)} />
-            {cartShowLabel && <span className="text-sm">Cart</span>}
+            {cartShowLabel && <span className="text-sm">{t("Cart")}</span>}
             {count > 0 && (
               <span aria-hidden="true" className="absolute -top-1 -end-1 flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-accent text-accent-foreground text-[10px] font-medium">
                 {count}
@@ -275,11 +278,11 @@ export default function ThemeDrivenHeader({
         // data-fly-to-cart-target: destination marker for the fly-to-cart
         // animation (lib/fly-to-cart.tsx). Inert.
         return shop?.cartLayout === "drawer" ? (
-          <button key="cart" type="button" onClick={openDrawer} aria-label={cartIconLabel(count, true)} data-fly-to-cart-target {...tagProps} className={`${cartClass} cursor-pointer`}>
+          <button key="cart" type="button" onClick={openDrawer} aria-label={cartIconLabel(count, true, t)} data-fly-to-cart-target {...tagProps} className={`${cartClass} cursor-pointer`}>
             {cartContent}
           </button>
         ) : (
-          <Link key="cart" href={`${shopBasePath}/cart`} aria-label={cartIconLabel(count, false)} data-fly-to-cart-target {...tagProps} className={cartClass}>
+          <Link key="cart" href={`${shopBasePath}/cart`} aria-label={cartIconLabel(count, false, t)} data-fly-to-cart-target {...tagProps} className={cartClass}>
             {cartContent}
           </Link>
         );
@@ -290,16 +293,18 @@ export default function ThemeDrivenHeader({
           <Link
             key="account"
             href={customer ? `${shopBasePath}/account` : `${shopBasePath}/account/login`}
-            title={customer ? `Signed in as ${customer.name}` : "Sign in"}
+            title={customer ? t("Signed in as {name}", { name: customer.name }) : t("Sign in")}
             {...editableAttrs(previewMode, { id: block.id, sectionId: HEADER_CHROME_ID, type: "account_icon" })}
-            className={
+            // A shop in two languages has one more control up here. On a small phone the menu
+            // panel then holds the account (MobileNav.tsx), so the logo keeps its room.
+            className={`${
               accountShowLabel
                 ? "flex items-center gap-1.5 h-9 tap px-3 rounded-full hover:bg-mouse-over/10 transition-colors"
                 : "tap flex items-center justify-center size-9 rounded-full hover:bg-mouse-over/10 transition-colors"
-            }
+            }${shop?.arabic && mobileMenuPanel ? " max-[429px]:hidden" : ""}`}
           >
             <User className="size-5" {...iconProps} style={resolveIconElementStyle(block.settings)} />
-            {accountShowLabel && <span className="text-sm">Account</span>}
+            {accountShowLabel && <span className="text-sm">{t("Account")}</span>}
           </Link>
         );
       }
@@ -396,10 +401,10 @@ export default function ThemeDrivenHeader({
                 href={l.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label={SOCIAL_LABEL[(l.platform ?? "").toLowerCase()] ?? l.platform ?? "Social link"}
+                aria-label={SOCIAL_LABEL[(l.platform ?? "").toLowerCase()] ?? l.platform ?? t("Social link")}
                 className="tap text-sm hover:opacity-70 transition-opacity"
               >
-                {SOCIAL_LABEL[(l.platform ?? "").toLowerCase()] ?? l.platform ?? "Link"}
+                {SOCIAL_LABEL[(l.platform ?? "").toLowerCase()] ?? l.platform ?? t("Link")}
               </a>
             ))}
           </span>
@@ -409,6 +414,13 @@ export default function ThemeDrivenHeader({
       // so a merchant's header layout looks complete; wired up when
       // multi-language support ships. No click behaviour.
       case "language_switcher":
+        if (shop?.arabic) {
+          return (
+            <span key={block.id} {...editableAttrs(previewMode, { id: block.id, sectionId: HEADER_CHROME_ID, type: "language_switcher" })}>
+              <LanguageSwitch />
+            </span>
+          );
+        }
         return (
           <span
             key={block.id}
@@ -424,6 +436,22 @@ export default function ThemeDrivenHeader({
         return null;
     }
   }
+
+  // A shop that sells in Arabic has the switch even when its header was built before there was
+  // one: it stands in front of the first icon.
+  const iconBlock =
+    shop?.arabic && !blocks.some((b) => b.type === "language_switcher")
+      ? (blocks.find((b) => ["search_icon", "account_icon", "cart_icon"].includes(b.type)) ?? blocks[blocks.length - 1])
+      : undefined;
+  const showBlock = (b: ThemeBlock) =>
+    b.id === iconBlock?.id ? (
+      <Fragment key={b.id}>
+        <LanguageSwitch />
+        {renderBlock(b)}
+      </Fragment>
+    ) : (
+      renderBlock(b)
+    );
 
   // No hairline between this (the logo/icons row) and the nav row directly
   // below it — they're one visual header unit, and a hardcoded light
@@ -481,7 +509,7 @@ export default function ThemeDrivenHeader({
                           (b.settings.zone as string | undefined) === zone ||
                           (zone === "left" && !b.settings.zone),
                       ),
-                    ).map((b) => renderBlock(b))}
+                    ).map(showBlock)}
                   </div>
                 ))}
               </div>
@@ -491,7 +519,7 @@ export default function ThemeDrivenHeader({
                 style={contentStyle}
               >
                 {mobileMenuPanel && row.id === triggerRowId && <MobileNavTrigger />}
-                {applyLogoRelativePosition(row.blocks).map((b) => renderBlock(b))}
+                {applyLogoRelativePosition(row.blocks).map(showBlock)}
               </div>
             )}
           </div>
@@ -522,7 +550,7 @@ export default function ThemeDrivenHeader({
                   b.type !== "nav_menu" &&
                   ((b.settings.zone as string | undefined) === zone || (zone === "left" && !b.settings.zone)),
               ),
-            ).map((b) => renderBlock(b))}
+            ).map(showBlock)}
           </div>
         ))}
       </div>

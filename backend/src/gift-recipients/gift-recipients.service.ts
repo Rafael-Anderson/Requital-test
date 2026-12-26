@@ -7,14 +7,25 @@ import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { DatabaseService } from '../database/database.service';
 import { RegionsService } from '../regions/regions.service';
 import { generateOpaqueToken } from '../common/token-hash';
+import { requestLanguage } from '../common/request-language';
+import { shopNameIn } from '../translations/shop-name';
+import { msg, say, withoutMarks } from '../common/shopper-text';
 import type { CustomerContext } from '../customer-auth/customer-context';
 import type { OccasionDto, SaveRecipientDto } from './dto/save-recipient.dto';
 import { isRealDay } from './occasion-date';
 
 const MAX_RECIPIENTS = 50;
 
+// In the language of the page, so what is stored is what was read.
 export const reminderWording = (shopName: string) =>
-  `Email me before the dates I choose. ${shopName} sends one email per date each year, and I can stop them at any time.`;
+  withoutMarks(
+    say(requestLanguage())(
+      msg(
+        'Email me before the dates I choose. {shop} sends one email per date each year, and I can stop them at any time.',
+      ),
+      { shop: shopName },
+    ),
+  );
 
 // The people a signed-in customer sends gifts to. They never signed up, so every
 // read and write here is scoped to the customer who saved them: shop staff and
@@ -33,7 +44,12 @@ export class GiftRecipientsService {
     );
     const s = rows[0];
     return {
-      name: ((s?.displayName as string | null) || (s?.name as string)) ?? '',
+      name: await shopNameIn(
+        (sql, params) => this.db.query<RowDataPacket[]>(sql, params),
+        shopId,
+        ((s?.displayName as string | null) || (s?.name as string)) ?? '',
+        requestLanguage(),
+      ),
       gifts: Boolean(s?.giftOptionsEnabled),
       reminders:
         Boolean(s?.giftOptionsEnabled) && Boolean(s?.occasionRemindersEnabled),

@@ -5,6 +5,7 @@ import { loadGoogleMaps, markMapsHealthy } from "@/lib/google-maps-loader";
 import { geocodeAddress } from "@/lib/api";
 import { useMapsFailure } from "@/lib/maps-status";
 import { BUTTON_OUTLINE_CLASS } from "@/lib/form-styles";
+import { useT, msg } from "@/lib/i18n";
 
 export interface MapPickerProps {
   latitude: number | null;
@@ -25,7 +26,7 @@ const DEFAULT_CENTER = { lat: 25.2048, lng: 55.2708 };
 // Our own words only. Never Google's error text, and never anything about keys,
 // billing or referrers: the shopper cannot act on those, and the merchant is told
 // separately (admin MapsHealthBanner).
-export const MAPS_UNAVAILABLE_MESSAGE = "Map unavailable. You can type your address below.";
+export const MAPS_UNAVAILABLE_MESSAGE = msg("Map unavailable. You can type your address below.");
 
 export default function MapPicker({
   latitude,
@@ -35,6 +36,7 @@ export default function MapPicker({
   shopSlug,
   addressQuery = "",
 }: MapPickerProps) {
+  const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
   const mapDivRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
@@ -135,7 +137,7 @@ export default function MapPicker({
       onPickRef.current({ latitude: result.latitude, longitude: result.longitude }, null);
       setFound(result.displayName);
     } catch {
-      setFindError("We could not find that address. Check it and try again.");
+      setFindError(t("We could not find that address. Check it and try again."));
     } finally {
       setFinding(false);
     }
@@ -149,7 +151,7 @@ export default function MapPicker({
           data-testid="map-unavailable"
           className="w-full rounded-lg border border-black/15 p-3 text-sm text-zinc-600 space-y-2"
         >
-          <p>{MAPS_UNAVAILABLE_MESSAGE}</p>
+          <p>{t(MAPS_UNAVAILABLE_MESSAGE)}</p>
           {shopSlug && (
             <div className="space-y-2">
               <button
@@ -158,11 +160,11 @@ export default function MapPicker({
                 disabled={finding || addressQuery.trim().length < 5}
                 className={`h-9 max-md:h-11 px-3 rounded-lg text-sm cursor-pointer disabled:opacity-50 ${BUTTON_OUTLINE_CLASS}`}
               >
-                {finding ? "Searching…" : "Find on map"}
+                {finding ? t("Searching…") : t("Find on map")}
               </button>
               {found && (
                 <p className="text-xs break-words" data-testid="map-found">
-                  Location found: {found}
+                  {t("Location found: {found}", { found })}
                 </p>
               )}
               {findError && (
@@ -181,7 +183,7 @@ export default function MapPicker({
     <div className={className}>
       <input
         ref={inputRef}
-        placeholder="Search an address"
+        placeholder={t("Search an address")}
         className="w-full h-9 max-md:h-11 rounded-lg border border-black/15 bg-white px-3 text-sm shadow-sm shadow-black/5 outline-none transition-shadow focus:border-accent focus:ring-[3px] focus:ring-accent/20 mb-2"
       />
       <div

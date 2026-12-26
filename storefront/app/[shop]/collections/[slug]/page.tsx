@@ -21,15 +21,16 @@ import StorefrontErrorState from "@/components/StorefrontErrorState";
 import { resolveCollectionSort } from "@/lib/collection-sort";
 import { bannerHeightVars } from "@/lib/banner-height";
 import StoreImage from "@/components/StoreImage";
+import { useT, msg, tn } from "@/lib/i18n";
 
 const SORT_OPTIONS = [
-  { value: "best_selling", label: "Best Selling" },
-  { value: "newest", label: "Newest" },
-  { value: "oldest", label: "Oldest" },
-  { value: "az", label: "A → Z" },
-  { value: "za", label: "Z → A" },
-  { value: "price_asc", label: "Price: Low to High" },
-  { value: "price_desc", label: "Price: High to Low" },
+  { value: "best_selling", label: msg("Best Selling") },
+  { value: "newest", label: msg("Newest") },
+  { value: "oldest", label: msg("Oldest") },
+  { value: "az", label: msg("A → Z") },
+  { value: "za", label: msg("Z → A") },
+  { value: "price_asc", label: msg("Price: Low to High") },
+  { value: "price_desc", label: msg("Price: High to Low") },
 ] as const;
 type SortOption = (typeof SORT_OPTIONS)[number]["value"];
 
@@ -75,6 +76,7 @@ const FILTER_FIELD_BG = "bg-[color-mix(in_srgb,var(--color-accent)_6%,var(--back
 // Combobox.tsx (trigger + absolute popover), themed with this app's CSS
 // vars instead of admin's fixed palette.
 function SortDropdown({ value, onChange }: { value: SortOption; onChange: (v: SortOption) => void }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const selected = SORT_OPTIONS.find((o) => o.value === value)!;
@@ -104,7 +106,7 @@ function SortDropdown({ value, onChange }: { value: SortOption; onChange: (v: So
         aria-expanded={open}
         className={`flex h-11 w-[180px] items-center justify-between gap-2 rounded-lg border border-stroke ${FILTER_FIELD_BG} px-3 text-sm text-foreground cursor-pointer`}
       >
-        <span className="truncate">{selected.label}</span>
+        <span className="truncate">{t(selected.label)}</span>
         <ChevronDown className="size-4 shrink-0 text-zinc-400" />
       </button>
       {open && (
@@ -124,7 +126,7 @@ function SortDropdown({ value, onChange }: { value: SortOption; onChange: (v: So
               }}
               className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-start text-sm text-foreground hover:bg-black/5 transition-colors cursor-pointer"
             >
-              <span>{opt.label}</span>
+              <span>{t(opt.label)}</span>
               {opt.value === value && <Check className="size-3.5 shrink-0 text-accent-text" />}
             </button>
           ))}
@@ -180,11 +182,12 @@ function CollectionTitle({
   shopBasePath: string;
   light?: boolean;
 }) {
+  const t = useT();
   return (
     <>
-      <nav aria-label="Breadcrumb" className={`text-xs mb-2 ${light ? "text-white/80" : "text-zinc-500"}`}>
+      <nav aria-label={t("Breadcrumb")} className={`text-xs mb-2 ${light ? "text-white/80" : "text-zinc-500"}`}>
         <Link href={shopBasePath || "/"} className="hover:underline">
-          Home
+          {t("Home")}
         </Link>
         {parent && (
           <>
@@ -208,6 +211,7 @@ function CollectionTitle({
 }
 
 export default function CollectionPage() {
+  const t = useT();
   const params = useParams<{ shop: string; slug: string }>();
   const router = useRouter();
   const { shopSlug, shopBasePath, shop, outlets, themeConfig, previewToken, loading: shopLoading, error: shopError } = useShop();
@@ -246,7 +250,7 @@ export default function CollectionPage() {
       })
       .catch((err) => {
         if (err instanceof HttpError && err.status === 404) setMissing(true);
-        else setError(err instanceof Error ? err.message : "Collection not found");
+        else setError(err instanceof Error ? err.message : t("Collection not found"));
       });
     // `seeded` describes the first render only; it must not trigger a refetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -429,7 +433,7 @@ export default function CollectionPage() {
         <div className="flex flex-wrap items-end gap-4 mb-6 pb-4 border-b border-stroke">
           {siblings.length > 0 && (
             <label className="text-sm min-w-0 max-md:w-full">
-              <span className="block text-xs text-zinc-500 mb-1">Category</span>
+              <span className="block text-xs text-zinc-500 mb-1">{t("Category")}</span>
               <select
                 value={collection.slug}
                 onChange={(e) => router.push(`${shopBasePath}/collections/${e.target.value}`)}
@@ -445,24 +449,24 @@ export default function CollectionPage() {
             </label>
           )}
           <div>
-            <span className="block text-xs text-zinc-500 mb-1">Sort by</span>
+            <span className="block text-xs text-zinc-500 mb-1">{t("Sort by")}</span>
             <SortDropdown value={sort} onChange={setSort} />
           </div>
           {priceBounds[0] < priceBounds[1] && (
             <div>
-              <span className="block text-xs text-zinc-500 mb-1">Price</span>
+              <span className="block text-xs text-zinc-500 mb-1">{t("Price")}</span>
               <PriceRangeSlider min={priceBounds[0]} max={priceBounds[1]} value={activeRange} onChange={setPriceRange} currency={<CurrencySymbol code={shop?.currency} />} />
             </div>
           )}
           <label className="flex-1 min-w-[240px] text-sm">
-            <span className="block text-xs text-zinc-500 mb-1">Search</span>
+            <span className="block text-xs text-zinc-500 mb-1">{t("Search")}</span>
             <div className="relative">
               <SearchIcon className="absolute start-3.5 top-1/2 -translate-y-1/2 size-4 text-zinc-400" />
               <input
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search this collection"
+                placeholder={t("Search this collection")}
                 className={`h-11 w-full rounded-lg border border-stroke ${FILTER_FIELD_BG} ps-10 pe-3 text-sm text-foreground`}
               />
             </div>
@@ -473,7 +477,7 @@ export default function CollectionPage() {
             Hidden when the collection has 0 or 1 brand (nothing to filter). */}
         {brandFacets.length > 1 && (
           <div className="mb-6 pb-4 border-b border-stroke">
-            <span className="block text-xs text-zinc-500 mb-2">Brand</span>
+            <span className="block text-xs text-zinc-500 mb-2">{t("Brand")}</span>
             <div className="flex flex-wrap gap-x-6 gap-y-2">
               {(showAllBrands ? brandFacets : brandFacets.slice(0, 6)).map((b) => {
                 const logo = resolveImageUrl(b.logoUrl);
@@ -506,7 +510,7 @@ export default function CollectionPage() {
                 onClick={() => setShowAllBrands((v) => !v)}
                 className="tap mt-2 text-xs text-accent-text hover:underline cursor-pointer"
               >
-                {showAllBrands ? "Show less" : `Show ${brandFacets.length - 6} more`}
+                {showAllBrands ? t("Show less") : t("Show {n} more", { n: brandFacets.length - 6 })}
               </button>
             )}
           </div>
@@ -516,11 +520,11 @@ export default function CollectionPage() {
             exactly what the ticket asked to show in place of the removed
             column selector - kept as-is, nothing new needed. */}
         <p className="text-sm text-zinc-500 mb-4">
-          {filtered.length} product{filtered.length === 1 ? "" : "s"}
+          {tn(filtered.length, "1 product", "{n} products", t)}
         </p>
 
         {filtered.length === 0 ? (
-          <p className="text-zinc-500">No products match these filters.</p>
+          <p className="text-zinc-500">{t("No products match these filters.")}</p>
         ) : listOrientation ? (
           <div className="max-w-2xl">
             {visibleProducts.map((p) => (
@@ -545,7 +549,7 @@ export default function CollectionPage() {
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               className="h-9 max-md:h-11 px-3 rounded-lg border border-stroke text-sm disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
-              Prev
+              {t("Prev")}
             </button>
             {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
               <button
@@ -565,7 +569,7 @@ export default function CollectionPage() {
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               className="h-9 max-md:h-11 px-3 rounded-lg border border-stroke text-sm disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
-              Next
+              {t("Next")}
             </button>
           </div>
         )}

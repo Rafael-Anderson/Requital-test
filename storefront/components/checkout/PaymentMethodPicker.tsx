@@ -3,6 +3,7 @@
 import { Banknote, CreditCard, Wallet, type LucideIcon } from "lucide-react";
 import type { PaymentMethod } from "@/lib/types";
 import { paymentLabel } from "./checkout-field-styles";
+import { useT } from "@/lib/i18n";
 
 const PAYMENT_ICONS: Record<PaymentMethod, LucideIcon> = {
   card_online: CreditCard,
@@ -36,6 +37,7 @@ export default function PaymentMethodPicker({
   // cards side by side would wrap their labels.
   stacked?: boolean;
 }) {
+  const t = useT();
   return (
     <div className={stacked ? "grid grid-cols-1 gap-2" : "grid grid-cols-2 gap-2"}>
       {methods.map((m) => {
@@ -54,7 +56,7 @@ export default function PaymentMethodPicker({
             }`}
           >
             <Icon className="size-4 shrink-0" />
-            <span>{paymentLabel(m, cardProcessor)}</span>
+            <span>{paymentLabel(m, cardProcessor, t)}</span>
           </button>
         );
       })}

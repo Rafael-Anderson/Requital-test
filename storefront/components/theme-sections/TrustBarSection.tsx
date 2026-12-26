@@ -11,6 +11,7 @@ import { useRatingSummary } from "@/lib/rating-summary";
 import PreviewEmpty from "./PreviewEmpty";
 import { useCountUp } from "@/lib/use-count-up";
 import type { SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
+import { useT } from "@/lib/i18n";
 
 const TRUST_ICON: Record<string, LucideIcon> = {
   check: Check,
@@ -35,6 +36,7 @@ export default function TrustBarSection({
   settings: SectionSettings;
   blocks: ThemeBlock[];
 }) {
+  const t = useT();
   const { shopBasePath, previewMode } = useShop();
   const visible = [...blocks].filter((b) => b.visible).sort((a, b) => a.order - b.order);
   const headingBlock = visible.find((b) => b.type === "heading");

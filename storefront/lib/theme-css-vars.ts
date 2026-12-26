@@ -11,6 +11,8 @@
 // entry in WIRED_THEME_COLOR_FIELDS now (Page Background Color, defaulting to
 // white), always resolved from the merchant's own setting, never a visitor's
 // OS preference the shop never opted into.
+import type { Language } from "./i18n/address";
+import { arabicFontBeside, fontStack } from "./i18n/fonts";
 import { resolveAccentText } from "./accent-text";
 import { resolveFocusRingCssVars } from "./focus-ring";
 import { getReadableTextColor, readableTextOn } from "./color-contrast";
@@ -34,7 +36,7 @@ function darken(hex: string, amount = 0.15): string {
   return `#${channel(16)}${channel(8)}${channel(0)}`;
 }
 
-export function resolveThemeCssVars(shop: Shop | null): Record<string, string> {
+export function resolveThemeCssVars(shop: Shop | null, language: Language = "en"): Record<string, string> {
   const accent = shop?.brandColor && HEX_COLOR.test(shop.brandColor) ? shop.brandColor : DEFAULT_ACCENT;
   const accentHover =
     shop?.secondaryColor && HEX_COLOR.test(shop.secondaryColor) ? shop.secondaryColor : darken(accent) || DEFAULT_ACCENT_HOVER;
@@ -45,7 +47,7 @@ export function resolveThemeCssVars(shop: Shop | null): Record<string, string> {
     "--color-accent-text": accent,
     "--color-accent-hover": accentHover,
     "--color-accent-foreground": readableTextOn(accent),
-    "--font-sans": `var(--font-${shop?.fontFamily ?? "inter"})`,
+    "--font-sans": `var(--font-${shop?.fontFamily ?? "inter"})${language === "ar" ? `, "${arabicFontBeside(shop?.fontFamily ?? "inter")}"` : ""}`,
   };
 
   // Granular Appearance Color overrides — only the fields with a real
@@ -126,8 +128,9 @@ export function resolveSchemeCssVars(scheme: ColorScheme | null | undefined): Re
 export function resolveThemeVarsWithScheme(
   shop: Shop | null,
   themeConfig: ThemeConfig | null,
+  language: Language = "en",
 ): Record<string, string> {
-  const base = resolveThemeCssVars(shop);
+  const base = resolveThemeCssVars(shop, language);
   const g = themeConfig?.globalSettings;
   if (!g) return base;
 
@@ -145,8 +148,8 @@ export function resolveThemeVarsWithScheme(
   const pairing = resolveTypographyPairing(g.typography?.pairing);
   const bodyFontName = pairing?.bodyFont ?? g.typography?.bodyFont;
   if (bodyFontName) {
-    merged["--theme-body-font"] = `"${bodyFontName}", sans-serif`;
-    merged["--font-sans"] = `"${bodyFontName}", sans-serif`;
+    merged["--theme-body-font"] = fontStack(bodyFontName, language);
+    merged["--font-sans"] = fontStack(bodyFontName, language);
   }
 
   return merged;

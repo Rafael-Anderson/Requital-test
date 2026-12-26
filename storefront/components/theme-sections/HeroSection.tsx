@@ -20,6 +20,7 @@ import ThemeImageBlock from "./ThemeImageBlock";
 import type { ScrollAnimation, SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
 import { PageHeadingContext } from "@/lib/page-heading";
 import StoreImage from "@/components/StoreImage";
+import { useT } from "@/lib/i18n";
 
 const HEIGHT_CLASS: Record<string, string> = {
   small: "min-h-[240px]",
@@ -54,8 +55,8 @@ const SLIDE_TRANSITION = "var(--motion-duration-slow, 600ms) var(--motion-ease, 
 const SLIDE_RESTING: Record<Exclude<ScrollAnimation, "none">, CSSProperties> = {
   "fade-in": { opacity: 0 },
   "slide-up": { opacity: 0, transform: "translateY(var(--motion-entrance-distance, 24px))" },
-  "slide-left": { opacity: 0, transform: "translateX(var(--motion-entrance-distance, 24px))" },
-  "slide-right": { opacity: 0, transform: "translateX(calc(-1 * var(--motion-entrance-distance, 24px)))" },
+  "slide-left": { opacity: 0, transform: "translateX(calc(var(--flow, 1) * var(--motion-entrance-distance, 24px)))" },
+  "slide-right": { opacity: 0, transform: "translateX(calc(-1 * var(--flow, 1) * var(--motion-entrance-distance, 24px)))" },
 };
 
 interface HeroImage {
@@ -92,6 +93,7 @@ function HeroSlideshow({
   indicatorStyle?: string;
   parallax?: boolean;
 }) {
+  const t = useT();
   const reducedMotion = useReducedMotion();
   const [paused, setPaused] = useState(false);
   const [index, setIndexState] = useState(0);
@@ -164,7 +166,7 @@ function HeroSlideshow({
         />
         )
       ))}
-      {activeLink && <a href={activeLink} className="absolute inset-0" aria-label="Hero banner" />}
+      {activeLink && <a href={activeLink} className="absolute inset-0" aria-label={t("Hero banner")} />}
       {/* Phase 4 — dot pagination (over the photo, so white/translucent is
           the universal convention, not a themeable surface). Sits above the
           hero link so a dot click never triggers the banner link. */}
@@ -176,7 +178,7 @@ function HeroSlideshow({
               key={i}
               type="button"
               onClick={() => setIndex(i)}
-              aria-label={`Go to slide ${i + 1}`}
+              aria-label={t("Go to slide {n}", { n: i + 1 })}
               aria-current={i === active}
               className="tap group flex h-6 min-w-6 items-center justify-center px-1 cursor-pointer"
             >

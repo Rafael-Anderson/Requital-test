@@ -1,3 +1,4 @@
+import { inEnglish, msg, type Say } from "./i18n/text";
 import type { OrderLookupResult } from "./types";
 
 // Pure logic for the order confirmation page, so the parts that decide what a
@@ -48,40 +49,40 @@ export function derivePaymentView(
 }
 
 const METHOD_LABELS: Record<string, string> = {
-  card_online: "Card (online)",
-  cash_on_delivery: "Cash on delivery",
-  card_on_delivery: "Card on delivery",
-  cash_on_pickup: "Cash on pickup",
-  card_on_pickup: "Card on pickup",
+  card_online: msg("Card (online)"),
+  cash_on_delivery: msg("Cash on delivery"),
+  card_on_delivery: msg("Card on delivery"),
+  cash_on_pickup: msg("Cash on pickup"),
+  card_on_pickup: msg("Card on pickup"),
   paypal: "PayPal",
   tabby: "Tabby",
   tamara: "Tamara",
 };
-export function paymentMethodLabel(method: string | null): string | null {
+export function paymentMethodLabel(method: string | null, t: Say = inEnglish): string | null {
   if (!method) return null;
-  return METHOD_LABELS[method] ?? method.replace(/_/g, " ");
+  return METHOD_LABELS[method] ? t(METHOD_LABELS[method]) : method.replace(/_/g, " ");
 }
 
 // A status a customer reads. The raw values are enums (out_for_delivery,
 // pending); they are never printed as is. Unknown ones fall back to a
 // readable form rather than leaking the underscore.
-export function orderStatusLabel(status: string, orderType: string | null): string {
+export function orderStatusLabel(status: string, orderType: string | null, t: Say = inEnglish): string {
   const pickup = orderType === "pickup";
   const known: Record<string, string> = {
-    pending: "Order placed",
-    confirmed: "Confirmed",
-    preparing: "Preparing",
-    out_for_delivery: pickup ? "Ready for pickup" : "Out for delivery",
-    delivered: pickup ? "Collected" : "Delivered",
-    cancelled: "Cancelled",
+    pending: t("Order placed"),
+    confirmed: t("Confirmed"),
+    preparing: t("Preparing"),
+    out_for_delivery: pickup ? t("Ready for pickup") : t("Out for delivery"),
+    delivered: pickup ? t("Collected") : t("Delivered"),
+    cancelled: t("Cancelled"),
   };
   if (known[status]) return known[status];
   const words = status.replace(/_/g, " ").trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-export function paymentStatusLabel(status: string): string {
-  const known: Record<string, string> = { unpaid: "Unpaid", paid: "Paid", refunded: "Refunded", failed: "Payment failed" };
+export function paymentStatusLabel(status: string, t: Say = inEnglish): string {
+  const known: Record<string, string> = { unpaid: t("Unpaid"), paid: t("Paid"), refunded: t("Refunded"), failed: t("Payment failed") };
   if (known[status]) return known[status];
   const words = status.replace(/_/g, " ").trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
@@ -97,14 +98,14 @@ export interface TimelineStep {
 // states are pending, confirmed, preparing, out_for_delivery, delivered; a
 // pickup order's out_for_delivery means "ready for pickup" (as the customer
 // notification says). Cancelled has no timeline: the page shows a banner.
-export function timelineSteps(status: string, orderType: string | null): TimelineStep[] {
+export function timelineSteps(status: string, orderType: string | null, t: Say = inEnglish): TimelineStep[] {
   const pickup = orderType === "pickup";
   const steps: { key: string; label: string }[] = [
-    { key: "pending", label: "Order placed" },
-    { key: "confirmed", label: "Confirmed" },
-    { key: "preparing", label: "Preparing" },
-    { key: "out_for_delivery", label: pickup ? "Ready for pickup" : "Out for delivery" },
-    { key: "delivered", label: pickup ? "Collected" : "Delivered" },
+    { key: "pending", label: t("Order placed") },
+    { key: "confirmed", label: t("Confirmed") },
+    { key: "preparing", label: t("Preparing") },
+    { key: "out_for_delivery", label: pickup ? t("Ready for pickup") : t("Out for delivery") },
+    { key: "delivered", label: pickup ? t("Collected") : t("Delivered") },
   ];
   const at = Math.max(
     0,

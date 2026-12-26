@@ -22,6 +22,7 @@ import type { Collection } from "@/lib/types";
 import type { ButtonStyleSettings, SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
 import PreviewEmpty from "./PreviewEmpty";
 import StoreImage from "@/components/StoreImage";
+import { useT } from "@/lib/i18n";
 
 // Tailwind's JIT scanner needs literal class strings. Mobile stays 2-up.
 // 2-6 was the original range; 7-8 added for #9/#14 (large tiles stay
@@ -52,6 +53,7 @@ const ASPECT_CLASS: Record<string, string> = {
 // so "view all" links home, where CollectionNav already lists every
 // collection as a pill row.
 export default function FeaturedCollectionsSection({ sectionId, settings, blocks }: { sectionId: string; settings: SectionSettings; blocks: ThemeBlock[] }) {
+  const t = useT();
   const { shopSlug, shopBasePath, previewToken, previewMode, themeConfig } = useShop();
   // The published home page fetches these on the server (lib/home-seed.tsx), so the
   // tiles are in the first HTML instead of growing the section from 0px after
@@ -71,8 +73,8 @@ export default function FeaturedCollectionsSection({ sectionId, settings, blocks
   const headerBlock = blocks.find((b) => b.type === "collection_header" && b.visible);
   const titleBlock = headerBlock?.blocks?.find((b) => b.type === "collection_title");
   const viewAllBlock = headerBlock?.blocks?.find((b) => b.type === "view_all_button");
-  const heading = (titleBlock?.visible && typeof titleBlock.settings.text === "string" && titleBlock.settings.text) || "Featured Collections";
-  const viewAllLabel = (typeof viewAllBlock?.settings.label === "string" && viewAllBlock.settings.label) || "View all";
+  const heading = (titleBlock?.visible && typeof titleBlock.settings.text === "string" && titleBlock.settings.text) || t("Featured Collections");
+  const viewAllLabel = (typeof viewAllBlock?.settings.label === "string" && viewAllBlock.settings.label) || t("View all");
 
   // A merchant-chosen, ordered collectionIds list wins outright; otherwise
   // fall back to the auto "every top-level collection, featured-first" rule
@@ -91,7 +93,7 @@ export default function FeaturedCollectionsSection({ sectionId, settings, blocks
     if (maxCollections !== undefined) tiles = tiles.slice(0, maxCollections);
   }
   if (tiles.length === 0) {
-    return <PreviewEmpty icon={LayoutGrid} title="No collections to show yet" hint="Create a collection in Products and it appears here by itself." />;
+    return <PreviewEmpty icon={LayoutGrid} title={"No collections to show yet"} hint={"Create a collection in Products and it appears here by itself."} />;
   }
 
   // Phase 4 — tile grid controls. All absent ⇒ the pre-existing
@@ -234,7 +236,7 @@ function ViewAll({
         style={{ ...resolveSecondaryButtonStyle(secondary), ...resolveButtonElementStyle(block.settings) }}
       >
         {label}
-        {hover.showIcon && <ArrowRight className="theme-btn-icon inline-block ms-1.5 size-4 align-[-3px]" aria-hidden="true" />}
+        {hover.showIcon && <ArrowRight className="theme-btn-icon turns inline-block ms-1.5 size-4 align-[-3px]" aria-hidden="true" />}
       </a>
     );
   }

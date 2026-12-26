@@ -24,6 +24,7 @@ import type { Collection, Product } from "@/lib/types";
 import type { SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
 import StoreImage from "@/components/StoreImage";
 import { formatPriceAmount } from "@/lib/currency";
+import { useT, useLanguage } from "@/lib/i18n";
 
 // Split into a mobile piece (overridable via settings.mobileColumns, see
 // mobileColumnsFor()) and a tablet/desktop piece - Tailwind classes must be
@@ -98,6 +99,7 @@ function QuickAddButton({
   previewMode: boolean;
   tagProps: ReturnType<typeof editableAttrs>;
 }) {
+  const t = useT();
   const { addItem } = useCart();
   const { flyToCart } = useFlyToCart();
   if (outletId === undefined || product.hasVariants || product.isGiftCard) return null;
@@ -133,7 +135,7 @@ function QuickAddButton({
       }}
       style={{ ...resolveButtonFillStyle(fill), background, color, ...style }}
       className={`${className} z-[2]`}
-      aria-label={`Add ${product.name} to cart`}
+      aria-label={t("Add {name} to cart", { name: product.name })}
     >
       {label}
     </button>
@@ -238,6 +240,8 @@ function GridProductCard({
   mobileQuickAdd: ReactNode;
   nameStyle: CSSProperties;
 }) {
+  const t = useT();
+  const language = useLanguage();
   const images = product.images.length > 0 ? product.images.map((i) => i.url) : [product.thumbnail];
   // Post-G0 batch — see ProductCard.tsx's identical comment.
   const imageLoadFade = imageLoad === "fade";
@@ -253,6 +257,16 @@ function GridProductCard({
         <CurrencySymbol code={shopCurrency} />{" "}
       </>
     ) : null;
+  // The symbol stands to the left of the number in Arabic too.
+  const priceOf = (amount: string | number) => {
+    const text = (
+      <>
+        {currencyPrefix}
+        {formatPriceAmount(amount, shopCurrency)}
+      </>
+    );
+    return language === "ar" ? <bdi dir="ltr">{text}</bdi> : text;
+  };
 
   const titleEl = showTitle ? (
     <p
@@ -274,18 +288,15 @@ function GridProductCard({
       {reduced ? (
         <>
           <span className="line-through text-price-main font-normal me-1.5">
-            {currencyPrefix}
-            {formatPriceAmount(reduced.originalPrice, shopCurrency)}
+            {priceOf(reduced.originalPrice)}
           </span>
           <span className={salePriceStyle === "strikethrough-only" ? undefined : "text-sale-price"}>
-            {currencyPrefix}
-            {formatPriceAmount(reduced.discountedPrice, shopCurrency)}
+            {priceOf(reduced.discountedPrice)}
           </span>
         </>
       ) : (
         <>
-          {currencyPrefix}
-          {formatPriceAmount(product.price, shopCurrency)}
+          {priceOf(product.price)}
         </>
       )}
     </p>
@@ -298,7 +309,7 @@ function GridProductCard({
     showVendor && product.brand?.name ? (
       <p className={`text-xs text-price-main truncate ${isOverlay ? "text-white/80" : ""} ${alignClass}`}>{product.brand.name}</p>
     ) : null;
-  const stockInfo = showStock ? stockLabel(product.stockQuantity) : null;
+  const stockInfo = showStock ? stockLabel(product.stockQuantity, t) : null;
   const stockEl = stockInfo ? (
     <p
       className={`mt-1 text-xs font-medium ${alignClass} ${
@@ -392,6 +403,7 @@ function GridProductCard({
 // three when no product_card block exists (a theme predating this rework
 // would have none, per the breaking-migration note in the plan).
 export default function ProductGridSection({ sectionId, settings, blocks }: { sectionId: string; settings: SectionSettings; blocks: ThemeBlock[] }) {
+  const t = useT();
   const { shopSlug, shopBasePath, shop, outlets, themeConfig, previewToken, previewMode, autoDiscounts = [] } = useShop();
   const outletId = outlets[0]?.id;
   const { collectionId, limit: productLimit } = productGridQuery(settings);
@@ -406,7 +418,7 @@ export default function ProductGridSection({ sectionId, settings, blocks }: { se
   const hasCollectionSeed = seededCollections !== undefined;
   const [products, setProducts] = useState<Product[] | null>(seededProducts ?? null);
   const [collections, setCollections] = useState<Collection[]>(seededCollections ?? []);
-  const quickAddLabel = typeof settings.quickAddLabel === "string" && settings.quickAddLabel ? settings.quickAddLabel : "Add";
+  const quickAddLabel = typeof settings.quickAddLabel === "string" && settings.quickAddLabel ? settings.quickAddLabel : t("Add");
   const sectionTitle = typeof settings.sectionTitle === "string" ? settings.sectionTitle.trim() : "";
   // Defaults to shown, same "on by default, opt out" reasoning as
   // showCurrencyCode above — a merchant scoping a section to a collection
@@ -415,7 +427,7 @@ export default function ProductGridSection({ sectionId, settings, blocks }: { se
   // in this app — see FeaturedCollectionsSection.tsx's own comment), so it's
   // gated on collectionSlug resolving below regardless of this setting.
   const showViewAll = settings.showViewAllButton !== false;
-  const viewAllLabel = (typeof settings.viewAllLabel === "string" && settings.viewAllLabel.trim()) || "View all";
+  const viewAllLabel = (typeof settings.viewAllLabel === "string" && settings.viewAllLabel.trim()) || t("View all");
   // §8.15 follow-up — settings.viewAllStyle 'button' opts this section's "View
   // all" into the outline secondary button (mirrors FeaturedCollectionsSection's
   // view_all_button); absent/'link' ⇒ today's exact plain accent link.
@@ -485,7 +497,7 @@ export default function ProductGridSection({ sectionId, settings, blocks }: { se
   const shopCartUsable = !!cardBlock && !!productCards;
 
   if (!products || products.length === 0) {
-    return products ? <PreviewEmpty icon={Package} title="No products to show yet" hint="Products you add appear here by themselves. If you chose a collection, it is still empty." /> : null;
+    return products ? <PreviewEmpty icon={Package} title={"No products to show yet"} hint={"Products you add appear here by themselves. If you chose a collection, it is still empty."} /> : null;
   }
 
   return (
@@ -507,7 +519,7 @@ export default function ProductGridSection({ sectionId, settings, blocks }: { se
                 style={resolveSecondaryButtonStyle(secondaryBtn)}
               >
                 {viewAllLabel}
-                {viewAllHover.showIcon && <ArrowRight className="theme-btn-icon inline-block ms-1.5 size-4 align-[-3px]" aria-hidden="true" />}
+                {viewAllHover.showIcon && <ArrowRight className="theme-btn-icon turns inline-block ms-1.5 size-4 align-[-3px]" aria-hidden="true" />}
               </Link>
             ) : (
               <Link href={`${shopBasePath}/collections/${collectionSlug}`} className="tap text-sm font-medium text-accent-text hover:underline">
@@ -540,6 +552,7 @@ export default function ProductGridSection({ sectionId, settings, blocks }: { se
             },
             themeConfig?.globalSettings.badges,
             themeConfig?.globalSettings.colorSchemes,
+            t,
           );
           return (
           <GridProductCard

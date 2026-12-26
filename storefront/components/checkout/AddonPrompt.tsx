@@ -10,6 +10,7 @@ import { formatPriceAmount } from "@/lib/currency";
 import { useDialogBehavior } from "@/lib/use-dialog-behavior";
 import type { Product } from "@/lib/types";
 import StoreImage from "@/components/StoreImage";
+import { useT } from "@/lib/i18n";
 
 // Shown once per checkout attempt, before the real checkout layout renders,
 // when the cart doesn't already contain every isCheckoutAddon-flagged
@@ -27,6 +28,7 @@ export default function AddonPrompt({
   excludeProductIds: number[];
   onDone: () => void;
 }) {
+  const t = useT();
   const { shop } = useShop();
   const { addItem } = useCart();
   const [addons, setAddons] = useState<Product[] | null>(null);
@@ -98,7 +100,7 @@ export default function AddonPrompt({
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-md max-h-[85vh] overflow-y-auto rounded-lg bg-header text-header-fg p-6"
       >
-        <h2 id="addon-prompt-title" className="text-lg font-semibold">Would you like to add any extras?</h2>
+        <h2 id="addon-prompt-title" className="text-lg font-semibold">{t("Would you like to add any extras?")}</h2>
         <div className="mt-4 divide-y divide-black/5">
           {addons!.map((product) => (
             <label key={product.id} className="flex items-center gap-3 py-3 cursor-pointer">
@@ -120,14 +122,14 @@ export default function AddonPrompt({
         </div>
         <div className="mt-4 flex items-center gap-3">
           <button type="button" onClick={onDone} className="tap text-sm text-zinc-500 hover:underline cursor-pointer">
-            Skip
+            {t("Skip")}
           </button>
           <button
             type="button"
             onClick={handleContinue}
             className={`flex-1 h-11 font-medium ${storeButtonClassName(shop)}`}
           >
-            Continue to checkout
+            {t("Continue to checkout")}
           </button>
         </div>
       </div>

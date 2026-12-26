@@ -16,6 +16,39 @@ describe('TamaraPaymentProvider', () => {
   });
 
   describe('createCheckoutSession', () => {
+    it.each([
+      ['ar', 'ar_SA'],
+      ['en', 'en_US'],
+      [undefined, undefined],
+    ] as const)(
+      'opens the page in the language of the shopper (%s)',
+      async (language, sent) => {
+        const http = jest.fn().mockResolvedValue({
+          ok: true,
+          json: async () => ({
+            order_id: 'o',
+            checkout_id: 'c',
+            checkout_url: 'https://x',
+          }),
+        });
+        global.fetch = http;
+        await new TamaraPaymentProvider().createCheckoutSession({
+          orderId: 7,
+          orderNumber: 1,
+          amount: 250,
+          currency: 'AED',
+          language,
+          successUrl: 'https://shop.example/success',
+          cancelUrl: 'https://shop.example/cancel',
+          credentials: { apiToken: 'tok_test' },
+        });
+        const body = JSON.parse(
+          (http.mock.calls[0] as [string, { body: string }])[1].body,
+        ) as { locale?: string };
+        expect(body.locale).toBe(sent);
+      },
+    );
+
     it('returns Tamara-provided checkout_url as the checkout URL', async () => {
       global.fetch = jest.fn().mockResolvedValue({
         ok: true,

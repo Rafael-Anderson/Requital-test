@@ -47,6 +47,6 @@ export class DomainsController {
     if (!hit) {
       throw new NotFoundException();
     }
-    return { subdomain: hit.subdomain, canonicalHost: hit.canonicalHost };
+    return hit;
   }
 }

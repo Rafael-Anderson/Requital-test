@@ -6,8 +6,10 @@ import { useShop } from "@/lib/shop-context";
 import { resetCustomerPassword } from "@/lib/api";
 import { FIELD_CLASS, BUTTON_PRIMARY_CLASS, AUTH_CARD_CLASS, AUTH_HEADING_CLASS } from "@/lib/form-styles";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
+import { useT } from "@/lib/i18n";
 
 function ResetPasswordContent() {
+  const t = useT();
   const router = useRouter();
   const { shopSlug, shopBasePath } = useShop();
   const searchParams = useSearchParams();
@@ -26,7 +28,7 @@ function ResetPasswordContent() {
       setDone(true);
       setTimeout(() => router.push(`${shopBasePath}/account/login`), 1500);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "This reset link is invalid or has expired");
+      setError(err instanceof Error ? err.message : t("This reset link is invalid or has expired"));
     } finally {
       setSubmitting(false);
     }
@@ -36,7 +38,7 @@ function ResetPasswordContent() {
     return (
       <StorefrontPageShell variant="narrow">
         <div className={AUTH_CARD_CLASS}>
-          <p className="text-sm text-red-600">This reset link is missing its token.</p>
+          <p className="text-sm text-red-600">{t("This reset link is missing its token.")}</p>
         </div>
       </StorefrontPageShell>
     );
@@ -46,7 +48,7 @@ function ResetPasswordContent() {
     return (
       <StorefrontPageShell variant="narrow">
         <div className={AUTH_CARD_CLASS}>
-          <p className="text-sm text-zinc-500">Password updated. Redirecting you to sign in…</p>
+          <p className="text-sm text-zinc-500">{t("Password updated. Redirecting you to sign in…")}</p>
         </div>
       </StorefrontPageShell>
     );
@@ -55,9 +57,9 @@ function ResetPasswordContent() {
   return (
     <StorefrontPageShell variant="narrow">
       <form onSubmit={handleSubmit} className={AUTH_CARD_CLASS}>
-        <h1 className={AUTH_HEADING_CLASS}>Choose a new password</h1>
+        <h1 className={AUTH_HEADING_CLASS}>{t("Choose a new password")}</h1>
         <div>
-          <label className="text-sm font-medium block mb-1">New password</label>
+          <label className="text-sm font-medium block mb-1">{t("New password")}</label>
           <input
             required
             type="password"
@@ -69,7 +71,7 @@ function ResetPasswordContent() {
         </div>
         {error && <p className="text-sm text-red-600">{error}</p>}
         <button type="submit" disabled={submitting} className={`w-full ${BUTTON_PRIMARY_CLASS}`}>
-          {submitting ? "Saving…" : "Save new password"}
+          {submitting ? t("Saving…") : t("Save new password")}
         </button>
       </form>
     </StorefrontPageShell>
@@ -77,8 +79,9 @@ function ResetPasswordContent() {
 }
 
 export default function ResetPasswordPage() {
+  const t = useT();
   return (
-    <Suspense fallback={<p className="text-zinc-500">Loading…</p>}>
+    <Suspense fallback={<p className="text-zinc-500">{t("Loading…")}</p>}>
       <ResetPasswordContent />
     </Suspense>
   );

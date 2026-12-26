@@ -7,6 +7,7 @@ import { publicProductSql } from '../public/public-visibility';
 import { resolveCanonicalOrigin } from '../common/storefront-url';
 import type { ShopRow } from '../db/types';
 import {
+  inBothLanguages,
   indexXml,
   MAX_BYTES_PER_FILE,
   MAX_URLS_PER_FILE,
@@ -130,6 +131,11 @@ export class SitemapService {
       'User-agent: *',
       'Allow: /',
       ...ROBOTS_DISALLOW.map((p) => `Disallow: ${p}`),
+      ...(shop.arabicEnabled
+        ? ROBOTS_DISALLOW.filter((p) => p !== '/api/').map(
+            (p) => `Disallow: /ar${p}`,
+          )
+        : []),
       '',
       `Sitemap: ${origin}/sitemap.xml`,
       '',
@@ -157,6 +163,7 @@ export class SitemapService {
     const { maxUrls, maxBytes } = limits();
     return [
       resolveCanonicalOrigin(shop),
+      shop.arabicEnabled ? `ar${Number(shop.arabicFirst)}` : '',
       row?.p,
       row?.c,
       row?.pp,
@@ -246,21 +253,27 @@ export class SitemapService {
         };
       });
 
+    const both = (entries: SitemapEntry[]) =>
+      shop.arabicEnabled
+        ? inBothLanguages(origin, entries, shop.arabicFirst ? 'ar' : 'en')
+        : entries;
     const { maxUrls, maxBytes } = limits();
     const files = new Map<string, SitemapFile>();
     const put = (name: string, body: string) =>
       files.set(name, { body, etag: etagOf(body) });
 
-    put('pages', urlsetXml(pageEntries));
+    put('pages', urlsetXml(both(pageEntries)));
     const childLocs = [`${origin}/sitemap-pages.xml`];
     // One collections file in practice; a shop beyond the per-file limit gets
     // sitemap-collections-2.xml and on, so nothing is ever dropped.
-    splitEntries(collectionEntries, maxUrls, maxBytes).forEach((part, i) => {
-      const name = i === 0 ? 'collections' : `collections-${i + 1}`;
-      put(name, urlsetXml(part));
-      childLocs.push(`${origin}/sitemap-${name}.xml`);
-    });
-    splitEntries(productEntries, maxUrls, maxBytes).forEach((part, i) => {
+    splitEntries(both(collectionEntries), maxUrls, maxBytes).forEach(
+      (part, i) => {
+        const name = i === 0 ? 'collections' : `collections-${i + 1}`;
+        put(name, urlsetXml(part));
+        childLocs.push(`${origin}/sitemap-${name}.xml`);
+      },
+    );
+    splitEntries(both(productEntries), maxUrls, maxBytes).forEach((part, i) => {
       put(`products-${i + 1}`, urlsetXml(part));
       childLocs.push(`${origin}/sitemap-products-${i + 1}.xml`);
     });

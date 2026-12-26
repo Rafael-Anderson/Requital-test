@@ -5,12 +5,14 @@ import { lineAllowance, useCart } from "@/lib/cart";
 import CurrencySymbol from "@/components/CurrencySymbol";
 import { formatPriceAmount } from "@/lib/currency";
 import StoreImage from "@/components/StoreImage";
+import { useT } from "@/lib/i18n";
 
 // The actual line-item list + qty controls, shared verbatim between the
 // full-page cart (app/[shop]/cart/page.tsx) and the slide-out CartDrawer —
 // same theme.cartLayout preset system as checkout, same rule: one real
 // implementation of the item list, not two copies that can drift.
 export default function CartLineItems() {
+  const t = useT();
   const { shop, themeConfig } = useShop();
   const { items, setQuantity, removeItem } = useCart();
 
@@ -23,7 +25,7 @@ export default function CartLineItems() {
 
   // How much more each line can hold: stock, plus the order size limits
   // (lib/cart.tsx), which depend on the rest of the cart.
-  const allowances = items.map((i) => lineAllowance(items, i));
+  const allowances = items.map((i) => lineAllowance(items, i, t));
 
   return (
     <div className="divide-y divide-black/5">
@@ -37,7 +39,7 @@ export default function CartLineItems() {
             <p className="font-medium truncate max-md:line-clamp-2 max-md:whitespace-normal text-sm text-product-name">{item.name}</p>
             {item.variantLabel && <p className="text-xs text-zinc-500">{item.variantLabel}</p>}
             {item.maxStock !== null && item.quantity >= item.maxStock && (
-              <p className="text-xs text-zinc-500">Only {item.maxStock} available</p>
+              <p className="text-xs text-zinc-500">{t("Only {maxStock} available", { maxStock: item.maxStock })}</p>
             )}
             {allowances[idx].message && item.quantity >= allowances[idx].orderMax && (
               <p className="text-xs text-zinc-500">{allowances[idx].message}</p>
@@ -50,7 +52,7 @@ export default function CartLineItems() {
             <button
               type="button"
               onClick={() => setQuantity(item.productId, item.quantity - 1, item.variantId)}
-              aria-label={`Decrease quantity of ${item.name}`}
+              aria-label={t("Decrease quantity of {name}", { name: item.name })}
               className="min-h-9 min-w-9 max-md:min-h-11 max-md:min-w-11 cursor-pointer"
             >
               −
@@ -60,7 +62,7 @@ export default function CartLineItems() {
               type="button"
               onClick={() => setQuantity(item.productId, item.quantity + 1, item.variantId)}
               disabled={item.quantity >= allowances[idx].max}
-              aria-label={`Increase quantity of ${item.name}`}
+              aria-label={t("Increase quantity of {name}", { name: item.name })}
               className="min-h-9 min-w-9 max-md:min-h-11 max-md:min-w-11 cursor-pointer disabled:opacity-30"
             >
               +
@@ -69,9 +71,9 @@ export default function CartLineItems() {
           <button
             type="button"
             onClick={() => removeItem(item.productId, item.variantId)}
-            aria-label={`Remove ${item.name} from cart`}
+            aria-label={t("Remove {name} from cart", { name: item.name })}
             className="tap max-md:min-h-11 max-md:ms-auto text-xs text-zinc-500 hover:text-red-600 cursor-pointer shrink-0">
-            Remove
+            {t("Remove")}
           </button>
         </div>
       ))}

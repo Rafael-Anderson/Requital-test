@@ -7,6 +7,7 @@ import { useShop } from "@/lib/shop-context";
 import { useCart } from "@/lib/cart";
 import { recoverAbandonedCart } from "@/lib/api";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
+import { useT } from "@/lib/i18n";
 
 // Destination for the abandoned-cart recovery email's link. There's no
 // server-side "resumable checkout session" in this architecture (carts are
@@ -18,6 +19,7 @@ import StorefrontPageShell from "@/components/StorefrontPageShell";
 // didn't have one recorded (a customer who bailed before reaching the
 // outlet-dependent part of checkout).
 function RecoverContent() {
+  const t = useT();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { shopBasePath, outlets, loading: shopLoading } = useShop();
@@ -67,24 +69,25 @@ function RecoverContent() {
     return (
       <StorefrontPageShell variant="narrow">
         <div className="text-center">
-          <h1 className="text-xl font-semibold mb-2">This link has expired</h1>
+          <h1 className="text-xl font-semibold mb-2">{t("This link has expired")}</h1>
           <p className="text-sm text-zinc-500 mb-4">
-            That cart has already been checked out, or this recovery link is no longer valid.
+            {t("That cart has already been checked out, or this recovery link is no longer valid.")}
           </p>
           <Link href={shopBasePath || "/"} className="text-accent-text hover:underline">
-            Continue shopping
+            {t("Continue shopping")}
           </Link>
         </div>
       </StorefrontPageShell>
     );
   }
 
-  return <p className="text-zinc-500">Restoring your cart…</p>;
+  return <p className="text-zinc-500">{t("Restoring your cart…")}</p>;
 }
 
 export default function CartRecoverPage() {
+  const t = useT();
   return (
-    <Suspense fallback={<p className="text-zinc-500">Loading…</p>}>
+    <Suspense fallback={<p className="text-zinc-500">{t("Loading…")}</p>}>
       <RecoverContent />
     </Suspense>
   );

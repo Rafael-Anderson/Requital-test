@@ -25,6 +25,8 @@ import { ConversionEventsService } from '../shop-analytics/conversion-events.ser
 import { createLogger } from '../common/logging/logger';
 import type { WebhookResult } from './payment-provider.interface';
 import { storefrontUrl, type ShopUrlFields } from '../common/storefront-url';
+import { requestLanguage } from '../common/request-language';
+import { languageOfRequest } from '../common/shopper-text';
 import { minorUnitFactor } from '../common/currency-minor-units';
 import { amountDueMinor, amountDueDecimal } from '../common/amount-due';
 import {
@@ -213,6 +215,7 @@ export class PaymentsService {
   ) {
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT o.*, s.id AS shopRowId, s.paymentGateway AS shopPaymentGateway,
+              s.arabicEnabled,
               s.subdomain AS shopSubdomain,
               s.customDomain AS shopCustomDomain,
               s.customDomainStatus AS shopCustomDomainStatus,
@@ -275,11 +278,14 @@ export class PaymentsService {
         successUrl: storefrontUrl(
           shopUrlFieldsFrom(order),
           returnPaths?.success ?? `/pay/success?token=${token}`,
+          languageOfRequest(order as { arabicEnabled?: unknown }),
         ),
         cancelUrl: storefrontUrl(
           shopUrlFieldsFrom(order),
           returnPaths?.cancel ?? `/pay?token=${token}`,
+          languageOfRequest(order as { arabicEnabled?: unknown }),
         ),
+        language: order.arabicEnabled ? requestLanguage() : undefined,
         credentials,
       })
       .catch(async (err: unknown) => {

@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { resolveImageUrl } from "@/lib/api";
 import type { Product } from "@/lib/types";
 import StoreImage from "@/components/StoreImage";
+import { useT } from "@/lib/i18n";
 
 const AUTO_ADVANCE_MS = 4000;
 const MAX_PRODUCT_SLIDES = 4;
@@ -50,6 +51,7 @@ export default function SlideshowHero({
   heroText: string | null;
   products: Product[];
 }) {
+  const t = useT();
   const slides = buildSlides(banners, products);
   const [index, setIndex] = useState(0);
 
@@ -109,19 +111,19 @@ export default function SlideshowHero({
           <>
             <button
               type="button"
-              aria-label="Previous slide"
+              aria-label={t("Previous slide")}
               onClick={() => goTo(index - 1)}
               className="tap absolute start-2 top-1/2 -translate-y-1/2 z-10 flex items-center justify-center size-8 rounded-full bg-black/30 text-white hover:bg-black/50 transition-colors cursor-pointer"
             >
-              <ChevronLeft className="size-5" />
+              <ChevronLeft className="turns size-5" />
             </button>
             <button
               type="button"
-              aria-label="Next slide"
+              aria-label={t("Next slide")}
               onClick={() => goTo(index + 1)}
               className="tap absolute end-2 top-1/2 -translate-y-1/2 z-10 flex items-center justify-center size-8 rounded-full bg-black/30 text-white hover:bg-black/50 transition-colors cursor-pointer"
             >
-              <ChevronRight className="size-5" />
+              <ChevronRight className="turns size-5" />
             </button>
           </>
         )}
@@ -133,7 +135,7 @@ export default function SlideshowHero({
             <button
               key={i}
               type="button"
-              aria-label={`Go to slide ${i + 1}`}
+              aria-label={t("Go to slide {n}", { n: i + 1 })}
               aria-current={i === index}
               onClick={() => goTo(i)}
               className="flex size-6 items-center justify-center cursor-pointer"

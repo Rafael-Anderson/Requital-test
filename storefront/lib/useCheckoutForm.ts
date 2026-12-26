@@ -1,5 +1,6 @@
 "use client";
 
+import { useT } from "@/lib/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useShop } from "@/lib/shop-context";
@@ -88,6 +89,7 @@ export function useCheckoutForm() {
   const fulfilment = resolveFulfilmentOptions(shop, selectedOutlet ?? outlets[0] ?? null);
   // The shopper's preference survives an outlet switch: A (both) -> B (delivery
   // only) -> A shows their pickup choice again.
+  const t = useT();
   const [preferredOrderType, setOrderType] = useState<OrderType>("delivery");
   const orderType = effectiveOrderType(fulfilment, preferredOrderType);
 
@@ -273,7 +275,7 @@ export function useCheckoutForm() {
 
   function useMyLocation() {
     if (!navigator.geolocation) {
-      setError("Geolocation isn't available in this browser. Search your address instead.");
+      setError(t("Geolocation isn't available in this browser. Search your address instead."));
       return;
     }
     setLocating(true);
@@ -283,7 +285,7 @@ export function useCheckoutForm() {
         setLocating(false);
       },
       () => {
-        setError("Couldn't get your location. Search your address instead, or enter it manually.");
+        setError(t("Couldn't get your location. Search your address instead, or enter it manually."));
         setLocating(false);
       },
     );
@@ -415,7 +417,7 @@ export function useCheckoutForm() {
       if (err instanceof HttpError && attemptEnded(err.code)) discardCheckoutAttempt(shopSlug);
       // Somebody else took the last place: show what is left, with the next free time.
       if (err instanceof HttpError && (err.code === "slot_full" || err.code === "day_full")) availability.reload();
-      setError(err instanceof Error ? err.message : "Could not place order");
+      setError(err instanceof Error ? err.message : t("Could not place order"));
     } finally {
       if (!redirecting) {
         submitInFlight.current = false;
@@ -449,11 +451,11 @@ export function useCheckoutForm() {
     canSubmit || submitting
       ? null
       : availablePaymentMethods.length === 0
-        ? "No payment method is available for this order."
+        ? t("No payment method is available for this order.")
         : !deliveryDate && availability.required
-          ? `Choose a ${orderType === "pickup" ? "pickup" : "delivery"} date to place your order.`
+          ? orderType === "pickup" ? t("Choose a pickup date to place your order.") : t("Choose a delivery date to place your order.")
           : deliveryDate && (!deliveryTimeSlot || !placeFree)
-            ? availability.days ? "Choose a free time slot to place your order." : "Choose a time slot to place your order."
+            ? availability.days ? t("Choose a free time slot to place your order.") : t("Choose a time slot to place your order.")
             : null;
 
   return {

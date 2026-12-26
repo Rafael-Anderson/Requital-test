@@ -13,8 +13,11 @@ import type { CustomerOrderSummary } from "@/lib/types";
 import GiftOrderNote from "@/components/GiftOrderNote";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
 import CurrencySymbol from "@/components/CurrencySymbol";
+import { useT, slotText, useLanguage, localeFor } from "@/lib/i18n";
 
 export default function OrderDetailPage() {
+  const t = useT();
+  const language = useLanguage();
   const router = useRouter();
   const { shopSlug, shopBasePath } = useShop();
   const { customer, loading: authLoading } = useAuth();
@@ -33,11 +36,11 @@ export default function OrderDetailPage() {
     if (!customer) return;
     getMyOrder(shopSlug, orderId)
       .then(setOrder)
-      .catch((err) => setError(err instanceof Error ? err.message : "Order not found"));
+      .catch((err) => setError(err instanceof Error ? err.message : t("Order not found")));
   }, [shopSlug, orderId, customer]);
 
   if (authLoading || !customer) {
-    return <p className="text-zinc-500">Loading…</p>;
+    return <p className="text-zinc-500">{t("Loading…")}</p>;
   }
 
   // Opens the invoice as a real HTML document in a new tab (via a Blob URL)
@@ -54,7 +57,7 @@ export default function OrderDetailPage() {
       window.open(url, "_blank");
       setTimeout(() => URL.revokeObjectURL(url), 30_000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load invoice");
+      setError(err instanceof Error ? err.message : t("Failed to load invoice"));
     } finally {
       setDownloadingInvoice(false);
     }
@@ -63,35 +66,35 @@ export default function OrderDetailPage() {
   return (
     <StorefrontPageShell variant="medium">
       <Link href={`${shopBasePath}/account/orders`} className="tap text-sm text-zinc-500 hover:text-accent-text mb-3 inline-block">
-        ← Back to order history
+        {t("← Back to order history")}
       </Link>
-      <h1 className="text-2xl font-semibold mb-4">Order{order ? ` #${order.shopOrderNumber}` : ""}</h1>
+      <h1 className="text-2xl font-semibold mb-4">{t("Order")}{order ? ` #${order.shopOrderNumber}` : ""}</h1>
 
       {error && <p className="text-sm text-red-600">{error}</p>}
 
       {order && (
         <div className="rounded-lg border border-black/10 p-4 space-y-3">
           <div className="flex justify-between">
-            <span className="text-zinc-500">Status</span>
-            <span className="font-medium">{orderStatusLabel(order.status, order.orderType)}</span>
+            <span className="text-zinc-500">{t("Status")}</span>
+            <span className="font-medium">{orderStatusLabel(order.status, order.orderType, t)}</span>
           </div>
           <div className="text-sm space-y-1">
             <div className="flex justify-between">
-              <span className="text-zinc-500">Fulfillment</span>
-              <span className="capitalize">{order.orderType ?? "-"}</span>
+              <span className="text-zinc-500">{t("Fulfillment")}</span>
+              <span>{order.orderType ? (order.orderType === "pickup" ? t("Pickup") : t("Delivery")) : "-"}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-zinc-500">Location</span>
+              <span className="text-zinc-500">{t("Location")}</span>
               <span>{order.outletName}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-zinc-500">Delivery address</span>
+              <span className="text-zinc-500">{t("Delivery address")}</span>
               <span className="text-end max-w-56">{order.customerAddress}</span>
             </div>
             <GiftOrderNote order={order} />
             {order.receiverName && order.receiverPhone && (
               <div className="flex justify-between">
-                <span className="text-zinc-500">Receiver</span>
+                <span className="text-zinc-500">{t("Receiver")}</span>
                 <span className="text-end max-w-56">
                   {order.receiverName}
                   <span className="block text-zinc-500" dir="ltr">{order.receiverPhone}</span>
@@ -100,19 +103,19 @@ export default function OrderDetailPage() {
             )}
             {order.deliveryTimeSlot && (
               <div className="flex justify-between">
-                <span className="text-zinc-500">Time slot</span>
-                <span>{order.deliveryTimeSlot}</span>
+                <span className="text-zinc-500">{t("Time slot")}</span>
+                <span>{slotText(order.deliveryTimeSlot, language)}</span>
               </div>
             )}
             <div className="flex justify-between">
-              <span className="text-zinc-500">Payment</span>
+              <span className="text-zinc-500">{t("Payment")}</span>
               <span>
-                {paymentMethodLabel(order.paymentMethod) ?? "-"} · {paymentStatusLabel(order.paymentStatus)}
+                {paymentMethodLabel(order.paymentMethod, t) ?? "-"} · {paymentStatusLabel(order.paymentStatus, t)}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-zinc-500">Placed</span>
-              <span>{new Date(order.createdAt).toLocaleString()}</span>
+              <span className="text-zinc-500">{t("Placed")}</span>
+              <span>{new Date(order.createdAt).toLocaleString(language === "ar" ? localeFor(language) : undefined)}</span>
             </div>
           </div>
 
@@ -135,7 +138,7 @@ export default function OrderDetailPage() {
           <div className="border-t border-black/10 pt-3 text-sm space-y-1">
             {order.deliveryFee && (
               <div className="flex justify-between text-zinc-500">
-                <span>Delivery fee</span>
+                <span>{t("Delivery fee")}</span>
                 <span>
                   {formatPriceAmount(order.deliveryFee, order.currency)} <CurrencySymbol code={order.currency} />
                 </span>
@@ -143,9 +146,9 @@ export default function OrderDetailPage() {
             )}
             {hasAmount(order.discountAmount) && (
               <div className="flex justify-between text-green-600">
-                <span>Discount</span>
+                <span>{t("Discount")}</span>
                 <span>
-                  -{formatPriceAmount(order.discountAmount!, order.currency)}{" "}
+                  <bdi dir="ltr">-{formatPriceAmount(order.discountAmount!, order.currency)}</bdi>{" "}
                   <CurrencySymbol code={order.currency} />
                 </span>
               </div>
@@ -155,7 +158,7 @@ export default function OrderDetailPage() {
                 true, so it printed a Tax row for every zero-tax order. */}
             {hasAmount(order.taxAmount) && (
               <div className="flex justify-between text-zinc-500">
-                <span>Tax</span>
+                <span>{t("Tax")}</span>
                 <span>
                   {formatPriceAmount(order.taxAmount!, order.currency)}{" "}
                   <CurrencySymbol code={order.currency} />
@@ -163,7 +166,7 @@ export default function OrderDetailPage() {
               </div>
             )}
             <div className="flex justify-between font-medium pt-1">
-              <span>Total</span>
+              <span>{t("Total")}</span>
               <span>
                 {formatPriceAmount(order.total, order.currency)} <CurrencySymbol code={order.currency} />
               </span>
@@ -176,7 +179,7 @@ export default function OrderDetailPage() {
                 href={`${shopBasePath}/orders/track?token=${order.trackingToken}`}
                 className="tap text-sm text-accent-text hover:underline"
               >
-                Track this order
+                {t("Track this order")}
               </Link>
             )}
             {order.hasInvoice && (
@@ -186,7 +189,7 @@ export default function OrderDetailPage() {
                 disabled={downloadingInvoice}
                 className="tap text-sm text-accent-text hover:underline disabled:opacity-50 cursor-pointer"
               >
-                {downloadingInvoice ? "Loading…" : "Download Invoice"}
+                {downloadingInvoice ? t("Loading…") : t("Download Invoice")}
               </button>
             )}
           </div>

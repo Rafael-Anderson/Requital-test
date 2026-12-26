@@ -28,7 +28,7 @@ export default function ScrollProgressBar() {
           fill isn't rendered at all — no stray full-width accent line across
           the top of the page, which is what the flaw report described. */}
       {pct > 0.001 && (
-        <div className="h-full bg-accent origin-left" style={{ transform: `scaleX(${pct})` }} />
+        <div className="h-full bg-accent origin-left rtl:origin-right" style={{ transform: `scaleX(${pct})` }} />
       )}
     </div>
   );

@@ -223,6 +223,49 @@ export async function seedPhoneShop(): Promise<PhoneSeed> {
   }
 }
 
+const CARE = '<p>تُنسَّق باقاتنا يدوياً صباح يوم التوصيل وتُرسل في الماء. قصّوا السيقان كل يومين وأبعدوها عن أشعة الشمس المباشرة.</p><ul><li>الطول حوالي 45 سم</li><li>المزهرية مشمولة</li></ul>';
+const ARABIC: Record<string, string> = {
+  'Rose Bouquet': 'باقة ورد',
+  'Tulip Bunch': 'باقة توليب',
+  [LONG]: 'ورود الحدائق الدائمة مع أوراق الأوكالبتوس في مزهرية من السيراميك المرسوم يدوياً، حجم كبير جداً',
+  'Lotus in white vase': 'لوتس في مزهرية بيضاء',
+  'Pink rose bouquet': 'باقة ورد وردي',
+  'Gerbera with teddy bear': 'جربيرا مع دبدوب',
+  'Sunflower basket': 'سلة دوار الشمس',
+  Flowers: 'زهور',
+  'Anniversary and wedding flowers': 'زهور الذكرى السنوية وحفلات الزفاف',
+  'Get well soon': 'سلامات',
+  'Same day delivery bouquets under 200': 'باقات بأقل من 200 للتوصيل في نفس اليوم',
+  Color: 'اللون', Red: 'أحمر', White: 'أبيض',
+  'Maison des Fleurs de Provence et Fils': 'دار زهور بروفانس وأبناؤه',
+  Gifts: 'هدايا', Occasions: 'مناسبات', 'For someone special': 'لشخص مميز',
+  'Peonies and garden roses': 'الفاوانيا وورود الحدائق',
+  'Dubai Marina, JBR and Bluewaters Island': 'دبي مارينا وجي بي آر وجزيرة بلووترز',
+  'Valentine’s Day and the weekend after it': 'عيد الحب ونهاية الأسبوع التي تليه',
+  'Eid Al Fitr': 'عيد الفطر',
+  'Mother’s Day pre order page with two delivery dates': 'طلبات عيد الأم المسبقة بموعدين للتوصيل',
+};
+
+// Turns Arabic on and writes it for everything in the seeded shop.
+export async function speakArabic(seed: PhoneSeed): Promise<void> {
+  const session = await renewLogin(seed, 'admin');
+  await api('/shop', { method: 'PATCH', body: JSON.stringify({ arabicEnabled: true }) }, session);
+  const { groups } = await api<{ groups: { key: string; missing: number }[] }>('/translations/summary', {}, session);
+  const items: { key: string; ar: string }[] = [];
+  for (const group of groups.filter((g) => g.missing)) {
+    const { data } = await api<{ data: { key: string; en: string }[] }>(`/translations?group=${group.key}&missing=true&pageSize=100`, {}, session);
+    for (const { key, en } of data) {
+      const ar =
+        ARABIC[en] ??
+        (en.startsWith('<p>Hand tied') ? CARE
+        : en.startsWith('<h2>Refunds') ? '<h2>الاسترجاع</h2><p>أخبرونا خلال 24 ساعة من التوصيل وأرسلوا صورة. نستبدل الزهور أو نعيد لكم المبلغ.</p>'
+        : en === seed.shopName ? 'متجر الزهور للاختبار' : undefined);
+      if (ar) items.push({ key, ar });
+    }
+  }
+  if (items.length) await api('/translations', { method: 'PUT', body: JSON.stringify({ items }) }, session);
+}
+
 // A session's access lasts 15 minutes and several pages renewing it at the same moment
 // would trip the reuse protection, so each role renews once before its pages open.
 export async function renewLogin(seed: PhoneSeed, who: Role): Promise<AdminSession> {

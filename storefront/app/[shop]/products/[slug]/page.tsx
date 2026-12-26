@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { getProduct, getProductBySlug, listOutlets } from "@/lib/api";
+import { basePathOf, readShopParam } from "@/lib/i18n/address";
 import type { Product } from "@/lib/types";
 import { isLocalHost } from "@/lib/is-local-host";
 import ProductDetailClient from "./ProductDetailClient";
@@ -34,7 +35,8 @@ export default async function ProductRoute({
     // /<shop>/... path, where an unprefixed redirect would 404.
     const host = (await headers()).get("host") ?? "";
     const hostname = host.split(":")[0];
-    const prefix = isLocalHost(hostname) ? `/${shopSlug}` : "";
+    const { shopSlug: own, language } = readShopParam(shopSlug);
+    const prefix = basePathOf(isLocalHost(hostname) ? `/${own}` : "/", own, language);
     redirect(`${prefix}/products/${canonicalSlug}`);
   }
 

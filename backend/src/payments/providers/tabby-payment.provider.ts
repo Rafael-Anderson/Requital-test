@@ -96,6 +96,7 @@ export class TabbyPaymentProvider implements PaymentProvider {
           buyer: {},
           order: { reference_id: String(params.orderId) },
         },
+        ...(params.language && { lang: params.language }),
         merchant_code: publicKey,
         merchant_urls: {
           success: params.successUrl,

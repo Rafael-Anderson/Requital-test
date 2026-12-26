@@ -56,7 +56,8 @@ export class TamaraPaymentProvider implements PaymentProvider {
     // resolved credentials — an outer-only check has been bypassed 3 times
     // in this codebase's history by some other call path forgetting to
     // repeat it. See the first rule in .claude/rules/payments.md.
-    const apiToken = params.credentials?.apiToken ?? platformEnv('TAMARA_TOKEN');
+    const apiToken =
+      params.credentials?.apiToken ?? platformEnv('TAMARA_TOKEN');
     if (!apiToken) {
       throw new PaymentProviderNotConfiguredException('Tamara');
     }
@@ -74,6 +75,10 @@ export class TamaraPaymentProvider implements PaymentProvider {
       },
       body: JSON.stringify({
         order_reference_id: String(params.orderId),
+        // Without it Tamara opens in Arabic for someone it does not know yet.
+        ...(params.language && {
+          locale: params.language === 'ar' ? 'ar_SA' : 'en_US',
+        }),
         total_amount: {
           amount: toMajorUnitString(params.amount, params.currency),
           currency: params.currency,

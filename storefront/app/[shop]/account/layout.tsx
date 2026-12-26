@@ -1,8 +1,8 @@
-import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { NOINDEX_METADATA } from "@/lib/noindex";
+import { privatePage } from "@/lib/i18n/server";
+import { msg } from "@/lib/i18n/text";
 
-export const metadata: Metadata = { ...NOINDEX_METADATA, title: "Account" };
+export const generateMetadata = privatePage(msg("Account"));
 
 export default function NoIndexLayout({ children }: { children: ReactNode }) {
   return children;

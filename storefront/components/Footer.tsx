@@ -9,6 +9,7 @@ import { parseJsonField } from "@/lib/notification-text";
 import { POLICY_PAGE_LABELS, POLICY_PAGE_TYPES, type Density, type Shop } from "@/lib/types";
 import { businessName } from "@/lib/seo";
 import StoreImage from "@/components/StoreImage";
+import { useT } from "@/lib/i18n";
 
 // URL segment -> PolicyPageType — lowercase/hyphenated in the URL, the
 // backend's uppercase enum value everywhere else (DB, API). See
@@ -89,6 +90,7 @@ function ContactList({ shop, center = false }: { shop: Shop; center?: boolean })
 // links/social+contact side by side) and "centered" (a single simplified
 // stacked column) — each independently sized via footerDensity.
 export default function Footer() {
+  const t = useT();
   const { shop, shopBasePath, themeConfig } = useShop();
   if (!shop) return null;
 
@@ -102,7 +104,7 @@ export default function Footer() {
   const socialEntries = Object.entries(shop.socialLinks ?? {}).filter(([, url]) => !!url) as [string, string][];
   const availablePolicyTypes = new Set(shop.policyPageTypes);
   const usefulLinks = POLICY_PAGE_TYPES.filter((type) => availablePolicyTypes.has(type));
-  const badges = paymentBadges(shop);
+  const badges = paymentBadges(shop, t);
   const hasContact = !!(shop.email || parseJsonField<string[]>(shop.contactNumbers, []).length);
   const padding = FOOTER_DENSITY_PADDING[shop.footerDensity ?? "regular"];
 
@@ -115,7 +117,7 @@ export default function Footer() {
     <div className="border-t border-white/10">
       <div className={`max-w-7xl mx-auto px-4 sm:px-6 ${padding.bottom} flex flex-col sm:flex-row items-center justify-between gap-3 text-xs opacity-70`}>
         <p className="max-md:text-sm">
-          © {new Date().getFullYear()} {copyrightName}. All Rights Reserved
+          {t("© {year} {shop}. All Rights Reserved", { year: new Date().getFullYear(), shop: copyrightName })}
         </p>
         {badges.length > 0 && (
           <div className="flex items-center gap-2">
@@ -147,7 +149,7 @@ export default function Footer() {
               {usefulLinks.map((type) => (
                 <li key={type}>
                   <Link href={`${shopBasePath}/policies/${POLICY_URL_SLUGS[type]}`} className="hover:underline hover:opacity-100 transition-opacity">
-                    {POLICY_PAGE_LABELS[type]}
+                    {t(POLICY_PAGE_LABELS[type])}
                   </Link>
                 </li>
               ))}
@@ -189,12 +191,12 @@ export default function Footer() {
 
         {usefulLinks.length > 0 && (
           <div className="min-w-0">
-            <h2 className="text-sm font-semibold mb-3">Useful Links</h2>
+            <h2 className="text-sm font-semibold mb-3">{t("Useful Links")}</h2>
             <ul className="tap-list space-y-2 text-sm opacity-80">
               {usefulLinks.map((type) => (
                 <li key={type}>
                   <Link href={`${shopBasePath}/policies/${POLICY_URL_SLUGS[type]}`} className="hover:underline hover:opacity-100 transition-opacity">
-                    {POLICY_PAGE_LABELS[type]}
+                    {t(POLICY_PAGE_LABELS[type])}
                   </Link>
                 </li>
               ))}
@@ -206,13 +208,13 @@ export default function Footer() {
           <div className="space-y-6 min-w-0">
             {socialEntries.length > 0 && (
               <div>
-                <h2 className="text-sm font-semibold mb-3">Follow Us</h2>
+                <h2 className="text-sm font-semibold mb-3">{t("Follow Us")}</h2>
                 <FollowUs socialEntries={socialEntries} />
               </div>
             )}
             {hasContact && (
               <div>
-                <h2 className="text-sm font-semibold mb-3">Contact Us</h2>
+                <h2 className="text-sm font-semibold mb-3">{t("Contact Us")}</h2>
                 <ContactList shop={shop} />
               </div>
             )}

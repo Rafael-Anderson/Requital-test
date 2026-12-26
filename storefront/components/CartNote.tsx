@@ -3,10 +3,12 @@
 import { useId } from "react";
 import { MAX_CART_NOTE, useCart } from "@/lib/cart";
 import { useShop } from "@/lib/shop-context";
+import { useT } from "@/lib/i18n";
 
 // The shopper's note for the shop, kept with the cart until the order is placed.
 // Theme setting cart.orderNote; off (and absent) shows nothing.
 export default function CartNote({ className = "" }: { className?: string }) {
+  const t = useT();
   const { themeConfig } = useShop();
   const { note, setNote } = useCart();
   const id = useId();
@@ -14,7 +16,7 @@ export default function CartNote({ className = "" }: { className?: string }) {
   return (
     <div className={className}>
       <label htmlFor={id} className="block text-sm font-medium mb-1">
-        Note for the shop (optional)
+        {t("Note for the shop (optional)")}
       </label>
       <textarea
         id={id}

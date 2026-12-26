@@ -4,6 +4,7 @@ import {
 } from '../../test/helpers/sitemap-schema';
 import {
   escapeXml,
+  inBothLanguages,
   indexXml,
   pathSegment,
   splitEntries,
@@ -84,5 +85,28 @@ describe('sitemap XML', () => {
     for (const p of parts)
       expect(Buffer.byteLength(urlsetXml(p))).toBeLessThanOrEqual(maxBytes);
     expect(parts.flat()).toHaveLength(20);
+  });
+});
+
+describe('inBothLanguages', () => {
+  it('lists each page in both languages, each naming the other', () => {
+    const xml = urlsetXml(
+      inBothLanguages(
+        'https://a.test',
+        [{ loc: 'https://a.test/' }, { loc: 'https://a.test/products/rose' }],
+        'ar',
+      ),
+    );
+    expect(xml).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');
+    expect(xml).toContain('<loc>https://a.test/ar</loc>');
+    expect(xml).toContain('<loc>https://a.test/ar/products/rose</loc>');
+    expect(xml).toContain(
+      'hreflang="x-default" href="https://a.test/ar/products/rose"',
+    );
+    expect(xml.match(/<url>/g)).toHaveLength(4);
+  });
+
+  it('leaves a shop in English only as it was', () => {
+    expect(urlsetXml([{ loc: 'https://a.test/' }])).not.toContain('xhtml');
   });
 });

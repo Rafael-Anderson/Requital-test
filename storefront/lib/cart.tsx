@@ -1,5 +1,8 @@
 "use client";
 
+import { getCartNames } from "./api";
+import { useLanguage } from "./i18n";
+import { inEnglish, type Say } from "./i18n/text";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { track } from "./analytics";
 
@@ -28,6 +31,8 @@ export interface CartItem {
   // please") — carried through to order placement as this line's
   // orderitem.note, staff-facing display only.
   note?: string;
+  // Which language `name` and `variantLabel` are in. Absent = English.
+  language?: "ar";
 }
 
 export interface CartState {
@@ -91,6 +96,7 @@ type LineRef = Pick<CartItem, "productId" | "variantId" | "isGiftCard" | "maxSto
 export function lineAllowance(
   items: CartItem[],
   line: LineRef,
+  t: Say = inEnglish,
 ): { max: number; orderMax: number; message: string | null } {
   let units = 0;
   let giftCards = 0;
@@ -107,10 +113,10 @@ export function lineAllowance(
     orderMax >= stock
       ? null
       : byGift <= Math.min(MAX_LINE_QUANTITY, byUnits)
-        ? `Maximum ${MAX_GIFT_CARD_UNITS} gift cards per order`
+        ? t("Maximum {n} gift cards per order", { n: MAX_GIFT_CARD_UNITS })
         : byUnits < MAX_LINE_QUANTITY
-          ? `Maximum ${MAX_ORDER_UNITS} items per order`
-          : `Maximum ${MAX_LINE_QUANTITY} per order`;
+          ? t("Maximum {n} items per order", { n: MAX_ORDER_UNITS })
+          : t("Maximum {n} per order", { n: MAX_LINE_QUANTITY });
   return { max: Math.min(stock, orderMax), orderMax, message };
 }
 
@@ -201,6 +207,24 @@ export function removeItemFromState(state: CartState, productId: number, variant
   return { ...state, items: state.items.filter((i) => !sameLine(i, productId, variantId)) };
 }
 
+type CartNames = Awaited<ReturnType<typeof getCartNames>>;
+
+// The cart remembers names as they were on the product page. After a switch of language
+// they are asked for again; a product the shop no longer has keeps its old name.
+export function renameInState(state: CartState, names: CartNames, language: "en" | "ar"): CartState {
+  const products = new Map(names.products.map((p) => [p.id, p.name]));
+  const variants = new Map(names.variants.map((v) => [v.id, v.label]));
+  return {
+    ...state,
+    items: state.items.map((item) => ({
+      ...item,
+      name: products.get(item.productId) ?? item.name,
+      variantLabel: (item.variantId && variants.get(item.variantId)) || item.variantLabel,
+      language: language === "ar" ? "ar" : undefined,
+    })),
+  };
+}
+
 export function CartProvider({ shopSlug, children }: { shopSlug: string; children: React.ReactNode }) {
   const [state, setState] = useState<CartState>({ outletId: null, items: [], discountCode: null, giftCardCode: null });
   const [loaded, setLoaded] = useState(false);
@@ -234,16 +258,34 @@ export function CartProvider({ shopSlug, children }: { shopSlug: string; childre
     localStorage.setItem(storageKey(shopSlug), JSON.stringify(state));
   }, [shopSlug, state, loaded]);
 
+  const language = useLanguage();
+  const otherLanguage = state.items.filter((i) => (i.language ?? "en") !== language);
+  const productIds = otherLanguage.map((i) => i.productId).join(",");
+  const variantIds = otherLanguage.flatMap((i) => i.variantId ?? []).join(",");
+  useEffect(() => {
+    if (!productIds) return;
+    let live = true;
+    getCartNames(shopSlug, productIds, variantIds)
+      .then((names) => {
+        if (live) setState((prev) => renameInState(prev, names, language));
+      })
+      .catch(() => {}); // the names stay as they were
+    return () => {
+      live = false;
+    };
+  }, [shopSlug, language, productIds, variantIds]);
+
   // Every add-to-cart surface (PDP, quick add, add-on prompt, ...) funnels through
   // here, so this is the one place the analytics event is raised. track() is a
   // no-op without consent. Outside the state updater on purpose: an updater must
   // stay pure (React may run it twice).
   const addItem = useCallback<CartContextValue["addItem"]>((item, quantity, outletId) => {
-    setState((prev) => addItemToState(prev, item, quantity, outletId));
+    const named = language === "ar" ? { ...item, language } : item;
+    setState((prev) => addItemToState(prev, named, quantity, outletId));
     track("add_to_cart", {
       items: [{ id: item.productId, name: item.name, price: item.price, quantity, variant: item.variantLabel }],
     });
-  }, []);
+  }, [language]);
 
   const setQuantity = useCallback((productId: number, quantity: number, variantId?: number) => {
     setState((prev) => setQuantityInState(prev, productId, quantity, variantId));

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, waitFor } from "@testing-library/react";
+import { LanguageProvider } from "@/lib/i18n";
 import TamaraWidget from "./TamaraWidget";
 
 afterEach(() => {
@@ -32,6 +33,16 @@ describe("TamaraWidget", () => {
     const el = container.querySelector("tamara-widget")!;
     expect(el.getAttribute("type")).toBe("tamara-summary");
     expect(el.getAttribute("amount")).toBe("150.00");
+  });
+
+  it("uses Arabic on an Arabic page", () => {
+    loadScriptOnce.mockResolvedValue(undefined);
+    render(
+      <LanguageProvider value="ar">
+        <TamaraWidget {...baseProps} />
+      </LanguageProvider>,
+    );
+    expect(window.tamaraWidgetConfig).toMatchObject({ lang: "ar" });
   });
 
   it("uses a custom country when provided", () => {

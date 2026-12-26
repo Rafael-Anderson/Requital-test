@@ -12,6 +12,9 @@ export interface CreateCheckoutSessionParams {
   currency: string;
   successUrl: string;
   cancelUrl: string;
+  // The language the shopper is paying in. Only set for a shop that has Arabic on; a
+  // provider that can open its page in that language passes it along.
+  language?: 'en' | 'ar';
   // Merchant-supplied (Shopify-style bring-your-own-keys) credentials for
   // this shop's configured gateway — see payments/provider-credentials.ts
   // for the field shape each provider expects, and

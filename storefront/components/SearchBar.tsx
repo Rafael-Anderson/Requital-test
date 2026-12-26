@@ -13,6 +13,7 @@ import CurrencySymbol from "@/components/CurrencySymbol";
 import type { SearchResultItem } from "@/lib/types";
 import StoreImage from "@/components/StoreImage";
 import { formatPriceAmount } from "@/lib/currency";
+import { useT } from "@/lib/i18n";
 
 const DEBOUNCE_MS = 300;
 
@@ -39,6 +40,7 @@ export default function SearchBar({
   // false, today's icon-only trigger unchanged).
   showLabel?: boolean;
 } = {}) {
+  const t = useT();
   const { shopSlug, shopBasePath, shop } = useShop();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -124,12 +126,12 @@ export default function SearchBar({
         ref={buttonRef}
         type="button"
         onClick={() => setOpen((o) => !o)}
-        aria-label="Search"
+        aria-label={t("Search")}
         aria-expanded={open}
         className={`flex items-center justify-center hover:bg-mouse-over/10 transition-colors cursor-pointer ${showLabel ? "gap-1.5 h-9 max-md:h-11 px-3 rounded-full" : "tap size-9 rounded-full"}`}
       >
         <Search className="size-5" {...iconProps} style={iconOverrideStyle} />
-        {showLabel && <span className="text-sm">Search</span>}
+        {showLabel && <span className="text-sm">{t("Search")}</span>}
       </button>
 
       {/* Under sm the panel is pinned 12px from both viewport edges (fixed with its top left at the
@@ -144,16 +146,16 @@ export default function SearchBar({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search products…"
+              placeholder={t("Search products…")}
               className="w-full h-9 max-md:h-11 rounded-md border border-popover-border bg-background px-3 text-sm outline-none focus:border-accent transition-colors"
             />
           </div>
           <div className="max-h-80 overflow-y-auto">
-            {loading && <p className="p-3 text-sm text-popover-fg/60">Searching…</p>}
+            {loading && <p className="p-3 text-sm text-popover-fg/60">{t("Searching…")}</p>}
 
             {!loading && searched && suggestion && (
               <p className="px-3 pt-2.5 text-xs text-popover-fg/60">
-                Did you mean{" "}
+                {t("Did you mean")}{" "}
                 <button
                   type="button"
                   className="underline text-accent-text hover:no-underline"
@@ -166,7 +168,7 @@ export default function SearchBar({
             )}
 
             {!loading && searched && results.length === 0 && (
-              <p className="p-3 text-sm text-popover-fg/60">No products found.</p>
+              <p className="p-3 text-sm text-popover-fg/60">{t("No products found.")}</p>
             )}
 
             {!loading &&

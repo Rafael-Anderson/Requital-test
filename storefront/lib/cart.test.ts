@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addItemToState, removeItemFromState, setQuantityInState, type CartState } from "./cart";
+import { addItemToState, removeItemFromState, renameInState, setQuantityInState, type CartState } from "./cart";
 
 const empty: CartState = { outletId: null, items: [], discountCode: null, giftCardCode: null };
 const item = { productId: 1, name: "Widget", price: 10, thumbnail: "x.jpg", maxStock: null as number | null };
@@ -143,5 +143,25 @@ describe("variant lines", () => {
     const afterRemove = removeItemFromState(state, 1, 10);
     expect(afterRemove.items).toHaveLength(1);
     expect(afterRemove.items[0].variantId).toBe(20);
+  });
+});
+
+describe("cart names after a switch of language", () => {
+  it("follow the page, and a product that is gone keeps its name", () => {
+    const line = { price: 10, thumbnail: "", quantity: 1, maxStock: null };
+    const state = {
+      outletId: 1,
+      discountCode: null,
+      giftCardCode: null,
+      items: [
+        { ...line, productId: 1, variantId: 5, name: "Rose", variantLabel: "Red" },
+        { ...line, productId: 2, name: "Gone" },
+      ],
+    };
+    const names = { products: [{ id: 1, name: "ورد" }], variants: [{ id: 5, label: "أحمر" }] };
+    expect(renameInState(state, names, "ar").items).toMatchObject([
+      { name: "ورد", variantLabel: "أحمر", language: "ar", price: 10 },
+      { name: "Gone", language: "ar" },
+    ]);
   });
 });

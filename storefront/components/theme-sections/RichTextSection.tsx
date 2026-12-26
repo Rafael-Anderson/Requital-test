@@ -10,6 +10,7 @@ import PreviewEmpty from "./PreviewEmpty";
 import SectionCta from "./SectionCta";
 import ThemeImageBlock from "./ThemeImageBlock";
 import type { SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
+import { useT } from "@/lib/i18n";
 
 function typographyStyle(typography: SectionSettings["typography"]): CSSProperties {
   if (!typography) return {};
@@ -49,13 +50,14 @@ const CONTENT_WIDTH: Record<string, { maxW: string; center: boolean }> = {
 };
 
 export default function RichTextSection({ sectionId, settings, blocks }: { sectionId: string; settings: SectionSettings; blocks: ThemeBlock[] }) {
+  const t = useT();
   const { previewMode } = useShop();
   const visible = [...blocks].filter((b) => b.visible).sort((a, b) => a.order - b.order);
   const hasContent = visible.some(
     (b) => (b.type === "text" && typeof b.settings.text === "string" && b.settings.text) || b.type === "image",
   );
   if (!hasContent) {
-    return <PreviewEmpty icon={Type} title="Add your text" hint="Shoppers see this section once you have written something." />;
+    return <PreviewEmpty icon={Type} title={"Add your text"} hint={"Shoppers see this section once you have written something."} />;
   }
 
   const width = CONTENT_WIDTH[settings.contentWidth as string] ?? CONTENT_WIDTH.medium;

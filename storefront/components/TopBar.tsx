@@ -13,6 +13,8 @@ import type { Customer, Density, Shop } from "@/lib/types";
 import { businessName } from "@/lib/seo";
 import { cartIconLabel } from "@/lib/cart-label";
 import StoreImage from "@/components/StoreImage";
+import LanguageSwitch from "@/components/LanguageSwitch";
+import { useT } from "@/lib/i18n";
 
 // Height/padding only — independent of which of the 3 layout variants below
 // renders, so any arrangement can pair with any density (see schema.prisma's
@@ -64,6 +66,7 @@ function Logo({ shopSlug, shop }: { shopSlug: string; shop: Shop | null }) {
 // calls a hook — only the click behavior/element type branches on
 // theme.cartLayout, never the hook call itself.
 function CartIconButton({ shop, count }: { shop: Shop | null; count: number }) {
+  const t = useT();
   const { shopBasePath } = useShop();
   const { openDrawer } = useCartDrawer();
   // Guarded here (the one place every layout's cart icon renders through),
@@ -88,7 +91,7 @@ function CartIconButton({ shop, count }: { shop: Shop | null; count: number }) {
       <button
         type="button"
         onClick={openDrawer}
-        aria-label={cartIconLabel(count, true)}
+        aria-label={cartIconLabel(count, true, t)}
         data-fly-to-cart-target
         className={`${className} cursor-pointer`}
       >
@@ -97,31 +100,33 @@ function CartIconButton({ shop, count }: { shop: Shop | null; count: number }) {
     );
   }
   return (
-    <Link href={`${shopBasePath}/cart`} aria-label={cartIconLabel(count, false)} data-fly-to-cart-target className={className}>
+    <Link href={`${shopBasePath}/cart`} aria-label={cartIconLabel(count, false, t)} data-fly-to-cart-target className={className}>
       {content}
     </Link>
   );
 }
 
 function NavIcons({ shop, customer, count, showPhone = true, showAccount = true }: TopBarProps & { showPhone?: boolean; showAccount?: boolean }) {
+  const t = useT();
   const { shopBasePath } = useShop();
   const contactNumber = firstContactNumber(shop);
   const iconProps = iconStyleProps(shop?.iconStyle, 1.75);
 
   return (
     <div className="flex items-center gap-1 shrink-0">
+      <LanguageSwitch />
       {showPhone && contactNumber && (
-        <a href={`tel:${contactNumber}`} title={`Call ${contactNumber}`} className="tap flex items-center justify-center size-9 rounded-full hover:bg-mouse-over/10 transition-colors">
+        <a href={`tel:${contactNumber}`} title={t("Call {contactNumber}", { contactNumber })} className="tap flex items-center justify-center size-9 rounded-full hover:bg-mouse-over/10 transition-colors">
           <Phone className="size-5" {...iconProps} />
         </a>
       )}
-      <Link href={`${shopBasePath}/orders/track`} title="Track an order" className="tap flex items-center justify-center size-9 rounded-full hover:bg-mouse-over/10 transition-colors">
+      <Link href={`${shopBasePath}/orders/track`} title={t("Track an order")} className="tap flex items-center justify-center size-9 rounded-full hover:bg-mouse-over/10 transition-colors">
         <PackageSearch className="size-5" {...iconProps} />
       </Link>
       {showAccount && (
         <Link
           href={customer ? `${shopBasePath}/account` : `${shopBasePath}/account/login`}
-          title={customer ? `Signed in as ${customer.name}` : "Sign in"}
+          title={customer ? t("Signed in as {name}", { name: customer.name }) : t("Sign in")}
           className="flex items-center gap-1.5 px-2 h-9 tap rounded-full hover:bg-mouse-over/10 transition-colors"
         >
           <User className="size-5" {...iconProps} />
@@ -144,13 +149,14 @@ function TopBarLogoLeft(props: TopBarProps) {
 }
 
 function TopBarLogoCenter(props: TopBarProps) {
+  const t = useT();
   const iconProps = iconStyleProps(props.shop?.iconStyle, 1.75);
   const contactNumber = firstContactNumber(props.shop);
   return (
     <div className={`mx-auto max-w-7xl px-4 ${headerPadding(props.shop)} grid grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-4`}>
       <div className="flex items-center gap-1">
         {contactNumber && (
-          <a href={`tel:${contactNumber}`} title={`Call ${contactNumber}`} className="tap flex items-center justify-center size-9 rounded-full hover:bg-mouse-over/10 transition-colors">
+          <a href={`tel:${contactNumber}`} title={t("Call {contactNumber}", { contactNumber })} className="tap flex items-center justify-center size-9 rounded-full hover:bg-mouse-over/10 transition-colors">
             <Phone className="size-5" {...iconProps} />
           </a>
         )}
@@ -166,6 +172,7 @@ function TopBarLogoCenter(props: TopBarProps) {
 }
 
 function TopBarMinimal(props: TopBarProps) {
+  const t = useT();
   const { shopBasePath } = useShop();
   const [menuOpen, setMenuOpen] = useState(false);
   const iconProps = iconStyleProps(props.shop?.iconStyle, 1.75);
@@ -177,13 +184,14 @@ function TopBarMinimal(props: TopBarProps) {
         <button
           type="button"
           onClick={() => setMenuOpen((v) => !v)}
-          aria-label={menuOpen ? "Close menu" : "Open menu"}
+          aria-label={menuOpen ? t("Close menu") : t("Open menu")}
           className="tap flex items-center justify-center size-9 rounded-full hover:bg-mouse-over/10 transition-colors cursor-pointer"
         >
           {menuOpen ? <X className="size-5" {...iconProps} /> : <Menu className="size-5" {...iconProps} />}
         </button>
         <Logo shopSlug={props.shopSlug} shop={props.shop} />
         <div className="flex items-center gap-1">
+          <LanguageSwitch />
           <SearchBar />
           <CartIconButton shop={props.shop} count={props.count} />
         </div>
@@ -192,18 +200,18 @@ function TopBarMinimal(props: TopBarProps) {
         <div className="flex flex-col gap-1 pt-2 mt-2 border-t border-stroke">
           {contactNumber && (
             <a href={`tel:${contactNumber}`} className="flex items-center gap-2 py-2 max-md:py-3 text-sm hover:text-accent-text">
-              <Phone className="size-4" {...iconProps} /> Call {contactNumber}
+              <Phone className="size-4" {...iconProps} /> {t("Call {contactNumber}", { contactNumber })}
             </a>
           )}
           <Link href={`${shopBasePath}/orders/track`} className="flex items-center gap-2 py-2 max-md:py-3 text-sm hover:text-accent-text" onClick={() => setMenuOpen(false)}>
-            <PackageSearch className="size-4" {...iconProps} /> Track an order
+            <PackageSearch className="size-4" {...iconProps} /> {t("Track an order")}
           </Link>
           <Link
             href={props.customer ? `${shopBasePath}/account` : `${shopBasePath}/account/login`}
             className="flex items-center gap-2 py-2 max-md:py-3 text-sm hover:text-accent-text"
             onClick={() => setMenuOpen(false)}
           >
-            <User className="size-4" {...iconProps} /> {props.customer ? props.customer.name : "Sign in"}
+            <User className="size-4" {...iconProps} /> {props.customer ? props.customer.name : t("Sign in")}
           </Link>
         </div>
       )}

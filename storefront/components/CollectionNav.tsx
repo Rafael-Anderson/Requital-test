@@ -9,6 +9,7 @@ import { listCollections } from "@/lib/api";
 import { resolveNavLinkStyle } from "@/lib/nav-menu-style";
 import { useMenuRowOverflow } from "@/lib/use-menu-row-overflow";
 import type { Collection } from "@/lib/types";
+import { useT } from "@/lib/i18n";
 
 // Below md the row never scrolls sideways, the same way MenuBar's does: it shows the
 // collections that fit on one line and a chevron that opens the rest underneath. The
@@ -27,6 +28,7 @@ const TOGGLE_CLASS_THEMED =
 // and may shrink to its cell (min-w-0); without that a bar built for the full width overflowed its grid cell on
 // top of the logo and icons (Heritage at 360px).
 export default function CollectionNav({ inline = false }: { inline?: boolean } = {}) {
+  const t = useT();
   const { shopSlug, shopBasePath, previewToken, themeConfig, initialTopCollections } = useShop();
   // The nav_menu block's link treatment applies to this auto-generated list too (it used to ignore it, so
   // an Atelier or Heritage shop with no configured menu got today's default grey pills in any header colour).
@@ -106,7 +108,7 @@ export default function CollectionNav({ inline = false }: { inline?: boolean } =
             type="button"
             aria-expanded={expanded}
             aria-controls={rowId}
-            aria-label={expanded ? "Show fewer collections" : "Show all collections"}
+            aria-label={expanded ? t("Show fewer collections") : t("Show all collections")}
             onClick={() => setExpanded((v) => !v)}
             className={`${themeConfig ? TOGGLE_CLASS_THEMED : TOGGLE_CLASS} self-start mt-1`}
           >

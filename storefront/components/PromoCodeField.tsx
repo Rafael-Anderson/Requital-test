@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useCart } from "@/lib/cart";
 import { validateDiscount } from "@/lib/api";
+import { useT, rich } from "@/lib/i18n";
 
 // Shared by cart and checkout — the applied code itself lives in cart state
 // (see lib/cart.tsx), persisted the same way items are; the discount
@@ -18,6 +19,7 @@ export default function PromoCodeField({
   productIds: number[];
   onAmountChange?: (amount: number | null, freeShipping: boolean) => void;
 }) {
+  const t = useT();
   const { discountCode, setDiscountCode, subtotal, items } = useCart();
   // The cart's lines, so the server prices them and works out which ones a
   // product/collection-scoped code covers: the amount shown is then the
@@ -49,7 +51,7 @@ export default function PromoCodeField({
           // The code was applied earlier but no longer qualifies (e.g. cart
           // changed under the minimum, or it expired/was exhausted since) —
           // drop it rather than silently keep showing a stale amount.
-          setError(res.message ?? "This code no longer applies");
+          setError(res.message ?? t("This code no longer applies"));
           setDiscountCode(null);
           onAmountChange?.(null, false);
         }
@@ -78,10 +80,10 @@ export default function PromoCodeField({
         setInput("");
         onAmountChange?.(res.discountAmount ?? 0, !!res.freeShipping);
       } else {
-        setError(res.message ?? "This code is not valid or cannot be applied");
+        setError(res.message ?? t("This code is not valid or cannot be applied"));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not check this code");
+      setError(err instanceof Error ? err.message : t("Could not check this code"));
     } finally {
       setChecking(false);
     }
@@ -97,10 +99,12 @@ export default function PromoCodeField({
     return (
       <div className="flex items-center justify-between rounded-lg border border-stroke px-3 py-2 text-sm">
         <span>
-          Promo code <strong>{discountCode}</strong> {checking ? "checking…" : "applied"}
+          {rich(checking ? t("Promo code {code} checking…") : t("Promo code {code} applied"), {
+            code: <strong dir="ltr">{discountCode}</strong>,
+          })}
         </span>
         <button type="button" onClick={remove} className="tap text-zinc-500 hover:text-red-600 cursor-pointer">
-          Remove
+          {t("Remove")}
         </button>
       </div>
     );
@@ -118,7 +122,7 @@ export default function PromoCodeField({
               apply();
             }
           }}
-          placeholder="Promo code"
+          placeholder={t("Promo code")}
           className="flex-1 min-w-0 h-9 max-md:h-11 rounded-lg border border-stroke bg-background px-3 text-sm outline-none focus:border-accent transition-colors"
         />
         <button
@@ -127,7 +131,7 @@ export default function PromoCodeField({
           disabled={checking || !input.trim()}
           className="h-9 max-md:h-11 px-3 rounded-lg border border-stroke text-sm cursor-pointer disabled:opacity-50 hover:bg-black/5 transition-colors"
         >
-          {checking ? "Checking…" : "Apply"}
+          {checking ? t("Checking…") : t("Apply")}
         </button>
       </div>
       {error && <p className="text-xs text-red-600 mt-1">{error}</p>}

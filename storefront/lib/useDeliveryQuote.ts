@@ -1,5 +1,6 @@
 "use client";
 
+import { useT } from "@/lib/i18n";
 import { useCallback, useEffect, useState } from "react";
 import { quoteDelivery, type DeliveryQuote, type DeliveryQuoteRequest } from "@/lib/api";
 import type { CartItem } from "@/lib/cart";
@@ -56,6 +57,7 @@ const DEBOUNCE_MS = 350;
 // answer can never be shown against newer inputs, and no state is set
 // synchronously inside the effect.
 export function useDeliveryQuote(shopSlug: string, request: DeliveryQuoteRequest | null) {
+  const t = useT();
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ key: string; quote?: DeliveryQuote; error?: string } | null>(null);
   const key = request ? `${attempt}:${JSON.stringify(request)}` : null;
@@ -68,7 +70,7 @@ export function useDeliveryQuote(shopSlug: string, request: DeliveryQuoteRequest
         .then((quote) => setResult({ key, quote }))
         .catch((err: unknown) => {
           if (controller.signal.aborted) return;
-          setResult({ key, error: err instanceof Error ? err.message : "Could not calculate delivery" });
+          setResult({ key, error: err instanceof Error ? err.message : t("Could not calculate delivery") });
         });
     }, DEBOUNCE_MS);
     return () => {
@@ -85,7 +87,7 @@ export function useDeliveryQuote(shopSlug: string, request: DeliveryQuoteRequest
   if (key) {
     if (result?.key !== key) state = { phase: "loading" };
     else if (result.quote) state = { phase: "ready", quote: result.quote };
-    else state = { phase: "error", message: result.error ?? "Could not calculate delivery" };
+    else state = { phase: "error", message: result.error ?? t("Could not calculate delivery") };
   }
   return { state, retry };
 }

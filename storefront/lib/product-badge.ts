@@ -1,3 +1,4 @@
+import { inEnglish, type Say } from "./i18n/text";
 import type { CSSProperties } from "react";
 import { resolveScheme } from "./theme-color-scheme";
 import type { BadgeSettings, ColorScheme } from "./theme-config-types";
@@ -13,10 +14,10 @@ export type ProductBadgeKind = "sale" | "sold_out" | "new";
 // card's media wrapper is `relative`, so these place the badge in a corner
 // of the image.
 const POSITION_CLASS: Record<string, string> = {
-  top_right: "top-2 right-2",
-  top_left: "top-2 left-2",
-  bottom_right: "bottom-2 right-2",
-  bottom_left: "bottom-2 left-2",
+  top_right: "top-2 end-2",
+  top_left: "top-2 start-2",
+  bottom_right: "bottom-2 end-2",
+  bottom_left: "bottom-2 start-2",
 };
 
 // §8.13.C item 1 — ribbon is the odd one out: a rotated corner banner, not a
@@ -62,6 +63,7 @@ export function resolveProductBadge(
   badges: BadgeSettings | undefined,
   schemes: ColorScheme[] | undefined,
   opts: BadgeOpts = {},
+  t: Say = inEnglish,
 ): ResolvedProductBadge | null {
   if (!badges) return null;
 
@@ -75,9 +77,9 @@ export function resolveProductBadge(
 
   let label: string;
   if (kind === "sold_out") {
-    label = "Sold out";
+    label = t("Sold out");
   } else if (kind === "new") {
-    label = badges.newLabel || "NEW";
+    label = badges.newLabel || t("NEW");
   } else {
     const template = badges.saleLabel || "-{percent}%";
     // A template wanting a percent it doesn't have falls back to "Sale"
@@ -87,7 +89,7 @@ export function resolveProductBadge(
       ? template
       : opts.discountPercent != null
         ? template.replace(/\{percent\}/g, String(opts.discountPercent))
-        : "Sale";
+        : t("Sale||badge");
   }
   if (badges.case === "uppercase") label = label.toUpperCase();
 
@@ -172,19 +174,20 @@ export function resolveCardBadges(
   input: CardBadgeInput,
   badges: BadgeSettings | undefined,
   schemes: ColorScheme[] | undefined,
+  t: Say = inEnglish,
 ): { primary: ResolvedProductBadge | null; secondary: ResolvedProductBadge | null } {
   if (!badges) return { primary: null, secondary: null };
   if (input.soldOut) {
-    return { primary: resolveProductBadge("sold_out", badges, schemes), secondary: null };
+    return { primary: resolveProductBadge("sold_out", badges, schemes, {}, t), secondary: null };
   }
   const sale = input.onSale
-    ? resolveProductBadge("sale", badges, schemes, { discountPercent: input.discountPercent })
+    ? resolveProductBadge("sale", badges, schemes, { discountPercent: input.discountPercent }, t)
     : null;
-  const isNew = input.isNew ? resolveProductBadge("new", badges, schemes) : null;
+  const isNew = input.isNew ? resolveProductBadge("new", badges, schemes, {}, t) : null;
   if (sale && isNew) {
     return {
       primary: sale,
-      secondary: resolveProductBadge("new", badges, schemes, { secondary: true }),
+      secondary: resolveProductBadge("new", badges, schemes, { secondary: true }, t),
     };
   }
   return { primary: sale ?? isNew, secondary: null };

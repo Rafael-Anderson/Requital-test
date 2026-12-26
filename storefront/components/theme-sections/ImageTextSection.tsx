@@ -10,11 +10,13 @@ import { ImageIcon } from "lucide-react";
 import PreviewEmpty from "./PreviewEmpty";
 import SectionCta from "./SectionCta";
 import StoreImage from "@/components/StoreImage";
+import { useT } from "@/lib/i18n";
 
 // image/text content now each live on their own block (see backend
 // constants.ts's BLOCK_TYPES.image_text) — imagePosition stays a
 // section-level layout setting since it's about arrangement, not content.
 export default function ImageTextSection({ sectionId, settings, blocks }: { sectionId: string; settings: SectionSettings; blocks: ThemeBlock[] }) {
+  const t = useT();
   const { previewMode } = useShop();
   const imageBlock = blocks.find((b) => b.type === "image" && b.visible);
   const textBlock = blocks.find((b) => b.type === "text" && b.visible);
@@ -27,7 +29,7 @@ export default function ImageTextSection({ sectionId, settings, blocks }: { sect
   const ctaBlock = blocks.find((b) => b.type === "cta" && b.visible && b.settings.label);
 
   if (!imageUrl && !text && !headingBlock) {
-    return <PreviewEmpty icon={ImageIcon} title="Add a photo and a few words" hint="Shoppers see this section once it has a photo or some text." />;
+    return <PreviewEmpty icon={ImageIcon} title={"Add a photo and a few words"} hint={"Shoppers see this section once it has a photo or some text."} />;
   }
 
   const heading = headingBlock && (
