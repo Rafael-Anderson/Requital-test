@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 describe("parseMapsErrorCode", () => {
-  it("extracts the four known codes and flags unknown ones", () => {
+  it("extracts the known codes and flags unknown ones", () => {
     for (const code of [
       "RefererNotAllowedMapError",
       "BillingNotEnabledMapError",

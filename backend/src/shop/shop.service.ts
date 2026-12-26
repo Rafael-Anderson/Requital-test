@@ -101,6 +101,7 @@ export class ShopService {
         'rider_accounts',
       ),
       orderLimits: await this.usesOrderLimits(ctx.shopId),
+      giftOptions: Boolean(shop.giftOptionsEnabled),
     };
   }
 

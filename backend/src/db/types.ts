@@ -1497,6 +1497,10 @@ export interface DraftorderRow {
   receiverName: string | null;
   receiverPhone: string | null;
   receiverMessage: string | null;
+  // Only a shop with gift options on writes these (migration 20270118100000).
+  isGift: boolean;
+  giftHidePrices: boolean;
+  giftHideSender: boolean;
   deliveryDate: string | null;
   deliveryTimeSlot: string | null;
   createdByUserId: number | null;

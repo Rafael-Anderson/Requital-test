@@ -8,6 +8,7 @@ import { AcceptDeadline } from "@/components/channels/ChannelBadges";
 import OrderSourceTag from "@/components/OrderSourceTag";
 import DeliveryAssignmentTag from "@/components/orders/DeliveryAssignmentTag";
 import ItemPhotos from "@/components/orders/ItemPhotos";
+import { GiftTag } from "@/components/GiftBanner";
 import { OverLimitTag } from "@/components/orders/MoveOrder";
 import RiderOfferTag from "@/components/riders/RiderOfferTag";
 import { CARD, SOFT, TITLE } from "@/components/phone/look";
@@ -53,8 +54,11 @@ export default function PhoneOrderCard({ order, offer, ridersOn, canWork, on }: 
       <Link href={`/orders/${order.id}`} aria-label={`Open order ${order.shopOrderNumber}`} className="absolute inset-0 rounded-[18px] focus-visible:outline-2 focus-visible:outline-accent" />
       <div className="flex min-h-6 items-center gap-2">
         <span className={`shrink-0 text-[17px] font-extrabold tabular-nums ${TITLE}`}>#{order.shopOrderNumber}</span>
-        <OrderSourceTag order={order} always />
-        <OverLimitTag order={order} />
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+          <OrderSourceTag order={order} always />
+          <GiftTag order={order} />
+          <OverLimitTag order={order} />
+        </div>
         <span
           className={`ms-auto flex shrink-0 items-center gap-1 text-sm font-semibold tabular-nums ${
             list === "new" ? (wait.late ? "text-danger-text dark:text-red-400" : "text-warning-text dark:text-amber-300") : SOFT

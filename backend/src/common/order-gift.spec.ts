@@ -1,4 +1,4 @@
-import { giftColumns, giftNote } from './order-gift';
+import { giftColumns, giftNote, giftPaymentProblem } from './order-gift';
 
 describe('order gift', () => {
   it('stores no promise on an order that is not a gift', () => {
@@ -18,5 +18,26 @@ describe('order gift', () => {
     expect(giftNote({ isGift: 1, giftHidePrices: 1, giftHideSender: 1 })).toBe(
       'Surprise gift. Do not tell them who it is from or what it cost',
     );
+  });
+  it('never lets the receiver be asked for money while the buyer can pay first', () => {
+    const cash = {
+      isGift: true,
+      hasReceiver: true,
+      hidePrices: false,
+      hideSender: false,
+      paymentMethod: 'cash_on_delivery',
+      canPayBefore: true,
+    };
+    expect(giftPaymentProblem(cash)).toBe('pay_before');
+    expect(giftPaymentProblem({ ...cash, paymentMethod: 'cash_on_pickup' })).toBe(
+      'pay_before',
+    );
+    expect(giftPaymentProblem({ ...cash, paymentMethod: 'tabby' })).toBeNull();
+    expect(giftPaymentProblem({ ...cash, hasReceiver: false })).toBeNull();
+    expect(giftPaymentProblem({ ...cash, isGift: false })).toBeNull();
+    const door = { ...cash, canPayBefore: false };
+    expect(giftPaymentProblem(door)).toBeNull();
+    expect(giftPaymentProblem({ ...door, hidePrices: true })).toBe('price');
+    expect(giftPaymentProblem({ ...door, hideSender: true })).toBe('sender');
   });
 });

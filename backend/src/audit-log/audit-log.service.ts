@@ -45,6 +45,11 @@ const NAMED_ENTITIES: Record<string, { table: string; column: string }> = {
   user: { table: 'user', column: 'name' },
   campaign: { table: 'campaign', column: 'name' },
   brand: { table: 'brand', column: 'name' },
+  // The number the marketplace shows for it, on its tablet and in its emails.
+  channelorder: {
+    table: 'channelorder',
+    column: 'COALESCE(displayId, externalOrderId)',
+  },
 };
 
 @Injectable()

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { forgetGiftFor, methodsWithoutPrices, orderAgainLines, readGiftFor, rememberGiftFor } from "./gift";
+import { forgetGiftFor, methodsPaidBefore, orderAgainLines, readGiftFor, rememberGiftFor } from "./gift";
 import { accountReturnPath } from "./return-path";
 import type { AutoDiscount, Product } from "./types";
 
@@ -9,8 +9,8 @@ const product = (over: Partial<Product>) =>
 describe("gift helpers", () => {
   beforeEach(() => sessionStorage.clear());
 
-  it("keeps only methods that show no price at the door", () => {
-    expect(methodsWithoutPrices(["card_online", "cash_on_delivery", "card_on_delivery", "tabby"])).toEqual(["card_online", "tabby"]);
+  it("keeps only methods paid before the door", () => {
+    expect(methodsPaidBefore(["card_online", "cash_on_delivery", "card_on_delivery", "cash_on_pickup", "tabby"])).toEqual(["card_online", "tabby"]);
   });
 
   it("remembers who the visit is for, per shop", () => {

@@ -33,3 +33,11 @@ test('theme report: one SELECT, no personal column, and a failure does not stop 
   assert.doesNotMatch(sql[0], /\b(email|phone|subdomain)\b/);
   assert.match(run('return 1', 'theme_report'), /\(query failed\)/);
 });
+
+test('delivery time report: one SELECT, no personal column, and a failure does not stop the run', () => {
+  const sql = run('echo "SQL: $1"', 'delivery_time_report').split('\n').filter((l) => l.includes('SQL: '));
+  assert.equal(sql.length, 1);
+  assert.match(sql[0], /SQL: SELECT s\.id/);
+  assert.doesNotMatch(sql[0], /\b(email|phone|subdomain|name)\b/);
+  assert.match(run('return 1', 'delivery_time_report'), /\(query failed\)/);
+});

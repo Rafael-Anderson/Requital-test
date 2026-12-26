@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { assertOrderWithinLimits } from '../common/order-limits';
-import { giftColumns, PAID_AT_THE_DOOR } from '../common/order-gift';
+import { giftColumns, giftPaymentProblem, PAID_AT_THE_DOOR } from '../common/order-gift';
 import { GiftRecipientsService } from '../gift-recipients/gift-recipients.service';
 import { resolveOrderReceiver } from '../common/order-receiver';
 import {
@@ -183,6 +183,16 @@ const DELIVERY_PAYMENT_FLAGS = {
   cash_on_delivery: 'deliveryPaymentCashOnDelivery',
   card_on_delivery: 'deliveryPaymentCardOnDelivery',
 } as const;
+// What the buyer of a gift is told when the person receiving it would have to pay.
+const GIFT_PAYMENT_MESSAGE = {
+  pay_before:
+    'A gift for somebody else is paid online, so that they are not asked for the money. Choose an online payment method.',
+  price:
+    'Paying at the door would show them the price. Untick "Do not show prices"',
+  sender:
+    'They will be asked to pay at the door, so this cannot be a surprise. Untick "Do not tell them who it is from"',
+};
+
 const PICKUP_PAYMENT_FLAGS = {
   card_online: 'pickupPaymentCardOnline',
   cash_on_pickup: 'pickupPaymentCashOnPickup',
@@ -2214,17 +2224,10 @@ export class PublicService {
   ) {
     // A separate receiver: both or neither (400 otherwise); NULL/NULL = the customer.
     const receiver = resolveOrderReceiver(dto);
-    if (dto.isGift && dto.orderType === 'delivery') {
-      if (!receiver) {
-        throw new BadRequestException(
-          'Enter the name and phone of the person who gets the gift',
-        );
-      }
-      if (dto.giftHidePrices && PAID_AT_THE_DOOR.includes(dto.paymentMethod)) {
-        throw new BadRequestException(
-          'Paying at the door would show them the price. Pay online, or untick "Do not show prices"',
-        );
-      }
+    if (dto.isGift && dto.orderType === 'delivery' && !receiver) {
+      throw new BadRequestException(
+        'Enter the name and phone of the person who gets the gift',
+      );
     }
     const outletRows = await this.db.query<(OutletRow & RowDataPacket)[]>(
       `SELECT * FROM outlet WHERE id = ? AND shopId = ? AND active = 1 LIMIT 1`,
@@ -2249,6 +2252,17 @@ export class PublicService {
       dto.orderType,
       dto.paymentMethod,
     );
+    if (dto.isGift && receiver && PAID_AT_THE_DOOR.includes(dto.paymentMethod)) {
+      const problem = giftPaymentProblem({
+        isGift: true,
+        hasReceiver: true,
+        hidePrices: Boolean(dto.giftHidePrices),
+        hideSender: Boolean(dto.giftHideSender),
+        paymentMethod: dto.paymentMethod,
+        canPayBefore: await this.canPayOnline(shop, dto.orderType),
+      });
+      if (problem) throw new BadRequestException(GIFT_PAYMENT_MESSAGE[problem]);
+    }
     await this.assertTakingOrders(shop, outlet, dto.orderType);
     if (dto.deliveryDate) {
       this.assertWithinAcceptanceWindow(shop, dto.deliveryDate);
@@ -3385,6 +3399,24 @@ export class PublicService {
       addressUnverified,
       areaMinimum: 0,
     };
+  }
+
+  // Is there any way to pay this shop before delivery? The same rule checkout uses to
+  // list the methods (storefront/lib/payment-methods.ts).
+  private async canPayOnline(shop: ShopRow, orderType: 'delivery' | 'pickup') {
+    const card =
+      orderType === 'delivery'
+        ? shop.deliveryPaymentCardOnline
+        : shop.pickupPaymentCardOnline;
+    const providers = [
+      ...(card ? [shop.paymentGateway] : []),
+      ...INDEPENDENT_ONLINE_PROVIDERS,
+    ];
+    for (const provider of providers) {
+      if (await this.paymentSettingsService.isUsable(shop.id, provider))
+        return true;
+    }
+    return false;
   }
 
   private async assertPaymentMethodAvailable(

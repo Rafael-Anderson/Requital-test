@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   ArrayNotEmpty,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -83,11 +84,11 @@ export class DraftOrderFieldsDto {
   @MaxLength(50)
   deliveryTimeSlot?: string;
 
-  // Both or neither (checked in the service, as at checkout).
+  // Both or neither (checked in the service, as at checkout). Null clears it (update).
   @IsOptional()
   @IsString()
   @MaxLength(191)
-  receiverName?: string;
+  receiverName?: string | null;
 
   @IsOptional()
   @IsString()
@@ -95,13 +96,27 @@ export class DraftOrderFieldsDto {
     message:
       'receiverPhone must contain only digits, spaces, hyphens, and an optional leading +',
   })
-  receiverPhone?: string;
+  receiverPhone?: string | null;
 
   // The gift message (order.receiverMessage).
   @IsOptional()
   @IsString()
   @MaxLength(1000)
   receiverMessage?: string;
+
+  // A gift for the receiver, and what they must not learn. Only stored while the
+  // shop has gift options on.
+  @IsOptional()
+  @IsBoolean()
+  isGift?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  giftHidePrices?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  giftHideSender?: boolean;
 
   // A code of the shop's own discounts. Explicit null clears it (update).
   @IsOptional()

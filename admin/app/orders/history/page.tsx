@@ -29,6 +29,7 @@ import OrdersTabs from "@/components/OrdersTabs";
 import OrderDetailModal from "@/components/OrderDetailModal";
 import PageShell from "@/components/ui/PageShell";
 import { isMarketplaceChannel, providerLabel } from "@/lib/channels";
+import { GiftTag } from "@/components/GiftBanner";
 import OrderSourceTag from "@/components/OrderSourceTag";
 import OrderSourceControls from "@/components/OrderSourceControls";
 import { parseSortParam, parseSourcesParam, parseUdoraShopsParam, withSourceParams } from "@/lib/order-sources";
@@ -275,6 +276,7 @@ function OrderHistoryContent() {
                 #{order.shopOrderNumber} <span className="font-normal text-text-secondary">{order.customerName}</span>
               </div>
               <OrderSourceTag order={order} className="mt-1" />
+              <GiftTag order={order} />
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13.5px]">
                 <span className="font-bold text-text-primary dark:text-zinc-100">
                   <Money amount={order.total} currency={order.currency} />
@@ -337,6 +339,7 @@ function OrderHistoryContent() {
                     <div className="flex flex-wrap items-center gap-1.5">
                       #{order.shopOrderNumber}
                       <OrderSourceTag order={order} />
+                      <GiftTag order={order} />
                     </div>
                   </TD>
                   <TD>

@@ -38,6 +38,7 @@ import {
   PaymentCurrencyNotSupportedException,
   isGatewayCurrencyBlocked,
 } from '../payments/blocked-gateway-currencies';
+import { giftColumns, giftPaymentProblem } from '../common/order-gift';
 import { resolveOrderReceiver } from '../common/order-receiver';
 import type { DraftOrderFieldsDto } from './dto/draft-order-fields.dto';
 import type { ListDraftOrdersDto } from './dto/list-draft-orders.dto';
@@ -226,6 +227,7 @@ export class DraftOrdersService {
       `staff:${ctx.userId}`,
     );
     const discountId = await this.discountIdFor(ctx.shopId, dto.discountCode);
+    const gift = await this.giftFor(ctx.shopId, dto);
     const existingCustomer = await this.db.query<RowDataPacket[]>(
       `SELECT id FROM customer WHERE shopId = ? AND phone = ?`,
       [ctx.shopId, dto.customerPhone],
@@ -235,10 +237,10 @@ export class DraftOrdersService {
       const [result] = await conn.query(
         `INSERT INTO draftorder (shopId, outletId, customerId, customerName, customerPhone, customerEmail,
            customerAddress, regionId, area, orderType, discountId, notes, customerNote,
-           receiverName, receiverPhone, receiverMessage, deliveryDate, deliveryTimeSlot,
+           receiverName, receiverPhone, receiverMessage, isGift, giftHidePrices, giftHideSender, deliveryDate, deliveryTimeSlot,
            deliveryFeeOverride, deliveryFeeOverrideReason, orderDiscountType, orderDiscountValue,
            orderDiscountReason, createdByUserId, updatedAt, currency)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
            (SELECT currency FROM shop WHERE id = ?))`,
         [
           ctx.shopId,
@@ -257,6 +259,7 @@ export class DraftOrdersService {
           dto.receiverName?.trim() || null,
           dto.receiverPhone?.trim() || null,
           dto.receiverMessage?.trim() || null,
+          ...gift,
           dto.deliveryDate ?? null,
           dto.deliveryTimeSlot?.trim() || null,
           dto.deliveryFeeOverride ?? null,
@@ -330,6 +333,8 @@ export class DraftOrdersService {
         ? undefined
         : await this.discountIdFor(ctx.shopId, dto.discountCode);
 
+    const gift = await this.giftFor(ctx.shopId, dto);
+
     if (draft.status === 'AWAITING_PAYMENT' && draft.convertedOrderId) {
       await this.releasePendingOrder(ctx, draft.convertedOrderId);
     }
@@ -391,13 +396,13 @@ export class DraftOrdersService {
         'receiverName',
         dto.receiverName === undefined
           ? undefined
-          : dto.receiverName.trim() || null,
+          : dto.receiverName?.trim() || null,
       );
       put(
         'receiverPhone',
         dto.receiverPhone === undefined
           ? undefined
-          : dto.receiverPhone.trim() || null,
+          : dto.receiverPhone?.trim() || null,
       );
       put(
         'receiverMessage',
@@ -405,6 +410,11 @@ export class DraftOrdersService {
           ? undefined
           : dto.receiverMessage.trim() || null,
       );
+      if (dto.isGift !== undefined) {
+        put('isGift', gift[0]);
+        put('giftHidePrices', gift[1]);
+        put('giftHideSender', gift[2]);
+      }
       put('deliveryDate', dto.deliveryDate);
       put(
         'deliveryTimeSlot',
@@ -648,8 +658,28 @@ export class DraftOrdersService {
   // Cash on delivery / pickup: converts now into a normal pending order.
   async convertCod(ctx: TenantContext, id: number, allowOverLimit?: boolean) {
     const draft = await this.prepareStaffConversion(ctx, id);
+    const cash = await this.giftCashProblem(draft);
+    if (cash) throw new BadRequestException(cash);
     await this.convert(ctx, draft, { kind: 'cod', allowOverLimit });
     return this.findOne(ctx, id);
+  }
+
+  // Why the receiver of this gift may not be asked for the money, in words for staff.
+  private async giftCashProblem(draft: AssembledDraft): Promise<string | null> {
+    if (!draft.isGift) return null;
+    const problem = giftPaymentProblem({
+      isGift: true,
+      hasReceiver: Boolean(draft.receiverName),
+      hidePrices: draft.giftHidePrices,
+      hideSender: draft.giftHideSender,
+      paymentMethod:
+        draft.orderType === 'pickup' ? 'cash_on_pickup' : 'cash_on_delivery',
+      canPayBefore: await this.cardAvailable(draft.shopId),
+    });
+    if (!problem) return null;
+    return problem === 'pay_before'
+      ? 'This is a gift for somebody else, who would be asked for the money. Send the buyer a payment link, or mark it as paid.'
+      : 'The person receiving this gift would be asked for the money, and would learn what you promised to keep quiet. Take the payment first and mark it as paid, or edit the order and turn those off.';
   }
 
   // Mark as paid (cash, transfer, card terminal, other): converts now, paid.
@@ -1002,6 +1032,11 @@ export class DraftOrdersService {
               mode.kind === 'marked_paid' ? mode.reference : null,
             markPaid: mode.kind === 'marked_paid',
             manualDiscountAmount,
+            gift: {
+              isGift: draft.isGift,
+              giftHidePrices: draft.giftHidePrices,
+              giftHideSender: draft.giftHideSender,
+            },
             lineNames: items.map((i) => i.customName ?? undefined),
             deferNotifications: mode.kind === 'card',
             paymentLinkToken:
@@ -1243,6 +1278,13 @@ export class DraftOrdersService {
       notes: pick(dto.notes, draft.notes ?? undefined),
       customerNote: pick(dto.customerNote, draft.customerNote ?? undefined),
     };
+  }
+
+  // The three gift columns. A shop that does not offer gift options has no gifts.
+  private async giftFor(shopId: number, dto: DraftOrderFieldsDto) {
+    if (!dto.isGift) return giftColumns({});
+    const shop = await this.shopRow(shopId);
+    return giftColumns(shop.giftOptionsEnabled ? dto : {});
   }
 
   private storedSize(draftId: number) {
@@ -1589,6 +1631,11 @@ export class DraftOrdersService {
       receiverName: d.receiverName,
       receiverPhone: d.receiverPhone,
       receiverMessage: d.receiverMessage,
+      isGift: d.isGift,
+      giftHidePrices: d.giftHidePrices,
+      giftHideSender: d.giftHideSender,
+      // Null when cash is fine; otherwise why it is not.
+      cashProblem: await this.giftCashProblem(d),
       discountCode: d.discountCode,
       orderDiscountType: d.orderDiscountType,
       orderDiscountValue: trimDecimal(d.orderDiscountValue),

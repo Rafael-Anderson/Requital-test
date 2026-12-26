@@ -4,7 +4,7 @@ Two switches on Settings > Selling > Gifts, both off by default: `shop.giftOptio
 
 ## At checkout
 
-"This is a gift" asks for the recipient's name and phone (required for delivery, optional for pickup), a card message, and two promises stored on the order: `giftHidePrices` (ticked at first) and `giftHideSender`.
+With gift options on, one choice replaces "Receiver is someone else": **Me**, or **Someone else, as a gift**. The second asks for the recipient's name and phone (required for delivery, optional for pickup), a card message, and two promises stored on the order: `giftHidePrices` (ticked at first) and `giftHideSender`.
 
 | Who | Prices hidden | Sender hidden |
 |---|---|---|
@@ -14,10 +14,12 @@ Two switches on Settings > Selling > Gifts, both off by default: `shop.giftOptio
 | Buyer | Their email and order page show the prices, and ask them not to share the link | Same |
 | Recipient | Gets no message from Requital | Same |
 
-- Hidden prices rule out cash and card at the door (`PAID_AT_THE_DOOR`); the server refuses it, checkout does not offer it. In a shop that is only paid at the door the choice is disabled.
+- **The recipient is not asked for money** (`giftPaymentProblem`). A gift for somebody else (always for a delivery; for a pickup, when a receiver is named) is paid online whenever the shop has an online payment method, whatever is hidden or not. A shop that is only paid at the door still takes gifts, but offers neither promise and checkout says that the person receiving it will be asked to pay. The server refuses anything else.
+- **Orders made by staff** carry the same promises (`draftorder.isGift`, `giftHidePrices`, `giftHideSender`) and the same rule: cash at the door is refused (`cashProblem` says why), a payment link or "Mark as paid" is not. "Online" for staff means a working card payment link.
 - The invoice is the buyer's document. The admin opens the packing slip first and says which paper goes in the parcel.
 - The card message is printed as written, also if the buyer signs it.
-- Orders made by staff (manual, draft) and marketplace orders carry no promises.
+- Marketplace orders carry no promises.
+- The order card in the lists shows a "Gift" or "Surprise gift" tag (`GiftTag`).
 
 `backend/src/common/order-gift.ts` holds the rules and the wording; `admin/lib/gift.ts` mirrors the wording.
 
