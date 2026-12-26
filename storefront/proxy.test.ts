@@ -448,3 +448,47 @@ describe("requital.io landing page", () => {
     }
   });
 });
+
+describe("Arabic pages", () => {
+  const on = (first = false) => {
+    answer = { status: 200, body: { subdomain: "acme", canonicalHost: "acme.requital.io", arabic: { first } } };
+  };
+
+  it("are the same paths behind /ar", async () => {
+    const proxy = await load();
+    on();
+    expect(rewriteOf(await proxy(req("/ar/products/rose?x=1")))).toContain("/acme~ar/products/rose?x=1");
+    expect(rewriteOf(await proxy(req("/ar")))).toMatch(/\/acme~ar$/);
+    expect(rewriteOf(await proxy(req("/products/rose")))).toContain("/acme/products/rose");
+  });
+
+  it("do not exist for a shop that has not turned Arabic on", async () => {
+    const proxy = await load();
+    expect(rewriteOf(await proxy(req("/ar/products/rose")))).toContain("/acme/ar/products/rose");
+    const home = req("/");
+    home.cookies.set("rq_lang", "ar");
+    expect((await proxy(home)).status).toBe(200);
+  });
+
+  it("open first when the shop put Arabic first, unless the visitor chose English", async () => {
+    const proxy = await load();
+    on(true);
+    const home = await proxy(req("/?utm_source=x"));
+    expect(home.status).toBe(307);
+    expect(home.headers.get("location")).toBe("https://acme.requital.io/ar?utm_source=x");
+    expect(home.headers.get("cache-control")).toBe("no-store");
+    const chose = req("/");
+    chose.cookies.set("rq_lang", "en");
+    expect((await proxy(chose)).status).toBe(200);
+    // A shared link opens as it was shared.
+    expect((await proxy(req("/products/rose"))).status).toBe(200);
+  });
+
+  it("stay Arabic through a redirect to the shop's own address", async () => {
+    const proxy = await load();
+    answer = { status: 200, body: { subdomain: "acme", canonicalHost: "acme.com", arabic: { first: false } } };
+    const res = await proxy(req("/ar/products/rose"));
+    expect(res.status).toBe(301);
+    expect(res.headers.get("location")).toBe("https://acme.com/ar/products/rose");
+  });
+});

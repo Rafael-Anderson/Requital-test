@@ -1,3 +1,5 @@
+import { inEnglish, type Say } from "./i18n/text";
+
 // What the checkout still needs from the shopper before an order can be placed, in
 // the order the fields appear on the page. The ids are the DOM ids of the controls,
 // so the page can send the shopper straight to the first one that is missing.
@@ -23,18 +25,20 @@ export function missingRequiredFields(input: {
   receiverIsOther?: boolean;
   receiverName?: string;
   receiverPhone?: string;
+  t?: Say;
 }): MissingField[] {
+  const t = input.t ?? inEnglish;
   const missing: MissingField[] = [];
-  if (!input.customerName.trim()) missing.push({ id: "checkout-name", label: "Name" });
-  if (!input.customerPhone.trim()) missing.push({ id: "checkout-phone", label: "Phone" });
+  if (!input.customerName.trim()) missing.push({ id: "checkout-name", label: t("Name") });
+  if (!input.customerPhone.trim()) missing.push({ id: "checkout-phone", label: t("Phone") });
   if (input.orderType === "delivery") {
-    if (!input.customerAddress.trim()) missing.push({ id: "checkout-address", label: "Full address" });
+    if (!input.customerAddress.trim()) missing.push({ id: "checkout-address", label: t("Full address") });
     if (input.hasRegions && input.regionId === null) missing.push({ id: "checkout-region", label: input.regionLabel });
   }
   if (input.receiverIsOther) {
-    if (!(input.receiverName ?? "").trim()) missing.push({ id: "checkout-receiver-name", label: "Receiver name" });
+    if (!(input.receiverName ?? "").trim()) missing.push({ id: "checkout-receiver-name", label: t("Receiver name") });
     if (!RECEIVER_PHONE_PATTERN.test((input.receiverPhone ?? "").trim())) {
-      missing.push({ id: "checkout-receiver-phone", label: "Receiver phone" });
+      missing.push({ id: "checkout-receiver-phone", label: t("Receiver phone") });
     }
   }
   return missing;

@@ -17,9 +17,16 @@ const DEFAULT_RETRY_AFTER = "5";
 export type HostResolution =
   // canonicalHost: the one host this shop is indexed under (backend
   // resolveCanonicalOrigin); null when an older backend did not send it.
-  | { kind: "ok"; subdomain: string; canonicalHost: string | null }
+  // arabic: set only when the shop sells in Arabic (its pages are then also at /ar/...).
+  | ({ kind: "ok" } & ShopHost)
   | { kind: "unknown" }
   | { kind: "unavailable"; retryAfter: string };
+
+interface ShopHost {
+  subdomain: string;
+  canonicalHost: string | null;
+  arabic?: { first: boolean };
+}
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -40,10 +47,10 @@ function retryAfterOf(res: Response | null): string {
 export function createHostResolver(deps: HostResolverDeps) {
   const fetchImpl: FetchLike = deps.fetchImpl ?? ((input, init) => fetch(input, init));
   const now = deps.now ?? Date.now;
-  const cache = new Map<string, { subdomain: string; canonicalHost: string | null; at: number }>();
+  const cache = new Map<string, { shop: ShopHost; at: number }>();
   const inflight = new Map<string, Promise<HostResolution>>();
 
-  function remember(host: string, subdomain: string, canonicalHost: string | null) {
+  function remember(host: string, shop: ShopHost) {
     cache.delete(host);
     if (cache.size >= MAX_HOSTS) {
       for (const oldest of cache.keys()) {
@@ -51,14 +58,14 @@ export function createHostResolver(deps: HostResolverDeps) {
         break;
       }
     }
-    cache.set(host, { subdomain, canonicalHost, at: now() });
+    cache.set(host, { shop, at: now() });
   }
 
   function unavailable(host: string, res: Response | null): HostResolution {
     const stale = cache.get(host);
     if (stale && now() - stale.at < HOST_STALE_MAX_MS) {
-      console.warn(`[proxy] /domains/resolve unavailable for "${host}": serving last-known-good subdomain "${stale.subdomain}"`);
-      return { kind: "ok", subdomain: stale.subdomain, canonicalHost: stale.canonicalHost };
+      console.warn(`[proxy] /domains/resolve unavailable for "${host}": serving last-known-good subdomain "${stale.shop.subdomain}"`);
+      return { kind: "ok", ...stale.shop };
     }
     console.warn(`[proxy] /domains/resolve unavailable for "${host}" (${res?.status ?? "no response"}) and no usable last-known-good: 503`);
     return { kind: "unavailable", retryAfter: retryAfterOf(res) };
@@ -71,7 +78,7 @@ export function createHostResolver(deps: HostResolverDeps) {
       const headers = deps.headersFor ? await deps.headersFor(url, clientIp) : {};
       res = await fetchImpl(url, { headers, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
       if (res.ok) {
-        const data = (await res.json()) as { subdomain?: unknown; canonicalHost?: unknown };
+        const data = (await res.json()) as { subdomain?: unknown; canonicalHost?: unknown; arabic?: { first?: unknown } | null };
         if (typeof data.subdomain === "string" && data.subdomain) {
           // A host name only: anything else is ignored (no redirect is better
           // than a redirect to a value we did not expect).
@@ -79,8 +86,13 @@ export function createHostResolver(deps: HostResolverDeps) {
             typeof data.canonicalHost === "string" && /^[a-z0-9.-]{1,253}$/.test(data.canonicalHost)
               ? data.canonicalHost
               : null;
-          remember(host, data.subdomain, canonicalHost);
-          return { kind: "ok", subdomain: data.subdomain, canonicalHost };
+          const shop: ShopHost = {
+            subdomain: data.subdomain,
+            canonicalHost,
+            ...(data.arabic ? { arabic: { first: data.arabic.first === true } } : {}),
+          };
+          remember(host, shop);
+          return { kind: "ok", ...shop };
         }
         return unavailable(host, null);
       }
@@ -101,7 +113,7 @@ export function createHostResolver(deps: HostResolverDeps) {
     // "Acme.Requital.io." and "acme.requital.io" are one host: one cache entry.
     const host = rawHost.toLowerCase().replace(/\.+$/, "");
     const hit = cache.get(host);
-    if (hit && now() - hit.at < HOST_TTL_MS) return { kind: "ok", subdomain: hit.subdomain, canonicalHost: hit.canonicalHost };
+    if (hit && now() - hit.at < HOST_TTL_MS) return { kind: "ok", ...hit.shop };
     let pending = inflight.get(host);
     if (!pending) {
       pending = fetchOnce(host, clientIp).finally(() => inflight.delete(host));

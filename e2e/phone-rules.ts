@@ -10,7 +10,7 @@ import type { Page } from '@playwright/test';
 // an element marked data-side-scroll (an image gallery or the theme preview), and a
 // strip that moves by itself (.marquee-track).
 export interface PhoneProblem {
-  rule: 'page-scrolls-sideways' | 'part-scrolls-sideways' | 'runs-off-screen' | 'small-control' | 'small-input-text' | 'tiny-text' | 'small-body-text';
+  rule: 'page-scrolls-sideways' | 'part-scrolls-sideways' | 'runs-off-screen' | 'small-control' | 'small-input-text' | 'tiny-text' | 'small-body-text' | 'still-english';
   what: string;
   size: string;
 }

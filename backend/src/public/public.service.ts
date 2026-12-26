@@ -9,7 +9,11 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { assertOrderWithinLimits } from '../common/order-limits';
-import { giftColumns, giftPaymentProblem, PAID_AT_THE_DOOR } from '../common/order-gift';
+import {
+  giftColumns,
+  giftPaymentProblem,
+  PAID_AT_THE_DOOR,
+} from '../common/order-gift';
 import { GiftRecipientsService } from '../gift-recipients/gift-recipients.service';
 import { resolveOrderReceiver } from '../common/order-receiver';
 import {
@@ -100,7 +104,12 @@ import type { MatchMode } from '../collections/collection-rules';
 import type { ConsumedRow } from '../products/product-order-items.service';
 import { ArabicContentService } from '../translations/arabic-content.service';
 import { requestLanguage } from '../common/request-language';
-import { cartNames, menuInArabic, putProductsInArabic } from './arabic-products';
+import { languageOfRequest } from '../common/shopper-text';
+import {
+  cartNames,
+  menuInArabic,
+  putProductsInArabic,
+} from './arabic-products';
 import { buildVariantLabel } from '../products/variant-generator';
 import { DiscountsService } from '../discounts/discounts.service';
 import { OrderNotificationsService } from '../orders/order-notifications.service';
@@ -1535,12 +1544,7 @@ export class PublicService {
           p.metaDescription ?? truncateDescription(p.description),
       });
     }
-    await putProductsInArabic(
-      this.arabic,
-      shopId,
-      result,
-      truncateDescription,
-    );
+    await putProductsInArabic(this.arabic, shopId, result, truncateDescription);
     return result;
   }
 
@@ -2244,8 +2248,14 @@ export class PublicService {
           successUrl: storefrontUrl(
             shop,
             `/orders/${order.trackingToken as string}`,
+            languageOfRequest(shop),
           ),
-          cancelUrl: storefrontUrl(shop, `/checkout?orderId=${order.id}`),
+          cancelUrl: storefrontUrl(
+            shop,
+            `/checkout?orderId=${order.id}`,
+            languageOfRequest(shop),
+          ),
+          language: shop.arabicEnabled ? requestLanguage() : undefined,
           credentials,
         }),
       );
@@ -2422,7 +2432,11 @@ export class PublicService {
       dto.orderType,
       dto.paymentMethod,
     );
-    if (dto.isGift && receiver && PAID_AT_THE_DOOR.includes(dto.paymentMethod)) {
+    if (
+      dto.isGift &&
+      receiver &&
+      PAID_AT_THE_DOOR.includes(dto.paymentMethod)
+    ) {
       const problem = giftPaymentProblem({
         isGift: true,
         hasReceiver: true,

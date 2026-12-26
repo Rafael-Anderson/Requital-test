@@ -10,6 +10,7 @@ import PreviewEmpty from "./PreviewEmpty";
 import ProductCard from "@/components/ProductCard";
 import type { Product } from "@/lib/types";
 import type { SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
+import { useT } from "@/lib/i18n";
 
 // Tailwind's JIT scanner needs literal class strings — no template
 // interpolation.
@@ -37,6 +38,7 @@ export default function ProductTabsSection({
   settings: SectionSettings;
   blocks: ThemeBlock[];
 }) {
+  const t = useT();
   const { shopSlug, outlets, previewToken } = useShop();
   const outletId = outlets[0]?.id;
 
@@ -73,7 +75,7 @@ export default function ProductTabsSection({
   }, [collectionId, shopSlug, outletId, previewToken]);
 
   if (tabs.length === 0) {
-    return <PreviewEmpty icon={PanelsTopLeft} title="Choose the collections for your tabs" hint="Each tab shows the products of one collection." />;
+    return <PreviewEmpty icon={PanelsTopLeft} title={"Choose the collections for your tabs"} hint={"Each tab shows the products of one collection."} />;
   }
 
   const products = collectionId === undefined ? undefined : byCollection[collectionId]?.slice(0, productLimit);
@@ -122,7 +124,7 @@ export default function ProductTabsSection({
             ))}
           </div>
         ) : products.length === 0 ? (
-          <p className="text-sm text-price-main">No products in this collection yet.</p>
+          <p className="text-sm text-price-main">{t("No products in this collection yet.")}</p>
         ) : (
           <div className={`grid ${columns} theme-grid-gap`}>
             {products.map((product, i) => (

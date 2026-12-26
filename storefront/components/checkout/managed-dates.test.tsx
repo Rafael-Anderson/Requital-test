@@ -107,7 +107,7 @@ describe("a shop that manages its dates", () => {
     const cell = pick(full);
     expect(cell).toHaveAccessibleName(/, full$/);
     const note = screen.getByTestId("date-notice");
-    expect(note).toHaveTextContent(`Valentine's Day, ${dayLabel(full.day)} is fully booked.`);
+    expect(note).toHaveTextContent(`Valentine's Day, ${dayLabel(full.day, "en")} is fully booked.`);
     expect(screen.queryByText("Time slot")).toBeNull();
     fireEvent.click(within(note).getByRole("button", { name: /Next free/ }));
     expect(screen.queryByTestId("date-notice")).toBeNull();

@@ -5,6 +5,7 @@ import { useShop } from "@/lib/shop-context";
 import { getRelatedProducts } from "@/lib/api";
 import type { Product } from "@/lib/types";
 import ProductCard from "./ProductCard";
+import { useT } from "@/lib/i18n";
 
 // Template-first, same-collection fallback — computed server-side by
 // PublicService.getRelatedProducts (Phase 8.4). A product -> template
@@ -19,6 +20,7 @@ export default function RelatedProducts({
   excludeProductId: number;
   outletId?: number;
 }) {
+  const t = useT();
   const { shopSlug } = useShop();
   const [related, setRelated] = useState<Product[] | null>(null);
 
@@ -32,7 +34,7 @@ export default function RelatedProducts({
 
   return (
     <div className="mt-16 pt-10 border-t border-stroke">
-      <h2 className="text-lg font-semibold mb-5">You might also like</h2>
+      <h2 className="text-lg font-semibold mb-5">{t("You might also like")}</h2>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-5 gap-y-9">
         {related.map((p) => (
           <ProductCard key={p.id} product={p} orientation="grid" />

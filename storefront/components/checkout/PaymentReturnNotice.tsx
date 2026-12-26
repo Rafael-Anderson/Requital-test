@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { hasCheckoutAttempt } from "@/lib/checkout-attempt";
+import { useT } from "@/lib/i18n";
 
 const subscribe = () => () => {};
 
@@ -14,6 +15,7 @@ const subscribe = () => () => {};
 // nothing is shown. Read through useSyncExternalStore: it needs the URL and
 // sessionStorage, which the server render cannot see.
 export default function PaymentReturnNotice({ shopSlug }: { shopSlug: string }) {
+  const t = useT();
   const show = useSyncExternalStore(
     subscribe,
     () => new URLSearchParams(window.location.search).has("orderId") && hasCheckoutAttempt(shopSlug),
@@ -29,14 +31,13 @@ export default function PaymentReturnNotice({ shopSlug }: { shopSlug: string }) 
   if (!show) return null;
   const lead =
     reason === "failed"
-      ? "Your payment did not go through."
+      ? t("Your payment did not go through.")
       : reason === "cancelled"
-        ? "You cancelled the payment."
-        : "Your payment was not completed.";
+        ? t("You cancelled the payment.")
+        : t("Your payment was not completed.");
   return (
     <p role="status" className="theme-round-md border border-stroke p-3 mb-4 text-sm">
-      {lead} Your order is saved, so you will not be charged twice or placed twice. Review your details and continue to
-      payment below.
+      {lead} {t("Your order is saved, so you will not be charged twice or placed twice. Review your details and continue to payment below.")}
     </p>
   );
 }

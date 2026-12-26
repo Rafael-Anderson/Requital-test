@@ -14,6 +14,7 @@ import { backgroundStyle } from "./SectionWrapper";
 import type { Shop } from "@/lib/types";
 import type { HeaderFooterConfig, SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
 import { businessName } from "@/lib/seo";
+import { useT } from "@/lib/i18n";
 
 // Matches admin/lib/useThemeEditor.ts's FOOTER_CHROME_ID by hand — same
 // convention as ThemeDrivenHeader.tsx's own HEADER_CHROME_ID copy.
@@ -97,6 +98,7 @@ export default function ThemeDrivenFooter({ shop, config }: { shop: Shop; config
   const blocks = [...config.blocks].filter((b) => b.visible).sort((a, b) => a.order - b.order);
   const columnBlocks = blocks.filter((b) => b.type === "footer_column");
   const socialBlock = blocks.find((b) => b.type === "footer_social");
+  const t = useT();
   const copyrightBlock = blocks.find((b) => b.type === "footer_copyright");
   // Image blocks (storefront-v2 Phase 4B) — inline alongside columns/social
   // in the footer's own top content row, in their normal block order.
@@ -105,7 +107,7 @@ export default function ThemeDrivenFooter({ shop, config }: { shop: Shop; config
   const copyrightText =
     copyrightBlock && typeof copyrightBlock.settings.text === "string" && copyrightBlock.settings.text
       ? copyrightBlock.settings.text
-      : `© ${new Date().getFullYear()} ${businessName(shop)}. All Rights Reserved`;
+      : t("© {year} {shop}. All Rights Reserved", { year: new Date().getFullYear(), shop: businessName(shop) });
 
   // Bug 9 fix: was solid-only, same gap as ThemeDrivenHeader.tsx's own -
   // see backgroundStyle's comment. Default var stays for gradient/image's
@@ -126,7 +128,7 @@ export default function ThemeDrivenFooter({ shop, config }: { shop: Shop; config
   const topRowStyle = columnCount ? { gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))` } : undefined;
 
   const showPaymentIcons = config.settings.showPaymentIcons === true;
-  const badges = showPaymentIcons ? paymentBadges(shop) : [];
+  const badges = showPaymentIcons ? paymentBadges(shop, t) : [];
 
   // waveEdge (part of settings.background's "incl. wave" spec) is its own
   // boolean, not a new `background.type`, deliberately — SectionSettings's

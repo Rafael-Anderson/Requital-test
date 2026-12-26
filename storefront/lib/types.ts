@@ -1,3 +1,4 @@
+import { msg } from "./i18n/text";
 import type { PublicAnalyticsConfig } from "./analytics-ids";
 import type { OrderAttributionPayload } from "./attribution";
 
@@ -8,6 +9,10 @@ export interface Shop {
   // "Coming soon" placeholder instead of a dead end. See backend
   // PublicService.assertPublished.
   published: boolean;
+  // Set when the shop sells in Arabic too: its pages are then also at /ar/...
+  arabic?: { first: boolean } | null;
+  // The language these names are in. Added by lib/api.ts, not by the server; absent = English.
+  language?: "en" | "ar";
   name: string;
   displayName: string | null;
   legalName: string | null;
@@ -890,11 +895,11 @@ export interface CustomerOrderSummary {
 export const POLICY_PAGE_TYPES = ["TERMS", "PRIVACY", "REFUND", "PAYMENT", "SHIPPING"] as const;
 export type PolicyPageType = (typeof POLICY_PAGE_TYPES)[number];
 export const POLICY_PAGE_LABELS: Record<PolicyPageType, string> = {
-  TERMS: "Terms & Conditions",
-  PRIVACY: "Privacy Policy",
-  REFUND: "Refund & Return Policy",
-  PAYMENT: "Payment Policy",
-  SHIPPING: "Shipping & Delivery Policy",
+  TERMS: msg("Terms & Conditions"),
+  PRIVACY: msg("Privacy Policy"),
+  REFUND: msg("Refund & Return Policy"),
+  PAYMENT: msg("Payment Policy"),
+  SHIPPING: msg("Shipping & Delivery Policy"),
 };
 export interface SearchResultItem {
   id: number;

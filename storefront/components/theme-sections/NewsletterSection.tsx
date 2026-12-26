@@ -15,6 +15,7 @@ import {
   themeTextPresetStyle,
 } from "@/lib/theme-element-style";
 import type { SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
+import { useT } from "@/lib/i18n";
 
 // Same shape as RichTextSection.tsx's own local copy — this section-level
 // override was previously set by the admin panel's TypographyControls but
@@ -36,6 +37,7 @@ function typographyStyle(typography: SectionSettings["typography"]): CSSProperti
 // heading/text/button copy come from this section's own blocks (see backend
 // constants.ts's BLOCK_TYPES.newsletter), not flat section.settings fields.
 export default function NewsletterSection({ sectionId, settings, blocks }: { sectionId: string; settings: SectionSettings; blocks: ThemeBlock[] }) {
+  const t = useT();
   const { previewMode, shop, shopSlug, themeConfig } = useShop();
   const primaryButton = themeConfig?.globalSettings.buttons.primary;
   const buttonHover = resolveButtonHoverClass(primaryButton?.hoverEffect, primaryButton?.pressEffect);
@@ -60,7 +62,7 @@ export default function NewsletterSection({ sectionId, settings, blocks }: { sec
   const heading = typeof headingBlock?.settings.text === "string" ? headingBlock.settings.text : "";
   const subtext = typeof textBlock?.settings.text === "string" ? textBlock.settings.text : "";
   const buttonLabel =
-    typeof formBlock?.settings.buttonLabel === "string" && formBlock.settings.buttonLabel ? formBlock.settings.buttonLabel : "Subscribe";
+    typeof formBlock?.settings.buttonLabel === "string" && formBlock.settings.buttonLabel ? formBlock.settings.buttonLabel : t("Subscribe");
 
   if (!formBlock) return null;
 
@@ -78,7 +80,7 @@ export default function NewsletterSection({ sectionId, settings, blocks }: { sec
       setEmail("");
     } catch (err) {
       setStatus("error");
-      setErrorMessage(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+      setErrorMessage(err instanceof Error ? err.message : t("Something went wrong. Please try again."));
     }
   }
 
@@ -104,11 +106,11 @@ export default function NewsletterSection({ sectionId, settings, blocks }: { sec
         successAnimation ? (
           <div className="theme-newsletter-success flex items-center justify-center gap-2 text-sm font-medium">
             <Check className="size-5 text-accent" aria-hidden="true" />
-            {needsConfirm ? "Almost done. Check your email to confirm." : "Thanks for subscribing!"}
+            {needsConfirm ? t("Almost done. Check your email to confirm.") : t("Thanks for subscribing!")}
           </div>
         ) : (
           <p className="text-sm font-medium">
-            {needsConfirm ? "Almost done. Check your email to confirm." : "Thanks for subscribing!"}
+            {needsConfirm ? t("Almost done. Check your email to confirm.") : t("Thanks for subscribing!")}
           </p>
         )
       ) : (
@@ -124,7 +126,7 @@ export default function NewsletterSection({ sectionId, settings, blocks }: { sec
                 className="w-full h-10 max-md:h-11 px-3 text-sm border border-stroke bg-transparent"
                 style={{ borderRadius: "var(--theme-radius, 8px)" }}
               />
-              <span>Email address</span>
+              <span>{t("Email address")}</span>
             </label>
           ) : (
             <input
@@ -132,7 +134,7 @@ export default function NewsletterSection({ sectionId, settings, blocks }: { sec
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
+              placeholder={t("you@example.com")}
               className="sm:flex-1 min-w-0 h-10 max-md:h-11 px-3 text-sm border border-stroke bg-transparent"
               style={{ borderRadius: "var(--theme-radius, 8px)" }}
             />
@@ -144,9 +146,9 @@ export default function NewsletterSection({ sectionId, settings, blocks }: { sec
             className={`h-10 max-md:h-11 px-5 text-sm font-medium text-accent-foreground bg-accent disabled:opacity-60 ${buttonHover.className}`}
             style={{ ...themeButtonBaseStyle(), ...resolveButtonFillStyle(shop?.buttonFill), ...resolveButtonElementStyle(formBlock.settings) }}
           >
-            {status === "submitting" ? "Submitting…" : buttonLabel}
+            {status === "submitting" ? t("Submitting…") : buttonLabel}
             {buttonHover.showIcon && status !== "submitting" && (
-              <ArrowRight className="theme-btn-icon inline-block ms-1.5 size-4 align-[-3px]" aria-hidden="true" />
+              <ArrowRight className="theme-btn-icon turns inline-block ms-1.5 size-4 align-[-3px]" aria-hidden="true" />
             )}
           </button>
         </form>

@@ -15,6 +15,7 @@ import { useProductCardImageIndex } from "@/lib/use-product-card-image-index";
 import type { Product } from "@/lib/types";
 import StoreImage from "@/components/StoreImage";
 import { formatPriceAmount } from "@/lib/currency";
+import { useT, rich } from "@/lib/i18n";
 
 // Struck-through original + discounted price, shared by the grid and list
 // card layouts below — an active auto discount needs zero customer action
@@ -78,6 +79,7 @@ export default function ProductCard({
   // related, product_tabs) so no line renders.
   deliveryEstimate?: "Today" | "Tomorrow" | null;
 }) {
+  const t = useT();
   const { shop, shopBasePath, themeConfig, autoDiscounts = [] } = useShop();
   const discounted = computeAutoDiscountedPrice(product, autoDiscounts);
   // No-op without consent (lib/analytics.ts); never delays the navigation.
@@ -104,6 +106,7 @@ export default function ProductCard({
     { soldOut: outOfStock, isNew: product.isNew, onSale, discountPercent },
     themeConfig?.globalSettings.badges,
     themeConfig?.globalSettings.colorSchemes,
+    t,
   );
   const images = product.images.length > 0 ? product.images.map((i) => i.url) : [product.thumbnail];
   // Post-G0 batch — animations.imageLoad: 'fade'. StoreImage fades each image in as it
@@ -127,7 +130,9 @@ export default function ProductCard({
   // passed a resolved label (feature on + shop cutoff configured).
   const deliveryLine = deliveryEstimate ? (
     <p className={`text-xs text-price-main mt-0.5 ${orientation === "grid" ? alignClass : ""}`}>
-      Earliest Delivery: <span className="font-medium text-product-name">{deliveryEstimate}</span>
+      {rich(t("Earliest Delivery: {day}"), {
+        day: <span className="font-medium text-product-name">{deliveryEstimate === "Today" ? t("Today") : t("Tomorrow")}</span>,
+      })}
     </p>
   ) : null;
 
@@ -145,7 +150,7 @@ export default function ProductCard({
           <p className="text-sm font-semibold mt-1 text-product-name">
             <PriceDisplay product={product} currency={shop?.currency} discounted={discounted} saleStyle={saleStyle} showCompareAt={themeConfig?.globalSettings.prices?.showCompareAt === true} />
           </p>
-          {outOfStock && <p className="text-xs text-red-600 mt-0.5">Out of stock</p>}
+          {outOfStock && <p className="text-xs text-red-600 mt-0.5">{t("Out of stock")}</p>}
           {deliveryLine}
         </div>
       </Link>
@@ -194,8 +199,8 @@ export default function ProductCard({
             {badge.label}
           </span>
         ) : outOfStock ? (
-          <span className="absolute top-2 right-2 rounded-full bg-background/90 px-2 py-0.5 text-xs font-medium text-red-600">
-            Out of stock
+          <span className="absolute top-2 end-2 rounded-full bg-background/90 px-2 py-0.5 text-xs font-medium text-red-600">
+            {t("Out of stock")}
           </span>
         ) : null}
         {secondaryBadge && (

@@ -9,6 +9,7 @@ import { isSeoFilePath, pathModeSitemapPath, shopTreePath } from "./lib/seo-path
 import { legacyUrlDecision } from "./lib/legacy-urls";
 import { createOldUrlFallback } from "./lib/old-url-fallback";
 import { platformHomeDecision } from "./lib/platform-home";
+import { behindArabic, homeLanguage, inLanguage, LANGUAGE_COOKIE, shopParam } from "./lib/i18n/address";
 
 // Runs on every real navigation (see matcher below) before the app/[shop]/...
 // route tree ever sees the request. Requital's own tenant resolution is a
@@ -39,7 +40,8 @@ const redirects = createRedirectStore({ apiUrl: API_URL, headersFor: (m, url) =>
 const oldUrls = createOldUrlFallback({ apiUrl: API_URL, headersFor: (m, url) => internalAuthHeaders(m, url) });
 
 export async function proxy(request: NextRequest) {
-  const { pathname, search } = request.nextUrl;
+  const { search } = request.nextUrl;
+  let { pathname } = request.nextUrl;
   const host = request.headers.get("host") ?? "";
   const hostname = host.split(":")[0];
 
@@ -75,6 +77,12 @@ export async function proxy(request: NextRequest) {
     // Path mode: /<shop>/sitemap-<name>.xml is served from /<shop>/sitemaps/.
     const sitemapPath = pathModeSitemapPath(pathname);
     if (sitemapPath) return NextResponse.rewrite(new URL(`${sitemapPath}${search}`, request.url));
+    // /<shop>/ar/...: the Arabic pages. The layout answers 404 when the shop has none.
+    const arabic = /^\/([a-z0-9-]+)(\/ar(?:\/.*)?)$/.exec(pathname);
+    if (arabic) {
+      const inner = behindArabic(arabic[2]) ?? "/";
+      return arabicRewrite(request, `/${shopParam(arabic[1], "ar")}${inner === "/" ? "" : inner}${search}`);
+    }
     return NextResponse.next();
   }
 
@@ -93,6 +101,14 @@ export async function proxy(request: NextRequest) {
     });
   }
   const subdomain = resolved.subdomain;
+
+  // Arabic pages are the same paths behind /ar, so every rule below works on the path
+  // without it and puts it back on whatever it answers. With Arabic off, /ar is no page.
+  const preview = request.nextUrl.searchParams.get("preview") === "true";
+  const inner = resolved.arabic || preview ? behindArabic(pathname) : null;
+  const language = inner !== null && !isSeoFilePath(inner) ? "ar" : "en";
+  if (language === "ar") pathname = inner as string;
+
   const isRead = request.method === "GET" || request.method === "HEAD";
   // The one host this shop is indexed under. Every redirect below lands on it,
   // so a URL needing several fixes (old path, wrong case, the requital.io
@@ -106,7 +122,25 @@ export async function proxy(request: NextRequest) {
       // redirect heals soon after it is fixed.
       headers: { Location: location, "Cache-Control": "public, max-age=3600" },
     });
-  const canonicalUrl = (path: string, query: string) => `https://${canonicalHost}${path}${query}`;
+  const canonicalUrl = (path: string, query: string) =>
+    `https://${canonicalHost}${isSeoFilePath(path) ? path : inLanguage(path, language)}${query}`;
+
+  // The home page opens in the language the visitor chose before, else in the one the shop
+  // put first. Only a real page load is moved, never a click inside the shop.
+  if (isRead && pathname === "/" && language === "en" && resolved.arabic && !preview && !request.headers.get("rsc")) {
+    const wanted = homeLanguage({
+      chosen: request.cookies.get(LANGUAGE_COOKIE)?.value,
+      arabicFirst: resolved.arabic.first,
+      userAgent: request.headers.get("user-agent"),
+    });
+    if (wanted === "ar") {
+      return new NextResponse(null, {
+        status: 307,
+        headers: { Location: `https://${canonicalHost}/ar${search}`, "Cache-Control": "no-store" },
+      });
+    }
+  }
+  if (isRead && language === "ar" && request.nextUrl.pathname === "/ar/") return permanent(canonicalUrl("/", search));
 
   // Old-URL redirects (ONB-4), before the page tree can 404 on them. Only for
   // page reads, never the home page, and never allowed to break the request:
@@ -123,6 +157,7 @@ export async function proxy(request: NextRequest) {
       if (target.hostname === hostname || target.hostname.startsWith(`${subdomain}.`)) {
         target.protocol = "https:";
         target.host = canonicalHost;
+        if (behindArabic(target.pathname) === null) target.pathname = inLanguage(target.pathname, language);
       }
       return new NextResponse(null, {
         status: hit.status,
@@ -166,9 +201,20 @@ export async function proxy(request: NextRequest) {
 
   // robots.txt and the sitemaps are the shop's own (app/[shop]/robots.txt,
   // sitemap.xml, sitemaps/[file]), so they take the same slug prefix.
+  if (language === "ar") {
+    return arabicRewrite(request, `/${shopParam(subdomain, "ar")}${pathname === "/" ? "" : pathname}${search}`);
+  }
   return NextResponse.rewrite(
     new URL(`/${subdomain}${shopTreePath(pathname)}${search}`, request.url),
   );
+}
+
+// The layout refuses Arabic for a shop that has it off, except in the theme builder's
+// preview, which only this file can see (a layout gets no query string).
+function arabicRewrite(request: NextRequest, to: string) {
+  const headers = new Headers(request.headers);
+  headers.set("x-rq-preview", request.nextUrl.searchParams.get("preview") === "true" ? "1" : "0");
+  return NextResponse.rewrite(new URL(to, request.url), { request: { headers } });
 }
 
 export const config = {

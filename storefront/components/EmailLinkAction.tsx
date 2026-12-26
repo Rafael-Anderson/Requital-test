@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
 import { AUTH_CARD_CLASS, AUTH_HEADING_CLASS, BUTTON_PRIMARY_CLASS } from "@/lib/form-styles";
+import { useT } from "@/lib/i18n";
 
 interface Props {
   heading: string;
@@ -20,6 +21,7 @@ interface Props {
 }
 
 function Content({ heading, lookup, act, prompt, button, working, done, alreadyDone }: Props) {
+  const t = useT();
   const token = useSearchParams().get("token") ?? "";
   const [shopName, setShopName] = useState<string | null>(null);
   const [already, setAlready] = useState(false);
@@ -61,8 +63,8 @@ function Content({ heading, lookup, act, prompt, button, working, done, alreadyD
     <StorefrontPageShell variant="narrow">
       <div className={AUTH_CARD_CLASS}>
         <h1 className={`${AUTH_HEADING_CLASS} mb-2`}>{heading}</h1>
-        {state === "loading" && <p className="text-sm text-zinc-500">Loading...</p>}
-        {state === "invalid" && <p className="text-sm">This link is not valid or has expired.</p>}
+        {state === "loading" && <p className="text-sm text-zinc-500">{t("Loading...")}</p>}
+        {state === "invalid" && <p className="text-sm">{t("This link is not valid or has expired.")}</p>}
         {state === "ready" && already && alreadyDone && <p role="status" className="text-sm">{alreadyDone(shopName ?? "")}</p>}
         {state === "ready" && !(already && alreadyDone) && (
           <div className="space-y-4">
@@ -76,9 +78,9 @@ function Content({ heading, lookup, act, prompt, button, working, done, alreadyD
         {state === "done" && <p role="status" className="text-sm">{done(shopName ?? "")}</p>}
         {state === "failed" && (
           <div className="space-y-3">
-            <p className="text-sm text-red-600">Something went wrong. Please try again.</p>
+            <p className="text-sm text-red-600">{t("Something went wrong. Please try again.")}</p>
             <button type="button" onClick={() => setAttempt((n) => n + 1)} className={`min-h-11 px-4 rounded-lg font-medium cursor-pointer ${BUTTON_PRIMARY_CLASS}`}>
-              Try again
+              {t("Try again")}
             </button>
           </div>
         )}
@@ -88,8 +90,9 @@ function Content({ heading, lookup, act, prompt, button, working, done, alreadyD
 }
 
 export default function EmailLinkAction(props: Props) {
+  const t = useT();
   return (
-    <Suspense fallback={<p className="text-zinc-500">Loading...</p>}>
+    <Suspense fallback={<p className="text-zinc-500">{t("Loading...")}</p>}>
       <Content {...props} />
     </Suspense>
   );

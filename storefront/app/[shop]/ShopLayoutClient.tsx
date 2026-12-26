@@ -1,6 +1,7 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { useEffect, type CSSProperties } from "react";
+import dynamic from "next/dynamic";
 import { useParams, usePathname } from "next/navigation";
 import { ShopProvider, useShop } from "@/lib/shop-context";
 import { CartProvider, useCart } from "@/lib/cart";
@@ -8,6 +9,7 @@ import { AuthProvider, useAuth } from "@/lib/auth";
 import { WishlistProvider } from "@/lib/wishlist";
 import { CartDrawerProvider } from "@/lib/cart-drawer";
 import { FlyToCartProvider } from "@/lib/fly-to-cart";
+import { LanguageProvider, useT, type Language } from "@/lib/i18n";
 import { businessName } from "@/lib/seo";
 import MenuBar from "@/components/MenuBar";
 import MobileNav from "@/components/MobileNav";
@@ -175,13 +177,14 @@ function Header() {
 // none of the page components underneath ever fire their data-fetching
 // effects either.
 function ComingSoon({ shop }: { shop: Shop }) {
+  const t = useT();
   return (
     <div className="flex flex-col items-center text-center">
       {shop.logoUrl && (
         <StoreImage sizes="192px" maxWidth={192} eager src={shop.logoUrl} alt={businessName(shop)} className="h-12 max-w-48 object-contain mb-4" />
       )}
       <h1 className="text-2xl font-semibold mb-2">{businessName(shop)}</h1>
-      <p className="text-zinc-500">This store is being set up and isn&apos;t open yet. Please check back soon.</p>
+      <p className="text-zinc-500">{t("This store is being set up and isn't open yet. Please check back soon.")}</p>
     </div>
   );
 }
@@ -190,13 +193,14 @@ function ComingSoon({ shop }: { shop: Shop }) {
 // reader user can jump past the header and menu straight to the page content.
 // Visually hidden until it receives focus (WCAG 2.4.1, Bypass Blocks).
 function SkipToContent() {
+  const t = useT();
   return (
     <a
       href="#main"
       data-skip-link
       className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-[100] focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-lg focus:outline-2 focus:outline-offset-2"
     >
-      Skip to main content
+      {t("Skip to main content")}
     </a>
   );
 }
@@ -234,6 +238,7 @@ function CustomCss() {
 const SSR_STATUS_PARAMS = ["rest", "slug", "brandId", "type"];
 
 function Body({ children }: { children: React.ReactNode }) {
+  const t = useT();
   const { shop, loading, previewMode, themeConfig } = useShop();
   const params = useParams();
   const serverDecidesStatus = SSR_STATUS_PARAMS.some((k) => k in params);
@@ -297,7 +302,7 @@ function Body({ children }: { children: React.ReactNode }) {
       {/* A landmark for the fixed floating links (WhatsApp, custom buttons), so
           no content sits outside one (axe "region"). */}
       <WhenIdle>
-        <aside aria-label="Quick contact">
+        <aside aria-label={t("Quick contact")}>
           <WhatsAppFloatingButton />
           <FloatingCustomButtons />
         </aside>
@@ -315,15 +320,31 @@ function Body({ children }: { children: React.ReactNode }) {
   );
 }
 
+// The Arabic texts, fonts and corrections: a file of their own that an English page never asks for.
+const ArabicTexts = dynamic(() => import("@/lib/i18n/ArabicTexts"));
+
 // Client shell (hooks/context need a client boundary) — kept as a plain
 // component, not the route's layout.tsx file itself, so the actual
 // app/[shop]/layout.tsx can stay a Server Component and export
 // generateMetadata (per-tenant title/favicon; a "use client" file can't).
-export default function ShopLayoutClient({ children, initialData }: { children: React.ReactNode; initialData?: ShopInitialData }) {
-  const params = useParams<{ shop: string }>();
-  const shopSlug = params.shop;
+export default function ShopLayoutClient({
+  shopSlug,
+  language,
+  children,
+  initialData,
+}: {
+  shopSlug: string;
+  language: Language;
+  children: React.ReactNode;
+  initialData?: ShopInitialData;
+}) {
+  // After a move between the languages without a page load. The first paint has it already.
+  useEffect(() => {
+    document.documentElement.lang = language;
+    document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
+  }, [language]);
 
-  return (
+  const shop = (
     <ShopProvider shopSlug={shopSlug} initialData={initialData}>
       <AuthProvider shopSlug={shopSlug}>
         <WishlistProvider shopSlug={shopSlug}>
@@ -343,5 +364,16 @@ export default function ShopLayoutClient({ children, initialData }: { children: 
         </WishlistProvider>
       </AuthProvider>
     </ShopProvider>
+  );
+  if (language === "en") return shop;
+  return (
+    <LanguageProvider value="ar">
+      <ArabicTexts>
+        {/* `contents`: adds no box. It gives the direction to a visitor without scripts too. */}
+        <div lang="ar" dir="rtl" className="contents">
+          {shop}
+        </div>
+      </ArabicTexts>
+    </LanguageProvider>
   );
 }

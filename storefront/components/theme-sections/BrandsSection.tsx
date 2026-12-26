@@ -11,6 +11,7 @@ import type { SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
 import { Tag } from "lucide-react";
 import PreviewEmpty from "./PreviewEmpty";
 import StoreImage from "@/components/StoreImage";
+import { useT } from "@/lib/i18n";
 
 // Mobile / desktop column counts per "logos per row" setting — literal
 // class strings so Tailwind's JIT scanner picks them up (same pattern as
@@ -31,6 +32,7 @@ const COLS_CLASS: Record<number, string> = {
 // with none renders nothing on the live storefront (a placeholder in the
 // builder preview so the section isn't invisible while being configured).
 export default function BrandsSection({ settings }: { sectionId: string; settings: SectionSettings; blocks: ThemeBlock[] }) {
+  const t = useT();
   const { shopSlug, shopBasePath, previewToken, previewMode } = useShop();
   const [brands, setBrands] = useState<Brand[] | null>(null);
 
@@ -60,7 +62,7 @@ export default function BrandsSection({ settings }: { sectionId: string; setting
   }
 
   if (shown.length === 0) {
-    return <PreviewEmpty icon={Tag} title="No brands yet" hint="Add brands under Products and their logos appear here." />;
+    return <PreviewEmpty icon={Tag} title={"No brands yet"} hint={"Add brands under Products and their logos appear here."} />;
   }
 
   function renderBrand(brand: Brand) {

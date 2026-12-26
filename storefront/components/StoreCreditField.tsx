@@ -5,6 +5,7 @@ import { useAuth } from "@/lib/auth";
 import { getMyStoreCredit } from "@/lib/api";
 import { formatPriceAmount } from "@/lib/currency";
 import CurrencySymbol from "@/components/CurrencySymbol";
+import { useT, rich } from "@/lib/i18n";
 
 // Checkout's store-credit opt-in (CUS-6), for a LOGGED-IN customer who has a
 // balance in this shop's currency. Display only: the checkbox sends a yes/no and
@@ -22,6 +23,7 @@ export default function StoreCreditField({
   checked: boolean;
   onChange: (checked: boolean) => void;
 }) {
+  const t = useT();
   const { customer } = useAuth();
   const [balance, setBalance] = useState<string | null>(null);
 
@@ -44,7 +46,7 @@ export default function StoreCreditField({
 
   return (
     <div>
-      <p className="text-sm font-medium mb-2">Store credit</p>
+      <p className="text-sm font-medium mb-2">{t("Store credit")}</p>
       <label className="flex items-start gap-3 text-sm cursor-pointer">
         <input
           type="checkbox"
@@ -53,10 +55,18 @@ export default function StoreCreditField({
           onChange={(e) => onChange(e.target.checked)}
         />
         <span>
-          Use my store credit
+          {t("Use my store credit")}
           <span className="block text-zinc-500">
-            You have {formatPriceAmount(Number(balance), currency)} <CurrencySymbol code={currency} /> available. It is
-            applied to your order total, up to your balance, when you place the order.
+            {rich(
+              t("You have {balance} available. It is applied to your order total, up to your balance, when you place the order."),
+              {
+                balance: (
+                  <>
+                    {formatPriceAmount(Number(balance), currency)} <CurrencySymbol code={currency} />
+                  </>
+                ),
+              },
+            )}
           </span>
         </span>
       </label>

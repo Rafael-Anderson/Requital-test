@@ -1,6 +1,7 @@
 "use client";
 
 import { Unplug } from "lucide-react";
+import { useT } from "@/lib/i18n";
 
 interface StorefrontErrorStateProps {
   // "error": the shop is real but couldn't be reached right now (a fetch
@@ -15,18 +16,19 @@ interface StorefrontErrorStateProps {
 // not a per-widget error message for a page's own secondary fetch (e.g. a
 // collection lookup failing keeps its own inline text).
 export default function StorefrontErrorState({ variant }: StorefrontErrorStateProps) {
+  const t = useT();
   const notFound = variant === "not-found";
 
   return (
     <div className="min-h-screen w-full bg-white flex flex-col items-center justify-center gap-3 p-6 text-center">
       <Unplug className="size-12 text-gray-400" strokeWidth={1.5} />
       <h1 className="text-2xl font-semibold text-gray-900">
-        {notFound ? "Store not found" : "This store is unavailable"}
+        {notFound ? t("Store not found") : t("This store is unavailable")}
       </h1>
       <p className="text-sm text-gray-500 max-w-sm">
         {notFound
-          ? "This store doesn't exist or may have moved."
-          : "We couldn't connect to this store. Please try again later."}
+          ? t("This store doesn't exist or may have moved.")
+          : t("We couldn't connect to this store. Please try again later.")}
       </p>
       {!notFound && (
         <button
@@ -34,7 +36,7 @@ export default function StorefrontErrorState({ variant }: StorefrontErrorStatePr
           onClick={() => window.location.reload()}
           className="mt-2 h-10 max-md:h-11 px-5 rounded-md bg-[#0d9488] text-white text-sm font-medium hover:opacity-90 cursor-pointer"
         >
-          Try again
+          {t("Try again")}
         </button>
       )}
     </div>

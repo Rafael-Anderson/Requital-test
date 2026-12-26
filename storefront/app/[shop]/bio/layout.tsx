@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getBioPageConfig, getShop } from "@/lib/api";
+import { textFor } from "@/lib/i18n/server";
 import { buildBioPageMetadata } from "@/lib/seo";
 
 // Server Component so this can export its own generateMetadata — same split
@@ -20,7 +21,7 @@ export async function generateMetadata({
     // Unknown/unpublished shop — the page body renders its own error/
     // "coming soon" state; metadata just falls back rather than failing the
     // whole render.
-    return { title: "Bio" };
+    return { title: textFor(shopSlug)("Bio") };
   }
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useLanguage, useT } from "@/lib/i18n";
 
 // Two draggable handles over one track (storefront-v2 Phase 2B) — the CSS
 // double-handle trick (two overlapping native <input type="range">, see
@@ -21,6 +22,8 @@ export default function PriceRangeSlider({
   // real <CurrencySymbol /> glyph instead of being stuck with plain text.
   currency?: ReactNode;
 }) {
+  const t = useT();
+  const digits = useLanguage() === "ar" ? "en" : undefined;
   const [lo, hi] = value;
   const span = max - min || 1;
   const loPct = ((lo - min) / span) * 100;
@@ -32,10 +35,10 @@ export default function PriceRangeSlider({
     <div className="w-full min-w-40">
       <div className="relative h-4 max-md:h-11 flex items-center">
         <div className="absolute inset-x-0 h-1 rounded-full bg-black/10" />
-        <div className="absolute h-1 rounded-full bg-accent" style={{ left: `${loPct}%`, right: `${100 - hiPct}%` }} />
+        <div className="absolute h-1 rounded-full bg-accent" style={{ insetInlineStart: `${loPct}%`, insetInlineEnd: `${100 - hiPct}%` }} />
         <input
           type="range"
-          aria-label="Minimum price"
+          aria-label={t("Minimum price")}
           min={min}
           max={max}
           value={lo}
@@ -44,7 +47,7 @@ export default function PriceRangeSlider({
         />
         <input
           type="range"
-          aria-label="Maximum price"
+          aria-label={t("Maximum price")}
           min={min}
           max={max}
           value={hi}
@@ -53,7 +56,13 @@ export default function PriceRangeSlider({
         />
       </div>
       <p className="mt-1.5 text-xs text-zinc-500 whitespace-nowrap">
-        {currency} {lo.toLocaleString()} – {currency} {hi.toLocaleString()}
+        <bdi>
+          {currency} {lo.toLocaleString(digits)}
+        </bdi>{" "}
+        –{" "}
+        <bdi>
+          {currency} {hi.toLocaleString(digits)}
+        </bdi>
       </p>
     </div>
   );

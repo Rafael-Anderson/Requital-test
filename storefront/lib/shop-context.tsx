@@ -14,6 +14,11 @@ import { captureAttribution } from "./attribution";
 import { isTrustedAdminOrigin } from "./theme-preview-origin";
 import { resolveScheme } from "./theme-color-scheme";
 import { resolveLetterSpacing, resolveLineHeight, resolveScaleSizes, resolveTypographyPairing } from "./theme-typography";
+import { basePathOf } from "./i18n/address";
+import { fontStack } from "./i18n/fonts";
+import { useLanguage } from "./i18n";
+import { getPageLanguage, serverText, setPageLanguage } from "./i18n/text";
+import { themeConfigIn } from "./i18n/theme";
 import type { AutoDiscount, Collection, MenuItem, Outlet, RegionsResponse, Shop } from "./types";
 import type { ShopInitialData } from "./shop-initial-data";
 import type { ColorScheme, HeadingTextPreset, ThemeConfig } from "./theme-config-types";
@@ -31,7 +36,8 @@ interface ShopContextValue {
   // browser's address bar DOES carry the prefix — an unprefixed href there
   // would 404. shopBasePath is "" in the first case, "/${shopSlug}" in the
   // second, detected from the CURRENT pathname (the one signal available
-  // that's always correct regardless of which flow got us here).
+  // that's always correct regardless of which flow got us here). On an Arabic
+  // page it ends in "/ar" (lib/i18n/address.ts), so every link stays in Arabic.
   shopBasePath: string;
   shop: Shop | null;
   outlets: Outlet[];
@@ -92,7 +98,7 @@ export { resolveThemeCssVars };
 // specific leak a plain "only set if present" effect would have).
 function applyTheme(shop: Shop | null) {
   const root = document.documentElement;
-  for (const [name, value] of Object.entries(resolveThemeCssVars(shop))) {
+  for (const [name, value] of Object.entries(resolveThemeCssVars(shop, getPageLanguage()))) {
     root.style.setProperty(name, value);
   }
 }
@@ -307,24 +313,24 @@ function applyThemeConfigOverrides(config: ThemeConfig | null) {
   const accentFontName = pairing?.accentFont ?? g.typography?.accentFont;
   if (bodyFontName) {
     loadGoogleFont(bodyFontName);
-    root.style.setProperty("--theme-body-font", `"${bodyFontName}", sans-serif`);
+    root.style.setProperty("--theme-body-font", fontStack(bodyFontName, getPageLanguage()));
     // Non-section pages (account / cart / checkout / auth / tracking /
     // survey) render in --font-sans, not the pairing. Point it at the
     // pairing's body font so those pages match the themed sections.
     // applyTheme() resets --font-sans from shop.fontFamily first, so a
     // shop with no published theme is unchanged.
-    root.style.setProperty("--font-sans", `"${bodyFontName}", sans-serif`);
+    root.style.setProperty("--font-sans", fontStack(bodyFontName, getPageLanguage()));
   }
   if (headingFontName) {
     loadGoogleFont(headingFontName);
-    root.style.setProperty("--theme-heading-font", `"${headingFontName}", sans-serif`);
+    root.style.setProperty("--theme-heading-font", fontStack(headingFontName, getPageLanguage()));
   }
   // accentFont had no reader at all until this fix — HeadingTextPreset.font
   // can name "accent" per heading level (see applyHeadingPreset above), and
   // Buttons > Primary's font role (below) can too.
   if (accentFontName) {
     loadGoogleFont(accentFontName);
-    root.style.setProperty("--theme-accent-font", `"${accentFontName}", sans-serif`);
+    root.style.setProperty("--theme-accent-font", fontStack(accentFontName, getPageLanguage()));
   }
   if (g.typography?.paragraph) {
     root.style.setProperty("--text-paragraph-size", `${g.typography.paragraph.size}px`);
@@ -472,7 +478,9 @@ export function ShopProvider({
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const shopBasePath = pathname === `/${shopSlug}` || pathname.startsWith(`/${shopSlug}/`) ? `/${shopSlug}` : "";
+  const language = useLanguage();
+  setPageLanguage(language);
+  const shopBasePath = basePathOf(pathname, shopSlug, language);
   const urlPreview = searchParams.get("preview") === "true";
   const urlThemeId = searchParams.get("themeId");
   const urlToken = searchParams.get("previewToken") ?? undefined;
@@ -489,8 +497,7 @@ export function ShopProvider({
   const [regionsRes, setRegionsRes] = useState<RegionsResponse | null>(null);
   const [loading, setLoading] = useState(!seed);
   const [error, setError] = useState<string | null>(null);
-  const [themeConfig, setThemeConfig] = useState<ThemeConfig | null>(seed?.themeConfig ?? null);
-  const shop = useMemo(() => applyThemeToShop(ownShop, themeConfig), [ownShop, themeConfig]);
+  const [ownTheme, setThemeConfig] = useState<ThemeConfig | null>(seed?.themeConfig ?? null);
   // The fetch keys the current state already answers. An effect whose key matches skips its
   // request: the server rendered this request moments ago, so a client round trip on mount
   // would only repeat it. Keyed (not a "first run" flag) so React strict mode's double
@@ -540,6 +547,9 @@ export function ShopProvider({
   const preview = urlPreview || restoredPreview !== null;
   const previewThemeId = urlPreview ? urlThemeId : (restoredPreview?.themeId ?? null);
   const previewToken = urlPreview ? urlToken : restoredPreview?.token;
+  // A published theme arrives in the language of the page. The builder's draft carries both.
+  const themeConfig = useMemo(() => (ownTheme && preview ? themeConfigIn(ownTheme, language === "ar") : ownTheme), [ownTheme, preview, language]);
+  const shop = useMemo(() => applyThemeToShop(ownShop, themeConfig), [ownShop, themeConfig]);
 
   useEffect(() => {
     // Runs on every page under this shop, not just checkout — a ?ref=<code>
@@ -563,7 +573,7 @@ export function ShopProvider({
         setShop(shopRes);
         setOutlets(outletsRes);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load shop"))
+      .catch((err) => setError(err instanceof Error ? err.message : serverText("Failed to load shop")))
       .finally(() => setLoading(false));
   }, [shopSlug, previewToken]);
 
@@ -665,7 +675,7 @@ export function ShopProvider({
         previewToken,
         autoDiscounts,
         regions: regionsRes?.regions ?? [],
-        regionLabel: regionsRes?.country?.regionLabel ?? "Region",
+        regionLabel: serverText(regionsRes?.country?.regionLabel ?? "Region"),
         initialMenu: previewToken ? undefined : seed?.menu,
         initialTopCollections: previewToken ? undefined : seed?.topCollections,
       }}

@@ -7,8 +7,10 @@ import { sanitizeDescriptionHtml } from "@/lib/sanitize-html";
 import { POLICY_PAGE_LABELS } from "@/lib/types";
 import { POLICY_SLUG_TO_TYPE } from "@/lib/policy-slugs";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
+import { useT } from "@/lib/i18n";
 
 export default function PolicyPage() {
+  const t = useT();
   const params = useParams<{ shop: string; type: string }>();
   const type = POLICY_SLUG_TO_TYPE[params.type];
 
@@ -29,8 +31,8 @@ export default function PolicyPage() {
     return (
       <StorefrontPageShell variant="narrow">
         <div className="text-center">
-          <h1 className="text-xl font-semibold mb-2">Page not found</h1>
-          <p className="text-sm text-zinc-500">This shop hasn&apos;t published this page yet.</p>
+          <h1 className="text-xl font-semibold mb-2">{t("Page not found")}</h1>
+          <p className="text-sm text-zinc-500">{t("This shop hasn't published this page yet.")}</p>
         </div>
       </StorefrontPageShell>
     );
@@ -39,14 +41,14 @@ export default function PolicyPage() {
   if (content === null) {
     return (
       <StorefrontPageShell variant="medium">
-        <p className="text-zinc-500">Loading…</p>
+        <p className="text-zinc-500">{t("Loading…")}</p>
       </StorefrontPageShell>
     );
   }
 
   return (
     <StorefrontPageShell variant="wide">
-      <h1 className="text-2xl font-bold mb-6">{POLICY_PAGE_LABELS[type]}</h1>
+      <h1 className="text-2xl font-bold mb-6">{t(POLICY_PAGE_LABELS[type])}</h1>
       {/* Same rendering treatment as ProductDetailClient's product.description
           — sanitized against the same fixed allowlist (see lib/sanitize-html.ts,
           which documents exactly what admin's RichTextEditor toolbar can

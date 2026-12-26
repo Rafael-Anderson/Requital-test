@@ -3,6 +3,8 @@ import type { BioPageConfig, Brand, Product, Shop } from "./types";
 import type { ThemeConfig } from "./theme-config-types";
 import { resolveImageUrl } from "./api";
 import { htmlToPlainText } from "./plain-text";
+import { inLanguage } from "./i18n/address";
+import { say } from "./i18n/text";
 
 // The name a shopper knows the business by. This, never a domain or slug, is what
 // the browser tab shows by default.
@@ -64,12 +66,29 @@ export function resolveFaviconUrl(
 // canonical pointing at the wrong origin is worse than none at all, because it
 // actively tells crawlers to index a URL that may not serve this content.
 export function canonicalUrlFor(
-  shop: Pick<Shop, "canonicalOrigin">,
+  shop: Pick<Shop, "canonicalOrigin" | "language">,
   path: string,
+  language = shop.language ?? "en",
 ): string | undefined {
   if (!shop.canonicalOrigin) return undefined;
-  const suffix = path === "/" ? "" : path;
+  const full = inLanguage(path, language);
+  const suffix = full === "/" ? "" : full;
   return `${shop.canonicalOrigin}${suffix}`;
+}
+
+// The canonical address, and for a shop that sells in two languages the same page in each
+// (hreflang), so a search engine shows a reader the one they read. A shop in English only
+// gets the canonical tag alone.
+export function alternatesFor(
+  shop: Pick<Shop, "canonicalOrigin" | "language" | "arabic">,
+  path: string,
+): NonNullable<Metadata["alternates"]> | undefined {
+  const canonical = canonicalUrlFor(shop, path);
+  if (!canonical) return undefined;
+  if (!shop.arabic) return { canonical };
+  const en = canonicalUrlFor(shop, path, "en") as string;
+  const ar = canonicalUrlFor(shop, path, "ar") as string;
+  return { canonical, languages: { en, ar, "x-default": shop.arabic.first ? ar : en } };
 }
 
 // Product-level metaTitle/metaDescription are already fallback-resolved
@@ -87,25 +106,27 @@ export function canonicalUrlFor(
 // checkout will not honour is the same class of mis-pricing as DSC-1.
 export function buildProductMetadata(
   product: Product,
-  shop?: Pick<Shop, "canonicalOrigin" | "currency"> & Partial<Pick<Shop, "name" | "displayName">>,
+  shop?: Pick<Shop, "canonicalOrigin" | "currency" | "language" | "arabic"> & Partial<Pick<Shop, "name" | "displayName">>,
   options?: { price?: number },
 ): Metadata {
+  const t = say(shop?.language ?? "en");
   // The photo a link preview shows: the thumbnail, else the first gallery image.
   const image = resolveImageUrl(product.thumbnail || product.images?.[0]?.url || null);
   const siteName = shop?.name ? businessName({ name: shop.name, displayName: shop.displayName ?? null }) : undefined;
   const description =
     plainDescription(product.metaDescription) ??
     plainDescription(product.description) ??
-    (siteName ? `Buy ${product.name} at ${siteName}.` : `Buy ${product.name} online.`);
+    (siteName
+      ? t("Buy {product} at {shop}.", { product: product.name, shop: siteName })
+      : t("Buy {product} online.", { product: product.name }));
   const images = image ? [{ url: image }] : undefined;
-  const canonical = shop
-    ? canonicalUrlFor(shop, `/products/${product.slug}`)
-    : undefined;
+  const alternates = shop ? alternatesFor(shop, `/products/${product.slug}`) : undefined;
+  const canonical = shop ? canonicalUrlFor(shop, `/products/${product.slug}`) : undefined;
   const price = options?.price ?? Number(product.price);
   return {
     title: product.metaTitle,
     description,
-    ...(canonical ? { alternates: { canonical } } : {}),
+    ...(canonical ? { alternates } : {}),
     openGraph: {
       title: product.metaTitle,
       description,
@@ -155,13 +176,14 @@ export function buildCollectionMetadata(
   const description =
     plainDescription(collection.metaDescription) ??
     plainDescription(collection.description) ??
-    `Shop ${collection.name} at ${name}.`;
+    say(shop.language ?? "en")("Shop {collection} at {shop}.", { collection: collection.name, shop: name });
   const image = resolveImageUrl(shop.ogImage);
+  const alternates = alternatesFor(shop, `/collections/${collection.slug}`);
   const canonical = canonicalUrlFor(shop, `/collections/${collection.slug}`);
   return {
     title,
     description,
-    ...(canonical ? { alternates: { canonical } } : {}),
+    ...(canonical ? { alternates } : {}),
     openGraph: {
       title: fullTitle,
       description,
@@ -191,14 +213,15 @@ export function buildShopMetadata(shop: Shop, themeConfig?: Pick<ThemeConfig, "g
   const description =
     plainDescription(shop.metaDescription) ??
     plainDescription(shop.description) ??
-    `Shop online at ${businessName(shop)}.`;
+    say(shop.language ?? "en")("Shop online at {shop}.", { shop: businessName(shop) });
   const image = resolveImageUrl(shop.ogImage);
+  const alternates = alternatesFor(shop, "/");
   const canonical = canonicalUrlFor(shop, "/");
   return {
     title: shopTitle(shop),
     description,
     ...(favicon ? { icons: { icon: favicon } } : {}),
-    ...(canonical ? { alternates: { canonical } } : {}),
+    ...(canonical ? { alternates } : {}),
     openGraph: {
       title,
       description,
@@ -232,13 +255,14 @@ export function buildShopMetadata(shop: Shop, themeConfig?: Pick<ThemeConfig, "g
 export function buildBrandMetadata(shop: Shop, brand: Pick<Brand, "name"> & Partial<Pick<Brand, "id">>): Metadata {
   const shopName = businessName(shop);
   const fullTitle = `${brand.name} | ${shopName}`;
-  const description = `Shop ${brand.name} products at ${shopName}.`;
+  const description = say(shop.language ?? "en")("Shop {brand} products at {shop}.", { brand: brand.name, shop: shopName });
   const image = resolveImageUrl(shop.ogImage);
+  const alternates = brand.id !== undefined ? alternatesFor(shop, `/brands/${brand.id}`) : undefined;
   const canonical = brand.id !== undefined ? canonicalUrlFor(shop, `/brands/${brand.id}`) : undefined;
   return {
     title: brand.name,
     description,
-    ...(canonical ? { alternates: { canonical } } : {}),
+    ...(canonical ? { alternates } : {}),
     openGraph: {
       title: fullTitle,
       description,
@@ -257,16 +281,17 @@ export function buildBrandMetadata(shop: Shop, brand: Pick<Brand, "name"> & Part
 
 export function buildBioPageMetadata(shop: Shop, config: BioPageConfig): Metadata {
   const seoTitle = config.metaTitle?.trim() || shop.metaTitle?.trim();
-  const title = seoTitle || `Bio | ${businessName(shop)}`;
+  const t = say(shop.language ?? "en");
+  const title = seoTitle || `${t("Bio")} | ${businessName(shop)}`;
   const description =
     plainDescription(config.metaDescription) ??
     plainDescription(shop.metaDescription) ??
     plainDescription(shop.description) ??
-    `Links from ${businessName(shop)}.`;
+    t("Links from {shop}.", { shop: businessName(shop) });
   const image = resolveImageUrl(shop.ogImage);
   return {
     // A merchant-set bio SEO title stands alone; otherwise the shop template adds the name.
-    title: seoTitle ? { absolute: seoTitle } : "Bio",
+    title: seoTitle ? { absolute: seoTitle } : t("Bio"),
     description,
     openGraph: {
       title,
@@ -288,12 +313,13 @@ export function buildPolicyMetadata(
   const description =
     plainDescription(page.metaDescription) ??
     plainDescription(page.content) ??
-    `${label} of ${businessName(shop)}.`;
+    say(shop.language ?? "en")("{page} of {shop}.", { page: label, shop: businessName(shop) });
+  const alternates = alternatesFor(shop, path);
   const canonical = canonicalUrlFor(shop, path);
   return {
     title,
     description,
-    ...(canonical ? { alternates: { canonical } } : {}),
+    ...(canonical ? { alternates } : {}),
     openGraph: { title: `${title} | ${businessName(shop)}`, description, ...(canonical ? { url: canonical } : {}) },
   };
 }

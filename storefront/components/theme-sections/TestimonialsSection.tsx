@@ -13,13 +13,15 @@ import { MessageSquareQuote } from "lucide-react";
 import PreviewEmpty from "./PreviewEmpty";
 import type { FeaturedReview } from "@/lib/types";
 import type { SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
+import { useT, localeFor, useLanguage, type Language } from "@/lib/i18n";
 
 export { resolveReviewQuery };
 
 function StarRating({ rating }: { rating: number }) {
+  const t = useT();
   const filled = Math.max(1, Math.min(5, Math.round(rating)));
   return (
-    <div className="mb-2 text-amber-500" aria-label={`${filled} out of 5 stars`}>
+    <div className="mb-2 text-amber-500" aria-label={t("{filled} out of 5 stars", { filled })}>
       {"★".repeat(filled)}
       <span className="text-zinc-300">{"★".repeat(5 - filled)}</span>
     </div>
@@ -27,11 +29,11 @@ function StarRating({ rating }: { rating: number }) {
 }
 
 // Bounds mirror the backend's public query (limit 1..12) and the editor's 3-12.
-function formatDate(iso: string): string {
+function formatDate(iso: string, language: Language): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
     ? ""
-    : d.toLocaleDateString("en", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+    : d.toLocaleDateString(localeFor(language, "en"), { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
 }
 
 // Real reviews only. The content is whatever the merchant has approved in
@@ -43,6 +45,8 @@ function formatDate(iso: string): string {
 // preview shows an explanatory card instead. Review text is rendered as a
 // plain text node (React escapes it), never as HTML.
 export default function TestimonialsSection({ sectionId, settings, blocks }: { sectionId: string; settings: SectionSettings; blocks: ThemeBlock[] }) {
+  const t = useT();
+  const language = useLanguage();
   const { shopSlug, previewMode } = useShop();
   const { limit, minRating } = resolveReviewQuery(settings);
   // Fetched on the server for the published home page (lib/home-seed.tsx), so the
@@ -71,8 +75,8 @@ export default function TestimonialsSection({ sectionId, settings, blocks }: { s
     return (
       <PreviewEmpty
         icon={MessageSquareQuote}
-        title="No approved reviews yet"
-        hint="Reviews appear here once a customer agrees to publish their feedback and you switch on Show on store for it under Reviews. Shoppers see nothing here until then."
+        title={"No approved reviews yet"}
+        hint={"Reviews appear here once a customer agrees to publish their feedback and you switch on Show on store for it under Reviews. Shoppers see nothing here until then."}
       />
     );
   }
@@ -99,7 +103,7 @@ export default function TestimonialsSection({ sectionId, settings, blocks }: { s
             </blockquote>
             <figcaption className="mt-3 text-xs opacity-70">
               <span className="font-medium">{r.name}</span>
-              {formatDate(r.date) && <span> &middot; {formatDate(r.date)}</span>}
+              {formatDate(r.date, language) && <span> · {formatDate(r.date, language)}</span>}
             </figcaption>
           </figure>
         ))}

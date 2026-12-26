@@ -1,3 +1,4 @@
+import { inEnglish, tn, type Say } from "./i18n/text";
 import type { Outlet, Product, Shop } from "./types";
 
 // PDP "Delivered in X" line — replaces the plain "In stock" text. Pure,
@@ -36,16 +37,14 @@ export function resolveDeliveryTimeEstimate(
   return notice > estimate.from * (MINUTES[estimate.unit] ?? 1) ? null : estimate;
 }
 
-export function formatDeliveryTimeLabel(estimate: DeliveryTimeEstimate): string {
+export function formatDeliveryTimeLabel(estimate: DeliveryTimeEstimate, t: Say = inEnglish): string {
   const { from, to, unit } = estimate;
-  const single = from === to;
-  if (unit === "days") {
-    if (single) return from === 1 ? "Delivered next day" : `Delivered in ${from} days`;
-    return `Delivered in ${from}-${to} days`;
+  if (from === to) {
+    if (unit === "days") return tn(from, "Delivered next day", "Delivered in {n} days", t);
+    if (unit === "hours") return tn(from, "Delivered in 1 hour", "Delivered in {n} hours", t);
+    return tn(from, "Delivered in 1 min", "Delivered in {n} mins", t);
   }
-  if (single) {
-    const noun = unit === "hours" ? (from === 1 ? "hour" : "hours") : from === 1 ? "min" : "mins";
-    return `Delivered in ${from} ${noun}`;
-  }
-  return `Delivered in ${from}-${to} ${unit}`;
+  if (unit === "days") return t("Delivered in {from}-{to} days", { from, to });
+  if (unit === "hours") return t("Delivered in {from}-{to} hours", { from, to });
+  return t("Delivered in {from}-{to} minutes", { from, to });
 }

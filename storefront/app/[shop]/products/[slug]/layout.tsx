@@ -10,6 +10,7 @@ import {
 import { buildProductMetadata, canonicalUrlFor } from "@/lib/seo";
 import { breadcrumbJsonLd, productJsonLd } from "@/lib/structured-data";
 import { computeAutoDiscountedPrice } from "@/lib/auto-discounts";
+import { textFor } from "@/lib/i18n/server";
 import JsonLd from "@/components/JsonLd";
 import RenderWhenShopLoaded from "@/components/RenderWhenShopLoaded";
 import { notFoundIfMissing } from "@/lib/not-found-gate";
@@ -43,7 +44,7 @@ export async function generateMetadata({
   } catch {
     // Unknown/unavailable slug — the page body renders its own "not found"
     // state; metadata just falls back rather than failing the whole render.
-    return { title: "Product" };
+    return { title: textFor(shopSlug)("Product") };
   }
 }
 
@@ -100,7 +101,7 @@ async function productStructuredData(shopSlug: string, slug: string) {
     const home = canonicalUrlFor(shop, "/");
     if (!url || !home) return [];
 
-    const trail = [{ name: "Home", url: home }];
+    const trail = [{ name: textFor(shopSlug)("Home"), url: home }];
     const primary = product.collections[0];
     if (primary) {
       const collections = await listCollections(shopSlug).catch(() => []);

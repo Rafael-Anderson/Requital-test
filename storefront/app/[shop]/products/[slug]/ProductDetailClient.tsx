@@ -32,6 +32,7 @@ import type { Collection, Product, ProductVariant, Shop } from "@/lib/types";
 import StoreImage from "@/components/StoreImage";
 import { optionSwatches } from "@/lib/swatches";
 import { formatPriceAmount } from "@/lib/currency";
+import { useT, rich } from "@/lib/i18n";
 
 // One selected value id per option, in option order (index i -> product.options[i]).
 type Selection = (number | null)[];
@@ -62,6 +63,7 @@ export default function ProductDetailClient({
   initialProduct,
   initialOutletId,
 }: { initialProduct?: Product; initialOutletId?: number } = {}) {
+  const t = useT();
   const params = useParams<{ shop: string; slug: string }>();
   const router = useRouter();
   const { shopSlug, shopBasePath, shop, outlets, previewToken, autoDiscounts = [], themeConfig } = useShop();
@@ -169,7 +171,7 @@ export default function ProductDetailClient({
   }, [product?.id]);
 
   if (missing) return <NotFoundContent />;
-  if (!product) return <p className="text-zinc-500">Loading…</p>;
+  if (!product) return <p className="text-zinc-500">{t("Loading…")}</p>;
 
   const displayPrice = product.isGiftCard ? (giftCardAmount ?? 0) : (selectedVariant?.price ?? product.price);
   const displayCompareAtPrice = product.isGiftCard ? null : (selectedVariant?.compareAtPrice ?? null);
@@ -183,7 +185,7 @@ export default function ProductDetailClient({
   // schema.prisma's comment on product.isGiftCard). null here means "don't
   // show a stock line," same as any other untracked product.
   const displayStock = product.isGiftCard ? null : product.hasVariants ? (selectedVariant?.stockQuantity ?? null) : product.stockQuantity;
-  const stock = product.isGiftCard ? null : stockLabel(displayStock);
+  const stock = product.isGiftCard ? null : stockLabel(displayStock, t);
   const outOfStock = stock?.tone === "out";
   // Stock, then the order size limit (lib/cart.tsx), which the cart enforces again.
   const orderCap = product.isGiftCard ? MAX_GIFT_CARD_UNITS : MAX_LINE_QUANTITY;
@@ -198,7 +200,7 @@ export default function ProductDetailClient({
   // instead; a delivery estimate is meaningless for something unavailable.
   const deliveryTime =
     shop && !product.isGiftCard && !outOfStock ? resolveDeliveryTimeEstimate(product, shop, outlets) : null;
-  const deliveryTimeLabel = deliveryTime && formatDeliveryTimeLabel(deliveryTime);
+  const deliveryTimeLabel = deliveryTime && formatDeliveryTimeLabel(deliveryTime, t);
   const tamaraKey = tamaraWidgetPublicKey(product, shop);
 
   // Theme builder > Theme settings > Product page — toggles/colors for the
@@ -236,7 +238,7 @@ export default function ProductDetailClient({
       : "buy_now";
   const contactWhatsAppUrl =
     cartMode === "contact"
-      ? buildWhatsAppUrl(shop?.whatsappCountryCode ?? null, shop?.whatsappNumber ?? null, `Hi, I'm interested in ${product.name}`)
+      ? buildWhatsAppUrl(shop?.whatsappCountryCode ?? null, shop?.whatsappNumber ?? null, t("Hi, I'm interested in {name}", { name: product.name }))
       : null;
 
   function buildCartItem(product: Product) {
@@ -296,14 +298,14 @@ export default function ProductDetailClient({
   }
 
   const addToCartLabel = added
-    ? "Added ✓"
+    ? t("Added ✓")
     : product.isGiftCard && !giftCardAmountValid
-      ? "Choose an amount"
+      ? t("Choose an amount")
       : outOfStock
-        ? "Out of stock"
+        ? t("Out of stock")
         : cartMode === "buy_now"
-          ? "Buy Now"
-          : "Add to cart";
+          ? t("Buy Now")
+          : t("Add to cart");
   const pdpLayout = shop?.pdpLayout ?? "gallery_left";
 
   // Shared between the main CTA and the sticky mobile duplicate below — one
@@ -325,13 +327,13 @@ export default function ProductDetailClient({
             rel="noopener noreferrer"
             className={`inline-flex items-center justify-center ${className} ${storeButtonClassName(shop, "add-to-cart")}`}
           >
-            Contact to order
+            {t("Contact to order")}
           </a>
         );
       }
       return (
         <span className={`inline-flex items-center justify-center opacity-50 cursor-not-allowed ${className} ${storeButtonClassName(shop, "add-to-cart")}`}>
-          Contact us to order
+          {t("Contact us to order")}
         </span>
       );
     }
@@ -353,7 +355,7 @@ export default function ProductDetailClient({
             disabled={disabled}
             className={`${className} ${storeButtonClassName(shop, "button")}`}
           >
-            Buy Now
+            {t("Buy Now")}
           </button>
         </div>
       );
@@ -503,7 +505,7 @@ export default function ProductDetailClient({
             <div className="mt-5 space-y-3">
               {product.giftCardDenominations && product.giftCardDenominations.length > 0 && (
                 <div>
-                  <p className="text-sm font-medium mb-1.5">Amount</p>
+                  <p className="text-sm font-medium mb-1.5">{t("Amount")}</p>
                   <div className="flex flex-wrap gap-2">
                     {product.giftCardDenominations.map((amount) => {
                       const active = giftCardAmount === amount && customGiftCardAmount === "";
@@ -530,7 +532,13 @@ export default function ProductDetailClient({
               {product.giftCardCustomAmountMin && product.giftCardCustomAmountMax && (
                 <div>
                   <label className="text-sm font-medium block mb-1.5">
-                    Or enter a custom amount ({product.giftCardCustomAmountMin}–{product.giftCardCustomAmountMax} <CurrencySymbol code={shop?.currency} />)
+                    {rich(
+                      t("Or enter a custom amount ({min}–{max} {currency})", {
+                        min: product.giftCardCustomAmountMin,
+                        max: product.giftCardCustomAmountMax,
+                      }),
+                      { currency: <CurrencySymbol code={shop?.currency} /> },
+                    )}
                   </label>
                   <input
                     type="number"
@@ -543,7 +551,7 @@ export default function ProductDetailClient({
                       const parsed = Number(raw);
                       setGiftCardAmount(raw && !Number.isNaN(parsed) ? parsed : null);
                     }}
-                    placeholder="Custom amount"
+                    placeholder={t("Custom amount")}
                     className="h-10 max-md:h-11 w-full max-w-40 rounded-lg border border-stroke bg-white px-3 text-sm outline-none focus:border-accent transition-colors"
                   />
                 </div>
@@ -575,12 +583,12 @@ export default function ProductDetailClient({
               )}
               {showDeliveryIndicator && deliveryAvailable && (
                 <span className={fulfillmentTextColor ? undefined : "text-zinc-500"} style={fulfillmentTextColor ? { color: fulfillmentTextColor } : undefined}>
-                  Delivery available
+                  {t("Delivery available")}
                 </span>
               )}
               {showPickupIndicator && pickupAvailable && (
                 <span className={fulfillmentTextColor ? undefined : "text-zinc-500"} style={fulfillmentTextColor ? { color: fulfillmentTextColor } : undefined}>
-                  Pickup available
+                  {t("Pickup available")}
                 </span>
               )}
             </div>
@@ -588,8 +596,8 @@ export default function ProductDetailClient({
 
           {!product.isGiftCard && earliestDelivery && (
             <p className="mt-2 text-sm" style={fulfillmentTextColor ? { color: fulfillmentTextColor } : undefined}>
-              <span className={fulfillmentTextColor ? undefined : "text-zinc-500"}>Earliest Delivery: </span>
-              <span className="font-medium text-product-name">{earliestDelivery}</span>
+              <span className={fulfillmentTextColor ? undefined : "text-zinc-500"}>{t("Earliest Delivery:")} </span>
+              <span className="font-medium text-product-name">{earliestDelivery === "Today" ? t("Today") : t("Tomorrow")}</span>
             </p>
           )}
 
@@ -601,7 +609,7 @@ export default function ProductDetailClient({
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                   disabled={outOfStock}
                   className="px-3 py-2.5 max-md:min-h-11 max-md:min-w-11 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                  aria-label="Decrease quantity"
+                  aria-label={t("Decrease quantity")}
                 >
                   −
                 </button>
@@ -611,7 +619,7 @@ export default function ProductDetailClient({
                   onClick={() => setQuantity((q) => Math.min(maxQty, q + 1))}
                   disabled={outOfStock}
                   className="px-3 py-2.5 max-md:min-h-11 max-md:min-w-11 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                  aria-label="Increase quantity"
+                  aria-label={t("Increase quantity")}
                 >
                   +
                 </button>
@@ -621,7 +629,7 @@ export default function ProductDetailClient({
           </div>
           {cartMode !== "contact" && quantity >= orderCap && (displayStock ?? Infinity) > orderCap && (
             <p className="mt-1 text-xs text-zinc-500">
-              {product.isGiftCard ? `Maximum ${orderCap} gift cards per order` : `Maximum ${orderCap} per order`}
+              {product.isGiftCard ? t("Maximum {orderCap} gift cards per order", { orderCap }) : t("Maximum {orderCap} per order", { orderCap })}
             </p>
           )}
 
@@ -639,7 +647,7 @@ export default function ProductDetailClient({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               maxLength={200}
-              placeholder="Add a note for this item (optional)"
+              placeholder={t("Add a note for this item (optional)")}
               className="mt-3 w-full rounded-lg border border-stroke px-3 py-2 max-md:min-h-11 text-sm placeholder:text-zinc-400"
             />
           )}
@@ -654,7 +662,7 @@ export default function ProductDetailClient({
               viewed even if it's flagged as its own add-on. */}
           {addons.filter((a) => a.id !== product.id).length > 0 && (
             <div className="mt-6 pt-6 border-t border-stroke">
-              <h2 className="text-base font-semibold text-product-name mb-3">You might also want:</h2>
+              <h2 className="text-base font-semibold text-product-name mb-3">{t("You might also want:")}</h2>
               <div className="space-y-2">
                 {addons
                   .filter((a) => a.id !== product.id)
@@ -690,7 +698,7 @@ export default function ProductDetailClient({
                         disabled={defaultOutletId === undefined}
                         className={`shrink-0 h-8 max-md:h-11 px-3 text-xs font-medium rounded-full ${storeButtonClassName(shop, "add-to-cart")}`}
                       >
-                        Add
+                        {t("Add")}
                       </button>
                     </div>
                     );
@@ -707,12 +715,12 @@ export default function ProductDetailClient({
           <div className="mt-5 flex flex-col gap-2 text-xs text-zinc-500">
             <div className="flex items-center gap-1.5">
               <ShieldCheck className="size-3.5 shrink-0" {...iconStyleProps(shop?.iconStyle, 2)} />
-              <span>Secure checkout</span>
+              <span>{t("Secure checkout")}</span>
             </div>
             {product.isGiftCard ? (
               <div className="flex items-center gap-1.5">
                 <Truck className="size-3.5 shrink-0" {...iconStyleProps(shop?.iconStyle, 2)} />
-                <span>Delivered by email, no shipping required</span>
+                <span>{t("Delivered by email, no shipping required")}</span>
               </div>
             ) : (
               <>
@@ -723,13 +731,13 @@ export default function ProductDetailClient({
                         + fulfillment line's job (above) — this row stays a
                         plain "delivery exists" fact so the two don't repeat
                         the same "how fast" text twice on one page. */}
-                    <span>Delivery available at checkout</span>
+                    <span>{t("Delivery available at checkout")}</span>
                   </div>
                 )}
                 {pickupAvailable && (
                   <div className="flex items-center gap-1.5">
                     <Store className="size-3.5 shrink-0" {...iconStyleProps(shop?.iconStyle, 2)} />
-                    <span>Pickup available at checkout</span>
+                    <span>{t("Pickup available at checkout")}</span>
                   </div>
                 )}
               </>
@@ -750,7 +758,7 @@ export default function ProductDetailClient({
 
           {product.showAttributes && product.attributes.length > 0 && (
             <div className="mt-6 pt-6 border-t border-stroke">
-              <h2 className="text-base font-semibold text-product-name mb-2">Details</h2>
+              <h2 className="text-base font-semibold text-product-name mb-2">{t("Details")}</h2>
               <dl className="text-sm divide-y divide-stroke">
                 {product.attributes.map((attr) => (
                   <div key={attr.id} className="flex justify-between gap-4 py-1.5">
@@ -764,7 +772,7 @@ export default function ProductDetailClient({
 
           {product.showFaqs && product.faqs.length > 0 && (
             <div className="mt-6 pt-6 border-t border-stroke">
-              <h2 className="text-base font-semibold text-product-name mb-2">FAQs</h2>
+              <h2 className="text-base font-semibold text-product-name mb-2">{t("FAQs")}</h2>
               <div className="space-y-1">
                 {product.faqs.map((faq) => (
                   <details key={faq.id} className="text-sm py-1.5 max-md:py-0">
@@ -786,9 +794,9 @@ export default function ProductDetailClient({
 
   return (
     <StorefrontPageShell variant="wide">
-      <nav aria-label="Breadcrumb" className="text-xs max-md:text-sm text-zinc-500 mb-4">
+      <nav aria-label={t("Breadcrumb")} className="text-xs max-md:text-sm text-zinc-500 mb-4">
         <Link href={shopBasePath || "/"} className="hover:underline">
-          Home
+          {t("Home")}
         </Link>
         {primaryCollection && (
           <>

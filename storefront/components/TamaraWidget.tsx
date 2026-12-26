@@ -9,6 +9,7 @@
 // the secret apiToken, which never leaves the backend. No separate
 // "currency" param — the widget infers it from `country`.
 import { useEffect, useRef } from "react";
+import { useLanguage } from "@/lib/i18n";
 import { loadScriptOnce } from "@/lib/load-script";
 
 const SCRIPT_SRC = "https://cdn.tamara.co/widget-v2/tamara-widget.js";
@@ -33,13 +34,14 @@ export default function TamaraWidget({
   country?: string;
   onLoadError: () => void;
 }) {
+  const language = useLanguage();
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let cancelled = false;
     // Must be set before the script loads — the script reads this global
     // at load time, not per-widget-instance.
-    window.tamaraWidgetConfig = { lang: "en", country, publicKey };
+    window.tamaraWidgetConfig = { lang: language, country, publicKey };
     loadScriptOnce(SCRIPT_SRC)
       .then(() => {
         if (cancelled || !containerRef.current) return;
@@ -58,7 +60,7 @@ export default function TamaraWidget({
     return () => {
       cancelled = true;
     };
-  }, [publicKey, price, country, onLoadError]);
+  }, [publicKey, price, country, language, onLoadError]);
 
   return <div ref={containerRef} />;
 }

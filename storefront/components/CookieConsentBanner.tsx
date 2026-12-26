@@ -6,6 +6,7 @@ import { useShop } from "@/lib/shop-context";
 import { cookieConsentStorageKey, getConsent, setConsent, type CookieConsentChoice } from "@/lib/consent";
 import { purgeClickIds } from "@/lib/attribution";
 import { whenIdle } from "@/lib/idle";
+import { useT } from "@/lib/i18n";
 
 // Every other fixed bottom element (WhatsApp float, floating custom buttons,
 // back-to-top, the bottom-bar mobile nav, the PDP sticky add-to-cart bar)
@@ -24,6 +25,7 @@ export type { CookieConsentChoice };
 // script and lib/attribution.ts forwards no click id until the visitor accepts
 // here. Declining (or never answering) means neither ever happens.
 export default function CookieConsentBanner() {
+  const t = useT();
   const { shopSlug, shopBasePath, previewMode } = useShop();
   const [choice, setChoice] = useState<CookieConsentChoice | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -89,13 +91,13 @@ export default function CookieConsentBanner() {
   // for two lines of copy is mostly empty bar. The outer box is click-through
   // so only the card takes pointer events.
   return (
-    <div ref={boxRef} data-cookie-banner role="region" aria-label="Cookie consent" className="fixed inset-x-0 bottom-0 z-40 pointer-events-none sm:p-4 sm:pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <div ref={boxRef} data-cookie-banner role="region" aria-label={t("Cookie consent")} className="fixed inset-x-0 bottom-0 z-40 pointer-events-none sm:p-4 sm:pb-[max(1rem,env(safe-area-inset-bottom))]">
       <div className="pointer-events-auto mx-auto w-full sm:max-w-[720px] border-t sm:border border-stroke bg-header text-header-fg px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:pb-3 sm:rounded-2xl shadow-[0_-4px_16px_color-mix(in_srgb,var(--color-header-fg)_12%,transparent)]">
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
           <p className="text-sm text-header-fg/70 flex-1">
-            We use cookies to run this store and improve your experience.{" "}
+            {t("We use cookies to run this store and improve your experience.")}{" "}
             <Link href={`${shopBasePath}/policies/privacy`} className="underline">
-              Read our privacy policy
+              {t("Read our privacy policy")}
             </Link>
             .
           </p>
@@ -105,14 +107,14 @@ export default function CookieConsentBanner() {
               onClick={() => choose("declined")}
               className="flex-1 sm:flex-none min-h-11 px-4 py-2 rounded-lg border border-stroke text-sm font-medium leading-tight hover:border-header-fg/30 cursor-pointer"
             >
-              Decline non-essential
+              {t("Decline non-essential")}
             </button>
             <button
               type="button"
               onClick={() => choose("accepted")}
               className="flex-1 sm:flex-none min-h-11 px-4 py-2 rounded-lg bg-accent text-accent-foreground text-sm font-medium leading-tight hover:opacity-90 cursor-pointer"
             >
-              Accept all
+              {t("Accept all")}
             </button>
           </div>
         </div>

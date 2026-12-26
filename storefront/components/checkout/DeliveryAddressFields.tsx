@@ -6,11 +6,13 @@ import RegionSelect from "./RegionSelect";
 import MapPicker from "@/components/MapPicker";
 import { useShop } from "@/lib/shop-context";
 import { FIELD_CLASS, TEXTAREA_CLASS, BUTTON_OUTLINE_CLASS } from "./checkout-field-styles";
+import { useT } from "@/lib/i18n";
 
 // The "delivery address" card of the checkout,
 // pulled out here
 // so the map integration exists in exactly one place.
 export default function DeliveryAddressFields({ state }: { state: CheckoutFormState }) {
+  const t = useT();
   const {
     customerAddress,
     setCustomerAddress,
@@ -38,10 +40,10 @@ export default function DeliveryAddressFields({ state }: { state: CheckoutFormSt
 
   return (
     <div className="space-y-3 rounded-lg border border-black/10 p-4">
-      <p className="text-sm font-medium">Delivery address</p>
+      <p className="text-sm font-medium">{t("Delivery address")}</p>
       {savedAddresses.length > 0 && (
         <div>
-          <label className="text-sm font-medium block mb-1">Use a saved address</label>
+          <label className="text-sm font-medium block mb-1">{t("Use a saved address")}</label>
           <select
             defaultValue=""
             onChange={(e) => {
@@ -50,7 +52,7 @@ export default function DeliveryAddressFields({ state }: { state: CheckoutFormSt
             }}
             className={FIELD_CLASS}
           >
-            <option value="">Choose a saved address</option>
+            <option value="">{t("Choose a saved address")}</option>
             {savedAddresses.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.label ? `${a.label}: ` : ""}
@@ -67,12 +69,12 @@ export default function DeliveryAddressFields({ state }: { state: CheckoutFormSt
           disabled={locating}
           className={`h-9 max-md:h-11 px-3 rounded-lg text-sm cursor-pointer disabled:opacity-50 ${BUTTON_OUTLINE_CLASS}`}
         >
-          {locating ? "Locating…" : "📍 Use my location"}
+          {locating ? t("Locating…") : t("📍 Use my location")}
         </button>
-        {coords && <span className="text-xs text-zinc-500 self-center">Location captured</span>}
+        {coords && <span className="text-xs text-zinc-500 self-center">{t("Location captured")}</span>}
         {!coords && pinClearedByEdit && (
           <span role="status" className="text-xs text-zinc-500 self-center">
-            You changed the address, so the pin was cleared. Place it again to confirm the spot.
+            {t("You changed the address, so the pin was cleared. Place it again to confirm the spot.")}
           </span>
         )}
       </div>
@@ -87,7 +89,7 @@ export default function DeliveryAddressFields({ state }: { state: CheckoutFormSt
         }}
       />
       <div>
-        <label htmlFor="checkout-address" className="text-sm font-medium block mb-1">Full address</label>
+        <label htmlFor="checkout-address" className="text-sm font-medium block mb-1">{t("Full address")}</label>
         <textarea
           id="checkout-address"
           required
@@ -106,7 +108,7 @@ export default function DeliveryAddressFields({ state }: { state: CheckoutFormSt
       <div className="grid sm:grid-cols-2 gap-3">
         <RegionSelect value={regionId} onChange={setRegionId} />
         <div>
-          <label className="text-sm font-medium block mb-1">Area (optional)</label>
+          <label className="text-sm font-medium block mb-1">{t("Area (optional)")}</label>
           <input value={area} onChange={(e) => setArea(e.target.value)} className={FIELD_CLASS} />
         </div>
       </div>

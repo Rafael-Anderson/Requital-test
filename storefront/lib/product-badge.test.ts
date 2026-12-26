@@ -32,7 +32,7 @@ describe("resolveProductBadge", () => {
 
   it("no-op: an unset style produces the exact pre-§8.13 className string + cornerRadius", () => {
     const b = resolveProductBadge("sale", BADGES, SCHEMES);
-    expect(b!.className).toBe("absolute top-2 left-2 px-2 py-0.5 text-xs font-medium");
+    expect(b!.className).toBe("absolute top-2 start-2 px-2 py-0.5 text-xs font-medium");
   });
 
   it("resolves a Sold out badge from soldOutSchemeId, honouring the case setting", () => {
@@ -49,7 +49,7 @@ describe("resolveProductBadge", () => {
 
   it("defaults to top_right in the className for an unknown position value", () => {
     const b = resolveProductBadge("sale", { ...BADGES, position: "middle" as BadgeSettings["position"] }, SCHEMES);
-    expect(b!.className).toContain("top-2 right-2");
+    expect(b!.className).toContain("top-2 end-2");
   });
 });
 
@@ -163,7 +163,7 @@ describe("resolveCardBadges (stakeholder #6)", () => {
     expect(r.primary!.label).toBe("-25%");
     expect(r.secondary!.label).toBe("NEW");
     expect(r.secondary!.className).toContain("text-[10px]");
-    expect(r.secondary!.className).toContain("bottom-2 left-2"); // vertical-flipped from top_left
+    expect(r.secondary!.className).toContain("bottom-2 start-2"); // vertical-flipped from top_left
   });
 
   it("NEW alone gets the full primary treatment, no secondary", () => {

@@ -37,4 +37,15 @@ An order keeps the English name a product had when it was bought. The Arabic nam
 
 Arabic is searched with its usual spelling differences folded together (`src/translations/arabic-text.ts`): hamza forms, taa marbuta and haa, alif maqsura and yaa, tatweel, vowel marks, and a leading "ال". Scores of an English search are not touched.
 
+## The shop front
+
+- Addresses: Arabic pages are the same paths behind `/ar`. English addresses do not change. `proxy.ts` puts the language in the `[shop]` segment (`rosie~ar`), and only `lib/i18n/address.ts` knows that mark. For a shop with Arabic off, `/ar` is a 404.
+- Only the home page moves a visitor: to the language they chose before (cookie `rq_lang`), else to the one the shop put first. A shared link opens as it was shared, and a crawler is never moved. Each page names the other in `hreflang`, and the sitemap lists both.
+- `t()`, `tn()` and `rich()` come from `lib/i18n`. `lib/i18n/texts.test.ts` fails on a text without Arabic, on words written straight into a page, and on a client file that would send the Arabic to an English shopper. The texts, `arabic.css` and the fonts load only on an Arabic page.
+- Right to left comes from logical classes (`ms-`, `start-`). An arrow that points somewhere gets the class `turns`. A price has its symbol left of the number in both languages. `arabic.css` takes letter spacing off and gives the letters room.
+- The cart keeps names as they were when a product was added, and asks for them again (`/public/:shop/cart-names`) after a switch of language.
+- Words a theme template came with are ours, so their Arabic is in the texts file too (`THEME_TEXTS`) and used until the owner writes their own.
+- Payment pages: Tabby and Tamara are told the language, for a shop with Arabic on only. PayPal, Stripe and Nomod choose theirs themselves. The shopper comes back to the Arabic page.
+- `e2e/tests/phone-pages.spec.ts` opens every shop page in Arabic at phone widths and reports English left on it. `PHONE_ROLES=arabic-atelier` (or `-market`, `-bloom`, `-heritage`, `-classic`) runs one look.
+
 Tests: `arabic.e2e-spec.ts`, `arabic-text.spec.ts`, `shopper-text.spec.ts`, `theme-arabic.spec.ts`, `invoice-html.spec.ts`.

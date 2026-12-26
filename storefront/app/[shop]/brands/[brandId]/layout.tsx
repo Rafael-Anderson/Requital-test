@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getShop, HttpError, listBrands } from "@/lib/api";
 import { buildBrandMetadata } from "@/lib/seo";
 import RenderWhenShopLoaded from "@/components/RenderWhenShopLoaded";
+import { textFor } from "@/lib/i18n/server";
 import { notFoundIfMissing } from "@/lib/not-found-gate";
 
 // Server Component so this can export generateMetadata — same split as
@@ -17,10 +18,10 @@ export async function generateMetadata({
   try {
     const [shop, brands] = await Promise.all([getShop(shopSlug), listBrands(shopSlug)]);
     const brand = brands.find((b) => b.id === Number(brandId));
-    if (!brand) return { title: "Brand" };
+    if (!brand) return { title: textFor(shopSlug)("Brand") };
     return buildBrandMetadata(shop, brand);
   } catch {
-    return { title: "Brand" };
+    return { title: textFor(shopSlug)("Brand") };
   }
 }
 

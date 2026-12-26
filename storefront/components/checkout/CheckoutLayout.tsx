@@ -21,6 +21,7 @@ import DateNotice from "./DateNotice";
 import MinimumOrderNote from "@/components/MinimumOrderNote";
 import TimeSlotPicker from "./TimeSlotPicker";
 import { FIELD_CLASS, TEXTAREA_CLASS } from "./checkout-field-styles";
+import { useT, rich, useLanguage } from "@/lib/i18n";
 
 // The checkout: ONE page, two columns from the lg breakpoint, one column below it.
 //
@@ -35,6 +36,8 @@ import { FIELD_CLASS, TEXTAREA_CLASS } from "./checkout-field-styles";
 // state (useCheckoutForm) and the same submit. All logical properties, so it
 // mirrors in RTL.
 export default function CheckoutLayout(state: CheckoutFormState) {
+  const t = useT();
+  const language = useLanguage();
   const {
     shop,
     orderType,
@@ -82,7 +85,8 @@ export default function CheckoutLayout(state: CheckoutFormState) {
     customerAddress: state.customerAddress,
     regionId: state.regionId,
     hasRegions: (regions ?? []).length > 0,
-    regionLabel: regionLabel ?? "Region",
+    regionLabel: t(regionLabel ?? "Region"),
+    t,
     receiverIsOther,
     receiverName,
     receiverPhone,
@@ -95,7 +99,7 @@ export default function CheckoutLayout(state: CheckoutFormState) {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold">Checkout</h1>
+      <h1 className="text-2xl font-semibold">{t("Checkout")}</h1>
       <form
         onSubmit={handleSubmit}
         className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:items-start"
@@ -104,28 +108,30 @@ export default function CheckoutLayout(state: CheckoutFormState) {
         <div className="min-w-0 space-y-8" data-testid="checkout-details">
           <section aria-labelledby="checkout-details-title" className="space-y-4">
             <h2 id="checkout-details-title" className="text-lg font-semibold">
-              Your details
+              {t("Your details")}
             </h2>
             {customer ? (
               <p className="text-sm text-zinc-600" data-testid="checkout-account-note">
-                Signed in as {customer.name}.
+                {t("Signed in as {name}.", { name: customer.name })}
               </p>
             ) : (
               <p className="text-sm text-zinc-600" data-testid="checkout-account-note">
-                Checking out as a guest.{" "}
-                <Link href={`${shopBasePath}/account/login`} className="underline text-accent-text">
-                  Sign in
-                </Link>{" "}
-                to use your saved details and addresses.
+                {rich(t("Checking out as a guest. {link} to use your saved details and addresses."), {
+                  link: (
+                    <Link href={`${shopBasePath}/account/login`} className="underline text-accent-text">
+                      {t("Sign in||in a sentence")}
+                    </Link>
+                  ),
+                })}
               </p>
             )}
             <div className="grid sm:grid-cols-2 gap-3">
               <div>
-                <label htmlFor="checkout-name" className="text-sm font-medium block mb-1">Name</label>
+                <label htmlFor="checkout-name" className="text-sm font-medium block mb-1">{t("Name")}</label>
                 <input id="checkout-name" autoComplete="name" required value={customerName} onChange={(e) => setCustomerName(e.target.value)} className={FIELD_CLASS} />
               </div>
               <div>
-                <label htmlFor="checkout-phone" className="text-sm font-medium block mb-1">Phone</label>
+                <label htmlFor="checkout-phone" className="text-sm font-medium block mb-1">{t("Phone")}</label>
                 <input
                   id="checkout-phone"
                   autoComplete="tel"
@@ -141,14 +147,14 @@ export default function CheckoutLayout(state: CheckoutFormState) {
               </div>
             </div>
             <div>
-              <label htmlFor="checkout-email" className="text-sm font-medium block mb-1">Email (optional)</label>
+              <label htmlFor="checkout-email" className="text-sm font-medium block mb-1">{t("Email (optional)")}</label>
               <input id="checkout-email" autoComplete="email" type="email" value={customerEmail} onChange={(e) => setCustomerEmail(e.target.value)} className={FIELD_CLASS} />
             </div>
           </section>
 
           <section aria-labelledby="checkout-fulfilment-title" className="space-y-4">
             <h2 id="checkout-fulfilment-title" className="text-lg font-semibold">
-              {isPickup ? "Pickup" : "Delivery"}
+              {isPickup ? t("Pickup") : t("Delivery")}
             </h2>
             <FulfilmentSection state={state} />
             {orderType === "delivery" && <DeliveryAddressFields state={state} />}
@@ -165,15 +171,15 @@ export default function CheckoutLayout(state: CheckoutFormState) {
                   onChange={(e) => setReceiverIsOther(e.target.checked)}
                   className="size-4 accent-accent"
                 />
-                Receiver is someone else
+                {t("Receiver is someone else")}
               </label>}
               {(gift.offered ? gift.isGift : receiverIsOther) && (
                 <div className="grid sm:grid-cols-2 gap-3" data-testid="checkout-receiver-fields">
                   {gift.isGift && !gift.needsReceiver && (
-                    <p className="text-sm text-zinc-600 sm:col-span-2">Fill this in only if they collect it themselves.</p>
+                    <p className="text-sm text-zinc-600 sm:col-span-2">{t("Fill this in only if they collect it themselves.")}</p>
                   )}
                   <div>
-                    <label htmlFor="checkout-receiver-name" className="text-sm font-medium block mb-1">Receiver name</label>
+                    <label htmlFor="checkout-receiver-name" className="text-sm font-medium block mb-1">{t("Receiver name")}</label>
                     <input
                       id="checkout-receiver-name"
                       autoComplete="off"
@@ -188,7 +194,7 @@ export default function CheckoutLayout(state: CheckoutFormState) {
                     />
                   </div>
                   <div>
-                    <label htmlFor="checkout-receiver-phone" className="text-sm font-medium block mb-1">Receiver phone</label>
+                    <label htmlFor="checkout-receiver-phone" className="text-sm font-medium block mb-1">{t("Receiver phone")}</label>
                     <input
                       id="checkout-receiver-phone"
                       autoComplete="off"
@@ -208,7 +214,7 @@ export default function CheckoutLayout(state: CheckoutFormState) {
               )}
               {/* The gift message belongs to the receiver (order.receiverMessage), so it sits with them. */}
               {(!gift.offered || gift.isGift) && <div>
-                <label htmlFor="checkout-gift-message" className="text-sm font-medium block mb-1">{gift.isGift ? "Card message (optional)" : "Gift message (optional)"}</label>
+                <label htmlFor="checkout-gift-message" className="text-sm font-medium block mb-1">{gift.isGift ? t("Card message (optional)") : t("Gift message (optional)")}</label>
                 <textarea
                   id="checkout-gift-message"
                   value={receiverMessage}
@@ -222,7 +228,7 @@ export default function CheckoutLayout(state: CheckoutFormState) {
             </div>
             <div className="grid sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-sm font-medium block mb-1">{isPickup ? "Pickup date" : "Delivery date"}
+                <label className="text-sm font-medium block mb-1">{isPickup ? t("Pickup date") : t("Delivery date")}
                   {availability.required ? "" : " (optional)"}</label>
                 <DeliveryDateCalendar
                   value={deliveryDate}
@@ -230,7 +236,7 @@ export default function CheckoutLayout(state: CheckoutFormState) {
                   minDate={minDate}
                   noteOf={(d) => {
                     const s = availability.days?.get(d)?.state;
-                    return !availability.days || s === "open" ? null : s === "full" ? "full" : s === "closed" ? "closed" : "not available";
+                    return !availability.days || s === "open" ? null : s === "full" ? t("full") : s === "closed" ? t("closed") : t("not available");
                   }}
                   isDateGrayedOut={(d) =>
                     availability.days ? availability.days.get(d)?.state !== "open" :
@@ -241,16 +247,16 @@ export default function CheckoutLayout(state: CheckoutFormState) {
                 <DateNotice state={state} />
                 {availability.days ? null : dateBlocked ? (
                   <p className="text-xs text-red-600 mt-1">
-                    {dateIsToday ? "Same-day orders aren't available right now." : "Next-day orders aren't available right now."}
+                    {dateIsToday ? t("Same-day orders aren't available right now.") : t("Next-day orders aren't available right now.")}
                   </p>
                 ) : (
                   dateIsToday &&
-                  todayFullyBooked && <p className="text-xs text-red-600 mt-1">No time slots left today. Pick another date.</p>
+                  todayFullyBooked && <p className="text-xs text-red-600 mt-1">{t("No time slots left today. Pick another date.")}</p>
                 )}
               </div>
               {deliveryDate && (!availability.days || availability.days.get(deliveryDate)?.state === "open") && (
                 <div>
-                  <label className="text-sm font-medium block mb-1">Time slot</label>
+                  <label className="text-sm font-medium block mb-1">{t("Time slot")}</label>
                   <TimeSlotPicker slots={timeSlots} full={state.fullSlots} value={availability.days && !timeSlots.includes(deliveryTimeSlot) ? "" : deliveryTimeSlot} onChange={setDeliveryTimeSlot} />
                 </div>
               )}
@@ -259,10 +265,10 @@ export default function CheckoutLayout(state: CheckoutFormState) {
 
           <section aria-labelledby="checkout-notes-title" className="space-y-4">
             <h2 id="checkout-notes-title" className="text-lg font-semibold">
-              Notes
+              {t("Notes")}
             </h2>
             <div>
-              <label htmlFor="checkout-notes" className="text-sm font-medium block mb-1">Notes (optional)</label>
+              <label htmlFor="checkout-notes" className="text-sm font-medium block mb-1">{t("Notes (optional)")}</label>
               <textarea id="checkout-notes" value={deliveryNotes} onChange={(e) => setDeliveryNotes(e.target.value)} rows={2} className={TEXTAREA_CLASS} />
             </div>
           </section>
@@ -274,19 +280,19 @@ export default function CheckoutLayout(state: CheckoutFormState) {
           className="min-w-0 space-y-5 rounded-2xl border border-stroke bg-background p-5 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto"
         >
           <h2 id="checkout-summary-title" className="text-lg font-semibold">
-            Order summary
+            {t("Order summary")}
           </h2>
           <CheckoutOrderItems items={state.items} currency={shop?.currency} />
           {state.cartNote && (
             <p className="text-sm whitespace-pre-wrap break-words">
-              <span className="text-zinc-500">Your note: </span>
+              <span className="text-zinc-500">{t("Your note:")} </span>
               {state.cartNote}
             </p>
           )}
 
           <div className="space-y-4 border-t border-black/10 pt-4">
             <div>
-              <p className="text-sm font-medium mb-2">Promo code</p>
+              <p className="text-sm font-medium mb-2">{t("Promo code")}</p>
               <PromoCodeField
                 shopSlug={state.shopSlug}
                 productIds={state.items.map((i) => i.productId)}
@@ -294,7 +300,7 @@ export default function CheckoutLayout(state: CheckoutFormState) {
               />
             </div>
             <div>
-              <p className="text-sm font-medium mb-2">Gift card</p>
+              <p className="text-sm font-medium mb-2">{t("Gift card")}</p>
               <GiftCardCodeField shopSlug={state.shopSlug} onAmountChange={(amount) => state.setGiftCardAmount(amount)} />
             </div>
             <StoreCreditField
@@ -309,7 +315,7 @@ export default function CheckoutLayout(state: CheckoutFormState) {
           <CheckoutSummary state={state} />
 
           <div>
-            <p className="text-sm font-medium mb-2">Payment</p>
+            <p className="text-sm font-medium mb-2">{t("Payment")}</p>
             <PaymentMethodPicker
               methods={availablePaymentMethods}
               value={paymentMethod}
@@ -332,10 +338,10 @@ export default function CheckoutLayout(state: CheckoutFormState) {
             {state.blockedReason && <p className="text-sm text-zinc-600">{state.blockedReason}</p>}
             {missing.length > 0 && !submitting && (
               <p className="text-sm text-zinc-600" data-testid="checkout-missing">
-                Still needed:{" "}
+                {t("Still needed:")}{" "}
                 {missing.map((m, i) => (
                   <span key={m.id}>
-                    {i > 0 && ", "}
+                    {i > 0 && (language === "ar" ? "، " : ", ")}
                     <button type="button" onClick={() => focusField(m.id)} className="tap underline cursor-pointer text-accent-text">
                       {m.label.toLowerCase()}
                     </button>
@@ -348,7 +354,7 @@ export default function CheckoutLayout(state: CheckoutFormState) {
               disabled={disabled}
               className={`w-full h-11 font-medium ${storeButtonClassName(shop)}`}
             >
-              {submitting ? "Placing order…" : "Place order"}
+              {submitting ? t("Placing order…") : t("Place order")}
             </button>
           </div>
         </aside>

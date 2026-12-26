@@ -3,6 +3,7 @@ import { getPolicyPage, getShop, HttpError } from "@/lib/api";
 import { buildPolicyMetadata } from "@/lib/seo";
 import { POLICY_PAGE_LABELS } from "@/lib/types";
 import { POLICY_SLUG_TO_TYPE } from "@/lib/policy-slugs";
+import { textFor } from "@/lib/i18n/server";
 import { notFoundIfMissing } from "@/lib/not-found-gate";
 import RenderWhenShopLoaded from "@/components/RenderWhenShopLoaded";
 
@@ -16,9 +17,9 @@ export async function generateMetadata({
   if (!policyType) return {};
   try {
     const [page, shop] = await Promise.all([getPolicyPage(shopSlug, policyType), getShop(shopSlug)]);
-    return buildPolicyMetadata(shop, page, POLICY_PAGE_LABELS[policyType], `/policies/${type}`);
+    return buildPolicyMetadata(shop, page, textFor(shopSlug)(POLICY_PAGE_LABELS[policyType]), `/policies/${type}`);
   } catch {
-    return { title: POLICY_PAGE_LABELS[policyType] };
+    return { title: textFor(shopSlug)(POLICY_PAGE_LABELS[policyType]) };
   }
 }
 

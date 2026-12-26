@@ -44,6 +44,8 @@ import type {
 import type { ThemeConfig } from "./theme-config-types";
 import { resolveInternalApiOrigin } from "./api-origin";
 import { internalAuthHeaders } from "./internal-auth";
+import { readShopParam } from "./i18n/address";
+import { getPageLanguage, serverText } from "./i18n/text";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
 
@@ -62,6 +64,24 @@ const apiBase = () =>
   typeof window === "undefined"
     ? resolveInternalApiOrigin(process.env.INTERNAL_API_URL, API_URL)
     : "/api";
+
+// The full address of an API path. On an Arabic page every call says so (?lang=ar): the
+// answer then carries the shop's Arabic names, and an order or account remembers the
+// language. On the server the language comes with the [shop] segment ("rosie~ar").
+function api(path: string): string {
+  const [, before, param, rest] = /^(\/public\/)([^/?]+)(.*)$/.exec(path) ?? [];
+  const shop = param === undefined ? null : readShopParam(param);
+  const arabic = shop?.language === "ar" || getPageLanguage() === "ar";
+  const clean = shop ? `${before}${shop.shopSlug}${rest}` : path;
+  return `${apiBase()}${clean}${arabic ? `${clean.includes("?") ? "&" : "?"}lang=ar` : ""}`;
+}
+
+// What went wrong, in the language of the page.
+function problem(body: { message?: unknown } | null, status: number): string {
+  const said = body?.message;
+  if (Array.isArray(said)) return said.map((m) => serverText(String(m))).join(", ");
+  return typeof said === "string" ? serverText(said) : serverText(`Request failed (${status})`);
+}
 
 // Uploaded theme/product images are stored backend-relative (/uploads/...),
 // but the storefront runs on its own origin (:3002) — a bare relative <img
@@ -105,17 +125,17 @@ async function withInternalAuth(url: string, init?: RequestInit): Promise<Reques
 }
 
 async function get<T>(path: string, init?: RequestInit): Promise<T> {
-  const url = `${apiBase()}${path}`;
+  const url = api(path);
   const res = await fetch(url, await withInternalAuth(url, init));
   if (!res.ok) {
     const body = await res.json().catch(() => null);
-    throw new HttpError(body?.message ?? `Request failed (${res.status})`, res.status);
+    throw new HttpError(problem(body, res.status), res.status);
   }
   return res.json() as Promise<T>;
 }
 
 async function post<T>(path: string, data: unknown, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(`${apiBase()}${path}`, {
+  const res = await fetch(api(path), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
@@ -124,7 +144,7 @@ async function post<T>(path: string, data: unknown, signal?: AbortSignal): Promi
   if (!res.ok) {
     const body = await res.json().catch(() => null);
     throw new HttpError(
-      Array.isArray(body?.message) ? body.message.join(", ") : (body?.message ?? `Request failed (${res.status})`),
+      problem(body, res.status),
       res.status,
       typeof body?.code === "string" ? body.code : undefined,
     );
@@ -132,8 +152,10 @@ async function post<T>(path: string, data: unknown, signal?: AbortSignal): Promi
   return res.json() as Promise<T>;
 }
 
-export function getShop(shopSlug: string) {
-  return get<Shop>(`/public/${shopSlug}`);
+export async function getShop(shopSlug: string): Promise<Shop> {
+  const shop = await get<Shop>(`/public/${shopSlug}`);
+  const arabic = readShopParam(shopSlug).language === "ar" || getPageLanguage() === "ar";
+  return arabic ? { ...shop, language: "ar" } : shop;
 }
 
 export function getPolicyPage(shopSlug: string, type: string) {
@@ -158,10 +180,10 @@ export function searchProducts(shopSlug: string, query: string, cursor?: string)
 
 export async function unsubscribeNotifyMe(email: string, productId: number) {
   const res = await fetch(
-    `${apiBase()}/notify-subscriptions?email=${encodeURIComponent(email)}&productId=${productId}`,
+    api(`/notify-subscriptions?email=${encodeURIComponent(email)}&productId=${productId}`),
     { method: "DELETE" },
   );
-  if (!res.ok) throw new Error(`Request failed (${res.status})`);
+  if (!res.ok) throw new Error(problem(null, res.status));
   return res.json() as Promise<{ success: boolean }>;
 }
 
@@ -228,11 +250,11 @@ export async function getThemeConfig(
   if (opts.preview) params.set("preview", "true");
   if (opts.themeId !== undefined) params.set("themeId", String(opts.themeId));
   const qs = params.toString();
-  const url = `${apiBase()}/public/${shopSlug}/theme-config${qs ? `?${qs}` : ""}`;
+  const url = api(`/public/${shopSlug}/theme-config${qs ? `?${qs}` : ""}`);
   const res = await fetch(url, await withInternalAuth(url));
   if (!res.ok) {
     const body = await res.json().catch(() => null);
-    throw new HttpError(body?.message ?? `Request failed (${res.status})`, res.status);
+    throw new HttpError(problem(body, res.status), res.status);
   }
   // A shop with no published theme answers 200 with an EMPTY body (the API returns null).
   // That is a real answer ("legacy layout"), not a failure, so it must not throw: the server
@@ -320,6 +342,12 @@ export async function getRelatedProducts(shopSlug: string, slug: string, outletI
 export function listOutlets(shopSlug: string, previewToken?: string) {
   const qs = previewToken ? `?previewToken=${encodeURIComponent(previewToken)}` : "";
   return get<Outlet[]>(`/public/${shopSlug}/outlets${qs}`);
+}
+
+export function getCartNames(shopSlug: string, productIds: string, variantIds: string) {
+  return get<{ products: { id: number; name: string }[]; variants: { id: number; label: string }[] }>(
+    `/public/${shopSlug}/cart-names?products=${productIds}&variants=${variantIds}`,
+  );
 }
 
 export function getRegions(shopSlug: string) {
@@ -422,7 +450,7 @@ export function listActiveAutoDiscounts(shopSlug: string) {
 // missing URLs are actually being requested. Fire-and-forget and advisory: it
 // never throws and never affects the page. Sends only a path and the referrer.
 export function reportNotFound(shopSlug: string, path: string, referrer: string): void {
-  fetch(`${apiBase()}/public/${shopSlug}/404-log`, {
+  fetch(api(`/public/${shopSlug}/404-log`), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ path, ...(referrer ? { referrer } : {}) }),
@@ -436,7 +464,7 @@ export function reportNotFound(shopSlug: string, path: string, referrer: string)
 // throws, never shown to the shopper, no cookies sent (so no CSRF exchange), and
 // only the error code and this page's host leave the browser.
 export function reportMapsError(shopSlug: string, code: string, host: string): void {
-  fetch(`${apiBase()}/public/${shopSlug}/maps-error`, {
+  fetch(api(`/public/${shopSlug}/maps-error`), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ code, host }),
@@ -468,7 +496,7 @@ export async function subscribeNewsletter(
   shopSlug: string,
   email: string,
 ): Promise<{ alreadySubscribed: boolean; confirmationRequired: boolean }> {
-  const res = await fetch(`${apiBase()}/public/${shopSlug}/newsletter-subscribe`, {
+  const res = await fetch(api(`/public/${shopSlug}/newsletter-subscribe`), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email }),
@@ -477,7 +505,7 @@ export async function subscribeNewsletter(
   if (!res.ok) {
     const body = await res.json().catch(() => null);
     throw new Error(
-      Array.isArray(body?.message) ? body.message.join(", ") : (body?.message ?? `Request failed (${res.status})`),
+      problem(body, res.status),
     );
   }
   // MKT-1: with email campaigns on, a new subscription must be confirmed from the email.
@@ -601,7 +629,7 @@ let customerCsrfToken: string | null = null;
 async function authedFetch<T>(shopSlug: string, path: string, init: RequestInit = {}, isRetry = false): Promise<T> {
   const method = (init.method ?? "GET").toUpperCase();
   const csrfToken = method !== "GET" && method !== "HEAD" ? customerCsrfToken : null;
-  const res = await fetch(`${apiBase()}${path}`, {
+  const res = await fetch(api(path), {
     ...init,
     credentials: "include",
     headers: {
@@ -614,7 +642,7 @@ async function authedFetch<T>(shopSlug: string, path: string, init: RequestInit 
   if (freshCsrfToken) customerCsrfToken = freshCsrfToken;
   if (res.status === 401 && !isRetry) {
     try {
-      const refreshRes = await fetch(`${apiBase()}/public/${shopSlug}/auth/refresh`, {
+      const refreshRes = await fetch(api(`/public/${shopSlug}/auth/refresh`), {
         method: "POST",
         credentials: "include",
         headers: { "X-CSRF-Token": customerCsrfToken ?? "" },
@@ -624,13 +652,13 @@ async function authedFetch<T>(shopSlug: string, path: string, init: RequestInit 
       if (!refreshRes.ok) throw new Error("Refresh failed");
       return authedFetch<T>(shopSlug, path, init, true);
     } catch {
-      throw new Error("Your session has expired. Please log in again");
+      throw new Error(serverText("Your session has expired. Please log in again"));
     }
   }
   if (!res.ok) {
     const body = await res.json().catch(() => null);
     throw new HttpError(
-      Array.isArray(body?.message) ? body.message.join(", ") : (body?.message ?? `Request failed (${res.status})`),
+      problem(body, res.status),
       res.status,
       typeof body?.code === "string" ? body.code : undefined,
     );
@@ -641,7 +669,7 @@ async function authedFetch<T>(shopSlug: string, path: string, init: RequestInit 
 }
 
 async function credentialedPost<T>(path: string, data: unknown): Promise<T> {
-  const res = await fetch(`${apiBase()}${path}`, {
+  const res = await fetch(api(path), {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
@@ -652,7 +680,7 @@ async function credentialedPost<T>(path: string, data: unknown): Promise<T> {
   if (!res.ok) {
     const body = await res.json().catch(() => null);
     throw new Error(
-      Array.isArray(body?.message) ? body.message.join(", ") : (body?.message ?? `Request failed (${res.status})`),
+      problem(body, res.status),
     );
   }
   return res.json() as Promise<T>;
@@ -684,7 +712,7 @@ export function loginCustomer(shopSlug: string, data: { identifier: string; pass
 // caller (lib/auth.tsx) clears local `customer` state regardless of whether
 // this round-trip succeeds, same as before.
 export async function logoutCustomer(shopSlug: string) {
-  await fetch(`${apiBase()}/public/${shopSlug}/auth/logout`, {
+  await fetch(api(`/public/${shopSlug}/auth/logout`), {
     method: "POST",
     credentials: "include",
     headers: { "X-CSRF-Token": customerCsrfToken ?? "" },
@@ -821,10 +849,10 @@ export function confirmMyAccountDeletion(shopSlug: string, token: string) {
 // refresh-retry contract otherwise (GET-only, so no CSRF header needed on
 // the request itself).
 async function authedFetchText(shopSlug: string, path: string, isRetry = false): Promise<string> {
-  const res = await fetch(`${apiBase()}${path}`, { credentials: "include" });
+  const res = await fetch(api(path), { credentials: "include" });
   if (res.status === 401 && !isRetry) {
     try {
-      const refreshRes = await fetch(`${apiBase()}/public/${shopSlug}/auth/refresh`, {
+      const refreshRes = await fetch(api(`/public/${shopSlug}/auth/refresh`), {
         method: "POST",
         credentials: "include",
         headers: { "X-CSRF-Token": customerCsrfToken ?? "" },
@@ -834,11 +862,11 @@ async function authedFetchText(shopSlug: string, path: string, isRetry = false):
       if (!refreshRes.ok) throw new Error("Refresh failed");
       return authedFetchText(shopSlug, path, true);
     } catch {
-      throw new Error("Your session has expired. Please log in again");
+      throw new Error(serverText("Your session has expired. Please log in again"));
     }
   }
   if (!res.ok) {
-    throw new Error(`Request failed (${res.status})`);
+    throw new Error(problem(null, res.status));
   }
   return res.text();
 }

@@ -2,6 +2,7 @@
 // and splitting a URL list into files under the protocol's limits.
 
 export const SITEMAP_NS = 'http://www.sitemaps.org/schemas/sitemap/0.9';
+export const XHTML_NS = 'http://www.w3.org/1999/xhtml';
 export const IMAGE_NS = 'http://www.google.com/schemas/sitemap-image/1.1';
 
 // Protocol limits: 50,000 URLs and 50 MB (uncompressed) per file.
@@ -14,6 +15,8 @@ export interface SitemapEntry {
   lastmod?: string;
   // Absolute URL of the main image, when one is known.
   image?: string;
+  // The same page in each language, for a shop that sells in two.
+  alternates?: { lang: string; href: string }[];
 }
 
 export function escapeXml(value: string): string {
@@ -32,6 +35,8 @@ export function pathSegment(value: string | number): string {
 
 export function urlEntryXml(e: SitemapEntry): string {
   let xml = `<url><loc>${escapeXml(e.loc)}</loc>`;
+  for (const a of e.alternates ?? [])
+    xml += `<xhtml:link rel="alternate" hreflang="${a.lang}" href="${escapeXml(a.href)}"/>`;
   if (e.lastmod) xml += `<lastmod>${escapeXml(e.lastmod)}</lastmod>`;
   if (e.image)
     xml += `<image:image><image:loc>${escapeXml(e.image)}</image:loc></image:image>`;
@@ -42,10 +47,11 @@ const URLSET_OPEN = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="${SI
 const URLSET_CLOSE = `</urlset>\n`;
 
 export function urlsetXml(entries: SitemapEntry[]): string {
+  const open = entries.some((e) => e.alternates)
+    ? URLSET_OPEN.replace('>\n<urlset', `>\n<urlset xmlns:xhtml="${XHTML_NS}"`)
+    : URLSET_OPEN;
   return (
-    URLSET_OPEN +
-    entries.map((e) => `${urlEntryXml(e)}\n`).join('') +
-    URLSET_CLOSE
+    open + entries.map((e) => `${urlEntryXml(e)}\n`).join('') + URLSET_CLOSE
   );
 }
 
@@ -54,6 +60,28 @@ export function indexXml(locs: string[]): string {
     .map((loc) => `<sitemap><loc>${escapeXml(loc)}</loc></sitemap>\n`)
     .join('');
   return `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="${SITEMAP_NS}">\n${body}</sitemapindex>\n`;
+}
+
+// Each page twice, in English and at /ar/..., both naming the other one. `first`: the
+// language a visitor who has not chosen gets.
+export function inBothLanguages(
+  origin: string,
+  entries: SitemapEntry[],
+  first: 'en' | 'ar',
+): SitemapEntry[] {
+  return entries.flatMap((e) => {
+    const path = e.loc.slice(origin.length);
+    const ar = `${origin}/ar${path === '/' ? '' : path}`;
+    const alternates = [
+      { lang: 'en', href: e.loc },
+      { lang: 'ar', href: ar },
+      { lang: 'x-default', href: first === 'ar' ? ar : e.loc },
+    ];
+    return [
+      { ...e, alternates },
+      { ...e, loc: ar, alternates },
+    ];
+  });
 }
 
 // Splits entries into files of at most `maxUrls` URLs and `maxBytes` bytes

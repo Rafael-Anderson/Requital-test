@@ -16,9 +16,15 @@ import { iconStyleProps } from "@/lib/icon-style";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
 import type { MenuItem } from "@/lib/types";
 import type { MobileNavMode } from "@/lib/theme-config-types";
+import { useT } from "@/lib/i18n";
+import LanguageSwitch from "./LanguageSwitch";
 
 const EDGE_ZONE_PX = 24;
 const SWIPE_THRESHOLD_PX = 40;
+
+// The menu lives at the start of the line: the left edge in English, the right one in Arabic.
+// 1 when moving right opens it, -1 when moving left does.
+const forward = () => (document.documentElement.dir === "rtl" ? -1 : 1);
 
 interface FlatLink {
   id: number | string;
@@ -88,6 +94,7 @@ function MenuItemRow({ item, shopBasePath, onNavigate }: { item: MenuItem; shopB
 // button at the top-left sat on top of the logo on every phone), under md only. It shares its open
 // state with <MobileNav> through lib/mobile-nav.tsx.
 export function MobileNavTrigger() {
+  const t = useT();
   const { shop } = useShop();
   const { open, setOpen, triggerRef } = useMobileNav();
   return (
@@ -96,7 +103,7 @@ export function MobileNavTrigger() {
       type="button"
       data-preview-live
       onClick={() => setOpen(true)}
-      aria-label="Open menu"
+      aria-label={t("Open menu")}
       aria-haspopup="dialog"
       aria-expanded={open}
       className="tap flex items-center justify-center size-9 shrink-0 rounded-full hover:bg-mouse-over/10 transition-colors cursor-pointer md:hidden"
@@ -116,8 +123,9 @@ export function MobileNavTrigger() {
 // all — structurally different from 'drawer'/'fullscreen', not a natural
 // fit inside MenuBar's existing hover-based desktop logic.
 export default function MobileNav({ mode }: { mode: Exclude<MobileNavMode, "scroll"> }) {
+  const t = useT();
   const isClient = useIsClient();
-  const { shopSlug, shopBasePath, previewToken } = useShop();
+  const { shop, shopSlug, shopBasePath, previewToken } = useShop();
   const { count } = useCart();
   const { openDrawer } = useCartDrawer();
   const { customer } = useAuth();
@@ -179,14 +187,15 @@ export default function MobileNav({ mode }: { mode: Exclude<MobileNavMode, "scro
     let startX = 0;
     let startY = 0;
     function onDown(e: PointerEvent) {
-      if (e.clientX > EDGE_ZONE_PX) return;
+      const fromEdge = forward() > 0 ? e.clientX : window.innerWidth - e.clientX;
+      if (fromEdge > EDGE_ZONE_PX) return;
       tracking = true;
       startX = e.clientX;
       startY = e.clientY;
     }
     function onMove(e: PointerEvent) {
       if (!tracking) return;
-      const dx = e.clientX - startX;
+      const dx = (e.clientX - startX) * forward();
       const dy = e.clientY - startY;
       if (Math.abs(dx) > Math.abs(dy) * 1.5 && dx > SWIPE_THRESHOLD_PX) {
         setOpen(true);
@@ -234,7 +243,7 @@ export default function MobileNav({ mode }: { mode: Exclude<MobileNavMode, "scro
     let captured = false;
     function onMove(ev: PointerEvent) {
       if (ev.pointerId !== pointerId) return;
-      const dx = ev.clientX - startX;
+      const dx = (ev.clientX - startX) * forward();
       const dy = ev.clientY - startY;
       if (!captured && Math.abs(dx) > 10) {
         // jsdom (unit tests) has no setPointerCapture — the optional call
@@ -266,12 +275,12 @@ export default function MobileNav({ mode }: { mode: Exclude<MobileNavMode, "scro
     const tabClass = "flex flex-col items-center justify-center gap-0.5 flex-1 h-full text-xs";
     return (
       <nav
-        aria-label="Mobile navigation"
+        aria-label={t("Mobile navigation")}
         className="fixed bottom-[var(--cookie-banner-h,0px)] inset-x-0 z-30 h-[var(--bottom-nav-h,3.5rem)] pb-[env(safe-area-inset-bottom)] flex items-stretch border-t border-stroke bg-header text-header-fg md:hidden"
       >
         <Link href={shopBasePath || "/"} className={tabClass}>
           <Home className="size-5" />
-          Home
+          {t("Home")}
         </Link>
         {/* No dedicated all-products/collections-index page exists in this
             app today (only collections/[slug] and products/[slug]) — Shop
@@ -279,26 +288,26 @@ export default function MobileNav({ mode }: { mode: Exclude<MobileNavMode, "scro
             Update this href if an all-products page is ever added. */}
         <Link href={shopBasePath || "/"} className={tabClass}>
           <Store className="size-5" />
-          Shop
+          {t("Shop")}
         </Link>
         {/* Opens the header's own search (SearchBar listens for this event). This button used to
             toggle a panel that bottom-bar mode never renders, so it did nothing. */}
         <button type="button" onClick={() => window.dispatchEvent(new CustomEvent(OPEN_SEARCH_EVENT))} className={`${tabClass} cursor-pointer`}>
           <Search className="size-5" />
-          Search
+          {t("Search")}
         </button>
         <button type="button" onClick={openDrawer} data-fly-to-cart-target className={`${tabClass} relative cursor-pointer`}>
           <ShoppingCart className="size-5" />
           {count > 0 && (
-            <span className="absolute top-0.5 right-1/2 translate-x-3 flex items-center justify-center min-w-4.5 h-4.5 px-1 rounded-full bg-accent text-accent-foreground text-xs font-medium">
+            <span className="absolute top-0.5 end-1/2 translate-x-3 rtl:-translate-x-3 flex items-center justify-center min-w-4.5 h-4.5 px-1 rounded-full bg-accent text-accent-foreground text-xs font-medium">
               {count}
             </span>
           )}
-          Cart
+          {t("Cart")}
         </button>
         <Link href={accountHref} className={tabClass}>
           <User className="size-5" />
-          Account
+          {t("Account")}
         </Link>
       </nav>
     );
@@ -313,8 +322,8 @@ export default function MobileNav({ mode }: { mode: Exclude<MobileNavMode, "scro
         : "-translate-y-full"
       : open
         ? "translate-x-0"
-        : "-translate-x-full";
-  const panelPositionClass = mode === "fullscreen" ? "inset-0" : "inset-y-0 left-0 w-[82vw] max-w-sm";
+        : "-translate-x-full rtl:translate-x-full";
+  const panelPositionClass = mode === "fullscreen" ? "inset-0" : "inset-y-0 start-0 w-[82vw] max-w-sm";
 
   return (
     <>
@@ -327,7 +336,7 @@ export default function MobileNav({ mode }: { mode: Exclude<MobileNavMode, "scro
           <div
             ref={panelRef}
             onPointerDown={handlePanelPointerDown}
-            aria-label="Menu"
+            aria-label={t("Menu")}
             // The panel stays mounted at all times (so the CSS transition
             // plays on close, not just open). While closed it is `inert`:
             // its links and Close button leave the tab order and the
@@ -338,8 +347,8 @@ export default function MobileNav({ mode }: { mode: Exclude<MobileNavMode, "scro
             className={`absolute ${panelPositionClass} bg-header text-header-fg ${open ? "shadow-xl" : ""} overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)] ${transitionClass} ${panelTransform}`}
           >
             <div className="flex items-center justify-between px-4 py-3 border-b border-current/10">
-              <span className="text-sm font-semibold">Menu</span>
-              <button type="button" data-autofocus data-preview-live onClick={() => setOpen(false)} aria-label="Close menu" className="tap flex items-center justify-center size-10 rounded-full">
+              <span className="text-sm font-semibold">{t("Menu")}</span>
+              <button type="button" data-autofocus data-preview-live onClick={() => setOpen(false)} aria-label={t("Close menu")} className="tap flex items-center justify-center size-10 rounded-full">
                 <X className="size-5" />
               </button>
             </div>
@@ -352,6 +361,19 @@ export default function MobileNav({ mode }: { mode: Exclude<MobileNavMode, "scro
                   {l.label}
                 </Link>
               ))}
+            {shop?.arabic && (
+              <div className="px-4 py-2">
+                <Link
+                  href={customer ? `${shopBasePath}/account` : `${shopBasePath}/account/login`}
+                  onClick={() => setOpen(false)}
+                  className="tap flex items-center gap-2 py-3 text-base"
+                >
+                  <User className="size-4 shrink-0" aria-hidden="true" />
+                  {customer ? t("Account") : t("Sign in")}
+                </Link>
+                <LanguageSwitch row className="tap text-base" />
+              </div>
+            )}
           </div>
         </div>,
         document.body,

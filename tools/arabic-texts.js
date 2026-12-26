@@ -15,6 +15,9 @@
 // msg('..') and heading('..'), in files that import shopper-text or lib/i18n.
 // "Texts from the server" are messages the backend answers with; the storefront looks them
 // up, so they are not found in its code and are never reported as unused.
+// "Texts our theme templates start with" are words the owner has not changed yet. They live
+// in saved themes, so they get their own list (THEME_TEXTS) that only theme texts are looked
+// up in; themes/theme-arabic.spec.ts and the admin's sections test check that none is missing.
 const fs = require('fs');
 const path = require('path');
 
@@ -22,6 +25,7 @@ const ROOT = path.join(__dirname, '..');
 const MASTER = path.join(ROOT, 'i18n/shopper-arabic.json');
 const CSV = path.join(ROOT, 'i18n/shopper-arabic.csv');
 const SERVER = 'Texts from the server';
+const THEME = 'Texts our theme templates start with';
 const APPS = {
   backend: {
     dirs: ['backend/src'],
@@ -84,8 +88,8 @@ function textsOf(app) {
 
 const readMaster = () => JSON.parse(fs.readFileSync(MASTER, 'utf8'));
 const allTexts = (m) => Object.values(m.sections).flatMap((s) => Object.entries(s));
-const generated = (entries) =>
-  `// Written by tools/arabic-texts.js from i18n/shopper-arabic.json. Do not edit.\nexport const ARABIC: Record<string, string | Record<string, string>> = ${JSON.stringify(Object.fromEntries(entries), null, 2)};\n`;
+const generated = (entries, theme) =>
+  `// Written by tools/arabic-texts.js from i18n/shopper-arabic.json. Do not edit.\nexport const ARABIC: Record<string, string | Record<string, string>> = ${JSON.stringify(Object.fromEntries(entries), null, 2)};\n\nexport const THEME_TEXTS: Record<string, string> = ${JSON.stringify(theme, null, 2)};\n`;
 
 function csvOf(m) {
   const q = (v) => `"${String(v).replace(/"/g, '""')}"`;
@@ -118,9 +122,11 @@ function parseCsv(text) {
 // What each app gets, and everything that is wrong.
 function build(only) {
   const m = readMaster();
-  const entries = allTexts(m);
+  const theme = m.sections[THEME] ?? {};
+  const entries = allTexts({ sections: { ...m.sections, [THEME]: {} } });
   const master = new Map();
   const problems = [];
+  for (const [en, ar] of Object.entries(theme)) if (!ar.trim()) problems.push(`empty: ${en}`);
   for (const [en, ar] of entries) {
     if (master.has(en)) problems.push(`twice in the file: ${en}`);
     master.set(en, ar);
@@ -144,7 +150,7 @@ function build(only) {
       used.add(en);
       if (!master.has(en) && (!only || only === app)) missing.push(`${where}  ${JSON.stringify(en)}`);
     }
-    out[APPS[app].out] = generated(entries.filter(([en]) => found.has(en) || (app === 'storefront' && server.has(en))));
+    out[APPS[app].out] = generated(entries.filter(([en]) => found.has(en) || (app === 'storefront' && server.has(en))), theme);
   }
   for (const en of master.keys()) if (!used.has(en) && !server.has(en)) problems.push(`no longer used: ${en}`);
   out[path.relative(ROOT, CSV)] = csvOf(m);

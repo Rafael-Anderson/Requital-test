@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { confirmMyAccountDeletion, requestMyAccountDeletion } from "@/lib/api";
 import { BUTTON_OUTLINE_CLASS } from "@/lib/form-styles";
+import { useT } from "@/lib/i18n";
 
 // UAE PDPL self-serve deletion — a single confirmation click drives both
 // backend steps (request -> confirm) back-to-back; the confirmationToken
@@ -20,6 +21,7 @@ export default function DeleteAccountModal({
   onClose: () => void;
   onDeleted: () => void;
 }) {
+  const t = useT();
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,7 +35,7 @@ export default function DeleteAccountModal({
       }
       onDeleted();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete your account");
+      setError(err instanceof Error ? err.message : t("Failed to delete your account"));
       setDeleting(false);
     }
   }
@@ -47,10 +49,9 @@ export default function DeleteAccountModal({
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-md rounded-lg bg-header text-header-fg p-6"
       >
-        <h2 className="text-lg font-semibold">Delete your account?</h2>
+        <h2 className="text-lg font-semibold">{t("Delete your account?")}</h2>
         <p className="mt-2 text-sm text-zinc-500">
-          This cannot be undone. Your orders will remain in the merchant&apos;s records but your personal data will
-          be removed.
+          {t("This cannot be undone. Your orders will remain in the merchant's records but your personal data will be removed.")}
         </p>
         {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
         <div className="mt-5 flex justify-end gap-3">
@@ -60,7 +61,7 @@ export default function DeleteAccountModal({
             disabled={deleting}
             className={`h-10 max-md:h-11 px-4 rounded-lg text-sm cursor-pointer disabled:opacity-50 ${BUTTON_OUTLINE_CLASS}`}
           >
-            Cancel
+            {t("Cancel")}
           </button>
           <button
             type="button"
@@ -68,7 +69,7 @@ export default function DeleteAccountModal({
             disabled={deleting}
             className="h-10 max-md:h-11 px-4 rounded-lg text-sm font-medium bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
           >
-            {deleting ? "Deleting…" : "Yes, delete my account"}
+            {deleting ? t("Deleting…") : t("Yes, delete my account")}
           </button>
         </div>
       </div>

@@ -10,6 +10,7 @@ import type { BioLink, BioPageConfig } from "@/lib/types";
 import StorefrontLoadingSkeleton from "@/components/StorefrontLoadingSkeleton";
 import { businessName } from "@/lib/seo";
 import StoreImage from "@/components/StoreImage";
+import { useT } from "@/lib/i18n";
 
 const EMPTY_CONFIG: BioPageConfig = {
   logoUrl: null,
@@ -26,6 +27,7 @@ const EMPTY_CONFIG: BioPageConfig = {
 // automatically inherits the "Coming soon" gating for an unpublished shop
 // — see ShopLayoutClient's Body component — with no extra code needed here.
 export default function BioPage() {
+  const t = useT();
   const { shopSlug, shop, loading: shopLoading } = useShop();
   const [links, setLinks] = useState<BioLink[] | null>(null);
   const [bioPageConfig, setBioPageConfig] = useState<BioPageConfig | null>(null);
@@ -93,7 +95,7 @@ export default function BioPage() {
 
         <div className="w-full flex flex-col gap-3 mt-5">
           {otherLinks.length === 0 && socialLinks.length === 0 && (
-            <p className="text-sm text-zinc-500 text-center">No links yet.</p>
+            <p className="text-sm text-zinc-500 text-center">{t("No links yet.")}</p>
           )}
           {otherLinks.map((link) => {
             const thumbnail =

@@ -1,4 +1,5 @@
 import type { PaymentMethod } from "@/lib/types";
+import { inEnglish, msg, type Say } from "@/lib/i18n/text";
 
 // Shared by the checkout components — same visible-input
 // treatment as admin's components/ui/Input.tsx. Previously used a literal
@@ -24,18 +25,18 @@ export const BUTTON_OUTLINE_CLASS =
 
 // "Pay online" when the shop's card processor is Nomod: its hosted page takes cards,
 // Apple Pay and, where the merchant has switched them on, Tabby and Tamara.
-export const NOMOD_CARD_LABEL = "Pay by card / Apple Pay / Tabby / Tamara (Nomod)";
+export const NOMOD_CARD_LABEL = msg("Pay by card / Apple Pay / Tabby / Tamara (Nomod)");
 
-export function paymentLabel(method: PaymentMethod, cardProcessor?: string | null): string {
-  return method === "card_online" && cardProcessor === "nomod" ? NOMOD_CARD_LABEL : PAYMENT_LABELS[method];
+export function paymentLabel(method: PaymentMethod, cardProcessor?: string | null, t: Say = inEnglish): string {
+  return t(method === "card_online" && cardProcessor === "nomod" ? NOMOD_CARD_LABEL : PAYMENT_LABELS[method]);
 }
 
 export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
-  card_online: "Pay online (card)",
-  cash_on_delivery: "Cash on delivery",
-  card_on_delivery: "Card on delivery",
-  cash_on_pickup: "Cash on pickup",
-  card_on_pickup: "Card on pickup",
+  card_online: msg("Pay online (card)"),
+  cash_on_delivery: msg("Cash on delivery"),
+  card_on_delivery: msg("Card on delivery"),
+  cash_on_pickup: msg("Cash on pickup"),
+  card_on_pickup: msg("Card on pickup"),
   paypal: "PayPal",
   tabby: "Tabby",
   tamara: "Tamara",

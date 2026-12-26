@@ -10,8 +10,10 @@ import { getMyWishlistProducts } from "@/lib/api";
 import type { Product } from "@/lib/types";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
 import ProductCard from "@/components/ProductCard";
+import { useT } from "@/lib/i18n";
 
 export default function WishlistPage() {
+  const t = useT();
   const router = useRouter();
   const { shopSlug, shopBasePath, themeConfig } = useShop();
   const { customer, loading: authLoading } = useAuth();
@@ -38,26 +40,26 @@ export default function WishlistPage() {
     if (!enabled || !customer) return;
     getMyWishlistProducts(shopSlug)
       .then(setProducts)
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load your wishlist"));
+      .catch((err) => setError(err instanceof Error ? err.message : t("Failed to load your wishlist")));
     // ids is a dep so a remove-from-card refetches the resolved cards.
   }, [shopSlug, customer, enabled, ids]);
 
   if (!enabled || authLoading || !customer) {
-    return <p className="text-zinc-500">Loading…</p>;
+    return <p className="text-zinc-500">{t("Loading…")}</p>;
   }
 
   return (
     <StorefrontPageShell variant="medium">
       <Link href={`${shopBasePath}/account`} className="tap text-sm text-zinc-500 hover:text-accent-text mb-3 inline-block">
-        ← Back to account
+        {t("← Back to account")}
       </Link>
-      <h1 className="text-2xl font-semibold mb-4">Wishlist</h1>
+      <h1 className="text-2xl font-semibold mb-4">{t("Wishlist")}</h1>
 
       {error && <p className="text-sm text-red-600">{error}</p>}
-      {products === null && !error && <p className="text-zinc-500">Loading your wishlist…</p>}
+      {products === null && !error && <p className="text-zinc-500">{t("Loading your wishlist…")}</p>}
       {products !== null && products.length === 0 && (
         <p className="text-zinc-500">
-          Nothing saved yet. Tap the heart on any product to add it here.
+          {t("Nothing saved yet. Tap the heart on any product to add it here.")}
         </p>
       )}
 

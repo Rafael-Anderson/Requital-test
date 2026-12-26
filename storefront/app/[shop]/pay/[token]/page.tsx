@@ -10,6 +10,7 @@ import type { CustomOrderPay } from "@/lib/types";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
 import CurrencySymbol from "@/components/CurrencySymbol";
 import { AUTH_CARD_CLASS, AUTH_HEADING_CLASS, BUTTON_PRIMARY_CLASS } from "@/lib/form-styles";
+import { useT, slotText, useLanguage } from "@/lib/i18n";
 
 // The pay page of an order the shop prepared for the customer (an admin custom
 // order): /pay/<token>. Shows the items, the bill split and the delivery or
@@ -18,15 +19,17 @@ import { AUTH_CARD_CLASS, AUTH_HEADING_CLASS, BUTTON_PRIMARY_CLASS } from "@/lib
 // the link never goes stale; the order is confirmed by the gateway, never by
 // the page the customer comes back to. No ad or pixel event fires here: the
 // path carries a token (lib/redact-token-url.ts, lib/analytics.ts).
-function Money({ amount, currency }: { amount: string; currency: string }) {
+function Money({ amount, currency, minus }: { amount: string; currency: string; minus?: boolean }) {
   return (
     <>
-      {formatPriceAmount(amount, currency)} <CurrencySymbol code={currency} />
+      {minus ? <bdi dir="ltr">-{formatPriceAmount(amount, currency)}</bdi> : formatPriceAmount(amount, currency)} <CurrencySymbol code={currency} />
     </>
   );
 }
 
 export default function CustomOrderPayPage() {
+  const t = useT();
+  const language = useLanguage();
   const params = useParams<{ shop: string; token: string }>();
   const { shopBasePath } = useShop();
   const shopSlug = params.shop;
@@ -49,7 +52,7 @@ export default function CustomOrderPayPage() {
       (err: unknown) => {
         if (!live) return;
         if (err instanceof HttpError && err.status === 404) setNotFound(true);
-        else setError(err instanceof Error ? err.message : "Couldn't load this order");
+        else setError(err instanceof Error ? err.message : t("Couldn't load this order"));
       },
     );
     return () => {
@@ -68,7 +71,7 @@ export default function CustomOrderPayPage() {
       }
       setReload((k) => k + 1);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't start the payment");
+      setError(err instanceof Error ? err.message : t("Couldn't start the payment"));
     }
     setStarting(false);
   }
@@ -77,8 +80,8 @@ export default function CustomOrderPayPage() {
     return (
       <StorefrontPageShell variant="narrow">
         <div className={AUTH_CARD_CLASS} data-testid="pay-state-notfound">
-          <h1 className={`${AUTH_HEADING_CLASS} mb-2`}>Payment link not found</h1>
-          <p className="text-sm text-zinc-500">This link is not valid. Please check it, or contact the shop.</p>
+          <h1 className={`${AUTH_HEADING_CLASS} mb-2`}>{t("Payment link not found")}</h1>
+          <p className="text-sm text-zinc-500">{t("This link is not valid. Please check it, or contact the shop.")}</p>
         </div>
       </StorefrontPageShell>
     );
@@ -92,11 +95,11 @@ export default function CustomOrderPayPage() {
             <div role="alert" className="space-y-3">
               <p className="text-sm text-red-600">{error}</p>
               <button type="button" onClick={() => setReload((k) => k + 1)} className="tap text-sm font-medium text-accent-text hover:underline cursor-pointer">
-                Try again
+                {t("Try again")}
               </button>
             </div>
           ) : (
-            <p className="text-sm text-zinc-500">Loading…</p>
+            <p className="text-sm text-zinc-500">{t("Loading…")}</p>
           )}
         </div>
       </StorefrontPageShell>
@@ -111,8 +114,8 @@ export default function CustomOrderPayPage() {
     <StorefrontPageShell variant="narrow">
       <div className={`${AUTH_CARD_CLASS} space-y-5`} data-testid={`pay-state-${data.state}`}>
         <div>
-          <h1 className={AUTH_HEADING_CLASS}>Your order from {shop.name}</h1>
-          <p className="mt-1 text-sm text-zinc-500">Prepared for {f.customerName}</p>
+          <h1 className={AUTH_HEADING_CLASS}>{t("Your order from {name}", { name: shop.name })}</h1>
+          <p className="mt-1 text-sm text-zinc-500">{t("Prepared for {customerName}", { customerName: f.customerName })}</p>
         </div>
 
         <ul className="space-y-1.5 text-sm">
@@ -131,26 +134,26 @@ export default function CustomOrderPayPage() {
 
         <dl className="space-y-1 border-t border-zinc-200 pt-3 text-sm">
           <div className="flex justify-between">
-            <dt className="text-zinc-500">Subtotal</dt>
+            <dt className="text-zinc-500">{t("Subtotal")}</dt>
             <dd>
               <Money amount={bill.subtotal} currency={c} />
             </dd>
           </div>
           {Number(bill.discount.amount) > 0 && (
             <div className="flex justify-between">
-              <dt className="text-zinc-500">Discount{bill.discount.code ? ` (${bill.discount.code})` : ""}</dt>
+              <dt className="text-zinc-500">{t("Discount")}{bill.discount.code ? ` (${bill.discount.code})` : ""}</dt>
               <dd>
-                -<Money amount={bill.discount.amount} currency={c} />
+                <Money minus amount={bill.discount.amount} currency={c} />
               </dd>
             </div>
           )}
           <div className="flex justify-between">
-            <dt className="text-zinc-500">{f.orderType === "pickup" ? "Pickup" : "Delivery"}</dt>
-            <dd>{Number(bill.deliveryFee ?? 0) > 0 ? <Money amount={bill.deliveryFee!} currency={c} /> : "Free"}</dd>
+            <dt className="text-zinc-500">{f.orderType === "pickup" ? t("Pickup") : t("Delivery")}</dt>
+            <dd>{Number(bill.deliveryFee ?? 0) > 0 ? <Money amount={bill.deliveryFee!} currency={c} /> : t("Free")}</dd>
           </div>
           {bill.taxAmount !== null && Number(bill.taxAmount) > 0 && (
             <div className="flex justify-between">
-              <dt className="text-zinc-500">{bill.taxInclusive ? "Includes tax" : "Tax"}</dt>
+              <dt className="text-zinc-500">{bill.taxInclusive ? t("Includes tax") : t("Tax")}</dt>
               <dd>
                 <Money amount={bill.taxAmount} currency={c} />
               </dd>
@@ -158,7 +161,7 @@ export default function CustomOrderPayPage() {
           )}
           {bill.total !== null && (
             <div className="flex justify-between pt-1 text-base font-semibold">
-              <dt>Total</dt>
+              <dt>{t("Total")}</dt>
               <dd>
                 <Money amount={bill.total} currency={c} />
               </dd>
@@ -168,30 +171,32 @@ export default function CustomOrderPayPage() {
 
         <div className="space-y-1 text-sm text-zinc-600">
           {f.orderType === "pickup" ? (
-            <p>Pickup at {f.outletName}</p>
+            <p>{t("Pickup at {outletName}", { outletName: f.outletName })}</p>
           ) : (
-            <p>Delivery to {[f.customerAddress, f.area, f.regionName].filter(Boolean).join(", ")}</p>
+            <p>{t("Delivery to {value}", { value: [f.customerAddress, f.area, f.regionName].filter(Boolean).join(", ") })}</p>
           )}
           {f.deliveryDate && (
             <p>
-              {f.orderType === "pickup" ? "Pickup" : "Delivery"} on {f.deliveryDate}
-              {f.deliveryTimeSlot ? `, ${f.deliveryTimeSlot}` : ""}
+              {f.orderType === "pickup"
+                ? t("Pickup on {date}", { date: f.deliveryDate })
+                : t("Delivery on {date}", { date: f.deliveryDate })}
+              {f.deliveryTimeSlot ? `, ${slotText(f.deliveryTimeSlot, language)}` : ""}
             </p>
           )}
           {f.receiverName && (
             <p>
-              Receiver: {f.receiverName}
+              {t("Receiver: {receiverName}", { receiverName: f.receiverName })}
               {f.receiverPhone ? `, ${f.receiverPhone}` : ""}
             </p>
           )}
-          {f.receiverMessage && <p>Gift message: {f.receiverMessage}</p>}
-          {f.customerNote && <p>Note: {f.customerNote}</p>}
+          {f.receiverMessage && <p>{t("Gift message: {receiverMessage}", { receiverMessage: f.receiverMessage })}</p>}
+          {f.customerNote && <p>{t("Note: {customerNote}", { customerNote: f.customerNote })}</p>}
         </div>
 
         {data.state === "payable" && (
           <div className="space-y-2">
             <button type="button" onClick={() => void pay()} disabled={starting} className={BUTTON_PRIMARY_CLASS}>
-              {starting ? "Redirecting…" : "Pay"}
+              {starting ? t("Redirecting…") : t("Pay")}
             </button>
             {error && (
               <p role="alert" className="text-sm text-red-600">
@@ -203,44 +208,48 @@ export default function CustomOrderPayPage() {
         {data.state === "paid" && (
           <div className="space-y-2" role="status">
             <p className="text-sm font-medium text-green-700">
-              Paid. Thank you{data.order ? `: your order is #${data.order.shopOrderNumber}` : ""}.
+              {data.order
+                ? t("Paid. Thank you: your order is #{number}.", { number: data.order.shopOrderNumber })
+                : t("Paid. Thank you.")}
             </p>
             {data.order && (
               <Link href={`${shopBasePath}/orders/${data.order.trackingToken}`} className="tap text-sm font-medium text-accent-text hover:underline">
-                Track your order
+                {t("Track your order")}
               </Link>
             )}
           </div>
         )}
         {data.state === "unavailable" && (
           <p role="status" className="text-sm text-amber-700">
-            Card payment is temporarily unavailable. Please contact the shop{contact ? `: ${contact}` : ""}.
+            {contact
+              ? t("Card payment is temporarily unavailable. Please contact the shop: {contact}.", { contact })
+              : t("Card payment is temporarily unavailable. Please contact the shop.")}
           </p>
         )}
         {data.state === "expired" && (
           <p role="status" className="text-sm text-red-600">
-            This payment link has expired. Ask the shop to send you a new one.
+            {t("This payment link has expired. Ask the shop to send you a new one.")}
           </p>
         )}
         {data.state === "cancelled" && (
           <p role="status" className="text-sm text-red-600">
-            This order was cancelled by the shop. Nothing is owed.
+            {t("This order was cancelled by the shop. Nothing is owed.")}
           </p>
         )}
         {data.state === "review" && (
           <p role="status" className="text-sm text-amber-700">
-            A payment for this order reached the shop after it was closed. The shop is checking it and will contact you. Please do not pay again.
+            {t("A payment for this order reached the shop after it was closed. The shop is checking it and will contact you. Please do not pay again.")}
           </p>
         )}
         {data.state === "closed" && (
           <p role="status" className="text-sm text-zinc-600">
-            No online payment is needed for this order. The shop will arrange payment with you.
+            {t("No online payment is needed for this order. The shop will arrange payment with you.")}
           </p>
         )}
 
         {contact && data.state !== "unavailable" && (
           <p className="text-xs text-zinc-500">
-            Questions? Contact {shop.name}: {contact}
+            {t("Questions? Contact {name}: {contact}", { name: shop.name, contact })}
           </p>
         )}
       </div>

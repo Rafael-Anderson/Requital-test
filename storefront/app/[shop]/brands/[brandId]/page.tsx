@@ -11,14 +11,15 @@ import StorefrontLoadingSkeleton from "@/components/StorefrontLoadingSkeleton";
 import StorefrontErrorState from "@/components/StorefrontErrorState";
 import type { Brand, Product } from "@/lib/types";
 import StoreImage from "@/components/StoreImage";
+import { useT, msg, tn } from "@/lib/i18n";
 
 type SortOption = "newest" | "price-asc" | "price-desc" | "name";
 
 const SORTS: { value: SortOption; label: string }[] = [
-  { value: "newest", label: "Newest" },
-  { value: "price-asc", label: "Price: low to high" },
-  { value: "price-desc", label: "Price: high to low" },
-  { value: "name", label: "Name A–Z" },
+  { value: "newest", label: msg("Newest") },
+  { value: "price-asc", label: msg("Price: low to high") },
+  { value: "price-desc", label: msg("Price: high to low") },
+  { value: "name", label: msg("Name A–Z") },
 ];
 
 function sortProducts(products: Product[], sort: SortOption): Product[] {
@@ -41,6 +42,7 @@ function sortProducts(products: Product[], sort: SortOption): Product[] {
 // ProductCard + the shared shell. `brandId` is numeric because the `brand`
 // table has no slug column; the Brands theme section links here by id.
 export default function BrandPage() {
+  const t = useT();
   const params = useParams<{ shop: string; brandId: string }>();
   const rawBrandId = Number(params.brandId);
   const validBrandId = Number.isFinite(rawBrandId);
@@ -71,13 +73,13 @@ export default function BrandPage() {
 
   const notFound = (
     <StorefrontPageShell variant="wide">
-      <nav aria-label="Breadcrumb" className="text-xs text-zinc-500 mb-4">
+      <nav aria-label={t("Breadcrumb")} className="text-xs text-zinc-500 mb-4">
         <Link href={shopBasePath || "/"} className="hover:underline">
-          Home
+          {t("Home")}
         </Link>
       </nav>
-      <h1 className="text-2xl font-bold text-product-name">Brand not found</h1>
-      <p className="mt-2 text-zinc-500">We couldn&apos;t find any products for this brand right now.</p>
+      <h1 className="text-2xl font-bold text-product-name">{t("Brand not found")}</h1>
+      <p className="mt-2 text-zinc-500">{t("We couldn't find any products for this brand right now.")}</p>
     </StorefrontPageShell>
   );
 
@@ -90,9 +92,9 @@ export default function BrandPage() {
 
   return (
     <StorefrontPageShell variant="wide">
-      <nav aria-label="Breadcrumb" className="text-xs text-zinc-500 mb-4">
+      <nav aria-label={t("Breadcrumb")} className="text-xs text-zinc-500 mb-4">
         <Link href={shopBasePath || "/"} className="hover:underline">
-          Home
+          {t("Home")}
         </Link>
         {" / "}
         <span>{brand.name}</span>
@@ -107,10 +109,10 @@ export default function BrandPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-4 border-b border-stroke">
         <p className="text-sm text-zinc-500">
-          {sorted.length} product{sorted.length === 1 ? "" : "s"}
+          {tn(sorted.length, "1 product", "{n} products", t)}
         </p>
         <label className="text-sm">
-          <span className="sr-only">Sort by</span>
+          <span className="sr-only">{t("Sort by")}</span>
           <select
             value={sort}
             onChange={(e) => setSort(e.target.value as SortOption)}
@@ -118,7 +120,7 @@ export default function BrandPage() {
           >
             {SORTS.map((s) => (
               <option key={s.value} value={s.value}>
-                {s.label}
+                {t(s.label)}
               </option>
             ))}
           </select>
@@ -126,7 +128,7 @@ export default function BrandPage() {
       </div>
 
       {sorted.length === 0 ? (
-        <p className="text-zinc-500">No products from this brand yet.</p>
+        <p className="text-zinc-500">{t("No products from this brand yet.")}</p>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-6">
           {sorted.map((p) => (

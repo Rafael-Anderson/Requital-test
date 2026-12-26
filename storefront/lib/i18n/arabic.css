@@ -1,0 +1,217 @@
+/* Loaded only for an Arabic page, by ArabicTexts.tsx. An English page never gets this file
+   or any font in it. The fonts: lib/i18n/fonts.ts says which goes with which. */
+@font-face {
+  font-family: "Readex Pro";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../app/fonts/arabic/readex-pro-arabic-400-normal.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: "Readex Pro";
+  font-weight: 500;
+  font-display: swap;
+  src: url("../../app/fonts/arabic/readex-pro-arabic-500-normal.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: "Readex Pro";
+  font-weight: 600;
+  font-display: swap;
+  src: url("../../app/fonts/arabic/readex-pro-arabic-600-normal.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: "Readex Pro";
+  font-weight: 700;
+  font-display: swap;
+  src: url("../../app/fonts/arabic/readex-pro-arabic-700-normal.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: "Tajawal";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../app/fonts/arabic/tajawal-arabic-400-normal.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: "Tajawal";
+  font-weight: 500;
+  font-display: swap;
+  src: url("../../app/fonts/arabic/tajawal-arabic-500-normal.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: "Tajawal";
+  font-weight: 700;
+  font-display: swap;
+  src: url("../../app/fonts/arabic/tajawal-arabic-700-normal.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: "El Messiri";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../app/fonts/arabic/el-messiri-arabic-400-normal.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: "El Messiri";
+  font-weight: 500;
+  font-display: swap;
+  src: url("../../app/fonts/arabic/el-messiri-arabic-500-normal.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: "El Messiri";
+  font-weight: 600;
+  font-display: swap;
+  src: url("../../app/fonts/arabic/el-messiri-arabic-600-normal.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: "El Messiri";
+  font-weight: 700;
+  font-display: swap;
+  src: url("../../app/fonts/arabic/el-messiri-arabic-700-normal.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: "Markazi Text";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../app/fonts/arabic/markazi-text-arabic-400-normal.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: "Markazi Text";
+  font-weight: 500;
+  font-display: swap;
+  src: url("../../app/fonts/arabic/markazi-text-arabic-500-normal.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: "Markazi Text";
+  font-weight: 600;
+  font-display: swap;
+  src: url("../../app/fonts/arabic/markazi-text-arabic-600-normal.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: "Markazi Text";
+  font-weight: 700;
+  font-display: swap;
+  src: url("../../app/fonts/arabic/markazi-text-arabic-700-normal.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: "Cairo";
+  font-weight: 700;
+  font-display: swap;
+  src: url("../../app/fonts/arabic/cairo-arabic-700-normal.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: "Cairo";
+  font-weight: 900;
+  font-display: swap;
+  src: url("../../app/fonts/arabic/cairo-arabic-900-normal.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFF;
+}
+
+/* Arabic letters are joined: any space between them breaks the word. */
+[lang="ar"],
+[lang="ar"] * {
+  letter-spacing: 0 !important;
+}
+
+/* The letters go higher and lower than Latin ones, and the marks further still. */
+[lang="ar"] {
+  line-height: 1.75;
+}
+[lang="ar"] :is(h1, h2, h3, h4, h5, h6) {
+  line-height: 1.4 !important;
+}
+[lang="ar"] :is(.leading-none, .leading-tight, .leading-snug) {
+  line-height: 1.45;
+}
+
+/* Arrows and other signs that point along the line. A logo, a photo and a card brand are
+   never turned. */
+[dir="rtl"] .turns {
+  scale: -1 1;
+}
+
+/* Movement goes the way the line is read. The same names as in globals.css: this file loads
+   after it, and only on an Arabic page. */
+[dir="rtl"] {
+  --flow: -1;
+}
+@keyframes theme-slide-left {
+  from {
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--motion-entrance-distance, 24px)));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes theme-slide-right {
+  from {
+    opacity: 0;
+    transform: translateX(var(--motion-entrance-distance, 24px));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+[dir="rtl"] .theme-anim-slide-left {
+  transform: translateX(calc(-1 * var(--motion-entrance-distance, 24px)));
+}
+[dir="rtl"] .theme-anim-slide-right {
+  transform: translateX(var(--motion-entrance-distance, 24px));
+}
+[dir="rtl"] .theme-btn-sweep:not(:hover)::before {
+  transform: translateX(100%);
+}
+[dir="rtl"] .theme-btn-shine::after {
+  transform: translateX(150%) skewX(15deg);
+}
+[dir="rtl"] .theme-btn-shine:hover::after {
+  transform: translateX(-150%) skewX(15deg);
+}
+[dir="rtl"] .theme-hero-progress,
+[dir="rtl"] .theme-nav-link--anim::after {
+  transform-origin: right;
+}
+[dir="rtl"] .theme-float-label > span {
+  inset-inline: 0.85rem auto;
+}
+
+/* A corner ribbon changes sides with the other badges. */
+[dir="rtl"] .theme-badge-ribbon--tr {
+  inset-inline: auto -1.9em;
+  transform: rotate(-45deg);
+}
+[dir="rtl"] .theme-badge-ribbon--tl {
+  inset-inline: -1.9em auto;
+  transform: rotate(45deg);
+}
+[dir="rtl"] .theme-badge-ribbon--br {
+  inset-inline: auto -1.9em;
+  transform: rotate(45deg);
+}
+[dir="rtl"] .theme-badge-ribbon--bl {
+  inset-inline: -1.9em auto;
+  transform: rotate(-45deg);
+}
+
+/* A number, a phone number or a code keeps its own order inside Arabic. */
+[lang="ar"] .own-order {
+  direction: ltr;
+  unicode-bidi: isolate;
+  display: inline-block;
+}

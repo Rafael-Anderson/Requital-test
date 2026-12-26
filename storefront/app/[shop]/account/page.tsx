@@ -13,8 +13,10 @@ import StorefrontPageShell from "@/components/StorefrontPageShell";
 import DeleteAccountModal from "@/components/DeleteAccountModal";
 import MarketingConsentCard from "@/components/MarketingConsentCard";
 import LoyaltyCard from "@/components/LoyaltyCard";
+import { useT } from "@/lib/i18n";
 
 export default function AccountDashboardPage() {
+  const t = useT();
   const router = useRouter();
   const { shopSlug, shopBasePath, themeConfig, shop } = useShop();
   const { customer, loading, logout, refreshProfile } = useAuth();
@@ -61,7 +63,7 @@ export default function AccountDashboardPage() {
       setEditing(false);
       setVerifySent(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save your changes");
+      setError(err instanceof Error ? err.message : t("Could not save your changes"));
     } finally {
       setSaving(false);
     }
@@ -73,7 +75,7 @@ export default function AccountDashboardPage() {
       await requestEmailVerification(shopSlug);
       setVerifySent(true);
     } catch (err) {
-      setVerifyError(err instanceof Error ? err.message : "Could not send the link");
+      setVerifyError(err instanceof Error ? err.message : t("Could not send the link"));
     }
   }
 
@@ -98,7 +100,7 @@ export default function AccountDashboardPage() {
       link.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setExportError(err instanceof Error ? err.message : "Failed to download your data");
+      setExportError(err instanceof Error ? err.message : t("Failed to download your data"));
     } finally {
       setExporting(false);
     }
@@ -111,7 +113,7 @@ export default function AccountDashboardPage() {
   }
 
   if (loading || !customer) {
-    return <p className="text-zinc-500">Loading…</p>;
+    return <p className="text-zinc-500">{t("Loading…")}</p>;
   }
 
   // The server asks for the password only when replacing the email of an account whose email is verified.
@@ -121,9 +123,9 @@ export default function AccountDashboardPage() {
   return (
     <StorefrontPageShell variant="medium" className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">My account</h1>
+        <h1 className="text-2xl font-semibold">{t("My account")}</h1>
         <button onClick={handleLogout} className={`h-9 max-md:h-11 px-3 rounded-lg text-sm cursor-pointer ${BUTTON_OUTLINE_CLASS}`}>
-          Sign out
+          {t("Sign out")}
         </button>
       </div>
 
@@ -131,35 +133,35 @@ export default function AccountDashboardPage() {
         {!editing ? (
           <div className="space-y-2">
             <div className="flex justify-between text-sm">
-              <span className="text-zinc-500">Name</span>
+              <span className="text-zinc-500">{t("Name")}</span>
               <span>{customer.name}</span>
             </div>
             <div className="flex justify-between text-sm">
-              <span className="text-zinc-500">Phone</span>
+              <span className="text-zinc-500">{t("Phone")}</span>
               <span>{customer.phone}</span>
             </div>
             <div className="flex justify-between text-sm max-md:gap-4">
-              <span className="text-zinc-500">Email</span>
+              <span className="text-zinc-500">{t("Email")}</span>
               <span className="max-md:min-w-0 max-md:break-words max-md:text-end">{customer.email ?? "-"}</span>
             </div>
             {customer.email && (
               <div className="text-sm">
                 {customer.emailVerified ? (
-                  <p className="text-zinc-500">Email verified. Password resets are sent here.</p>
+                  <p className="text-zinc-500">{t("Email verified. Password resets are sent here.")}</p>
                 ) : (
                   <div className="space-y-1">
                     <p className="text-zinc-500">
-                      This email is not verified. We only send password resets to a verified address.
+                      {t("This email is not verified. We only send password resets to a verified address.")}
                     </p>
                     {verifySent ? (
-                      <p className="text-zinc-500">Check your inbox for the verification link.</p>
+                      <p className="text-zinc-500">{t("Check your inbox for the verification link.")}</p>
                     ) : (
                       <button
                         type="button"
                         onClick={handleSendVerification}
                         className="tap text-accent-text hover:underline cursor-pointer"
                       >
-                        Send verification link
+                        {t("Send verification link")}
                       </button>
                     )}
                     {verifyError && <p className="text-red-600">{verifyError}</p>}
@@ -172,17 +174,17 @@ export default function AccountDashboardPage() {
               onClick={startEditing}
               className={`mt-2 h-9 max-md:h-11 px-3 rounded-lg text-sm cursor-pointer ${BUTTON_OUTLINE_CLASS}`}
             >
-              Edit profile
+              {t("Edit profile")}
             </button>
           </div>
         ) : (
           <form onSubmit={handleSave} className="space-y-3">
             <div>
-              <label className="text-sm font-medium block mb-1">Name</label>
+              <label className="text-sm font-medium block mb-1">{t("Name")}</label>
               <input required value={name} onChange={(e) => setName(e.target.value)} className={FIELD_CLASS} />
             </div>
             <div>
-              <label className="text-sm font-medium block mb-1">Phone</label>
+              <label className="text-sm font-medium block mb-1">{t("Phone")}</label>
               <input
                 required
                 type="tel"
@@ -192,13 +194,13 @@ export default function AccountDashboardPage() {
               />
             </div>
             <div>
-              <label className="text-sm font-medium block mb-1">Email</label>
+              <label className="text-sm font-medium block mb-1">{t("Email")}</label>
               <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={FIELD_CLASS} />
             </div>
             {needsPassword && (
               <div>
                 <label htmlFor="current-password" className="text-sm font-medium block mb-1">
-                  Current password
+                  {t("Current password")}
                 </label>
                 <input
                   id="current-password"
@@ -209,20 +211,20 @@ export default function AccountDashboardPage() {
                   onChange={(e) => setCurrentPassword(e.target.value)}
                   className={FIELD_CLASS}
                 />
-                <p className="text-xs text-zinc-500 mt-1 max-md:text-sm">Needed to change a verified email address.</p>
+                <p className="text-xs text-zinc-500 mt-1 max-md:text-sm">{t("Needed to change a verified email address.")}</p>
               </div>
             )}
             {error && <p className="text-sm text-red-600">{error}</p>}
             <div className="flex gap-2">
               <button type="submit" disabled={saving} className={BUTTON_PRIMARY_CLASS}>
-                {saving ? "Saving…" : "Save"}
+                {saving ? t("Saving…") : t("Save")}
               </button>
               <button
                 type="button"
                 onClick={() => setEditing(false)}
                 className={`h-10 max-md:h-11 px-4 rounded-lg text-sm cursor-pointer ${BUTTON_OUTLINE_CLASS}`}
               >
-                Cancel
+                {t("Cancel")}
               </button>
             </div>
           </form>
@@ -234,23 +236,23 @@ export default function AccountDashboardPage() {
           href={`${shopBasePath}/account/orders`}
           className="rounded-lg border border-black/10 p-4 hover:border-accent/50 transition-colors"
         >
-          <p className="font-medium">Order history</p>
-          <p className="text-sm text-zinc-500">View your past orders</p>
+          <p className="font-medium">{t("Order history")}</p>
+          <p className="text-sm text-zinc-500">{t("View your past orders")}</p>
         </Link>
         <Link
           href={`${shopBasePath}/account/addresses`}
           className="rounded-lg border border-black/10 p-4 hover:border-accent/50 transition-colors"
         >
-          <p className="font-medium">Saved addresses</p>
-          <p className="text-sm text-zinc-500">Manage delivery addresses</p>
+          <p className="font-medium">{t("Saved addresses")}</p>
+          <p className="text-sm text-zinc-500">{t("Manage delivery addresses")}</p>
         </Link>
         {shop?.giftOptions && (
           <Link
             href={`${shopBasePath}/account/recipients`}
             className="rounded-lg border border-black/10 p-4 hover:border-accent/50 transition-colors"
           >
-            <p className="font-medium">People you send gifts to</p>
-            <p className="text-sm text-zinc-500">Their addresses and dates to remember</p>
+            <p className="font-medium">{t("People you send gifts to")}</p>
+            <p className="text-sm text-zinc-500">{t("Their addresses and dates to remember")}</p>
           </Link>
         )}
         {wishlistEnabled(themeConfig) && (
@@ -258,8 +260,8 @@ export default function AccountDashboardPage() {
             href={`${shopBasePath}/account/wishlist`}
             className="rounded-lg border border-black/10 p-4 hover:border-accent/50 transition-colors"
           >
-            <p className="font-medium">Wishlist</p>
-            <p className="text-sm text-zinc-500">Products you have saved</p>
+            <p className="font-medium">{t("Wishlist")}</p>
+            <p className="text-sm text-zinc-500">{t("Products you have saved")}</p>
           </Link>
         )}
       </div>
@@ -270,8 +272,8 @@ export default function AccountDashboardPage() {
 
       <div className="rounded-lg border border-black/10 p-4 space-y-3">
         <div>
-          <p className="font-medium">Privacy</p>
-          <p className="text-sm text-zinc-500">Download or delete the personal data we hold about you.</p>
+          <p className="font-medium">{t("Privacy")}</p>
+          <p className="text-sm text-zinc-500">{t("Download or delete the personal data we hold about you.")}</p>
         </div>
         {exportError && <p className="text-sm text-red-600">{exportError}</p>}
         <div className="flex flex-wrap gap-3">
@@ -281,14 +283,14 @@ export default function AccountDashboardPage() {
             disabled={exporting}
             className={`h-9 max-md:h-11 px-3 rounded-lg text-sm cursor-pointer disabled:opacity-50 ${BUTTON_OUTLINE_CLASS}`}
           >
-            {exporting ? "Preparing…" : "Download my data"}
+            {exporting ? t("Preparing…") : t("Download my data")}
           </button>
           <button
             type="button"
             onClick={() => setShowDeleteModal(true)}
             className="h-9 max-md:h-11 px-3 rounded-lg text-sm cursor-pointer text-red-600 border border-red-300 hover:bg-red-50"
           >
-            Delete my account
+            {t("Delete my account")}
           </button>
         </div>
       </div>

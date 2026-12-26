@@ -3,6 +3,7 @@
 import { MessageCircle } from "lucide-react";
 import { useShop } from "@/lib/shop-context";
 import { buildWhatsAppUrl, shouldShowWhatsAppButton } from "@/lib/whatsapp-button";
+import { useT } from "@/lib/i18n";
 
 // Persistent bottom-corner button — reuses shop.whatsappCountryCode/
 // whatsappNumber (Business Information). Visibility: the theme builder's
@@ -11,6 +12,7 @@ import { buildWhatsAppUrl, shouldShowWhatsAppButton } from "@/lib/whatsapp-butto
 // Configuration) still applies — no behaviour change for a shop that never
 // touches the new category.
 export default function WhatsAppFloatingButton() {
+  const t = useT();
   const { shop, themeConfig } = useShop();
   const wa = themeConfig?.globalSettings.floatingElements?.whatsapp;
   if (!shouldShowWhatsAppButton(shop, wa?.enabled)) return null;
@@ -25,7 +27,7 @@ export default function WhatsAppFloatingButton() {
       href={url}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label="Chat with us on WhatsApp"
+      aria-label={t("Chat with us on WhatsApp")}
       className={`fixed ${posClass} z-40 flex items-center justify-center size-14 rounded-full bg-[#25D366] text-white shadow-lg shadow-black/20 theme-hover-zoom`}
     >
       <MessageCircle className="size-7" fill="currentColor" strokeWidth={0} />

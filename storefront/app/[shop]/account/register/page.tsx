@@ -10,10 +10,12 @@ import { sanitizePhoneInput } from "@/lib/phone";
 import { track } from "@/lib/analytics";
 import { FIELD_CLASS, BUTTON_PRIMARY_CLASS, AUTH_CARD_CLASS, AUTH_HEADING_CLASS } from "@/lib/form-styles";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
+import { useT } from "@/lib/i18n";
 
 const RESEND_SECONDS = 60;
 
 export default function RegisterPage() {
+  const t = useT();
   const router = useRouter();
   const { shopBasePath, shopSlug, shop } = useShop();
   const otpRequired = shop?.phoneOtpRequired === true;
@@ -45,9 +47,9 @@ export default function RegisterPage() {
     try {
       await sendPhoneOtp(shopSlug, phone);
       setResendIn(RESEND_SECONDS);
-      setNotice("If this number can receive codes, one is on its way.");
+      setNotice(t("If this number can receive codes, one is on its way."));
     } catch {
-      setError("We could not send a code. Check your connection and try again.");
+      setError(t("We could not send a code. Check your connection and try again."));
     }
   }
 
@@ -77,7 +79,7 @@ export default function RegisterPage() {
         try {
           verified = await verifyPhoneOtp(shopSlug, phone, code);
         } catch {
-          setError("That code did not work. Check it, or request a new one.");
+          setError(t("That code did not work. Check it, or request a new one."));
           return;
         }
         setProof({ phone, value: verified.proof });
@@ -85,13 +87,13 @@ export default function RegisterPage() {
           await finish(verified.proof);
         } catch (err) {
           setStep("details");
-          setError(err instanceof Error ? err.message : "Could not create your account");
+          setError(err instanceof Error ? err.message : t("Could not create your account"));
         }
         return;
       }
       await finish();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create your account");
+      setError(err instanceof Error ? err.message : t("Could not create your account"));
     } finally {
       setSubmitting(false);
     }
@@ -100,20 +102,19 @@ export default function RegisterPage() {
   return (
     <StorefrontPageShell variant="narrow">
       <form onSubmit={handleSubmit} className={AUTH_CARD_CLASS}>
-      <h1 className={AUTH_HEADING_CLASS}>Create an account</h1>
+      <h1 className={AUTH_HEADING_CLASS}>{t("Create an account")}</h1>
       <p className="text-sm text-zinc-500">
-        If you&apos;ve ordered from us before with this phone number, your past orders will show up here once you
-        register.
+        {t("If you've ordered from us before with this phone number, your past orders will show up here once you register.")}
       </p>
 
       {otpRequired && step === "code" ? (
         <>
           <p className="text-sm text-zinc-500">
-            Enter the 6 digit code we sent to {phone}.
+            {t("Enter the 6 digit code we sent to {phone}.", { phone })}
           </p>
           <div>
             <label htmlFor="phone-code" className="text-sm font-medium block mb-1">
-              Verification code
+              {t("Verification code")}
             </label>
             <input
               id="phone-code"
@@ -135,7 +136,7 @@ export default function RegisterPage() {
               onClick={() => void requestCode()}
               className="tap text-accent-text hover:underline disabled:opacity-50 disabled:no-underline"
             >
-              {resendIn > 0 ? `Send a new code in ${resendIn}s` : "Send a new code"}
+              {resendIn > 0 ? t("Send a new code in {resendIn}s", { resendIn }) : t("Send a new code")}
             </button>
             <button
               type="button"
@@ -145,18 +146,18 @@ export default function RegisterPage() {
               }}
               className="text-accent-text hover:underline"
             >
-              Change details
+              {t("Change details")}
             </button>
           </div>
         </>
       ) : (
       <>
       <div>
-        <label className="text-sm font-medium block mb-1">Name</label>
+        <label className="text-sm font-medium block mb-1">{t("Name")}</label>
         <input required value={name} onChange={(e) => setName(e.target.value)} className={FIELD_CLASS} />
       </div>
       <div>
-        <label className="text-sm font-medium block mb-1">Phone</label>
+        <label className="text-sm font-medium block mb-1">{t("Phone")}</label>
         <input
           required
           type="tel"
@@ -168,12 +169,12 @@ export default function RegisterPage() {
         />
       </div>
       <div>
-        <label className="text-sm font-medium block mb-1">Email (optional)</label>
+        <label className="text-sm font-medium block mb-1">{t("Email (optional)")}</label>
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={FIELD_CLASS} />
-        <p className="text-xs text-zinc-500 mt-1 max-md:text-sm">Needed only if you want to be able to reset your password by email.</p>
+        <p className="text-xs text-zinc-500 mt-1 max-md:text-sm">{t("Needed only if you want to be able to reset your password by email.")}</p>
       </div>
       <div>
-        <label className="text-sm font-medium block mb-1">Password</label>
+        <label className="text-sm font-medium block mb-1">{t("Password")}</label>
         <input
           required
           type="password"
@@ -191,18 +192,18 @@ export default function RegisterPage() {
 
       <button type="submit" disabled={submitting} className={`w-full ${BUTTON_PRIMARY_CLASS}`}>
         {submitting
-          ? "Please wait…"
+          ? t("Please wait…")
           : otpRequired
             ? step === "code"
-              ? "Verify and create account"
-              : "Send verification code"
-            : "Create account"}
+              ? t("Verify and create account")
+              : t("Send verification code")
+            : t("Create account")}
       </button>
 
       <p className="text-sm text-zinc-500">
-        Already have an account?{" "}
+        {t("Already have an account?")}{" "}
         <Link href={`${shopBasePath}/account/login`} className="text-accent-text hover:underline">
-          Sign in
+          {t("Sign in")}
         </Link>
       </p>
       </form>

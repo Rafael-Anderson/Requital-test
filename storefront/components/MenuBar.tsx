@@ -14,6 +14,7 @@ import CollectionNav from "@/components/CollectionNav";
 import { useMenuRowOverflow } from "@/lib/use-menu-row-overflow";
 import { useMinWidth } from "@/lib/use-min-width";
 import { MEGA_COLUMN_GAP, MEGA_ROW_GAP, MEGA_TRACK_MIN, megaColumnOffset, megaColumns, packMegaGroups } from "@/lib/mega-menu-layout";
+import { useT } from "@/lib/i18n";
 
 // Matches admin/lib/useThemeEditor.ts's HEADER_CHROME_ID by hand — nav_menu
 // is one of the header's own blocks (visibility only — see
@@ -243,6 +244,11 @@ function CompactMegaMenuPanel({
     if (!el) return;
     const margin = 16;
     const width = el.getBoundingClientRect().width;
+    // In Arabic `left` is the item's right edge and the panel opens to the left of it.
+    if (getComputedStyle(el).direction === "rtl") {
+      setAdjustedLeft(Math.max(margin, left - width));
+      return;
+    }
     const overflowRight = left + width + margin - window.innerWidth;
     setAdjustedLeft(overflowRight > 0 ? Math.max(margin, left - overflowRight) : left);
   }, [left, item.id]);
@@ -314,6 +320,7 @@ function CompactMegaMenuPanel({
 // rather than as its own full-width bar below the header: drop the <nav>
 // wrapper's border/background/centering so the row owns the layout.
 export default function MenuBar({ inline = false }: { inline?: boolean } = {}) {
+  const t = useT();
   const { shopSlug, shopBasePath, previewToken, previewMode, themeConfig, initialMenu } = useShop();
   // The server-rendered menu (when there is one) is the first paint, so the nav
   // row never appears late and pushes the page down.
@@ -370,7 +377,8 @@ export default function MenuBar({ inline = false }: { inline?: boolean } = {}) {
   function openMega(id: number, triggerEl: HTMLElement) {
     if (closeTimer.current) clearTimeout(closeTimer.current);
     if (navRef.current) setMegaTop(navRef.current.getBoundingClientRect().bottom);
-    setMegaLeft(triggerEl.getBoundingClientRect().left);
+    const edges = triggerEl.getBoundingClientRect();
+    setMegaLeft(getComputedStyle(triggerEl).direction === "rtl" ? edges.right : edges.left);
     setOpenMegaId(id);
   }
   function scheduleClose() {
@@ -481,7 +489,7 @@ export default function MenuBar({ inline = false }: { inline?: boolean } = {}) {
       data-preview-live
       aria-expanded={expanded}
       aria-controls={rowId}
-      aria-label={expanded ? "Show fewer menu items" : "Show all menu items"}
+      aria-label={expanded ? t("Show fewer menu items") : t("Show all menu items")}
       onClick={toggleExpanded}
       className="md:hidden inline-flex size-11 shrink-0 items-center justify-center rounded-full cursor-pointer hover:bg-mouse-over/10 transition-colors"
     >
@@ -517,7 +525,7 @@ export default function MenuBar({ inline = false }: { inline?: boolean } = {}) {
 
   return (
     <nav
-      aria-label="Main menu"
+      aria-label={t("Main menu")}
       className={`${showOnMobile ? "" : "hidden md:block"}`}
       style={navStyle}
       {...(navBlock ? editableAttrs(previewMode, { id: navBlock.id, sectionId: HEADER_CHROME_ID, type: "nav_menu" }) : {})}

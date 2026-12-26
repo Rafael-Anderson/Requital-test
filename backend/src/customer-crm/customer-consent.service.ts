@@ -12,6 +12,8 @@ import {
   type ConsentSource,
   type ConsentStatus,
 } from './consent-wording';
+import { requestLanguage } from '../common/request-language';
+import { shopNameIn } from '../translations/shop-name';
 import type { RecordConsentDto } from './dto/crm.dto';
 
 export interface ConsentState {
@@ -296,9 +298,20 @@ export class CustomerConsentService {
 
   private async shopName(shopId: number): Promise<string> {
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT name FROM shop WHERE id = ?`,
+      `SELECT name, displayName FROM shop WHERE id = ?`,
       [shopId],
     );
-    return (rows[0]?.name as string | undefined) ?? 'this shop';
+    const { name, displayName } = (rows[0] ?? {}) as {
+      name?: string;
+      displayName?: string | null;
+    };
+    if (!name) return 'this shop';
+    if (requestLanguage() !== 'ar') return name;
+    return shopNameIn(
+      (sql, params) => this.db.query<RowDataPacket[]>(sql, params),
+      shopId,
+      displayName || name,
+      'ar',
+    );
   }
 }

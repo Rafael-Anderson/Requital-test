@@ -9,6 +9,7 @@ import MarqueeTrack from "@/components/MarqueeTrack";
 import { announcementDismissKey, useAnnouncementRotation } from "@/lib/announcement-rotation";
 import type { AnnouncementBarConfig } from "@/lib/theme-config-types";
 import { readableTextOn } from "@/lib/color-contrast";
+import { useT } from "@/lib/i18n";
 
 // Slim bar above the header, persistent chrome on every page.
 //
@@ -66,6 +67,7 @@ function ThemedAnnouncementBar({
   cfg: AnnouncementBarConfig & { messages: string[] };
   shopSlug: string;
 }) {
+  const t = useT();
   // Shown from the first paint and hidden after mount only for a visitor who
   // dismissed it: waiting for the storage check before rendering made every
   // visitor's page jump down when the bar appeared.
@@ -111,7 +113,7 @@ function ThemedAnnouncementBar({
     <button
       type="button"
       onClick={dismiss}
-      aria-label="Dismiss announcement"
+      aria-label={t("Dismiss announcement")}
       className="tap absolute end-1.5 top-1/2 -translate-y-1/2 p-1 opacity-70 hover:opacity-100"
     >
       <X className="size-3.5" />
