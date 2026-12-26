@@ -29,6 +29,13 @@ describe("the activity log in plain words", () => {
     expect(subjectOf(entry({ entityType: "product", entityName: "Red roses" }))).toBe("Red roses");
   });
 
+  it("says which marketplace order it was", () => {
+    const of = (over: Partial<AuditLogEntry>) => subjectOf(entry({ action: "channel_order.cleared_late", entityType: "channelorder", ...over }));
+    expect(of({ entityName: "5521", after: { provider: "deliveroo", externalOrderId: "gb:abc" } })).toBe("Deliveroo order 5521");
+    expect(of({ entityName: null, after: { provider: "talabat", externalOrderId: "T-9" } })).toBe("Talabat order T-9");
+    expect(of({ entityName: null, after: null })).toBe("Marketplace order");
+  });
+
   it("shows only what changed, and keeps ids and unknown fields out", () => {
     expect(
       describeChange(

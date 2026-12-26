@@ -6,6 +6,8 @@ import type { RowDataPacket } from 'mysql2/promise';
 import type { DatabaseService } from '../src/database/database.service';
 import { OccasionRemindersService } from '../src/gift-recipients/occasion-reminders.service';
 import { clearRecipientsOnOrders } from '../src/gift-recipients/recipient-privacy';
+import { PaymentSettingsService } from '../src/payments/payment-settings.service';
+import { PaymentProviderRegistry } from '../src/payments/payment-provider.registry';
 import { body, bootApp, makeFixtures, type W5Shop } from './helpers/w5-fixture';
 
 // Gifts: what the recipient must not learn, whose the saved people are, and who
@@ -27,6 +29,8 @@ describe('Gift options (e2e)', () => {
   let fx: ReturnType<typeof makeFixtures>;
   let reminders: OccasionRemindersService;
   let mails: string[];
+  // Shops that can be paid online. No gateway is ever called.
+  const online = new Set<number>();
 
   beforeAll(async () => {
     ({ app, db } = await bootApp());
@@ -38,6 +42,22 @@ describe('Gift options (e2e)', () => {
   });
   beforeEach(() => {
     mails = [];
+    jest
+      .spyOn(app.get(PaymentSettingsService), 'isUsable')
+      .mockImplementation((id, provider) =>
+        Promise.resolve(online.has(id) && provider === 'stripe'),
+      );
+    jest
+      .spyOn(
+        app.get(PaymentProviderRegistry).get('stripe'),
+        'createCheckoutSession',
+      )
+      .mockImplementation((p) =>
+        Promise.resolve({
+          checkoutUrl: 'https://pay.example.test/session',
+          providerReference: `cs_gift_${p.orderId}`,
+        }),
+      );
     jest.spyOn(console, 'log').mockImplementation((line: unknown) => {
       if (String(line).startsWith('[email:stub]')) mails.push(String(line));
     });
@@ -55,6 +75,12 @@ describe('Gift options (e2e)', () => {
         giftOptionsEnabled: true,
         occasionRemindersEnabled: true,
       });
+      await db.execute(
+        `UPDATE shop SET paymentGateway = 'stripe', pickupPaymentCardOnline = 1,
+            deliveryPaymentCardOnline = 1 WHERE id = ?`,
+        [shop.shopId],
+      );
+      online.add(shop.shopId);
     }
     return { shop, product, item: [{ productId: product.id, quantity: 1 }] };
   }
@@ -93,6 +119,7 @@ describe('Gift options (e2e)', () => {
     address: 'Villa 9, Street 2',
   };
   const gift = {
+    paymentMethod: 'card_online',
     isGift: true,
     giftHidePrices: true,
     giftHideSender: true,
@@ -107,6 +134,7 @@ describe('Gift options (e2e)', () => {
   };
   const orderId = (res: request.Response) =>
     body<{ order: { id: number } }>(res).order.id;
+  const said = (res: request.Response) => String(body<Row>(res).message);
   async function slip(shop: W5Shop, id: number) {
     const made = await request(http())
       .post('/invoices')
@@ -164,30 +192,150 @@ describe('Gift options (e2e)', () => {
       expect(paper).not.toMatch(/CASH|AED|PAID/);
     });
 
-    it('needs a recipient for a delivery, and refuses cash at their door with hidden prices', async () => {
+    it('needs a recipient for a delivery', async () => {
+      const { shop, item } = await giftShop('gift-who');
+      await db.execute(`UPDATE outlet SET deliveryEnabled = 1 WHERE id = ?`, [
+        shop.outletId,
+      ]);
+      const nobody = await fx.storefrontOrderRaw(shop, item, {
+        orderType: 'delivery',
+        paymentMethod: 'card_online',
+        isGift: true,
+      });
+      expect(nobody.status).toBe(400);
+      expect(said(nobody)).toContain('gets the gift');
+    });
+
+    it('never asks the person receiving it for money while the shop can be paid online', async () => {
       const { shop, item } = await giftShop('gift-cod');
       await db.execute(`UPDATE outlet SET deliveryEnabled = 1 WHERE id = ?`, [
         shop.outletId,
       ]);
-      const delivery = {
-        orderType: 'delivery',
-        paymentMethod: 'cash_on_delivery',
-      };
       await fx.setShop(shop, { deliveryPaymentCashOnDelivery: true });
-      const refused = await fx.storefrontOrderRaw(shop, item, {
-        ...gift,
-        ...delivery,
+      const open = { giftHidePrices: false, giftHideSender: false };
+      for (const door of [
+        { orderType: 'delivery', paymentMethod: 'cash_on_delivery' },
+        { orderType: 'pickup', paymentMethod: 'cash_on_pickup' },
+      ]) {
+        const res = await fx.storefrontOrderRaw(shop, item, {
+          ...gift,
+          ...open,
+          ...door,
+        });
+        expect(res.status).toBe(400);
+        expect(said(res)).toContain('is paid online');
+      }
+      // Collected by the buyer, it is their own cash.
+      await fx.storefrontOrder(shop, item, { isGift: true });
+    });
+
+    it('promises nothing in a shop that is only paid at the door', async () => {
+      const { shop, item } = await giftShop('gift-door');
+      online.delete(shop.shopId);
+      const door = { ...gift, paymentMethod: 'cash_on_pickup' };
+      const price = await fx.storefrontOrderRaw(shop, item, door);
+      expect(price.status).toBe(400);
+      expect(said(price)).toContain('show them the price');
+      const sender = await fx.storefrontOrderRaw(shop, item, {
+        ...door,
+        giftHidePrices: false,
       });
-      expect(refused.status).toBe(400);
-      expect(String(body<Row>(refused).message)).toContain(
-        'show them the price',
+      expect(sender.status).toBe(400);
+      expect(said(sender)).toContain('cannot be a surprise');
+      const id = orderId(
+        await fx.storefrontOrder(shop, item, {
+          ...door,
+          giftHidePrices: false,
+          giftHideSender: false,
+        }),
       );
-      const nobody = await fx.storefrontOrderRaw(shop, item, {
-        ...delivery,
+      expect(await fx.orderRow(id)).toMatchObject({
         isGift: true,
+        paymentMethod: 'cash_on_pickup',
       });
-      expect(nobody.status).toBe(400);
-      expect(String(body<Row>(nobody).message)).toContain('gets the gift');
+    });
+  });
+
+  describe('taken by staff', () => {
+    const drafts = '/shop/draft-orders';
+    async function draft(shop: W5Shop, item: Row[], over: Row = {}) {
+      const res = await request(http())
+        .post(drafts)
+        .set(fx.auth(shop))
+        .send({
+          outletId: shop.outletId,
+          orderType: 'pickup',
+          customerName: gift.customerName,
+          customerPhone: gift.customerPhone,
+          receiverName: mum.name,
+          receiverPhone: mum.phone,
+          isGift: true,
+          giftHidePrices: true,
+          giftHideSender: true,
+          items: item,
+          ...over,
+        })
+        .expect(201);
+      return body<{ id: number; cashProblem: string | null }>(res);
+    }
+    const press = (shop: W5Shop, id: number, what: string, send: Row = {}) =>
+      request(http())
+        .post(`${drafts}/${id}/${what}`)
+        .set(fx.auth(shop))
+        .send(send);
+    const placed = async (res: request.Response) =>
+      fx.orderRow(body<{ convertedOrderId: number }>(res).convertedOrderId);
+
+    it('refuses cash from the receiver, and takes one already paid with its promises', async () => {
+      const { shop, item } = await giftShop('gift-staff');
+      const d = await draft(shop, item);
+      expect(d.cashProblem).toContain('payment link');
+      const cash = await press(shop, d.id, 'cod');
+      expect(cash.status).toBe(400);
+      expect(said(cash)).toContain('would be asked for the money');
+      const paid = await press(shop, d.id, 'mark-paid', { method: 'cash' });
+      expect(paid.status).toBe(201);
+      expect(await placed(paid)).toMatchObject({
+        isGift: true,
+        giftHidePrices: true,
+        giftHideSender: true,
+        paymentStatus: 'paid',
+      });
+    });
+
+    it('takes cash at the door only when nothing was promised and the shop has no other way', async () => {
+      const { shop, item } = await giftShop('gift-staff-door');
+      online.delete(shop.shopId);
+      const secret = await draft(shop, item);
+      expect((await press(shop, secret.id, 'cod')).status).toBe(400);
+      const plain = await draft(shop, item, {
+        giftHidePrices: false,
+        giftHideSender: false,
+      });
+      expect(plain.cashProblem).toBeNull();
+      const ok = await press(shop, plain.id, 'cod');
+      expect(ok.status).toBe(201);
+      expect(await placed(ok)).toMatchObject({ isGift: true });
+    });
+
+    it('is no gift once the receiver is taken off, or while gift options are off', async () => {
+      const { shop, item } = await giftShop('gift-staff-off');
+      const d = await draft(shop, item);
+      const edited = await request(http())
+        .patch(`${drafts}/${d.id}`)
+        .set(fx.auth(shop))
+        .send({ receiverName: null, receiverPhone: null, isGift: false })
+        .expect(200);
+      expect(edited.body).toMatchObject({
+        receiverName: null,
+        isGift: false,
+        giftHideSender: false,
+        cashProblem: null,
+      });
+      await fx.setShop(shop, { giftOptionsEnabled: false });
+      const off = await draft(shop, item);
+      expect(off).toMatchObject({ isGift: false, cashProblem: null });
+      expect((await press(shop, off.id, 'cod')).status).toBe(201);
     });
   });
 
@@ -234,7 +382,6 @@ describe('Gift options (e2e)', () => {
           .send({
             outletId: shop.outletId,
             orderType: 'pickup',
-            paymentMethod: 'cash_on_pickup',
             items: item,
             ...gift,
             ...extra,

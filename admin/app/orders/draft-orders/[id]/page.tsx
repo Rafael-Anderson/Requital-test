@@ -23,6 +23,8 @@ import {
   type ManualPaymentMethod,
 } from "@/lib/types";
 import { useAuth } from "@/lib/auth-context";
+import GiftBanner from "@/components/GiftBanner";
+import { giftNote } from "@/lib/gift";
 import BackButton from "@/components/ui/BackButton";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
@@ -196,6 +198,7 @@ export default function DraftOrderDetailPage() {
                 <span className="text-text-muted">Receiver:</span> {draft.receiverName} ({draft.receiverPhone})
               </p>
             )}
+            <GiftBanner note={giftNote(draft)} />
             {draft.notes && (
               <p className="text-sm">
                 <span className="text-text-muted">Internal note:</span> {draft.notes}
@@ -269,6 +272,7 @@ export default function DraftOrderDetailPage() {
                 </Button>
                 <Button
                   variant="secondary"
+                  disabled={!!draft.cashProblem}
                   loading={busy === "cod"}
                   onClick={async () => {
                     if (!(await confirmDialog({ message: "Place this as a cash order now? It goes to the kanban with payment pending.", confirmLabel: "Place order" }))) return;
@@ -281,6 +285,9 @@ export default function DraftOrderDetailPage() {
                   Mark as paid
                 </Button>
               </div>
+              {draft.cashProblem && (
+                <p className="text-sm text-text-muted" data-testid="cash-problem">{draft.cashProblem}</p>
+              )}
               {!draft.cardAvailable && (
                 <p className="text-xs text-text-muted" data-testid="card-unavailable">
                   Card payment links need a working card processor.{" "}

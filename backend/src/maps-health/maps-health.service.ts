@@ -26,7 +26,7 @@ export class MapsHealthService {
   ) {}
 
   // Public beacon. Advisory: it can only ever touch rows keyed by this shop, one
-  // of four codes and one of the shop's own hosts (at most a handful of rows per
+  // of the known codes and one of the shop's own hosts (at most a handful of rows per
   // shop), so spoofing it cannot grow storage or reach another tenant. A host
   // that is not the shop's own is dropped silently so the endpoint never
   // reveals which hosts a shop has.

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { listMyRecipients } from "@/lib/api";
-import { methodsWithoutPrices, readGiftFor } from "@/lib/gift";
+import { methodsPaidBefore, readGiftFor } from "@/lib/gift";
 import type { OrderType, PaymentMethod, SavedRecipient } from "@/lib/types";
 
 // The gift part of checkout. `offered` is the shop's own switch: while it is off
@@ -13,20 +13,26 @@ export function useGift(input: {
   signedIn: boolean;
   orderType: OrderType | null;
   methods: PaymentMethod[];
+  // A name or number of somebody else is filled in.
+  receiverTyped: boolean;
   onPick: (person: SavedRecipient) => void;
 }) {
-  const { shopSlug, offered, signedIn, orderType, methods, onPick } = input;
+  const { shopSlug, offered, signedIn, orderType, methods, receiverTyped, onPick } = input;
   const [ticked, setIsGift] = useState(false);
   const [wantsHidden, setHidePrices] = useState(true);
-  const [hideSender, setHideSender] = useState(false);
+  const [wantsSecret, setHideSender] = useState(false);
   const [saveRecipient, setSaveRecipient] = useState(false);
   const [recipientId, setRecipientId] = useState<number | null>(null);
   const [people, setPeople] = useState<SavedRecipient[]>([]);
 
   const isGift = offered && ticked;
-  const withoutPrices = orderType === "delivery" ? methodsWithoutPrices(methods) : methods;
-  const canHidePrices = withoutPrices.length > 0;
-  const hidePrices = isGift && canHidePrices && wantsHidden;
+  // Delivered, it always goes to somebody else. Collected, only when the buyer says who.
+  const needsReceiver = isGift && orderType === "delivery";
+  const forOther = needsReceiver || (isGift && receiverTyped);
+  const paidBefore = methodsPaidBefore(methods);
+  // This shop can only be paid at the door, so the person receiving it pays and
+  // nothing can be kept from them.
+  const theyPay = forOther && paidBefore.length === 0;
 
   function pick(id: number | null, from = people) {
     const person = from.find((p) => p.id === id);
@@ -60,12 +66,12 @@ export function useGift(input: {
     offered,
     isGift,
     setIsGift,
-    // The person at the door is somebody else, so their name and phone are needed.
-    needsReceiver: isGift && orderType === "delivery",
-    canHidePrices,
-    hidePrices,
+    needsReceiver,
+    forOther,
+    theyPay,
+    hidePrices: isGift && !theyPay && wantsHidden,
     setHidePrices,
-    hideSender,
+    hideSender: isGift && !theyPay && wantsSecret,
     setHideSender,
     people: signedIn ? people : [],
     recipientId,
@@ -75,7 +81,7 @@ export function useGift(input: {
     canSave: signedIn && recipientId === null,
     saveRecipient,
     setSaveRecipient,
-    methods: hidePrices ? withoutPrices : methods,
+    methods: forOther && !theyPay ? paidBefore : methods,
   };
 }
 

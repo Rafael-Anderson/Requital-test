@@ -122,6 +122,7 @@ export function useCheckoutForm() {
     signedIn: !!customer,
     orderType,
     methods: orderType === "pickup" ? pickupPaymentMethods : deliveryPaymentMethods,
+    receiverTyped: !!receiverName.trim() || !!receiverPhone.trim(),
     onPick: (person) => {
       setReceiverIsOther(true);
       setReceiverName(person.name);
@@ -133,7 +134,8 @@ export function useCheckoutForm() {
       setCoords(person.latitude !== null && person.longitude !== null ? { latitude: person.latitude, longitude: person.longitude } : null);
     },
   });
-  const receiverIsOther = receiverTicked || gift.needsReceiver;
+  // Where gift options are on, "A gift for someone else" is the one way to say it.
+  const receiverIsOther = gift.offered ? gift.forOther : receiverTicked;
   // Where a gift can be marked as one, the message belongs to the gift.
   const giftMessage = !gift.offered || gift.isGift ? receiverMessage.trim() : "";
   const [deliveryDate, setDeliveryDate] = useState("");

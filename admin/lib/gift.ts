@@ -1,4 +1,4 @@
-interface GiftOrder {
+export interface GiftOrder {
   isGift?: boolean | number;
   giftHidePrices?: boolean | number;
   giftHideSender?: boolean | number;

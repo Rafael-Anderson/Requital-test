@@ -7,6 +7,7 @@ import { App } from 'supertest/types';
 import type { RowDataPacket } from 'mysql2/promise';
 import { AppModule } from '../src/app.module';
 import { DatabaseService } from '../src/database/database.service';
+import { MapsAlertService } from '../src/maps-health/maps-alert.service';
 import { verifySignupEmail } from './helpers/verify-signup-email';
 
 jest.setTimeout(120000);
@@ -549,6 +550,60 @@ describe('Maps degradation (e2e)', () => {
         ),
       ).toBe(false);
       expect(await rowsFor(otherSlug)).toHaveLength(0);
+    });
+
+    it('writes to every platform admin once a day, with nothing about a shopper', async () => {
+      const alerts = app.get(MapsAlertService);
+      // Far ahead of the clock, so rows left by other runs are out of its day.
+      const day = (n: number) =>
+        new Date(Date.UTC(2200, 0, 1) + n * 24 * 3_600_000);
+      await db.execute(`DELETE FROM platformalert WHERE name = 'maps_refused'`);
+      const mail = `maps-${runId}@requital.test`;
+      await db.execute(
+        `INSERT INTO platformadmin (email, passwordHash, name) VALUES (?, 'x', 'Maps')`,
+        [mail],
+      );
+      const mails: string[] = [];
+      const log = jest
+        .spyOn(console, 'log')
+        .mockImplementation((line: unknown) => {
+          if (String(line).startsWith(`[email:stub] to=${mail}`))
+            mails.push(String(line));
+        });
+      const seen = (at: Date, hits: number) =>
+        db.execute(
+          `INSERT INTO mapserrorlog (shopId, code, host, hitCount, lastSeenAt)
+           SELECT id, 'BillingNotEnabledMapError', ?, ?, ? FROM shop WHERE subdomain = ?
+           ON DUPLICATE KEY UPDATE hitCount = VALUES(hitCount), lastSeenAt = VALUES(lastSeenAt)`,
+          [ownHost, hits, at, shopSlug],
+        );
+      try {
+        await seen(day(0), 2);
+        expect(await alerts.warnStaff(day(0))).toBe(0);
+        await seen(day(0), 3);
+        const sent = await Promise.all([1, 2, 3].map(() => alerts.warnStaff(day(0))));
+        expect(sent.filter((n) => n > 0)).toHaveLength(1);
+        expect(mails).toHaveLength(1);
+        expect(mails[0]).toContain('BillingNotEnabledMapError');
+        expect(mails[0]).toContain('Billing is off');
+        expect(mails[0]).toContain(ownHost);
+        expect(mails[0]).not.toContain(TYPED_ADDRESS);
+        await seen(day(0.5), 9);
+        expect(await alerts.warnStaff(day(0.5))).toBe(0);
+        await seen(day(1), 12);
+        expect(await alerts.warnStaff(day(1))).toBeGreaterThan(0);
+        // Nobody reports it any more: silence.
+        expect(await alerts.warnStaff(day(3))).toBe(0);
+        expect(mails).toHaveLength(2);
+      } finally {
+        log.mockRestore();
+        await db.execute(`DELETE FROM platformadmin WHERE email = ?`, [mail]);
+        await db.execute(`DELETE FROM platformalert WHERE name = 'maps_refused'`);
+        await db.execute(
+          `DELETE FROM mapserrorlog WHERE code = 'BillingNotEnabledMapError' AND host = ?`,
+          [ownHost],
+        );
+      }
     });
 
     it('an unknown shop is a 404', async () => {

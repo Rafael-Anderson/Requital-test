@@ -9,6 +9,7 @@ import {
   createDraftOrder,
   getCustomer,
   getRegions,
+  getShopBasics,
   listCustomers,
   listOutlets,
   listProductsPage,
@@ -73,6 +74,10 @@ export function buildDraftPayload(form: {
   receiverName: string;
   receiverPhone: string;
   receiverMessage: string;
+  // The shop offers gift options: somebody else receiving it makes it a gift.
+  giftOptions: boolean;
+  giftHidePrices: boolean;
+  giftHideSender: boolean;
   discountMode: "none" | "code" | "manual";
   discountCode: string;
   orderDiscountType: "percent" | "fixed";
@@ -107,9 +112,16 @@ export function buildDraftPayload(form: {
     area: delivery ? form.area.trim() || undefined : undefined,
     deliveryDate: form.deliveryDate || undefined,
     deliveryTimeSlot: form.deliveryTimeSlot.trim() || undefined,
-    receiverName: form.receiverOn ? form.receiverName.trim() || undefined : undefined,
-    receiverPhone: form.receiverOn ? form.receiverPhone.trim() || undefined : undefined,
+    receiverName: form.receiverOn ? form.receiverName.trim() || undefined : null,
+    receiverPhone: form.receiverOn ? form.receiverPhone.trim() || undefined : null,
     receiverMessage: form.receiverMessage.trim() || undefined,
+    ...(form.giftOptions
+      ? {
+          isGift: form.receiverOn,
+          giftHidePrices: form.receiverOn && form.giftHidePrices,
+          giftHideSender: form.receiverOn && form.giftHideSender,
+        }
+      : {}),
     discountCode: form.discountMode === "code" ? form.discountCode.trim() || null : null,
     orderDiscountType: form.discountMode === "manual" ? form.orderDiscountType : null,
     ...(form.discountMode === "manual"
@@ -184,6 +196,9 @@ export default function DraftOrderBuilder({
   const [receiverName, setReceiverName] = useState(draft?.receiverName ?? "");
   const [receiverPhone, setReceiverPhone] = useState(draft?.receiverPhone ?? "");
   const [receiverMessage, setReceiverMessage] = useState(draft?.receiverMessage ?? "");
+  const [giftOptions, setGiftOptions] = useState(false);
+  const [giftHidePrices, setGiftHidePrices] = useState(draft?.isGift ? !!draft.giftHidePrices : true);
+  const [giftHideSender, setGiftHideSender] = useState(!!draft?.giftHideSender);
 
   const [discountMode, setDiscountMode] = useState<"none" | "code" | "manual">(
     draft?.orderDiscountType ? "manual" : draft?.discountCode ? "code" : "none",
@@ -230,6 +245,9 @@ export default function DraftOrderBuilder({
     getRegions()
       .then(setRegionsRes)
       .catch(() => setRegionsRes(null));
+    getShopBasics()
+      .then((s) => setGiftOptions(s.giftOptions === true))
+      .catch(() => undefined);
     if (customerId && !draft) {
       getCustomer(customerId)
         .then((c) => {
@@ -272,6 +290,7 @@ export default function DraftOrderBuilder({
     return () => clearTimeout(timer);
   }, [productQuery, outletId]);
 
+  const receiverLabel = giftOptions ? "It is a gift for someone else" : "Receiver is someone else";
   const form = {
     outletId,
     customerName,
@@ -287,6 +306,9 @@ export default function DraftOrderBuilder({
     receiverName,
     receiverPhone,
     receiverMessage,
+    giftOptions,
+    giftHidePrices,
+    giftHideSender,
     discountMode,
     discountCode,
     orderDiscountType,
@@ -548,13 +570,29 @@ export default function DraftOrderBuilder({
           <Input label="Email (optional)" type="email" value={customerEmail} onChange={(e) => setCustomerEmail(e.target.value)} />
         </div>
         <div className="flex items-center gap-3">
-          <Toggle checked={receiverOn} onChange={setReceiverOn} label="Receiver is someone else" />
-          <span className="text-sm">Receiver is someone else</span>
+          <Toggle checked={receiverOn} onChange={setReceiverOn} label={receiverLabel} />
+          <span className="text-sm">{receiverLabel}</span>
         </div>
         {receiverOn && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input label="Receiver name" value={receiverName} onChange={(e) => setReceiverName(e.target.value)} />
             <Input label="Receiver phone" type="tel" value={receiverPhone} onChange={(e) => setReceiverPhone(e.target.value)} />
+          </div>
+        )}
+        {receiverOn && giftOptions && (
+          <div className="space-y-3" data-testid="draft-gift">
+            {(
+              [
+                ["Do not show them prices", giftHidePrices, setGiftHidePrices],
+                ["Do not tell them who it is from", giftHideSender, setGiftHideSender],
+              ] as const
+            ).map(([label, on, set]) => (
+              <div key={label} className="flex items-center gap-3">
+                <Toggle checked={on} onChange={set} label={label} />
+                <span className="text-sm">{label}</span>
+              </div>
+            ))}
+            <p className="text-sm text-text-muted">Take the payment from the buyer: send a payment link, or mark the order as paid.</p>
           </div>
         )}
         <Textarea label="Gift message (optional)" value={receiverMessage} onChange={(e) => setReceiverMessage(e.target.value)} rows={2} />

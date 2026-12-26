@@ -9,6 +9,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push }),
 }));
 
+const basics = vi.hoisted(() => vi.fn().mockResolvedValue({}));
 const limits = vi.hoisted(() => ({ on: false, check: vi.fn() }));
 vi.mock("@/lib/order-limits", () => ({ useOrderLimitsOn: () => limits.on }));
 vi.mock("@/lib/api", () => ({
@@ -21,6 +22,7 @@ vi.mock("@/lib/api", () => ({
   createDraftOrder: vi.fn(),
   updateDraftOrder: vi.fn(),
   getRegions: vi.fn(),
+  getShopBasics: basics,
 }));
 
 import { createDraftOrder, getRegions, listOutlets, listProductsPage, previewDraftOrder } from "@/lib/api";
@@ -70,6 +72,9 @@ const baseForm = {
   receiverName: "",
   receiverPhone: "",
   receiverMessage: "",
+  giftOptions: false,
+  giftHidePrices: true,
+  giftHideSender: false,
   discountMode: "none" as const,
   discountCode: "",
   orderDiscountType: "percent" as const,
@@ -121,6 +126,17 @@ describe("draft builder payload and rules", () => {
     ]);
   });
 
+  it("a receiver is a gift only where gift options are on, and turning them off clears them", () => {
+    const other = { ...baseForm, receiverOn: true, receiverName: "Sara", receiverPhone: "0501112222" };
+    expect(buildDraftPayload(other)).not.toHaveProperty("isGift");
+    expect(buildDraftPayload({ ...other, giftOptions: true, giftHideSender: true })).toMatchObject({
+      receiverName: "Sara", isGift: true, giftHidePrices: true, giftHideSender: true,
+    });
+    expect(buildDraftPayload({ ...other, giftOptions: true, receiverOn: false })).toMatchObject({
+      receiverName: null, receiverPhone: null, isGift: false, giftHidePrices: false, giftHideSender: false,
+    });
+  });
+
   it("pickup sends no address, region or fee override", () => {
     const payload = buildDraftPayload({ ...baseForm, orderType: "pickup", feeOverrideOn: true, feeOverride: "5", feeOverrideReason: "x" });
     expect(payload.customerAddress).toBeUndefined();
@@ -131,6 +147,7 @@ describe("draft builder payload and rules", () => {
 describe("DraftOrderBuilder", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    basics.mockResolvedValue({});
   });
 
   it("adds a custom item and shows the bill split the backend priced", async () => {
@@ -181,6 +198,16 @@ describe("DraftOrderBuilder", () => {
     fireEvent.change(screen.getByLabelText("Add a product"), { target: { value: "Rose" } });
     fireEvent.click(await screen.findByRole("button", { name: "Add" }));
     expect(await screen.findByText(/5 requested, 3 in stock/, {}, { timeout: 2000 })).toBeInTheDocument();
+  });
+
+  it("asks what a gift's receiver may know, and says the buyer pays", async () => {
+    basics.mockResolvedValue({ giftOptions: true });
+    renderBuilder();
+    fireEvent.click(await screen.findByRole("switch", { name: "It is a gift for someone else" }));
+    expect(screen.queryByText("Receiver is someone else")).not.toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Do not show them prices" })).toBeChecked();
+    expect(screen.getByRole("switch", { name: "Do not tell them who it is from" })).not.toBeChecked();
+    expect(screen.getByText(/Take the payment from the buyer/)).toBeInTheDocument();
   });
 
   it("warns when the chosen time is full", async () => {

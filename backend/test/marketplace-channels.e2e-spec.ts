@@ -1659,6 +1659,21 @@ describe('Marketplace channels (E1)', () => {
       const after = await link(ca, recent.ext);
       expect(after.state).toBe('cleared_late');
       expect(after.lastError).toContain('accepted after you cleared it');
+
+      // The activity log says which order it was.
+      await db.execute(
+        `UPDATE channelorder SET displayId = IF(id = ?, 'D-5521', NULL) WHERE id IN (?, ?)`,
+        [late.id, late.id, recent.id],
+      );
+      const log = body<{ data: { entityId: number; entityName: string }[] }>(
+        await r()
+          .get('/audit-log?entityType=channelorder&pageSize=100')
+          .set(h(a))
+          .expect(200),
+      ).data;
+      const nameOf = (id: number) => log.find((e) => e.entityId === id)?.entityName;
+      expect(nameOf(late.id)).toBe('D-5521');
+      expect(nameOf(recent.id)).toBe(recent.ext);
     });
 
     it('an order says how to answer the marketplace, and one whose time has passed is not counted as waiting', async () => {

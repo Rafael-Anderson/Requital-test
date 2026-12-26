@@ -47,6 +47,7 @@ import {
   udoraWriteBackOnForOrder,
 } from '../udora/udora-writeback-queue';
 import { withTrackingToken } from '../common/token-hash';
+import { giftColumns } from '../common/order-gift';
 import { resolveOrderReceiver } from '../common/order-receiver';
 import { CustomersService } from '../customers/customers.service';
 import { AffiliateService } from '../affiliate/affiliate.service';
@@ -136,6 +137,8 @@ export interface DraftConversionOptions {
   markPaid?: boolean;
   // A fixed staff discount amount (replaces a discount code).
   manualDiscountAmount?: number;
+  // What the buyer of a gift was promised (common/order-gift.ts).
+  gift?: { isGift: boolean; giftHidePrices: boolean; giftHideSender: boolean };
   // Per line, the custom item's own name (undefined = the product's name).
   lineNames?: (string | undefined)[];
   // Card link: the order is announced after its payment session exists.
@@ -903,7 +906,8 @@ export class OrdersService {
           `UPDATE \`order\` SET draftOrderId = ?, createdByUserId = ?, adminSource = ?,
                   paymentMethod = ?, manualPaymentMethod = ?, manualPaymentReference = ?,
                   paymentStatus = IF(?, 'paid', paymentStatus),
-                  paymentLinkToken = ?, paymentLinkExpiresAt = ?
+                  paymentLinkToken = ?, paymentLinkExpiresAt = ?,
+                  isGift = ?, giftHidePrices = ?, giftHideSender = ?
             WHERE id = ? AND shopId = ?`,
           [
             draft.draftOrderId,
@@ -915,6 +919,7 @@ export class OrdersService {
             draft.markPaid ? 1 : 0,
             draft.paymentLinkToken ?? null,
             draft.paymentLinkExpiresAt ?? null,
+            ...giftColumns(draft.gift ?? {}),
             newOrderId,
             ctx.shopId,
           ],

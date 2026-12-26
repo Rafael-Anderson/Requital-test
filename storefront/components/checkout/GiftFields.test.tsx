@@ -41,6 +41,7 @@ import CheckoutLayout from "./CheckoutLayout";
 
 const Page = () => <CheckoutLayout {...useCheckoutForm()} />;
 const type = (label: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const GIFT = "Someone else, as a gift";
 const sara = { id: 7, name: "Sara", phone: "0501112222", address: "Villa 3", regionId: 1, regionName: "Dubai", area: "Jumeirah", latitude: null, longitude: null, hasOrder: false, occasions: [] };
 
 async function place() {
@@ -71,7 +72,7 @@ describe("gift options at checkout", () => {
     over.shop = { giftOptions: false };
     auth.customer = { name: "Omar", phone: "0509998888" };
     render(<Page />);
-    expect(screen.queryByLabelText("This is a gift")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(GIFT)).not.toBeInTheDocument();
     expect(screen.getByLabelText("Receiver is someone else")).toBeInTheDocument();
     type("Gift message (optional)", "Hello");
     const sent = await place();
@@ -83,7 +84,10 @@ describe("gift options at checkout", () => {
   it("asks who it is for, hides prices by default and then takes no payment at the door", async () => {
     render(<Page />);
     expect(screen.getByRole("button", { name: "Cash on delivery" })).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText("This is a gift"));
+    expect(screen.queryByLabelText("Receiver is someone else")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Me")).toBeChecked();
+    expect(screen.queryByLabelText("Receiver name")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText(GIFT));
     expect(screen.queryByRole("button", { name: "Cash on delivery" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Save this person/)).not.toBeInTheDocument();
     type("Receiver name", "Sara");
@@ -96,29 +100,31 @@ describe("gift options at checkout", () => {
     });
   });
 
-  it("gives payment at the door back when prices may be seen", () => {
+  it("is paid online even when prices may be seen, and gives the door back for oneself", () => {
     render(<Page />);
-    fireEvent.click(screen.getByLabelText("This is a gift"));
+    fireEvent.click(screen.getByLabelText(GIFT));
     fireEvent.click(screen.getByRole("checkbox", { name: /Don't show prices/ }));
+    expect(screen.queryByRole("button", { name: "Cash on delivery" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Me"));
     expect(screen.getByRole("button", { name: "Cash on delivery" })).toBeInTheDocument();
   });
 
-  it("does not promise hidden prices in a shop that is only paid at the door", async () => {
+  it("promises nothing in a shop that is only paid at the door, and says who pays", async () => {
     over.shop = { deliveryPaymentCardOnline: false };
     render(<Page />);
-    fireEvent.click(screen.getByLabelText("This is a gift"));
-    const box = screen.getByRole("checkbox", { name: /Don't show prices/ });
-    expect(box).toBeDisabled();
-    expect(box).not.toBeChecked();
+    fireEvent.click(screen.getByLabelText(GIFT));
+    expect(screen.queryByRole("checkbox", { name: /Don't show prices/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /Don't tell them/ })).not.toBeInTheDocument();
+    expect(screen.getByText("The person receiving it will be asked to pay.")).toBeInTheDocument();
     type("Receiver name", "Sara");
     type("Receiver phone", "0501112222");
-    expect(await place()).toMatchObject({ isGift: true, giftHidePrices: false, paymentMethod: "cash_on_delivery" });
+    expect(await place()).toMatchObject({ isGift: true, giftHidePrices: false, giftHideSender: false, paymentMethod: "cash_on_delivery" });
   });
 
   it("fills in a saved person, and forgets the link when the name is changed", async () => {
     auth.customer = { name: "Omar", phone: "0509998888" };
     render(<Page />);
-    fireEvent.click(screen.getByLabelText("This is a gift"));
+    fireEvent.click(screen.getByLabelText(GIFT));
     fireEvent.change(await screen.findByLabelText("Someone you saved"), { target: { value: "7" } });
     expect(screen.getByLabelText("Receiver name")).toHaveValue("Sara");
     expect(screen.getByLabelText("Full address")).toHaveValue("Villa 3");
@@ -134,7 +140,7 @@ describe("gift options at checkout", () => {
     auth.customer = { name: "Omar", phone: "0509998888" };
     rememberGiftFor("s", 7);
     render(<Page />);
-    await waitFor(() => expect(screen.getByLabelText("This is a gift")).toBeChecked());
+    await waitFor(() => expect(screen.getByLabelText(GIFT)).toBeChecked());
     expect(await place()).toMatchObject({ isGift: true, recipientId: 7, receiverName: "Sara", customerAddress: "Villa 3", regionId: 1 });
     await waitFor(() => expect(readGiftFor("s")).toBeNull());
   });

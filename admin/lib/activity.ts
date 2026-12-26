@@ -1,4 +1,5 @@
 import type { AuditLogEntry } from "./types";
+import { providerLabel } from "./channels";
 import { formatMoney } from "./money";
 
 // The activity log in plain words. Every action the backend records is named here; one
@@ -259,10 +260,19 @@ const KIND_NAMES: Record<string, string> = {
   maps_health: "Map",
 };
 
+// "Deliveroo order 5521": the number the marketplace itself shows for it.
+function marketplaceOrder(e: AuditLogEntry): string {
+  const { provider, externalOrderId } = obj(e.after);
+  const name = typeof provider === "string" ? `${providerLabel(provider)} order` : "Marketplace order";
+  const number = e.entityName || (typeof externalOrderId === "string" ? externalOrderId : "");
+  return number ? `${name} ${number}` : name;
+}
+
 // "Order #1024", "Red roses", "Whole shop". An id is only our own number, so it is never
 // passed off as an order number.
 export function subjectOf(e: AuditLogEntry): string {
   if (e.entityType === "order" && e.entityName) return `Order #${e.entityName}`;
+  if (e.entityType === "channelorder") return marketplaceOrder(e);
   if (e.entityName) return e.entityName;
   if (e.entityType === "shop") return "Whole shop";
   if (e.entityType === "auth") return "";

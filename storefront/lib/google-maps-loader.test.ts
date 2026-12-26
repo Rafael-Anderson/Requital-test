@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 describe("parseMapsErrorCode", () => {
-  it("extracts the four known codes from Google's console line", () => {
+  it("extracts the known codes from Google's console line", () => {
     for (const code of [
       "RefererNotAllowedMapError",
       "BillingNotEnabledMapError",
