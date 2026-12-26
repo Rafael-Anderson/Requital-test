@@ -40,3 +40,12 @@ Load test, 2026-12-25, on a four-core development machine that also ran the shop
 - Not covered: the payment gateways, the storefront's own page rendering, and the live server, which was not tested.
 
 Two things were in the way and are fixed. MySQL read the shop's whole history to count one day (now `FORCE INDEX (order_outletId_deliveryDate_idx)`; keep it). The job worker did at most 120 jobs a minute for all shops together, so messages fell behind (now `JobsWorkerService.drain`).
+
+## Telling the customer when staff move an order
+
+The "Move order" dialog has a "Tell the customer" tick box, on by default when the order has an email. `PATCH /orders/:id/schedule` with `tellCustomer: true` queues one email after the move has committed (`OrderNotificationsService.notifyOrderMoved`).
+
+- It goes to the buyer's own address. A gift's receiver is never written to and never named in it.
+- With no email the dialog says so and shows the buyer's phone number.
+- The answer's `told` is `sent`, `no_email`, `not_ours` (a marketplace or Shopify order) or `failed`. The admin never says the customer was told unless it is `sent`.
+- Staff ticked it for this one order, so it is sent even when the shop's automatic emails are off, like the email of a custom order.

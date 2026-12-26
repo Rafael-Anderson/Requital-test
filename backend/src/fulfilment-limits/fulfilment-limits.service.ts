@@ -13,6 +13,7 @@ import { isOutletPinned } from '../common/outlet-scope';
 import type { TenantContext } from '../common/tenant-context';
 import { trimDecimal } from '../database/decimal.util';
 import { DatabaseService } from '../database/database.service';
+import { OrderNotificationsService } from '../orders/order-notifications.service';
 import { orderTag, PushService } from '../push/push.service';
 import { zonedTimeToUtc } from '../riders/slot-time';
 import {
@@ -91,6 +92,7 @@ export class FulfilmentLimitsService {
     private readonly branchRoles: BranchRolesService,
     private readonly auditLog: AuditLogService,
     private readonly push: PushService,
+    private readonly notifications: OrderNotificationsService,
   ) {}
 
   // ------------------------------------------------------------- the rules
@@ -779,6 +781,7 @@ export class FulfilmentLimitsService {
       deliveryDate: string;
       deliveryTimeSlot: string;
       allowOverLimit?: boolean;
+      tellCustomer?: boolean;
     },
   ) {
     const rows = await this.db.query<RowDataPacket[]>(
@@ -846,6 +849,10 @@ export class FulfilmentLimitsService {
         slot: now.deliveryTimeSlot as string | null,
       };
     });
+    // After the commit: a message that cannot be queued never undoes the move.
+    const told = dto.tellCustomer
+      ? await this.notifications.notifyOrderMoved(ctx.shopId, orderId, before)
+      : null;
     await this.auditLog.logCtx(ctx, {
       action: 'order.rescheduled',
       entityType: 'order',
@@ -855,9 +862,10 @@ export class FulfilmentLimitsService {
         day: dto.deliveryDate,
         slot: dto.deliveryTimeSlot,
         ...(problems.length ? { overLimit: problems.map((p) => p.code) } : {}),
+        ...(told ? { customerTold: told === 'sent' } : {}),
       },
     });
-    return { ok: true };
+    return { ok: true, ...(told ? { told } : {}) };
   }
 
   // How full the coming days are, for one branch. Numbers: this one is for staff.

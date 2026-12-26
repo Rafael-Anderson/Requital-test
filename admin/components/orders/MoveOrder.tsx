@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import Button from "@/components/ui/Button";
+import Checkbox from "@/components/ui/Checkbox";
 import InlineErrorMessage from "@/components/ui/InlineErrorMessage";
 import Input from "@/components/ui/Input";
 import Modal from "@/components/ui/Modal";
@@ -55,6 +56,10 @@ export default function MoveOrderDialog({ order, onClose, onMoved }: { order: Or
   const [error, setError] = useState<string | null>(null);
   // What the date goes over: the next press takes it anyway.
   const [warning, setWarning] = useState<string | null>(null);
+  // The buyer, never the person who receives a gift.
+  const email = order.customerEmail?.trim() ?? "";
+  const imported = order.channel === "shopify";
+  const [tell, setTell] = useState(true);
   const way = order.orderType === "pickup" ? "pickup" : "delivery";
 
   useEffect(() => {
@@ -76,8 +81,10 @@ export default function MoveOrderDialog({ order, onClose, onMoved }: { order: Or
     setBusy(true);
     setError(null);
     try {
-      await moveOrder(order.id, { deliveryDate: day, deliveryTimeSlot: slot.trim(), ...(warning ? { allowOverLimit: true } : {}) });
-      toast(`Order #${order.shopOrderNumber} moved`);
+      const wantTold = tell && !!email && !imported;
+      const { told } = await moveOrder(order.id, { deliveryDate: day, deliveryTimeSlot: slot.trim(), ...(warning ? { allowOverLimit: true } : {}), ...(wantTold ? { tellCustomer: true } : {}) });
+      if (wantTold && told !== "sent") toast(`Order #${order.shopOrderNumber} moved, but the email could not be sent. Call the customer: ${order.customerPhone}`, "error");
+      else toast(`Order #${order.shopOrderNumber} moved${told === "sent" ? ". The customer is being emailed" : ""}`);
       onMoved();
       done();
     } catch (err) {
@@ -165,7 +172,29 @@ export default function MoveOrderDialog({ order, onClose, onMoved }: { order: Or
           </p>
         )}
         {error && <InlineErrorMessage>{error}</InlineErrorMessage>}
-        <p className="text-sm text-text-muted">The price stays the same. The customer gets no message about this, so tell them yourself.</p>
+        {email && !imported ? (
+          <div className="rounded-xl border border-border px-3.5 py-3 max-md:py-4">
+            <Checkbox label="Tell the customer" checked={tell} onChange={(e) => setTell(e.target.checked)} />
+            <p className="mt-1.5 text-sm break-words text-text-muted">
+              {tell ? (
+                <>
+                  Emails the new date and time to {order.customerName} (<bdi>{email}</bdi>), who placed the order.
+                </>
+              ) : (
+                "The customer gets no message about this, so tell them yourself."
+              )}
+              {tell && order.isGift && " The person receiving the gift is not told."}
+            </p>
+          </div>
+        ) : (
+          <p role="note" className="rounded-xl border border-border px-3.5 py-3 text-sm">
+            {imported ? "This order came from Shopify, so we don't email the customer." : "This customer left no email, so we can't tell them."} Call {order.customerName}:{" "}
+            <a href={`tel:${order.customerPhone}`} className="font-medium whitespace-nowrap text-accent-text underline underline-offset-2 max-md:inline-flex max-md:min-h-11 max-md:items-center dark:text-accent">
+              <bdi>{order.customerPhone}</bdi>
+            </a>
+          </p>
+        )}
+        <p className="text-sm text-text-muted">The price stays the same.</p>
       </div>
     </Modal>
   );

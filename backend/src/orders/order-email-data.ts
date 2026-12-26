@@ -51,7 +51,7 @@ function formatDateTime(date: Date, timeZone: string, locale: string): string {
   }
 }
 
-function formatDateKey(key: string, locale: string): string {
+export function formatDateKey(key: string, locale: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);
   if (!m) return key;
   const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12));

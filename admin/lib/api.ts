@@ -1570,8 +1570,8 @@ export function checkOrderLimits(input: { outletId: number; orderType: Way; day?
   if (input.slot) query.set("slot", input.slot);
   return apiFetch<{ problems: LimitProblem[] }>(`/shop/fulfilment-limits/check?${query}`);
 }
-export function moveOrder(id: number, data: { deliveryDate: string; deliveryTimeSlot: string; allowOverLimit?: boolean }) {
-  return apiFetch<{ ok: true }>(`/orders/${id}/schedule`, { method: "PATCH", body: JSON.stringify(data) });
+export function moveOrder(id: number, data: { deliveryDate: string; deliveryTimeSlot: string; allowOverLimit?: boolean; tellCustomer?: boolean }) {
+  return apiFetch<{ ok: true; told?: "sent" | "no_email" | "not_ours" | "failed" }>(`/orders/${id}/schedule`, { method: "PATCH", body: JSON.stringify(data) });
 }
 // A 409 that only asks "are you sure": staff may go over a limit.
 export const isOverLimit = (err: unknown): err is ApiError => err instanceof ApiError && err.code === "over_limit";

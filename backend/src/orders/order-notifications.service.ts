@@ -17,14 +17,18 @@ import { JobsService } from '../jobs/jobs.service';
 import { formatMoney } from '../common/money-format';
 import { storefrontUrl } from '../common/storefront-url';
 import {
+  orderMovedSubject,
   renderOrderConfirmationHtml,
   renderOrderConfirmationText,
+  renderOrderMovedHtml,
+  renderOrderMovedText,
   renderPeopleBlockHtml,
   renderPeopleBlockText,
   renderTrackBlockHtml,
   renderTrackBlockText,
 } from './order-email';
 import {
+  formatDateKey,
   loadDeliveryPhotoLinks,
   loadOrderEmailData,
   loadOrderReceiver,
@@ -197,6 +201,50 @@ export class OrderNotificationsService {
 </td></tr>
 </table>
 </td></tr></table>`;
+  }
+
+  // Staff moved the order to another date or time and asked for the customer to be
+  // told. Always the BUYER's own address, never the receiver of a gift. Staff ticked
+  // the box for this one order, so the shop's "automatic emails" switch does not
+  // apply (the same as emailing a custom order). Never throws: the order has moved.
+  async notifyOrderMoved(
+    shopId: number,
+    orderId: number,
+    was: { day: string | null; slot: string | null },
+  ): Promise<'sent' | 'no_email' | 'not_ours' | 'failed'> {
+    try {
+      if (await this.isMarketplaceOrder(shopId, orderId)) return 'not_ours';
+      const data = await loadOrderEmailData(this.db, shopId, orderId);
+      if (!data) return 'failed';
+      if (!data.customerEmail) return 'no_email';
+      const before = {
+        dateText: was.day
+          ? formatDateKey(was.day, data.rtl ? 'ar-AE-u-nu-latn' : 'en-GB')
+          : null,
+        slot: was.slot,
+      };
+      await this.jobsService.enqueue(
+        shopId,
+        'send_email',
+        {
+          to: data.customerEmail,
+          subject: orderMovedSubject(data),
+          bodyText: renderOrderMovedText(data, before),
+          html: renderOrderMovedHtml(data, before),
+          fromName: data.shopName,
+        },
+        // Moving it back and forth is a new message each time.
+        `order:${orderId}:moved-email:${Date.now()}`,
+      );
+      return 'sent';
+    } catch (err) {
+      logger.error(`order #${orderId}: moved email failed`, {
+        orderId,
+        shopId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return 'failed';
+    }
   }
 
   // SHP-5: the one-time code a customer reads to their driver. Returns which
