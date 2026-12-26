@@ -2,11 +2,11 @@ import type { AutoDiscount, LastGiftOrder, PaymentMethod } from "./types";
 import type { CartItem } from "./cart";
 import { computeAutoDiscountedPrice } from "./auto-discounts";
 
-// Paying at the door shows the person at the door the price. Mirrors
-// PAID_AT_THE_DOOR in backend/src/common/order-gift.ts.
-const PAID_AT_THE_DOOR: PaymentMethod[] = ["cash_on_delivery", "card_on_delivery"];
+// Whoever opens the door, or collects it, pays. Mirrors PAID_AT_THE_DOOR in
+// backend/src/common/order-gift.ts.
+const PAID_AT_THE_DOOR: PaymentMethod[] = ["cash_on_delivery", "card_on_delivery", "cash_on_pickup", "card_on_pickup"];
 
-export function methodsWithoutPrices(methods: PaymentMethod[]): PaymentMethod[] {
+export function methodsPaidBefore(methods: PaymentMethod[]): PaymentMethod[] {
   return methods.filter((m) => !PAID_AT_THE_DOOR.includes(m));
 }
 

@@ -157,7 +157,7 @@ export default function CheckoutLayout(state: CheckoutFormState) {
             <div className="space-y-3" data-testid="checkout-receiver">
               {gift.offered && <GiftToggle gift={gift} />}
               {gift.isGift && <SavedPeople gift={gift} />}
-              {!gift.needsReceiver && <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
+              {!gift.offered && <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
                 <input
                   id="checkout-receiver-other"
                   type="checkbox"
@@ -167,14 +167,17 @@ export default function CheckoutLayout(state: CheckoutFormState) {
                 />
                 Receiver is someone else
               </label>}
-              {receiverIsOther && (
+              {(gift.offered ? gift.isGift : receiverIsOther) && (
                 <div className="grid sm:grid-cols-2 gap-3" data-testid="checkout-receiver-fields">
+                  {gift.isGift && !gift.needsReceiver && (
+                    <p className="text-sm text-zinc-600 sm:col-span-2">Fill this in only if they collect it themselves.</p>
+                  )}
                   <div>
                     <label htmlFor="checkout-receiver-name" className="text-sm font-medium block mb-1">Receiver name</label>
                     <input
                       id="checkout-receiver-name"
                       autoComplete="off"
-                      required
+                      required={receiverIsOther}
                       maxLength={191}
                       value={receiverName}
                       onChange={(e) => {
@@ -189,7 +192,7 @@ export default function CheckoutLayout(state: CheckoutFormState) {
                     <input
                       id="checkout-receiver-phone"
                       autoComplete="off"
-                      required
+                      required={receiverIsOther}
                       type="tel"
                       inputMode="tel"
                       maxLength={20}

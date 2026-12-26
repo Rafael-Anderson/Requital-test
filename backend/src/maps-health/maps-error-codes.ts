@@ -6,6 +6,10 @@ export const MAPS_ERROR_CODES = [
   'BillingNotEnabledMapError',
   'InvalidKeyMapError',
   'ApiNotActivatedMapError',
+  'ExpiredKeyMapError',
+  'OverQuotaMapError',
+  'DeletedApiProjectMapError',
+  'ApiTargetBlockedMapError',
 ] as const;
 
 export type MapsErrorCode = (typeof MAPS_ERROR_CODES)[number];

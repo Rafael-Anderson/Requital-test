@@ -1409,6 +1409,8 @@ export interface ShopBasics {
   riderAccounts: boolean;
   // The owner has set an order limit or a special date.
   orderLimits?: boolean;
+  // Gift options are on for the shop.
+  giftOptions?: boolean;
 }
 
 // Fixed vocabulary — mirrors backend/src/common/permissions.ts exactly.
@@ -3259,6 +3261,11 @@ export interface DraftOrder {
   receiverName: string | null;
   receiverPhone: string | null;
   receiverMessage: string | null;
+  isGift?: boolean;
+  giftHidePrices?: boolean;
+  giftHideSender?: boolean;
+  // Why this gift cannot be paid by whoever receives it; null when cash is fine.
+  cashProblem?: string | null;
   discountCode: string | null;
   orderDiscountType: "percent" | "fixed" | null;
   orderDiscountValue: string | null;
@@ -3346,8 +3353,12 @@ export interface DraftOrderInput {
   orderType?: "delivery" | "pickup";
   deliveryDate?: string;
   deliveryTimeSlot?: string;
-  receiverName?: string;
-  receiverPhone?: string;
+  // null clears a receiver who was there before.
+  receiverName?: string | null;
+  receiverPhone?: string | null;
+  isGift?: boolean;
+  giftHidePrices?: boolean;
+  giftHideSender?: boolean;
   receiverMessage?: string;
   discountCode?: string | null;
   orderDiscountType?: "percent" | "fixed" | null;

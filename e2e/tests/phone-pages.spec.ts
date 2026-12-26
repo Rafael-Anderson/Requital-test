@@ -187,7 +187,7 @@ for (const who of ['guest', ...ROLES, 'platform'] as const) {
 const SIGNED_OUT = /^\/account\/(login|register|forgot-password|reset-password|verify-email)/;
 // Pages with a part that only shows after a tap.
 const STORE_MORE: Record<string, (page: Page) => Promise<unknown>> = {
-  '/checkout': (page) => page.getByLabel('This is a gift').check({ timeout: 10_000 }),
+  '/checkout': (page) => page.getByLabel('Someone else, as a gift').check({ timeout: 10_000 }),
   '/account/recipients': (page) => page.getByRole('button', { name: /^Edit / }).first().click({ timeout: 10_000 }),
 };
 const STORE_OPENS = ['Open menu', 'Search', 'Cart', 'Open cart', 'Filters', 'Filter', 'Sort', 'Gifts', 'Occasions', 'Show all menu'];

@@ -32,6 +32,7 @@ import AdminOrderSource from "@/components/AdminOrderSource";
 import { useAuth } from "@/lib/auth-context";
 import { canOpen, canWorkOrders } from "@/lib/access";
 import Money from "@/components/Money";
+import { GiftTag } from "@/components/GiftBanner";
 import { OverLimitTag } from "@/components/orders/MoveOrder";
 import DeliveryAssignmentTag from "@/components/orders/DeliveryAssignmentTag";
 import { sliderCashLine } from "@/lib/delivery-assignment";
@@ -317,6 +318,7 @@ function OrdersPageContent() {
                           <OrderSourceTag order={order} />
                           <DeliveryAssignmentTag assignment={order.deliveryAssignment} />
                           <RiderOfferTag offer={offerOf.get(order.id)} />
+                          <GiftTag order={order} />
                           <OverLimitTag order={order} />
                         </div>
                         {order.addressUnverified && (
