@@ -1,6 +1,7 @@
 import request from 'supertest';
 import type { Response } from 'supertest';
 import type { App } from 'supertest/types';
+import type { DatabaseService } from '../../src/database/database.service';
 
 // A logged-in storefront customer for e2e: registers through the real endpoint
 // and keeps the session + CSRF cookies it returns. supertest has no cookie jar
@@ -59,4 +60,17 @@ export function asCustomer(
 ) {
   const r = request(server)[method](path).set('Cookie', session.cookie);
   return method === 'get' ? r : r.set('X-CSRF-Token', session.csrf);
+}
+
+// Puts an already placed order on an account, for a spec that needs "a customer
+// with an order" and is not about how it got there (order-claim.e2e-spec.ts is).
+export async function giveOrderTo(
+  db: DatabaseService,
+  orderId: number,
+  customerId: number,
+): Promise<void> {
+  await db.execute(`UPDATE \`order\` SET customerId = ? WHERE id = ?`, [
+    customerId,
+    orderId,
+  ]);
 }

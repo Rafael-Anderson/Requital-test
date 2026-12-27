@@ -824,6 +824,21 @@ staff_report() {
   return 0
 }
 
+# Customer accounts and the orders on them that are older than the account. Shop ids
+# and counts only: names and email addresses are compared inside the database and
+# never printed.
+customer_account_report() {
+  local phase="$1" out
+  echo "customer account report ($phase) (read-only; shop ids and counts only):"
+  echo "  [shopId accounts accountsWithOlderOrders olderOrders sameEmail otherEmail otherEmailAndOtherName noEmailToCompare noEmailAndOtherName closedAccounts]:"
+  if out="$(db_query "SELECT c.shopId, SUM(c.passwordHash IS NOT NULL), IFNULL(SUM(e.n > 0), 0), IFNULL(SUM(e.n), 0), IFNULL(SUM(e.same > 0), 0), IFNULL(SUM(e.same = 0 AND e.mails > 0), 0), IFNULL(SUM(e.same = 0 AND e.mails > 0 AND e.names = 0), 0), IFNULL(SUM(e.same = 0 AND e.mails = 0), 0), IFNULL(SUM(e.same = 0 AND e.mails = 0 AND e.names = 0), 0), SUM(c.passwordHash IS NULL) FROM customer c LEFT JOIN (SELECT o.customerId, COUNT(*) AS n, IFNULL(SUM(o.customerEmail = a.email OR o.customerEmail = a.verifiedEmail), 0) AS same, IFNULL(SUM(o.customerEmail <> ''), 0) AS mails, SUM(TRIM(o.customerName) = TRIM(a.name)) AS names FROM \`order\` o JOIN customer a ON a.id = o.customerId WHERE a.passwordHash IS NOT NULL AND o.createdAt < a.registeredAt GROUP BY o.customerId) e ON e.customerId = c.id WHERE c.registeredAt IS NOT NULL GROUP BY c.shopId ORDER BY c.shopId" 2>/dev/null)"; then
+    if [ -n "$out" ]; then printf '%s\n' "$out" | tr '\t' ' ' | sed 's/^/    /'; else echo "    (none)"; fi
+  else
+    echo "    (query failed)"
+  fi
+  return 0
+}
+
 # Which live shops a change to the look of a section touches. Shop ids and the
 # section's own layout settings only.
 theme_report() {

@@ -141,7 +141,8 @@ describe('customer account takeover (W1, e2e)', () => {
 
   async function customerRow(shop: Shop, p: string): Promise<CustomerDb> {
     const rows = await db.query<CustomerDb[]>(
-      `SELECT * FROM customer WHERE shopId = ? AND phone = ?`,
+      // The account first, where a guest record shares the number.
+      `SELECT * FROM customer WHERE shopId = ? AND phone = ? ORDER BY (passwordHash IS NULL), id`,
       [shop.id, p],
     );
     return rows[0];
@@ -196,7 +197,7 @@ describe('customer account takeover (W1, e2e)', () => {
         `SELECT customerId, customerName, customerEmail FROM \`order\` WHERE id = ?`,
         [orderId],
       );
-      expect(orders[0].customerId).toBe(victim.session.customerId);
+      expect(orders[0].customerId).not.toBe(victim.session.customerId);
       expect(orders[0].customerName).toBe('Evil Eve');
       expect(orders[0].customerEmail).toBe(attackerEmail);
     });

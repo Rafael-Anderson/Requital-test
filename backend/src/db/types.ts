@@ -1089,6 +1089,9 @@ export interface CustomerRow {
   wishlist: unknown;
   createdAt: Date;
   passwordHash: string | null;
+  // Computed: 1 for a guest record, NULL for an account. Part of the unique key
+  // (shopId, phone, guestSlot): one guest record per number, any number of accounts.
+  guestSlot?: number | null;
   // Legacy BOOLEAN, never written by any code and no longer read. Trust lives in
   // verifiedEmail below.
   emailVerified: boolean;

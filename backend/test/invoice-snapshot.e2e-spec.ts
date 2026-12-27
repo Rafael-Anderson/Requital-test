@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { giveOrderTo } from './helpers/customer-session';
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
@@ -526,6 +527,11 @@ describe('Invoice snapshots (e2e)', () => {
       .post(`/public/${shop.slug}/auth/register`)
       .send({ phone, password: 'shopper123', name: 'Snapshot Shopper' })
       .expect(201);
+    await giveOrderTo(
+      db,
+      orderId,
+      body<{ customer: IdRow }>(registered).customer.id,
+    );
 
     const customerHtml = (
       await request(app.getHttpServer())

@@ -190,17 +190,27 @@ export class CustomerImportService {
     const wanted = new Set(
       parsed.rows.map((r) => r.phone).filter((p): p is string => p !== null),
     );
-    const idsByPhone = new Map<string, number[]>();
+    const byPhone = new Map<string, { id: number; account: boolean }[]>();
     const stored = await this.db.query<RowDataPacket[]>(
-      `SELECT id, phone FROM customer WHERE shopId = ?`,
+      `SELECT id, phone, passwordHash IS NOT NULL AS hasAccount FROM customer WHERE shopId = ?`,
       [ctx.shopId],
     );
     for (const row of stored) {
       const normal = normaliseCustomerPhone(String(row.phone), countryCode);
       if (normal === null || !wanted.has(normal)) continue;
-      const list = idsByPhone.get(normal) ?? [];
-      list.push(row.id as number);
-      idsByPhone.set(normal, list);
+      const list = byPhone.get(normal) ?? [];
+      list.push({ id: row.id as number, account: Boolean(row.hasAccount) });
+      byPhone.set(normal, list);
+    }
+    // An account and a guest record can share a number: the guest record is the
+    // merchant's own, so it is the one an import updates.
+    const idsByPhone = new Map<string, number[]>();
+    for (const [phone, list] of byPhone) {
+      const guests = list.filter((c) => !c.account);
+      idsByPhone.set(
+        phone,
+        (guests.length ? guests : list).map((c) => c.id),
+      );
     }
     const ids = [...new Set([...idsByPhone.values()].flat())];
     const details = new Map<number, ExistingCustomer>();

@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsEmail,
   IsNotEmpty,
   IsOptional,
@@ -16,8 +17,7 @@ export class RegisterCustomerDto {
 
   // Same shape as the storefront checkout's phone field (see
   // CreatePublicOrderDto.customerPhone) — registration and guest checkout
-  // must accept the same phone format since a registration is a claim
-  // against a row checkout could equally have created.
+  // accept the same phone format.
   @Matches(/^\+?[0-9][0-9\s-]{5,19}$/, {
     message:
       'phone must contain only digits, spaces, hyphens, and an optional leading +',
@@ -35,6 +35,11 @@ export class RegisterCustomerDto {
   @IsString()
   @MaxLength(64)
   phoneProof?: string;
+
+  // "This number has an account, but it is not mine": opens a separate account.
+  @IsOptional()
+  @IsBoolean()
+  separateAccount?: boolean;
 
   @IsString()
   @MinLength(8)

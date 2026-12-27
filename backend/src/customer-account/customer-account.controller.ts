@@ -24,6 +24,12 @@ import { SaveAddressDto } from './dto/save-address.dto';
 import { UpdateAddressDto } from './dto/update-address.dto';
 import { AddWishlistItemDto } from './dto/add-wishlist-item.dto';
 import { SetConsentDto } from './dto/set-consent.dto';
+import { OrderClaimService } from './order-claim.service';
+import {
+  ClaimByCodeDto,
+  ClaimByEmailDto,
+  ConfirmClaimDto,
+} from './dto/claim-orders.dto';
 import { LoyaltyService } from '../loyalty/loyalty.service';
 import { RedeemLoyaltyDto } from '../loyalty/dto/loyalty.dto';
 import { CustomerAuthGuard } from '../customer-auth/customer-auth.guard';
@@ -46,6 +52,7 @@ export class CustomerAccountController {
   constructor(
     private readonly customerAccountService: CustomerAccountService,
     private readonly loyaltyService: LoyaltyService,
+    private readonly orderClaim: OrderClaimService,
   ) {}
 
   // Also the storefront's bootstrap point for both "am I logged in" (see
@@ -93,6 +100,38 @@ export class CustomerAccountController {
   @Get('orders')
   listOrders(@CurrentCustomer() ctx: CustomerContext) {
     return this.customerAccountService.listOrders(ctx);
+  }
+
+  // Earlier guest orders, added only once the person proves they are theirs (see
+  // OrderClaimService). Tight limits: these take a code or an address someone typed.
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @HttpCode(200)
+  @Post('orders/add-by-code')
+  addOrderByCode(
+    @CurrentCustomer() ctx: CustomerContext,
+    @Body() dto: ClaimByCodeDto,
+  ) {
+    return this.orderClaim.claimByTrackingCode(ctx, dto.trackingCode);
+  }
+
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @HttpCode(202)
+  @Post('orders/add-by-email')
+  requestOrdersLink(
+    @CurrentCustomer() ctx: CustomerContext,
+    @Body() dto: ClaimByEmailDto,
+  ) {
+    return this.orderClaim.requestLink(ctx, dto.email);
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @HttpCode(200)
+  @Post('orders/add-by-email/confirm')
+  confirmOrdersLink(
+    @CurrentCustomer() ctx: CustomerContext,
+    @Body() dto: ConfirmClaimDto,
+  ) {
+    return this.orderClaim.confirmLink(ctx, dto.token);
   }
 
   @Get('orders/:id')

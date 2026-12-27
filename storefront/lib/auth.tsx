@@ -2,6 +2,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { loginCustomer, logoutCustomer, registerCustomer, getMyProfile } from "./api";
+import type { RegisterInput } from "./api";
+import { addRecentOrder } from "./recent-order";
 import { setSessionHint, shouldProbeSession } from "./session-hint";
 import type { Customer } from "./types";
 
@@ -9,13 +11,7 @@ interface AuthContextValue {
   customer: Customer | null;
   loading: boolean;
   login: (identifier: string, password: string) => Promise<void>;
-  register: (data: {
-    name: string;
-    phone: string;
-    email?: string;
-    password: string;
-    phoneProof?: string;
-  }) => Promise<void>;
+  register: (data: RegisterInput) => Promise<void>;
   logout: () => Promise<void>;
   // Re-fetches the profile and updates React state — called after a
   // profile edit so the header/account pages reflect it immediately
@@ -71,15 +67,17 @@ export function AuthProvider({ shopSlug, children }: { shopSlug: string; childre
     async (identifier: string, password: string) => {
       const result = await loginCustomer(shopSlug, { identifier, password });
       setSessionHint(shopSlug, true);
+      await addRecentOrder(shopSlug);
       setCustomer(result.customer);
     },
     [shopSlug],
   );
 
   const register = useCallback(
-    async (data: { name: string; phone: string; email?: string; password: string; phoneProof?: string }) => {
+    async (data: RegisterInput) => {
       const result = await registerCustomer(shopSlug, data);
       setSessionHint(shopSlug, true);
+      await addRecentOrder(shopSlug);
       setCustomer(result.customer);
     },
     [shopSlug],

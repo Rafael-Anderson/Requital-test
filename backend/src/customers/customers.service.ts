@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { findCustomerByPhone } from './customer-by-phone';
 import type { RowDataPacket } from 'mysql2/promise';
 import { DatabaseService } from '../database/database.service';
 import { buildSetClause } from '../database/update.util';
@@ -49,7 +50,8 @@ export class CustomersService {
   // Shared by both the storefront checkout flow (PublicService) and
   // admin-entered orders (OrdersService) — the one place phone-matching
   // logic lives, so the two paths can never drift apart. Matches by phone
-  // within the shop (never globally).
+  // within the shop (never globally), and only a guest record or an account that
+  // proved the number (findCustomerByPhone).
   //
   // A MATCH IS NEVER WRITTEN TO. The phone number is not a credential: anyone
   // who knows it can place an order with it, and this used to copy the name and
@@ -65,12 +67,9 @@ export class CustomersService {
     shopId: number,
     data: { name: string; phone: string; email?: string | null; language?: string },
   ) {
-    const existingRows = await this.db.query<(CustomerRow & RowDataPacket)[]>(
-      `SELECT * FROM customer WHERE shopId = ? AND phone = ?`,
-      [shopId, data.phone],
-    );
-    if (existingRows[0]) {
-      return existingRows[0];
+    const existing = await findCustomerByPhone(this.db, shopId, data.phone);
+    if (existing) {
+      return existing;
     }
     // A phone that belonged to a customer who was merged into another one
     // resolves to that customer, so merging is not undone by the next order.
@@ -101,11 +100,8 @@ export class CustomersService {
       // data. Re-fetch and resolve to the winner's row (unchanged, like any
       // other match).
       if (isDuplicateKeyError(error)) {
-        const winnerRows = await this.db.query<(CustomerRow & RowDataPacket)[]>(
-          `SELECT * FROM customer WHERE shopId = ? AND phone = ?`,
-          [shopId, data.phone],
-        );
-        return winnerRows[0];
+        const winner = await findCustomerByPhone(this.db, shopId, data.phone);
+        if (winner) return winner;
       }
       throw error;
     }
@@ -258,8 +254,10 @@ export class CustomersService {
       });
       if (set) {
         await this.db.execute(
-          `UPDATE customer SET ${set.setClause} WHERE id = ?`,
-          [...set.params, id],
+          // A proof belongs to the number it was given for. Read before the new
+          // number is written (MySQL assigns left to right).
+          `UPDATE customer SET phoneVerifiedAt = IF(? IS NULL OR phone = ?, phoneVerifiedAt, NULL), ${set.setClause} WHERE id = ?`,
+          [dto.phone ?? null, dto.phone ?? null, ...set.params, id],
         );
       }
       const rows = await this.db.query<(CustomerRow & RowDataPacket)[]>(

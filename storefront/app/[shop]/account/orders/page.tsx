@@ -10,6 +10,7 @@ import { formatPriceAmount } from "@/lib/currency";
 import { orderStatusLabel } from "@/lib/order-confirmation";
 import type { CustomerOrderSummary } from "@/lib/types";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
+import AddEarlierOrders from "@/components/AddEarlierOrders";
 import CurrencySymbol from "@/components/CurrencySymbol";
 import { useT, localeFor, useLanguage } from "@/lib/i18n";
 
@@ -27,12 +28,13 @@ export default function OrderHistoryPage() {
     if (!authLoading && !customer) router.replace(`${shopBasePath}/account/login`);
   }, [authLoading, customer, shopBasePath, router]);
 
+  const [reload, setReload] = useState(0);
   useEffect(() => {
     if (!customer) return;
     getMyOrders(shopSlug)
       .then(setOrders)
       .catch((err) => setError(err instanceof Error ? err.message : t("Failed to load orders")));
-  }, [shopSlug, customer]);
+  }, [shopSlug, customer, reload]);
 
   if (authLoading || !customer) {
     return <p className="text-zinc-500">{t("Loading…")}</p>;
@@ -72,6 +74,8 @@ export default function OrderHistoryPage() {
           </Link>
         ))}
       </div>
+
+      {orders !== null && <AddEarlierOrders onAdded={() => setReload((n) => n + 1)} />}
     </StorefrontPageShell>
   );
 }

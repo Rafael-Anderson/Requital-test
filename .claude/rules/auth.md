@@ -24,6 +24,8 @@ Background: `docs/reference/auth-and-platform-admin.md`, `docs/reference/staff-a
 **Platform admin.** Not `user` rows; created only by CLI. `PlatformAdminGuard` answers 404 to every failure, so use `@Public()` with `@UseGuards(PlatformAdminGuard)`. The audit row commits with the action.
 
 **Customers**
+- Registering never touches the guest record with that phone. Earlier orders join an account only through `OrderClaimService`, one proof at a time (tracking code plus the same phone, or a link to the email on the order opened in the same session). Orders on another account never move.
+- Several accounts may share a phone or an unconfirmed email; the password decides which one a login opens. A signed-in checkout belongs to the account.
 - Checkout never edits a matched customer row: matching is by phone alone, and overwriting the email was an account takeover.
 - Password reset mails `verifiedEmail` only; `CustomerEmailVerificationService.confirm` is its only writer. Verified, unverified and unknown addresses answer alike.
 - Deleting an account anonymises the row. Clearing `passwordHash` is what ends its sessions.

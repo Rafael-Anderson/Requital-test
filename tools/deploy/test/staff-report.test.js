@@ -44,3 +44,13 @@ test('delivery time report: only SELECTs, no personal column, and a failure does
   assert.doesNotMatch(sql[1], /\b(email|phone|user|trn)\b/i);
   assert.match(run('return 1', 'delivery_time_report'), /\(query failed\)/);
 });
+
+test('customer account report: one SELECT of sums by shop, and a failure does not stop the run', () => {
+  const sql = run('echo "SQL: $1"', 'customer_account_report').split('\n').filter((l) => l.includes('SQL: '));
+  assert.equal(sql.length, 1);
+  // Everything printed is the shop id or a SUM.
+  const columns = /SQL: SELECT (.*?) FROM customer c LEFT JOIN/.exec(sql[0])[1];
+  assert.match(columns, /^c\.shopId, SUM\(/);
+  assert.doesNotMatch(columns, /\b(email|customerEmail|name|customerName|phone|verifiedEmail)\b/);
+  assert.match(run('return 1', 'customer_account_report'), /\(query failed\)/);
+});

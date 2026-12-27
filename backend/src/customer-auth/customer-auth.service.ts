@@ -11,7 +11,12 @@ import { randomUUID } from 'crypto';
 import * as bcrypt from 'bcryptjs';
 import { requestLanguage } from '../common/request-language';
 import { DatabaseService } from '../database/database.service';
-import type { ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import type {
+  PoolConnection,
+  ResultSetHeader,
+  RowDataPacket,
+} from 'mysql2/promise';
+import { isLockConflict } from '../database/mysql-errors';
 import type { CustomerRow, ShopRow } from '../db/types';
 import { generateOpaqueToken, hashToken } from '../common/token-hash';
 import { JobsService } from '../jobs/jobs.service';
@@ -29,6 +34,8 @@ import { PhoneOtpService } from './phone-otp.service';
 import { normalizePhoneToE164 } from '../common/phone';
 
 const BCRYPT_ROUNDS = 10;
+// Accounts one sign-in may be checked against.
+const LOGIN_CANDIDATES = 8;
 const ACCESS_TOKEN_LIFETIME = '15m';
 const ACCESS_TOKEN_LIFETIME_SECONDS = 15 * 60;
 const REFRESH_TOKEN_LIFETIME_DAYS = 30;
@@ -50,19 +57,21 @@ export class CustomerAuthService {
     private readonly phoneOtp: PhoneOtpService,
   ) {}
 
-  // "Register" is "claim" — find the [shopId, phone] row guest checkout
-  // would also match (see CustomersService.findOrCreateForOrder, the exact
-  // same key) and set a password on it, rather than creating a second
-  // linked entity. A row with no prior order history simply doesn't exist
-  // yet and is created fresh with the password already set.
+  // Registering creates a NEW account and shows nothing that existed before it. A
+  // phone number is not a credential: anyone can type one, so earlier guest orders
+  // stay on the guest record until the person proves each is theirs
+  // (CustomerOrderClaimService). The one exception is a shop with the phone code
+  // on, where control of the number was just proven.
+  //
+  // A number (or an unconfirmed email) another account typed never blocks the
+  // person it belongs to: they are told an account exists, and can open their own
+  // with `separateAccount` and an email address.
   async register(shopSlug: string, dto: RegisterCustomerDto) {
     const shop = await this.resolveShop(shopSlug);
 
     // Phone OTP (flag per shop, off by default). When on, EVERY registration needs
-    // a proof of control of this phone, not only the claim of a row with history:
-    // a row created here for a number nobody proved would later be matched by that
-    // person's guest checkout and hand their orders to this account. Checked first
-    // so an unproven caller learns nothing from the conflicts below.
+    // a proof of control of this phone. Checked first so an unproven caller learns
+    // nothing from the conflicts below.
     const otpRequired = await this.phoneOtp.isRequired(shop.id);
     const proofPhone = otpRequired
       ? normalizePhoneToE164(dto.phone, shop.countryCode)
@@ -71,34 +80,7 @@ export class CustomerAuthService {
       await this.phoneOtp.assertProofValid(shop.id, proofPhone, dto.phoneProof);
     }
 
-    if (dto.email) {
-      // No DB-level unique constraint on (shopId, email) — see
-      // schema.prisma's comment on `customer` — so this is an app-level
-      // check, scoped to already-registered accounts only (two different
-      // guest checkouts sharing an email is harmless and pre-existing;
-      // login-by-email needs uniqueness only among *registered* rows).
-      const emailTakenRows = await this.db.query<RowDataPacket[]>(
-        `SELECT id FROM customer WHERE shopId = ? AND email = ? AND passwordHash IS NOT NULL`,
-        [shop.id, dto.email],
-      );
-      if (emailTakenRows.length > 0) {
-        throw new ConflictException(
-          'An account with this email already exists',
-        );
-      }
-    }
-
-    const existingRows = await this.db.query<(CustomerRow & RowDataPacket)[]>(
-      `SELECT * FROM customer WHERE shopId = ? AND phone = ?`,
-      [shop.id, dto.phone],
-    );
-    const existing = existingRows[0];
-    if (existing?.passwordHash) {
-      throw new ConflictException(
-        'An account with this phone number already exists',
-      );
-    }
-
+    await this.assertCanRegister(shop.id, dto, otpRequired);
     await this.passwordPolicy.assertAcceptable(dto.password, {
       email: dto.email,
       name: dto.name,
@@ -111,46 +93,13 @@ export class CustomerAuthService {
       // Single use: the compare-and-swap decides between concurrent registers.
       await this.phoneOtp.consumeProof(shop.id, proofPhone, dto.phoneProof);
     }
-    let customerId: number;
-    if (existing) {
-      // Compare-and-swap on passwordHash IS NULL: two concurrent claims of one
-      // row cannot both win, the loser gets the same 409 as an existing account.
-      const claimed = await this.db.execute(
-        `UPDATE customer SET passwordHash = ?, registeredAt = ?, name = ?, email = ?, verifiedEmail = NULL, emailVerifiedAt = NULL WHERE id = ? AND passwordHash IS NULL`,
-        [
-          passwordHash,
-          new Date(),
-          // A guest checkout's captured name/email might be stale or
-          // absent by the time they register — the name/email given at
-          // registration wins. The email is unproven either way (the
-          // verified columns are cleared above: a claimed row never inherits
-          // trust) until the link sent below is clicked.
-          dto.name,
-          dto.email ?? existing.email,
-          existing.id,
-        ],
-      );
-      if (claimed.affectedRows === 0) {
-        throw new ConflictException(
-          'An account with this phone number already exists',
-        );
-      }
-      customerId = existing.id;
-    } else {
-      const result = await this.db.execute(
-        `INSERT INTO customer (shopId, name, phone, email, passwordHash, registeredAt, language)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [shop.id, dto.name, dto.phone, dto.email ?? null, passwordHash, new Date(), requestLanguage()],
-      );
-      customerId = result.insertId;
-    }
 
-    if (otpRequired) {
-      await this.db.execute(
-        `UPDATE customer SET phoneVerifiedAt = ? WHERE id = ? AND shopId = ?`,
-        [new Date(), customerId, shop.id],
-      );
-    }
+    const customerId = await this.createAccount(
+      shop.id,
+      dto,
+      passwordHash,
+      otpRequired,
+    );
     const customer = await this.findCustomerByIdOrThrow(customerId);
     // A send problem must not fail the registration that already succeeded.
     await this.emailVerification
@@ -159,47 +108,157 @@ export class CustomerAuthService {
     return this.issueTokenPair(customer);
   }
 
+  // The refusals a person sees while registering. `conn` re-checks them under lock.
+  private async assertCanRegister(
+    shopId: number,
+    dto: RegisterCustomerDto,
+    phoneProven: boolean,
+    conn?: PoolConnection,
+  ) {
+    const read = async (sql: string, params: string[]) =>
+      conn
+        ? (await conn.query<RowDataPacket[]>(`${sql} FOR UPDATE`, [shopId, ...params]))[0]
+        : await this.db.query<RowDataPacket[]>(sql, [shopId, ...params]);
+    if (dto.email) {
+      const confirmed = await read(
+        `SELECT id FROM customer WHERE shopId = ? AND verifiedEmail = ? AND passwordHash IS NOT NULL`,
+        [dto.email],
+      );
+      // Whoever confirmed it can read that inbox, so this is the person's own
+      // account and "forgot password" gets them back in.
+      if (confirmed.length > 0) {
+        throw new ConflictException('An account with this email already exists');
+      }
+    }
+    const samePhone = await read(
+      `SELECT id, phoneVerifiedAt FROM customer WHERE shopId = ? AND phone = ? AND passwordHash IS NOT NULL`,
+      [dto.phone],
+    );
+    if (phoneProven) {
+      if (samePhone.some((c) => c.phoneVerifiedAt != null)) {
+        throw new ConflictException(
+          'An account with this phone number already exists',
+        );
+      }
+      return;
+    }
+    if (dto.separateAccount) {
+      if (samePhone.length > 0 && !dto.email) {
+        throw new BadRequestException(
+          'Add your email address to open a separate account',
+        );
+      }
+      return;
+    }
+    if (samePhone.length > 0) {
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'account_exists',
+        message: 'An account with this phone number already exists',
+      });
+    }
+    if (dto.email && !conn) {
+      const sameEmail = await read(
+        `SELECT id FROM customer WHERE shopId = ? AND email = ? AND passwordHash IS NOT NULL LIMIT 1`,
+        [dto.email],
+      );
+      if (sameEmail.length > 0) {
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'account_exists',
+          message: 'An account with this email already exists',
+        });
+      }
+    }
+  }
+
+  // Two submits of the same form both pass the first check. Here the second one
+  // either sees the first account or loses the lock race and looks again.
+  private async createAccount(
+    shopId: number,
+    dto: RegisterCustomerDto,
+    passwordHash: string,
+    phoneProven: boolean,
+  ): Promise<number> {
+    const now = new Date();
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await this.db.transaction(async (conn) => {
+          await this.assertCanRegister(shopId, dto, phoneProven, conn);
+          if (phoneProven) {
+            // The number is proven, so its guest record becomes the account. The
+            // email is unproven either way: nothing inherits trust.
+            const [guest] = await conn.query<RowDataPacket[]>(
+              `SELECT id, email FROM customer WHERE shopId = ? AND phone = ? AND passwordHash IS NULL FOR UPDATE`,
+              [shopId, dto.phone],
+            );
+            if (guest[0]) {
+              await conn.query(
+                `UPDATE customer SET passwordHash = ?, registeredAt = ?, phoneVerifiedAt = ?, name = ?, email = ?, verifiedEmail = NULL, emailVerifiedAt = NULL
+                  WHERE id = ? AND passwordHash IS NULL`,
+                [passwordHash, now, now, dto.name, dto.email ?? guest[0].email, guest[0].id],
+              );
+              return guest[0].id as number;
+            }
+          }
+          const [created] = await conn.query<ResultSetHeader>(
+            `INSERT INTO customer (shopId, name, phone, email, passwordHash, registeredAt, phoneVerifiedAt, language)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              shopId,
+              dto.name,
+              dto.phone,
+              dto.email ?? null,
+              passwordHash,
+              now,
+              phoneProven ? now : null,
+              requestLanguage(),
+            ],
+          );
+          return created.insertId;
+        });
+      } catch (error) {
+        if (!isLockConflict(error) || attempt === 3) throw error;
+      }
+    }
+  }
+
   // Per-account progressive login delay, mirroring AuthService.login's own
-  // mechanism (see its comment for the full DoS-safety reasoning — it
-  // applies identically here). A guest-only row (no passwordHash yet) is
-  // never tracked: there's no valid credential to eventually succeed with,
-  // so it's treated exactly like "no such account" always was, with no
-  // counter to maintain.
+  // mechanism (see its comment for the full DoS-safety reasoning, it applies
+  // identically here). Guest records are never looked at.
+  //
+  // Several accounts can carry the same phone number, or the same unconfirmed
+  // email, so the password decides which one this is. The confirmed ones come
+  // first and the list is short, so accounts opened with someone else's number can
+  // neither crowd theirs out nor turn one sign-in into many password checks.
   async login(shopSlug: string, dto: LoginCustomerDto) {
     const shop = await this.resolveShop(shopSlug);
-    const rows = await this.db.query<(CustomerRow & RowDataPacket)[]>(
-      // Registered accounts only, in a fixed order: a guest row that merely
-      // carries someone's email (checkout stores whatever was typed) must not
-      // shadow the real account, and when two registered rows could match, the
-      // phone, then the proven email, wins.
+    const id = dto.identifier;
+    const candidates = await this.db.query<(CustomerRow & RowDataPacket)[]>(
       `SELECT * FROM customer
         WHERE shopId = ? AND passwordHash IS NOT NULL
           AND (phone = ? OR email = ? OR verifiedEmail = ?)
-        ORDER BY (phone = ?) DESC, (verifiedEmail = ?) DESC, id ASC
-        LIMIT 1`,
-      [
-        shop.id,
-        dto.identifier,
-        dto.identifier,
-        dto.identifier,
-        dto.identifier,
-        dto.identifier,
-      ],
+        ORDER BY (verifiedEmail = ?) DESC, (phone = ? AND phoneVerifiedAt IS NOT NULL) DESC,
+                 (verifiedEmail IS NOT NULL) DESC, id ASC
+        LIMIT ${LOGIN_CANDIDATES}`,
+      [shop.id, id, id, id, id, id],
     );
-    const customer = rows[0];
 
-    if (customer?.passwordHash && isWithinLoginCooldown(customer)) {
-      throw new UnauthorizedException('Invalid phone/email or password');
+    let customer: (CustomerRow & RowDataPacket) | undefined;
+    const failed: number[] = [];
+    for (const candidate of candidates) {
+      if (isWithinLoginCooldown(candidate)) continue;
+      if (await bcrypt.compare(dto.password, candidate.passwordHash!)) {
+        customer = candidate;
+        break;
+      }
+      failed.push(candidate.id);
     }
-
-    if (
-      !customer?.passwordHash ||
-      !(await bcrypt.compare(dto.password, customer.passwordHash))
-    ) {
-      if (customer?.passwordHash) {
+    if (!customer) {
+      if (failed.length > 0) {
         await this.db.execute(
-          `UPDATE customer SET failedLoginAttempts = failedLoginAttempts + 1, lastFailedLoginAt = ? WHERE id = ?`,
-          [new Date(), customer.id],
+          `UPDATE customer SET failedLoginAttempts = failedLoginAttempts + 1, lastFailedLoginAt = ? WHERE id IN (${failed.map(() => '?').join(', ')})`,
+          [new Date(), ...failed],
         );
       }
       throw new UnauthorizedException('Invalid phone/email or password');

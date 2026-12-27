@@ -4,6 +4,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types';
 import type { RowDataPacket } from 'mysql2/promise';
 import type { DatabaseService } from '../src/database/database.service';
+import { giveOrderTo } from './helpers/customer-session';
 import { OccasionRemindersService } from '../src/gift-recipients/occasion-reminders.service';
 import { clearRecipientsOnOrders } from '../src/gift-recipients/recipient-privacy';
 import { PaymentSettingsService } from '../src/payments/payment-settings.service';
@@ -493,6 +494,7 @@ describe('Gift options (e2e)', () => {
         .expect(201);
       const done = orderId(await fx.storefrontOrder(shop, item, gift));
       const open = orderId(await fx.storefrontOrder(shop, item, gift));
+      for (const id of [done, open]) await giveOrderTo(db, id, s.id);
       await slip(shop, done);
       await request(http())
         .post('/invoices')
