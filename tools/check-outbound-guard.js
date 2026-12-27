@@ -18,6 +18,7 @@ const SRC = path.join(__dirname, '..', 'backend', 'src');
 const ALLOW = {
   'common/outbound-guard.ts': 'the guard itself',
   'common/safe-fetch.ts': 'downloads a merchant-supplied image URL, not a provider; has its own SSRF rules',
+  'ready-to-sell/web-look.ts': 'opens a shop\'s own public pages, not a provider; public addresses only in production',
   'common/nominatim.ts': 'public address lookup: no account, sends no order or merchant record',
   'common/password-policy/breach-check.ts': 'k-anonymity range lookup: no account, sends five hash characters',
   'common/error-tracking/http-error-tracking.provider.ts': 'our own webhook, called only when its URL is set',

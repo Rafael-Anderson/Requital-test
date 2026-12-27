@@ -32,4 +32,6 @@ export interface StorageProvider {
   // delivery). null when the key does not exist. Never builds a public or
   // pre-signed URL: the bytes are streamed through an authenticated endpoint.
   read(key: string): Promise<Buffer | null>;
+  // Bytes of the file without reading it, null when it does not exist.
+  size?(key: string): Promise<number | null>;
 }

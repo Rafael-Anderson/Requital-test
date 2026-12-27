@@ -149,6 +149,16 @@ export class StorageService {
     return bytes;
   }
 
+  // How many bytes a public "/uploads/..." image is, null when the file is gone. For
+  // the platform's own checks; the same limits as readPublicImage.
+  async publicImageSize(shopId: number, url: string): Promise<number | null> {
+    const key = url.startsWith('/uploads/') ? url.slice(9) : '';
+    const owner = extractShopIdFromKey(key);
+    if (key.includes('..') || isPrivateUploadPath(key) || (owner !== null && owner !== shopId)) return null;
+    if (this.provider.size) return this.provider.size(key);
+    return (await this.provider.read(key))?.length ?? null;
+  }
+
   // Copies an uploaded image and its _thumb/_medium variants to a new key in
   // the SAME shop's namespace (both keys are checked against shopId). The old
   // files are left in place, so any URL already handed out keeps working.

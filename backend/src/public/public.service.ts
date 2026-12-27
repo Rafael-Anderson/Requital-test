@@ -221,7 +221,7 @@ const PICKUP_PAYMENT_FLAGS = {
 // pickup uniformly once enabled (unlike card_online, which still has its
 // own separate delivery/pickup availability booleans), matching the "just a
 // visibility toggle" framing the settings page uses for all of these.
-const INDEPENDENT_ONLINE_PROVIDERS = ['paypal', 'tabby', 'tamara'] as const;
+export const INDEPENDENT_ONLINE_PROVIDERS = ['paypal', 'tabby', 'tamara'] as const;
 
 // Shape returned per product by loadPublicProductsWithRelations — replaces
 // the old Prisma-payload-derived PublicProductRow/toProductResponse split
