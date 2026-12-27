@@ -138,11 +138,11 @@ export const ARABIC: Record<string, string | Record<string, string>> = {
   "Maximum price": "أعلى سعر",
   "Show less": "عرض أقل",
   "Show {n} more": {
-    "one": "عرض 1 إضافية",
-    "two": "عرض 2 إضافيتين",
-    "few": "عرض {n} إضافية",
-    "many": "عرض {n} إضافية",
-    "other": "عرض {n} إضافية"
+    "one": "عرض واحدة أخرى",
+    "two": "عرض اثنتين أخريين",
+    "few": "عرض {n} أخرى",
+    "many": "عرض {n} أخرى",
+    "other": "عرض {n} أخرى"
   },
   "Search products…": "ابحث عن منتج…",
   "Search this collection": "ابحث في هذه المجموعة",
@@ -177,7 +177,7 @@ export const ARABIC: Record<string, string | Record<string, string>> = {
     "many": "{n} تقييماً",
     "other": "{n} تقييم"
   },
-  "Add to cart": "أضف للسلة",
+  "Add to cart": "أضف إلى السلة",
   "Add {name} to cart": "أضف {name} إلى السلة",
   "Add": "أضف",
   "Added ✓": "تمت الإضافة ✓",
@@ -266,10 +266,20 @@ export const ARABIC: Record<string, string | Record<string, string>> = {
   "Decrease quantity of {name}": "تقليل كمية {name}",
   "Remove {name} from cart": "إزالة {name} من السلة",
   "Maximum {n} per order": "الحد الأقصى {n} في الطلب الواحد",
-  "Maximum {n} items per order": "الحد الأقصى {n} منتج في الطلب الواحد",
-  "Maximum {n} gift cards per order": "الحد الأقصى {n} بطاقة هدية في الطلب الواحد",
-  "Maximum {orderCap} per order": "الحد الأقصى {orderCap} في الطلب الواحد",
-  "Maximum {orderCap} gift cards per order": "الحد الأقصى {orderCap} بطاقة هدية في الطلب الواحد",
+  "Maximum {n} items per order": {
+    "one": "الحد الأقصى منتج واحد في الطلب الواحد",
+    "two": "الحد الأقصى منتجان في الطلب الواحد",
+    "few": "الحد الأقصى {n} منتجات في الطلب الواحد",
+    "many": "الحد الأقصى {n} منتجاً في الطلب الواحد",
+    "other": "الحد الأقصى {n} منتج في الطلب الواحد"
+  },
+  "Maximum {n} gift cards per order": {
+    "one": "الحد الأقصى بطاقة هدية واحدة في الطلب الواحد",
+    "two": "الحد الأقصى بطاقتا هدية في الطلب الواحد",
+    "few": "الحد الأقصى {n} بطاقات هدية في الطلب الواحد",
+    "many": "الحد الأقصى {n} بطاقة هدية في الطلب الواحد",
+    "other": "الحد الأقصى {n} بطاقة هدية في الطلب الواحد"
+  },
   "Add a note for this item (optional)": "أضف ملاحظة لهذا المنتج (اختياري)",
   "Note for the shop (optional)": "ملاحظة للمتجر (اختياري)",
   "Note: {note}": "ملاحظة: {note}",
@@ -730,7 +740,13 @@ export const ARABIC: Record<string, string | Record<string, string>> = {
   "{product} requires choosing a gift card amount": "اختر مبلغ بطاقة الهدية {product}",
   "Not enough {product} in stock to fulfill this order": "الكمية المتوفرة من {product} لا تكفي لهذا الطلب",
   "{amount} is not a valid gift card amount for {product}": "{amount} مبلغ غير متاح لبطاقة الهدية {product}",
-  "Maximum {n} different items per order": "الحد الأقصى {n} منتج مختلف في الطلب الواحد",
+  "Maximum {n} different items per order": {
+    "one": "الحد الأقصى منتج واحد في الطلب الواحد",
+    "two": "الحد الأقصى منتجان مختلفان في الطلب الواحد",
+    "few": "الحد الأقصى {n} منتجات مختلفة في الطلب الواحد",
+    "many": "الحد الأقصى {n} منتجاً مختلفاً في الطلب الواحد",
+    "other": "الحد الأقصى {n} منتج مختلف في الطلب الواحد"
+  },
   "Maximum {n} per item per order": "الحد الأقصى {n} من كل منتج في الطلب الواحد",
   "Enter the name and phone of the person who gets the gift": "أدخل اسم ورقم هاتف الشخص الذي سيستلم الهدية",
   "Log in to use your store credit": "سجّل الدخول لاستخدام رصيدك في المتجر",
@@ -741,7 +757,13 @@ export const ARABIC: Record<string, string | Record<string, string>> = {
   "Delivery is not available to this address. It did not match any configured delivery zone": "التوصيل غير متاح إلى هذا العنوان",
   "Minimum order amount for this area is {amount}": "الحد الأدنى للطلب في هذه المنطقة {amount}",
   "Online card payment is not currently available": "الدفع بالبطاقة عبر الإنترنت غير متاح حالياً",
-  "You can save up to {n} people": "يمكنك حفظ {n} شخصاً كحد أقصى",
+  "You can save up to {n} people": {
+    "one": "يمكنك حفظ شخص واحد كحد أقصى",
+    "two": "يمكنك حفظ شخصين كحد أقصى",
+    "few": "يمكنك حفظ {n} أشخاص كحد أقصى",
+    "many": "يمكنك حفظ {n} شخصاً كحد أقصى",
+    "other": "يمكنك حفظ {n} شخص كحد أقصى"
+  },
   "{occasion}: choose a day that exists": "{occasion}: اختر يوماً صحيحاً",
   "No order to repeat": "لا يوجد طلب سابق لتكراره",
   "Recipient not found": "لم نجد هذا الشخص",
@@ -758,7 +780,13 @@ export const ARABIC: Record<string, string | Record<string, string>> = {
   "This confirmation link is invalid or has expired": "رابط التأكيد غير صالح أو انتهت صلاحيته",
   "This confirmation link has already been used": "سبق استخدام رابط التأكيد",
   "You can request your data once every 24 hours. Try again after {time}": "يمكنك طلب بياناتك مرة كل 24 ساعة. حاول بعد {time}",
-  "Your wishlist is full ({n} items). Remove one to add more.": "مفضلتك ممتلئة ({n} منتج). أزل منتجاً لإضافة غيره.",
+  "Your wishlist is full ({n} items). Remove one to add more.": {
+    "one": "مفضلتك ممتلئة (منتج واحد). أزل منتجاً لإضافة غيره.",
+    "two": "مفضلتك ممتلئة (منتجان). أزل منتجاً لإضافة غيره.",
+    "few": "مفضلتك ممتلئة ({n} منتجات). أزل منتجاً لإضافة غيره.",
+    "many": "مفضلتك ممتلئة ({n} منتجاً). أزل منتجاً لإضافة غيره.",
+    "other": "مفضلتك ممتلئة ({n} منتج). أزل منتجاً لإضافة غيره."
+  },
   "Password must be at least 8 characters.": "يجب ألا تقل كلمة المرور عن 8 أحرف.",
   "Password is too long: the limit is 72 bytes (characters outside basic Latin count for more than one).": "كلمة المرور طويلة جداً. اختر كلمة أقصر.",
   "Password must not be the same as your email, name or shop name.": "يجب ألا تكون كلمة المرور مثل بريدك أو اسمك أو اسم المتجر.",

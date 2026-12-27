@@ -2,7 +2,7 @@
 
 import type { ThemeEditorState } from "@/lib/useThemeEditor";
 
-/** Which language the preview and the panel show. Only for a shop that sells in Arabic. */
+/** Which language the preview and the panel show. Not shown while a shop without Arabic edits its English. */
 export default function LanguageChoice({ editor }: { editor: ThemeEditorState }) {
   return (
     <div role="group" aria-label="Language of the preview" className="flex shrink-0 rounded-lg bg-border-light p-0.5 dark:bg-white/10">

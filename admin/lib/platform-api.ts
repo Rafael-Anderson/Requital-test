@@ -663,3 +663,24 @@ export interface ShopIntegrationReadiness {
 export function getShopIntegrationReadiness(shopId: number) {
   return platformFetch<ShopIntegrationReadiness[]>(`/platform-admin/shops/${shopId}/integration-readiness`);
 }
+
+// On or off for every shop at once (Platform admin > Settings).
+export interface PlatformSwitch {
+  name: string;
+  title: string;
+  description: string;
+  enabled: boolean;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+export function listPlatformSwitches() {
+  return platformFetch<PlatformSwitch[]>("/platform-admin/switches");
+}
+
+export function setPlatformSwitch(name: string, enabled: boolean) {
+  return platformFetch<PlatformSwitch[]>(`/platform-admin/switches/${encodeURIComponent(name)}`, {
+    method: "PUT",
+    body: JSON.stringify({ enabled }),
+  });
+}

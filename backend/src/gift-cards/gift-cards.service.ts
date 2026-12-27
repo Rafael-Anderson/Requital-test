@@ -1,4 +1,4 @@
-import { languageFor, layOut, say, withoutMarks } from '../common/shopper-text';
+import { layOut, orderLanguage, say, withoutMarks } from '../common/shopper-text';
 import { shopNameIn } from '../translations/shop-name';
 import {
   ConflictException,
@@ -338,7 +338,7 @@ export class GiftCardsService {
          FROM \`order\` o JOIN shop s ON s.id = o.shopId WHERE o.id = ? AND o.shopId = ?`,
       [orderId, shopId],
     );
-    const lang = languageFor(about ?? {}, about?.language as string | null);
+    const lang = orderLanguage(about ?? {}, about?.language as string | null);
     const t = say(lang);
     const shop = await shopNameIn(query, shopId, shopName, lang);
     const thanks = (name: string) =>

@@ -852,6 +852,15 @@ export interface SubscriptioneventRow {
   createdAt: Date;
 }
 
+// A switch for the whole platform. No row = off.
+export interface PlatformswitchRow {
+  name: string;
+  enabled: boolean;
+  // platformadmin id
+  updatedBy: number | null;
+  updatedAt: Date;
+}
+
 export interface ShopfeatureoverrideRow {
   shopId: number;
   featureKey: string;

@@ -25,6 +25,7 @@ import {
 import { generateOpaqueToken } from '../common/token-hash';
 import { normalizeCustomDomain } from '../common/normalize';
 import { DomainsService } from '../domains/domains.service';
+import { ArabicAccessService } from '../translations/arabic-access.service';
 import { FeaturesService } from '../features/features.service';
 import type { TenantContext } from '../common/tenant-context';
 
@@ -45,6 +46,7 @@ export class ShopService {
     private readonly db: DatabaseService,
     private readonly domains: DomainsService,
     private readonly features: FeaturesService,
+    private readonly arabic: ArabicAccessService,
   ) {}
 
   async findOne(ctx: TenantContext) {
@@ -175,6 +177,20 @@ export class ShopService {
       const current = await this.findOne(ctx);
       if (current.country && current.country !== dto.country) {
         throw new ConflictException('Country cannot be changed once set.');
+      }
+    }
+
+    // Shoppers must not read Arabic that nobody has approved. Like the publish check, only
+    // off to on is gated: a shop that already has Arabic keeps it and can save as before.
+    if (dto.arabicEnabled || dto.invoiceBilingual) {
+      const current = await this.findOne(ctx);
+      const turnsOn =
+        (dto.arabicEnabled && !current.arabicEnabled) ||
+        (dto.invoiceBilingual && !current.invoiceBilingual);
+      if (turnsOn && !(await this.arabic.forShop(ctx.shopId)).allowed) {
+        throw new BadRequestException(
+          'Arabic is not available yet: Requital is still checking its own Arabic texts.',
+        );
       }
     }
 

@@ -72,6 +72,9 @@ export interface OrderForInvoice {
   // The tax registration number on the day of issue. Optional: an older snapshot has
   // none, and the document then prints none (it was issued without one).
   shopTrn?: string | null;
+  // Set at issue when the shop had a TRN: the title is then "Tax Invoice". Absent on every
+  // invoice issued before this existed, which stays "Invoice".
+  taxInvoice?: boolean;
   // Present when the shop asked for English and Arabic together on the day of issue, and
   // frozen with the rest. Absent = English only, as every earlier document is.
   arabic?: InvoiceArabic | null;
@@ -141,7 +144,7 @@ export class InvoicesService {
     const snapshot =
       dto.type === 'PACKING_SLIP'
         ? null
-        : await this.loadOrderForInvoice(order.id, ctx.shopId);
+        : this.titled(await this.loadOrderForInvoice(order.id, ctx.shopId));
 
     try {
       const invoiceId = await this.db.transaction(async (conn) => {
@@ -369,6 +372,10 @@ export class InvoicesService {
     };
   }
 
+  private titled(order: OrderForInvoice | null): OrderForInvoice | null {
+    return order?.shopTrn?.trim() ? { ...order, taxInvoice: true } : order;
+  }
+
   private async inArabic(
     shopId: number,
     order: RowDataPacket,
@@ -479,6 +486,7 @@ export class InvoicesService {
       shopAddress: order.shopAddress,
       shopEmail: order.shopEmail,
       shopTrn: order.shopTrn,
+      taxInvoice: invoice.type === 'INVOICE' && Boolean(order.taxInvoice),
       arabic: invoice.type === 'PACKING_SLIP' ? null : order.arabic,
       currency: invoice.currency,
       // What is still owed in cash: the total less the gift card and the store

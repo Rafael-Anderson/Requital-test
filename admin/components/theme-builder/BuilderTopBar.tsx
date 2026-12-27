@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, CloudAlert, ExternalLink, History, Loader2, Monitor, MoreHorizontal, Pencil, RotateCcw, Redo2, Search, Smartphone, Tablet, Undo2 } from "lucide-react";
+import { ArrowLeft, Check, CloudAlert, ExternalLink, History, Languages, Loader2, Monitor, MoreHorizontal, Pencil, RotateCcw, Redo2, Search, Smartphone, Tablet, Undo2 } from "lucide-react";
 import Button from "@/components/ui/Button";
 import DropdownMenu from "@/components/ui/DropdownMenu";
 import Tooltip from "@/components/ui/Tooltip";
@@ -107,6 +107,8 @@ export default function BuilderTopBar({ editor, shop }: { editor: ThemeEditorSta
     { label: "Redo", Icon: Redo2, run: redo, off: !canRedo, only: "md:hidden" },
     { label: "Earlier versions", Icon: History, run: () => setVersions(true) },
     { label: theme.publishedConfig ? "Go back to the published version" : "Undo everything", Icon: RotateCcw, run: () => void editor.discard(), off: !unpublished || (!theme.publishedConfig && !canUndo) },
+    // With Arabic off the owner can still write it here, so it is ready when it goes on.
+    ...(shop.arabicEnabled ? [] : [{ label: editor.arabic ? "Back to English" : "Write Arabic texts", Icon: Languages, run: () => editor.setArabic(!editor.arabic) }]),
     { label: "Rename this theme", Icon: Pencil, run: () => void rename() },
     { label: "Open my live shop", Icon: ExternalLink, run: () => window.open(storefrontUrlFor(shop), "_blank", "noopener") },
   ];
@@ -129,7 +131,7 @@ export default function BuilderTopBar({ editor, shop }: { editor: ThemeEditorSta
 
       <div className="hidden shrink-0 items-center gap-2 md:flex">
         <PreviewPageSelector previewPath={editor.previewPath} setPreviewPath={editor.setPreviewPath} />
-        {shop.arabicEnabled && <LanguageChoice editor={editor} />}
+        {(shop.arabicEnabled || editor.arabic) && <LanguageChoice editor={editor} />}
         <div role="group" aria-label="Preview size" className="flex shrink-0 rounded-lg bg-border-light p-0.5 dark:bg-white/10">
           {DEVICES.map(({ value, label, Icon }) => (
             <Tooltip key={value} label={label}>

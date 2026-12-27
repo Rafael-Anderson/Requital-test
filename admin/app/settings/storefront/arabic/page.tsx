@@ -61,7 +61,8 @@ export default function ArabicPage() {
           (settings ? (
             <ArabicSwitches
               value={settings}
-              reviewed={summary?.reviewed ?? null}
+              approved={summary?.approved ?? null}
+              mayTurnOn={summary?.mayTurnOn ?? null}
               missing={summary ? summary.groups.reduce((n, g) => n + g.missing, 0) : null}
               onChange={setSettings}
             />
@@ -77,7 +78,8 @@ export default function ArabicPage() {
               <span>
                 <span className="font-medium text-text-primary dark:text-zinc-100">Texts in your theme</span>
                 <span className="block text-xs text-text-faint max-md:text-sm">
-                  Headings and buttons on your pages. Open your theme and choose Arabic above the preview.
+                  Headings and buttons on your pages. Open your theme and choose{" "}
+                  {summary?.enabled === false ? "Write Arabic texts in its menu" : "Arabic above the preview"}.
                 </span>
               </span>
               <ChevronRight className="size-5 shrink-0 text-text-faint" aria-hidden="true" />

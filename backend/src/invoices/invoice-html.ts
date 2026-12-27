@@ -59,6 +59,8 @@ export interface InvoiceHtmlData {
   shopEmail: string | null;
   // Tax registration number; nothing is printed without one, or on a packing slip.
   shopTrn?: string | null;
+  // An invoice issued while the shop had a TRN is called "Tax Invoice". Frozen at issue.
+  taxInvoice?: boolean;
   // Set = the labels are printed in English and Arabic together.
   arabic?: InvoiceArabic | null;
   currency: string;
@@ -142,7 +144,9 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
       ? msg('Packing Slip')
       : data.type === 'CREDIT_NOTE'
         ? msg('Credit Note')
-        : msg('Invoice');
+        : data.taxInvoice
+          ? msg('Tax Invoice')
+          : msg('Invoice');
   const showMoney = data.type !== 'PACKING_SLIP';
   const isCod = data.order.paymentMethod === 'cash_on_delivery';
   const isPaid = data.order.paymentStatus === 'paid';

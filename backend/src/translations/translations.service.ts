@@ -9,6 +9,7 @@ import { neutraliseFormula } from '../exports/export-definitions';
 import { readTable } from '../common/table-file';
 import type { TenantContext } from '../common/tenant-context';
 import { DatabaseService } from '../database/database.service';
+import { ArabicAccessService } from './arabic-access.service';
 import { ArabicContentService } from './arabic-content.service';
 import type {
   ListTranslationsQueryDto,
@@ -22,7 +23,6 @@ import {
   type GroupKey,
   type Unit,
 } from './translation-groups';
-import { ARABIC_REVIEWED } from '../common/arabic.generated';
 import { sourceHash, type TranslatedType } from './translation-fields';
 
 export interface UnitWithArabic extends Unit {
@@ -49,21 +49,25 @@ export class TranslationsService {
     private readonly db: DatabaseService,
     private readonly content: ArabicContentService,
     private readonly auditLog: AuditLogService,
+    private readonly access: ArabicAccessService,
   ) {}
 
   async summary(ctx: TenantContext) {
-    const [units, shops] = await Promise.all([
+    const [units, shops, access] = await Promise.all([
       this.units(ctx.shopId),
       this.db.query<RowDataPacket[]>(
         `SELECT arabicEnabled, arabicFirst FROM shop WHERE id = ?`,
         [ctx.shopId],
       ),
+      this.access.forShop(ctx.shopId),
     ]);
     return {
       enabled: Boolean(shops[0]?.arabicEnabled),
       first: Boolean(shops[0]?.arabicFirst),
-      // Whether a native speaker has approved our own texts (i18n/shopper-arabic.json).
-      reviewed: ARABIC_REVIEWED,
+      // Whether Requital has approved its own Arabic texts, and whether this shop may turn
+      // Arabic on (approved, or let in early).
+      approved: access.approved,
+      mayTurnOn: access.allowed,
       groups: GROUP_KEYS.map((key) => {
         const own = units.filter((u) => u.group === key && !u.optional);
         return {

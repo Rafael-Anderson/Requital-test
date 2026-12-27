@@ -95,6 +95,7 @@ import { NewsletterModule } from './newsletter/newsletter.module';
 import { CampaignsModule } from './campaigns/campaigns.module';
 import { PlatformAuthModule } from './platform-auth/platform-auth.module';
 import { PlatformAdminModule } from './platform-admin/platform-admin.module';
+import { PlatformSwitchesModule } from './platform-switches/platform-switches.module';
 import { PlatformConfigModule } from './platform-config/platform-config.module';
 import { ChannelsModule } from './channels/channels.module';
 import { DeliverooWebhookLogService } from './channels/providers/deliveroo/deliveroo-webhook-log.service';
@@ -237,6 +238,7 @@ function isSignupRequest(context: ExecutionContext): boolean {
     PlatformAuthModule,
     PlatformAdminModule,
     PlatformConfigModule,
+    PlatformSwitchesModule,
     PasswordPolicyModule,
   ],
   controllers: [AppController],

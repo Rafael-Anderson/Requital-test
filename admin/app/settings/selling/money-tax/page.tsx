@@ -215,7 +215,7 @@ export default function MoneyTaxPage() {
                   setTrnError(undefined);
                 }}
               />
-              <p className="mt-1.5 text-xs text-text-faint">Printed on new invoices and credit notes. Leave it empty if you are not registered for VAT.</p>
+              <p className="mt-1.5 text-xs text-text-faint">Printed on new invoices and credit notes. New invoices are then titled Tax Invoice; ones already issued do not change. Leave it empty if you are not registered for VAT.</p>
             </div>
           </div>
         </Card>

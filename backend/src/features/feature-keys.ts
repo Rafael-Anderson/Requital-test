@@ -212,6 +212,14 @@ export const FEATURE_KEYS = {
     default: false,
     description: 'Rider accounts and order offers for the shop’s own riders',
   },
+  // Lets one shop turn Arabic on while the platform switch "arabic_texts_approved" is
+  // still off, for a test. Consumer: translations/arabic-access.service.ts.
+  arabic_early_access: {
+    source: 'table',
+    default: false,
+    description:
+      'Arabic before approval: this shop may turn Arabic on although the shopper texts are not approved yet (testing only)',
+  },
 } as const satisfies Record<string, FeatureDef>;
 
 export type FeatureKey = keyof typeof FEATURE_KEYS;

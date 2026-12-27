@@ -21,13 +21,15 @@ const HINT = "mt-1 text-xs text-text-faint max-md:text-sm";
 // Each switch saves at once.
 export default function ArabicSwitches({
   value,
-  reviewed,
+  approved,
+  mayTurnOn,
   missing,
   onChange,
 }: {
   value: ArabicSettings;
   // Null until the lists have loaded.
-  reviewed: boolean | null;
+  approved: boolean | null;
+  mayTurnOn: boolean | null;
   missing: number | null;
   onChange: (next: ArabicSettings) => void;
 }) {
@@ -49,7 +51,7 @@ export default function ArabicSwitches({
 
   async function turnOn() {
     const parts = [
-      reviewed === false && "Requital's own Arabic texts have not been checked by a native speaker yet.",
+      approved === false && "Requital's own Arabic texts have not been checked by a native speaker yet.",
       !!missing && `${missing} of your texts have no Arabic and will show in English.`,
     ].filter(Boolean);
     if (
@@ -59,6 +61,9 @@ export default function ArabicSwitches({
       return;
     await change({ arabicEnabled: true }, "Arabic is on. Shoppers see it within a minute.");
   }
+
+  // A shop that already sells in Arabic is never locked: it can turn it off and see why.
+  const locked = !value.arabicEnabled && mayTurnOn !== true;
 
   return (
     <Card>
@@ -73,14 +78,17 @@ export default function ArabicSwitches({
         <Toggle
           label="Sell in English and Arabic"
           checked={value.arabicEnabled}
-          disabled={busy}
+          disabled={busy || locked}
+          describedBy={approved === false ? "arabic-approval" : undefined}
           onChange={(on) => void (on ? turnOn() : change({ arabicEnabled: false }, "Arabic is off. Your Arabic texts are kept."))}
         />
       </div>
 
-      {reviewed === false && (
-        <p role="note" className="mt-4 rounded-xl bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800 dark:bg-amber-900/30 dark:text-amber-200">
-          Not checked yet: the Arabic for buttons, checkout and emails was written by Requital and no native speaker has approved it.
+      {approved === false && (
+        <p id="arabic-approval" role="note" className="mt-4 rounded-xl bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800 dark:bg-amber-900/30 dark:text-amber-200">
+          {locked
+            ? "You can't turn this on yet. Requital wrote the Arabic for buttons, checkout and emails, and a native speaker is still checking it. You can already write the Arabic for your own texts below: it is saved, and shoppers see it once Arabic is on."
+            : "Not checked yet: the Arabic for buttons, checkout and emails was written by Requital and no native speaker has approved it."}
         </p>
       )}
 

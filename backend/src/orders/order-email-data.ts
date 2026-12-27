@@ -4,7 +4,7 @@ import { emailAssetUrl } from '../common/email-asset-url';
 import { storefrontApiUrl, storefrontUrl } from '../common/storefront-url';
 import { LEGACY_TRACKING_TOKEN_LENGTH } from '../common/token-hash';
 import type { ShopperLanguage } from '../common/request-language';
-import { languageFor, say } from '../common/shopper-text';
+import { languageFor, orderLanguage, say } from '../common/shopper-text';
 import {
   ArabicContentService,
   type OrderedLine,
@@ -98,7 +98,7 @@ export async function loadOrderEmailData(
   const o = rows[0];
   if (!o) return null;
 
-  const lang = languageFor(o, o.language as string | null);
+  const lang = orderLanguage(o, o.language as string | null);
   // A shop with Arabic on is written to in the order's own language. One without it, but
   // with Arabic as its default language, keeps the English laid out right to left.
   const rtl =
@@ -154,7 +154,7 @@ export async function loadOrderEmailData(
       customDomain: o.customDomain as string | null,
       customDomainStatus: o.customDomainStatus as string | null,
     },
-    lang,
+    languageFor(o, o.language as string | null),
   );
 
   const cc = (o.whatsappCountryCode as string | null) ?? '';
@@ -321,17 +321,24 @@ export async function loadOrderLanguage(
   db: Pick<DatabaseService, 'query'>,
   shopId: number,
   orderId: number,
-): Promise<{ lang: ShopperLanguage; shopName: string }> {
+): Promise<{
+  lang: ShopperLanguage;
+  // Of the addresses in it: English once the shop turned Arabic off.
+  linkLang: ShopperLanguage;
+  shopName: string;
+}> {
   const [r] = await db.query<RowDataPacket[]>(
     `SELECT o.language, s.arabicEnabled, s.arabicFirst, s.name, s.displayName
        FROM \`order\` o JOIN shop s ON s.id = o.shopId
       WHERE o.id = ? AND o.shopId = ? LIMIT 1`,
     [orderId, shopId],
   );
-  const lang = languageFor(r ?? {}, r?.language as string | null | undefined);
+  const stored = r?.language as string | null | undefined;
+  const lang = orderLanguage(r ?? {}, stored);
   const name = (r?.displayName ?? r?.name ?? '') as string;
   return {
     lang,
+    linkLang: languageFor(r ?? {}, stored),
     shopName:
       lang === 'ar'
         ? (await ArabicContentService.on(db).phrases(shopId))(name)
