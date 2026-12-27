@@ -177,7 +177,7 @@ describe('Server-side exports + today dashboard (e2e)', () => {
       // Currency sits next to the money column it describes (A5a): an LTV
       // figure in a spreadsheet outlives the assumption that every shop is AED.
       expect(lines[0]).toBe(
-        'Name,Phone,Orders,Lifetime Value,Currency,Last Order',
+        'Name,Phone,Orders,Lifetime Value,Currency,Last Order,Other Currencies',
       );
       expect(lines.length).toBe(26); // header + 25 customers, not 21
     }, 90000);

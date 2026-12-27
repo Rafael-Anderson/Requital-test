@@ -156,6 +156,7 @@ import type {
   MenuItemStyle,
   MenuColumnLinkType,
   MonthlyReportFilters,
+  MoneyBack,
   Order,
   Outlet,
   OrderHistoryEntry,
@@ -1644,6 +1645,15 @@ export function retryProviderRefund(orderId: number, returnId: number) {
 // The refund was done in the gateway's own dashboard, or in cash: record it, send nothing.
 export function markRefunded(orderId: number, returnId: number, note: string) {
   return apiFetch<OrderReturn>(`/orders/${orderId}/returns/${returnId}/mark-refunded`, { method: "POST", body: JSON.stringify({ note }) });
+}
+
+// What is owed back because the order now costs less than was paid (edited or cancelled).
+export function getMoneyBack(orderId: number) {
+  return apiFetch<MoneyBack>(`/orders/${orderId}/money-back`);
+}
+
+export function giveMoneyBack(orderId: number, input: { amount: string; how: "gateway" | "by_hand"; note?: string }) {
+  return apiFetch<MoneyBack>(`/orders/${orderId}/money-back`, { method: "POST", body: JSON.stringify(input) });
 }
 
 export function createOrderReturn(

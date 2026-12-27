@@ -14,6 +14,7 @@ import StatCard from "@/components/ui/StatCard";
 import StatusBadge from "@/components/StatusBadge";
 import { useShopCurrency } from "@/lib/useShopCurrency";
 import Money from "@/components/Money";
+import OtherCurrencies from "@/components/OtherCurrencies";
 
 function formatPaymentMode(method: string | null): string {
   if (!method) return "-";
@@ -91,7 +92,12 @@ export default function GeneralReportView({
               label="Grand Total"
               value={<Money amount={summary.grandTotal} currency={currency} />}
               icon={<Wallet className="size-4" />}
-              subtext="Grand total from orders."
+              subtext={
+                <>
+                  Grand total from orders.
+                  <OtherCurrencies of={summary.otherCurrencies} />
+                </>
+              }
             />
             <StatCard
               label="Total Payments"
@@ -171,7 +177,7 @@ export default function GeneralReportView({
                 </TD>
                 <TD className="capitalize text-text-muted text-[13.5px]">{order.marketplaceCourier && order.channel ? marketplaceCourierLabel(order.channel) : (order.orderType ?? "-")}</TD>
                 <TD className="text-text-muted text-[13.5px]">{formatPaymentMode(order.paymentMethod)}</TD>
-                <TD className="text-[13.5px] font-semibold text-text-primary dark:text-zinc-100"><Money amount={order.total} currency={currency} /></TD>
+                <TD className="text-[13.5px] font-semibold text-text-primary dark:text-zinc-100"><Money amount={order.total} currency={order.currency} /></TD>
                 <TD className="text-text-muted text-[13.5px]">{order.channel ?? "-"}</TD>
                 <TD className="text-xs text-text-faint">{new Date(order.createdAt).toLocaleString()}</TD>
               </TR>

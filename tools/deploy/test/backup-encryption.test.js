@@ -161,3 +161,41 @@ test('encrypt-existing: dry run by default; --apply encrypts, verifies, then del
     sb.cleanup();
   }
 });
+
+test('backup-cron.sh: only encrypted dumps leave the server, and only copied ones are pruned', () => {
+  const sb = sandbox();
+  try {
+    const out = path.join(sb.root, 'out');
+    const app = path.join(sb.root, 'app');
+    fs.mkdirSync(path.join(app, 'backend'), { recursive: true });
+    fs.symlinkSync(path.join(REPO, 'tools'), path.join(app, 'tools'));
+    fs.writeFileSync(path.join(app, 'backend', '.env'), `DATABASE_URL=${DB}\n`);
+    const envFile = path.join(sb.root, 'backup.env');
+    fs.writeFileSync(envFile, 'BACKUP_S3_ENDPOINT=https://x.example\nBACKUP_S3_BUCKET=b\nBACKUP_S3_ACCESS_KEY_ID=id\nBACKUP_S3_SECRET_ACCESS_KEY=topsecret\n');
+    const bin = path.join(sb.root, 'bin');
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, 'rclone'), `#!/bin/bash\necho "$*" >> "${sb.root}/rclone.log"\n`, { mode: 0o755 });
+    const old = ['requital-shop_manager-20260101230000.sql.gz', 'requital-shop_manager-20260102230000.sql.gz.age'].map((n) => path.join(out, n));
+    for (const f of old) {
+      fs.writeFileSync(f, 'x');
+      fs.utimesSync(f, 1, 1);
+    }
+    const env = { PATH: `${bin}:${FAKES}:/usr/bin:/bin`, APP_DIR: app, BACKUP_DIR: out, BACKUP_ENV_FILE: envFile };
+
+    const plain = sb.run('backup-cron.sh', [], env);
+    assert.equal(plain.status, 1);
+    assert.match(plain.stdout, /FAILED: not copied: this dump is not encrypted/);
+    assert.ok(!fs.existsSync(path.join(sb.root, 'rclone.log')), 'nothing was sent');
+
+    const ok = sb.run('backup-cron.sh', [], { ...env, BACKUP_AGE_RECIPIENTS_FILE: sb.recipients });
+    assert.equal(ok.status, 0, ok.stderr + ok.stdout);
+    assert.match(ok.stdout, /OK: .*\.sql\.gz\.age .* -> b\/daily/);
+    const calls = fs.readFileSync(path.join(sb.root, 'rclone.log'), 'utf8');
+    assert.match(calls, /^copy .* --include \*\.sql\.gz\.age$/m);
+    assert.doesNotMatch(calls + ok.stdout, /topsecret|--include \*\.sql\.gz$/m);
+    assert.ok(fs.existsSync(old[0]), 'an old unencrypted dump was not copied, so it stays');
+    assert.ok(!fs.existsSync(old[1]));
+  } finally {
+    sb.cleanup();
+  }
+});

@@ -183,7 +183,12 @@ export class AnalyticsRollupService implements OnModuleInit {
     // platform shares one — which is exactly what Phase 2a stops being true.
     const currency = shopRows[0].currency as string;
 
-    const { orders, items } = await this.loadDay(shopId, date, timezone);
+    const { orders, items } = await this.loadDay(
+      shopId,
+      date,
+      timezone,
+      currency,
+    );
     const newCustomers = await this.resolveNewCustomers(
       shopId,
       date,
@@ -310,13 +315,14 @@ export class AnalyticsRollupService implements OnModuleInit {
     shopId: number,
     date: string,
     timezone: string,
+    currency: string,
   ): Promise<{ orders: RollupOrderRow[]; items: RollupItemRow[] }> {
     const windowStart = `${addDays(date, -1)} 00:00:00`;
     const windowEnd = `${addDays(date, 2)} 00:00:00`;
 
     const orderRows = await this.db.query<RowDataPacket[]>(
       `SELECT o.id, o.outletId, o.customerId, o.deliveryFee, o.taxAmount,
-              o.discountAmount, o.createdAt
+              o.discountAmount, o.currency, o.createdAt
          FROM \`order\` o
         WHERE o.shopId = ? AND ${EXCLUDE_CANCELLED}
           AND o.createdAt >= ? AND o.createdAt < ?`,
@@ -332,6 +338,7 @@ export class AnalyticsRollupService implements OnModuleInit {
         deliveryFee: (r.deliveryFee as string | null) ?? null,
         taxAmount: (r.taxAmount as string | null) ?? null,
         discountAmount: (r.discountAmount as string | null) ?? null,
+        otherCurrency: r.currency !== currency,
       }));
 
     if (orders.length === 0) return { orders, items: [] };
@@ -406,8 +413,8 @@ export class AnalyticsRollupService implements OnModuleInit {
               MIN(o.createdAt) AS firstOrder,
               MAX(o.createdAt) AS lastOrder,
               COUNT(*) AS orderCount,
-              COALESCE(SUM(o.total), 0) AS ltv
-         FROM \`order\` o
+              COALESCE(SUM(IF(o.currency = s.currency, o.total, 0)), 0) AS ltv
+         FROM \`order\` o JOIN shop s ON s.id = o.shopId
         WHERE o.shopId = ? AND o.customerId IS NOT NULL AND ${EXCLUDE_CANCELLED}
         GROUP BY o.customerId`,
       [shopId],

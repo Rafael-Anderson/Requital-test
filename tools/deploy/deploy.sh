@@ -429,6 +429,7 @@ if [ "$PROD" = "$PIN" ]; then
         staff_report "now" || echo "staff report: skipped"
         customer_account_report "now" || echo "customer account report: skipped"
         health_report "now" || echo "health report: skipped"
+        maps_report "now" || echo "maps report: skipped"
         theme_report "now" || echo "theme report: skipped"
         delivery_time_report "now" || echo "delivery time report: skipped"
         deliveroo_orders_report "now" || echo "deliveroo orders report: skipped"
@@ -522,6 +523,7 @@ git -C "$APP_DIR" -c core.quotepath=off diff --name-only --no-renames -z "$PROD"
 BACKEND_CHANGED=0; ADMIN_CHANGED=0; STOREFRONT_CHANGED=0
 BRAND_LOOKUP_NEW=0
 CONNECTION_TEST_NEW=0
+CLEAR_SENT_NEW=0
 CHANGED_COUNT=0
 while IFS= read -r -d '' changed_path; do
   CHANGED_COUNT=$((CHANGED_COUNT + 1))
@@ -532,6 +534,7 @@ while IFS= read -r -d '' changed_path; do
   esac
   case "$changed_path" in backend/scripts/deliveroo-brand-lookup.ts) BRAND_LOOKUP_NEW=1 ;; esac
   case "$changed_path" in backend/scripts/deliveroo-connection-test.ts) CONNECTION_TEST_NEW=1 ;; esac
+  case "$changed_path" in backend/scripts/clear-sent-messages.ts) CLEAR_SENT_NEW=1 ;; esac
 done < "$WORK_DIR/changed.z"
 echo "files changed PROD..PIN: $CHANGED_COUNT"
 
@@ -590,6 +593,7 @@ integration_switch_report "before" || echo "integration switch report: skipped"
 staff_report "before" || echo "staff report: skipped"
 customer_account_report "before" || echo "customer account report: skipped"
 health_report "before" || echo "health report: skipped"
+maps_report "before" || echo "maps report: skipped"
 theme_report "before" || echo "theme report: skipped"
 delivery_time_report "before" || echo "delivery time report: skipped"
 deliveroo_orders_report "before" || echo "deliveroo orders report: skipped"
@@ -616,6 +620,7 @@ if [ "$DRY_RUN" = 1 ]; then
   [ "$ADMIN_CHANGED" = 0 ] || echo "WOULD DO: step 10 admin: npm ci, clean build into .next-deploy-build (no build cache)"
   echo "WOULD DO: step 11 pm2 restart (only rebuilt apps) in order backend, storefront, admin, with health waits; each rebuilt Next app is swapped into .next just before its restart and then verified (live HTML chunks exist in the new build and carry its BUILD_ID)"
   echo "WOULD DO: step 12 redirect-map smoke, pm2 log scan, backup.log check"
+  [ "$CLEAR_SENT_NEW" = 0 ] || echo "WOULD DO: step 12 remove the text of messages that were already sent (once): $(db_query "SELECT IFNULL(SUM(status = 'completed' AND JSON_EXTRACT(payload, '\$.scrubbed') IS NULL), 0) FROM job WHERE type IN ('send_email', 'send_merchant_whatsapp_alert')" 2>/dev/null || echo '?') row(s) now"
   echo "WOULD DO: step 13 compare .env fingerprints"
   echo "WOULD DO: step 14 print PREVIOUS_SHA=$PROD NEW_SHA=$PIN BACKUP_FILE DEPLOY_RESULT=OK"
   mkdir -p "$LOG_DIR"
@@ -788,6 +793,7 @@ integration_switch_report "after" || echo "integration switch report: skipped"
 staff_report "after" || echo "staff report: skipped"
 customer_account_report "after" || echo "customer account report: skipped"
 health_report "after" || echo "health report: skipped"
+maps_report "after" || echo "maps report: skipped"
 theme_report "after" || echo "theme report: skipped"
 delivery_time_report "after" || echo "delivery time report: skipped"
 deliveroo_orders_report "after" || echo "deliveroo orders report: skipped"
@@ -800,6 +806,9 @@ if [ "$BRAND_LOOKUP_NEW" = 1 ]; then deliveroo_brand_report sandbox 101 || echo 
 # Once: on the deploy that adds the Retail connection test script, run it for
 # the sandbox test site 101 (one read-only call).
 if [ "$CONNECTION_TEST_NEW" = 1 ]; then deliveroo_connection_report sandbox 101 || echo "deliveroo connection test: skipped"; fi
+# Once: on the deploy that adds the script, after step 6 of this same run made a backup
+# and restored it.
+if [ "$CLEAR_SENT_NEW" = 1 ] && [ "$RESUME" = 0 ]; then clear_sent_messages || echo "text of sent messages: skipped"; fi
 for app in "${RESTARTED[@]}"; do scan_logs "$app" "${LOGBASE[$app]}"; done
 check_backup_log
 

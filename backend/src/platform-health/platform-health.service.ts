@@ -8,13 +8,16 @@ import { sendEmailOrThrow } from '../common/email';
 import { storefrontUrl, type ShopUrlFields } from '../common/storefront-url';
 import { createLogger } from '../common/logging/logger';
 import { platformEnv } from '../platform-config/platform-config.store';
+import { alertRecipients } from './alert-recipients';
 import {
   certificateEnd,
   checkBackup,
   checkCertificates,
   checkDatabase,
   checkDisk,
+  checkMaps,
   checkMessages,
+  checkOffsite,
   checkOutcomes,
   checkOutside,
   checkPage,
@@ -38,7 +41,6 @@ export const UNSENT_MINUTES = 20;
 const OUTCOME_DAYS = 7;
 const CERTIFICATE_EVERY_MS = 6 * HOUR;
 const FRESH_MS = 6 * MINUTE;
-const EMAIL = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
 
 const BACKUP_DIR = () => process.env.BACKUP_DIR ?? '/home/deploy/backups';
 const OUTSIDE_RUNS_URL =
@@ -110,7 +112,9 @@ export class PlatformHealthService {
       certs,
       backup,
       restore,
+      offsite,
       outside,
+      maps,
     ] = await Promise.all([
       checkDatabase(this.db),
       this.checkPages(),
@@ -120,7 +124,14 @@ export class PlatformHealthService {
       this.checkCertificates(now),
       checkBackup(backups, now),
       checkRestore(backups, now),
-      checkOutside(OUTSIDE_RUNS_URL, now, fetch),
+      checkOffsite(backups, now),
+      checkOutside(
+        OUTSIDE_RUNS_URL,
+        now,
+        fetch,
+        platformEnv('OUTSIDE_CHECK_URL'),
+      ),
+      checkMaps(this.db, now),
     ]);
     const parts = [
       ...pages,
@@ -128,9 +139,11 @@ export class PlatformHealthService {
       ...outcomes,
       messages,
       disk,
+      maps,
       certs,
       backup,
       restore,
+      offsite,
       outside,
     ];
     this.last = { at: now, parts };
@@ -394,17 +407,8 @@ export class PlatformHealthService {
     return reached;
   }
 
-  // ALERT_EMAILS when set, otherwise every platform admin.
-  async recipients(): Promise<string[]> {
-    const chosen = (platformEnv('ALERT_EMAILS') ?? '')
-      .split(',')
-      .map((e) => e.trim())
-      .filter((e) => EMAIL.test(e));
-    if (chosen.length) return chosen;
-    const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT email FROM platformadmin ORDER BY id ASC`,
-    );
-    return rows.map((r) => r.email as string);
+  recipients(): Promise<string[]> {
+    return alertRecipients(this.db);
   }
 
   async sendTest(): Promise<{ sent: boolean }> {

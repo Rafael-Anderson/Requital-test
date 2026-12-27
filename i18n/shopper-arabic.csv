@@ -833,6 +833,7 @@
 "Texts from the server","This promo code has just reached its usage limit","","انتهى عدد مرات استخدام هذا الرمز للتو",""
 "Texts from the server","You have already used this code the maximum number of times","","استخدمت هذا الرمز العدد المسموح به من المرات",""
 "Texts from the server","This code does not apply to the items in your cart","","لا ينطبق هذا الرمز على منتجات سلتك",""
+"Texts from the server","This code cannot be used on items that already have a discount","","لا يمكن استخدام هذا الرمز على منتجات عليها خصم بالفعل",""
 "Texts from the server","Customer could not be resolved, please retry","","حدث خطأ ما. حاول مرة أخرى.",""
 "Texts from the server","This gift card's balance just changed. Please try again","","تغيّر رصيد بطاقة الهدية للتو. حاول مرة أخرى.",""
 "Texts from the server","Your store credit balance just changed. Please review your order and try again.","","تغيّر رصيدك في المتجر للتو. راجع طلبك وحاول مرة أخرى.",""

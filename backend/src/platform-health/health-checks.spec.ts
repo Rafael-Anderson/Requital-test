@@ -4,6 +4,7 @@ import { join } from 'path';
 import {
   checkBackup,
   checkCertificates,
+  checkOffsite,
   checkOutside,
   checkPage,
   checkRestore,
@@ -106,6 +107,29 @@ describe('backup', () => {
     expect((await checkBackup(dir, NOW)).text).toContain('never ran');
   });
 
+  it('the copy online: not set up, copied, failed, silent', async () => {
+    const ask = async (text: string) => {
+      await log(text);
+      return checkOffsite(dir, NOW);
+    };
+    const none =
+      '2027-01-08T23:00:08Z WARNING: no BACKUP_S3_BUCKET in x\n2027-01-08T23:00:08Z WARNING: (a dump is never deleted)\n';
+    expect(await ask(none)).toMatchObject({ ok: null, sign: 'Not set up' });
+    const ok = '2027-01-08T23:00:09Z OK: a.sql.gz.age (1M) -> b/daily\n';
+    expect((await ask(ok)).ok).toBe(false); // a night without one
+    const good = await ask(ok.replace('01-08', '01-09'));
+    expect(good.ok).toBe(true);
+    expect(good.text).toContain('Last copied 7 hours ago.');
+    const failed = await ask(
+      ok + '2027-01-09T23:00:09Z FAILED: off-host copy to b/daily failed\n',
+    );
+    expect(failed.ok).toBe(false);
+    expect(failed.text).toContain('Last copied 31 hours ago.');
+    // The backup itself was made that night.
+    await dump();
+    expect((await checkBackup(dir, NOW)).ok).toBe(true);
+  });
+
   it('shows when a backup was last tried out', async () => {
     expect((await checkRestore(dir, NOW)).ok).toBeNull();
     await writeFile(join(dir, 'last-restore-ok.txt'), '2027-01-09T06:00:00Z\n');
@@ -125,5 +149,18 @@ describe('the check from outside', () => {
     expect((await ask(runs('2027-01-09T05:40:00Z'))).ok).toBe(false);
     expect((await ask(runs())).ok).toBeNull();
     expect((await ask(answer(403))).ok).toBeNull();
+  });
+
+  it('on Cloudflare: late, silent or without emails is a problem', async () => {
+    const ask = (json: unknown, status = 200) =>
+      checkOutside('http://x.test', NOW, answer(status, json), 'http://t.test');
+    const ranAt = '2027-01-10T05:55:00Z';
+    expect((await ask({ ranAt, emails: 'ok' })).ok).toBe(true);
+    expect((await ask({ ranAt, emails: 'refused' })).ok).toBe(false);
+    expect((await ask({ ranAt: null, emails: 'ok' })).ok).toBe(false);
+    expect((await ask({}, 500)).ok).toBe(false);
+    expect(
+      (await ask({ ranAt: '2027-01-10T05:20:00Z', emails: 'ok' })).ok,
+    ).toBe(false);
   });
 });

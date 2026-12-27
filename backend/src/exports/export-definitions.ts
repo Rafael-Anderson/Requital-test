@@ -6,6 +6,7 @@ import type { QueryParam } from '../database/database.service';
 import { PRODUCT_IMPORT_HEADERS } from '../products/products-import';
 import { buildVariantLabel } from '../products/variant-generator';
 import { toMajorUnitString } from '../common/currency-minor-units';
+import { COST_KNOWN_SQL } from '../common/report-currency';
 import { queryAttributionRows } from '../reports/attribution-report';
 import { loadSegmentPredicate } from '../customer-segments/segment-store';
 
@@ -67,6 +68,32 @@ function isoOrEmpty(value: unknown): string {
   return value instanceof Date ? value.toISOString() : '';
 }
 
+// What each customer on this page spent, one "AED 120.00" per currency.
+async function spendPerCurrency(
+  db: DatabaseService,
+  shopId: number,
+  customers: RowDataPacket[],
+): Promise<Map<number, string[]>> {
+  const spend = new Map<number, string[]>();
+  if (customers.length === 0) return spend;
+  const sums = await db.query<RowDataPacket[]>(
+    `SELECT customerId, currency, SUM(total) AS spend
+       FROM \`order\`
+      WHERE shopId = ? AND status <> 'cancelled' AND customerId IN (${customers.map(() => '?').join(', ')})
+      GROUP BY customerId, currency
+      ORDER BY currency`,
+    [shopId, ...customers.map((c) => c.id as number)],
+  );
+  for (const s of sums) {
+    const list = spend.get(s.customerId as number) ?? [];
+    list.push(
+      `${s.currency as string} ${toMajorUnitString(Number(s.spend), s.currency as string)}`,
+    );
+    spend.set(s.customerId as number, list);
+  }
+  return spend;
+}
+
 export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
   // Matches the columns the in-page button produced, so a merchant's existing
   // spreadsheet templates keep working - the difference is that this one is
@@ -82,6 +109,7 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
       'Lifetime Value',
       'Currency',
       'Last Order',
+      'Other Currencies',
     ],
     async fetchPage({ db, ctx, search }, limit, offset) {
       // Same OR-across-name-and-phone shape as CustomersService, so the file
@@ -91,15 +119,15 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
         ? [`%${search}%`, `%${search}%`]
         : [];
       const rows = await db.query<RowDataPacket[]>(
-        `SELECT c.name, c.phone,
+        `SELECT c.id, c.name, c.phone,
                 COUNT(o.id) AS orderCount,
-                COALESCE(SUM(o.total), 0) AS ltv,
+                -- The value in the shop's own currency; what was spent in any other
+                -- has a column of its own and is never added in.
+                COALESCE(SUM(IF(o.currency = s.currency, o.total, 0)), 0) AS ltv,
                 MAX(o.createdAt) AS lastOrderDate,
-                -- A customer's LTV is a sum of their order totals, so it is
-                -- denominated in whatever those orders were priced in. MAX()
-                -- because one shop has one currency; it is a pick, not a range.
-                MAX(o.currency) AS currency
+                IF(COUNT(o.id) = 0, NULL, s.currency) AS currency
            FROM customer c
+           JOIN shop s ON s.id = c.shopId
            LEFT JOIN \`order\` o
              ON o.customerId = c.id AND o.status <> 'cancelled'
           WHERE c.shopId = ? ${searchSql}
@@ -108,6 +136,7 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
           LIMIT ? OFFSET ?`,
         [ctx.shopId, ...searchParams, limit, offset],
       );
+      const spend = await spendPerCurrency(db, ctx.shopId, rows);
       return rows.map((r): unknown[] => [
         r.name,
         r.phone,
@@ -115,6 +144,9 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
         toMajorUnitString(Number(r.ltv), r.currency as string | null),
         (r.currency as string | null) ?? '',
         isoOrEmpty(r.lastOrderDate),
+        (spend.get(r.id as number) ?? [])
+          .filter((amount) => !amount.startsWith(`${r.currency as string} `))
+          .join('; '),
       ]);
     },
   },
@@ -149,25 +181,7 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
           LIMIT ? OFFSET ?`,
         [ctx.shopId, ...predicate.params, limit, offset],
       );
-      const ids = rows.map((r) => r.id as number);
-      const spend = new Map<number, string[]>();
-      if (ids.length > 0) {
-        const sums = await db.query<RowDataPacket[]>(
-          `SELECT customerId, currency, SUM(total) AS spend
-             FROM \`order\`
-            WHERE shopId = ? AND status <> 'cancelled' AND customerId IN (${ids.map(() => '?').join(', ')})
-            GROUP BY customerId, currency
-            ORDER BY currency`,
-          [ctx.shopId, ...ids],
-        );
-        for (const s of sums) {
-          const list = spend.get(s.customerId as number) ?? [];
-          list.push(
-            `${s.currency as string} ${toMajorUnitString(Number(s.spend), s.currency as string)}`,
-          );
-          spend.set(s.customerId as number, list);
-        }
-      }
+      const spend = await spendPerCurrency(db, ctx.shopId, rows);
       return rows.map((r): unknown[] => [
         neutraliseFormula(String(r.name)),
         neutralisePhone(String(r.phone)),
@@ -501,17 +515,18 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
       const outletParam = outletId !== undefined ? [outletId] : [];
       const rows = await db.query<RowDataPacket[]>(
         `SELECT oi.productName AS label,
-                COALESCE(SUM(CASE WHEN oi.unitCost IS NOT NULL
+                COALESCE(SUM(CASE WHEN ${COST_KNOWN_SQL}
                                   THEN oi.quantity * oi.priceAtPurchase END), 0) AS revenue,
-                COALESCE(SUM(CASE WHEN oi.unitCost IS NOT NULL
+                COALESCE(SUM(CASE WHEN ${COST_KNOWN_SQL}
                                   THEN oi.quantity * oi.unitCost END), 0) AS cost,
-                COALESCE(SUM(CASE WHEN oi.unitCost IS NULL THEN 1 ELSE 0 END), 0) AS linesWithoutCost,
-                MAX(o.currency) AS currency
+                COALESCE(SUM(CASE WHEN ${COST_KNOWN_SQL} THEN 0 ELSE 1 END), 0) AS linesWithoutCost,
+                -- One row per currency: two are never added together.
+                o.currency AS currency
            FROM orderitem oi
            JOIN \`order\` o ON o.id = oi.orderId
           WHERE o.shopId = ? ${outletSql}
-          GROUP BY oi.productId, oi.productName
-          ORDER BY oi.productId
+          GROUP BY oi.productId, oi.productName, o.currency
+          ORDER BY oi.productId, oi.productName, o.currency
           LIMIT ? OFFSET ?`,
         [ctx.shopId, ...outletParam, limit, offset],
       );

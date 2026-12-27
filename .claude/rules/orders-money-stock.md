@@ -12,7 +12,7 @@ Background: `docs/reference/tax-invoices-currency.md`, `discounts-returns-credit
 - `ProductsService.resolveOrderItems` prices lines and already applies automatic discounts. Do not apply them again. A staff `priceOverride` wins over them.
 - `computeOrderTotals` takes lines, apportions the order discount, and rounds nothing. The caller rounds once per stored column.
 - `PublicService.priceCheckout` serves both the quote and the order, and `priceForStaff` is the same function.
-- `discounts/discount-eligibility.ts` is the only eligibility rule. A scoped code discounts only its own lines. Automatic discounts and typed codes stack, by decision.
+- `discounts/discount-eligibility.ts` is the only eligibility rule. A scoped code discounts only its own lines. Automatic discounts and typed codes stack unless either one has `combinable = false`: that line keeps its automatic price and the code works on the rest.
 - Storefront helpers (`auto-discounts`, `order-tax`, `slots`) mirror the server for display. Change both sides.
 - Validation and quote endpoints must not price a product that is not Available.
 
@@ -43,6 +43,9 @@ Background: `docs/reference/tax-invoices-currency.md`, `discounts-returns-credit
 **Release and refund**
 - Cancel and full refund release discount use, store credit and stock, each idempotently. An edit that lowers the total releases excess credit; a higher total never takes more.
 - The default refund is the returned units' share of what was paid, computed as credit(all so far) minus credit(before), so partial returns sum exactly.
+- What was paid is kept in `order.paidAmount` (NULL = not known, never guessed). An edit down or a cancel shows the difference (`MoneyBackService`); staff send it back with a button, never the system. The `ordermoneyback` row is written under the order lock before the gateway is asked, and a retry reuses its key.
+- A cancel gives the gift card balance back (`GiftCardsService.releaseAllForOrder`), once. A return gives it back up to what the card paid.
+- Reports and customer totals are in the shop's currency; other currencies go beside them (`common/report-currency.ts`), never added in.
 - A return needs `orders.manage` at the order's outlet. Refund to store credit is admin-only and needs a paid order.
 - Per-customer discount limits and credit spends lock the customer row first, then count.
 

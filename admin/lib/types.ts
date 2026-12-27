@@ -272,6 +272,25 @@ export interface OrderReturnItem {
   quantity: number;
 }
 
+// Amounts are exact decimals in the order's own currency.
+export interface MoneyBack {
+  currency: string;
+  owed: string;
+  // null = nothing recorded as received (an order from before this was kept).
+  paid: string | null;
+  costsNow: string;
+  // null = the payment cannot be sent back from here.
+  gateway: string | null;
+  given: {
+    id: number;
+    amount: string;
+    status: "sending" | "pending" | "completed" | "failed" | "manual";
+    note: string | null;
+    staffName: string;
+    createdAt: string;
+  }[];
+}
+
 export interface OrderReturn {
   id: number;
   orderId: number;
@@ -373,6 +392,7 @@ export interface GeneralReportSummary {
   grandTotal: number;
   totalPayments: number;
   totalDeliveryFee: number;
+  otherCurrencies?: OtherCurrency[];
 }
 
 export interface GeneralReportOrderRow {
@@ -387,6 +407,7 @@ export interface GeneralReportOrderRow {
   marketplaceCourier?: boolean;
   paymentMethod: string | null;
   total: string;
+  currency: string;
   channel: string | null;
   createdAt: string;
 }
@@ -561,6 +582,7 @@ export interface ProductSalesRow {
   orderCount: number;
   totalQuantity: number;
   totalSalePrice: number;
+  otherCurrencies?: OtherCurrency[];
   deliveryFee: number;
 }
 
@@ -580,6 +602,7 @@ export interface CustomerListItem {
   // Cancelled orders are excluded from both — see backend CustomersService.
   orderCount: number;
   lifetimeValue: number;
+  otherCurrencies?: OtherCurrency[];
   lastOrderDate: string | null;
   tags: CustomerTag[];
 }
@@ -639,6 +662,7 @@ export interface CustomerDetail {
   createdAt: string;
   orderCount: number;
   lifetimeValue: number;
+  otherCurrencies?: OtherCurrency[];
   firstOrderDate: string | null;
   lastOrderDate: string | null;
   // Full history, including cancelled orders (only excluded from the
@@ -2979,6 +3003,8 @@ export interface AffiliateSummary {
   activeAffiliate: number;
   pendingOrders: number;
   approvedOrderRevenue: number;
+  currency: string;
+  otherCurrencies?: OtherCurrency[];
   codeStatus: { approved: number; pending: number; blocked: number };
 }
 
@@ -3151,12 +3177,15 @@ export interface Discount {
   startsAt: string | null;
   endsAt: string | null;
   active: boolean;
+  // false = never on top of another discount.
+  combinable: boolean;
   timesUsed: number;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface DiscountInput {
+  combinable?: boolean;
   code?: string;
   discountType?: DiscountKind;
   type: DiscountType;
@@ -3665,6 +3694,7 @@ export interface MarginSummary {
   // measure" are different answers and must not look the same.
   marginPercent: number | null;
   linesCosted: number;
+  otherCurrencies?: OtherCurrency[];
   // Order lines with no captured cost. Either the order predates the
   // unitCost migration (never recoverable) or the product has no cost set
   // (the merchant can fix it).
@@ -3674,6 +3704,7 @@ export interface MarginSummary {
 export interface MarginRow {
   key: string | number | null;
   label: string;
+  currency: string | null;
   revenue: number;
   cost: number;
   margin: number;

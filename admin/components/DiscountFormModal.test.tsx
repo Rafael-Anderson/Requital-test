@@ -38,6 +38,7 @@ function fixtureDiscount(overrides: Partial<Discount> = {}): Discount {
     startsAt: null,
     endsAt: null,
     active: true,
+    combinable: true,
     timesUsed: 0,
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
@@ -96,5 +97,19 @@ describe("DiscountFormModal — requires-code toggle", () => {
 
     expect(screen.getAllByRole("switch")[0]).toHaveAttribute("aria-checked", "false");
     expect(screen.queryByLabelText("Code")).not.toBeInTheDocument();
+  });
+});
+
+describe("DiscountFormModal: combining", () => {
+  it("is on for a new discount, says in words what off means, and sends the owner's choice", async () => {
+    const user = userEvent.setup();
+    updateDiscount.mockResolvedValue({});
+    render(<DiscountFormModal discount={fixtureDiscount()} products={products} collections={collections} onClose={vi.fn()} onSaved={vi.fn()} />);
+    const toggle = screen.getByRole("switch", { name: "Can be combined with other discounts" });
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    await user.click(toggle);
+    expect(screen.getByText(/keep that price\. The code works on the rest/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(updateDiscount).toHaveBeenCalledWith(1, expect.objectContaining({ combinable: false })));
   });
 });

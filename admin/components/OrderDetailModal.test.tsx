@@ -13,6 +13,7 @@ vi.mock("@/lib/auth-context", () => ({
 }));
 
 vi.mock("@/lib/api", () => ({
+  getMoneyBack: () => Promise.resolve({ currency: "AED", owed: "0.00", paid: null, costsNow: "0.00", gateway: null, given: [] }),
   getOrderDeliveryPhoto: vi.fn().mockResolvedValue({ photo: null }),
   getOrder: vi.fn(),
   getShopBasics: vi.fn(),

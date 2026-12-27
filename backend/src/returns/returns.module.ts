@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ReturnsController } from './returns.controller';
 import { ReturnsService } from './returns.service';
+import { MoneyBackController } from './money-back.controller';
+import { MoneyBackService } from './money-back.service';
 import { OrdersModule } from '../orders/orders.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { AuditLogModule } from '../audit-log/audit-log.module';
@@ -21,7 +23,7 @@ import { LoyaltyModule } from '../loyalty/loyalty.module';
     StoreCreditModule,
     LoyaltyModule,
   ],
-  controllers: [ReturnsController],
-  providers: [ReturnsService],
+  controllers: [ReturnsController, MoneyBackController],
+  providers: [ReturnsService, MoneyBackService],
 })
 export class ReturnsModule {}

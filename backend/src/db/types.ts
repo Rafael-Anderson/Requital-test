@@ -121,6 +121,10 @@ export interface OrderRow {
   paymentSessionUrl: string | null;
   paymentSessionAt: Date | null;
   paymentSessionStartedAt: Date | null;
+  // Migration 20270203100000. Money really received (card or cash); NULL = not recorded.
+  // Internal, like paymentSessionAmount (what the gateway was asked for).
+  paidAmount?: string | null;
+  paymentSessionAmount?: string | null;
   paymentAbandonedAt: Date | null;
 }
 
@@ -1473,6 +1477,8 @@ export interface DiscountRow {
   startsAt: Date | null;
   endsAt: Date | null;
   active: boolean;
+  // Migration 20270203100000. False = never together with another discount.
+  combinable: boolean;
   timesUsed: number;
   createdAt: Date;
   updatedAt: Date;

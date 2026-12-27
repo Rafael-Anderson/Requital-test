@@ -5,31 +5,18 @@ import { DatabaseService } from '../database/database.service';
 import { SchedulerService } from '../jobs/scheduler.service';
 import { createLogger } from '../common/logging/logger';
 import { sendEmailOrThrow } from '../common/email';
+import { alertRecipients } from '../platform-health/alert-recipients';
+import { MAPS_FIX, MAPS_MIN_REPORTS } from '../platform-health/health-checks';
 
 const logger = createLogger('MapsAlert');
 const ALERT = 'maps_refused';
 const DAY_MS = 24 * 60 * 60 * 1000;
 // A little under a day, so an hourly run does not slip an hour later every day.
 const QUIET_MS = 23 * 60 * 60 * 1000;
-// The report is not signed in to, so one stray request is not a warning.
-const MIN_REPORTS = 3;
 const SHOPS_NAMED = 20;
 
-const FIX: Record<string, string> = {
-  BillingNotEnabledMapError:
-    'Billing is off for the Google Cloud project. It stops the map on every shop.',
-  OverQuotaMapError: 'The daily limit of the Google Maps key is used up.',
-  InvalidKeyMapError: 'The Google Maps key is wrong or was deleted.',
-  ExpiredKeyMapError: 'The Google Maps key has expired.',
-  DeletedApiProjectMapError: 'The Google Cloud project was deleted.',
-  ApiNotActivatedMapError: 'The Maps JavaScript API is off for the key.',
-  ApiTargetBlockedMapError: 'The key is not allowed to use the Maps API.',
-  RefererNotAllowedMapError:
-    'The shop address below is missing from the websites the key allows.',
-};
-
 // Google refusing the map is Requital's to fix, not the shop's: Requital's own staff
-// get one email a day for as long as shops keep reporting it. The shopper's page only
+// (ALERT_EMAILS, or every platform admin) get one email a day for as long as shops keep reporting it. The shopper's page only
 // ever sends the error's name and the shop's address, and waits for nothing.
 @Injectable()
 export class MapsAlertService {
@@ -55,10 +42,8 @@ export class MapsAlertService {
       [new Date(now.getTime() - DAY_MS)],
     );
     const reports = rows.reduce((n, r) => n + Number(r.hitCount), 0);
-    if (reports < MIN_REPORTS) return 0;
-    const staff = await this.db.query<RowDataPacket[]>(
-      `SELECT email FROM platformadmin ORDER BY id ASC`,
-    );
+    if (reports < MAPS_MIN_REPORTS) return 0;
+    const staff = await alertRecipients(this.db);
     if (staff.length === 0) return 0;
 
     const before = await this.claim(now);
@@ -74,7 +59,7 @@ export class MapsAlertService {
       'Google is refusing to show the map. Shoppers can still type their address, but cannot use the map at checkout.',
       ...[...byCode].map(([code, hosts]) =>
         [
-          `${code}: ${FIX[code] ?? 'Google did not accept the key.'}`,
+          `${code}: ${MAPS_FIX[code] ?? 'Google did not accept the key.'}`,
           `Shops that reported it in the last day (${hosts.length}): ${hosts.slice(0, SHOPS_NAMED).join(', ')}${hosts.length > SHOPS_NAMED ? ', and more' : ''}`,
         ].join('\n'),
       ),
@@ -82,10 +67,10 @@ export class MapsAlertService {
     ].join('\n\n');
 
     let sent = 0;
-    for (const { email } of staff) {
+    for (const email of staff) {
       try {
         await sendEmailOrThrow(
-          email as string,
+          email,
           `Google Maps is not working on ${rows.length === 1 ? 'a shop' : 'shops'}`,
           text,
         );

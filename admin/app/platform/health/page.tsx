@@ -16,10 +16,10 @@ function lasted(from: string, to: string): string {
 
 // Green, red, or grey when it could not be looked at. The word is always there too, so
 // the colour is never the only sign.
-function Sign({ ok }: { ok: boolean | null }) {
+function Sign({ ok, sign }: { ok: boolean | null; sign?: string }) {
   const [Icon, colour, word] =
     ok === null
-      ? ([CircleHelp, "text-slate-500", "Not checked"] as const)
+      ? ([CircleHelp, "text-slate-400", sign ?? "Not checked"] as const)
       : ok
         ? ([CircleCheck, "text-emerald-400", "OK"] as const)
         : ([CircleX, "text-red-400", "Problem"] as const);
@@ -39,7 +39,7 @@ function PartRow({ part }: { part: HealthPart }) {
         <p className="mt-0.5 text-sm text-slate-400">{part.text}</p>
         {part.since && <p className="mt-0.5 text-sm text-red-300">Since {time(part.since)}</p>}
       </div>
-      <Sign ok={part.ok} />
+      <Sign ok={part.ok} sign={part.sign} />
     </li>
   );
 }

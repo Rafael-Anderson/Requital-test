@@ -267,6 +267,109 @@ describe('Discount eligibility: validate and charge agree (e2e)', () => {
     });
   });
 
+  describe('the owner decides what may be combined', () => {
+    // A is on an automatic 20% offer (80 instead of 100), B is not (50).
+    async function offer(prefix: string, auto: object, code: object) {
+      const w = await world(prefix);
+      await f.createDiscount(w.shop, {
+        code: undefined,
+        discountType: 'auto',
+        type: 'PERCENTAGE',
+        value: 20,
+        appliesTo: 'SPECIFIC_COLLECTIONS',
+        collectionIds: [w.shop.collectionId],
+        ...auto,
+      });
+      const c = await f.createDiscount(w.shop, {
+        type: 'PERCENTAGE',
+        value: 10,
+        ...code,
+      });
+      return { ...w, code: c.code!, codeId: c.id };
+    }
+
+    it('a new discount combines unless the owner says otherwise, and the answer can be changed', async () => {
+      const { shop, codeId } = await offer('dc-default', {}, {});
+      const read = async () =>
+        (
+          await db.query<RowDataPacket[]>(
+            `SELECT combinable FROM discount WHERE id = ?`,
+            [codeId],
+          )
+        )[0].combinable as boolean | number;
+      expect(Boolean(await read())).toBe(true);
+      await request(f.http())
+        .patch(`/shop/discounts/${codeId}`)
+        .set(f.auth(shop))
+        .send({ combinable: false })
+        .expect(200);
+      expect(Boolean(await read())).toBe(false);
+      // An edit that says nothing about it leaves it alone.
+      await request(f.http())
+        .patch(`/shop/discounts/${codeId}`)
+        .set(f.auth(shop))
+        .send({ value: 15 })
+        .expect(200);
+      expect(Boolean(await read())).toBe(false);
+    });
+
+    it.each([
+      ['the code', 'dc-no-code', {}, { combinable: false }],
+      ['the automatic offer', 'dc-no-auto', { combinable: false }, {}],
+    ])(
+      '%s says no: the code works on the rest of the basket, on every path',
+      async (_who, prefix, auto, codeExtra) => {
+        const { shop, a, b, code } = await offer(prefix, auto, codeExtra);
+        const both: Item[] = [
+          { productId: a.id, quantity: 1 },
+          { productId: b.id, quantity: 1 },
+        ];
+        // 10% of B only.
+        const pub = body<ValidateBody>(await validatePublic(shop, code, both));
+        expect(pub).toMatchObject({ valid: true, discountAmount: 5 });
+        expect(await validateAdmin(shop, code, both)).toMatchObject({
+          valid: true,
+          discountAmount: 5,
+        });
+        for (const res of [
+          await f.storefrontOrder(shop, both, { discountCode: code }),
+          await adminOrderRaw(shop, both, code),
+        ]) {
+          expect(res.status).toBe(201);
+          const made = body<{ id?: number; order?: { id: number } }>(res);
+          const id = made.order?.id ?? made.id!;
+          expect(Number((await f.orderRow(id)).discountAmount)).toBe(5);
+          const line = (await f.orderItems(id)).find(
+            (l) => l.productId === a.id,
+          )!;
+          expect(Number(line.priceAtPurchase)).toBe(80);
+        }
+
+        const onlyOffer: Item[] = [{ productId: a.id, quantity: 1 }];
+        const refused = body<ValidateBody>(
+          await validatePublic(shop, code, onlyOffer),
+        );
+        expect(refused).toMatchObject({
+          valid: false,
+          reason: 'not_combinable',
+        });
+        const order = await f.storefrontOrderRaw(shop, onlyOffer, {
+          discountCode: code,
+        });
+        expect(order.status).toBe(400);
+        expect((await adminOrderRaw(shop, onlyOffer, code)).status).toBe(400);
+      },
+    );
+
+    it('a shopper is never told how the owner set it', async () => {
+      const { shop } = await offer('dc-quiet', { combinable: false }, {});
+      const res = await request(f.http()).get(
+        `/public/${shop.slug}/discounts/auto`,
+      );
+      expect(JSON.stringify(res.body)).not.toContain('combinable');
+    });
+  });
+
   describe('draft-order completion', () => {
     it('a scoped code is accepted on a draft, its previewed amount covers only the eligible lines, and completing charges the same', async () => {
       const { shop, a, b } = await world('de-draft');

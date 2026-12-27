@@ -21,6 +21,7 @@ import ReportsFilterBar from "@/components/ReportsFilterBar";
 import PageShell from "@/components/ui/PageShell";
 import { useShopCurrency } from "@/lib/useShopCurrency";
 import Money from "@/components/Money";
+import OtherCurrencies from "@/components/OtherCurrencies";
 
 const DIMENSIONS: { value: MarginDimension; label: string }[] = [
   { value: "product", label: "Product" },
@@ -36,7 +37,7 @@ function percent(value: number | null) {
 
 export default function MarginReportPage() {
   const currency = useShopCurrency();
-  const fmt = (value: number) => <Money amount={value} currency={currency} />;
+  const fmt = (value: number, own: string | null = currency) => <Money amount={value} currency={own ?? currency} />;
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [draftFilters, setDraftFilters] = useState<ReportsFilters>({});
   const [appliedFilters, setAppliedFilters] = useState<ReportsFilters>({});
@@ -146,6 +147,8 @@ export default function MarginReportPage() {
         </div>
       )}
 
+      <OtherCurrencies of={summary?.otherCurrencies} className="mb-4 text-xs text-text-muted" />
+
       {summary && summary.linesWithoutCost > 0 && !nothingCosted && (
         <p className="mb-4 text-xs text-amber-600 dark:text-amber-400">
           {summary.linesWithoutCost} order line{summary.linesWithoutCost === 1 ? "" : "s"} in this
@@ -209,7 +212,7 @@ export default function MarginReportPage() {
                 </tr>
               ) : (
                 rows.map((r) => (
-                  <TR key={`${dimension}-${r.key ?? r.label}`}>
+                  <TR key={`${dimension}-${r.key ?? r.label}-${r.currency}`}>
                     <TD className="text-sm font-semibold text-text-primary dark:text-zinc-100">
                       {dimension === "order" ? (
                         <Link href={`/orders/${r.key}`} className="hover:underline">
@@ -219,10 +222,10 @@ export default function MarginReportPage() {
                         r.label
                       )}
                     </TD>
-                    <TD className="text-[13.5px]">{fmt(r.revenue)}</TD>
-                    <TD className="text-[13.5px]">{fmt(r.cost)}</TD>
+                    <TD className="text-[13.5px]">{fmt(r.revenue, r.currency)}</TD>
+                    <TD className="text-[13.5px]">{fmt(r.cost, r.currency)}</TD>
                     <TD className="text-[13.5px] font-semibold text-text-primary dark:text-zinc-100">
-                      {fmt(r.margin)}
+                      {fmt(r.margin, r.currency)}
                     </TD>
                     <TD className="text-[13.5px]">{percent(r.marginPercent)}</TD>
                     <TD className="text-[13.5px] text-text-muted">

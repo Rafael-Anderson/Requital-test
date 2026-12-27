@@ -1,5 +1,5 @@
 import { dirname, join, sep } from 'path';
-import { mkdir, readFile, rm, writeFile } from 'fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'fs/promises';
 import { Injectable } from '@nestjs/common';
 import type {
   SaveFileInput,
@@ -39,6 +39,17 @@ export class LocalStorageProvider implements StorageProvider {
     if (!fullPath.startsWith(UPLOAD_ROOT + sep)) return null;
     try {
       return await readFile(fullPath);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw err;
+    }
+  }
+
+  async size(key: string): Promise<number | null> {
+    const fullPath = join(UPLOAD_ROOT, key);
+    if (!fullPath.startsWith(UPLOAD_ROOT + sep)) return null;
+    try {
+      return (await stat(fullPath)).size;
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
       throw err;

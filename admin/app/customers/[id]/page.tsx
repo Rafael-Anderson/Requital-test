@@ -32,6 +32,7 @@ import LoyaltyCard from "@/components/customers/LoyaltyCard";
 import MergeCustomersModal from "@/components/customers/MergeCustomersModal";
 import MergeHistoryCard from "@/components/customers/MergeHistoryCard";
 import Money from "@/components/Money";
+import OtherCurrencies from "@/components/OtherCurrencies";
 import PageTitle from "@/components/ui/PageTitle";
 
 // Admin-only, same as the list page — see app/customers/page.tsx.
@@ -137,7 +138,12 @@ export default function CustomerDetailPage() {
                 label="Lifetime Value"
                 value={<Money amount={customer.lifetimeValue} currency={currency} />}
                 icon={<Wallet className="size-4" />}
-                subtext="Excludes cancelled orders"
+                subtext={
+                  <>
+                    Excludes cancelled orders
+                    <OtherCurrencies of={customer.otherCurrencies} />
+                  </>
+                }
               />
               <StatCard
                 label="First Order"

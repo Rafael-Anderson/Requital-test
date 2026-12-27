@@ -36,7 +36,7 @@ export function getRememberedImpersonatingShopId(): string | null {
 // staff session cookies it sets land in the browser automatically the
 // moment this response arrives — no separate token handoff into local
 // storage needed anymore.
-export async function startImpersonation(shopId: number): Promise<boolean> {
+export async function startImpersonation(shopId: number, screen = "/"): Promise<boolean> {
   const confirmed = await confirmDialog({
     message:
       "Log in as this shop's admin?\n\n" +
@@ -46,7 +46,7 @@ export async function startImpersonation(shopId: number): Promise<boolean> {
   if (!confirmed) return false;
   await impersonateShop(shopId);
   rememberImpersonatingShop(shopId);
-  window.location.href = "/";
+  window.location.href = screen;
   return true;
 }
 

@@ -8,6 +8,12 @@ import type { RowDataPacket } from 'mysql2/promise';
 import { DatabaseService } from '../database/database.service';
 import { buildSetClause } from '../database/update.util';
 import { isDuplicateKeyError } from '../database/mysql-errors';
+import { roundMoney } from '../common/currency-minor-units';
+import {
+  otherCurrencies,
+  shopCurrencyOf,
+  type OtherCurrency,
+} from '../common/report-currency';
 import { trimOrderRow } from '../database/decimal.util';
 import type { CustomerRow } from '../db/types';
 import type { TenantContext } from '../common/tenant-context';
@@ -144,10 +150,11 @@ export class CustomersService {
       : '';
     const searchParams = filterParams;
 
+    const currency = await shopCurrencyOf(this.db, ctx.shopId);
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT c.id, c.name, c.phone, c.email, c.createdAt,
               COUNT(o.id) AS orderCount,
-              COALESCE(SUM(o.total), 0) AS lifetimeValue,
+              COALESCE(SUM(IF(o.currency = ?, o.total, 0)), 0) AS lifetimeValue,
               MAX(o.createdAt) AS lastOrderDate
        FROM customer c
        LEFT JOIN \`order\` o ON o.customerId = c.id AND o.status != 'cancelled'
@@ -155,8 +162,25 @@ export class CustomersService {
        GROUP BY c.id
        ORDER BY ${sortColumn} ${sortDir}
        LIMIT ? OFFSET ?`,
-      [ctx.shopId, ...searchParams, pageSize, (page - 1) * pageSize],
+      [currency, ctx.shopId, ...searchParams, pageSize, (page - 1) * pageSize],
     );
+    // What each of them spent in any other currency, never added to the figure above.
+    const elsewhere = new Map<number, RowDataPacket[]>();
+    if (rows.length > 0) {
+      const spent = await this.db.query<RowDataPacket[]>(
+        `SELECT customerId, currency, SUM(total) AS revenue, COUNT(*) AS orders
+           FROM \`order\`
+          WHERE shopId = ? AND status != 'cancelled' AND currency <> ?
+            AND customerId IN (${rows.map(() => '?').join(', ')})
+          GROUP BY customerId, currency`,
+        [ctx.shopId, currency, ...rows.map((r) => r.id as number)],
+      );
+      for (const s of spent) {
+        const list = elsewhere.get(s.customerId as number) ?? [];
+        list.push(s);
+        elsewhere.set(s.customerId as number, list);
+      }
+    }
 
     const totalRows = await this.db.query<RowDataPacket[]>(
       `SELECT COUNT(*) AS total FROM customer c WHERE c.shopId = ? ${searchCondition}`,
@@ -177,6 +201,7 @@ export class CustomersService {
         createdAt: r.createdAt,
         orderCount: Number(r.orderCount),
         lifetimeValue: Number(r.lifetimeValue ?? 0),
+        otherCurrencies: otherCurrencies(elsewhere.get(r.id) ?? [], currency),
         lastOrderDate: r.lastOrderDate,
         tags: tagsByCustomer.get(r.id) ?? [],
       })),
@@ -223,16 +248,26 @@ export class CustomersService {
       })[];
 
     const completedOrders = orders.filter((o) => o.status !== 'cancelled');
-    const lifetimeValue = completedOrders.reduce(
-      (sum, o) => sum + Number(o.total),
-      0,
-    );
+    // The shop's own currency makes the figure; any other is listed beside it.
+    const currency = await shopCurrencyOf(this.db, ctx.shopId);
+    const spent = new Map<string, OtherCurrency>();
+    for (const o of completedOrders) {
+      const code = o.currency as string;
+      const sum = spent.get(code) ?? { currency: code, revenue: 0, orders: 0 };
+      sum.revenue = roundMoney(sum.revenue + Number(o.total), code);
+      sum.orders += 1;
+      spent.set(code, sum);
+    }
+    const lifetimeValue = spent.get(currency)?.revenue ?? 0;
     const orderDates = completedOrders.map((o) => o.createdAt.getTime());
 
     return {
       ...toSafeCustomer(customer),
       orderCount: completedOrders.length,
       lifetimeValue,
+      otherCurrencies: [...spent.values()]
+        .filter((s) => s.currency !== currency)
+        .sort((a, b) => a.currency.localeCompare(b.currency)),
       firstOrderDate: orderDates.length
         ? new Date(Math.min(...orderDates))
         : null,

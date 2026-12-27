@@ -190,7 +190,8 @@ describe('PaymentsService.handleWebhook — idempotency (shared across every gat
       expect.arrayContaining([42, 'fake', 'evt_1']),
     );
     expect(orderUpdateCalls).toHaveLength(1);
-    expect(orderUpdateCalls[0]).toEqual([42]);
+    // What the customer paid is kept beside the order.
+    expect(orderUpdateCalls[0]).toEqual(['100', 42]);
   });
 
   it('a duplicate delivery of the same event (errno 1062 on gateway+gatewayReference) is swallowed, not re-applied or thrown', async () => {

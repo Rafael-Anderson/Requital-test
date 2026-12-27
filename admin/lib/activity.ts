@@ -129,6 +129,8 @@ const LABELS: Record<string, string> = {
   "order.dropoff_pin_set": "Moved the map pin",
   "order.items_edited": "Changed order items",
   "order.marketplace_items_changed": "Items changed by the marketplace",
+  "order.money_back.recorded": "Recorded money given back",
+  "order.money_back.sent": "Refunded money owed back",
   "order.ready": "Marked order ready",
   "order.rescheduled": "Changed date or time",
   "order.return.created": "Recorded a return",

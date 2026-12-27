@@ -24,6 +24,7 @@ import { AuditLogService } from '../audit-log/audit-log.service';
 import { isUsablePin } from '../common/geo';
 import { normalizePhoneToE164 } from '../common/phone';
 import { roundMoney } from '../common/currency-minor-units';
+import { amountDueDecimal } from '../common/amount-due';
 import type { TenantContext } from '../common/tenant-context';
 import type { CreateSliderDeliveryDto } from './dto/create-slider-delivery.dto';
 import { DeliveryProviderNotConfiguredException } from './slider-not-configured.exception';
@@ -188,24 +189,28 @@ export class SliderDeliveryService {
       credentials,
     });
     assertVehicleDistanceOk(dto.vehicleType, quote.distanceKm);
+    // What is still to pay at the door: a gift card or store credit already took its part.
+    const due = Number(amountDueDecimal(order));
     assertPaymentOnDeliveryWithinCap(
       order.paymentMethod,
-      Number(order.total),
+      due,
       order.currency as string,
     );
     assertScheduleAtOk(dto.scheduleAt);
 
-    // COD amount: the order's own total in AED (assertPaymentOnDeliveryWithinCap
+    // COD amount: what is still due on the order, in AED (assertPaymentOnDeliveryWithinCap
     // above refuses any other currency), rounded once to the currency's minor
     // unit so the JSON number is the exact 2dp figure the customer pays, not a
     // 30-scale DECIMAL's nearest double.
-    const codAmount = roundMoney(Number(order.total), 'AED');
+    const codAmount = roundMoney(due, 'AED');
     const paymentOnDelivery =
-      order.paymentMethod === 'cash_on_delivery'
-        ? ({ type: 'cash', amount: codAmount } as const)
-        : order.paymentMethod === 'card_on_delivery'
-          ? ({ type: 'card', amount: codAmount } as const)
-          : undefined;
+      codAmount <= 0
+        ? undefined
+        : order.paymentMethod === 'cash_on_delivery'
+          ? ({ type: 'cash', amount: codAmount } as const)
+          : order.paymentMethod === 'card_on_delivery'
+            ? ({ type: 'card', amount: codAmount } as const)
+            : undefined;
 
     const created = await this.sliderProvider.createDelivery({
       // Slider validates order_id as a STRING (a numeric id was answered

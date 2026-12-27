@@ -150,6 +150,7 @@ export interface HealthPart {
   text: string;
   // Since when, while a problem is open.
   since: string | null;
+  sign?: string;
 }
 export interface HealthReport {
   checkedAt: string;
@@ -170,6 +171,37 @@ export function getHealthReport(again = false) {
 }
 export function sendHealthTestEmail() {
   return platformFetch<{ sent: boolean }>("/platform-admin/health/test-email", { method: "POST" });
+}
+
+export type ProblemLevel = "stop" | "lose" | "better";
+export interface ShopProblem {
+  key: string;
+  level: ProblemLevel;
+  title: string;
+  detail: string;
+  // The merchant screen where it is put right.
+  screen: string | null;
+  examples?: string[];
+}
+export interface ReadyShop {
+  id: number;
+  name: string;
+  address: string;
+  open: boolean;
+  suspended: boolean;
+  lastOrderAt: string | null;
+  lastLoginAt: string | null;
+}
+export interface ReadyShopReport extends ReadyShop {
+  checkedAt: string;
+  problems: ShopProblem[];
+  notChecked: string[];
+}
+export function listReadyShops() {
+  return platformFetch<ReadyShop[]>("/platform-admin/ready-to-sell");
+}
+export function getReadyShop(shopId: number, again = false) {
+  return platformFetch<ReadyShopReport>(`/platform-admin/ready-to-sell/${shopId}${again ? "?again=1" : ""}`);
 }
 
 export function listPlatformSessions() {

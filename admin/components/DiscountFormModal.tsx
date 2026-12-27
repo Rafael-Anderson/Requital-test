@@ -63,6 +63,7 @@ export default function DiscountFormModal({
   const [startsAt, setStartsAt] = useState(discount?.startsAt?.slice(0, 10) ?? "");
   const [endsAt, setEndsAt] = useState(discount?.endsAt?.slice(0, 10) ?? "");
   const [active, setActive] = useState(discount?.active ?? true);
+  const [combinable, setCombinable] = useState(discount?.combinable ?? true);
   const [saving, setSaving] = useState(false);
 
   function selectedOptions(e: React.ChangeEvent<HTMLSelectElement>): number[] {
@@ -109,6 +110,7 @@ export default function DiscountFormModal({
         startsAt: startsAt || undefined,
         endsAt: endsAt || undefined,
         active,
+        combinable,
       };
       const label = requiresCode ? code.trim() : "Auto discount";
       if (discount) {
@@ -265,6 +267,22 @@ export default function DiscountFormModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input label="Starts (optional)" type="date" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
             <Input label="Ends (optional)" type="date" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
+          </div>
+
+          <div className="flex items-start gap-2">
+            <Toggle checked={combinable} onChange={setCombinable} label="Can be combined with other discounts" />
+            <div>
+              <span className="text-sm">Can be combined with other discounts</span>
+              <p className="text-xs text-text-muted">
+                {combinable
+                  ? requiresCode
+                    ? "The code also works on items that already have an automatic discount."
+                    : "A shopper can also use a code on these items."
+                  : requiresCode
+                    ? "Items with an automatic discount keep that price. The code works on the rest of the cart."
+                    : "These items keep this price. A code works on the rest of the cart."}
+              </p>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">

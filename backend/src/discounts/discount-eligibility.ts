@@ -22,10 +22,16 @@ export interface DiscountLine {
   // Line total in major units, AFTER any auto-discount markdown (the money the
   // customer actually pays for the line before a code).
   amount: number;
+  // The automatic discount already in `amount`: null = none, otherwise whether that
+  // discount may be used together with a code.
+  autoCombinable?: boolean | null;
 }
 
 export interface DiscountEligibility {
   eligible: boolean;
+  // Every line the discount could have applied to is already on an automatic offer it
+  // cannot be combined with.
+  blockedByOffer: boolean;
   eligibleLineIndexes: number[];
   eligibleSubtotal: number;
   // Rounded once to the order currency's real minor unit. 0 for FREE_SHIPPING.
@@ -60,7 +66,11 @@ export function computeDiscountAmount(
 }
 
 export function computeEligibility(
-  discount: DiscountScope & { type: string; value: string | number | null },
+  discount: DiscountScope & {
+    type: string;
+    value: string | number | null;
+    combinable?: boolean;
+  },
   lines: DiscountLine[],
   currency: string | null | undefined,
   // Legacy validate callers send only a cart total (no per-line amounts); the
@@ -69,8 +79,17 @@ export function computeEligibility(
   wholeCartSubtotal?: number,
 ): DiscountEligibility {
   const eligibleLineIndexes: number[] = [];
+  let blocked = 0;
   lines.forEach((line, i) => {
-    if (lineMatchesScope(discount, line)) eligibleLineIndexes.push(i);
+    if (!lineMatchesScope(discount, line)) return;
+    // Either side can say no. The line keeps its automatic price and the code works on
+    // the rest of the cart.
+    const onOffer = line.autoCombinable != null;
+    if (onOffer && !(line.autoCombinable && discount.combinable !== false)) {
+      blocked++;
+      return;
+    }
+    eligibleLineIndexes.push(i);
   });
   // A legacy ALL_PRODUCTS check has a cart total but no lines to inspect.
   const eligible =
@@ -84,6 +103,7 @@ export function computeEligibility(
       : eligibleLineIndexes.reduce((sum, i) => sum + lines[i].amount, 0);
   return {
     eligible,
+    blockedByOffer: !eligible && blocked > 0,
     eligibleLineIndexes,
     eligibleSubtotal,
     discountAmount: roundMoney(

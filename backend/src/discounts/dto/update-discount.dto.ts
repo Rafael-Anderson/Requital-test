@@ -86,4 +86,8 @@ export class UpdateDiscountDto {
   @IsOptional()
   @IsBoolean()
   active?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  combinable?: boolean;
 }

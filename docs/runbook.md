@@ -21,12 +21,41 @@ The live filename must have **no extension** — cron ignores anything in `/etc/
 
 1. `tools/backup-db.sh` dumps the database (`mysqldump`, see below) into `/home/deploy/backups`.
 2. `gzip -t` on the result — a truncated dump is caught here rather than at restore time.
-3. `rclone copy` of every `*.sql.gz` in that directory to `<bucket>/daily/`. Copying the whole directory rather than only tonight's file means a run whose upload failed is caught up by the next one, at no cost (rclone skips what is already there).
+3. `rclone copy` of every encrypted dump (`*.sql.gz.age`) in that directory to `<bucket>/daily/`. A dump that is not encrypted never leaves the server: the run fails instead. Copying the whole directory rather than only tonight's file means a run whose upload failed is caught up by the next one, at no cost (rclone skips what is already there).
 4. On Sundays only, tonight's dump is **also** copied to `<bucket>/weekly/`.
 5. `rclone delete --min-age 14d <bucket>/daily` and `--min-age 56d <bucket>/weekly`.
-6. Only then, local dumps older than 7 days are deleted. **A dump is never deleted from the only place it exists** — if the off-host copy failed, the run exits non-zero and prunes nothing.
+6. Only then, encrypted local dumps older than 7 days are deleted. **A dump is never deleted from the only place it exists** — if the off-host copy failed, the run exits non-zero and prunes nothing.
 
 Every failure path logs `FAILED: <reason>` and exits non-zero. If `BACKUP_S3_BUCKET` is not configured the run logs `WARNING:` three times, keeps the local dump, prunes nothing, and exits 0.
+
+### The online copy (Cloudflare R2), step by step
+
+Off until this is done: the backups are then only on the server and one PC, and Platform admin > Health says "Not set up". Free up to 10 GB a month (a backup is about 1 MB; about 22 are kept). Cloudflare asks for a payment card to switch R2 on.
+
+At Cloudflare (dash.cloudflare.com):
+
+1. **R2 object storage** > switch it on. **Create bucket**. Name `requital-db-backups`, location Automatic, Standard. Leave public access off.
+2. On the R2 overview, under Account Details, copy the **Account ID**. Then **API Tokens > Manage > Create Account API token**. Name `requital backups`, permission **Object Read & Write**, **Apply to specific buckets only**: `requital-db-backups`. No end date. Copy the **Access Key ID** and the **Secret Access Key**; the secret is shown once.
+3. Advised: open the bucket > **Settings > Bucket lock rules > Add rule**, prefix `daily/`, 13 days, and a second one, prefix `weekly/`, 55 days. Then not even someone inside the server can delete the copies.
+
+On the server, as root (`ssh -i ~/.ssh/hostinger_vps root@<VPS_HOST>` from the PC):
+
+4. `sudo -u deploy nano /home/deploy/.requital-backup.env` and add these lines, with your values:
+
+   ```bash
+   BACKUP_S3_ENDPOINT=https://<Account ID>.r2.cloudflarestorage.com
+   BACKUP_S3_BUCKET=requital-db-backups
+   BACKUP_S3_PROVIDER=Cloudflare
+   BACKUP_S3_ACCESS_KEY_ID=<Access Key ID>
+   BACKUP_S3_SECRET_ACCESS_KEY=<Secret Access Key>
+   BACKUP_REQUIRE_ENCRYPTION=1
+   ```
+
+   Save with Ctrl+O, Enter, Ctrl+X. Then `chmod 600 /home/deploy/.requital-backup.env`.
+5. Try it now: `sudo -u deploy bash -c '/home/deploy/requital/tools/backup-cron.sh >> /home/deploy/backups/backup.log 2>&1'; tail -3 /home/deploy/backups/backup.log`. The last line starts with a time and `OK:` and ends in `-> requital-db-backups/daily`.
+6. Platform admin > Health > **Check now**: "Online copy of the backup" is green. From then on a night without a copy turns it red and sends an email.
+
+The files are encrypted on the server before they are sent (see Encrypted backups): Cloudflare cannot read them, and neither can the server. Only the private key on the owner's PC opens them, so keep its second copy somewhere else than that PC.
 
 ### Credentials
 
@@ -317,8 +346,8 @@ Two watchers, because a dead server cannot send email.
 
 | Watcher | Where it runs | What it looks at |
 |---|---|---|
-| **Health check** (`backend/src/platform-health/`) | Inside the API, every 5 minutes | Shop fronts, admin, requital.io, API, database, checkout, each payment provider, waiting messages, disk, certificates, the nightly backup, and whether the outside check still runs |
-| **Outside check** (`.github/workflows/outside-check.yml`, `tools/outside-check.js`) | GitHub Actions, about every 10 minutes (GitHub may start it late when it is busy) | The same public pages, certificates, and `/health/attention` |
+| **Health check** (`backend/src/platform-health/`) | Inside the API, every 5 minutes | Shop fronts, admin, requital.io, API, database, checkout, each payment provider, waiting and failed messages, Google Maps, disk, certificates, the nightly backup and its online copy, and whether the outside check still runs |
+| **Outside check** (`tools/outside-check-worker.mjs`) | A free Cloudflare Worker, every 5 minutes. Until that is set up: GitHub Actions (`.github/workflows/outside-check.yml`), which starts late or not at all | The same public pages and `/health/attention` |
 
 Platform admin > **Health** shows every part in green or red, the last backup, when a backup was last tried out, and past problems.
 
@@ -326,16 +355,27 @@ Platform admin > **Health** shows every part in green or red, the last backup, w
 
 **When the inside check cannot send its email** for 20 minutes, `GET /health/attention` answers 503 and the outside check writes instead.
 
-### Setting up the outside check's emails
+**Google Maps** is red while shops reported a refusal in the last day. Its email is a daily one (`MapsAlertService`), to the same people.
 
-It works without this: a problem fails the run once and GitHub writes to the owner of the workflow. GitHub never writes when a problem is over, so set up the emails:
+### Setting up the outside check
 
-1. resend.com > API Keys > Create API Key. Name: `Requital outside check`. Permission: **Sending access**. Domain: `requital.io`. Copy the key (it starts with `re_`).
-2. GitHub > the repository > Settings > Secrets and variables > Actions > New repository secret. Name `ALERT_RESEND_KEY`, value: the key.
-3. New repository secret again. Name `ALERT_EMAIL`, value: your address (several with commas between them).
-4. Actions > Outside check > Run workflow. It should end green.
+Decided 2026-12-27: it moves from GitHub Actions to a Cloudflare Worker. GitHub did not start one scheduled run in the first hours, and on a private repository a run every ten minutes would use more than the 2,000 free minutes a month. The Worker is free (288 runs a day; the free plan allows 100,000 requests and 1,000 writes a day), keeps time, and does not depend on the repository. On a private repository the GitHub schedule does nothing by itself, so there is nothing to remember before the switch.
 
-GitHub switches off scheduled workflows in a repository without a commit for 60 days. The Health page turns red when the outside check has been silent for 6 hours.
+First, the key for its emails: resend.com > API Keys > Create API Key. Name `Requital outside check`, permission **Sending access**, domain `requital.io`. Copy it (it starts with `re_`).
+
+At Cloudflare (dash.cloudflare.com, a free account is enough):
+
+1. **Workers KV > Create instance**. Name `requital-outside-check`. Create.
+2. **Workers & Pages > Create application > Start with Hello World! > Get started**. Name `requital-outside-check`. **Deploy**.
+3. **Edit code**. Delete what is there, paste the whole of `tools/outside-check-worker.mjs`, **Deploy**.
+4. Back on the Worker: **Bindings > Add binding > KV namespace**. Variable name `STATE`, namespace `requital-outside-check`. Add.
+5. **Settings > Variables and Secrets > Add**, type **Secret**: `ALERT_RESEND_KEY` = the Resend key. Add another: `ALERT_EMAIL` = your address (several with commas between them). **Deploy**.
+6. **Settings > Triggers > Cron Triggers > Add**: `*/5 * * * *`. It can take 15 minutes to start.
+7. Copy the Worker's address (it ends in `.workers.dev`) into Platform admin > Settings > Problem emails > `OUTSIDE_CHECK_URL`.
+8. Platform admin > Health > **Check now**: "Check from outside" is green.
+9. GitHub > Actions > Outside check > the three dots > **Disable workflow**, so you do not get every email twice.
+
+The Health page turns red when the Worker has been silent for 30 minutes, does not answer, or cannot send its emails. When the code changes, repeat step 3.
 
 ## Error alerting
 
@@ -979,6 +1019,7 @@ This project's migrations are hand-authored `migration.sql` files applied by `np
 | `20270124100000_platform_admin_session` | Safe to leave in place | One new table and one index on `job`. Older code ignores both; platform admins sign in again after a rollback, because the older code does not know the new sessions |
 | `20270125100000_platform_health` | Safe to leave in place | Three new tables. Older code ignores them |
 | `20270127100000_get_ready` | Safe to leave in place | Two nullable columns on `shop`. Older code ignores them. A shop that delivers by areas only (no radius) keeps its areas, but older code asks for a radius when its delivery settings are saved again |
+| `20270203100000_money_back` | Safe to leave in place | Two nullable columns on `order`, one on `discount` (default true) and a new table. Older code ignores them: discounts set to "not combined" combine again, and an amount owed back is not shown. If a refund was sent from the order screen, check `ordermoneyback` before anyone refunds the same order in a gateway dashboard |
 | `20270112110000_rider_location` | Safe to leave in place | One new table, `driverlocation`. Older code ignores it and no longer clears it: `DELETE FROM driverlocation` |
 
 For any "Data-loss revert" row above, the actually-safe rollback procedure is: **restore from a backup taken before the migration was applied** (see Backup/Restore above), not attempt the down-path against a live database that already has real post-migration data in it. The down-paths listed are what you'd run to make the *schema* match a pre-migration state, not to un-lose the data that lived in the tables/columns being dropped.

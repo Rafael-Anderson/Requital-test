@@ -213,6 +213,8 @@ const INTERNAL_ORDER_COLUMNS = [
   'paymentSessionClaimToken',
   'paymentSessionUrl',
   'paymentSessionAt',
+  'paidAmount',
+  'paymentSessionAmount',
   'placedNotifiedAt',
   // F1: the customer's map pin (personal location data, used only server-side by
   // the courier dispatch).

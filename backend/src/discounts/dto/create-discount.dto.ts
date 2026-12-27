@@ -91,4 +91,9 @@ export class CreateDiscountDto {
   @IsOptional()
   @IsBoolean()
   active?: boolean;
+
+  // May it be used together with another discount? Left out = yes.
+  @IsOptional()
+  @IsBoolean()
+  combinable?: boolean;
 }

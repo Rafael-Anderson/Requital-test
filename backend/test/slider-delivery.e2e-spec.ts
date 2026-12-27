@@ -782,6 +782,26 @@ describe('Slider delivery integration (e2e)', () => {
     expect(sent).not.toHaveProperty('schedule_at');
   });
 
+  it('the courier collects what is still due, not what a gift card already paid', async () => {
+    distanceKm = 5;
+    for (const [paidByCard, collects] of [
+      [40, { type: 'cash', amount: 60 }],
+      [100, undefined],
+    ] as const) {
+      const orderId = await createOrder('cash_on_delivery', 100);
+      await db.execute(
+        `UPDATE \`order\` SET total = 100, giftCardAmount = ? WHERE id = ?`,
+        [paidByCard, orderId],
+      );
+      await request(app.getHttpServer())
+        .post(`/orders/${orderId}/slider-delivery`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ vehicleType: 'bike' })
+        .expect(201);
+      expect(lastCreateBody!.payment_on_delivery).toEqual(collects);
+    }
+  });
+
   // F1: the dropoff point is the customer's own map pin, not a re-geocode of the
   // typed text. The mocked Nominatim answers 25.10 / 55.20 for every address, so
   // a pin anywhere else on the wire can only have come from the stored column.

@@ -129,6 +129,17 @@ export const EDITABLE_PLATFORM_KEYS: readonly EditablePlatformKey[] = [
         : 'Enter email addresses with commas between them.',
   },
   {
+    name: 'OUTSIDE_CHECK_URL',
+    group: 'Problem emails',
+    description:
+      'The address of the outside check on Cloudflare. It ends in .workers.dev. Empty: the check still runs from GitHub.',
+    secret: false,
+    validate: (v) =>
+      /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.workers\.dev\/?$/.test(v)
+        ? null
+        : 'Enter the address Cloudflare shows. It starts with https:// and ends in .workers.dev.',
+  },
+  {
     name: 'RESEND_API_KEY',
     group: 'Email (Resend)',
     description: 'Sends every platform and merchant email.',
