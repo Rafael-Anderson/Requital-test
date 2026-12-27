@@ -730,6 +730,7 @@ export const ARABIC: Record<string, string | Record<string, string>> = {
   "This promo code has just reached its usage limit": "انتهى عدد مرات استخدام هذا الرمز للتو",
   "You have already used this code the maximum number of times": "استخدمت هذا الرمز العدد المسموح به من المرات",
   "This code does not apply to the items in your cart": "لا ينطبق هذا الرمز على منتجات سلتك",
+  "This code cannot be used on items that already have a discount": "لا يمكن استخدام هذا الرمز على منتجات عليها خصم بالفعل",
   "Customer could not be resolved, please retry": "حدث خطأ ما. حاول مرة أخرى.",
   "This gift card's balance just changed. Please try again": "تغيّر رصيد بطاقة الهدية للتو. حاول مرة أخرى.",
   "Your store credit balance just changed. Please review your order and try again.": "تغيّر رصيدك في المتجر للتو. راجع طلبك وحاول مرة أخرى.",

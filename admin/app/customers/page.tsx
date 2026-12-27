@@ -33,6 +33,7 @@ import { TagChip } from "@/components/customers/CustomerTagsCard";
 import CustomerTagBulkControls from "@/components/customers/CustomerTagBulkControls";
 import ManageTagsModal from "@/components/customers/ManageTagsModal";
 import Money from "@/components/Money";
+import OtherCurrencies from "@/components/OtherCurrencies";
 import PageTitle from "@/components/ui/PageTitle";
 
 const PAGE_SIZE = 20;
@@ -351,6 +352,7 @@ export default function CustomersPage() {
                   {c.lastOrderDate ? new Date(c.lastOrderDate).toLocaleDateString() : "No orders yet"}
                 </span>
               </div>
+              <OtherCurrencies of={c.otherCurrencies} className="text-xs text-text-muted" />
             </CardListItem>
           ))}
         </CardList>
@@ -422,7 +424,10 @@ export default function CustomersPage() {
                 </TD>
                 <TD className="text-text-muted text-[13.5px]">{c.phone}</TD>
                 <TD className="text-[13.5px]">{c.orderCount}</TD>
-                <TD className="text-[13.5px] font-semibold text-text-primary dark:text-zinc-100"><Money amount={c.lifetimeValue} currency={currency} /></TD>
+                <TD className="text-[13.5px] font-semibold text-text-primary dark:text-zinc-100">
+                  <Money amount={c.lifetimeValue} currency={currency} />
+                  <OtherCurrencies of={c.otherCurrencies} className="text-xs font-normal text-text-muted" />
+                </TD>
                 <TD className="text-xs text-text-faint">
                   {c.lastOrderDate ? new Date(c.lastOrderDate).toLocaleDateString() : "-"}
                 </TD>

@@ -12,8 +12,6 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 ## Owner decisions
 
 - The Arabic in `i18n/shopper-arabic.json` is not approved yet (`reviewed: false`): a native speaker must read `i18n/shopper-arabic.csv`.
-- Automatic discounts and typed codes stack. A per-discount "combines with" setting is audit item DSC-5.
-- Cancelling does not restore a gift card's balance (store credit is restored).
 - Notes and tags are not in the customer's data export.
 - Merging customers keeps the more recent consent answer, not "any withdrawal wins".
 - A shopper's map pin that disagrees with the typed address is still used for dispatch. How long to keep dropoff coordinates is undecided.
@@ -30,12 +28,11 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 
 ## Money and orders
 
+- Money owed back is only known for orders paid after migration `20270203100000`. Older orders show nothing, on purpose.
+- Cash or card taken at the counter for a pickup order is not recorded as paid, so nothing is shown as owed when it is cancelled.
 - Phones are stored as typed, so one person can have two customer records. Discount limits count them as one (`customersWithSamePhone`); the customer list, segments and loyalty do not.
 - `ReturnsService` infers tax-inclusive or exclusive from the order's figures, because the mode is not captured on the order.
-- Which currency a refund sends to the gateway is checked by types and review only; there is no behavioural test.
-- Report rollups and customer lifetime sums ignore `order.currency`. The dashboard does not.
 - Signup does not set timezone or currency from the country.
-- Editing a part-paid order down releases credit but starts no gateway refund.
 - `updateDeliveryFee` re-checks only the status under its lock, so a total from stale items can win.
 - Orders older than migration `20261010100000` have no consumption record and keep the old stock behaviour, on purpose.
 - `product-order-items.service.ts` selects variants without `shopId`; the product check makes it safe today.

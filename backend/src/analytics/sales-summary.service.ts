@@ -9,6 +9,8 @@ import { createLogger } from '../common/logging/logger';
 import { dateKeyInTimezone } from '../outlets/outlet-status';
 import { AnalyticsRollupService } from './analytics-rollup.service';
 import { formatMoney } from '../common/money-format';
+import { otherCurrencies, type OtherCurrency } from '../common/report-currency';
+import { zonedTimeToUtc } from '../riders/slot-time';
 
 const logger = createLogger('SalesSummary');
 
@@ -30,9 +32,10 @@ interface DayTotals {
   newCustomers: number;
   returningCustomers: number;
   linesWithoutCost: number;
-  // Every dailyshopmetrics row for one shop carries the same currency (A1
-  // stamps it from the shop), so one value describes the whole range.
+  // The shop's own currency, which every money figure above is in. Orders in any other
+  // are counted in `orders` and listed apart, never added in.
   currency: string | null;
+  otherCurrencies: OtherCurrency[];
 }
 
 // The rollup rows carry their own currency (A1), so the digest states the
@@ -250,20 +253,39 @@ export class SalesSummaryService {
     from: string,
     to: string,
   ): Promise<DayTotals> {
+    const [shop] = await this.db.query<RowDataPacket[]>(
+      `SELECT currency, timezone FROM shop WHERE id = ?`,
+      [shopId],
+    );
+    const currency = shop.currency as string;
+    const timezone = (shop.timezone as string | null) ?? 'Asia/Dubai';
+    // The one thing the rollups do not hold: they are in the shop's currency only.
+    const elsewhere = await this.db.query<RowDataPacket[]>(
+      `SELECT currency, SUM(total) AS revenue, COUNT(*) AS orders
+         FROM \`order\`
+        WHERE shopId = ? AND status <> 'cancelled' AND currency <> ?
+          AND createdAt >= ? AND createdAt < ?
+        GROUP BY currency`,
+      [
+        shopId,
+        currency,
+        zonedTimeToUtc(from, 0, timezone),
+        zonedTimeToUtc(shiftDate(to, 1), 0, timezone),
+      ],
+    );
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT COALESCE(SUM(orders), 0) AS orders,
-              COALESCE(SUM(revenue), 0) AS revenue,
-              SUM(cogs) AS cogs,
-              COALESCE(SUM(discount), 0) AS discount,
-              COALESCE(SUM(delivery), 0) AS delivery,
-              COALESCE(SUM(tax), 0) AS tax,
+              COALESCE(SUM(IF(currency = ?, revenue, 0)), 0) AS revenue,
+              SUM(IF(currency = ?, cogs, NULL)) AS cogs,
+              COALESCE(SUM(IF(currency = ?, discount, 0)), 0) AS discount,
+              COALESCE(SUM(IF(currency = ?, delivery, 0)), 0) AS delivery,
+              COALESCE(SUM(IF(currency = ?, tax, 0)), 0) AS tax,
               COALESCE(SUM(newCustomers), 0) AS newCustomers,
               COALESCE(SUM(returningCustomers), 0) AS returningCustomers,
-              COALESCE(SUM(linesWithoutCost), 0) AS linesWithoutCost,
-              MAX(currency) AS currency
+              COALESCE(SUM(linesWithoutCost), 0) AS linesWithoutCost
          FROM dailyshopmetrics
         WHERE shopId = ? AND \`date\` BETWEEN ? AND ?`,
-      [shopId, from, to],
+      [...Array<string>(5).fill(currency), shopId, from, to],
     );
     const r = rows[0];
     return {
@@ -280,7 +302,8 @@ export class SalesSummaryService {
       newCustomers: Number(r.newCustomers),
       returningCustomers: Number(r.returningCustomers),
       linesWithoutCost: Number(r.linesWithoutCost),
-      currency: (r.currency as string | null) ?? null,
+      currency,
+      otherCurrencies: otherCurrencies(elsewhere, currency),
     };
   }
 
@@ -288,6 +311,9 @@ export class SalesSummaryService {
     const lines = [
       `Orders: ${t.orders}`,
       `Revenue: ${money(t.revenue, t.currency)}`,
+      ...t.otherCurrencies.map(
+        (o) => `Orders in ${o.currency}: ${money(o.revenue, o.currency)}`,
+      ),
       t.cogs === null
         ? 'Cost of goods: not recorded'
         : `Cost of goods: ${money(t.cogs, t.currency)}`,
@@ -318,6 +344,9 @@ export class SalesSummaryService {
     const rows = [
       row('Orders', String(t.orders)),
       row('Revenue', money(t.revenue, t.currency)),
+      ...t.otherCurrencies.map((o) =>
+        row(`Orders in ${o.currency}`, money(o.revenue, o.currency)),
+      ),
       row('Cost of goods', t.cogs === null ? 'Not recorded' : money(t.cogs, t.currency)),
       row(
         'Gross margin',

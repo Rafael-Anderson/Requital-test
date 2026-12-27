@@ -274,6 +274,7 @@ describe('Reports (e2e)', () => {
         grandTotal: 120,
         totalPayments: 120,
         totalDeliveryFee: 0,
+        otherCurrencies: [],
       });
 
       // Outlet filter.
@@ -286,6 +287,7 @@ describe('Reports (e2e)', () => {
         grandTotal: 60,
         totalPayments: 60,
         totalDeliveryFee: 0,
+        otherCurrencies: [],
       });
 
       // Order type filter.
@@ -332,6 +334,7 @@ describe('Reports (e2e)', () => {
         grandTotal: 20,
         totalPayments: 20,
         totalDeliveryFee: 0,
+        otherCurrencies: [],
       });
       const unfilteredAfterCancel = await request(app.getHttpServer())
         .get('/reports/general/summary')

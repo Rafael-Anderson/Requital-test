@@ -28,6 +28,7 @@ import { storefrontUrl, type ShopUrlFields } from '../common/storefront-url';
 import { requestLanguage } from '../common/request-language';
 import { languageOfRequest } from '../common/shopper-text';
 import { minorUnitFactor } from '../common/currency-minor-units';
+import { trimDecimal } from '../database/decimal.util';
 import { amountDueMinor, amountDueDecimal } from '../common/amount-due';
 import {
   CURRENCY_BLOCKED_MESSAGE,
@@ -314,12 +315,13 @@ export class PaymentsService {
     await this.db.transaction(async (conn) => {
       await conn.query(
         `UPDATE \`order\` SET paymentSessionId = ?, paymentSessionGateway = ?,
-                paymentSessionUrl = NULL, paymentSessionAt = NULL,
+                paymentSessionUrl = NULL, paymentSessionAt = NULL, paymentSessionAmount = ?,
                 paymentSessionStartedAt = NOW(3)
           WHERE id = ?`,
         [
           session.providerReference,
           order.shopPaymentGateway as string,
+          due,
           order.id,
         ],
       );
@@ -480,6 +482,14 @@ export class PaymentsService {
             duplicate = prior.length > 0;
           }
         }
+        // What the gateway was asked for when this payment was started. The order may
+        // have been edited since, and then what it costs now is not what was paid. A
+        // session from before that was recorded: the total less the gift card and store
+        // credit already taken, not order.total.
+        const received = trimDecimal(
+          (order.paymentSessionAmount as string | null) ??
+            amountDueDecimal(order),
+        );
         await conn.query(
           `INSERT INTO paymenttransaction (orderId, gateway, gatewayReference, providerChargeReference, amount, status, currency)
            VALUES (?, ?, ?, ?, ?, ?, (SELECT currency FROM \`order\` WHERE id = ?))`,
@@ -488,10 +498,7 @@ export class PaymentsService {
             providerName,
             result.providerReference,
             result.chargeReference ?? null,
-            // What the gateway was asked for: the total less the gift card and
-            // store credit already taken from this order (amountDueDecimal), not
-            // order.total.
-            amountDueDecimal(order),
+            received,
             result.status,
             order.id, // the currency subselect above
           ],
@@ -507,8 +514,14 @@ export class PaymentsService {
         // (already paid); it is raised for refund the same way.
         if (result.status === 'paid' && !cancelled && !duplicate) {
           await conn.query(
-            `UPDATE \`order\` SET paymentStatus = 'paid' WHERE id = ?`,
-            [order.id],
+            `UPDATE \`order\` SET paymentStatus = 'paid', paidAmount = COALESCE(paidAmount, ?) WHERE id = ?`,
+            [received, order.id],
+          );
+        } else if (cancelled) {
+          // Nothing was owed for it any more: all of it is owed back.
+          await conn.query(
+            `UPDATE \`order\` SET paidAmount = COALESCE(paidAmount, ?) WHERE id = ?`,
+            [received, order.id],
           );
         }
         return cancelled ? 'cancelled' : duplicate ? 'duplicate' : 'applied';

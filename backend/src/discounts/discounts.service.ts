@@ -48,6 +48,7 @@ export interface PublicAutoDiscount {
   appliesTo: DiscountAppliesTo;
   productIds: number[];
   collectionIds: number[];
+  combinable: boolean;
 }
 
 interface AssembledDiscount extends DiscountRow {
@@ -101,8 +102,8 @@ export class DiscountsService {
     try {
       insertId = await this.db.transaction(async (conn) => {
         const [result] = await conn.query(
-          `INSERT INTO discount (shopId, code, discountType, type, value, minPurchaseAmount, appliesTo, usageLimit, usageLimitPerCustomer, startsAt, endsAt, active, updatedAt)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO discount (shopId, code, discountType, type, value, minPurchaseAmount, appliesTo, usageLimit, usageLimitPerCustomer, startsAt, endsAt, active, combinable, updatedAt)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             ctx.shopId,
             dto.code ? this.normalizeCode(dto.code) : null,
@@ -116,6 +117,7 @@ export class DiscountsService {
             dto.startsAt ? new Date(dto.startsAt) : null,
             dto.endsAt ? new Date(dto.endsAt) : null,
             dto.active ?? true,
+            dto.combinable ?? true,
             new Date(),
           ],
         );
@@ -212,6 +214,7 @@ export class DiscountsService {
           startsAt: dto.startsAt ? new Date(dto.startsAt) : undefined,
           endsAt: dto.endsAt ? new Date(dto.endsAt) : undefined,
           active: dto.active,
+          combinable: dto.combinable,
           updatedAt: new Date(),
         });
         if (set) {
@@ -287,7 +290,14 @@ export class DiscountsService {
   // here, shop-scoped, never taken from the client.
   async buildLines(
     shopId: number,
-    items: { productId: number; price: string | number; quantity: number }[],
+    items: {
+      productId: number;
+      price: string | number;
+      quantity: number;
+      // ProductsService.resolveOrderItems' own answer. Required, so no caller can
+      // forget that a line is already on an automatic offer.
+      autoCombinable: boolean | null;
+    }[],
   ): Promise<DiscountLine[]> {
     const ids = [...new Set(items.map((i) => i.productId))];
     const byProduct = await this.collectionIdsByProduct(shopId, ids);
@@ -295,6 +305,7 @@ export class DiscountsService {
       productId: i.productId,
       collectionIds: byProduct.get(i.productId) ?? [],
       amount: Number(i.price) * i.quantity,
+      autoCombinable: i.autoCombinable,
     }));
   }
 
@@ -445,6 +456,7 @@ export class DiscountsService {
         type: discount.type,
         value: discount.value,
         appliesTo: discount.appliesTo,
+        combinable: discount.combinable,
         productIds: discount.products.map((p) => p.id),
         collectionIds: discount.collections.map((c) => c.id),
       },
@@ -452,7 +464,10 @@ export class DiscountsService {
       input.currency,
       input.wholeCartSubtotal,
     );
-    if (!eligibility.eligible) return this.reject('not_eligible');
+    if (!eligibility.eligible)
+      return this.reject(
+        eligibility.blockedByOffer ? 'not_combinable' : 'not_eligible',
+      );
 
     return {
       valid: true,
@@ -616,6 +631,7 @@ export class DiscountsService {
         appliesTo: d.appliesTo as DiscountAppliesTo,
         productIds: d.products.map((p) => p.id),
         collectionIds: d.collections.map((c) => c.id),
+        combinable: d.combinable,
       };
     });
   }
@@ -632,7 +648,18 @@ export class DiscountsService {
     autoDiscounts: PublicAutoDiscount[],
     item: { productId: number; price: number; collectionIds: number[] },
   ): number {
-    let bestAmount = 0;
+    return this.bestAutoDiscount(autoDiscounts, item).amount;
+  }
+
+  // The same, with whether a typed code may still come on top (null = no offer).
+  bestAutoDiscount(
+    autoDiscounts: PublicAutoDiscount[],
+    item: { productId: number; price: number; collectionIds: number[] },
+  ): { amount: number; combinable: boolean | null } {
+    let best: { amount: number; combinable: boolean | null } = {
+      amount: 0,
+      combinable: null,
+    };
     for (const discount of autoDiscounts) {
       if (discount.type === 'FREE_SHIPPING') continue; // no effect on price
       // ALL_PRODUCTS is never a valid scope for an auto discount
@@ -646,9 +673,10 @@ export class DiscountsService {
       )
         continue;
       const amount = this.computeAmount(discount, item.price);
-      if (amount > bestAmount) bestAmount = amount;
+      if (amount > best.amount)
+        best = { amount, combinable: discount.combinable };
     }
-    return bestAmount;
+    return best;
   }
 
   private reject(reason: DiscountRejectionReason): EvaluateResult {

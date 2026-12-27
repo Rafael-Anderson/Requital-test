@@ -34,6 +34,7 @@ import DeliveryPhotoCard, { DELIVERY_PHOTO_ROLES } from "@/components/orders/Del
 import OrderSourceCard from "@/components/OrderSourceCard";
 import AddressUnverifiedNotice from "@/components/AddressUnverifiedNotice";
 import DropoffPinPicker from "@/components/DropoffPinPicker";
+import OrderMoneyBack from "@/components/OrderMoneyBack";
 import OrderReturnsSection from "@/components/OrderReturnsSection";
 import OrderStatusTimeline from "@/components/OrderStatusTimeline";
 import OrderInvoiceTab from "@/components/OrderInvoiceTab";
@@ -337,6 +338,7 @@ function DesktopOrderModal({ orderId, onClose, onChanged }: Props) {
               <OrderInvoiceTab orderId={order.id} canManage={canChangeOrders(user)} giftSecrets={Boolean(order.giftHidePrices || order.giftHideSender)} />
             ) : (
             <div className="space-y-4">
+            <OrderMoneyBack order={order} canManage={canChangeOrders(user)} onChanged={refetch} />
             <RiderPanel order={order} onChanged={refetch} />
             {/* items-start: each column keeps its cards at their natural height. Delivery
                 address sits on the left so the two columns end close together. */}

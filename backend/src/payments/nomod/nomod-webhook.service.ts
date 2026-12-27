@@ -306,6 +306,24 @@ export class NomodWebhookService {
         );
       }
     }
+    // Money given back after an edit or a cancel (MoneyBackService), once the total
+    // Nomod reports covers it on top of the returns.
+    const given = await this.db.query<RowDataPacket[]>(
+      `SELECT id, amount, currency, status FROM ordermoneyback
+        WHERE orderId = ? AND shopId = ? AND status IN ('pending', 'completed')
+          AND providerReference IS NOT NULL ORDER BY id ASC`,
+      [row.orderId, row.shopId],
+    );
+    for (const g of given) {
+      const minor = decimalToMinor(String(g.amount), g.currency as string) ?? 0;
+      if (covered + minor > refundedMinor) continue;
+      covered += minor;
+      if (g.status !== 'pending') continue;
+      await this.db.execute(
+        `UPDATE ordermoneyback SET status = 'completed' WHERE id = ? AND status = 'pending'`,
+        [g.id as number],
+      );
+    }
   }
 
   private async onDispute(shopId: number, event: NomodEvent) {

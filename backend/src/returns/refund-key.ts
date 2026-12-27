@@ -15,3 +15,16 @@ export function refundIdempotencyKey(
     .digest('hex')
     .slice(0, 40);
 }
+
+// The same for money owed back after an edit or a cancel. Its own word in front, so it can
+// never equal the key of a return on the same order.
+export function moneyBackKey(
+  orderId: number,
+  alreadyGivenMinor: number,
+  amountMinor: number,
+): string {
+  return createHash('sha256')
+    .update(`moneyback|${orderId}|${alreadyGivenMinor}|${amountMinor}`)
+    .digest('hex')
+    .slice(0, 40);
+}

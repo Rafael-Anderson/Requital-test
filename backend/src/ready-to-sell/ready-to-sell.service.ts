@@ -6,6 +6,7 @@ import {
   shopOwnHosts,
   storefrontUrl,
 } from '../common/storefront-url';
+import { FeaturesService } from '../features/features.service';
 import { DatabaseService } from '../database/database.service';
 import { FulfilmentLimitsService } from '../fulfilment-limits/fulfilment-limits.service';
 import { computeIsOpen } from '../outlets/outlet-status';
@@ -111,6 +112,7 @@ export class ReadyToSellService {
     private readonly days: FulfilmentLimitsService,
     private readonly storage: StorageService,
     private readonly web: WebLook,
+    private readonly features: FeaturesService,
   ) {}
 
   async shops(): Promise<ShopSummary[]> {
@@ -261,7 +263,7 @@ export class ReadyToSellService {
            FROM product p
           WHERE p.shopId = ? AND ${publicProductSql('p')} AND p.isGiftCard = 0 AND p.price > 0 AND ${IN_STOCK}
           ORDER BY p.price DESC LIMIT 1`,
-        [shop.id, outlet.id, outlet.id],
+        [shop.id, outlet.id as number, outlet.id as number],
       );
       const many = outlets.length > 1 ? ` at ${outlet.name as string}` : '';
       if (!pick) {
@@ -306,7 +308,7 @@ export class ReadyToSellService {
     type: 'delivery' | 'pickup',
     ways: readonly string[],
   ): Promise<Problem[]> {
-    const here = HERE_METHODS[type].some((f) => shop[f]);
+    const here = HERE_METHODS[type].some((f) => Boolean(shop[f as keyof Shop]));
     const wantsCard = Boolean(shop[CARD_FLAG[type]]);
     const card =
       wantsCard && (await this.payments.isUsable(shop.id, shop.paymentGateway));
@@ -364,7 +366,7 @@ export class ReadyToSellService {
       this.shopFront.listRegions(shop.subdomain),
       this.db.query<Row[]>(
         `SELECT name, lat, lng FROM deliveryzone WHERE outletId = ? AND isActive = 1`,
-        [outlet.id],
+        [outlet.id as number],
       ),
     ]);
     const screen = `/settings/outlets/${outlet.id as number}/edit`;
@@ -647,7 +649,7 @@ export class ReadyToSellService {
           : 'Customers get them from the Requital address. They do arrive.',
         screen: '/settings/business/sending-domain',
       });
-    if (!shop.notifyEmail)
+    if (!(await this.features.isEnabled(shop.id, 'notify_email')))
       out.push({
         key: 'no_confirmation',
         level: 'lose',

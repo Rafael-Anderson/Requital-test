@@ -5,6 +5,11 @@ import type { QueryParam } from '../database/database.service';
 import type { TenantContext } from '../common/tenant-context';
 import { resolveOutletFilter } from '../common/outlet-scope';
 import { roundMoney } from '../common/currency-minor-units';
+import {
+  COST_KNOWN_SQL,
+  otherCurrencies,
+  shopCurrencyOf,
+} from '../common/report-currency';
 import { ReportsFilterQueryDto } from './dto/reports-filter-query.dto';
 import { bucketPrepTimes, type PrepTimeSample } from './prep-time';
 import { ListGeneralReportQueryDto } from './dto/list-general-report-query.dto';
@@ -306,31 +311,41 @@ export class ReportsService {
 
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT
-         COALESCE(SUM(CASE WHEN oi.unitCost IS NOT NULL
+         COALESCE(SUM(CASE WHEN ${COST_KNOWN_SQL}
                            THEN oi.quantity * oi.priceAtPurchase END), 0) AS revenue,
-         COALESCE(SUM(CASE WHEN oi.unitCost IS NOT NULL
+         COALESCE(SUM(CASE WHEN ${COST_KNOWN_SQL}
                            THEN oi.quantity * oi.unitCost END), 0) AS cost,
-         COALESCE(SUM(CASE WHEN oi.unitCost IS NULL THEN 1 ELSE 0 END), 0) AS linesWithoutCost,
+         COALESCE(SUM(CASE WHEN ${COST_KNOWN_SQL} THEN 0 ELSE 1 END), 0) AS linesWithoutCost,
          COUNT(*) AS lineCount,
-         -- MAX, not a range: one shop has one currency, the same pick the margin
-         -- CSV export makes (export-definitions.ts). Read from the ORDERS rather
-         -- than live from the shop, so a shop that changes currency does not
-         -- re-denominate its own history.
-         MAX(o.currency) AS currency
+         COALESCE(SUM(oi.quantity * oi.priceAtPurchase), 0) AS sold,
+         COUNT(DISTINCT o.id) AS orders,
+         -- Read from the ORDERS, one row per currency: they are never added together,
+         -- and a shop that changes currency does not re-denominate its own history.
+         o.currency AS currency
        FROM orderitem oi
        JOIN \`order\` o ON o.id = oi.orderId
-       WHERE ${sql}`,
+       WHERE ${sql}
+       GROUP BY o.currency`,
       params,
     );
 
-    const revenue = Number(rows[0].revenue);
-    const cost = Number(rows[0].cost);
-    const currency = rows[0].currency as string | null;
+    const currency = await shopCurrencyOf(this.db, ctx.shopId);
+    const own = rows.find((r) => r.currency === currency);
+    const withoutCost = Number(own?.linesWithoutCost ?? 0);
     return {
-      ...marginShape(revenue, cost, currency),
+      ...marginShape(
+        Number(own?.revenue ?? 0),
+        Number(own?.cost ?? 0),
+        currency,
+      ),
       currency,
-      linesCosted: Number(rows[0].lineCount) - Number(rows[0].linesWithoutCost),
-      linesWithoutCost: Number(rows[0].linesWithoutCost),
+      linesCosted: Number(own?.lineCount ?? 0) - withoutCost,
+      linesWithoutCost: withoutCost,
+      // What was sold in any other currency (goods, as above).
+      otherCurrencies: otherCurrencies(
+        rows.map((r) => ({ ...r, revenue: r.sold as string })),
+        currency,
+      ),
     };
   }
 
@@ -349,21 +364,21 @@ export class ReportsService {
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT ${dim.keyExpr} AS groupKey,
               ${dim.labelExpr} AS label,
-              COALESCE(SUM(CASE WHEN oi.unitCost IS NOT NULL
+              COALESCE(SUM(CASE WHEN ${COST_KNOWN_SQL}
                                 THEN oi.quantity * oi.priceAtPurchase END), 0) AS revenue,
-              COALESCE(SUM(CASE WHEN oi.unitCost IS NOT NULL
+              COALESCE(SUM(CASE WHEN ${COST_KNOWN_SQL}
                                 THEN oi.quantity * oi.unitCost END), 0) AS cost,
-              COALESCE(SUM(CASE WHEN oi.unitCost IS NULL THEN 1 ELSE 0 END), 0) AS linesWithoutCost,
-              MAX(o.currency) AS currency
+              COALESCE(SUM(CASE WHEN ${COST_KNOWN_SQL} THEN 0 ELSE 1 END), 0) AS linesWithoutCost,
+              o.currency AS currency
          FROM orderitem oi
          JOIN \`order\` o ON o.id = oi.orderId
          ${dim.joins}
         WHERE ${sql}
-        GROUP BY ${dim.keyExpr}, ${dim.labelExpr}
+        GROUP BY ${dim.keyExpr}, ${dim.labelExpr}, o.currency
         HAVING revenue > 0 OR linesWithoutCost > 0
-        ORDER BY (revenue - cost) DESC
+        ORDER BY o.currency = ? DESC, o.currency, (revenue - cost) DESC
         LIMIT 200`,
-      params,
+      [...params, await shopCurrencyOf(this.db, ctx.shopId)],
     );
 
     return rows.map((r) => ({
@@ -382,14 +397,17 @@ export class ReportsService {
   async getGeneralSummary(ctx: TenantContext, filters: ReportsFilterQueryDto) {
     const { sql, params } = this.buildOrderWhere(ctx, filters, 'o');
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT COUNT(*) AS c, COALESCE(SUM(total), 0) AS total, COALESCE(SUM(deliveryFee), 0) AS deliveryFee
-       FROM \`order\` o WHERE ${sql}`,
+      `SELECT currency, COUNT(*) AS orders, COALESCE(SUM(total), 0) AS revenue, COALESCE(SUM(deliveryFee), 0) AS deliveryFee
+       FROM \`order\` o WHERE ${sql} GROUP BY currency`,
       params,
     );
-    const grandTotal = Number(rows[0].total);
-    const totalDeliveryFee = Number(rows[0].deliveryFee);
+    const currency = await shopCurrencyOf(this.db, ctx.shopId);
+    const own = rows.find((r) => r.currency === currency);
+    const grandTotal = Number(own?.revenue ?? 0);
+    const totalDeliveryFee = Number(own?.deliveryFee ?? 0);
     return {
-      totalOrders: Number(rows[0].c),
+      totalOrders: rows.reduce((n, r) => n + Number(r.orders), 0),
+      otherCurrencies: otherCurrencies(rows, currency),
       grandTotal,
       totalPayments: grandTotal - totalDeliveryFee,
       totalDeliveryFee,
@@ -438,7 +456,7 @@ export class ReportsService {
         `SELECT o.id, o.shopOrderNumber, o.status, o.customerName, o.customerPhone,
                 o.orderType, o.paymentMethod,
                 (SELECT co.handover FROM channelorder co WHERE co.orderId = o.id AND co.shopId = o.shopId LIMIT 1) AS channelHandover,
-                o.total, o.channel, o.createdAt, ot.name AS outletName, c.id AS customerId
+                o.total, o.currency, o.channel, o.createdAt, ot.name AS outletName, c.id AS customerId
          FROM \`order\` o
          JOIN outlet ot ON ot.id = o.outletId
          LEFT JOIN customer c ON c.id = o.customerId
@@ -466,6 +484,7 @@ export class ReportsService {
         marketplaceCourier: o.channelHandover === 'marketplace_courier',
         paymentMethod: o.paymentMethod as string | null,
         total: o.total as string,
+        currency: o.currency as string,
         channel: o.channel as string | null,
         createdAt: o.createdAt as Date,
       })),
@@ -644,12 +663,13 @@ export class ReportsService {
       params.push(`%${search}%`);
     }
     const filterSql = conditions.join(' AND ');
+    const currency = await shopCurrencyOf(this.db, ctx.shopId);
 
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT p.id AS productId, p.name AS name, p.thumbnail AS thumbnail, p.price AS currentPrice,
               COUNT(DISTINCT oi.orderId) AS orderCount,
               SUM(oi.quantity) AS totalQuantity,
-              SUM(oi.quantity * oi.priceAtPurchase) AS totalSalePrice
+              SUM(IF(o.currency = ?, oi.quantity * oi.priceAtPurchase, 0)) AS totalSalePrice
        FROM orderitem oi
        JOIN \`order\` o ON o.id = oi.orderId
        JOIN product p ON p.id = oi.productId
@@ -657,8 +677,21 @@ export class ReportsService {
        GROUP BY p.id
        ORDER BY ${sortColumn} ${sortDir}
        LIMIT ? OFFSET ?`,
-      [...params, pageSize, (page - 1) * pageSize],
+      [currency, ...params, pageSize, (page - 1) * pageSize],
     );
+    const elsewhere = rows.length
+      ? await this.db.query<RowDataPacket[]>(
+          `SELECT oi.productId, o.currency, SUM(oi.quantity * oi.priceAtPurchase) AS revenue,
+                  COUNT(DISTINCT o.id) AS orders
+             FROM orderitem oi
+             JOIN \`order\` o ON o.id = oi.orderId
+             JOIN product p ON p.id = oi.productId
+            WHERE ${filterSql} AND o.currency <> ?
+              AND oi.productId IN (${rows.map(() => '?').join(', ')})
+            GROUP BY oi.productId, o.currency`,
+          [...params, currency, ...rows.map((r) => r.productId as number)],
+        )
+      : [];
 
     const totalRows = await this.db.query<RowDataPacket[]>(
       `SELECT COUNT(DISTINCT p.id) AS total
@@ -678,6 +711,10 @@ export class ReportsService {
         orderCount: Number(r.orderCount),
         totalQuantity: Number(r.totalQuantity),
         totalSalePrice: Number(r.totalSalePrice ?? 0),
+        otherCurrencies: otherCurrencies(
+          elsewhere.filter((e) => e.productId === r.productId),
+          currency,
+        ),
         // Delivery fee lives on the order, not the line item — there's no
         // principled way to allocate a portion of it to one product in a
         // multi-item order, so this is always 0 rather than an invented

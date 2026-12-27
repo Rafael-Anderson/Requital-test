@@ -32,6 +32,7 @@ export const DISCOUNT_REJECTION_REASONS = [
   'usage_limit_reached',
   'per_customer_limit_reached',
   'not_eligible',
+  'not_combinable',
 ] as const;
 export type DiscountRejectionReason =
   (typeof DISCOUNT_REJECTION_REASONS)[number];
@@ -50,6 +51,8 @@ export const DISCOUNT_REJECTION_MESSAGES: Record<
   per_customer_limit_reached:
     'You have already used this code the maximum number of times',
   not_eligible: 'This code does not apply to the items in your cart',
+  not_combinable:
+    'This code cannot be used on items that already have a discount',
 };
 
 // What a PUBLIC (unauthenticated) caller is told. Not-found, inactive, not

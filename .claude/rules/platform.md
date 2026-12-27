@@ -35,3 +35,5 @@ Background: `docs/reference/platform.md`, `docs/reference/billing.md`.
 **Privacy.** `customerdataaccess` records who opened what, never the data.
 
 **Health** (`platform-health/`, docs/runbook.md "Knowing when something breaks"). A new part is one `PartCheck` in `health-checks.ts`; `digest` and `notify` do the rest. Never send these emails through the job queue. The outside check's log is public: page names and results only.
+
+**Ready to sell** (`ready-to-sell/`, Platform admin). Per shop, what stops a real order today. Read-only: it never places an order, calls a shop's gateway or writes. A finding carries a link to the owner's own screen. Results stay on the page: never in a log, an email or a workflow.

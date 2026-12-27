@@ -154,7 +154,12 @@ export class StorageService {
   async publicImageSize(shopId: number, url: string): Promise<number | null> {
     const key = url.startsWith('/uploads/') ? url.slice(9) : '';
     const owner = extractShopIdFromKey(key);
-    if (key.includes('..') || isPrivateUploadPath(key) || (owner !== null && owner !== shopId)) return null;
+    if (
+      key.includes('..') ||
+      isPrivateUploadPath(key) ||
+      (owner !== null && owner !== shopId)
+    )
+      return null;
     if (this.provider.size) return this.provider.size(key);
     return (await this.provider.read(key))?.length ?? null;
   }

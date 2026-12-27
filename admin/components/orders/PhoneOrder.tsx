@@ -27,6 +27,7 @@ import ManageDeliveryModal from "@/components/ManageDeliveryModal";
 import Money from "@/components/Money";
 import OrderInvoiceTab from "@/components/OrderInvoiceTab";
 import OrderNotesSection from "@/components/OrderNotesSection";
+import OrderMoneyBack from "@/components/OrderMoneyBack";
 import OrderReturnsSection from "@/components/OrderReturnsSection";
 import OrderSourceCard from "@/components/OrderSourceCard";
 import OrderStatusTimeline from "@/components/OrderStatusTimeline";
@@ -276,6 +277,8 @@ export default function PhoneOrder({ orderId }: { orderId: number }) {
 
       <div className="space-y-3">
         <OrderSteps order={{ ...order, readyAt: rider.state?.readyAt ?? order.readyAt }} withReady={ridersOn && order.orderType === "delivery"} />
+
+        <OrderMoneyBack order={order} canManage={canChangeOrders(user)} onChanged={() => void refresh()} />
 
         <OverLimitNote order={order} onMove={works && canMove(order) ? () => setDialog("move") : undefined} />
 

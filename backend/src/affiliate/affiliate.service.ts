@@ -17,6 +17,7 @@ import { UpdateAffiliateCodeDto } from './dto/update-affiliate-code.dto';
 import { UpdateAffiliateOrderStatusDto } from './dto/update-affiliate-order-status.dto';
 import { ListQueryDto } from './dto/list-query.dto';
 import { storefrontUrl } from '../common/storefront-url';
+import { otherCurrencies, shopCurrencyOf } from '../common/report-currency';
 
 @Injectable()
 export class AffiliateService {
@@ -54,13 +55,14 @@ export class AffiliateService {
         [ctx.shopId],
       ),
       this.db.query<RowDataPacket[]>(
-        `SELECT o.total AS orderTotal FROM affiliateorder ao
+        `SELECT o.currency, SUM(o.total) AS revenue, COUNT(*) AS orders FROM affiliateorder ao
          JOIN \`order\` o ON o.id = ao.orderId
-         WHERE ao.shopId = ? AND ao.status = 'approved'`,
+         WHERE ao.shopId = ? AND ao.status = 'approved' GROUP BY o.currency`,
         [ctx.shopId],
       ),
     ]);
 
+    const currency = await shopCurrencyOf(this.db, ctx.shopId);
     const codeStatus = { approved: 0, pending: 0, blocked: 0 };
     for (const row of codesByStatusRows) {
       const status = row.status as string;
@@ -76,10 +78,11 @@ export class AffiliateService {
       // Revenue driven through approved affiliate orders (order totals, not
       // commission payable — the per-order commission owed is shown on the
       // Affiliate Orders tab instead).
-      approvedOrderRevenue: approvedOrdersRows.reduce(
-        (sum, r) => sum + Number(r.orderTotal),
-        0,
+      currency,
+      approvedOrderRevenue: Number(
+        approvedOrdersRows.find((r) => r.currency === currency)?.revenue ?? 0,
       ),
+      otherCurrencies: otherCurrencies(approvedOrdersRows, currency),
       codeStatus,
     };
   }

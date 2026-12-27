@@ -14,6 +14,8 @@ import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import InlineErrorMessage from "@/components/ui/InlineErrorMessage";
 import StatCard from "@/components/ui/StatCard";
+import Money from "@/components/Money";
+import OtherCurrencies from "@/components/OtherCurrencies";
 import AffiliateFormModal from "@/components/AffiliateFormModal";
 import PageShell from "@/components/ui/PageShell";
 
@@ -148,7 +150,8 @@ export default function AffiliatePage() {
         ) : (
           <StatCard
             label="Approved Order Revenue"
-            value={summary.approvedOrderRevenue.toFixed(2)}
+            value={<Money amount={summary.approvedOrderRevenue} currency={summary.currency} />}
+            subtext={summary.otherCurrencies?.length ? <OtherCurrencies of={summary.otherCurrencies} /> : undefined}
             icon={<Wallet className="size-4" />}
           />
         )}

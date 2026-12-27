@@ -860,6 +860,7 @@ export class DraftOrdersService {
         productId: r.product.id as number,
         price: r.price,
         quantity: r.quantity,
+        autoCombinable: r.autoCombinable,
       })),
     );
     return this.discountsService.validate(ctx.shopId, dto, lines);

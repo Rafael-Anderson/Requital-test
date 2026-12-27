@@ -26,6 +26,9 @@ export interface RollupOrderRow {
   deliveryFee: string | null;
   taxAmount: string | null;
   discountAmount: string | null;
+  // Priced in another currency than the shop's (an order imported from elsewhere). It
+  // counts as an order and its units count as sold; its money is never added in.
+  otherCurrency?: boolean;
 }
 
 export interface ShopDayMetrics {
@@ -170,11 +173,15 @@ export function computeShopDayMetrics(
     }
 
     bucket.orders += 1;
-    bucket.discount += num(order.discountAmount) ?? 0;
-    bucket.delivery += num(order.deliveryFee) ?? 0;
-    bucket.tax += num(order.taxAmount) ?? 0;
+    if (!order.otherCurrency) {
+      bucket.discount += num(order.discountAmount) ?? 0;
+      bucket.delivery += num(order.deliveryFee) ?? 0;
+      bucket.tax += num(order.taxAmount) ?? 0;
+    }
 
-    for (const item of byOrder.get(order.id) ?? []) {
+    for (const item of order.otherCurrency
+      ? []
+      : (byOrder.get(order.id) ?? [])) {
       bucket.revenue += item.quantity * (num(item.priceAtPurchase) ?? 0);
       bucket.cost.add(item.quantity, item.unitCost);
     }
@@ -211,6 +218,9 @@ export function computeProductDayMetrics(
   currency?: string,
 ): ProductDayMetrics[] {
   const outletOf = new Map(orders.map((o) => [o.id, o.outletId]));
+  const elsewhere = new Set(
+    orders.filter((o) => o.otherCurrency).map((o) => o.id),
+  );
   const buckets = new Map<
     string,
     {
@@ -242,6 +252,7 @@ export function computeProductDayMetrics(
       buckets.set(key, bucket);
     }
     bucket.units += item.quantity;
+    if (elsewhere.has(item.orderId)) continue;
     bucket.revenue += item.quantity * (num(item.priceAtPurchase) ?? 0);
     bucket.cost.add(item.quantity, item.unitCost);
   }

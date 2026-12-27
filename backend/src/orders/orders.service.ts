@@ -25,6 +25,7 @@ import { isOutletPinned, resolveOutletFilter } from '../common/outlet-scope';
 import { shopOrderNumberLabel, withShopOrderNumber } from './order-number';
 import { requestNoonCancel } from '../noon/noon-cancel-queue';
 import {
+  isImportedOrderChannel,
   isMarketplaceChannel,
   isReservedChannelValue,
   SHOPIFY_ORDER_CHANNEL,
@@ -85,6 +86,7 @@ import {
   roundMoney,
   toMinorUnits,
 } from '../common/currency-minor-units';
+import { FREEZE_PAID_AMOUNT_SQL } from '../common/paid-amount';
 import { decimalToMinor, minorToDecimal } from '../drivers/cash';
 import { GiftCardsService } from '../gift-cards/gift-cards.service';
 import { BranchRolesService } from '../branch-roles/branch-roles.service';
@@ -611,10 +613,11 @@ export class OrdersService {
       const evaluated = await this.discountsService.evaluate(resolved, {
         lines: await this.discountsService.buildLines(
           ctx.shopId,
-          itemsData.map((d) => ({
+          itemsData.map((d, i) => ({
             productId: d.productId,
             price: d.priceAtPurchase,
             quantity: d.quantity,
+            autoCombinable: resolvedItems[i].autoCombinable,
           })),
         ),
         currency: shopSettings?.currency as string | undefined,
@@ -1075,7 +1078,7 @@ export class OrdersService {
         order,
       );
       await conn.query(
-        `UPDATE \`order\` SET deliveryFee = ?, taxAmount = ?, total = ?,
+        `UPDATE \`order\` SET ${FREEZE_PAID_AMOUNT_SQL}, deliveryFee = ?, taxAmount = ?, total = ?,
                 paymentSessionUrl = NULL, paymentSessionAt = NULL
           WHERE id = ?`,
         [dto.deliveryFee, roundMoney(taxAmount, feeCurrency), total, id],
@@ -1558,10 +1561,11 @@ export class OrdersService {
       const evaluated = await this.discountsService.evaluate(discount, {
         lines: await this.discountsService.buildLines(
           ctx.shopId,
-          newItemsData.map((d) => ({
+          newItemsData.map((d, i) => ({
             productId: d.productId,
             price: d.priceAtPurchase,
             quantity: d.quantity,
+            autoCombinable: resolvedItems[i].autoCombinable,
           })),
         ),
         currency: currencyRows[0]?.currency as string | undefined,
@@ -1831,6 +1835,12 @@ export class OrdersService {
           ]),
         );
       }
+
+      // What was paid, before the total changes: the difference is owed back.
+      await conn.query(
+        `UPDATE \`order\` SET ${FREEZE_PAID_AMOUNT_SQL} WHERE id = ? AND shopId = ?`,
+        [orderId, ctx.shopId],
+      );
 
       // Credit or gift card the order holds beyond its new total goes back (see
       // releaseOverpaidTenders for the rule). Same transaction as the new total.
@@ -2216,8 +2226,13 @@ export class OrdersService {
     // this matches nothing; one that commits after is parked by
     // applyWebhookResult (recorded, order left cancelled, merchant alerted).
     const abandoned = opts.abandonedSessionId !== undefined;
+    // A cancelled order costs nothing, so whatever was paid for it here is owed back
+    // (shown to staff, never sent by itself). Money another platform took is theirs.
+    const freeze = isImportedOrderChannel(order.channel)
+      ? ''
+      : `${FREEZE_PAID_AMOUNT_SQL}, `;
     const [fromPending] = await conn.query(
-      `UPDATE \`order\` SET status = 'cancelled'${abandoned ? ', paymentAbandonedAt = NOW(3)' : ''} WHERE id = ? AND shopId = ? AND outletId = ? AND status = 'pending'${opts.gatewayFailure ? " AND paymentStatus = 'unpaid' AND paymentSessionId IS NULL AND paymentSessionClaimToken IS NULL" : ''}${abandoned ? " AND paymentStatus = 'unpaid' AND paymentSessionId = ? AND paymentSessionClaimToken IS NULL" : ''}`,
+      `UPDATE \`order\` SET ${freeze}status = 'cancelled'${abandoned ? ', paymentAbandonedAt = NOW(3)' : ''} WHERE id = ? AND shopId = ? AND outletId = ? AND status = 'pending'${opts.gatewayFailure ? " AND paymentStatus = 'unpaid' AND paymentSessionId IS NULL AND paymentSessionClaimToken IS NULL" : ''}${abandoned ? " AND paymentStatus = 'unpaid' AND paymentSessionId = ? AND paymentSessionClaimToken IS NULL" : ''}`,
       abandoned
         ? [id, actor.shopId, outletId, opts.abandonedSessionId]
         : [id, actor.shopId, outletId],
@@ -2264,7 +2279,7 @@ export class OrdersService {
     if (opts.gatewayFailure || abandoned) return false;
 
     const [fromStockDecremented] = await conn.query(
-      `UPDATE \`order\` SET status = 'cancelled'
+      `UPDATE \`order\` SET ${freeze}status = 'cancelled'
        WHERE id = ? AND shopId = ? AND outletId = ? AND status IN ('confirmed', 'preparing', 'out_for_delivery')`,
       [id, actor.shopId, outletId],
     );

@@ -221,7 +221,11 @@ const PICKUP_PAYMENT_FLAGS = {
 // pickup uniformly once enabled (unlike card_online, which still has its
 // own separate delivery/pickup availability booleans), matching the "just a
 // visibility toggle" framing the settings page uses for all of these.
-export const INDEPENDENT_ONLINE_PROVIDERS = ['paypal', 'tabby', 'tamara'] as const;
+export const INDEPENDENT_ONLINE_PROVIDERS = [
+  'paypal',
+  'tabby',
+  'tamara',
+] as const;
 
 // Shape returned per product by loadPublicProductsWithRelations — replaces
 // the old Prisma-payload-derived PublicProductRow/toProductResponse split
@@ -1878,6 +1882,7 @@ export class PublicService {
         productId: r.product.id as number,
         price: r.price,
         quantity: r.quantity,
+        autoCombinable: r.autoCombinable,
       })),
     );
     return this.discountsService.validate(shopId, dto, lines);
@@ -1889,7 +1894,12 @@ export class PublicService {
   async listActiveAutoDiscounts(shopSlug: string) {
     const shop = await this.resolveShop(shopSlug);
     this.assertPublished(shop);
-    return this.discountsService.listActiveAutoDiscounts(shop.id);
+    const live = await this.discountsService.listActiveAutoDiscounts(shop.id);
+    // Whether a code may come on top is checked here, never shown.
+    return live.map(({ combinable, ...shown }) => {
+      void combinable;
+      return shown;
+    });
   }
 
   // The logged-in customer's own row, shop-checked (checkout while signed in).
@@ -2320,7 +2330,7 @@ export class PublicService {
     try {
       recorded = await this.db.transaction(async (conn) => {
         const [res] = await conn.query(
-          `UPDATE \`order\` SET paymentSessionId = ?, paymentSessionGateway = ?, paymentSessionUrl = ?, paymentSessionAt = NOW(3), paymentSessionStartedAt = NOW(3),
+          `UPDATE \`order\` SET paymentSessionId = ?, paymentSessionGateway = ?, paymentSessionUrl = ?, paymentSessionAmount = ?, paymentSessionAt = NOW(3), paymentSessionStartedAt = NOW(3),
                  paymentSessionClaimedAt = NULL, paymentSessionClaimToken = NULL
             WHERE id = ? AND shopId = ? AND status = 'pending' AND paymentStatus = 'unpaid'
               AND paymentSessionClaimToken = ?`,
@@ -2328,6 +2338,7 @@ export class PublicService {
             session.providerReference,
             gatewayName,
             session.checkoutUrl,
+            amount,
             order.id,
             shop.id,
             token,
@@ -3078,6 +3089,7 @@ export class PublicService {
       price: r.price,
       quantity: r.quantity,
       amount: Number(r.price) * r.quantity,
+      autoCombinable: r.autoCombinable,
       taxRate: r.taxRate,
       taxClassId: r.taxClassId,
     }));
@@ -3187,6 +3199,7 @@ export class PublicService {
                 productId: d.productId,
                 price: d.price,
                 quantity: d.quantity,
+                autoCombinable: d.autoCombinable,
               })),
             ),
             currency: shop.currency,

@@ -209,6 +209,7 @@ export class ProductOrderItemsService {
       // supplied price the way a bare priceOverride would be.
       let price: string;
       let autoDiscountAmount: string | null = null;
+      let autoCombinable: boolean | null = null;
       if (product.isGiftCard) {
         if (item.giftCardAmount === undefined) {
           throw new BadRequestException(
@@ -232,15 +233,15 @@ export class ProductOrderItemsService {
       } else {
         const basePrice =
           (variant?.price as string | undefined) ?? (product.price as string);
-        const discountAmount = autoDiscounts.length
-          ? this.discountsService.findBestAutoDiscountAmount(autoDiscounts, {
-              productId: item.productId,
-              price: Number(basePrice),
-              collectionIds: collectionIdsByProduct.get(item.productId) ?? [],
-            })
-          : 0;
+        const offer = this.discountsService.bestAutoDiscount(autoDiscounts, {
+          productId: item.productId,
+          price: Number(basePrice),
+          collectionIds: collectionIdsByProduct.get(item.productId) ?? [],
+        });
+        const discountAmount = offer.amount;
         if (discountAmount > 0) {
           autoDiscountAmount = String(discountAmount);
+          autoCombinable = offer.combinable;
           price = String(Number(basePrice) - discountAmount);
         } else {
           price = basePrice;
@@ -276,6 +277,7 @@ export class ProductOrderItemsService {
         quantity: item.quantity,
         price,
         autoDiscountAmount,
+        autoCombinable,
         unitCost,
         taxClassId: taxClass ? (taxClass.id as number) : null,
         taxRate: taxClass ? Number(taxClass.rate) : 0,

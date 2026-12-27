@@ -17,6 +17,7 @@ import ReportsFilterBar from "@/components/ReportsFilterBar";
 import PageShell from "@/components/ui/PageShell";
 import { useShopCurrency } from "@/lib/useShopCurrency";
 import Money from "@/components/Money";
+import OtherCurrencies from "@/components/OtherCurrencies";
 
 const PAGE_SIZE = 20;
 const SEARCH_DEBOUNCE_MS = 300;
@@ -206,7 +207,10 @@ export default function ProductSaleReportPage() {
                 <TD><Money amount={row.currentPrice} currency={currency} /></TD>
                 <TD>{row.orderCount}</TD>
                 <TD>{row.totalQuantity}</TD>
-                <TD><Money amount={row.totalSalePrice} currency={currency} /></TD>
+                <TD>
+                  <Money amount={row.totalSalePrice} currency={currency} />
+                  <OtherCurrencies of={row.otherCurrencies} className="text-xs text-text-muted" />
+                </TD>
                 <TD className="text-text-muted">{row.deliveryFee.toFixed(2)}</TD>
               </TR>
             ))

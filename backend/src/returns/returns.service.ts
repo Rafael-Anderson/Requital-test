@@ -38,7 +38,8 @@ import { CreateReturnDto } from './dto/create-return.dto';
 const REFUND_OPEN = `(r.providerRefundStatus = 'failed' OR (r.providerRefundStatus = 'retrying'
   AND (r.refundRetryAt IS NULL OR r.refundRetryAt < NOW(3) - INTERVAL 5 MINUTE)))`;
 
-interface RefundTarget {
+export interface RefundTarget {
+  gateway: string;
   provider: PaymentProvider;
   credentials: Record<string, string> | null;
   chargeReference: string;
@@ -546,7 +547,8 @@ export class ReturnsService {
   // provider can refund, the credentials to do it with. Pool reads only, so it
   // runs BEFORE the return transaction opens (see create()). Any failure means
   // "no provider refund possible": the caller falls back to a manual refund.
-  private async loadRefundTarget(
+  // Shared with MoneyBackService, which gives money back for an edited or cancelled order.
+  async loadRefundTarget(
     orderId: number,
     shopId: number,
   ): Promise<RefundTarget | null> {
@@ -568,6 +570,7 @@ export class ReturnsService {
         paidTransaction.gateway as string,
       );
       return {
+        gateway: paidTransaction.gateway as string,
         provider,
         credentials,
         chargeReference: paidTransaction.providerChargeReference as string,
