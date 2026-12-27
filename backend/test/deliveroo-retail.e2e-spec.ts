@@ -1030,7 +1030,12 @@ describe('Deliveroo Retail Platform Suite', () => {
         ).body.deliveries.filter(
           (d: { orderRef: string | null }) => d.orderRef === o.id,
         );
-      expect((await events())[0].eventType).toBe('order.status_update');
+      // The order exists a moment before its event is marked with the order's id.
+      const [event] = await waitFor(async () => {
+        const rows = await events();
+        return rows.length ? rows : null;
+      });
+      expect(event.eventType).toBe('order.status_update');
       await db.execute(
         `UPDATE channelinboundevent SET eventType = NULL WHERE connectionId = ? AND externalOrderId = ?`,
         [ca.id, o.id],
