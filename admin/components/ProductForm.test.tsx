@@ -337,7 +337,9 @@ describe("ProductForm on a phone", () => {
     await user.type(price, "120");
     // Jumping ahead keeps what was typed.
     await user.click(screen.getByRole("button", { name: /Step 2 of 8/ }));
-    expect(screen.getByRole("button", { name: /^Stock.*To fill in/ })).toBeInTheDocument();
+    // A photo is still missing. Stock and collections are not asked for.
+    expect(screen.getByRole("button", { name: /^Photos.*To fill in/ })).toBeInTheDocument();
+    expect(screen.getAllByText("To fill in")).toHaveLength(1);
     expect(screen.getByRole("button", { name: /^Price/ })).not.toHaveTextContent("To fill in");
     await user.click(screen.getByRole("button", { name: /Status and search/ }));
     expect(screen.getAllByText("Red Roses")[0]).toBeInTheDocument();

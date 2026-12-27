@@ -15,7 +15,7 @@ export default function AccountSetupStepPersonal({
     <div className="space-y-4">
       <Input
         ref={registerFieldRef("firstName")}
-        label="First Name"
+        label="First name"
         required
         autoComplete="given-name"
         value={form.firstName}
@@ -36,7 +36,7 @@ export default function AccountSetupStepPersonal({
       />
       <Input
         ref={registerFieldRef("phone")}
-        label="Phone Number"
+        label="Phone number"
         type="tel"
         required
         autoComplete="tel"

@@ -1007,7 +1007,8 @@ export interface ProductInput {
   name: string;
   price: number;
   thumbnail: string;
-  sku: string;
+  // Left out: the server makes one.
+  sku?: string;
   description?: string;
   compareAtPrice?: number;
   barcode?: string;
@@ -1415,6 +1416,20 @@ export interface ShopBasics {
   orderLimits?: boolean;
   // Gift options are on for the shop.
   giftOptions?: boolean;
+  // A new shop still working through its "Get ready to open" list.
+  gettingReady?: boolean;
+}
+
+// Mirrors backend/src/shop/get-ready.service.ts.
+export type ReadyStepKey = "products" | "delivery" | "payment" | "look" | "policies" | "email" | "open" | "order";
+export interface ReadyStep {
+  key: ReadyStepKey;
+  done: boolean;
+  count?: number;
+}
+export interface ReadyList {
+  active: boolean;
+  steps: ReadyStep[];
 }
 
 // Fixed vocabulary — mirrors backend/src/common/permissions.ts exactly.

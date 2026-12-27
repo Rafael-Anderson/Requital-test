@@ -871,6 +871,7 @@ export const HEADER_FIELDS: Field[] = [
 export const FOOTER_FIELDS: Field[] = [
   { path: "background", label: "Background", type: "background" },
   { path: "columns", label: "Columns side by side", type: "choice", options: [{ value: null, label: "Automatic" }, ...numbers(1, 6)] },
+  { path: "showPolicyLinks", label: "Links to your policies", help: "Only the ones you have written, under Settings.", type: "toggle", def: false },
   { path: "showPaymentIcons", label: "Payment card icons", help: "Only the ways to pay that your shop accepts.", type: "toggle", def: false },
   { path: "bottomBarSeparate", label: "Bottom line in its own bar", type: "toggle", def: false },
   { path: "waveEdge", label: "Wavy top edge", type: "toggle", def: false },

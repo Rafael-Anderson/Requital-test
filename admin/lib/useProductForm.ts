@@ -285,7 +285,7 @@ export function useProductForm(initialProduct: Product | undefined) {
   }
 
   // Gate for the wizard's Step 1 "Next" button — only Title is required to
-  // advance. The full set of required fields (name/sku/price/image/collection)
+  // advance. The full set of required fields (name/price/image)
   // is still enforced at final submit time, unchanged from the old form.
   function validateStep1(): boolean {
     if (!name.trim()) {
@@ -313,11 +313,9 @@ export function useProductForm(initialProduct: Product | undefined) {
         nextFieldErrors.giftCardDenominations = "Add at least one denomination";
       }
     } else {
-      if (!sku.trim()) nextFieldErrors.sku = "SKU is required";
       if (!price) nextFieldErrors.price = "Price is required";
     }
     if (images.length === 0) nextFieldErrors.image = "At least one image is required";
-    if (collectionIds.size === 0) nextFieldErrors.collections = "Select at least one collection";
     if (usesIngredients && recipeRows.filter((r) => Number(r.quantityPerUnit) > 0).length === 0) {
       nextFieldErrors.recipe = "Add at least one ingredient, or turn Recipe off";
     }
@@ -353,7 +351,8 @@ export function useProductForm(initialProduct: Product | undefined) {
       const giftCardSkuPlaceholder = `GIFTCARD-${Date.now()}`;
       const payload = {
         name,
-        sku: isGiftCard ? sku || giftCardSkuPlaceholder : sku,
+        // Left empty: the server makes one for a new product, and keeps the one it has.
+        sku: isGiftCard ? sku || giftCardSkuPlaceholder : sku.trim() || undefined,
         barcode: barcode || undefined,
         description: description || undefined,
         price: isGiftCard ? giftCardPricePlaceholder : Number(price),

@@ -14,6 +14,7 @@ import { CardSkeleton } from "@/components/ui/Skeleton";
 import { SettingsLoadFailed } from "@/components/SettingsContentSkeleton";
 import PageShell from "@/components/ui/PageShell";
 import { useToast } from "@/components/ui/Toast";
+import { useGettingReady } from "@/lib/useGettingReady";
 import PageTitle from "@/components/ui/PageTitle";
 import { confirmDialog } from "@/lib/dialogs";
 
@@ -92,6 +93,8 @@ export default function ThemeLibraryPage() {
   }
 
   const live = themes?.find((t) => t.isPublished);
+  // A new shop picks its first look: the plain one it starts with is not a choice to show.
+  const gettingReady = useGettingReady();
   const others = themes?.filter((t) => !t.isPublished) ?? [];
   const logo = resolveImageUrl(classic?.logoUrl);
 
@@ -105,7 +108,7 @@ export default function ThemeLibraryPage() {
         <SettingsLoadFailed what="your themes" onRetry={load} />
       ) : !themes || !classic ? (
         <CardSkeleton />
-      ) : (
+      ) : gettingReady && !themes.length ? null : (
         <Card data-testid="live-theme" className="mb-8 flex flex-col items-start gap-[18px] sm:flex-row sm:items-center">
           <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-accent-tint dark:bg-accent/15">
             {logo ? (

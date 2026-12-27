@@ -243,6 +243,16 @@ describe('Auth lifecycle: progressive lockout, token supersession, adversarial c
         .send({ token: secondToken })
         .expect(201);
     });
+
+    it('the link says confirmed again when it is opened a second time', async () => {
+      const signup = await signupShop('verify-twice');
+      const token = tokenFromDevLink(signup.devVerificationLink!);
+      for (let i = 0; i < 2; i++)
+        await request(app.getHttpServer())
+          .post('/auth/verify-email')
+          .send({ token })
+          .expect(201);
+    });
   });
 
   describe('verification email HTML template', () => {
@@ -256,9 +266,11 @@ describe('Auth lifecycle: progressive lockout, token supersession, adversarial c
       expect(job).toBeDefined();
       if (job.status === 'pending') await jobsWorker.processJobById(job.id);
 
-      const payload = (typeof job.payload === 'string'
-        ? (JSON.parse(job.payload) as Record<string, unknown>)
-        : (job.payload as Record<string, unknown>)) as {
+      const payload = (
+        typeof job.payload === 'string'
+          ? (JSON.parse(job.payload) as Record<string, unknown>)
+          : (job.payload as Record<string, unknown>)
+      ) as {
         html?: string;
       };
       const html = payload.html!;

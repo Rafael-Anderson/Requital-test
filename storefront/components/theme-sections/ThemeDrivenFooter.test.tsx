@@ -12,7 +12,7 @@ const DEFAULT_FOOTER: HeaderFooterConfig = {
 };
 
 vi.mock("@/lib/shop-context", () => ({
-  useShop: () => ({ previewMode: false, themeConfig: null }),
+  useShop: () => ({ previewMode: false, themeConfig: null, shopBasePath: "/petals" }),
 }));
 vi.mock("@/lib/api", () => ({ resolveImageUrl: (u: string | null) => u }));
 vi.mock("@/components/BackToTopButton", () => ({ default: () => null }));
@@ -77,5 +77,14 @@ describe("ThemeDrivenFooter — new settings (C1)", () => {
     const { container } = renderFooter(cfg);
     const strip = container.querySelector('[style*="color-mix"]');
     expect(strip).not.toBeNull();
+  });
+
+  it("links to the written policies only when the theme asks for it", () => {
+    const withPolicies = { ...shop, policyPageTypes: ["PRIVACY", "TERMS"] } as unknown as Shop;
+    const off = render(<ThemeDrivenFooter shop={withPolicies} config={DEFAULT_FOOTER} />);
+    expect(off.queryAllByRole("link")).toHaveLength(0);
+    cleanup();
+    const on = render(<ThemeDrivenFooter shop={withPolicies} config={{ ...DEFAULT_FOOTER, settings: { showPolicyLinks: true } }} />);
+    expect(on.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/petals/policies/terms", "/petals/policies/privacy"]);
   });
 });

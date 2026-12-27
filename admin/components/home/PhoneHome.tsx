@@ -7,6 +7,7 @@ import { BarChart3, ChevronRight, Package, Plus, Tag, type LucideIcon } from "lu
 import AlertNudge from "@/components/alerts/AlertNudge";
 import BranchBar from "@/components/BranchBar";
 import CurrencySymbol from "@/components/CurrencySymbol";
+import GetReady from "@/components/home/GetReady";
 import Sparkline from "@/components/home/Sparkline";
 import { CARD, SOFT, TITLE } from "@/components/phone/look";
 import LoadFailed from "@/components/ui/LoadFailed";
@@ -24,16 +25,17 @@ import type { HomeAnswer } from "@/lib/types";
 
 const REFRESH_MS = 20_000;
 
-const QUICK: { href: string; page?: string; label: string; icon: LucideIcon }[] = [
+// `later`: left out while a new shop is still getting ready to open.
+const QUICK: { href: string; page?: string; label: string; icon: LucideIcon; later?: boolean }[] = [
   { href: "/orders/draft-orders/new", label: "New order", icon: Plus },
   { href: "/products/new", label: "Product", icon: Package },
-  { href: "/products/discounts?new=1", label: "Discount", icon: Tag },
-  { href: "/reports", label: "Reports", icon: BarChart3 },
+  { href: "/products/discounts?new=1", label: "Discount", icon: Tag, later: true },
+  { href: "/reports", label: "Reports", icon: BarChart3, later: true },
 ];
 
 // The phone's home: how today is going, what needs somebody now, and the four things
 // people start most. Everything else is one tap away in the bar and under More.
-export default function PhoneHome({ greeting, published }: { greeting: string; published: boolean }) {
+export default function PhoneHome({ greeting, published, gettingReady, onReady, onOpened }: { greeting: string; published: boolean; gettingReady: boolean; onReady: () => void; onOpened: () => void }) {
   const { user } = useAuth();
   const { selectedOutletId } = useOutletFilter();
   const [home, setHome] = useState<HomeAnswer | null>(null);
@@ -58,8 +60,10 @@ export default function PhoneHome({ greeting, published }: { greeting: string; p
     return () => clearInterval(id);
   }, [refresh]);
 
-  const quick = QUICK.filter((q) => canOpen(user, q.href));
+  const quick = QUICK.filter((q) => canOpen(user, q.href) && !(gettingReady && q.later));
   const { toAccept, ready, low, sales } = home ?? {};
+  // No zeros for a shop that has not opened: its list is the thing to look at.
+  const quiet = gettingReady && !toAccept?.count && !sales?.orders;
   const oldest = toAccept?.oldestAt ? waited(toAccept.oldestAt) : null;
 
   const left = toAccept?.acceptBy ? wholeMinutesLeft(toAccept.acceptBy) : null;
@@ -77,9 +81,14 @@ export default function PhoneHome({ greeting, published }: { greeting: string; p
         </span>
       </div>
       <BranchBar />
-      {user && user.role !== "viewer" && <AlertNudge who="staff" className="mb-4" />}
+      {user && user.role !== "viewer" && !gettingReady && <AlertNudge who="staff" className="mb-4" />}
 
-      {!home ? (
+      {gettingReady && (
+        <div className="mb-4">
+          <GetReady onOver={onReady} onOpened={onOpened} />
+        </div>
+      )}
+      {quiet ? null : !home ? (
         failed ? (
           <div className={CARD}>
             <LoadFailed what="today" onRetry={refresh} />

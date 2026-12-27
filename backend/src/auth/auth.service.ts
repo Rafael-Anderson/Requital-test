@@ -697,6 +697,12 @@ ${requitalEmailHeaderRow()}
       [new Date(), stored.id],
     );
     if (claimed.affectedRows === 0) {
+      // Opened twice, or first by a mail scanner: the address is confirmed, so say so.
+      const [user] = await this.db.query<RowDataPacket[]>(
+        `SELECT emailVerified FROM user WHERE id = ?`,
+        [stored.userId],
+      );
+      if (user?.emailVerified) return { success: true };
       throw new BadRequestException(
         'This verification link has already been used',
       );

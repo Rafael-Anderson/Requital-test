@@ -8,6 +8,7 @@ import Card from "@/components/ui/Card";
 import MenuCard from "@/components/phone/MenuCard";
 import { searchSettings, settingsGroupsFor } from "@/lib/settings-registry";
 import { useAuth } from "@/lib/auth-context";
+import { useGettingReady } from "@/lib/useGettingReady";
 import { useRidersOn } from "@/lib/useRiders";
 import { canOpen } from "@/lib/access";
 
@@ -60,7 +61,10 @@ export default function SettingsSearch() {
   const phone = usePhone();
   const { user } = useAuth();
   const ridersOn = useRidersOn();
-  const groups = settingsGroupsFor(user, ridersOn);
+  const [all, setAll] = useState(false);
+  const gettingReady = useGettingReady();
+  const short = !!gettingReady && !all;
+  const groups = settingsGroupsFor(user, ridersOn, short);
   const hits = searchSettings(query).filter((hit) => canOpen(user, hit.href) && (ridersOn || hit.href !== "/settings/fulfilment/riders"));
   const searching = query.trim().length > 0;
 
@@ -127,6 +131,11 @@ export default function SettingsSearch() {
         </div>
       )}
       </div>
+      {short && !searching && (
+        <button type="button" onClick={() => setAll(true)} className="min-h-11 cursor-pointer text-[15px] font-semibold text-accent-text underline decoration-transparent hover:decoration-current md:text-sm dark:text-accent">
+          Show all settings
+        </button>
+      )}
     </div>
   );
 }
