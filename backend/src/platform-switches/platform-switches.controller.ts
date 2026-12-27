@@ -41,7 +41,9 @@ export class PlatformSwitchesController {
     @Param('name') name: string,
     @Body() dto: SetPlatformSwitchDto,
   ) {
-    if (!isPlatformSwitch(name)) throw new NotFoundException('No such switch');
+    // Billing has its own switch route, with its own checks.
+    if (!isPlatformSwitch(name) || name === 'merchant_billing')
+      throw new NotFoundException('No such switch');
     await this.db.transaction(async (conn) => {
       await this.switches.write(conn, name, dto.enabled, admin.id);
       await this.audit.log(

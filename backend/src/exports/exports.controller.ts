@@ -9,6 +9,7 @@ import {
   Res,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { AllowBillingLocked } from '../auth/decorators/allow-billing-locked.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import type { TenantContext } from '../common/tenant-context';
@@ -48,6 +49,8 @@ export class ExportsController {
   // @Roles here is the coarse gate (any authenticated staff role); each
   // definition then declares its own narrower role list, checked below. The
   // kind is looked up in a closed record, never interpolated into SQL.
+  // Also while the shop is offline for its plan: the data stays the merchant's.
+  @AllowBillingLocked()
   @Get(':kind')
   @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer')
   async export(

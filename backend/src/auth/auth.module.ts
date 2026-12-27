@@ -11,6 +11,7 @@ import { AuthGuard } from './guards/auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { AuditLogModule } from '../audit-log/audit-log.module';
 import { JobsModule } from '../jobs/jobs.module';
+import { BillingTrialModule } from '../billing/billing-trial.module';
 import { TwoFactorModule } from '../two-factor/two-factor.module';
 
 // The access-token lifetime itself is set per-call in AuthService.issueTokenPair
@@ -28,6 +29,7 @@ const DEFAULT_TOKEN_LIFETIME = '15m';
     AuditLogModule,
     JobsModule,
     TwoFactorModule,
+    BillingTrialModule,
   ],
   controllers: [AuthController, SessionsController],
   providers: [

@@ -12,8 +12,13 @@ import type { RowDataPacket } from 'mysql2/promise';
 import { DatabaseService } from '../../database/database.service';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import { ALLOW_PENDING_MFA_KEY } from '../decorators/allow-pending-mfa.decorator';
+import { ALLOW_BILLING_LOCKED_KEY } from '../decorators/allow-billing-locked.decorator';
 import { STAFF_ACCESS_COOKIE } from '../auth.constants';
 import type { TenantContext, UserRole } from '../../common/tenant-context';
+import {
+  BILLING_OFFLINE_MESSAGE,
+  isBillingSuspension,
+} from '../../common/shop-suspension';
 
 interface JwtPayload {
   sub: number;
@@ -93,7 +98,7 @@ export class AuthGuard implements CanActivate {
     const sid = isImpersonation ? null : payload.sid!;
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT u.id, u.name, u.shopId, u.role, u.outletId, u.isOwner, u.canDeliver,
-              u.disabledAt, s.suspendedAt,
+              u.disabledAt, s.suspendedAt, s.suspensionReason,
               EXISTS(SELECT 1 FROM refreshtoken r
                      WHERE r.familyId = ? AND r.userId = u.id
                        AND r.revokedAt IS NULL AND r.expiresAt > ?) AS sessionLive,
@@ -119,8 +124,30 @@ export class AuthGuard implements CanActivate {
     // platform admin mid-session must be locked out on its very next
     // request, matching this guard's existing re-read-every-request
     // philosophy for role/outlet changes. See PlatformAdminService.suspend.
+    // A shop that is offline for an unpaid or ended plan is different: its admins keep the
+    // few routes marked @AllowBillingLocked (see the plan, pay, download data).
     if (user.suspendedAt) {
-      throw new ForbiddenException('This shop has been suspended');
+      const forBilling = isBillingSuspension(
+        user.suspensionReason as string | null,
+      );
+      if (
+        !forBilling ||
+        user.role !== 'admin' ||
+        !this.reflector.getAllAndOverride<boolean>(ALLOW_BILLING_LOCKED_KEY, [
+          context.getHandler(),
+          context.getClass(),
+        ])
+      ) {
+        throw new ForbiddenException(
+          forBilling
+            ? {
+                statusCode: 403,
+                code: 'billing_locked',
+                message: BILLING_OFFLINE_MESSAGE,
+              }
+            : 'This shop has been suspended',
+        );
+      }
     }
 
     // Per-user "must enrol" (S1a): set by a platform-admin 2FA reset, so a user

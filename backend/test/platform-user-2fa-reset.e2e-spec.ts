@@ -8,6 +8,7 @@ import * as bcrypt from 'bcryptjs';
 import type { RowDataPacket } from 'mysql2/promise';
 import { AppModule } from '../src/app.module';
 import { DatabaseService } from '../src/database/database.service';
+import { PlatformAdminModule } from '../src/platform-admin/platform-admin.module';
 import { PlatformAuditLogService } from '../src/platform-admin/platform-audit-log.service';
 import { totpCode } from '../src/two-factor/totp';
 
@@ -268,7 +269,9 @@ describe('Platform-admin reset of a shop user two-factor (S1a, e2e)', () => {
   it('a failed audit insert rolls the whole reset back', async () => {
     const a = await shop('s1a-rollback');
     await enroll(a);
-    const audit = app.get(PlatformAuditLogService);
+    const audit = app
+      .select(PlatformAdminModule)
+      .get(PlatformAuditLogService, { strict: true });
     const spy = jest
       .spyOn(audit, 'log')
       .mockRejectedValueOnce(new Error('audit insert failed'));

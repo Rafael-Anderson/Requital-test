@@ -12,6 +12,7 @@ import { FeaturesService } from '../src/features/features.service';
 import { FEATURE_KEYS, FEATURE_KEY_LIST } from '../src/features/feature-keys';
 import { SliderSettingsService } from '../src/delivery-providers/slider-settings.service';
 import { LowStockDigestService } from '../src/products/low-stock-digest.service';
+import { PlatformAdminModule } from '../src/platform-admin/platform-admin.module';
 import { PlatformAuditLogService } from '../src/platform-admin/platform-audit-log.service';
 import { verifySignupEmail } from './helpers/verify-signup-email';
 
@@ -421,7 +422,9 @@ describe('Feature flag resolver (e2e)', () => {
     });
 
     it('if the audit insert fails the override is rolled back and the request fails', async () => {
-      const audit = app.get(PlatformAuditLogService);
+      const audit = app
+        .select(PlatformAdminModule)
+        .get(PlatformAuditLogService, { strict: true });
       const spy = jest
         .spyOn(audit, 'log')
         .mockRejectedValueOnce(new Error('audit down'));

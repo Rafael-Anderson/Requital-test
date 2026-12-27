@@ -43,6 +43,8 @@ export const staffCsrf = createTierCsrf({
   // its header and never by a cookie, but Capacitor adds the web page's cookies to every
   // request the app makes.
   skipPathPrefixes: [
+    // Stripe's messages to Requital: signed, and they never carry a cookie.
+    '/billing/webhook',
     '/platform-admin',
     '/platform-auth',
     '/shopify/app/',

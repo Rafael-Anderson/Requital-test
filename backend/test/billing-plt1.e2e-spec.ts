@@ -13,8 +13,10 @@ import { AppModule } from '../src/app.module';
 import { DatabaseService } from '../src/database/database.service';
 import { FeaturesService } from '../src/features/features.service';
 import { FEATURE_KEYS, FEATURE_KEY_LIST } from '../src/features/feature-keys';
+import { PlatformAdminModule } from '../src/platform-admin/platform-admin.module';
 import { PlatformAuditLogService } from '../src/platform-admin/platform-audit-log.service';
 import { currentUsagePeriod } from '../src/billing/usage-period';
+import { takeBillingTurn } from './helpers/billing-lock';
 import { createStaffToken } from './helpers/staff-login';
 import { verifySignupEmail } from './helpers/verify-signup-email';
 
@@ -67,6 +69,7 @@ describe('Billing PLT-1 first slice (e2e)', () => {
   let app: INestApplication<App>;
   let db: DatabaseService;
   let features: FeaturesService;
+  let endTurn: () => Promise<void>;
   const runId = Date.now();
   let platformCookie: string;
   let platformCsrf: string;
@@ -318,6 +321,7 @@ describe('Billing PLT-1 first slice (e2e)', () => {
   }
 
   beforeAll(async () => {
+    endTurn = await takeBillingTurn();
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -354,16 +358,18 @@ describe('Billing PLT-1 first slice (e2e)', () => {
       .map(([k, v]) => `${k}=${v}`)
       .join('; ');
     platformCsrf = cookies['req-platform-csrf'];
-  }, 120_000);
+  }, 400_000);
 
   afterAll(async () => {
     await app.close();
+    await endTurn();
   });
 
   describe('seed data', () => {
-    it('has the legacy plan and three working-name tiers, with NO price anywhere', async () => {
+    it('has the legacy plan and three working-name tiers, with NO price', async () => {
       const plans = await db.query<RowDataPacket[]>(
-        `SELECT code, kind, isSelectable, orderSoftCeiling FROM plan ORDER BY sortOrder`,
+        // Plans made by a platform admin (code 'plan_...') may be left from other specs.
+        `SELECT code, kind, isSelectable, orderSoftCeiling FROM plan WHERE code NOT LIKE 'plan\\_%' ORDER BY sortOrder`,
       );
       expect(plans.map((p) => p.code as string)).toEqual([
         'legacy_free',
@@ -376,7 +382,10 @@ describe('Billing PLT-1 first slice (e2e)', () => {
         isSelectable: false,
         orderSoftCeiling: null,
       });
-      expect(await count('planprice')).toBe(0);
+      const priced = await db.query<RowDataPacket[]>(
+        `SELECT p.code FROM planprice pp JOIN plan p ON p.id = pp.planId WHERE p.code NOT LIKE 'plan\\_%'`,
+      );
+      expect(priced).toEqual([]);
     });
 
     it('every plan has a planfeature row for EVERY registered key (a key added without one fails here)', async () => {
@@ -1029,7 +1038,12 @@ describe('Billing PLT-1 first slice (e2e)', () => {
     it('a failed audit insert rolls the suspension back (one transaction)', async () => {
       const id = tenants.B.id;
       const spy = jest
-        .spyOn(app.get(PlatformAuditLogService), 'log')
+        .spyOn(
+          app
+            .select(PlatformAdminModule)
+            .get(PlatformAuditLogService, { strict: true }),
+          'log',
+        )
         .mockRejectedValue(new Error('audit down'));
       try {
         await platformPost(`/platform-admin/shops/${id}/suspend`).expect(500);

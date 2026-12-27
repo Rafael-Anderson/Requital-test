@@ -9,9 +9,9 @@
 //
 // A non-comment line under backend/src fails if it imports a `billing/` module or
 // runs SQL (FROM / JOIN / INTO / UPDATE) against plan, planfeature, planprice,
-// shopsubscription or subscriptionevent, unless the file is in billing/ (the
+// shopsubscription, subscriptionevent, billing* or platforminvoice, unless the file is in billing/ (the
 // module), features/ (the entitlement adapter), platform-admin/ (the staff-only
-// billing view), app.module.ts or db/types.ts. Specs are exempt.
+// billing view), app.module.ts, db/types.ts or the two signup files. Specs are exempt.
 //
 // Run: node tools/check-billing-isolation.js [--self-test]
 const fs = require("fs");
@@ -19,10 +19,16 @@ const path = require("path");
 
 const ROOT = path.join(__dirname, "..", "backend", "src");
 const ALLOWED_DIRS = ["billing", "features", "platform-admin"];
-const ALLOWED_FILES = ["app.module.ts", path.join("db", "types.ts")];
+// auth/: signup starts the free trial inside its own transaction (never an order).
+const ALLOWED_FILES = [
+  "app.module.ts",
+  path.join("db", "types.ts"),
+  path.join("auth", "auth.module.ts"),
+  path.join("auth", "auth.service.ts"),
+];
 const IMPORT = /from\s+['"][^'"]*\/billing\/[^'"]*['"]/;
 const SQL =
-  /\b(FROM|JOIN|INTO|UPDATE)\s+`?(plan|planfeature|planprice|shopsubscription|subscriptionevent)\b/i;
+  /\b(FROM|JOIN|INTO|UPDATE)\s+`?(plan|planfeature|planprice|shopsubscription|subscriptionevent|billing[a-z]+|platforminvoice)\b/i;
 
 const isComment = (l) => {
   const t = l.trimStart();
@@ -37,6 +43,8 @@ if (process.argv.includes("--self-test")) {
     "  JOIN `planfeature` pf ON pf.planId = 1",
     "INSERT INTO subscriptionevent (shopId) VALUES (1)",
     "UPDATE plan SET name = 'x'",
+    "SELECT 1 FROM billingcustomer",
+    "INSERT INTO platforminvoice (shopId) VALUES (1)",
   ];
   const good = [
     "// FROM shopsubscription is only read by the adapter",

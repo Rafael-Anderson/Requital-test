@@ -220,6 +220,14 @@ export const FEATURE_KEYS = {
     description:
       'Arabic before approval: this shop may turn Arabic on although the shopper texts are not approved yet (testing only)',
   },
+  // Lets one shop see Plan & Billing while Platform admin holds Stripe TEST keys.
+  // Consumer: billing/billing-access.service.ts. No effect once the keys are live.
+  billing_test: {
+    source: 'table',
+    default: false,
+    description:
+      'Billing test: this shop sees plans and payments while Stripe is in test mode (test shops only)',
+  },
 } as const satisfies Record<string, FeatureDef>;
 
 export type FeatureKey = keyof typeof FEATURE_KEYS;

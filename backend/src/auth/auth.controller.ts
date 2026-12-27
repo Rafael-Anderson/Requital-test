@@ -19,6 +19,7 @@ import { AuthService } from './auth.service';
 import { SignupDto } from './dto/signup.dto';
 import { LoginDto } from './dto/login.dto';
 import { LoginMfaDto } from './dto/login-mfa.dto';
+import { AllowBillingLocked } from './decorators/allow-billing-locked.decorator';
 import { AllowPendingMfa } from './decorators/allow-pending-mfa.decorator';
 import { CreateBranchUserDto } from './dto/create-branch-user.dto';
 import {
@@ -246,6 +247,7 @@ export class AuthController {
 
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @AnyStaff()
+  @AllowBillingLocked()
   @Post('resend-verification')
   resendVerification(@CurrentUser() ctx: TenantContext) {
     return this.authService.resendVerification(ctx);
@@ -259,6 +261,7 @@ export class AuthController {
   // token any other already-open tab is still holding).
   @AnyStaff()
   @AllowPendingMfa()
+  @AllowBillingLocked()
   @Get('me')
   async me(
     @CurrentUser() ctx: TenantContext,
