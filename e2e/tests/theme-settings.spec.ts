@@ -60,6 +60,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   const long = await call('/collections', 'POST', { name: `Guard many ${run}` });
   for (let i = 0; i < 13; i++) await call('/products', 'POST', { name: `Guard many ${i}`, price: 10 + i, sku: `GUARD-${run}-many-${i}`, status: 'Available', thumbnail: '/uploads/guard-3.png', collectionIds: [long.id] });
   await call('/shop', 'PATCH', { sameDayCutoffTime: '23:59', whatsappNumber: '+971501234567', socialLinks: { instagram: 'https://instagram.com/guard' } });
+  await call('/shop/policy-pages/TERMS', 'PATCH', { content: '<p>Guard terms</p>' }); // for "Links to your policies"
   data = { collectionId: seed.collectionId, otherCollectionId: second.id, brandIds: brands.map((b) => b.id) };
   productSlug = product.slug;
   productId = product.id;

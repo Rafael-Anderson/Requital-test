@@ -134,19 +134,19 @@ describe("validatePassword", () => {
 });
 
 describe("passwordRequirements", () => {
-  it("reports the length rule unmet and the byte cap met for an empty password", () => {
-    const [len, max] = passwordRequirements("");
-    expect(len.met).toBe(false);
-    expect(max.met).toBe(true);
+  it("asks an empty password for length only", () => {
+    const rules = passwordRequirements("");
+    expect(rules).toHaveLength(1);
+    expect(rules[0].met).toBe(false);
   });
 
   it("reports all met for a reasonable password", () => {
     expect(passwordRequirements("correct horse battery").every((r) => r.met)).toBe(true);
   });
 
-  it("flags too short and too many bytes independently", () => {
+  it("flags too short, and mentions the upper limit only past it", () => {
     expect(passwordRequirements("abc").find((r) => r.label.startsWith("At least"))?.met).toBe(false);
-    expect(passwordRequirements("🔐".repeat(25)).find((r) => r.label.startsWith("At most"))?.met).toBe(false);
+    expect(passwordRequirements("🔐".repeat(25)).find((r) => r.label.startsWith("Too long"))?.met).toBe(false);
   });
 });
 

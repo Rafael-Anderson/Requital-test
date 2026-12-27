@@ -565,6 +565,10 @@ export const THEME_TEMPLATES: Record<TemplateKey, ThemeConfig> = {
   bloom,
   heritage,
 };
+// A shop that starts from a template links to the policies it has written. A theme from before
+// this setting has no such row, and none is added to it.
+for (const template of Object.values(THEME_TEMPLATES))
+  template.footer.settings.showPolicyLinks = true;
 
 export const TEMPLATE_META: Record<TemplateKey, TemplateMeta> = {
   atelier: {

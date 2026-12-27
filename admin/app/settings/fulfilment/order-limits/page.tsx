@@ -102,7 +102,7 @@ export default function OrderLimitsPage() {
         <Card>
           <h3 className="mb-1 text-sm font-semibold">Order limits</h3>
           <p className="mb-4 text-xs text-text-muted">
-            Stop taking orders for a time when you have enough of them. Everything here is off until you fill it in. Orders from marketplaces are never refused, but they do count.
+            Orders from marketplaces are never refused, but they do count.
           </p>
           <div className="flex flex-wrap items-end gap-3">
             <div className="w-full max-w-xs">

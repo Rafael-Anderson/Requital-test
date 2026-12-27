@@ -97,7 +97,7 @@ export default function SettingsOutletsPage() {
               <div className="truncate text-sm font-semibold text-text-primary dark:text-zinc-100">{o.name}</div>
               <div className="truncate text-xs text-text-muted">{locationLabel(o)}</div>
               <div className="mt-0.5 text-xs text-text-muted">
-                Delivery {o.deliveryEnabled ? `${o.deliveryRadiusKm ?? "?"}km` : "off"} · Pickup {o.pickupEnabled ? "on" : "off"}
+                Delivery {o.deliveryEnabled ? (o.deliveryRadiusKm ? `${o.deliveryRadiusKm}km` : "on") : "off"} · Pickup {o.pickupEnabled ? "on" : "off"}
                 {o.closedOverride ? " · manual" : ""}
               </div>
             </CardListItem>
@@ -141,7 +141,7 @@ export default function SettingsOutletsPage() {
                 </TD>
                 <TD className="text-text-muted">{locationLabel(o)}</TD>
                 <TD className="text-text-muted">
-                  {o.deliveryEnabled ? `Yes · ${o.deliveryRadiusKm ?? "?"}km` : "No"}
+                  {o.deliveryEnabled ? (o.deliveryRadiusKm ? `Yes · ${o.deliveryRadiusKm}km` : "Yes") : "No"}
                 </TD>
                 <TD className="text-text-muted">{o.pickupEnabled ? "Yes" : "No"}</TD>
                 <TD>

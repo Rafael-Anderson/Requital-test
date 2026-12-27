@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import AccountSetup from "./AccountSetup";
-import { ToastProvider } from "@/components/ui/Toast";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -14,42 +13,14 @@ vi.mock("@/lib/auth-context", () => ({
   useAuth: () => ({ signup: signupMock }),
 }));
 
-function renderWizard() {
-  return render(
-    <ToastProvider>
-      <AccountSetup />
-    </ToastProvider>,
-  );
-}
+type User = ReturnType<typeof userEvent.setup>;
 
-async function fillStep1(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText("First Name"), "Jane");
+async function fillYou(user: User) {
+  await user.type(screen.getByLabelText("First name"), "Jane");
   await user.type(screen.getByLabelText("Email"), "jane@example.com");
-  await user.type(screen.getByLabelText("Phone Number"), "+971501234567");
+  await user.type(screen.getByLabelText("Phone number"), "0501234567");
   await user.type(screen.getByLabelText("Password"), "Password1!");
-}
-
-async function fillStep2(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText("Business Name"), "Jane's Flowers");
-  await user.selectOptions(screen.getByLabelText("Business Type"), "Retail");
-}
-
-async function fillStep3(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText("Primary Location / Address"), "123 Main St, Dubai");
-  await user.click(screen.getByLabelText("Online Only"));
-  await user.selectOptions(screen.getByLabelText("Number of Branches"), "1");
-}
-
-async function advanceToReview(user: ReturnType<typeof userEvent.setup>) {
-  await fillStep1(user);
-  await user.click(screen.getByText("Next"));
-  await waitFor(() => expect(screen.getByLabelText("Business Name")).toBeInTheDocument());
-  await fillStep2(user);
-  await user.click(screen.getByText("Next"));
-  await waitFor(() => expect(screen.getByLabelText("Primary Location / Address")).toBeInTheDocument());
-  await fillStep3(user);
-  await user.click(screen.getByText("Next"));
-  await waitFor(() => expect(screen.getByText("Create Account")).toBeInTheDocument());
+  await user.click(screen.getByRole("button", { name: "Next" }));
 }
 
 beforeEach(() => {
@@ -57,178 +28,82 @@ beforeEach(() => {
   push.mockReset();
 });
 
-describe("AccountSetup wizard", () => {
-  it("renders Step 1 (Personal Info) by default with no Back button", () => {
-    renderWizard();
-    expect(screen.getByLabelText("First Name")).toBeInTheDocument();
-    expect(screen.getByText("Next")).toBeInTheDocument();
-    expect(screen.queryByText("Back")).not.toBeInTheDocument();
+describe("sign-up", () => {
+  it("asks for the person first, then the shop, and nothing a new owner cannot answer", async () => {
+    const user = userEvent.setup();
+    render(<AccountSetup />);
+    expect(screen.getByText("Step 1 of 2: You")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Back" })).not.toBeInTheDocument();
+    await fillYou(user);
+    expect(screen.getByText("Step 2 of 2: Your shop")).toBeInTheDocument();
+    for (const gone of [/TRN|registry/i, /business type/i, /branches/i, /operating model/i, /custom domain/i, /advanced/i]) expect(screen.queryByText(gone)).not.toBeInTheDocument();
   });
 
-  it("shows the blocking error modal when Next is pressed with empty required fields", async () => {
+  it("says what is missing beside the field and puts the cursor in the first one", async () => {
     const user = userEvent.setup();
-    renderWizard();
-    await user.click(screen.getByText("Next"));
-    expect(screen.getByText("Fix these issues to continue")).toBeInTheDocument();
-    expect(screen.getByText(/First Name: First name is required/)).toBeInTheDocument();
-    expect(screen.getByText(/Email: Email is required/)).toBeInTheDocument();
+    render(<AccountSetup />);
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText("First name is required")).toBeInTheDocument();
+    expect(screen.getByText("Email is required")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText("First name")).toHaveFocus());
   });
 
-  it("shows an inline error on blur for an invalid email, and clears it once fixed", async () => {
+  it("clears an error as soon as it is fixed", async () => {
     const user = userEvent.setup();
-    renderWizard();
-    const emailInput = screen.getByLabelText("Email");
-    await user.type(emailInput, "not-an-email");
+    render(<AccountSetup />);
+    const email = screen.getByLabelText("Email");
+    await user.type(email, "not-an-email");
     await user.tab();
-    expect(screen.getByText("Enter a valid email (e.g., name@example.com)")).toBeInTheDocument();
-
-    await user.type(emailInput, "@example.com");
-    await waitFor(() =>
-      expect(screen.queryByText("Enter a valid email (e.g., name@example.com)")).not.toBeInTheDocument(),
-    );
+    const said = "Enter a valid email (e.g., name@example.com)";
+    expect(screen.getByText(said)).toBeInTheDocument();
+    await user.type(email, "@example.com");
+    await waitFor(() => expect(screen.queryByText(said)).not.toBeInTheDocument());
   });
 
-  it("updates the password requirements checklist live as the user types", async () => {
+  it("mentions the longest password only when one is too long", async () => {
     const user = userEvent.setup();
-    renderWizard();
-    const passwordInput = screen.getByLabelText("Password");
-    expect(screen.getByText("At least 8 characters").className).toMatch(/text-text-faint/);
-
-    await user.type(passwordInput, "correct horse battery");
+    render(<AccountSetup />);
+    const password = screen.getByLabelText("Password");
+    await user.type(password, "correct horse battery");
     await waitFor(() => expect(screen.getByText("At least 8 characters").className).toMatch(/text-green/));
-    expect(screen.getByText("At most 72 bytes").className).toMatch(/text-green/);
-    // NIST style: no composition rules are shown or required.
-    expect(screen.queryByText("1 uppercase letter (A–Z)")).not.toBeInTheDocument();
+    expect(screen.queryByText(/bytes|too long/i)).not.toBeInTheDocument();
+    await user.click(password);
+    await user.paste("x".repeat(80));
+    expect(screen.getByText("Too long. Use a shorter one.")).toBeInTheDocument();
   });
 
-  it("advances to Step 2 once Step 1 is valid, and Back returns to Step 1 with data intact", async () => {
-    const user = userEvent.setup();
-    renderWizard();
-    await fillStep1(user);
-    await user.click(screen.getByText("Next"));
-
-    await waitFor(() => expect(screen.getByLabelText("Business Name")).toBeInTheDocument());
-
-    await user.click(screen.getByText("Back"));
-    expect(screen.getByLabelText("First Name")).toHaveValue("Jane");
-  });
-
-  it("treats TRN and Website URL as optional — blank does not block Step 2", async () => {
-    const user = userEvent.setup();
-    renderWizard();
-    await fillStep1(user);
-    await user.click(screen.getByText("Next"));
-    await waitFor(() => expect(screen.getByLabelText("Business Name")).toBeInTheDocument());
-
-    await fillStep2(user);
-    await user.click(screen.getByText("Next"));
-    await waitFor(() => expect(screen.getByLabelText("Primary Location / Address")).toBeInTheDocument());
-  });
-
-  it("blocks Step 3 when no Operating Model option is selected", async () => {
-    const user = userEvent.setup();
-    renderWizard();
-    await fillStep1(user);
-    await user.click(screen.getByText("Next"));
-    await waitFor(() => expect(screen.getByLabelText("Business Name")).toBeInTheDocument());
-    await fillStep2(user);
-    await user.click(screen.getByText("Next"));
-    await waitFor(() => expect(screen.getByLabelText("Primary Location / Address")).toBeInTheDocument());
-
-    await user.type(screen.getByLabelText("Primary Location / Address"), "123 Main St");
-    await user.selectOptions(screen.getByLabelText("Number of Branches"), "1");
-    await user.click(screen.getByText("Next"));
-
-    expect(screen.getByText("Fix these issues to continue")).toBeInTheDocument();
-    expect(screen.getByText(/Operating Model: Select an option/)).toBeInTheDocument();
-  });
-
-  it("reaches the Review step with a summary of every entered field", async () => {
-    const user = userEvent.setup();
-    renderWizard();
-    await advanceToReview(user);
-
-    expect(screen.getByText("Jane")).toBeInTheDocument();
-    expect(screen.getByText("jane@example.com")).toBeInTheDocument();
-    expect(screen.getByText("Jane's Flowers")).toBeInTheDocument();
-    expect(screen.getByText("123 Main St, Dubai")).toBeInTheDocument();
-    expect(screen.getByText("Online Only")).toBeInTheDocument();
-  });
-
-  it("shows the success modal and redirects to / on Enter App after a successful submit", async () => {
+  it("fills in the web address from the shop name, keeps the first step when going back, and opens Home", async () => {
     const user = userEvent.setup();
     signupMock.mockResolvedValue({});
-    renderWizard();
-    await advanceToReview(user);
-
-    await user.click(screen.getByText("Create Account"));
-
-    await waitFor(() => expect(screen.getByText("Welcome, Jane!")).toBeInTheDocument());
-    expect(signupMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: "Jane",
-        email: "jane@example.com",
-        phone: "+971501234567",
-        shopName: "Jane's Flowers",
-        businessType: "Retail",
-        address: "123 Main St, Dubai",
-        operatingModel: ["online_only"],
-        branchCount: "1",
-        productEditorMode: "simple",
-      }),
-    );
-
-    await user.click(screen.getByText("Enter App"));
-    expect(push).toHaveBeenCalledWith("/");
+    render(<AccountSetup />);
+    await fillYou(user);
+    await user.type(screen.getByLabelText("Shop name"), "Jane's Flowers");
+    expect(screen.getByLabelText("Web address")).toHaveValue("jane-s-flowers");
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByLabelText("First name")).toHaveValue("Jane");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Create my shop" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/"));
+    expect(signupMock).toHaveBeenCalledWith({
+      name: "Jane",
+      email: "jane@example.com",
+      password: "Password1!",
+      phone: "+971501234567",
+      shopName: "Jane's Flowers",
+      subdomain: "jane-s-flowers",
+      country: "United Arab Emirates",
+    });
   });
 
-  it("Review step defaults to Simple product editor mode, and selecting Advanced is included in the submit payload", async () => {
-    const user = userEvent.setup();
-    signupMock.mockResolvedValue({});
-    renderWizard();
-    await advanceToReview(user);
-
-    const simpleCard = screen.getByText("Simple").closest("label")!;
-    expect(simpleCard.querySelector("input")).toBeChecked();
-
-    await user.click(screen.getByText("Advanced"));
-    await user.click(screen.getByText("Create Account"));
-
-    await waitFor(() =>
-      expect(signupMock).toHaveBeenCalledWith(expect.objectContaining({ productEditorMode: "advanced" })),
-    );
-  });
-
-  it("shows the error modal on a failed submit, and Back returns to Step 1", async () => {
+  it("shows the server's reason on the page and keeps everything typed", async () => {
     const user = userEvent.setup();
     signupMock.mockRejectedValue(new Error("Email already in use"));
-    renderWizard();
-    await advanceToReview(user);
-
-    await user.click(screen.getByText("Create Account"));
-
-    await waitFor(() => expect(screen.getByText("Unable to create account")).toBeInTheDocument());
-    expect(screen.getByText("Email already in use")).toBeInTheDocument();
-
-    // Two "Back" buttons are on screen at once here: the wizard's own Step 4
-    // Back button, and the error modal's — the modal's is the later one in
-    // DOM order (it's rendered as a sibling after the main wizard content).
-    const backButtons = screen.getAllByText("Back");
-    await user.click(backButtons[backButtons.length - 1]);
-    await waitFor(() => expect(screen.getByLabelText("First Name")).toBeInTheDocument());
-  });
-
-  it("Try Again on the error modal stays on Step 4", async () => {
-    const user = userEvent.setup();
-    signupMock.mockRejectedValue(new Error("Email already in use"));
-    renderWizard();
-    await advanceToReview(user);
-
-    await user.click(screen.getByText("Create Account"));
-    await waitFor(() => expect(screen.getByText("Unable to create account")).toBeInTheDocument());
-
-    await user.click(screen.getByText("Try Again"));
-    await waitFor(() => expect(screen.queryByText("Unable to create account")).not.toBeInTheDocument());
-    expect(screen.getByText("Create Account")).toBeInTheDocument();
+    render(<AccountSetup />);
+    await fillYou(user);
+    await user.type(screen.getByLabelText("Shop name"), "Jane's Flowers");
+    await user.click(screen.getByRole("button", { name: "Create my shop" }));
+    expect(await screen.findByText("Email already in use")).toBeInTheDocument();
+    expect(screen.getByLabelText("Shop name")).toHaveValue("Jane's Flowers");
+    expect(push).not.toHaveBeenCalled();
   });
 });

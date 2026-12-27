@@ -38,3 +38,4 @@ Background: `docs/reference/admin-ui.md`.
 - Tailwind v4: a bare `border` is `currentColor`, so add a colour. A custom property in a Tailwind namespace (`--radius-*`, `--color-*`, ...) redefines that whole utility family.
 - Dark mode is the `.dark` class; light is the default. Change the accent in `globals.css`, not at call sites. Requital's logo is `components/brand/RequitalLogo.tsx`.
 - No font or other network fetch at build or dev time.
+- A new shop's Home shows the "Get ready to open" list and shorter menus until it is done (`docs/reference/get-ready.md`). A new settings page needs its line in `lib/settings-about.ts`; mark it `dayOne` in `lib/settings-registry.ts` only if a shop cannot open without it.

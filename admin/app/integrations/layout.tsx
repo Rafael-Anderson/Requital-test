@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import BackButton from "@/components/ui/BackButton";
 import IntegrationsTabs from "@/components/IntegrationsTabs";
+import SettingsAbout from "@/components/SettingsAbout";
 import PageTitle from "@/components/ui/PageTitle";
 
 // Admin-only, same UX-redirect pattern as settings/layout.tsx (staff with
@@ -31,6 +32,7 @@ export default function IntegrationsLayout({ children }: { children: React.React
         Integrations
       </PageTitle>
       <IntegrationsTabs />
+      <SettingsAbout />
       {children}
     </div>
   );

@@ -113,7 +113,8 @@ export class OutletsService {
   }
 
   async create(ctx: TenantContext, dto: CreateOutletDto) {
-    this.validateDelivery(
+    await this.validateDelivery(
+      null,
       dto.deliveryEnabled ?? false,
       dto.deliveryRadiusKm,
       dto.latitude,
@@ -163,7 +164,8 @@ export class OutletsService {
   async update(ctx: TenantContext, id: number, dto: UpdateOutletDto) {
     const current = await this.assertBelongsToShop(ctx, id);
 
-    this.validateDelivery(
+    await this.validateDelivery(
+      id,
       dto.deliveryEnabled ?? current.deliveryEnabled,
       dto.deliveryRadiusKm !== undefined
         ? dto.deliveryRadiusKm
@@ -240,7 +242,8 @@ export class OutletsService {
       throw new NotFoundException(`Outlet ${id} not found`);
     }
 
-    this.validateDelivery(
+    await this.validateDelivery(
+      id,
       dto.deliveryEnabled ?? current.deliveryEnabled,
       current.deliveryRadiusKm,
       current.latitude,
@@ -348,32 +351,31 @@ export class OutletsService {
     return rows[0];
   }
 
-  // A radius is meaningless without a center point, so both are required
-  // together whenever delivery is turned on — checked against the merged
-  // (existing + incoming) state, not just whatever this request happens to
-  // include.
-  private validateDelivery(
+  // Delivery needs to know where. Either the outlet's own circle (a radius with its
+  // centre) or at least one active delivery area. Checked against the merged (existing +
+  // incoming) state, not just whatever this request happens to include.
+  private async validateDelivery(
+    outletId: number | null,
     deliveryEnabled: boolean,
     deliveryRadiusKm: number | null | undefined,
     latitude: number | null | undefined,
     longitude: number | null | undefined,
   ) {
     if (!deliveryEnabled) return;
-    if (
-      deliveryRadiusKm === undefined ||
-      deliveryRadiusKm === null ||
-      deliveryRadiusKm <= 0
-    ) {
+    if (deliveryRadiusKm == null || deliveryRadiusKm <= 0) {
+      const areas =
+        outletId === null
+          ? []
+          : await this.db.query<RowDataPacket[]>(
+              `SELECT id FROM deliveryzone WHERE outletId = ? AND isActive = 1 LIMIT 1`,
+              [outletId],
+            );
+      if (areas.length > 0) return;
       throw new BadRequestException(
-        'Delivery radius (km) is required when delivery is enabled',
+        'Add a delivery area first, so we know where you deliver and what it costs',
       );
     }
-    if (
-      latitude === undefined ||
-      latitude === null ||
-      longitude === undefined ||
-      longitude === null
-    ) {
+    if (latitude == null || longitude == null) {
       throw new BadRequestException(
         'Outlet coordinates are required when delivery is enabled',
       );

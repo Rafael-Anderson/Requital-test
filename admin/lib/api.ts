@@ -182,6 +182,7 @@ import type {
   ProductVariant,
   UpdateVariantInput,
   PublishReadiness,
+  ReadyList,
   ReportsFilters,
   ScanCommitItem,
   ScanCommitResult,
@@ -668,14 +669,7 @@ export function signup(data: {
   shopName: string;
   subdomain: string;
   phone?: string;
-  businessType?: string;
-  trn?: string;
-  websiteUrl?: string;
-  address?: string;
-  operatingModel?: string[];
-  branchCount?: string;
   country?: string;
-  productEditorMode?: "simple" | "advanced";
 }) {
   return apiFetch<{ user: AuthUser; devVerificationLink?: string }>("/auth/signup", {
     method: "POST",
@@ -1087,6 +1081,14 @@ export function updateRiderSettings(data: { [K in keyof RiderSettings]?: RiderSe
     method: "PUT",
     body: JSON.stringify(data),
   });
+}
+
+// A new shop's "Get ready to open" list. Every tick is worked out by the server.
+export function getReadyList() {
+  return apiFetch<ReadyList>("/shop/get-ready");
+}
+export function hideReadyList() {
+  return apiFetch<ReadyList>("/shop/get-ready/hide", { method: "POST" }).finally(forgetShopBasics);
 }
 
 export function getPublishReadiness() {

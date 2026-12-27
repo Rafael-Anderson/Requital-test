@@ -30,3 +30,4 @@ Background: `docs/reference/theming.md`, `docs/plans/theme-templates-and-motion.
 - One announcement bar: `header.settings.announcementBar`. The homepage "strip" is a separate section.
 - Rich text allows only `color`, `font-size`, `font-family` and `text-align` styles.
 - On a phone the builder has Preview, Sections and Design; one open section is the lower part of the screen, under a live preview. The phone check opens every panel and every part, so controls need 44 px and inputs 16 px there.
+- `footer.settings.showPolicyLinks` is on in the templates and off when missing. Never put it in `DEFAULT_THEME_CONFIG`: that would change live footers.

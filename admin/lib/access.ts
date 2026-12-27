@@ -41,6 +41,7 @@ const PAGES: Record<string, UserRole[]> = {
   "/affiliate": AM,
   "/reports": AMV,
   "/activity-log": AMV,
+  "/get-ready": A,
   "/theme": A,
   "/bio-links": A,
   "/integrations": A,

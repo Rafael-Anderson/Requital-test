@@ -47,14 +47,7 @@ interface AuthContextValue {
     shopName: string;
     subdomain: string;
     phone?: string;
-    businessType?: string;
-    trn?: string;
-    websiteUrl?: string;
-    address?: string;
-    operatingModel?: string[];
-    branchCount?: string;
     country?: string;
-    productEditorMode?: "simple" | "advanced";
   }) => Promise<{ devVerificationLink?: string }>;
   acceptInvite: (data: { token: string; password: string }) => Promise<void>;
   logout: () => Promise<void>;
@@ -236,12 +229,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       shopName: string;
       subdomain: string;
       phone?: string;
-      businessType?: string;
-      trn?: string;
-      websiteUrl?: string;
-      address?: string;
-      operatingModel?: string[];
-      branchCount?: string;
       country?: string;
     }) => {
       const result = await api.signup(data);

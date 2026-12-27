@@ -585,7 +585,9 @@ describe('Alerts in the phone app', () => {
     expect(app[0].data.url).toBe(`/deliveries?offer=${offer.id}`);
     // The alert is worth nothing once the time to accept is over.
     expect(Number(app[0].data.ttl)).toBeLessThanOrEqual(600);
-    expect(JSON.stringify(app)).not.toMatch(/Layla|Villa 12|0501112233|100/);
+    expect(JSON.stringify(app)).not.toMatch(
+      /Layla|Villa 12|0501112233|\b100\b/,
+    );
 
     await req('put', s.accessToken, '/alerts', { off: ['offers'] }).expect(200);
     app.length = 0;

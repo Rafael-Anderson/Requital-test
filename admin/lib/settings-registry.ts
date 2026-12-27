@@ -17,6 +17,8 @@ export interface SettingsPage {
   external?: boolean;
   // Shown only when the shop has rider accounts on.
   riders?: boolean;
+  // What a new shop needs before it opens. Until then the menus show these first.
+  dayOne?: boolean;
 }
 
 export interface SettingsGroup {
@@ -33,7 +35,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     label: "Business",
     question: "Who are we?",
     pages: [
-      { href: "/settings/business/information", label: "Business Information", description: "Name, logo, legal details and contact" },
+      { href: "/settings/business/information", label: "Business Information", description: "Name, logo, legal details and contact", dayOne: true },
       { href: "/settings/business/domain", label: "Domain", description: "Your store address and custom domain" },
       { href: "/settings/business/sending-domain", label: "Sending domain", description: "Send customer emails from your own domain" },
       { href: "/settings/business/store-configuration", label: "Store Configuration", description: "Language, cart and checkout behaviour" },
@@ -46,12 +48,12 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     label: "Selling",
     question: "What do I charge and how do I get paid?",
     pages: [
-      { href: "/settings/selling/money-tax", label: "Money & Tax", description: "Currency, tax rate, tax type, tax label and TRN" },
+      { href: "/settings/selling/money-tax", label: "Money & Tax", description: "Currency, tax rate, tax type, tax label and TRN", dayOne: true },
       { href: "/settings/business/tax-classes", label: "Tax Classes", description: "Standard, zero-rated and exempt tax treatments" },
       { href: "/settings/selling/products-stock", label: "Products and stock", description: "Auto-deduct ingredient stock and how the product editor opens" },
       { href: "/settings/selling/loyalty", label: "Loyalty", description: "Points customers earn on delivered orders" },
       { href: "/settings/selling/gifts", label: "Gifts", description: "Gift options at checkout, saved recipients and date reminders" },
-      { href: "/integrations/payments", label: "Payments", description: "Card processor and gateway credentials", external: true },
+      { href: "/integrations/payments", label: "Payments", description: "Card processor and gateway credentials", external: true, dayOne: true },
     ],
   },
   {
@@ -59,8 +61,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     label: "Fulfilment",
     question: "How do orders reach customers?",
     pages: [
-      { href: "/settings/fulfilment/delivery", label: "Delivery", description: "Default fee, delivery hours, time slots, prep times and payment methods, for every outlet" },
-      { href: "/settings/fulfilment/pickup", label: "Pickup", description: "Pickup hours, time slots, prep times and payment methods, for every outlet" },
+      { href: "/settings/fulfilment/delivery", label: "Delivery", description: "Default fee, delivery hours, time slots, prep times and payment methods, for every outlet", dayOne: true },
+      { href: "/settings/fulfilment/pickup", label: "Pickup", description: "Pickup hours, time slots, prep times and payment methods, for every outlet", dayOne: true },
       { href: "/settings/fulfilment/order-limits", label: "Order limits", description: "How many orders fit in a slot and a day, closed dates, busy dates, notice and minimum order" },
       { href: "/settings/fulfilment/riders", label: "Delivery and riders", description: "How orders are sent to your own riders, time to accept, limits and proof", riders: true },
       { href: "/integrations", label: "Couriers", description: "Slider and other delivery providers", external: true },
@@ -71,7 +73,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     label: "Outlets",
     question: "Where do we operate?",
     pages: [
-      { href: "/settings/outlets", label: "Outlets", description: "Per-outlet name, contact, address, hours, zones and QR code" },
+      { href: "/settings/outlets", label: "Outlets", description: "Per-outlet name, contact, address, hours, zones and QR code", dayOne: true },
     ],
   },
   {
@@ -79,12 +81,12 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     label: "Storefront",
     question: "How does the shop look and show up?",
     pages: [
-      { href: "/theme", label: "Theme", description: "Layout, colours and sections", external: true },
+      { href: "/theme", label: "Theme", description: "Layout, colours and sections", external: true, dayOne: true },
       { href: "/settings/storefront/display", label: "Display", description: "Product list layout, image zoom and collection menu" },
       { href: "/settings/storefront/arabic", label: "Arabic", description: "Sell in English and Arabic, and write your Arabic texts" },
-      { href: "/settings/business/online-presence", label: "Online Presence", description: "Social media links" },
+      { href: "/settings/business/online-presence", label: "Online Presence", description: "Social media links", dayOne: true },
       { href: "/settings/business/seo", label: "SEO", description: "Meta title, description, sharing image and sitemap" },
-      { href: "/settings/business/policy-pages", label: "Policy Pages", description: "Terms, privacy, refund, payment and shipping policies" },
+      { href: "/settings/business/policy-pages", label: "Policy Pages", description: "Terms, privacy, refund, payment and shipping policies", dayOne: true },
       { href: "/settings/storefront/redirects", label: "Redirects", description: "Old URLs that forward to the right page, and a report of missing pages" },
     ],
   },
@@ -94,7 +96,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     question: "Who can do what?",
     pages: [
       { href: "/settings/users", label: "Team and roles", description: "Who can log in, what they can do, invites and riders" },
-      { href: "/settings/security", label: "Security", description: "Your password, two-factor authentication and the devices you are signed in on" },
+      { href: "/settings/security", label: "Security", description: "Your password, two-factor authentication and the devices you are signed in on", dayOne: true },
     ],
   },
   {
@@ -127,8 +129,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
 ];
 
 // Only the pages this account can open (a Store manager sees a few of them).
-export function settingsGroupsFor(user: AuthUser | null, ridersOn = false): SettingsGroup[] {
-  return SETTINGS_GROUPS.map((g) => ({ ...g, pages: g.pages.filter((p) => canOpen(user, p.href) && (ridersOn || !p.riders)) })).filter((g) => g.pages.length > 0);
+export function settingsGroupsFor(user: AuthUser | null, ridersOn = false, dayOneOnly = false): SettingsGroup[] {
+  return SETTINGS_GROUPS.map((g) => ({ ...g, pages: g.pages.filter((p) => canOpen(user, p.href) && (ridersOn || !p.riders) && (!dayOneOnly || p.dayOne)) })).filter((g) => g.pages.length > 0);
 }
 
 // Individual settings, so a merchant can search for "VAT" or "prep time"

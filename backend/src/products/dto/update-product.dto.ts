@@ -1,7 +1,6 @@
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
-  ArrayNotEmpty,
   IsArray,
   IsBoolean,
   IsIn,
@@ -248,7 +247,7 @@ export class UpdateProductDto {
   // If provided, replaces the full collection set — must stay non-empty.
   @IsOptional()
   @IsArray()
-  @ArrayNotEmpty()
+  // Empty takes the product out of every collection.
   @Type(() => Number)
   @IsInt({ each: true })
   collectionIds?: number[];

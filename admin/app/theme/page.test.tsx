@@ -7,6 +7,7 @@ import { deleteTheme, getTheme, listThemes, listThemeTemplates, createTheme, res
 import { confirmDialog } from "@/lib/dialogs";
 import type { ThemeTemplateMeta } from "@/lib/types";
 
+vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ user: { role: "manager" } }) }));
 vi.mock("@/lib/api", () => ({
   getTheme: vi.fn(),
   listThemes: vi.fn(),

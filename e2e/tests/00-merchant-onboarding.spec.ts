@@ -44,7 +44,7 @@ async function selectCollection(page: Page, name: string) {
   await page.keyboard.press('Escape');
 }
 
-test('merchant signs up, completes the wizard, creates a product in both editor modes, and publishes', async ({
+test('merchant signs up, sets up delivery, creates a product in both editor modes, and publishes', async ({
   page,
   request,
 }) => {
@@ -54,41 +54,25 @@ test('merchant signs up, completes the wizard, creates a product in both editor 
 
   await page.goto(`${ADMIN_URL}/signup`);
 
-  // Step 1 — Personal Info
-  await page.getByLabel('First Name').fill('Playwright');
+  // Step 1: the person
+  await page.getByLabel('First name').fill('Playwright');
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Phone Number').fill('+971501234567');
+  await page.getByLabel('Phone number').fill('+971501234567');
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Next', exact: true }).click();
 
-  // Step 2 — Business Info
-  await page.getByLabel('Business Name').fill(`Playwright Onboard Shop ${runId}`);
-  await page.getByLabel('Business Type').selectOption('Retail');
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
-
-  // Step 3 — Location & Setup
-  await page.getByLabel('Primary Location / Address').fill('Downtown Dubai');
-  await page.getByLabel('Both').check();
-  await page.getByLabel('Number of Branches').selectOption('1');
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
-
-  // Step 4 — Review & Confirm (defaults to Simple; explicit for clarity)
-  await page.getByRole('radio', { name: 'Simple' }).check();
-  await page.getByRole('button', { name: 'Create Account' }).click();
-  // Not asserting on the "Welcome, {name}!" success modal here: signup
-  // immediately sets the authenticated user in AuthContext, and
-  // RequireAuth's guest-only-path redirect (/signup -> /) fires off that
-  // same state update — in practice the redirect wins the race every time
-  // this was run locally, unmounting the modal before it's ever visible to
-  // the user or observable here. Landing on "/" is the real, reliably
-  // observable outcome of a successful signup.
+  // Step 2: the shop, and that is all
+  await page.getByLabel('Shop name').fill(`Playwright Onboard Shop ${runId}`);
+  await page.getByRole('button', { name: 'Create my shop' }).click();
   await page.waitForURL(`${ADMIN_URL}/`, { timeout: 15_000 });
 
-  // A collection has to pre-exist for the product form's required
-  // Collections picker — creating one is a separate concern from this
-  // flow (collections UI isn't one of the 4 critical paths), so it's done
-  // directly against the API with the session the wizard just signed in
-  // with, same as the outlet pickup-enable needed for Publish readiness.
+  // Home shows a new owner what is left, in order.
+  const list = page.getByRole('region', { name: 'Get ready to open' });
+  await expect(list).toBeVisible({ timeout: 15_000 });
+  await expect(list.getByRole('button', { name: /Add your products.*not done yet/ })).toBeVisible();
+
+  // A collection for the second product is made straight through the API with the session the
+  // sign-up just made: the collections pages are not what this test is about.
   //
   // Session-cookie migration (security audit finding #1) — there's no
   // token in localStorage to read anymore; `page.request` (unlike the
@@ -128,24 +112,23 @@ test('merchant signs up, completes the wizard, creates a product in both editor 
   });
   const collection = (await collectionRes.json()) as { id: number };
 
-  const outletsRes = await page.request.get(`${API_URL}/outlets`);
-  const outlets = (await outletsRes.json()) as { id: number }[];
-  await page.request.patch(`${API_URL}/outlets/${outlets[0].id}`, {
-    headers: csrfHeaders,
-    data: { pickupEnabled: true, active: true },
-  });
-
   // --- Create a product in Simple mode (the wizard's own default) ---
   await page.goto(`${ADMIN_URL}/products/new`);
   await page.getByLabel('Title', { exact: true }).fill('Rose Bouquet');
   await uploadImage(page, 'rose.png');
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByLabel('Price (AED)').fill('50');
-  await page.getByLabel('SKU').fill(`ONBOARD-SIMPLE-${runId}`);
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await selectCollection(page, 'Flowers');
-  await page.getByRole('button', { name: 'Create product' }).click();
+  // A name, a photo and a price are enough: no stock code, no collection.
+  await page.getByRole('button', { name: 'Create now' }).click();
   await page.waitForURL(`${ADMIN_URL}/products`, { timeout: 15_000 });
+
+  // --- Delivery on one page: an area with its fee, and collecting ---
+  await page.goto(`${ADMIN_URL}/get-ready/delivery`);
+  await page.getByRole('checkbox', { name: 'Dubai' }).check();
+  await page.getByLabel('Delivery fee for Dubai').fill('25');
+  await page.getByRole('button', { name: 'Save delivery' }).click();
+  await page.waitForURL(`${ADMIN_URL}/`, { timeout: 15_000 });
+  await expect(list.getByRole('button', { name: /Set up your delivery.*, done/ })).toBeVisible({ timeout: 15_000 });
 
   // --- Switch to Advanced editor mode, then create a second product there ---
   await page.goto(`${ADMIN_URL}/settings/selling/products-stock`);
@@ -170,7 +153,7 @@ test('merchant signs up, completes the wizard, creates a product in both editor 
   await page.getByRole('button', { name: 'Create product' }).click();
   await page.waitForURL(`${ADMIN_URL}/products`, { timeout: 15_000 });
 
-  // --- Publish the shop (now unblocked: outlet pickup + >=1 product) ---
+  // --- Publish the shop (now unblocked: delivery + >=1 product) ---
   await page.goto(`${ADMIN_URL}/settings/business/information`);
   await expect(page.getByText('Publish your store')).toBeVisible({ timeout: 10_000 });
   const publishCard = page.locator('div.justify-between', { hasText: 'Publish your store' });

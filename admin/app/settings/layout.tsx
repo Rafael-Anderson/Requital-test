@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { canOpen, isAdminOrManager } from "@/lib/access";
 import BackButton from "@/components/ui/BackButton";
+import SettingsAbout from "@/components/SettingsAbout";
 import SettingsNav from "@/components/SettingsNav";
 import SettingsContentSkeleton from "@/components/SettingsContentSkeleton";
 import { SETTINGS_GROUPS } from "@/lib/settings-registry";
@@ -44,6 +45,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
       <div className="page-transition">
         <BackButton href="/" />
         <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50 mb-[18px]">{own}</PageTitle>
+        <SettingsAbout />
         {children}
       </div>
     );
@@ -67,7 +69,10 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
         <div className="md:overflow-x-auto">
           <div className="md:flex md:gap-8">
             <SettingsNav />
-            <div className="min-w-0 md:flex-1">{body}</div>
+            <div className="min-w-0 md:flex-1">
+              <SettingsAbout />
+              {body}
+            </div>
           </div>
         </div>
       ) : (

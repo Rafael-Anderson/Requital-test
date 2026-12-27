@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import { LayoutDashboard, ClipboardList, ShoppingBag, Package, Settings, Users, BarChart3, Palette, Share2, Link2, History, Plug, Mail, PlusCircle, FileText, Bike } from "lucide-react";
@@ -9,6 +9,7 @@ import { canOpen } from "@/lib/access";
 import type { UserRole } from "@/lib/types";
 import { getShopBasics } from "@/lib/api";
 import PageShell from "@/components/ui/PageShell";
+import GetReady from "@/components/home/GetReady";
 import PhoneHome from "@/components/home/PhoneHome";
 import { usePhone } from "@/lib/usePhone";
 import PageTitle from "@/components/ui/PageTitle";
@@ -60,6 +61,9 @@ const ALL_SECTIONS: SectionDef[] = [
   { href: "/integrations", label: "Integrations", icon: Plug, description: "Delivery, payments & messaging", group: "System" },
 ];
 
+// What a shop that has not opened yet needs. The rest is one press away until it has.
+const DAY_ONE = ["/orders", "/products", "/theme", "/settings"];
+
 const GROUP_ORDER = ["Storefront", "Growth", "System"] as const;
 
 function greeting(name: string | undefined) {
@@ -78,7 +82,11 @@ export default function HomePage() {
   const [shopFlags, setShopFlags] = useState<{
     mode: "simple" | "advanced";
     published: boolean;
-  }>({ mode: "simple", published: false });
+    gettingReady: boolean;
+  }>({ mode: "simple", published: false, gettingReady: false });
+  const [showAll, setShowAll] = useState(false);
+  const opened = useCallback(() => setShopFlags((f) => ({ ...f, published: true })), []);
+  const over = useCallback(() => setShopFlags((f) => ({ ...f, gettingReady: false })), []);
   const isSimple = shopFlags.mode === "simple";
   // Computed once on mount, not a live-updating clock — matches the design
   // handoff's "Updated {time}" cue without inventing a polling/interval
@@ -91,16 +99,21 @@ export default function HomePage() {
         setShopFlags({
           mode: s.productEditorMode ?? "simple",
           published: s.published,
+          gettingReady: !!s.gettingReady,
         }),
       )
       .catch(() => {});
   }, []);
 
-  const visible = ALL_SECTIONS.filter(
+  const gettingReady = shopFlags.gettingReady && user?.role === "admin";
+  const allowed = ALL_SECTIONS.filter(
     (s) => !!user && canOpen(user, s.href) && !s.notFor?.includes(user.role) && (!s.onlyFor || s.onlyFor.includes(user.role)),
   );
 
-  if (phone) return <PhoneHome greeting={greeting(user?.name.trim().split(/\s+/)[0])} published={shopFlags.published} />;
+  const short = gettingReady && !showAll;
+  const visible = short ? allowed.filter((s) => DAY_ONE.includes(s.href)).map((s) => ({ ...s, group: "Storefront" as const })) : allowed;
+
+  if (phone) return <PhoneHome gettingReady={gettingReady} onReady={over} onOpened={opened} greeting={greeting(user?.name.trim().split(/\s+/)[0])} published={shopFlags.published} />;
 
   return (
     <PageShell>
@@ -109,7 +122,7 @@ export default function HomePage() {
           <PageTitle className="mb-1.5 text-[28px] font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">
             {greeting(user?.name)}
           </PageTitle>
-          <p className="text-sm text-text-muted dark:text-zinc-400">Here&apos;s what&apos;s happening with your store today.</p>
+          <p className="text-sm text-text-muted dark:text-zinc-400">{gettingReady ? "Work through the list, then open your shop." : <>Here&apos;s what&apos;s happening with your store today.</>}</p>
         </div>
         <div className="flex items-center gap-4">
           <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-text-secondary dark:text-zinc-300">
@@ -121,6 +134,12 @@ export default function HomePage() {
           <span className="text-[13px] text-text-faint dark:text-zinc-500">Updated {updatedAt}</span>
         </div>
       </div>
+
+      {gettingReady && (
+        <div className="mb-11 max-w-3xl">
+          <GetReady onOver={over} onOpened={opened} />
+        </div>
+      )}
 
       {GROUP_ORDER.map((group) => {
         const items = visible.filter((s) => s.group === group);
@@ -177,6 +196,11 @@ export default function HomePage() {
           </div>
         );
       })}
+      {short && (
+        <button type="button" onClick={() => setShowAll(true)} className="cursor-pointer text-sm font-semibold text-accent-text underline decoration-transparent hover:decoration-current dark:text-accent">
+          Show everything Requital can do
+        </button>
+      )}
     </PageShell>
   );
 }

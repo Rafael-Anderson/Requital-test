@@ -1,6 +1,7 @@
 "use client";
 
 import type { CSSProperties } from "react";
+import Link from "next/link";
 import { useShop } from "@/lib/shop-context";
 import { shopLink } from "@/lib/shop-link";
 import { editableAttrs } from "@/lib/editable-attrs";
@@ -11,7 +12,7 @@ import { paymentBadges } from "@/lib/payment-badges";
 import ThemeImageBlock from "./ThemeImageBlock";
 import BackToTopButton from "@/components/BackToTopButton";
 import { backgroundStyle } from "./SectionWrapper";
-import type { Shop } from "@/lib/types";
+import { POLICY_PAGE_LABELS, POLICY_PAGE_TYPES, type Shop } from "@/lib/types";
 import type { HeaderFooterConfig, SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
 import { businessName } from "@/lib/seo";
 import { useT } from "@/lib/i18n";
@@ -94,7 +95,7 @@ function FooterSocial({ shop }: { shop: Shop }) {
 // never touched the builder still gets the same single copyright line via
 // the backend's DEFAULT_THEME_CONFIG (one footer_copyright block).
 export default function ThemeDrivenFooter({ shop, config }: { shop: Shop; config: HeaderFooterConfig }) {
-  const { previewMode } = useShop();
+  const { previewMode, shopBasePath } = useShop();
   const blocks = [...config.blocks].filter((b) => b.visible).sort((a, b) => a.order - b.order);
   const columnBlocks = blocks.filter((b) => b.type === "footer_column");
   const socialBlock = blocks.find((b) => b.type === "footer_social");
@@ -129,6 +130,8 @@ export default function ThemeDrivenFooter({ shop, config }: { shop: Shop; config
 
   const showPaymentIcons = config.settings.showPaymentIcons === true;
   const badges = showPaymentIcons ? paymentBadges(shop, t) : [];
+
+  const policies = config.settings.showPolicyLinks === true ? POLICY_PAGE_TYPES.filter((type) => shop.policyPageTypes?.includes(type)) : [];
 
   // waveEdge (part of settings.background's "incl. wave" spec) is its own
   // boolean, not a new `background.type`, deliberately — SectionSettings's
@@ -190,6 +193,17 @@ export default function ThemeDrivenFooter({ shop, config }: { shop: Shop; config
               <ThemeImageBlock key={block.id} block={block} sectionId={FOOTER_CHROME_ID} previewMode={previewMode} />
             ))}
           </div>
+        )}
+        {policies.length > 0 && (
+          <ul className="tap-list mb-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm opacity-80">
+            {policies.map((type) => (
+              <li key={type}>
+                <Link href={`${shopBasePath}/policies/${type.toLowerCase()}`} className="hover:underline hover:opacity-100 transition-opacity">
+                  {t(POLICY_PAGE_LABELS[type])}
+                </Link>
+              </li>
+            ))}
+          </ul>
         )}
         {bottomBarSeparate ? (
           <div

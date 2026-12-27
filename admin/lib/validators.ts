@@ -148,7 +148,8 @@ function passwordBytes(value: string): number {
 export function passwordRequirements(value: string): PasswordRequirement[] {
   return [
     { label: `At least ${PASSWORD_MIN_LENGTH} characters`, met: [...value].length >= PASSWORD_MIN_LENGTH },
-    { label: `At most ${PASSWORD_MAX_BYTES} bytes`, met: passwordBytes(value) <= PASSWORD_MAX_BYTES },
+    // Said only when it matters: the limit is long, and counted in bytes.
+    ...(passwordBytes(value) > PASSWORD_MAX_BYTES ? [{ label: "Too long. Use a shorter one.", met: false }] : []),
   ];
 }
 

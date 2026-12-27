@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/components/ui/Toast";
 import Button from "@/components/ui/Button";
 import Tooltip from "@/components/ui/Tooltip";
+import { useGettingReady } from "@/lib/useGettingReady";
 import { useNoticeSource } from "@/lib/notices";
 import * as api from "@/lib/api";
 
@@ -51,7 +52,9 @@ export default function EmailVerificationBanner() {
     setDismissed(true);
   }
 
-  const show = !!user?.email && !user.emailVerified && !dismissed;
+  // A new shop has this as a step on its "Get ready to open" list instead.
+  const gettingReady = useGettingReady();
+  const show = gettingReady === false && !!user?.email && !user.emailVerified && !dismissed;
   useNoticeSource(
     "email",
     show ? [{ id: "verify", text: "Verify your email address. Until you do, you can't publish your shop, connect a payment gateway, invite staff, or connect a custom domain.", action: { label: "Resend email", run: () => void resend() }, dismiss }] : [],

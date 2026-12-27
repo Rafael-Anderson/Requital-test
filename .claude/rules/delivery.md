@@ -34,3 +34,4 @@ Background: `docs/reference/delivery.md`. Slider evidence and triage: `docs/runb
 - Everything sits behind `rider_accounts`. A new rider route needs `@RiderRoute()` and a line in `test/helpers/role-routes.ts`.
 
 **Maps.** `MapPicker.tsx` exists twice, on purpose. The loader's `onerror` does not catch billing or key errors: listen to `gm_authFailure`. Nominatim is called only from an explicit user action or the Slider dropoff lookup.
+- An outlet that delivers needs its own circle or at least one active area, never neither: with neither it would deliver anywhere for the default fee.

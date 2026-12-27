@@ -293,6 +293,12 @@ export default function ProductForm({ product: initialProduct }: { product?: Pro
                 {form.duplicating ? "Duplicating…" : "Duplicate"}
               </Button>
             )}
+            {/* Everything after this is optional, so a product can be saved here. */}
+            {!isEdit && currentStep === 1 && Object.keys(form.validateAll()).length === 0 && (
+              <Button type="button" variant="secondary" onClick={handleFinalSubmit} disabled={form.saving} loading={form.saving}>
+                Create now
+              </Button>
+            )}
             {currentStep < 2 ? (
               <Button type="button" variant="primary" onClick={handleNext}>
                 Next

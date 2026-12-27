@@ -1,10 +1,12 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowUpRight } from "lucide-react";
 import { settingsGroupsFor } from "@/lib/settings-registry";
 import { useAuth } from "@/lib/auth-context";
+import { useGettingReady } from "@/lib/useGettingReady";
 import { useRidersOn } from "@/lib/useRiders";
 
 // The grouped Settings sidebar (audit §14.4). Driven by the same registry as
@@ -15,7 +17,11 @@ export default function SettingsNav() {
   const pathname = usePathname();
   const { user } = useAuth();
   const ridersOn = useRidersOn();
-  const groups = settingsGroupsFor(user, ridersOn);
+  const [all, setAll] = useState(false);
+  const gettingReady = useGettingReady();
+  // A new shop sees the few pages it needs first, and always the one it is on.
+  const short = !!gettingReady && !all && settingsGroupsFor(user, ridersOn, true).some((g) => g.pages.some((p) => p.href === pathname));
+  const groups = settingsGroupsFor(user, ridersOn, short);
 
   return (
     <nav
@@ -48,6 +54,11 @@ export default function SettingsNav() {
           </div>
         </div>
       ))}
+      {short && (
+        <button type="button" onClick={() => setAll(true)} className="cursor-pointer px-3.5 py-2 text-[13.5px] font-semibold text-accent-text underline decoration-transparent hover:decoration-current dark:text-accent">
+          Show all settings
+        </button>
+      )}
     </nav>
   );
 }

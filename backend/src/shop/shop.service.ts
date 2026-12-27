@@ -69,7 +69,15 @@ export class ShopService {
     //
     // suspensionReason (PLT-1: 'platform' | 'billing') is platform data and is
     // stripped the same way, so the merchant payload never says why.
-    const { whatsappCredentials, suspensionReason, ...safeShop } = shop;
+    const {
+      whatsappCredentials,
+      suspensionReason,
+      getReadySince,
+      getReadyDoneAt,
+      ...safeShop
+    } = shop;
+    void getReadySince;
+    void getReadyDoneAt;
     void whatsappCredentials;
     void suspensionReason;
     return {
@@ -104,6 +112,8 @@ export class ShopService {
       ),
       orderLimits: await this.usesOrderLimits(ctx.shopId),
       giftOptions: Boolean(shop.giftOptionsEnabled),
+      // A new shop still working through its "Get ready to open" list.
+      gettingReady: Boolean(shop.getReadySince && !shop.getReadyDoneAt),
     };
   }
 
