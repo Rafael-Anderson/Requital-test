@@ -27,6 +27,7 @@ import { useToast } from "@/components/ui/Toast";
 import PageShell from "@/components/ui/PageShell";
 import OrderNotesSection from "@/components/OrderNotesSection";
 import TruncatedRef from "@/components/ui/TruncatedRef";
+import OrderMoneyBack from "@/components/OrderMoneyBack";
 import OrderReturnsSection from "@/components/OrderReturnsSection";
 import EditOrderItemsModal from "@/components/EditOrderItemsModal";
 import MoveOrderDialog, { canMove, OverLimitNote } from "@/components/orders/MoveOrder";
@@ -181,6 +182,8 @@ function DesktopOrder({ orderId }: { orderId: number }) {
           </div>
         )}
       </div>
+
+      <OrderMoneyBack order={order} canManage={canChangeOrders(user)} onChanged={() => void refresh()} className="mb-4" />
 
       {waiting && canWorkOrders(user) && (
         <Card className="mb-4 space-y-3">

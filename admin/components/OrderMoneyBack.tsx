@@ -95,7 +95,7 @@ export default function OrderMoneyBack({
   return (
     <section
       aria-label="Money owed back"
-      className={`rounded-2xl border p-4 ${isOwed ? "border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10" : "border-gray-200 bg-surface dark:border-white/10"} ${className}`}
+      className={`rounded-2xl border p-4 max-md:rounded-[18px] ${isOwed ? "border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10" : "border-gray-200 bg-surface dark:border-white/10"} ${className}`}
     >
       <h3 className="flex items-center gap-2 text-base font-semibold">
         <Undo2 className="h-5 w-5 shrink-0" aria-hidden />
@@ -140,7 +140,7 @@ export default function OrderMoneyBack({
         <div className="mt-3 flex flex-col gap-2 sm:flex-row">
           {money.gateway && (
             <Button variant="primary" loading={busy === "gateway"} disabled={busy !== null} onClick={() => give("gateway")}>
-              Refund {amount}
+              Refund <Money amount={owed} currency={currency} />
             </Button>
           )}
           <Button variant="secondary" loading={busy === "by_hand"} disabled={busy !== null} onClick={() => give("by_hand")}>
