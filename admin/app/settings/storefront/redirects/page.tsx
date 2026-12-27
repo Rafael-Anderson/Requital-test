@@ -220,11 +220,6 @@ export default function RedirectsPage() {
         )}
       </div>
 
-      <p className="text-sm text-text-muted mb-4">
-        Send visitors from an old address to the right page, so links and search rankings survive a move. The 404
-        report lists addresses visitors asked for that do not exist, so you can redirect the ones that matter.
-      </p>
-
       {autoRedirect !== null && (
         <Card className="mb-4">
           <div className="flex items-start gap-3">

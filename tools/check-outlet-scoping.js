@@ -45,6 +45,10 @@ const OWNERSHIP_MARKERS = [
 ];
 
 const ALLOWLIST = [
+  // Private helpers that only read. Every caller has already loaded this outlet (or its zone)
+  // for its own shop.
+  "delivery-zones/delivery-zones.service.ts:assertNotLastArea",
+  "outlets/outlets.service.ts:validateDelivery",
   // Order limits. overview goes through assertOutlet (which calls assertOwnOutlet); the
   // others get the outlet their caller already resolved for this shop, or only touch rows
   // that also match the shopId.
