@@ -1,3 +1,4 @@
+import { RequiresFreshCode } from '../platform-auth/decorators/requires-fresh-code.decorator';
 import {
   Body,
   Controller,
@@ -48,6 +49,7 @@ export class BillingPlatformController {
     return this.platform.overview();
   }
 
+  @RequiresFreshCode()
   @Put('switch')
   setSwitch(
     @CurrentPlatformAdmin() admin: PlatformAdminContext,
@@ -56,6 +58,7 @@ export class BillingPlatformController {
     return this.platform.setSwitch(admin.id, dto.enabled);
   }
 
+  @RequiresFreshCode()
   @Put('settings')
   saveSettings(
     @CurrentPlatformAdmin() admin: PlatformAdminContext,
@@ -86,6 +89,7 @@ export class BillingPlatformController {
   }
 
   @HttpCode(200)
+  @RequiresFreshCode()
   @Post('shops/:shopId/free')
   free(
     @CurrentPlatformAdmin() admin: PlatformAdminContext,
@@ -96,6 +100,7 @@ export class BillingPlatformController {
   }
 
   @HttpCode(200)
+  @RequiresFreshCode()
   @Post('shops/:shopId/legacy')
   legacy(
     @CurrentPlatformAdmin() admin: PlatformAdminContext,
@@ -137,6 +142,7 @@ export class BillingPlatformController {
     return this.platform.setFeature(admin.id, id, key, dto.included);
   }
 
+  @RequiresFreshCode()
   @Post('plans/:id/prices')
   setPrice(
     @CurrentPlatformAdmin() admin: PlatformAdminContext,
@@ -146,6 +152,7 @@ export class BillingPlatformController {
     return this.platform.setPrice(admin.id, id, dto);
   }
 
+  @RequiresFreshCode()
   @Delete('plans/:id/prices/:priceId')
   removePrice(
     @CurrentPlatformAdmin() admin: PlatformAdminContext,

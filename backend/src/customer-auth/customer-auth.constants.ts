@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
-import { pathScopedCookieName, tieredCookieName } from '../common/cookies';
+import { tieredCookieName } from '../common/cookies';
 import { createTierCsrf, type TierCsrf } from '../common/csrf';
 
 // Customer cookies live at Path=/ with the SHOP SLUG IN THE COOKIE NAME
@@ -43,28 +43,6 @@ export function customerCookieNames(
 }
 
 export const CUSTOMER_COOKIE_PATH = '/';
-
-// Cookies set before 2026-10-12 (shared name, Path=/public/<slug>). The browser
-// never sent them back through the proxy and nothing reads them now; logout
-// just expires them so they do not linger. Remove once they cannot exist.
-export function legacyCustomerCookies(
-  shopSlug: string,
-): { name: string; path: string }[] {
-  return [
-    {
-      name: pathScopedCookieName('req-customer-at'),
-      path: `/public/${shopSlug}`,
-    },
-    {
-      name: pathScopedCookieName('req-customer-rt'),
-      path: `/public/${shopSlug}/auth/refresh`,
-    },
-    {
-      name: pathScopedCookieName('req-customer-csrf'),
-      path: `/public/${shopSlug}`,
-    },
-  ];
-}
 
 // Bounds the access cookie's client-side lifetime to the JWT's own (15m,
 // see CustomerAuthService's ACCESS_TOKEN_LIFETIME) so a dead-JWT cookie

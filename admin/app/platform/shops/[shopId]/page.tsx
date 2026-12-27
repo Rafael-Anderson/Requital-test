@@ -1,5 +1,6 @@
 "use client";
 
+import { useToast } from "@/components/ui/Toast";
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
@@ -43,6 +44,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 export default function PlatformShopDetailPage() {
+  const toast = useToast();
   const params = useParams();
   const shopId = Number(params.shopId);
   const loadAccess = useCallback(
@@ -81,6 +83,8 @@ export default function PlatformShopDetailPage() {
     try {
       const updated = shop!.status === "active" ? await suspendShop(shopId) : await unsuspendShop(shopId);
       setShop(updated);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "That did not work. Try again.", "error");
     } finally {
       setBusy(false);
     }
@@ -90,6 +94,8 @@ export default function PlatformShopDetailPage() {
     setBusy(true);
     try {
       await startImpersonation(shopId);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "That did not work. Try again.", "error");
     } finally {
       setBusy(false);
     }

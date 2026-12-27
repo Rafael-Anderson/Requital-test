@@ -1,3 +1,4 @@
+import { RequiresFreshCode } from '../platform-auth/decorators/requires-fresh-code.decorator';
 import {
   Body,
   Controller,
@@ -35,6 +36,7 @@ export class PlatformSwitchesController {
     return this.switches.list();
   }
 
+  @RequiresFreshCode()
   @Put(':name')
   async set(
     @CurrentPlatformAdmin() admin: PlatformAdminContext,

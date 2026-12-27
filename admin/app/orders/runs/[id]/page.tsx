@@ -30,6 +30,7 @@ import PageShell from "@/components/ui/PageShell";
 import { useToast } from "@/components/ui/Toast";
 import Money from "@/components/Money";
 import { confirmDialog } from "@/lib/dialogs";
+import { printHtml } from "@/lib/print-html";
 import { isApp, printPage } from "@/lib/native";
 import PageTitle from "@/components/ui/PageTitle";
 
@@ -128,16 +129,7 @@ export default function DeliveryRunDetailPage() {
     try {
       const html = await getRunSheetHtml(id);
       if (isApp()) return await printPage(html, "Run sheet");
-      const w = window.open("", "_blank");
-      if (!w) {
-        toast("Allow pop-ups to print the run sheet", "error");
-        return;
-      }
-      w.document.open();
-      w.document.write(html);
-      w.document.close();
-      w.focus();
-      w.print();
+      await printHtml(html);
     } catch {
       toast("Could not open the run sheet", "error");
     }

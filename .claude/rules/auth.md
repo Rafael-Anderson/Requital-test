@@ -21,7 +21,9 @@ Background: `docs/reference/auth-and-platform-admin.md`, `docs/reference/staff-a
 
 **Staff sessions.** A session is a refresh-token family; `AuthGuard` checks it is alive on every request, so a revoke is immediate. While 2FA enrolment is required, only `@AllowPendingMfa` routes work. An impersonation token cannot refresh, revoke sessions or change 2FA. Never `SELECT` token or hash columns into a response.
 
-**Platform admin.** Not `user` rows; created only by CLI. `PlatformAdminGuard` answers 404 to every failure, so use `@Public()` with `@UseGuards(PlatformAdminGuard)`. The audit row commits with the action.
+**Platform admin.** Not `user` rows; created only by CLI. `PlatformAdminGuard` answers 404 to every failure, so use `@Public()` with `@UseGuards(PlatformAdminGuard)`. The audit row commits with the action. A session is a `platformadminsession` row, checked on every request: 12 hours, or 30 days (14 unused) on a device trusted at the 2FA step. `@RequiresFreshCode()` marks the dangerous actions; they need a code entered in the last ten minutes on that session, whatever the device. Put it on any new action that locks a shop out, enters a shop, changes 2FA, a switch or a price.
+
+**CORS.** `common/cors.ts`: cookies are allowed for the admin's own addresses only. Shop pages get `/public/*` and `/uploads/*` without credentials. Never widen it to `*.requital.io`.
 
 **Customers**
 - Registering never touches the guest record with that phone. Earlier orders join an account only through `OrderClaimService`, one proof at a time (tracking code plus the same phone, or a link to the email on the order opened in the same session). Orders on another account never move.

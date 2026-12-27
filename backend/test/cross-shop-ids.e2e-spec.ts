@@ -1,0 +1,291 @@
+import 'dotenv/config';
+import request from 'supertest';
+import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
+import { bootDriverFixture } from './helpers/driver-fixture';
+import type { W5Shop } from './helpers/driver-fixture';
+import { enableRiders } from './helpers/staff-login';
+import { allRoutes } from './helpers/routes';
+
+jest.setTimeout(300000);
+
+// Every staff route that takes an id, called by one shop's admin with another
+// shop's row: the answer must be the one a missing row gets, and the other shop's
+// rows must be untouched. A new route needs a line in TABLES, nothing else.
+const TABLES: [RegExp, string][] = [
+  [/^\/orders\/:(id|orderId)/, 'order'],
+  [/^\/(deliveroo|shopify|udora|noon)\/orders?\/:orderId/, 'order'],
+  [/by-order\/:orderId|order-offers\/order/, 'order'],
+  [/^\/customers\/:id/, 'customer'],
+  [/^\/customer-tags/, 'customertag'],
+  [/^\/customer-segments/, 'customersegment'],
+  [/^\/affiliates\/codes/, 'affiliatecode'],
+  [/^\/affiliates\/orders/, 'affiliateorder'],
+  [/^\/affiliates\/:id/, 'affiliate'],
+  [/^\/(noon\/)?products\/:/, 'product'],
+  [/^\/metafields\/:ownerType/, 'product'],
+  [/^\/shop\/branch-roles\/:id/, 'branchrole'],
+  [/^\/shop\/branch-roles\/assignments/, 'user'],
+  [/^\/shop\/discounts/, 'discount'],
+  [/^\/collections/, 'collection'],
+  [/^\/tax-classes/, 'taxclass'],
+  [/^\/gift-cards/, 'giftcard'],
+  [/^\/outlets/, 'outlet'],
+  [/^\/auth\/users/, 'user'],
+  [/^\/auth\/2fa\/users/, 'user'],
+  [/^\/channels\/connections/, 'channelconnection'],
+  [/^\/deliveroo\/connections/, 'channelconnection'],
+  [/^\/channels\/orders/, 'channelorder'],
+  [/^\/channels\/mappings/, 'channelitemmapping'],
+  [/^\/channels\/unmapped/, 'channelunmappeditem'],
+  [/^\/brands/, 'brand'],
+  [/^\/url-redirects\/not-found-log/, 'notfoundlog'],
+  [/^\/url-redirects/, 'urlredirect'],
+  [/^\/reviews/, 'surveyresponse'],
+  [/^\/suppliers/, 'supplier'],
+  [/^\/purchase-orders/, 'purchaseorder'],
+  [/^\/drivers/, 'driver'],
+  [/^\/delivery-runs\/:id/, 'deliveryrun'],
+  [/^\/metafield-definitions/, 'metafielddefinition'],
+  [/^\/shop\/bio-links/, 'biolink'],
+  [/^\/templates/, 'template'],
+  [/^\/menu-items/, 'menuitem'],
+  [/^\/themes/, 'theme'],
+  [/^\/shop\/draft-orders/, 'draftorder'],
+  [/^\/shop\/ingredients\/:id/, 'ingredient'],
+  [/^\/shop\/ingredient-categories/, 'ingredientcategory'],
+  [/^\/invoices/, 'invoice'],
+  [/^\/credit-notes/, 'creditnote'],
+  [/^\/campaigns/, 'campaign'],
+  [/^\/jobs/, 'job'],
+  [/^\/billing\/invoices/, 'platforminvoice'],
+  [/^\/udora\/connections/, 'udoraconnection'],
+  [/^\/udora\/links/, 'udorashoplink'],
+  [/^\/payment-settings\/nomod/, 'nomodcheckout'],
+];
+
+// Not a row of a shop: a provider or a day, or the caller's own sign-ins.
+const NO_ROW =
+  /^\/(auth\/sessions|exports|rider)\/|:provider|:day\b|:orderNr|:code\b|policy-pages\/:type/;
+
+// A write that a plain empty body would stop at validation.
+const BODIES: Record<string, object> = {
+  'PATCH /orders/:id/status': { status: 'confirmed' },
+  'POST /orders/:id/notes': { note: 'x' },
+  'PATCH /orders/:id/items': { items: [{ productId: 1, quantity: 1 }] },
+  'PATCH /orders/:id/delivery-fee': { deliveryFee: 1 },
+  'POST /customers/:id/notes': { body: 'x' },
+  'POST /customers/:id/merge': { duplicateIds: [1], confirm: 'MERGE' },
+  'POST /customers/:id/merge-preview': { duplicateIds: [1] },
+  'PUT /customers/:id/consent': { channel: 'email', status: 'withdrawn' },
+  'POST /customers/:id/store-credit/adjustments': {
+    amount: 5,
+    direction: 'grant',
+    reason: 'test',
+    currency: 'AED',
+  },
+  'POST /customers/:id/loyalty/adjustments': { points: 5, reason: 'test' },
+  'PATCH /products/:id/availability': { status: 'Unavailable' },
+  'PUT /products/:id/options': { options: [] },
+  'POST /channels/connections/:id/enabled': { enabled: false },
+  'POST /channels/connections/:id/prep-time': { minutes: 5 },
+  'POST /channels/unmapped-items/:id/resolve': { productId: 1 },
+  'PUT /udora/connections/:id/credentials': { apiToken: 'x' },
+  'POST /auth/users/:id/reset-password': { delivery: 'link' },
+  'POST /auth/users/:id/invite': { delivery: 'link' },
+  'PUT /purchase-orders/:id/lines': {
+    lines: [{ ingredientId: 1, quantity: 1, unitCost: 1 }],
+  },
+  'POST /purchase-orders/:id/receive': { lines: [{ lineId: 1, quantity: 1 }] },
+  'POST /delivery-runs/:id/stops': { orderIds: [1] },
+  'PUT /delivery-runs/:id/stops/order': { stopIds: [1] },
+  'PUT /templates/:id/products': { products: [] },
+  'PUT /templates/:id/collections': { collections: [] },
+  'POST /shop/draft-orders/:id/mark-paid': { method: 'cash' },
+  'POST /outlets/:outletId/delivery-zones': { name: 'x', fee: 1 },
+  'PUT /delivery-runs/by-order/:orderId/photo-visibility': { hidden: true },
+  'PATCH /reviews/:id/featured': { featured: true },
+  'PATCH /affiliates/orders/:id/status': { status: 'approved' },
+};
+
+const MISSING = 999999999;
+
+describe("Another shop's ids", () => {
+  let fx: Awaited<ReturnType<typeof bootDriverFixture>>;
+  let a: W5Shop;
+  let b: W5Shop;
+  const ids: Record<string, number> = {};
+  const created: [string, number][] = [];
+
+  beforeAll(async () => {
+    fx = await bootDriverFixture();
+    a = await fx.f.setupShop('ids-a');
+    b = await fx.f.setupShop('ids-b');
+    await enableRiders(fx.db, a.shopId);
+    await fx.db.transaction(async (conn) => {
+      await conn.query('SET FOREIGN_KEY_CHECKS = 0');
+      try {
+        for (const table of new Set(TABLES.map(([, t]) => t))) {
+          ids[table] = await rowOf(conn, table);
+        }
+      } finally {
+        await conn.query('SET FOREIGN_KEY_CHECKS = 1');
+      }
+    });
+  });
+  afterAll(async () => {
+    for (const [table, id] of created.reverse()) {
+      await fx.db.execute(`DELETE FROM \`${table}\` WHERE id = ?`, [id]);
+    }
+    await fx.app.close();
+  });
+
+  // The row the shop already has, else the smallest one the table accepts.
+  async function rowOf(conn: PoolConnection, table: string): Promise<number> {
+    const [columns] = await conn.query<RowDataPacket[]>(
+      `SELECT COLUMN_NAME AS name, DATA_TYPE AS type, COLUMN_TYPE AS full,
+              IS_NULLABLE = 'YES' OR COLUMN_DEFAULT IS NOT NULL OR EXTRA <> '' AS optional
+         FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?`,
+      [table],
+    );
+    const has = (name: string) => columns.some((c) => c.name === name);
+    if (has('shopId')) {
+      const [rows] = await conn.query<RowDataPacket[]>(
+        `SELECT id FROM \`${table}\` WHERE shopId = ? ORDER BY id LIMIT 1`,
+        [b.shopId],
+      );
+      if (rows[0]) return rows[0].id as number;
+    }
+    const row: Record<string, unknown> = {};
+    for (const c of columns) {
+      const name = c.name as string;
+      const type = c.type as string;
+      if (name === 'shopId') row[name] = b.shopId;
+      else if (name.endsWith('Id') && ids[name.slice(0, -2)] !== undefined) {
+        row[name] = ids[name.slice(0, -2)];
+      } else if (table === 'job' && name === 'status') row[name] = 'failed';
+      else if (Number(c.optional)) continue;
+      else if (type === 'enum')
+        row[name] = /'([^']*)'/.exec(c.full as string)![1];
+      else if (/^(int|bigint)$/.test(type)) row[name] = 900000 + b.shopId;
+      else if (/int|decimal|double|float/.test(type)) row[name] = 1;
+      else if (/date|time/.test(type)) row[name] = new Date();
+      else if (type === 'json') row[name] = '{}';
+      else if (/currency/i.test(name)) row[name] = 'AED';
+      else {
+        const max = Number(/\((\d+)\)/.exec(c.full as string)?.[1] ?? 40);
+        row[name] = `x${b.shopId}`.slice(0, max);
+      }
+    }
+    const [res] = await conn.query('INSERT INTO ?? SET ?', [table, row]);
+    const id = (res as { insertId: number }).insertId;
+    created.push([table, id]);
+    return id;
+  }
+
+  const rowsOfB = async () => {
+    const out: Record<string, string> = {};
+    for (const [table, id] of Object.entries(ids)) {
+      // A failed job may be touched by the worker of another test file.
+      if (table === 'job') continue;
+      out[table] = JSON.stringify(
+        await fx.db.query(`SELECT * FROM \`${table}\` WHERE id = ?`, [id]),
+      );
+    }
+    return out;
+  };
+
+  it('answers like a missing row on every route, and changes nothing', async () => {
+    const routes = allRoutes(fx.app).filter(
+      (r) => !r.isPublic && /[:*]/.test(r.path) && !NO_ROW.test(r.path),
+    );
+    const tableOf = (path: string) => TABLES.find(([re]) => re.test(path))?.[1];
+    expect(routes.filter((r) => !tableOf(r.path)).map((r) => r.key)).toEqual(
+      [],
+    );
+    expect(routes.length).toBeGreaterThan(150);
+
+    const call = async (
+      key: string,
+      method: string,
+      path: string,
+      id: number,
+    ) => {
+      let n = 0;
+      const url = path.replace(/[:*]([A-Za-z]+)/g, (_, name: string) => {
+        if (name === 'ownerType') return 'product';
+        if (name === 'kind') return 'fulfilment';
+        return n++ === 0 ? String(id) : '1';
+      });
+      const res = await request(fx.app.getHttpServer())
+        [method as 'get'](url)
+        .set('Authorization', `Bearer ${a.adminToken}`)
+        .send(method === 'get' ? undefined : (BODIES[key] ?? {}));
+      return `${res.status} ${(res.text ?? '')
+        .replace(/"(timestamp|requestId)":"[^"]*",?/g, '')
+        .replace(new RegExp(`\\b${id}\\b`, 'g'), '#')}`;
+    };
+
+    const before = await rowsOfB();
+    const different: string[] = [];
+    for (let i = 0; i < routes.length; i += 10) {
+      await Promise.all(
+        routes.slice(i, i + 10).map(async (r) => {
+          const table = tableOf(r.path)!;
+          const theirs = await call(r.key, r.method, r.path, ids[table]);
+          const missing = await call(r.key, r.method, r.path, MISSING);
+          if (theirs.startsWith('429') || missing.startsWith('429')) return;
+          if (theirs !== missing)
+            different.push(`${r.key}: ${theirs} | ${missing}`);
+        }),
+      );
+    }
+    expect(different).toEqual([]);
+    expect(await rowsOfB()).toEqual(before);
+  });
+
+  it("refuses another shop's branch on a rider and another shop's collection on a page rule, like missing ones", async () => {
+    const post = (path: string, body: object) =>
+      request(fx.app.getHttpServer())
+        .post(path)
+        .set('Authorization', `Bearer ${a.adminToken}`)
+        .send(body);
+    const answers = async (
+      path: string,
+      body: (id: number) => object,
+      id: number,
+    ) => {
+      const seen: string[] = [];
+      for (const value of [id, MISSING]) {
+        const res = await post(path, body(value));
+        seen.push(`${res.status} ${(res.body as { message: string }).message}`);
+      }
+      return seen;
+    };
+    let n = 0;
+    expect(
+      await answers(
+        '/auth/branch-users',
+        (id) => ({
+          name: 'Rider',
+          phone: `+97150${String(Date.now() + n++).slice(-7)}`,
+          role: 'rider',
+          delivery: 'link',
+          outletIds: [id],
+        }),
+        b.outletId,
+      ),
+    ).toEqual(Array(2).fill('400 Outlet does not belong to this shop'));
+    expect(
+      await answers(
+        '/templates',
+        (id) => ({
+          title: `Rule ${n++}`,
+          type: 'RULE_BASED',
+          rules: { collectionId: id },
+        }),
+        ids.collection,
+      ),
+    ).toEqual(Array(2).fill('400 Choose a collection from the list'));
+  });
+});

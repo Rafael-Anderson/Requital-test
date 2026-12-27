@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { usePlatformAuth } from "@/lib/platform-auth-context";
 import { PlatformApiError } from "@/lib/platform-api";
 import Input from "@/components/ui/Input";
+import Checkbox from "@/components/ui/Checkbox";
 import Button from "@/components/ui/Button";
 import RequitalLogo from "@/components/brand/RequitalLogo";
 
@@ -11,6 +12,7 @@ export default function PlatformLoginPage() {
   const { login, completeMfa } = usePlatformAuth();
   const [mfaToken, setMfaToken] = useState<string | null>(null);
   const [code, setCode] = useState("");
+  const [trustDevice, setTrustDevice] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -22,7 +24,7 @@ export default function PlatformLoginPage() {
     setSubmitting(true);
     try {
       if (mfaToken) {
-        await completeMfa(mfaToken, code.trim());
+        await completeMfa(mfaToken, code.trim(), trustDevice);
       } else {
         const pending = await login(email, password);
         if (pending) setMfaToken(pending.mfaToken);
@@ -76,6 +78,14 @@ export default function PlatformLoginPage() {
               />
               <p className="text-xs text-slate-300">
                 Enter the 6 digit code from your authenticator app, or a recovery code.
+              </p>
+              <Checkbox
+                label="Stay signed in on this device for 30 days"
+                checked={trustDevice}
+                onChange={(e) => setTrustDevice(e.target.checked)}
+              />
+              <p className="text-xs text-slate-300">
+                Only tick this on your own device. You can end it any time under Security.
               </p>
             </>
           ) : (

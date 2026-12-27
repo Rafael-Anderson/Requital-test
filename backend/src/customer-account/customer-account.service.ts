@@ -529,6 +529,13 @@ export class CustomerAccountService {
         WHERE o.customerId = ? AND o.shopId = ?`,
       [customerId, shopId],
     );
+    // The feedback links in old emails stop working too.
+    await this.db.execute(
+      `UPDATE surveyresponse s JOIN \`order\` o ON o.id = s.orderId
+          SET s.token = LEFT(UPPER(SHA2(CONCAT(s.token, ?), 256)), 32)
+        WHERE o.customerId = ? AND o.shopId = ?`,
+      [generateOpaqueToken(), customerId, shopId],
+    );
     await this.db.execute(
       `UPDATE customerrefreshtoken SET revokedAt = ? WHERE customerId = ? AND revokedAt IS NULL`,
       [new Date(), customerId],

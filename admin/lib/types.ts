@@ -3484,7 +3484,10 @@ export interface FailedJob {
   id: number;
   shopId: number;
   type: string;
-  payload: unknown;
+  // Who a message was for and its subject. Never its text.
+  payload: { to?: string | null; subject?: string };
+  // False once its one-time link was removed: it has to be sent anew from where it came.
+  retryable?: boolean;
   attempts: number;
   maxAttempts: number;
   lastError: string | null;

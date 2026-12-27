@@ -10,6 +10,7 @@ import { AuditLogService } from '../audit-log/audit-log.service';
 import { BranchRolesService } from '../branch-roles/branch-roles.service';
 import { JobsService } from '../jobs/jobs.service';
 import { normalizePhoneToE164 } from '../common/phone';
+import { retryOnLockConflict } from '../database/mysql-errors';
 import { hashToken } from '../common/token-hash';
 import { DeliveryRunsService } from './delivery-runs.service';
 import { driverLinkUrl, LINK_TTL_HOURS, newLinkToken } from './driver-link';
@@ -41,7 +42,9 @@ export class DriverLinksService {
       );
     }
     const token = newLinkToken();
-    const linkId = await this.db.transaction(async (conn) => {
+    // Two runs sent out at the same instant can meet on the index gap: MySQL
+    // ends one of them, and that one simply runs again.
+    const linkId = await retryOnLockConflict(() => this.db.transaction(async (conn) => {
       // The driver must still be active, re-read inside the transaction.
       const [drivers] = await conn.query<RowDataPacket[]>(
         `SELECT id FROM driver WHERE id = ? AND shopId = ? AND active = 1 FOR UPDATE`,
@@ -68,7 +71,7 @@ export class DriverLinksService {
         [ctx.shopId, runId, run.driverId, hashToken(token), ctx.userId],
       );
       return (res as { insertId: number }).insertId;
-    });
+    }));
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT expiresAt FROM deliveryrunlink WHERE id = ? AND shopId = ?`,
       [linkId, ctx.shopId],

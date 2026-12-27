@@ -2,7 +2,11 @@
 
 import { useMemo } from "react";
 import TwoFactorCard, { type TwoFactorAdapter } from "@/components/security/TwoFactorCard";
+import ActiveSessionsCard, { type SessionsAdapter } from "@/components/security/ActiveSessionsCard";
 import {
+  endOtherPlatformSessions,
+  endPlatformSession,
+  listPlatformSessions,
   platformConfirmTwoFactor,
   platformDisableTwoFactor,
   platformRegenerateRecoveryCodes,
@@ -10,9 +14,14 @@ import {
   platformTwoFactorStatus,
 } from "@/lib/platform-api";
 
-// Platform tier twin of Settings > Security's two-factor card. Platform admins
-// are CLI-seeded and have a single 12 hour session with no refresh token, so
-// there is no session list here (nothing to list or revoke).
+const SESSIONS: SessionsAdapter = {
+  list: async () => (await listPlatformSessions()).map((s) => ({ ...s, id: String(s.id) })),
+  end: (id) => endPlatformSession(Number(id)),
+  endOthers: async () => ({ revoked: (await endOtherPlatformSessions()).ended }),
+};
+
+// Platform tier twin of Settings > Security: the second factor and where this
+// admin is signed in.
 export default function PlatformSecurityPage() {
   const adapter = useMemo<TwoFactorAdapter>(
     () => ({
@@ -28,6 +37,7 @@ export default function PlatformSecurityPage() {
     <div className="mx-auto w-full space-y-4 text-slate-900 sm:w-2/3">
       <h1 className="text-xl font-extrabold text-slate-100">Security</h1>
       <TwoFactorCard adapter={adapter} subject="your platform account" />
+      <ActiveSessionsCard adapter={SESSIONS} />
     </div>
   );
 }

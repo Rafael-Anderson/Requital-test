@@ -7,6 +7,7 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
+import { corsFor } from './common/cors';
 import { AppModule } from './app.module';
 import { StructuredLoggerService } from './common/logging/structured-logger.service';
 import { validateEnv } from './common/env-validation';
@@ -61,59 +62,9 @@ async function bootstrap() {
       crossOriginEmbedderPolicy: false,
     }),
   );
-  // Merchant auth landed — tighten from the prior wide-open CORS to an
-  // explicit allowlist. Storefront (:3002) calls the @Public() routes under
-  // /public/:shopSlug with no token at all — still needs to be in this
-  // allowlist for the browser to permit the request.
-  //
-  // Every shop's storefront is now reachable at its own {subdomain}.
-  // requital.io host, or at a merchant-connected custom domain (see
-  // .claude/rules/domains-urls.md) — neither shape can be enumerated as a static
-  // list, so ADMIN_ORIGINS (local dev + the fixed admin/api hosts) is
-  // checked first as a fast path, then a *.requital.io regex, then a DB
-  // lookup against shop.customDomain for anything else.
-  //
-  // `credentials: true` — added for the httpOnly-cookie session migration
-  // (security audit finding #1, platform admin is the first tier moved).
-  // Required for the browser to send/accept Set-Cookie on a cross-origin
-  // (but same-*site*) request; a wildcard `Access-Control-Allow-Origin`
-  // becomes invalid the moment credentials are involved, so this only works
-  // because `origin` was already a real per-request allowlist function, not
-  // `*`, before this line existed.
-  const allowedOrigins = (
-    process.env.ADMIN_ORIGINS ?? 'http://localhost:3001,http://localhost:3002'
-  ).split(',');
-  const REQUITAL_SUBDOMAIN_ORIGIN = /^https:\/\/([a-z0-9-]+\.)?requital\.io$/;
+  // Which pages may call the API from a browser: see common/cors.ts.
   const domainsService = app.get(DomainsService);
-  app.enableCors({
-    origin: (origin, callback) => {
-      // No Origin header at all — a server-to-server call (curl, a webhook,
-      // Caddy's own health check), never a browser request CORS gates.
-      if (!origin) return callback(null, true);
-      if (allowedOrigins.includes(origin)) return callback(null, true);
-      if (REQUITAL_SUBDOMAIN_ORIGIN.test(origin)) return callback(null, true);
-      // As of the same-origin `/api/*` proxy (docs/plans/custom-domain-resolver.md
-      // Phase 5) the storefront's browser no longer calls this API cross-origin
-      // from a custom domain — its requests go same-origin to the storefront
-      // host and are proxied here server-side (no Origin header). This branch is
-      // now a safety net for any *other* cross-origin caller on a connected
-      // custom domain (e.g. a merchant's own tooling), not a load-bearing path
-      // for normal storefront traffic; kept because "no other caller" can't be
-      // fully proven.
-      domainsService
-        .isCustomDomain(origin.replace(/^https?:\/\//, ''))
-        .then((allowed) => callback(null, allowed))
-        .catch(() => callback(null, false));
-    },
-    credentials: true,
-    // Custom response headers aren't readable by fetch() cross-origin by
-    // default — this is what lets every frontend actually read the
-    // X-CSRF-Token header login/signup/refresh/"me" set (see
-    // common/csrf.ts's own CSRF_RESPONSE_HEADER comment for why a response
-    // header, not a readable cookie or the response body, is the
-    // distribution channel).
-    exposedHeaders: ['X-CSRF-Token', 'Retry-After'],
-  });
+  app.enableCors(corsFor((host) => domainsService.isCustomDomain(host)));
   // cookie-parser is registered in AppModule.configure() instead of here —
   // see that file's own comment for why (main.ts's bootstrap() never runs
   // under Jest, so a middleware only mounted here would be invisible to

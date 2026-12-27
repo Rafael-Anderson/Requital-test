@@ -1,9 +1,8 @@
 import { tieredCookieName } from '../common/cookies';
 import { createTierCsrf } from '../common/csrf';
 
-// Single 12h access token, no refresh cookie — platform admin has no
-// refresh mechanism today (see PlatformAuthService), so there's nothing to
-// narrow-Path-scope the way the staff/customer refresh cookies will be.
+// One access token per session row (platformadminsession), no refresh cookie:
+// 12 hours, or 30 days on a trusted device. See PlatformSessionsService.
 export const PLATFORM_ACCESS_COOKIE = tieredCookieName('req-platform-at');
 
 export const platformCsrf = createTierCsrf({

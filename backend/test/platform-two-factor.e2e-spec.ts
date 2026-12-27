@@ -240,7 +240,7 @@ describe('Two-factor authentication, platform admin tier (STF-3, e2e)', () => {
     expect((await mfa(p.mfaToken, nextCode(secret))).status).toBe(401);
   });
 
-  it('disable and recovery regeneration need a valid code; a CLI password re-seed does not drop the factor', async () => {
+  it('disable and recovery regeneration need a valid code; a CLI password re-seed ends every session and does not drop the factor', async () => {
     const a = await newAdmin('pf-manage');
     const s = await session(a.email);
     const { secret, recoveryCodes } = await enroll(s);
@@ -261,9 +261,11 @@ describe('Two-factor authentication, platform admin tier (STF-3, e2e)', () => {
       await bcrypt.hash(PW, 10),
       a.id,
     ]);
-    await pending(a.email);
+    await authed(s, 'get', '/platform-auth/me').expect(404);
+    const p = await pending(a.email);
+    const again = sessionFrom(await mfa(p.mfaToken, fresh[1]).expect(201));
 
-    await authed(s, 'post', '/platform-auth/2fa/disable')
+    await authed(again, 'post', '/platform-auth/2fa/disable')
       .send({ code: fresh[0] })
       .expect(201);
     const r = await http()

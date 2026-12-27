@@ -12,17 +12,21 @@ import type { RowDataPacket } from 'mysql2/promise';
 import { DatabaseService } from '../../database/database.service';
 import { PLATFORM_ACCESS_COOKIE } from '../platform-auth.constants';
 import { ALLOW_PENDING_MFA_KEY } from '../../auth/decorators/allow-pending-mfa.decorator';
-import { platformRequires2fa } from '../platform-two-factor.service';
+import {
+  passwordFingerprint,
+  platformRequires2fa,
+} from '../platform-two-factor.service';
+import {
+  PlatformSessionsService,
+  type PlatformJwtPayload,
+} from '../platform-sessions.service';
+import { REQUIRES_FRESH_CODE_KEY } from '../decorators/requires-fresh-code.decorator';
 
 export interface PlatformAdminContext {
   id: number;
   email: string;
   name: string;
-}
-
-interface PlatformJwtPayload {
-  sub: number;
-  typ?: 'platform';
+  sessionId: number;
 }
 
 // Applied per-controller via @UseGuards, NOT as a global APP_GUARD — this
@@ -44,6 +48,7 @@ export class PlatformAdminGuard implements CanActivate {
     private readonly jwtService: JwtService,
     private readonly db: DatabaseService,
     private readonly reflector: Reflector,
+    private readonly sessions: PlatformSessionsService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -57,10 +62,10 @@ export class PlatformAdminGuard implements CanActivate {
     } catch {
       throw new NotFoundException();
     }
-    if (payload.typ !== 'platform') throw new NotFoundException();
+    if (payload.typ !== 'platform' || !payload.sid) throw new NotFoundException();
 
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT a.id, a.email, a.name,
+      `SELECT a.id, a.email, a.name, a.passwordHash,
               EXISTS(SELECT 1 FROM platformadmintotp t
                      WHERE t.platformAdminId = a.id AND t.confirmedAt IS NOT NULL) AS mfaEnrolled
        FROM platformadmin a WHERE a.id = ?`,
@@ -68,6 +73,11 @@ export class PlatformAdminGuard implements CanActivate {
     );
     const admin = rows[0];
     if (!admin) throw new NotFoundException();
+    if (payload.pwf !== passwordFingerprint(admin.passwordHash as string)) {
+      throw new NotFoundException();
+    }
+    const session = await this.sessions.findLive(payload.sub, payload.sid);
+    if (!session) throw new NotFoundException();
 
     // PLATFORM_REQUIRE_2FA=1: an admin who has not enrolled may only reach the
     // routes marked @AllowPendingMfa (me, the 2FA enrolment endpoints). They
@@ -89,12 +99,30 @@ export class PlatformAdminGuard implements CanActivate {
       });
     }
 
+    if (
+      this.reflector.getAllAndOverride<boolean>(REQUIRES_FRESH_CODE_KEY, [
+        context.getHandler(),
+        context.getClass(),
+      ]) &&
+      !PlatformSessionsService.provedRecently(session)
+    ) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        message: admin.mfaEnrolled
+          ? 'Enter your two-factor code to continue.'
+          : 'Enter your password to continue.',
+        code: 'step_up_required',
+        details: { method: admin.mfaEnrolled ? 'code' : 'password' },
+      });
+    }
+
     (
       request as Request & { platformAdmin: PlatformAdminContext }
     ).platformAdmin = {
       id: admin.id as number,
       email: admin.email as string,
       name: admin.name as string,
+      sessionId: session.id,
     };
     return true;
   }

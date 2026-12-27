@@ -10,7 +10,7 @@ interface PlatformAuthContextValue {
   // Resolves to a pending token when two-factor is enrolled (finish with
   // completeMfa), otherwise null once signed in.
   login: (email: string, password: string) => Promise<{ mfaToken: string } | null>;
-  completeMfa: (mfaToken: string, code: string) => Promise<void>;
+  completeMfa: (mfaToken: string, code: string, trustDevice: boolean) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -47,8 +47,8 @@ export function PlatformAuthProvider({ children }: { children: React.ReactNode }
     return null;
   }, []);
 
-  const completeMfa = useCallback(async (mfaToken: string, code: string) => {
-    const result = await platformApi.platformLoginMfa(mfaToken, code);
+  const completeMfa = useCallback(async (mfaToken: string, code: string, trustDevice: boolean) => {
+    const result = await platformApi.platformLoginMfa(mfaToken, code, trustDevice);
     setAdmin(result.admin);
   }, []);
 

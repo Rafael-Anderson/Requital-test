@@ -10,7 +10,7 @@ import { trimDecimal } from '../database/decimal.util';
 import type { AbandonedcartRow } from '../db/types';
 import { JobsService } from '../jobs/jobs.service';
 import { SchedulerService } from '../jobs/scheduler.service';
-import { generateOpaqueToken } from '../common/token-hash';
+import { generateOpaqueToken, hashToken } from '../common/token-hash';
 import { escapeHtml } from '../common/email';
 import { formatMoney } from '../common/money-format';
 import type { TenantContext } from '../common/tenant-context';
@@ -326,7 +326,7 @@ export class AbandonedCartsService {
           html: cartHtml,
           fromName: shop,
         },
-        `abandoned-cart-recovery-email:${cart.id}:${cart.recoverToken}`,
+        `abandoned-cart-recovery-email:${cart.id}:${hashToken(cart.recoverToken)}`,
       );
       sent += 1;
     }

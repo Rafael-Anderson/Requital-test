@@ -307,6 +307,11 @@ describe('Customer data export & self-serve deletion — UAE PDPL (e2e)', () => 
         await register(shop.shopSlug, phone, `priv-delete-${runId}@test.com`),
       );
       await giveOrderTo(db, order.id, registered.customer.id);
+      const surveyToken = `ANON${runId}`;
+      await db.execute(
+        `INSERT INTO surveyresponse (shopId, orderId, token) SELECT shopId, id, ? FROM \`order\` WHERE id = ?`,
+        [surveyToken, order.id],
+      );
 
       const requested = body<RequestDeletionResponse>(
         await request(app.getHttpServer())
@@ -323,6 +328,12 @@ describe('Customer data export & self-serve deletion — UAE PDPL (e2e)', () => 
         .set('Cookie', registered.cookieHeaderStr)
         .set('X-CSRF-Token', registered.csrfToken)
         .expect(200);
+
+      // The feedback link in an old email is dead as well.
+      await request(app.getHttpServer())
+        .post(`/public/surveys/submit?token=${surveyToken}`)
+        .send({ rating: 5 })
+        .expect(404);
 
       const customer = await getCustomerById(registered.customer.id);
       expect(customer.name).toBe('Deleted User');

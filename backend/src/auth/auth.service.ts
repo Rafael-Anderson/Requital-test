@@ -620,6 +620,7 @@ ${requitalEmailHeaderRow()}
         html: resetHtml,
       },
       `staff-password-reset-email:${user.id}:${hashToken(resetLink)}`,
+      { sensitive: true },
     );
     return { success: true, ...(isDev ? { devResetLink: resetLink } : {}) };
   }
@@ -903,7 +904,8 @@ ${requitalEmailHeaderRow()}
         bodyText: `Verify your email: ${link}`,
         html: verifyHtml,
       },
-      `staff-verify-email:${user.id}:${raw}`,
+      `staff-verify-email:${user.id}:${hashToken(raw)}`,
+      { sensitive: true },
     );
     return isDev ? link : undefined;
   }
@@ -943,6 +945,7 @@ ${requitalEmailHeaderRow()}
         html: inviteHtml,
       },
       `staff-invite-email:${user.id}:${hashToken(link)}`,
+      { sensitive: true },
     );
     return isDev ? link : undefined;
   }

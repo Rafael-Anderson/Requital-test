@@ -71,17 +71,8 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 - Billing has only met a pretend Stripe. Run it once with real test keys and a Stripe test clock before going live (`docs/runbook.md`, "Charging shops").
 - Billing reminders go by email and in the admin only, not WhatsApp. A cancelled shop's data is kept; there is no tool that deletes it after the 90 days.
 - A new shop outside the UAE gets a trial that never ends, because it cannot pay yet. When a country opens, those shops need notice before the clock starts.
-
-- Two delivery runs dispatched at the same instant can deadlock in MySQL on `deliveryrunlink` (gap lock on `runId`); one request answers 500 and a retry works. Seen in local tests only.
-
-- Several jobs that carry links are not marked `sensitive` (reset, verification, invites, survey, gift cards, cart recovery, unsubscribe), so `GET /jobs/failed` can show a live link. Some of their idempotency keys contain the raw token.
-- Platform-admin sessions are one 12-hour token: no list, no revoke.
-- 2FA has no "remember this device".
-- Proof photos are readable cross-origin by a signed-in staff browser from any `*.requital.io` page. Jobs stuck in `processing` after a crash are never scrubbed.
-- The driver run sheet is written into a same-origin window.
-- `GET /public/:shopSlug/redirects/map` and the tracking lookup by token deserve their own throttle.
-- Rate limits are in memory per process. More than one backend process multiplies them.
-- Remove `legacyCustomerCookies` once old cookies have expired.
+- Staff 2FA has no "remember this device"; platform admins can trust one for 30 days. Offering it to shop staff is a product decision.
+- Rate limits are in memory, which is right for the one backend process that runs today. More than one process would multiply them.
 - `irmain.com` was marked verified by migration and has never passed the DNS check (`docs/plans/custom-domain-resolver.md`).
 
 ## Delivery and channels

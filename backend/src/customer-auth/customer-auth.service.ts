@@ -407,6 +407,7 @@ export class CustomerAuthService {
       },
       // The token row's id, not the raw token: the key is stored in clear.
       `customer-password-reset-email:${customer.id}:${inserted.insertId}`,
+      { sensitive: true },
     );
     return { success: true, ...(isDev ? { devResetLink: resetLink } : {}) };
   }

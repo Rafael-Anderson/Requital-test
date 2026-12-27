@@ -28,7 +28,7 @@ export function platformMfaSecret(): string {
     .digest('hex');
 }
 
-const fingerprint = (passwordHash: string) =>
+export const passwordFingerprint = (passwordHash: string) =>
   createHash('sha256').update(passwordHash).digest('hex').slice(0, 16);
 
 // Platform admins are CLI-seeded and there is no signup, so the tier keeps that
@@ -64,7 +64,7 @@ export class PlatformTwoFactorService {
       {
         sub: admin.id,
         typ: 'platform_mfa',
-        pwf: fingerprint(admin.passwordHash),
+        pwf: passwordFingerprint(admin.passwordHash),
       },
       { secret: platformMfaSecret(), expiresIn: MFA_TOKEN_LIFETIME },
     );
@@ -84,11 +84,49 @@ export class PlatformTwoFactorService {
   }
 
   matchesPassword(pwf: string, passwordHash: string) {
-    return pwf === fingerprint(passwordHash);
+    return pwf === passwordFingerprint(passwordHash);
   }
 
   verifyLoginCode(adminId: number, code: string) {
     return this.store.verify(adminId, code, Date.now());
+  }
+
+  // The proof a dangerous action asks for: the authenticator (or a recovery)
+  // code, or the password when this admin has no second factor. A wrong one is
+  // a form error (400), not a lost session; a lock (429) passes on.
+  async proveAgain(
+    adminId: number,
+    proof: { code?: string; password?: string },
+  ): Promise<void> {
+    const wrong = (field: 'code' | 'password', message: string) =>
+      new BadRequestException({
+        statusCode: 400,
+        message,
+        fieldErrors: { [field]: message },
+      });
+    if (await this.store.isEnrolled(adminId)) {
+      try {
+        await this.store.verify(adminId, proof.code ?? '', Date.now());
+      } catch (err) {
+        if (err instanceof UnauthorizedException) {
+          throw wrong(
+            'code',
+            'That code is not right. Wait for the next code in your authenticator app, or use a recovery code.',
+          );
+        }
+        throw err;
+      }
+      return;
+    }
+    const admin = await this.adminRow(adminId);
+    if (
+      !(await bcrypt.compare(
+        proof.password ?? '',
+        admin.passwordHash as string,
+      ))
+    ) {
+      throw wrong('password', 'That password is not right.');
+    }
   }
 
   async status(adminId: number) {

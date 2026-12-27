@@ -27,7 +27,7 @@ Module-by-module notes: `docs/reference/backend-modules.md`.
 - `ProductsService` is a facade; the code is in `products/product-*.service.ts`.
 
 **Side effects**
-- Email goes through `sendEmail()` and never throws. Background work goes through `JobsService.enqueue`, with `{ tx }` when it must commit with the change and `{ sensitive: true }` when the body holds a token or code. Do not put a raw token in an idempotency key.
+- Email goes through `sendEmail()` and never throws. Background work goes through `JobsService.enqueue`, with `{ tx }` when it must commit with the change and `{ sensitive: true }` when the body holds a token or code. Do not put a raw token in an idempotency key. The worker drops the text of every message once it is sent, and of a sensitive one also when it fails for good; `GET /jobs/failed` is an allowlist.
 - Cron work runs under `SchedulerService.runLocked` and skips itself under `NODE_ENV=test`.
 - `AuditLogService.log` swallows its own errors. `PlatformAuditLogService` does not, on purpose: no audit row, no action.
 - Reading a customer's personal data in a new detail view or export must write a `customerdataaccess` row.
