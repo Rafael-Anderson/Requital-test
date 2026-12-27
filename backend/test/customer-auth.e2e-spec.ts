@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { giveOrderTo } from './helpers/customer-session';
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
@@ -260,61 +261,26 @@ describe('Customer storefront accounts (e2e)', () => {
       });
   }
 
-  it('registration claims an existing guest Customer record rather than duplicating, and a second registration is rejected', async () => {
+  it('registering creates an account of its own, leaves the guest record alone, and a second registration is told the account exists', async () => {
     const { shopSlug, outletId, productId } = await setupShop('acct-claim');
     const phone = '0502222222';
 
     await guestCheckout(shopSlug, outletId, productId, {
       customerPhone: phone,
     });
-    const shopBefore = await getShopBySubdomain(shopSlug);
-    const countBeforeRows = await db.query<RowDataPacket[]>(
-      `SELECT COUNT(*) AS c FROM customer WHERE shopId = ?`,
-      [shopBefore.id],
-    );
-    expect(Number(countBeforeRows[0].c)).toBe(1);
-
-    const res = await register(shopSlug, {
-      phone,
-      name: 'Now Registered',
-    }).expect(201);
-    const registered = sessionFromResponse(res);
-
     const shop = await getShopBySubdomain(shopSlug);
-    const countAfterRows = await db.query<RowDataPacket[]>(
-      `SELECT COUNT(*) AS c FROM customer WHERE shopId = ?`,
-      [shop.id],
-    );
-    expect(Number(countAfterRows[0].c)).toBe(1); // still one row — claimed, not duplicated
-    const dbCustomer = await getCustomerByShopAndPhone(shop.id, phone);
-    expect(dbCustomer.id).toBe(registered.customer.id);
-    expect(dbCustomer.passwordHash).not.toBeNull();
-
-    // Second registration attempt against the same now-claimed phone.
-    const dupe = await register(shopSlug, { phone });
-    expect(dupe.status).toBe(409);
-  });
-
-  it("the order placed as a guest before registering shows up in the claimed account's order history", async () => {
-    const { shopSlug, outletId, productId } =
-      await setupShop('acct-claim-history');
-    const phone = '0503333333';
-    const created = await guestCheckout(shopSlug, outletId, productId, {
-      customerPhone: phone,
-    });
-    const guestOrderId = body<OrderCreateResponse>(created).order.id;
+    const guest = await getCustomerByShopAndPhone(shop.id, phone);
 
     const registered = sessionFromResponse(
-      await register(shopSlug, { phone }).expect(201),
+      await register(shopSlug, { phone, name: 'Now Registered' }).expect(201),
     );
+    expect(registered.customer.id).not.toBe(guest.id);
+    const after = await getCustomerById(guest.id);
+    expect(after.passwordHash).toBeNull();
+    expect(after.name).toBe(guest.name);
 
-    const orders = await request(app.getHttpServer())
-      .get(`/public/${shopSlug}/account/orders`)
-      .set('Cookie', registered.cookieHeaderStr)
-      .expect(200);
-    expect(body<OrderSummary[]>(orders).map((o) => o.id)).toContain(
-      guestOrderId,
-    );
+    const dupe = await register(shopSlug, { phone });
+    expect(dupe.status).toBe(409);
   });
 
   it('guest checkout still works fully unaffected (no auth, no registration required)', async () => {
@@ -346,6 +312,7 @@ describe('Customer storefront accounts (e2e)', () => {
       customerPhone: '0505555551',
     });
     const orderAId = body<OrderCreateResponse>(orderA).order.id;
+    await giveOrderTo(db, orderAId, sessionA.customer.id);
 
     const listB = await request(app.getHttpServer())
       .get(`/public/${shopSlug}/account/orders`)
@@ -612,26 +579,27 @@ describe('Customer storefront accounts (e2e)', () => {
       expect(body<OrderLookupResponse>(res).hasAccount).toBe(false);
     });
 
-    it('the same order flips to hasAccount: true once its phone number registers an account — no new order, no re-lookup by identity, same tracking token', async () => {
+    it('registering the same phone does not flip it; the order joining an account does', async () => {
       const { shopSlug, outletId, productId } =
         await setupShop('acct-track-claim');
       const phone = '0509222222';
-      const created = await guestCheckout(shopSlug, outletId, productId, {
-        customerPhone: phone,
-      });
-      const token = body<OrderCreateResponse>(created).order.trackingToken;
-
-      const before = await request(app.getHttpServer())
-        .get(`/public/orders/lookup?token=${token}`)
-        .expect(200);
-      expect(body<OrderLookupResponse>(before).hasAccount).toBe(false);
-
-      await register(shopSlug, { phone }).expect(201);
-
-      const after = await request(app.getHttpServer())
-        .get(`/public/orders/lookup?token=${token}`)
-        .expect(200);
-      expect(body<OrderLookupResponse>(after).hasAccount).toBe(true);
+      const placed = body<OrderCreateResponse>(
+        await guestCheckout(shopSlug, outletId, productId, {
+          customerPhone: phone,
+        }),
+      ).order;
+      const hasAccount = async () =>
+        body<OrderLookupResponse>(
+          await request(app.getHttpServer())
+            .get(`/public/orders/lookup?token=${placed.trackingToken}`)
+            .expect(200),
+        ).hasAccount;
+      const session = sessionFromResponse(
+        await register(shopSlug, { phone }).expect(201),
+      );
+      expect(await hasAccount()).toBe(false);
+      await giveOrderTo(db, placed.id, session.customer.id);
+      expect(await hasAccount()).toBe(true);
     });
 
     it("registering in one shop doesn't flip hasAccount for a same-phone guest order in a different shop", async () => {

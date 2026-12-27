@@ -166,8 +166,10 @@ export class CustomerAccountService {
       });
       if (set) {
         await this.db.execute(
-          `UPDATE customer SET ${set.setClause} WHERE id = ?`,
-          [...set.params, ctx.customerId],
+          // A phone proof belongs to the number it was given for. Read before the
+          // new number is written (MySQL assigns left to right).
+          `UPDATE customer SET phoneVerifiedAt = IF(? IS NULL OR phone = ?, phoneVerifiedAt, NULL), ${set.setClause} WHERE id = ?`,
+          [dto.phone ?? null, dto.phone ?? null, ...set.params, ctx.customerId],
         );
       }
       const customer = await this.findCustomerOrThrow(ctx.customerId);

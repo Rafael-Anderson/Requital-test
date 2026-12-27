@@ -1,3 +1,4 @@
+import { findCustomerByPhone } from '../customers/customer-by-phone';
 import { createHash } from 'crypto';
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
@@ -160,16 +161,15 @@ export class ShopifyImportService {
     let customerId: number | null = null;
     let created = false;
     if (phone) {
-      const r = await this.db.query<RowDataPacket[]>(
-        `SELECT id FROM customer WHERE shopId = ? AND phone = ? LIMIT 1`,
-        [shopId, phone],
-      );
-      customerId = (r[0]?.id as number | undefined) ?? null;
+      customerId = (await findCustomerByPhone(this.db, shopId, phone))?.id ?? null;
     }
     if (!customerId && email) {
+      // A guest record, or the account that confirmed this address.
       const r = await this.db.query<RowDataPacket[]>(
-        `SELECT id FROM customer WHERE shopId = ? AND email = ? ORDER BY id LIMIT 1`,
-        [shopId, email],
+        `SELECT id FROM customer
+          WHERE shopId = ? AND ((email = ? AND passwordHash IS NULL) OR verifiedEmail = ?)
+          ORDER BY id LIMIT 1`,
+        [shopId, email, email],
       );
       customerId = (r[0]?.id as number | undefined) ?? null;
     }
@@ -183,11 +183,7 @@ export class ShopifyImportService {
         created = true;
       } catch (e) {
         if (!isDuplicateKeyError(e)) throw e;
-        const r = await this.db.query<RowDataPacket[]>(
-          `SELECT id FROM customer WHERE shopId = ? AND phone = ? LIMIT 1`,
-          [shopId, phone],
-        );
-        customerId = (r[0]?.id as number | undefined) ?? null;
+        customerId = (await findCustomerByPhone(this.db, shopId, phone))?.id ?? null;
       }
     }
     if (customerId && sid) {

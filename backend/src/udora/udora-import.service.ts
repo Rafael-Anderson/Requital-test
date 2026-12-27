@@ -1,3 +1,4 @@
+import { findCustomerByPhone } from '../customers/customer-by-phone';
 import { createHash } from 'crypto';
 import {
   BadRequestException,
@@ -179,11 +180,8 @@ export class UdoraImportService {
     phone: string | null,
   ): Promise<number | null> {
     if (!phone) return null;
-    const found = await this.db.query<RowDataPacket[]>(
-      `SELECT id FROM customer WHERE shopId = ? AND phone = ? LIMIT 1`,
-      [shopId, phone],
-    );
-    if (found[0]) return found[0].id as number;
+    const found = await findCustomerByPhone(this.db, shopId, phone);
+    if (found) return found.id;
     try {
       const res = await this.db.execute(
         `INSERT INTO customer (shopId, name, phone, email) VALUES (?, ?, ?, NULL)`,
@@ -192,11 +190,7 @@ export class UdoraImportService {
       return res.insertId;
     } catch (e) {
       if (!isDuplicateKeyError(e)) throw e;
-      const again = await this.db.query<RowDataPacket[]>(
-        `SELECT id FROM customer WHERE shopId = ? AND phone = ? LIMIT 1`,
-        [shopId, phone],
-      );
-      return (again[0]?.id as number | undefined) ?? null;
+      return (await findCustomerByPhone(this.db, shopId, phone))?.id ?? null;
     }
   }
 

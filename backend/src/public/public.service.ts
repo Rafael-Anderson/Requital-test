@@ -1887,7 +1887,7 @@ export class PublicService {
     return this.discountsService.listActiveAutoDiscounts(shop.id);
   }
 
-  // The logged-in customer's own row, shop-checked (checkout with store credit).
+  // The logged-in customer's own row, shop-checked (checkout while signed in).
   private async sessionCustomerRow(shopId: number, customerId: number) {
     const rows = await this.db.query<(CustomerRow & RowDataPacket)[]>(
       `SELECT * FROM customer WHERE id = ? AND shopId = ?`,
@@ -1944,8 +1944,7 @@ export class PublicService {
   async createOrder(
     shopSlug: string,
     dto: CreatePublicOrderDto,
-    // Set by the controller ONLY when dto.useStoreCredit (an authenticated
-    // customer of this shop); null for every guest checkout.
+    // The signed-in customer of this shop; null for a guest checkout.
     sessionCustomer: CustomerContext | null = null,
     clientIp?: string,
   ) {
@@ -1957,7 +1956,9 @@ export class PublicService {
     }
     const fingerprint = checkoutFingerprint(
       dto,
-      sessionCustomer?.customerId ?? null,
+      // Only where the session changes what is charged: a retry after the session
+      // ended is still the same order.
+      dto.useStoreCredit ? (sessionCustomer?.customerId ?? null) : null,
     );
     const replay = await this.replayCheckout(shop, key, fingerprint);
     if (replay) return replay;
@@ -2624,10 +2625,9 @@ export class PublicService {
           factor
         : orderTotal - giftCardAmountApplied;
 
-    // With store credit the order belongs to the LOGGED-IN account, not to
-    // whichever customer row the typed phone number happens to match.
-    const customer =
-      dto.useStoreCredit && sessionCustomer
+    // The order belongs to the SIGNED-IN account, not to whichever record the
+    // typed phone number happens to match.
+    const customer = sessionCustomer
         ? await this.sessionCustomerRow(shop.id, sessionCustomer.customerId)
         : await this.customersService.findOrCreateForOrder(shop.id, {
             language: requestLanguage(),

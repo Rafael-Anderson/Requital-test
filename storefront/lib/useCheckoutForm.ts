@@ -1,5 +1,6 @@
 "use client";
 
+import { rememberRecentOrder } from "./recent-order";
 import { useT } from "@/lib/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -380,7 +381,8 @@ export function useCheckoutForm() {
         // MKT-14: where this order came from + the cookie-consent state at this
         // moment. Click ids / fbp / fbc are included only if the visitor accepted.
         attribution: buildOrderAttribution(shopSlug),
-      });
+      }, Boolean(customer));
+      if (!customer && res.order.trackingToken) rememberRecentOrder(shopSlug, res.order.trackingToken);
       const purchase = buildPurchasePayload(
         { id: res.order.id, total: res.order.total, currency: res.order.currency },
         cartAnalyticsItems(items),

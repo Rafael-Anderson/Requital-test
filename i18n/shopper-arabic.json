@@ -158,7 +158,11 @@
       "Item": "المنتج",
       "Qty": "الكمية",
       "Price": "السعر",
-      "Tax Invoice": "فاتورة ضريبية"
+      "Tax Invoice": "فاتورة ضريبية",
+      "Add your earlier orders to your account": "أضف طلباتك السابقة إلى حسابك",
+      "Someone signed in to a {shop} account asked to add the orders placed with this email address. If it was you, open the link on the same device. This link expires in {hours} hours.": "طلب شخص سجّل الدخول إلى حساب في {shop} إضافة الطلبات التي تمت بهذا البريد الإلكتروني. إذا كنت أنت، فافتح الرابط على الجهاز نفسه. تنتهي صلاحية هذا الرابط خلال {hours} ساعة.",
+      "Add my orders": "أضف طلباتي",
+      "If you didn't ask for this, ignore this email. Nothing will change.": "إذا لم تطلب ذلك، فتجاهل هذه الرسالة. لن يتغير شيء."
     },
     "Menus and shared words": {
       "Account": "الحساب",
@@ -741,7 +745,6 @@
       "Send a new code in {resendIn}s": "إرسال رمز جديد بعد {resendIn} ثانية",
       "That code did not work. Check it, or request a new one.": "الرمز غير صحيح. تحقق منه أو اطلب رمزاً جديداً.",
       "We could not send a code. Check your connection and try again.": "تعذر إرسال الرمز. تحقق من اتصالك وحاول مرة أخرى.",
-      "If you've ordered from us before with this phone number, your past orders will show up here once you register.": "إذا سبق أن طلبت منا بهذا الرقم، ستظهر طلباتك السابقة هنا بعد التسجيل.",
       "Needed only if you want to be able to reset your password by email.": "مطلوب فقط إذا أردت إعادة تعيين كلمة المرور عبر البريد.",
       "Edit profile": "تعديل البيانات",
       "Could not save your changes": "تعذر حفظ التغييرات",
@@ -800,7 +803,26 @@
       "Failed to delete your account": "تعذر حذف حسابك",
       "I agree to receive marketing emails from {shop}, such as offers and news. I can withdraw this at any time.": "أوافق على استلام رسائل تسويقية بالبريد الإلكتروني من {shop}، مثل العروض والأخبار. يمكنني سحب موافقتي في أي وقت.",
       "I agree to receive marketing WhatsApp messages from {shop}, such as offers and news. I can withdraw this at any time.": "أوافق على استلام رسائل تسويقية عبر واتساب من {shop}، مثل العروض والأخبار. يمكنني سحب موافقتي في أي وقت.",
-      "I agree to receive marketing text messages (SMS) from {shop}, such as offers and news. I can withdraw this at any time.": "أوافق على استلام رسائل تسويقية نصية (SMS) من {shop}، مثل العروض والأخبار. يمكنني سحب موافقتي في أي وقت."
+      "I agree to receive marketing text messages (SMS) from {shop}, such as offers and news. I can withdraw this at any time.": "أوافق على استلام رسائل تسويقية نصية (SMS) من {shop}، مثل العروض والأخبار. يمكنني سحب موافقتي في أي وقت.",
+      "Sign in to the account that asked for this link, then open the link again.": "سجّل الدخول إلى الحساب الذي طلب هذا الرابط، ثم افتح الرابط مرة أخرى.",
+      "Added to your orders.": "تمت الإضافة إلى طلباتك.",
+      "There are no more orders to add.": "لا توجد طلبات أخرى لإضافتها.",
+      "Orders placed with this email address will be added to {name}.": "ستُضاف الطلبات التي تمت بهذا البريد الإلكتروني إلى حساب {name}.",
+      "Ordered from us before without an account? You can add those orders once you are signed in.": "هل طلبت منا من قبل دون حساب؟ يمكنك إضافة تلك الطلبات بعد تسجيل الدخول.",
+      "We need it to tell the two accounts apart, and to reset your password.": "نحتاج إليه للتمييز بين الحسابين ولإعادة تعيين كلمة المرور.",
+      "There is already an account with this phone number or email.": "يوجد حساب بهذا الرقم أو البريد الإلكتروني.",
+      "If it is yours, {link}. If it is not, add your email above and create your own account.": "إذا كان حسابك، {link}. وإذا لم يكن كذلك، فأضف بريدك الإلكتروني أعلاه وأنشئ حسابك الخاص.",
+      "sign in instead": "فسجّل الدخول",
+      "Create my own account": "إنشاء حسابي الخاص",
+      "Add an earlier order": "إضافة طلب سابق",
+      "Ordered before you had an account? To protect your privacy, we add an order only when you show it is yours.": "هل طلبت قبل إنشاء حسابك؟ حفاظاً على خصوصيتك، نضيف الطلب فقط عندما تثبت أنه لك.",
+      "This order is already in your account.": "هذا الطلب موجود في حسابك.",
+      "With the tracking code": "برمز التتبع",
+      "Add order": "إضافة الطلب",
+      "It is in your order confirmation. The order must have the same phone number as your account.": "تجده في تأكيد طلبك. يجب أن يحمل الطلب رقم الهاتف نفسه المسجل في حسابك.",
+      "If orders were placed with this email, a link is on its way. Open it on this device.": "إذا كانت هناك طلبات بهذا البريد الإلكتروني، فسيصلك رابط. افتحه على هذا الجهاز.",
+      "With the email on the order": "بالبريد الإلكتروني الموجود في الطلب",
+      "Send me a link": "أرسل لي رابطاً"
     },
     "Email links and feedback": {
       "Confirm your subscription": "تأكيد اشتراكك",
@@ -960,7 +982,11 @@
       "No location found for that search": "لم نجد هذا الموقع",
       "No address found for that location": "لم نجد عنواناً لهذا الموقع",
       "Geocoding lookup failed. Try again": "تعذر البحث عن العنوان. حاول مرة أخرى.",
-      "Reverse geocoding lookup failed. Try again": "تعذر تحديد العنوان. حاول مرة أخرى."
+      "Reverse geocoding lookup failed. Try again": "تعذر تحديد العنوان. حاول مرة أخرى.",
+      "We could not find an order to add. Check the code, and that the order has the same phone number as your account": "لم نجد طلباً لإضافته. تحقق من الرمز ومن أن الطلب يحمل رقم الهاتف نفسه المسجل في حسابك",
+      "This link has expired, was already used, or was asked for from another account": "انتهت صلاحية هذا الرابط أو سبق استخدامه أو طُلب من حساب آخر",
+      "Add your email address to open a separate account": "أضف بريدك الإلكتروني لفتح حساب منفصل",
+      "Please try again in a moment": "يرجى المحاولة بعد قليل"
     },
     "Texts our theme templates start with": {
       "Flowers for the occasions that matter": "زهور للمناسبات التي تهمك",

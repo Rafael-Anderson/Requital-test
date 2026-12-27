@@ -29,7 +29,7 @@ Premise check: all of it is right. Two additions to the brief:
 | admin `PATCH /customers/:id` | staff; sets `email` (unproven). Cannot touch `verifiedEmail`. |
 | customer merge | copies `primary.email ?? dup.email`; unproven. A duplicate with an account is refused already. |
 | account profile update | authenticated by the customer's own session; see "profile email change" below. |
-| customer register | **VERIFIED OPEN, not fully fixable here: see "Registration claims by phone" below.** |
+| customer register | creates its own row; see "Registration and earlier guest orders" below. |
 | anonymisation | now also clears `verifiedEmail`/`emailVerifiedAt`. |
 
 ## Design
@@ -49,7 +49,7 @@ Premise check: all of it is right. Two additions to the brief:
   POST because it needs the unguessable token); authed resend `POST /public/:slug/account/email/verification`.
   Every refusal on the confirm endpoint is the same 400; resend and forgot are always `201 {success: true}`.
   The storefront link opens a page that verifies only on a button press, so a mail scanner cannot consume it.
-* Registration sends the link; a claimed guest row has `verifiedEmail` cleared (a claim never inherits trust).
+* Registration sends the link; a new account never inherits a verified address.
 * Profile email change: if the account has a verified address, the **current password** is required (login lockout
   counters shared), `verifiedEmail` stays on the old address until the new one is verified, the old address gets a notice,
   the new one a link. Without a verified address it is free (nothing to protect), still unproven.
@@ -78,16 +78,10 @@ where it came from, so **`verifiedEmail` stays NULL for every existing row; ther
   the link goes to the attacker. The page shows the address next to the button; a stricter variant (ask the owner to
   retype the address before the first verification) is possible, **Owner question 2.**
 
-## Registration claims by phone (VERIFIED, NOT closed, owner decision)
+## Registration and earlier guest orders (closed)
 
-`CustomerAuthService.register` claims an existing guest row (same `[shopId, phone]`, no password) without any proof the
-registrant owns that phone. Anyone who knows a phone number that ordered as a guest can register it and then sees that
-customer's order history, addresses and any store credit on that row. The reverse (squatting a phone before the real
-owner ever orders, so their later guest orders appear in the squatter's account) exists too. The takeover fix does not
-change this and cannot: the only real proof is a phone OTP, and no SMS/WhatsApp channel to customers exists.
-Mitigations that are in: a claim never inherits a verified email; nothing is mailed to an address typed by someone else.
-**Owner question 3:** build phone OTP for registration (WhatsApp/SMS), or accept the risk (store credit granted to a
-guest row is the only money exposed). Until then the credit exposure is limited to rows an admin credited.
+Registering no longer takes over a guest record; see "Accounts and earlier guest orders" in
+`docs/reference/auth-and-platform-admin.md`.
 
 ## Behaviour changes to be aware of
 

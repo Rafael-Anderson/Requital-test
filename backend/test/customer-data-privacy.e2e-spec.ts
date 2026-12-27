@@ -4,6 +4,7 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import type { Response } from 'supertest';
 import { App } from 'supertest/types';
+import { giveOrderTo } from './helpers/customer-session';
 import { AppModule } from '../src/app.module';
 import { DatabaseService } from '../src/database/database.service';
 import type { RowDataPacket } from 'mysql2/promise';
@@ -227,6 +228,7 @@ describe('Customer data export & self-serve deletion — UAE PDPL (e2e)', () => 
       const registered = sessionFromResponse(
         await register(shopA.shopSlug, phone, email),
       );
+      await giveOrderTo(db, orderA.id, registered.customer.id);
 
       const exportRes = await request(app.getHttpServer())
         .get(`/public/${shopA.shopSlug}/account/export`)
@@ -304,6 +306,7 @@ describe('Customer data export & self-serve deletion — UAE PDPL (e2e)', () => 
       const registered = sessionFromResponse(
         await register(shop.shopSlug, phone, `priv-delete-${runId}@test.com`),
       );
+      await giveOrderTo(db, order.id, registered.customer.id);
 
       const requested = body<RequestDeletionResponse>(
         await request(app.getHttpServer())
@@ -387,6 +390,7 @@ describe('Customer data export & self-serve deletion — UAE PDPL (e2e)', () => 
       const registered = sessionFromResponse(
         await register(shop.shopSlug, phone, `priv-pin-${runId}@test.com`),
       );
+      await giveOrderTo(db, mine.id, registered.customer.id);
       const exported = await request(app.getHttpServer())
         .get(`/public/${shop.shopSlug}/account/export`)
         .set('Cookie', registered.cookieHeaderStr)

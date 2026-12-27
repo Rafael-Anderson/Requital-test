@@ -5,12 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useShop } from "@/lib/shop-context";
 import { useAuth } from "@/lib/auth";
-import { sendPhoneOtp, verifyPhoneOtp } from "@/lib/api";
+import { HttpError, sendPhoneOtp, verifyPhoneOtp } from "@/lib/api";
 import { sanitizePhoneInput } from "@/lib/phone";
 import { track } from "@/lib/analytics";
 import { FIELD_CLASS, BUTTON_PRIMARY_CLASS, AUTH_CARD_CLASS, AUTH_HEADING_CLASS } from "@/lib/form-styles";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
-import { useT } from "@/lib/i18n";
+import { rich, useT } from "@/lib/i18n";
 
 const RESEND_SECONDS = 60;
 
@@ -26,6 +26,9 @@ export default function RegisterPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // The number (or email) already has an account here. It may be this person's, or
+  // someone else's who typed it: both ways on are offered.
+  const [exists, setExists] = useState(false);
   // Phone code step (only when the shop asks for it).
   const [step, setStep] = useState<"details" | "code">("details");
   const [code, setCode] = useState("");
@@ -54,7 +57,7 @@ export default function RegisterPage() {
   }
 
   async function finish(phoneProof?: string) {
-    await register({ name, phone, email: email || undefined, password, phoneProof });
+    await register({ name, phone, email: email || undefined, password, phoneProof, separateAccount: exists || undefined });
     track("sign_up", { method: "password" });
     router.push(`${shopBasePath}/account`);
   }
@@ -93,6 +96,10 @@ export default function RegisterPage() {
       }
       await finish();
     } catch (err) {
+      if (err instanceof HttpError && err.code === "account_exists") {
+        setExists(true);
+        return;
+      }
       setError(err instanceof Error ? err.message : t("Could not create your account"));
     } finally {
       setSubmitting(false);
@@ -104,7 +111,7 @@ export default function RegisterPage() {
       <form onSubmit={handleSubmit} className={AUTH_CARD_CLASS}>
       <h1 className={AUTH_HEADING_CLASS}>{t("Create an account")}</h1>
       <p className="text-sm text-zinc-500">
-        {t("If you've ordered from us before with this phone number, your past orders will show up here once you register.")}
+        {t("Ordered from us before without an account? You can add those orders once you are signed in.")}
       </p>
 
       {otpRequired && step === "code" ? (
@@ -164,14 +171,19 @@ export default function RegisterPage() {
           inputMode="tel"
           maxLength={20}
           value={phone}
-          onChange={(e) => setPhone(sanitizePhoneInput(e.target.value))}
+          onChange={(e) => {
+            setPhone(sanitizePhoneInput(e.target.value));
+            setExists(false);
+          }}
           className={FIELD_CLASS}
         />
       </div>
       <div>
-        <label className="text-sm font-medium block mb-1">{t("Email (optional)")}</label>
-        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={FIELD_CLASS} />
-        <p className="text-xs text-zinc-500 mt-1 max-md:text-sm">{t("Needed only if you want to be able to reset your password by email.")}</p>
+        <label className="text-sm font-medium block mb-1">{exists ? t("Email") : t("Email (optional)")}</label>
+        <input type="email" required={exists} value={email} onChange={(e) => setEmail(e.target.value)} className={FIELD_CLASS} />
+        <p className="text-xs text-zinc-500 mt-1 max-md:text-sm">{exists
+            ? t("We need it to tell the two accounts apart, and to reset your password.")
+            : t("Needed only if you want to be able to reset your password by email.")}</p>
       </div>
       <div>
         <label className="text-sm font-medium block mb-1">{t("Password")}</label>
@@ -188,6 +200,20 @@ export default function RegisterPage() {
       </>
       )}
 
+      {exists && (
+        <div role="alert" className="rounded-lg border border-black/10 p-3 text-sm">
+          <p className="font-medium">{t("There is already an account with this phone number or email.")}</p>
+          <p className="mt-1 text-zinc-500">
+            {rich(t("If it is yours, {link}. If it is not, add your email above and create your own account."), {
+              link: (
+                <Link href={`${shopBasePath}/account/login`} className="text-accent-text hover:underline">
+                  {t("sign in instead")}
+                </Link>
+              ),
+            })}
+          </p>
+        </div>
+      )}
       {error && <p className="text-sm text-red-600">{error}</p>}
 
       <button type="submit" disabled={submitting} className={`w-full ${BUTTON_PRIMARY_CLASS}`}>
@@ -197,7 +223,9 @@ export default function RegisterPage() {
             ? step === "code"
               ? t("Verify and create account")
               : t("Send verification code")
-            : t("Create account")}
+            : exists
+              ? t("Create my own account")
+              : t("Create account")}
       </button>
 
       <p className="text-sm text-zinc-500">

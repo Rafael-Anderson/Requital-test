@@ -141,16 +141,17 @@ describe('CustomerAuthService.login — progressive lockout', () => {
       }),
     ).rejects.toThrow(UnauthorizedException);
 
+    expect((db.query.mock.calls[1] as unknown[])[0]).toContain('passwordHash IS NOT NULL');
     expect(mockCompare).not.toHaveBeenCalled();
     expect(db.execute).not.toHaveBeenCalled();
   });
 
-  it('a guest-only row (no passwordHash) is rejected without being tracked — nothing to brute-force', async () => {
+  it('guest records are never looked at: no password check, nothing counted', async () => {
     const guestRow = fakeCustomer({ passwordHash: null });
     const db = createMockDb();
     db.query
       .mockResolvedValueOnce([{ id: 1, subdomain: 'test-shop' }])
-      .mockResolvedValueOnce([guestRow]);
+      .mockResolvedValueOnce([]);
     mockCompare.mockClear();
 
     const service = new CustomerAuthService(

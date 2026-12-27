@@ -188,17 +188,17 @@ describe('phone OTP register (e2e)', () => {
       expect(body<{ phoneOtpRequired: boolean }>(pub).phoneOtpRequired).toBe(false);
     });
 
-    it('register still just sets a password on the guest-created row, with no proof', async () => {
+    it('register opens an account beside the guest-created row, with no proof', async () => {
       const p = phone();
       await guestCheckout(shopOff, p);
-      const before = await customerRow(shopOff, p);
-      expect(before.passwordHash).toBeNull();
+      const guest = await customerRow(shopOff, p);
       const res = await register(shopOff, p).expect(201);
-      const after = await customerRow(shopOff, p);
-      expect(after.id).toBe(before.id);
-      expect(after.passwordHash).not.toBeNull();
-      expect(after.phoneVerifiedAt).toBeNull();
-      expect(body<{ customer: { id: number } }>(res).customer.id).toBe(before.id);
+      const [after] = await db.query<RowDataPacket[]>(
+        `SELECT passwordHash FROM customer WHERE id = ?`,
+        [guest.id],
+      );
+      expect(after.passwordHash).toBeNull();
+      expect(body<{ customer: { id: number } }>(res).customer.id).not.toBe(guest.id);
     });
 
     it('a proof field is ignored, not rejected', async () => {
@@ -206,7 +206,7 @@ describe('phone OTP register (e2e)', () => {
     });
   });
 
-  describe('flag OFF: concurrent claims of one guest row', () => {
+  describe('flag OFF: concurrent registrations with one number', () => {
     it('exactly one wins, the rest get the existing-account 409', async () => {
       const p = phone();
       await guestCheckout(shopOff, p);

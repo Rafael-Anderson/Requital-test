@@ -11,6 +11,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'crypto';
+import { findCustomerByPhone } from '../customers/customer-by-phone';
 import type { RowDataPacket } from 'mysql2/promise';
 import {
   assertOrderWithinLimits,
@@ -231,9 +232,10 @@ export class DraftOrdersService {
     );
     const discountId = await this.discountIdFor(ctx.shopId, dto.discountCode);
     const gift = await this.giftFor(ctx.shopId, dto);
-    const existingCustomer = await this.db.query<RowDataPacket[]>(
-      `SELECT id FROM customer WHERE shopId = ? AND phone = ?`,
-      [ctx.shopId, dto.customerPhone],
+    const existingCustomer = await findCustomerByPhone(
+      this.db,
+      ctx.shopId,
+      dto.customerPhone,
     );
 
     const newId = await this.db.transaction(async (conn) => {
@@ -248,7 +250,7 @@ export class DraftOrdersService {
         [
           ctx.shopId,
           dto.outletId,
-          (existingCustomer[0]?.id as number | undefined) ?? null,
+          existingCustomer?.id ?? null,
           dto.customerName!.trim(),
           dto.customerPhone!.trim(),
           dto.customerEmail?.trim() || null,

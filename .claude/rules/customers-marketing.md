@@ -8,7 +8,7 @@ paths:
 
 Background: `docs/reference/customers-marketing.md`.
 
-- A customer is `[shopId, phone]`. Phones are stored as typed, so spellings of one number are different customers. A merged phone resolves through `customermerge`.
+- A shop has one GUEST record per phone, and any number of accounts (`UNIQUE (shopId, phone, guestSlot)`). Find a customer by phone only through `findCustomerByPhone`: it never returns an account that merely typed the number. Phones are stored as typed, so spellings of one number are different customers. A merged phone resolves through `customermerge`.
 - **Consent unknown is no.** No row or NULL sends nothing, checked when queued and again when sent. Imports, checkout and orders never write consent. Anonymising withdraws it.
 - No provider script or click id before the shopper accepts. Pixels do not load on token pages.
 - Server-side conversions dedupe on `capi:purchase:<orderId>`. Hash email and phone after normalising. Wire formats for Meta, TikTok and Snap are unverified.

@@ -360,24 +360,23 @@ export class PublicController {
     @Body() dto: CreatePublicOrderDto,
     @Req() req: Request,
   ) {
-    // Checkout stays guest-first. A customer session is looked at ONLY when the
-    // request asks to spend store credit, and then it is mandatory: the credit
-    // belongs to the logged-in account, never to whoever types a phone number.
+    // Checkout stays guest-first: a signed-in customer's order goes to their
+    // account, and a session that has just ended must not cost anyone their order.
+    // Spending store credit is the exception, there the session is mandatory: the
+    // credit belongs to the account, never to whoever types a phone number.
     const customer = dto.useStoreCredit
       ? await this.customerAuth.authenticate(req)
-      : null;
+      : await this.customerAuth.authenticate(req).catch(() => null);
     const placed = await this.publicService.createOrder(
       shopSlug,
       dto,
       customer,
       throttleKey(req.ip),
     );
-    // Saved recipients belong to the signed-in customer too, but a session that
-    // has just ended must not cost anyone their order.
+    // Saved recipients belong to the signed-in customer too.
     if (dto.recipientId || dto.saveRecipient) {
       await this.publicService.rememberRecipient(
-        customer ??
-          (await this.customerAuth.authenticate(req).catch(() => null)),
+        customer,
         shopSlug,
         placed.order.id,
         dto,

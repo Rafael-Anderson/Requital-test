@@ -12,7 +12,6 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 ## Owner decisions
 
 - The Arabic in `i18n/shopper-arabic.json` is not approved yet (`reviewed: false`): a native speaker must read `i18n/shopper-arabic.csv`.
-- Registering with a phone claims an existing guest row with no proof of owning the phone, and shows its history. A phone taken by someone else cannot be recovered; it needs a merchant "release this account" action.
 - Automatic discounts and typed codes stack. A per-discount "combines with" setting is audit item DSC-5.
 - Cancelling does not restore a gift card's balance (store credit is restored).
 - Notes and tags are not in the customer's data export.
@@ -53,7 +52,8 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 - `customermetrics` is written nightly and read by nothing.
 - The outlet WhatsApp number that gets merchant alerts is not verified.
 - No bounce or complaint handling, suppression screen or bulk re-confirmation for campaigns.
-- Registration does not follow a merged phone, and editing a customer's phone can collide with one.
+- A shopper who orders as a guest and then registers is two customers in the shop's list until they add the order or the shop merges them.
+- Editing a customer's phone can collide with a merged one.
 - Segments run up to 50 subqueries per customer. Add a statement timeout if a shop grows large.
 - Customers who registered before email verification existed cannot reset a password until they log in once and verify.
 - An anonymised customer's old survey link still accepts an answer.

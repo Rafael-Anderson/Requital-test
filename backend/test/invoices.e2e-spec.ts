@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { giveOrderTo } from './helpers/customer-session';
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
@@ -600,6 +601,11 @@ describe('Invoices & packing slips (e2e)', () => {
         }),
       ).order;
       const customerCookie = await registerCustomer(shopSlug, phone);
+      const [me] = await db.query<RowDataPacket[]>(
+        `SELECT id FROM customer WHERE phone = ? AND passwordHash IS NOT NULL ORDER BY id DESC LIMIT 1`,
+        [phone],
+      );
+      await giveOrderTo(db, order.id, me.id as number);
 
       // Not generated yet — the customer-facing endpoint never generates,
       // only downloads.

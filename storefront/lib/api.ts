@@ -137,7 +137,9 @@ async function get<T>(path: string, init?: RequestInit): Promise<T> {
 async function post<T>(path: string, data: unknown, signal?: AbortSignal): Promise<T> {
   const res = await fetch(api(path), {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    // The browser attaches a signed-in shopper's session cookie to every call to
+    // our own address, and the API refuses such a call without this header.
+    headers: { "Content-Type": "application/json", ...csrfHeader() },
     body: JSON.stringify(data),
     signal,
   });
@@ -405,7 +407,11 @@ export function getAvailability(shopSlug: string, q: { outletId: number; orderTy
   return get<{ required: boolean; days: AvailableDay[] }>(`/public/${shopSlug}/availability?${params}`, { signal, cache: "no-store" });
 }
 
-export function createOrder(shopSlug: string, payload: CreateOrderPayload) {
+export async function createOrder(shopSlug: string, payload: CreateOrderPayload, signedIn = false) {
+  // A signed-in shopper's order goes to their account. The API takes the order
+  // either way, so a session that ran out is renewed first; if it cannot be, the
+  // order is placed as a guest.
+  if (signedIn && !payload.useStoreCredit) await getMyProfile(shopSlug).catch(() => undefined);
   // Spending store credit needs the customer session, and a mutating call with
   // the session cookie needs the CSRF header: authedFetch carries both.
   if (payload.useStoreCredit) {
@@ -622,6 +628,9 @@ export function submitSurvey(token: string, data: { rating: number; comment?: st
 // getMyProfile below) — see backend common/csrf.ts's own
 // CSRF_RESPONSE_HEADER comment, and admin/lib/api.ts's identical mechanism.
 let customerCsrfToken: string | null = null;
+function csrfHeader(): Record<string, string> {
+  return customerCsrfToken ? { "X-CSRF-Token": customerCsrfToken } : {};
+}
 
 // Authenticated fetch wrapper — mirrors admin/lib/api.ts's apiFetch
 // (credentialed fetch + CSRF header + one silent refresh-and-retry on 401),
@@ -679,16 +688,28 @@ async function credentialedPost<T>(path: string, data: unknown): Promise<T> {
   if (freshCsrfToken) customerCsrfToken = freshCsrfToken;
   if (!res.ok) {
     const body = await res.json().catch(() => null);
-    throw new Error(
+    throw new HttpError(
       problem(body, res.status),
+      res.status,
+      typeof body?.code === "string" ? body.code : undefined,
     );
   }
   return res.json() as Promise<T>;
 }
 
+export interface RegisterInput {
+  name: string;
+  phone: string;
+  email?: string;
+  password: string;
+  phoneProof?: string;
+  // The number (or email) already has an account that is not this person's.
+  separateAccount?: boolean;
+}
+
 export function registerCustomer(
   shopSlug: string,
-  data: { name: string; phone: string; email?: string; password: string; phoneProof?: string },
+  data: RegisterInput,
 ) {
   return credentialedPost<CustomerAuthResult>(`/public/${shopSlug}/auth/register`, data);
 }
@@ -869,6 +890,29 @@ async function authedFetchText(shopSlug: string, path: string, isRetry = false):
     throw new Error(problem(null, res.status));
   }
   return res.text();
+}
+
+// Earlier guest orders are added only with a proof: the order's tracking code, or
+// a link sent to the email address on the order.
+export function addOrderByCode(shopSlug: string, trackingCode: string) {
+  return authedFetch<{ added: number }>(shopSlug, `/public/${shopSlug}/account/orders/add-by-code`, {
+    method: "POST",
+    body: JSON.stringify({ trackingCode }),
+  });
+}
+
+export function requestOrdersLink(shopSlug: string, email: string) {
+  return authedFetch<{ success: boolean }>(shopSlug, `/public/${shopSlug}/account/orders/add-by-email`, {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+}
+
+export function confirmOrdersLink(shopSlug: string, token: string) {
+  return authedFetch<{ added: number }>(shopSlug, `/public/${shopSlug}/account/orders/add-by-email/confirm`, {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  });
 }
 
 export function getMyInvoiceHtml(shopSlug: string, orderId: number) {
