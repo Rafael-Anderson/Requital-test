@@ -147,6 +147,13 @@ export async function linkDriverToUser(
     }
     return driverId;
   }
+  await assertAll(
+    conn,
+    `SELECT id FROM outlet WHERE id IN (?) AND shopId = ?`,
+    shopId,
+    [opts.outletId],
+    'Outlet does not belong to this shop',
+  );
   const [created] = await conn.query<ResultSetHeader>(
     `INSERT INTO driver (shopId, outletId, userId, name, phone) VALUES (?, ?, ?, ?, ?)`,
     [shopId, opts.outletId, user.id, user.name.slice(0, 120), user.phone],

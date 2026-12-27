@@ -1,5 +1,6 @@
 "use client";
 
+import { useToast } from "@/components/ui/Toast";
 import RowCards from "@/components/ui/RowCards";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -31,6 +32,7 @@ const PAGE_BUTTON =
 const PAGE_SIZE = 20;
 
 export default function PlatformShopsPage() {
+  const toast = useToast();
   const [shops, setShops] = useState<PlatformShopListItem[] | null>(null);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -70,6 +72,8 @@ export default function PlatformShopsPage() {
       if (shop.status === "active") await suspendShop(shop.id);
       else await unsuspendShop(shop.id);
       refresh();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "That did not work. Try again.", "error");
     } finally {
       setBusyId(null);
     }
@@ -79,6 +83,8 @@ export default function PlatformShopsPage() {
     setBusyId(shop.id);
     try {
       await startImpersonation(shop.id);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "That did not work. Try again.", "error");
     } finally {
       setBusyId(null);
     }

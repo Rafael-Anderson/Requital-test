@@ -1,18 +1,29 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  Param,
+  ParseIntPipe,
   Post,
   Req,
   Res,
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 import type { Request, Response } from 'express';
 import { PlatformAuthService } from './platform-auth.service';
 import { PlatformTwoFactorService } from './platform-two-factor.service';
 import { AllowPendingMfa } from '../auth/decorators/allow-pending-mfa.decorator';
+import { PlatformSessionsService } from './platform-sessions.service';
+import { PlatformAuditLogService } from '../platform-admin/platform-audit-log.service';
 import { PlatformLoginDto } from './dto/platform-login.dto';
 import { PlatformAdminGuard } from './guards/platform-admin.guard';
 import { CurrentPlatformAdmin } from './decorators/current-platform-admin.decorator';
@@ -34,7 +45,27 @@ class PlatformLoginMfaDto {
   @IsNotEmpty()
   @MaxLength(32)
   code: string;
+
+  @IsOptional()
+  @IsBoolean()
+  trustDevice?: boolean;
 }
+class PlatformStepUpDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  code?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  password?: string;
+}
+
+const clientOf = (req: Request) => ({
+  userAgent: req.get('user-agent') ?? null,
+  ip: req.ip ?? null,
+});
 class PlatformPasswordDto {
   @IsString()
   @IsNotEmpty()
@@ -67,6 +98,8 @@ export class PlatformAuthController {
   constructor(
     private readonly platformAuthService: PlatformAuthService,
     private readonly twoFactor: PlatformTwoFactorService,
+    private readonly sessions: PlatformSessionsService,
+    private readonly audit: PlatformAuditLogService,
   ) {}
 
   // Aggressively rate-limited, tighter than merchant login's already-tight
@@ -87,13 +120,13 @@ export class PlatformAuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const session = await this.platformAuthService.login(dto);
+    const session = await this.platformAuthService.login(dto, clientOf(req));
     // Password OK but a second factor is enrolled: no cookie yet.
     if ('mfaRequired' in session) return session;
     res.cookie(
       PLATFORM_ACCESS_COOKIE,
       session.accessToken,
-      sessionCookieOptions('/'),
+      sessionCookieOptions('/', session.maxAgeMs),
     );
     platformCsrf.issue(req, res, session.accessToken);
     return { admin: session.admin };
@@ -109,14 +142,61 @@ export class PlatformAuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const session = await this.platformAuthService.loginMfa(dto);
+    const session = await this.platformAuthService.loginMfa(
+      dto,
+      clientOf(req),
+    );
     res.cookie(
       PLATFORM_ACCESS_COOKIE,
       session.accessToken,
-      sessionCookieOptions('/'),
+      sessionCookieOptions('/', session.maxAgeMs),
     );
     platformCsrf.issue(req, res, session.accessToken);
     return { admin: session.admin };
+  }
+
+  // ---- own sessions ----
+
+  // Confirms the person again before a dangerous action (@RequiresFreshCode).
+  @UseGuards(PlatformAdminGuard)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Post('step-up')
+  async stepUp(
+    @CurrentPlatformAdmin() admin: PlatformAdminContext,
+    @Body() dto: PlatformStepUpDto,
+  ) {
+    await this.twoFactor.proveAgain(admin.id, dto);
+    await this.sessions.markProved(admin.id, admin.sessionId);
+    return { success: true };
+  }
+
+  @UseGuards(PlatformAdminGuard)
+  @Get('sessions')
+  listSessions(@CurrentPlatformAdmin() admin: PlatformAdminContext) {
+    return this.sessions.list(admin.id, admin.sessionId);
+  }
+
+  @UseGuards(PlatformAdminGuard)
+  @Post('sessions/end-others')
+  async endOtherSessions(@CurrentPlatformAdmin() admin: PlatformAdminContext) {
+    const ended = await this.sessions.endOthers(admin.id, admin.sessionId);
+    await this.audit.log(admin.id, 'platform.other_sessions_ended', null, {
+      ended,
+    });
+    return { ended };
+  }
+
+  @UseGuards(PlatformAdminGuard)
+  @Delete('sessions/:id')
+  async endSession(
+    @CurrentPlatformAdmin() admin: PlatformAdminContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    await this.sessions.end(admin.id, id);
+    await this.audit.log(admin.id, 'platform.session_ended', null, {
+      sessionId: id,
+    });
+    return { success: true };
   }
 
   // ---- own second factor (session endpoints: guarded, CSRF-protected) ----
@@ -194,7 +274,7 @@ export class PlatformAuthController {
     if (typeof accessToken === 'string' && accessToken) {
       platformCsrf.issue(req, res, accessToken, { reuseExisting: true });
     }
-    return admin;
+    return { id: admin.id, email: admin.email, name: admin.name };
   }
 
   // Deliberately NOT behind PlatformAdminGuard — an expired (but still
@@ -204,7 +284,11 @@ export class PlatformAuthController {
   // before the cookie migration — the frontend could just drop its own
   // localStorage key).
   @Post('logout')
-  logout(@Res({ passthrough: true }) res: Response) {
+  async logout(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await this.sessions.endByToken(req.cookies?.[PLATFORM_ACCESS_COOKIE]);
     res.clearCookie(PLATFORM_ACCESS_COOKIE, sessionCookieOptions('/'));
     return { success: true };
   }

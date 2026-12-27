@@ -122,10 +122,10 @@ export default function FailedJobsPanel() {
                 </TD>
                 <TD className="text-xs text-text-muted">{new Date(j.updatedAt).toLocaleString()}</TD>
                 <TD>
-                  <Tooltip label="Retry this job now">
+                  <Tooltip label={j.retryable === false ? "This message held a one-time link. Send a new one instead." : "Retry this job now"}>
                     <button
                       onClick={() => handleRetry(j)}
-                      disabled={busyId === j.id}
+                      disabled={busyId === j.id || j.retryable === false}
                       className="p-1.5 rounded text-text-muted hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       aria-label={`Retry job ${j.id}`}
                     >

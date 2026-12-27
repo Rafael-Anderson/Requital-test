@@ -1,6 +1,6 @@
 // Platform-admin API client — deliberately separate from lib/api.ts's
-// merchant client. Own fetch wrapper, no refresh-token dance (platform
-// sessions are a single 12h token, see PlatformAuthService). Never imports
+// merchant client. Own fetch wrapper, no refresh-token dance (a session is one
+// 12 hour cookie, or 30 days on a trusted device, see PlatformSessionsService). Never imports
 // or touches merchant auth state — the two auth spaces must stay
 // structurally incapable of bleeding into each other on the frontend too,
 // matching the backend's separate JWT scope and separate cookie name.
@@ -51,7 +51,19 @@ export function onPlatformUnauthorized(listener: () => void): () => void {
   };
 }
 
-async function platformFetch<T>(path: string, init?: RequestInit): Promise<T> {
+// A dangerous action answers 403 `step_up_required` until this session has
+// confirmed its two-factor code (or password) again. The dialog mounted in the
+// platform layout asks for it here, and the same request is then sent again.
+type StepUpAsker = (method: "code" | "password") => Promise<boolean>;
+let askToConfirm: StepUpAsker | null = null;
+export function onStepUpNeeded(asker: StepUpAsker): () => void {
+  askToConfirm = asker;
+  return () => {
+    if (askToConfirm === asker) askToConfirm = null;
+  };
+}
+
+async function platformFetch<T>(path: string, init?: RequestInit, confirmed = false): Promise<T> {
   const method = (init?.method ?? "GET").toUpperCase();
   // The double-submit CSRF header is only attached for state-changing
   // requests — a GET can't be forged into doing anything, and there's no
@@ -80,6 +92,12 @@ async function platformFetch<T>(path: string, init?: RequestInit): Promise<T> {
       unauthorizedListeners.forEach((l) => l());
     }
     const errBody = await res.json().catch(() => null);
+    if (errBody?.code === "step_up_required" && askToConfirm && !confirmed) {
+      if (await askToConfirm(errBody.details?.method === "password" ? "password" : "code")) {
+        return platformFetch<T>(path, init, true);
+      }
+      throw new PlatformApiError("Cancelled. Nothing was changed.", 403, "step_up_cancelled");
+    }
     throw new PlatformApiError(
       errBody?.message ?? `Request failed (${res.status})`,
       res.status,
@@ -107,10 +125,37 @@ export function platformLogin(email: string, password: string) {
   });
 }
 
-export function platformLoginMfa(mfaToken: string, code: string) {
+export function platformStepUp(proof: { code: string } | { password: string }) {
+  return platformFetch<{ success: boolean }>("/platform-auth/step-up", {
+    method: "POST",
+    body: JSON.stringify(proof),
+  });
+}
+
+export interface PlatformSession {
+  id: number;
+  current: boolean;
+  trusted: boolean;
+  userAgent: string | null;
+  ip: string | null;
+  startedAt: string;
+  lastActiveAt: string;
+  expiresAt: string;
+}
+export function listPlatformSessions() {
+  return platformFetch<PlatformSession[]>("/platform-auth/sessions");
+}
+export function endPlatformSession(id: number) {
+  return platformFetch<{ success: boolean }>(`/platform-auth/sessions/${id}`, { method: "DELETE" });
+}
+export function endOtherPlatformSessions() {
+  return platformFetch<{ ended: number }>("/platform-auth/sessions/end-others", { method: "POST" });
+}
+
+export function platformLoginMfa(mfaToken: string, code: string, trustDevice: boolean) {
   return platformFetch<{ admin: PlatformAdmin }>("/platform-auth/login/mfa", {
     method: "POST",
-    body: JSON.stringify({ mfaToken, code }),
+    body: JSON.stringify({ mfaToken, code, trustDevice }),
   });
 }
 

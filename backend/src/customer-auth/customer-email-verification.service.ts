@@ -116,6 +116,7 @@ export class CustomerEmailVerificationService {
       },
       // The token row's id, not the raw token: the key is stored in clear.
       `customer-email-verify:${customer.id}:${inserted.insertId}`,
+      { sensitive: true },
     );
   }
 

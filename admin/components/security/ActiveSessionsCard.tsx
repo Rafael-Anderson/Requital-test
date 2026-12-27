@@ -34,8 +34,20 @@ export function describeDevice(userAgent: string | null): string {
   return browser ?? os ?? "Unknown device";
 }
 
-export default function ActiveSessionsCard() {
-  const [sessions, setSessions] = useState<StaffSession[] | null>(null);
+// Staff and platform admins have the same screen over different endpoints.
+export interface SessionsAdapter {
+  list: () => Promise<(StaffSession & { trusted?: boolean })[]>;
+  end: (id: string) => Promise<unknown>;
+  endOthers: () => Promise<{ revoked: number }>;
+}
+const STAFF: SessionsAdapter = {
+  list: () => listSessions(),
+  end: (id) => revokeSession(id),
+  endOthers: () => revokeOtherSessions(),
+};
+
+export default function ActiveSessionsCard({ adapter = STAFF }: { adapter?: SessionsAdapter }) {
+  const [sessions, setSessions] = useState<(StaffSession & { trusted?: boolean })[] | null>(null);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
 
@@ -47,7 +59,8 @@ export default function ActiveSessionsCard() {
 
   useEffect(() => {
     let alive = true;
-    listSessions()
+    adapter
+      .list()
       .then((list) => {
         if (!alive) return;
         setSessions(list);
@@ -59,12 +72,12 @@ export default function ActiveSessionsCard() {
     return () => {
       alive = false;
     };
-  }, [reload, toast]);
+  }, [reload, toast, adapter]);
 
   async function revoke(id: string) {
     setBusy(true);
     try {
-      await revokeSession(id);
+      await adapter.end(id);
       toast("Signed out of that device");
       refresh();
     } catch (err) {
@@ -77,7 +90,7 @@ export default function ActiveSessionsCard() {
   async function revokeOthers() {
     setBusy(true);
     try {
-      const { revoked } = await revokeOtherSessions();
+      const { revoked } = await adapter.endOthers();
       toast(revoked === 1 ? "Signed out of 1 other device" : `Signed out of ${revoked} other devices`);
       refresh();
     } catch (err) {
@@ -143,6 +156,11 @@ export default function ActiveSessionsCard() {
                   {s.current && (
                     <span className="ms-2 rounded-full bg-accent/10 px-2 py-0.5 text-xs font-semibold text-accent-text">
                       This device
+                    </span>
+                  )}
+                  {s.trusted && (
+                    <span className="ms-2 rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+                      Trusted
                     </span>
                   )}
                 </TD>

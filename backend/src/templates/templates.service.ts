@@ -82,6 +82,7 @@ export class TemplatesService {
 
   async create(ctx: TenantContext, dto: CreateTemplateDto) {
     this.assertRulesMatchType(dto.type, dto.rules);
+    await this.assertRuleCollection(ctx, dto.rules);
     let insertId: number;
     try {
       const result = await this.db.execute(
@@ -121,6 +122,7 @@ export class TemplatesService {
         effectiveType,
         dto.rules ?? (existing.rules as TemplateRulesDto | null) ?? undefined,
       );
+      await this.assertRuleCollection(ctx, dto.rules);
     }
     // Mirrors the pre-migration semantics exactly: touching type/rules while
     // staying RULE_BASED with no new rules payload leaves the existing rules
@@ -405,6 +407,20 @@ export class TemplatesService {
   }
 
   // ---------- shared helpers ----------
+
+  private async assertRuleCollection(
+    ctx: TenantContext,
+    rules: TemplateRulesDto | undefined,
+  ) {
+    if (rules?.collectionId === undefined) return;
+    const rows = await this.db.query<RowDataPacket[]>(
+      `SELECT id FROM collection WHERE id = ? AND shopId = ?`,
+      [rules.collectionId, ctx.shopId],
+    );
+    if (!rows[0]) {
+      throw new BadRequestException('Choose a collection from the list');
+    }
+  }
 
   private assertRulesMatchType(
     type: 'MANUAL' | 'RULE_BASED' | 'COLLECTION_GROUP',

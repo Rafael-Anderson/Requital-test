@@ -36,6 +36,7 @@ import { CurrencyRatesService } from '../currency-rates/currency-rates.service';
 import { SetCurrencyRateDto } from '../currency-rates/dto/set-currency-rate.dto';
 import { ScanAiUsageService } from '../scan/scan-ai-usage.service';
 import { ScanAiUsageQueryDto, SetScanAiLimitDto } from './dto/set-scan-ai-limit.dto';
+import { RequiresFreshCode } from '../platform-auth/decorators/requires-fresh-code.decorator';
 import { PlatformAdminGuard } from '../platform-auth/guards/platform-admin.guard';
 import { CurrentPlatformAdmin } from '../platform-auth/decorators/current-platform-admin.decorator';
 import type { PlatformAdminContext } from '../platform-auth/guards/platform-admin.guard';
@@ -193,6 +194,7 @@ export class PlatformAdminController {
   // The only recovery for a sole shop admin who lost their device and recovery
   // codes. Response is { success: true } and nothing else.
   @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @RequiresFreshCode()
   @Post('shops/:shopId/users/:userId/reset-2fa')
   resetUserTwoFactor(
     @CurrentPlatformAdmin() admin: PlatformAdminContext,
@@ -206,6 +208,7 @@ export class PlatformAdminController {
     );
   }
 
+  @RequiresFreshCode()
   @Post('shops/:shopId/suspend')
   suspend(
     @CurrentPlatformAdmin() admin: PlatformAdminContext,
@@ -235,6 +238,7 @@ export class PlatformAdminController {
   // silent-refresh (see AuthService.issueImpersonationTokenForShop's own
   // comment: no refreshtoken row is ever created for this token, by
   // design — it must expire on its own like a real login never would).
+  @RequiresFreshCode()
   @Post('shops/:shopId/impersonate')
   async impersonate(
     @CurrentPlatformAdmin() admin: PlatformAdminContext,

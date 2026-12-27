@@ -12,10 +12,22 @@ import type {
 } from 'mysql2/promise';
 import type { JobRow } from '../db/types';
 import type { JobPayload, JobType } from './jobs.types';
-import { isScrubbedPayload, scrubSensitivePayload } from './job-payload-scrub';
+import {
+  isScrubbedPayload,
+  isSensitivePayload,
+  publicPayload,
+  scrubMessagePayload,
+  scrubSensitivePayload,
+} from './job-payload-scrub';
 
 const BASE_BACKOFF_SECONDS = 30;
 const MAX_BACKOFF_SECONDS = 3600;
+
+// A job still 'processing' after this long lost its worker (a restart, a crash).
+const STUCK_AFTER_MINUTES = 30;
+// Past this age it is not sent any more: a late message does more harm than none.
+const RESUME_WITHIN_HOURS = 24;
+const RESUME_SENSITIVE_WITHIN_HOURS = 1;
 
 export type JobRecord = JobRow;
 
@@ -160,10 +172,10 @@ export class JobsService {
     return this.findById(id);
   }
 
-  // `payload` (when the caller has it) lets a sensitive job's secret text go in
-  // the same statement that completes it.
+  // `payload` (when the caller has it) lets a message's text go in the same
+  // statement that completes it.
   async completeJob(id: number, payload?: unknown): Promise<void> {
-    const scrubbed = payload ? scrubSensitivePayload(payload) : payload;
+    const scrubbed = payload ? scrubMessagePayload(payload) : payload;
     if (scrubbed && scrubbed !== payload) {
       await this.db.execute(
         `UPDATE job SET status = 'completed', payload = ?, completedAt = ?, updatedAt = ? WHERE id = ?`,
@@ -212,16 +224,68 @@ export class JobsService {
     );
   }
 
-  async listDeadLetter(shopId: number): Promise<JobRecord[]> {
+  // Jobs whose worker went away while they were running. A recent one is queued
+  // again; an old one, or one that has used its attempts, is parked with the
+  // failed jobs. Each move is a compare-and-swap on the status and the time the
+  // sweep saw, so a job that finishes meanwhile is left alone.
+  async recoverStuck(now = new Date()): Promise<{ resumed: number; parked: number }> {
+    const hoursAgo = (h: number) => new Date(now.getTime() - h * 3600_000);
+    const rows = await this.db.query<(JobRow & RowDataPacket)[]>(
+      `SELECT * FROM job WHERE status = 'processing' AND updatedAt < ? ORDER BY updatedAt LIMIT 200`,
+      [new Date(now.getTime() - STUCK_AFTER_MINUTES * 60_000)],
+    );
+    let resumed = 0;
+    let parked = 0;
+    for (const row of rows) {
+      const job = this.parseJobRow(row);
+      const limit = isSensitivePayload(job.payload)
+        ? RESUME_SENSITIVE_WITHIN_HOURS
+        : RESUME_WITHIN_HOURS;
+      const resume =
+        job.attempts < job.maxAttempts && job.updatedAt > hoursAgo(limit);
+      const res = await this.db.execute(
+        `UPDATE job SET status = ?, payload = ?, lastError = ?, nextAttemptAt = ?, updatedAt = ?
+          WHERE id = ? AND status = 'processing' AND updatedAt = ?`,
+        [
+          resume ? 'pending' : 'dead_letter',
+          JSON.stringify(
+            resume ? job.payload : scrubSensitivePayload(job.payload),
+          ),
+          'Interrupted while running (the server restarted)',
+          now,
+          new Date(),
+          job.id,
+          job.updatedAt,
+        ],
+      );
+      if (res.affectedRows === 0) continue;
+      if (resume) resumed += 1;
+      else parked += 1;
+    }
+    return { resumed, parked };
+  }
+
+  async listDeadLetter(shopId: number) {
     const rows = await this.db.query<(JobRow & RowDataPacket)[]>(
       `SELECT * FROM job WHERE shopId = ? AND status = 'dead_letter' ORDER BY updatedAt DESC`,
       [shopId],
     );
-    // Scrubbed again on the way out: nothing sensitive leaves this endpoint even
-    // if a row somehow reached dead_letter without it.
+    // An explicit allowlist: never the text of a message, a key or a raw row.
     return rows.map((row) => {
-      const parsed = this.parseJobRow(row);
-      return { ...parsed, payload: scrubSensitivePayload(parsed.payload) };
+      const job = this.parseJobRow(row);
+      return {
+        id: job.id,
+        shopId: job.shopId,
+        type: job.type,
+        payload: publicPayload(job.payload),
+        // Its text is gone, so it cannot be sent again from here.
+        retryable: !isScrubbedPayload(job.payload),
+        attempts: job.attempts,
+        maxAttempts: job.maxAttempts,
+        lastError: job.lastError,
+        createdAt: job.createdAt,
+        updatedAt: job.updatedAt,
+      };
     });
   }
 
@@ -253,9 +317,13 @@ export class JobsService {
   }
 
   async dismiss(shopId: number, id: number): Promise<void> {
+    const job = await this.findById(id);
+    if (!job || job.shopId !== shopId) {
+      throw new NotFoundException(`Failed job ${id} not found`);
+    }
     const result = await this.db.execute(
-      `UPDATE job SET status = 'dismissed', updatedAt = ? WHERE id = ? AND shopId = ? AND status = 'dead_letter'`,
-      [new Date(), id, shopId],
+      `UPDATE job SET status = 'dismissed', payload = ?, updatedAt = ? WHERE id = ? AND shopId = ? AND status = 'dead_letter'`,
+      [JSON.stringify(scrubMessagePayload(job.payload)), new Date(), id, shopId],
     );
     if (result.affectedRows === 0) {
       throw new NotFoundException(`Failed job ${id} not found`);

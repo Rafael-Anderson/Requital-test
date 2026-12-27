@@ -71,7 +71,10 @@ async function processOwnEmailJob(idempotencyKey: string) {
       if (job.status === 'pending') {
         await jobsWorker.processJobById(job.id);
       }
-      return findJobByIdempotencyKey(idempotencyKey);
+      // The text is dropped from the row once the message is sent, so what was
+      // sent is what the job held before.
+      const after = await findJobByIdempotencyKey(idempotencyKey);
+      return after && { ...after, payload: job.payload };
     }
     await new Promise((resolve) => setTimeout(resolve, 30));
   }

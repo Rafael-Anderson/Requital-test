@@ -25,7 +25,6 @@ import {
   CUSTOMER_COOKIE_PATH,
   customerCookieNames,
   customerCsrf,
-  legacyCustomerCookies,
 } from './customer-auth.constants';
 import { sessionCookieOptions } from '../common/cookies';
 
@@ -142,11 +141,6 @@ export class CustomerAuthController {
     if (names) {
       for (const name of [names.access, names.refresh, names.csrf]) {
         res.clearCookie(name, sessionCookieOptions(CUSTOMER_COOKIE_PATH));
-      }
-      for (const { name, path } of legacyCustomerCookies(
-        shopSlug.toLowerCase(),
-      )) {
-        res.clearCookie(name, sessionCookieOptions(path));
       }
     }
     return { success: true };

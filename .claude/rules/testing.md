@@ -14,6 +14,7 @@ paths:
 - Third parties stay silent under `NODE_ENV=test` unless the spec installs a fake: `UdoraHttp.useFetch`, `NoonHttp.useFetch`, `ShopifyHttp.useFetch`, `useAnthropicFetchForTests`, `provider.api.fetchImpl` (Deliveroo). Opt-in switches: `PAYMENT_AUTOTEST_IN_TESTS`, `WHATSAPP_AUTOTEST_IN_TESTS`, `PASSWORD_POLICY_IN_TESTS`, `THROTTLE_IN_TESTS`.
 - Outside production every provider call is refused (`backend/src/common/outbound-guard.ts`, `OutboundBlockedError`) unless `ALLOW_OUTBOUND_PROVIDERS` names it, for example `ALLOW_OUTBOUND_PROVIDERS=deliveroo`. Name one only for a deliberate live check: background jobs then use every enabled connection in the local database, leftovers of old specs included. A new provider call goes through `outboundFetch('<provider>')`; `tools/check-outbound-guard.js` checks it.
 - `RESEND_API_KEY=test` keeps email local.
+- `cross-shop-ids.e2e` calls every staff route that has an id with another shop's row. A new route with an id needs its table named in `TABLES` there.
 - A spec that runs as `NODE_ENV=production` needs a strong password and `PASSWORD_BREACH_CHECK=off`.
 - The staff bearer-token fallback in `AuthGuard` exists for Jest only.
 - CI's database user cannot read `performance_schema`, and a socket address may be `::ffff:127.0.0.1`.

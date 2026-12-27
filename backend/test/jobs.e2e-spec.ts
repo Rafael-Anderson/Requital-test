@@ -388,6 +388,58 @@ describe('Job queue (e2e)', () => {
     });
   });
 
+  describe('jobs whose worker went away', () => {
+    const stuck = async (
+      key: string,
+      hoursAgo: number,
+      extra: { sensitive?: boolean; attempts?: number } = {},
+    ) => {
+      const job = await jobsService.enqueue(
+        shopAId,
+        'send_email',
+        { to: 'a@b.com', subject: 'Hello', bodyText: 'https://x/SECRET-LINK' },
+        `stuck-${key}-${runId}`,
+        { sensitive: extra.sensitive },
+      );
+      await db.execute(
+        `UPDATE job SET status = 'processing', attempts = ?, updatedAt = ? WHERE id = ?`,
+        [extra.attempts ?? 1, new Date(Date.now() - hoursAgo * 3600_000), job.id],
+      );
+      return job.id;
+    };
+
+    it('sends a recent one again and parks the rest, without their links', async () => {
+      const running = await stuck('running', 0.1);
+      const recent = await stuck('recent', 2);
+      const old = await stuck('old', 30);
+      const spent = await stuck('spent', 2, { attempts: 5 });
+      const oldLink = await stuck('link', 2, { sensitive: true });
+      await jobsService.recoverStuck();
+
+      const status = async (id: number) => (await getJob(id)).status;
+      expect(await status(running)).toBe('processing');
+      expect(await status(recent)).toBe('pending');
+      expect((await getJob(recent)).attempts).toBe(1);
+      expect(await status(old)).toBe('dead_letter');
+      expect(await status(spent)).toBe('dead_letter');
+      expect(await status(oldLink)).toBe('dead_letter');
+      expect(JSON.stringify((await getJob(oldLink)).payload)).not.toContain(
+        'SECRET-LINK',
+      );
+
+      const listed = await jobsService.listDeadLetter(shopAId);
+      expect(JSON.stringify(listed)).not.toContain('SECRET-LINK');
+      expect(listed.find((j) => j.id === oldLink)!.retryable).toBe(false);
+      expect(listed.find((j) => j.id === old)!.retryable).toBe(true);
+      // Only this shop's own, and dismissing one drops its text for good.
+      await jobsService.dismiss(shopAId, old);
+      expect(JSON.stringify((await getJob(old)).payload)).not.toContain(
+        'SECRET-LINK',
+      );
+      await jobsService.completeJob(recent);
+    });
+  });
+
   describe('scheduler cross-instance lock', () => {
     it('two racing calls for the same schedule name run the locked function exactly once', async () => {
       const lockName = `test-sweep-${runId}`;

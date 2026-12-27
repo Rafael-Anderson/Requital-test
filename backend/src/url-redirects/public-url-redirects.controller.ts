@@ -51,8 +51,9 @@ export class PublicUrlRedirectsController {
   }
 
   // The shop's whole resolved map, ETag-versioned, for storefront/proxy.ts.
-  // NOT throttled: its one legitimate caller is the storefront server itself,
-  // so every request arrives from one IP (same reason as GET /domains/resolve).
+  // On the default limit: the storefront server signs its calls, so each shop's
+  // map has its own bucket (common/internal-auth.ts); anyone else shares theirs
+  // with the rest of their own requests.
   @Public()
   @Get('redirects/map')
   async map(

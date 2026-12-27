@@ -220,7 +220,12 @@ describe('JobsService — payload parsing (LONGTEXT, not a real JSON column)', (
 
     const [result] = await service.listDeadLetter(10);
 
-    expect(result.payload).toEqual(SAMPLE_PAYLOAD);
+    // Never the text: only who it was for and the subject.
+    expect(result.payload).toEqual({
+      to: SAMPLE_PAYLOAD.to,
+      subject: SAMPLE_PAYLOAD.subject,
+    });
+    expect(result).not.toHaveProperty('idempotencyKey');
   });
 
   it('leaves an already-object payload untouched (defensive — never double-parses)', async () => {
@@ -251,10 +256,11 @@ describe('JobsService.retry / dismiss — tenant scoping', () => {
 
   it('dismiss only succeeds when the job belongs to the given shopId', async () => {
     const db = createMockDb();
-    db.execute.mockResolvedValue({ affectedRows: 0 });
+    db.query.mockResolvedValue([fakeJob({ id: 1 })]);
     const service = new JobsService(db);
 
     await expect(service.dismiss(999, 1)).rejects.toThrow(NotFoundException);
+    expect(db.execute).not.toHaveBeenCalled();
   });
 
   it('retry succeeds and resets attempts when scoped correctly', async () => {
@@ -296,11 +302,23 @@ describe('JobsService sensitive payloads', () => {
     expect(JSON.parse(params[0] as string)).toMatchObject({ scrubbed: true });
   });
 
-  it('completeJob leaves an ordinary payload alone', async () => {
+  it('completeJob drops the text of any sent message', async () => {
+    const db = createMockDb();
+    db.execute.mockResolvedValue({ affectedRows: 1 });
+    await new JobsService(db).completeJob(3, SECRET);
+    const params = db.execute.mock.calls[0][1] as unknown[];
+    expect(JSON.parse(params[0] as string)).toMatchObject({
+      to: SECRET.to,
+      body: '[scrubbed]',
+      scrubbed: true,
+    });
+  });
+
+  it('completeJob leaves a job that is not a message alone', async () => {
     const db = createMockDb();
     db.execute.mockResolvedValue({ affectedRows: 1 });
     const service = new JobsService(db);
-    await service.completeJob(3, SECRET);
+    await service.completeJob(3, { shopId: 1, orderId: 2 });
     expect(db.execute.mock.calls[0][0]).not.toContain('payload = ?');
   });
 

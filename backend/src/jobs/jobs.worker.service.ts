@@ -84,6 +84,15 @@ export class JobsWorkerService {
     await this.drain(POLL_INTERVAL_MS);
   }
 
+  @Interval(5 * 60_000)
+  async sweepStuck(): Promise<void> {
+    if (process.env.NODE_ENV === 'test') return;
+    const { resumed, parked } = await this.jobsService.recoverStuck();
+    if (resumed || parked) {
+      logger.warn('picked up jobs whose worker went away', { resumed, parked });
+    }
+  }
+
   // Returns how many jobs it actually processed this tick — the live
   // @Interval caller ignores it, but jobs.e2e-spec.ts and other e2e specs
   // use it to drain the full due-queue deterministically (loop until 0)

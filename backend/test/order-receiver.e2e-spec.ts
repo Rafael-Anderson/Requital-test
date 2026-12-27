@@ -343,8 +343,9 @@ describe('Order receiver (e2e)', () => {
       while (Date.now() < deadline) {
         const job = await findJob(key);
         if (job) {
+          // Its text as queued: it is removed from the row once the email is sent.
           if (job.status === 'pending') await worker.processJobById(job.id);
-          return (await findJob(key))!.payload as EmailPayload;
+          return job.payload as EmailPayload;
         }
         await new Promise((r) => setTimeout(r, 30));
       }
