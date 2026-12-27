@@ -629,7 +629,7 @@ export default function ProductDetailClient({
           </div>
           {cartMode !== "contact" && quantity >= orderCap && (displayStock ?? Infinity) > orderCap && (
             <p className="mt-1 text-xs text-zinc-500">
-              {product.isGiftCard ? t("Maximum {orderCap} gift cards per order", { orderCap }) : t("Maximum {orderCap} per order", { orderCap })}
+              {product.isGiftCard ? t("Maximum {n} gift cards per order", { n: orderCap }) : t("Maximum {n} per order", { n: orderCap })}
             </p>
           )}
 

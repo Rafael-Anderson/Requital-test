@@ -367,6 +367,15 @@ describe('in English and Arabic together', () => {
     expect(html).toContain('رقم التسجيل الضريبي: 100123456700003');
   });
 
+  it('is a tax invoice in both languages when it was issued as one', () => {
+    const title = (h: string) => /<p class="doc-title">(.*)<\/p>/.exec(h)![1];
+    expect(title(renderInvoiceHtml(data({ arabic: words, taxInvoice: true })))).toBe(
+      'Tax Invoice <span class="ar" lang="ar" dir="rtl">فاتورة ضريبية</span>',
+    );
+    expect(title(renderInvoiceHtml(data({ taxInvoice: true })))).toBe('Tax Invoice');
+    expect(title(renderInvoiceHtml(data({ shopTrn: '100123456700003' })))).toBe('Invoice');
+  });
+
   it('changes no figure', () => {
     const figures = (h: string) => h.replace(/<style>[\s\S]*<\/style>/, '').match(/AED [\d.]+/g);
     expect(figures(renderInvoiceHtml(data({ arabic: {} })))).toEqual(figures(renderInvoiceHtml(data())));

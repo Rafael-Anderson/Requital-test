@@ -82,6 +82,8 @@ export function serverText(message: string): string {
   if (Object.hasOwn(arabic, message)) return inArabic(message);
   shapes ??= Object.keys(arabic)
     .filter((english) => english.includes("{"))
+    // The most words first: "Maximum {n} per order" also fits "Maximum 50 different items per order".
+    .sort((a, b) => b.replace(/\{\w+\}/g, "").length - a.replace(/\{\w+\}/g, "").length)
     .map((english) => {
       const names: string[] = [];
       const shape = english

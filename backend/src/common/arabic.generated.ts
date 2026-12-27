@@ -157,6 +157,7 @@ export const ARABIC: Record<string, string | Record<string, string>> = {
   "Item": "المنتج",
   "Qty": "الكمية",
   "Price": "السعر",
+  "Tax Invoice": "فاتورة ضريبية",
   "Email me before the dates I choose. {shop} sends one email per date each year, and I can stop them at any time.": "راسلوني قبل المناسبات التي أختارها. يرسل {shop} رسالة واحدة لكل مناسبة في السنة، ويمكنني إيقافها في أي وقت.",
   "I agree to receive marketing emails from {shop}, such as offers and news. I can withdraw this at any time.": "أوافق على استلام رسائل تسويقية بالبريد الإلكتروني من {shop}، مثل العروض والأخبار. يمكنني سحب موافقتي في أي وقت.",
   "I agree to receive marketing WhatsApp messages from {shop}, such as offers and news. I can withdraw this at any time.": "أوافق على استلام رسائل تسويقية عبر واتساب من {shop}، مثل العروض والأخبار. يمكنني سحب موافقتي في أي وقت.",
@@ -212,5 +213,3 @@ export const THEME_TEXTS: Record<string, string> = {
   "Our products": "منتجاتنا",
   "Our brands": "علاماتنا التجارية"
 };
-
-export const ARABIC_REVIEWED: boolean = false;

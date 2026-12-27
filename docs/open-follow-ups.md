@@ -90,6 +90,12 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 - Salla and Zid import columns were inferred from public docs, never from a real export.
 - Provider wire formats never checked live: TikTok, Snap, Resend domains, Tabby/Tamara/PayPal failure paths.
 
+## Arabic
+
+- Stripe's own payment page opens in English for a shopper reading Arabic. Stripe added Arabic in a later API version, so it needs the Stripe package and API version upgraded for the shops' payments, with a full payment test.
+- AI translation drafts for the owner's own texts (products, pages, menu). Always shown as a draft to approve, never published by itself.
+- Credit notes of a shop with a TRN are titled "Credit Note", not "Tax Credit Note". Ask an accountant.
+
 ## Front ends
 
 - Bio-links reorder is drag only and does not work by touch.

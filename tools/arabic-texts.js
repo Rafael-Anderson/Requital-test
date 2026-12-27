@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Every text a shopper reads, with its Arabic beside its English, is in ONE file:
-//   i18n/shopper-arabic.json   { "reviewed": false, "sections": { "Cart": { "English": "Arabic" } } }
+//   i18n/shopper-arabic.json   { "sections": { "Cart": { "English": "Arabic" } } }
 // A native speaker checks i18n/shopper-arabic.csv (the same texts, opens in Excel).
 //
 //   node tools/arabic-texts.js --write        after changing the file: writes the copies the
@@ -88,8 +88,8 @@ function textsOf(app) {
 
 const readMaster = () => JSON.parse(fs.readFileSync(MASTER, 'utf8'));
 const allTexts = (m) => Object.values(m.sections).flatMap((s) => Object.entries(s));
-const generated = (entries, theme, more = '') =>
-  `// Written by tools/arabic-texts.js from i18n/shopper-arabic.json. Do not edit.\nexport const ARABIC: Record<string, string | Record<string, string>> = ${JSON.stringify(Object.fromEntries(entries), null, 2)};\n\nexport const THEME_TEXTS: Record<string, string> = ${JSON.stringify(theme, null, 2)};\n${more}`;
+const generated = (entries, theme) =>
+  `// Written by tools/arabic-texts.js from i18n/shopper-arabic.json. Do not edit.\nexport const ARABIC: Record<string, string | Record<string, string>> = ${JSON.stringify(Object.fromEntries(entries), null, 2)};\n\nexport const THEME_TEXTS: Record<string, string> = ${JSON.stringify(theme, null, 2)};\n`;
 
 function csvOf(m) {
   const q = (v) => `"${String(v).replace(/"/g, '""')}"`;
@@ -150,9 +150,7 @@ function build(only) {
       used.add(en);
       if (!master.has(en) && (!only || only === app)) missing.push(`${where}  ${JSON.stringify(en)}`);
     }
-    out[APPS[app].out] = generated(entries.filter(([en]) => found.has(en) || (app === 'storefront' && server.has(en))), theme,
-      // The admin tells the owner whether a native speaker has approved the file.
-      app === 'backend' ? `\nexport const ARABIC_REVIEWED: boolean = ${m.reviewed === true};\n` : '');
+    out[APPS[app].out] = generated(entries.filter(([en]) => found.has(en) || (app === 'storefront' && server.has(en))), theme);
   }
   for (const en of master.keys()) if (!used.has(en) && !server.has(en)) problems.push(`no longer used: ${en}`);
   // The theme builder shows the owner which of our words are used until they write their own.

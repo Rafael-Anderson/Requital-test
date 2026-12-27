@@ -151,6 +151,32 @@ describe('Platform settings keys (e2e)', () => {
       await call(s, 'get', '/platform-admin/settings/keys').expect(200),
     );
 
+  it('has switches for every shop: off by default, audited, and only for platform admins', async () => {
+    const name = 'arabic_texts_approved';
+    const [was] = await db.query<RowDataPacket[]>(`SELECT enabled FROM platformswitch WHERE name = ?`, [name]);
+    await db.execute(`DELETE FROM platformswitch WHERE name = ?`, [name]);
+    const admin = await newAdmin('switches');
+    const s = await session(admin.email);
+    const now = async () =>
+      body<{ name: string; enabled: boolean; updatedBy: string | null }[]>(
+        await call(s, 'get', '/platform-admin/switches').expect(200),
+      ).find((i) => i.name === name)!;
+    try {
+      expect(await now()).toMatchObject({ enabled: false, updatedBy: null });
+      await call(s, 'put', `/platform-admin/switches/${name}`).send({ enabled: true }).expect(200);
+      expect(await now()).toMatchObject({ enabled: true, updatedBy: 'switches admin' });
+      await call(s, 'put', '/platform-admin/switches/nothing').send({ enabled: true }).expect(404);
+      const [entry] = await db.query<RowDataPacket[]>(
+        `SELECT metadata FROM platformauditlogentry WHERE platformAdminId = ? AND action = 'platform_switch.set'`,
+        [admin.id],
+      );
+      expect(entry.metadata).toEqual({ name, enabled: true });
+      await http().get('/platform-admin/switches').expect(404);
+    } finally {
+      await db.execute(`UPDATE platformswitch SET enabled = ? WHERE name = ?`, [Boolean(was?.enabled), name]);
+    }
+  });
+
   it('is platform-admin only: a merchant session and no session both get 404', async () => {
     const slug = `pk${runId}`;
     const signup = await http()

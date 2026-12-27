@@ -64,6 +64,14 @@ export function languageFor(
   return Number(arabicFirst ?? 0) ? 'ar' : 'en';
 }
 
+// The language of an email about an order: the one it was placed in, also after the shop
+// turned Arabic off. An address in that email still follows languageFor(), because the
+// Arabic pages are gone then.
+export const orderLanguage = (
+  shop: object,
+  stored: string | null | undefined,
+): ShopperLanguage => (stored === 'ar' ? 'ar' : languageFor(shop, stored));
+
 // The same for an email sent because of what a shopper just did on the site.
 export const languageOfRequest = (shop: {
   arabicEnabled?: unknown;

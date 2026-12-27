@@ -561,7 +561,7 @@ ${renderPeopleBlockHtml(
     }
 
     if (!flags.notify_email || !order.customerEmail) return;
-    const { lang, shopName: shopDisplayName } = await loadOrderLanguage(
+    const { lang, linkLang, shopName: shopDisplayName } = await loadOrderLanguage(
       this.db,
       shopId,
       order.id,
@@ -574,7 +574,7 @@ ${renderPeopleBlockHtml(
         customDomainStatus: shop.customDomainStatus as string | null,
       },
       `/survey?token=${token}`,
-      lang,
+      linkLang,
     );
     const t = say(lang);
     const number = order.shopOrderNumber;
@@ -641,7 +641,7 @@ ${renderPeopleBlockHtml(
     if (!row || !row.customerEmail) return;
     if (!(await this.features.isEnabled(shopId, 'notify_email'))) return;
 
-    const { lang, shopName: shopDisplayName } = await loadOrderLanguage(
+    const { lang, linkLang, shopName: shopDisplayName } = await loadOrderLanguage(
       this.db,
       shopId,
       orderId,
@@ -654,7 +654,7 @@ ${renderPeopleBlockHtml(
         customDomainStatus: row.customDomainStatus as string | null,
       },
       `/survey?token=${row.token as string}`,
-      lang,
+      linkLang,
     );
     const t = say(lang);
     const number = row.shopOrderNumber as number;

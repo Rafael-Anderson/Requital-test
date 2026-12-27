@@ -3,6 +3,7 @@ import { join } from 'path';
 import {
   layOut,
   languageFor,
+  orderLanguage,
   say,
   slotText,
   withoutMarks,
@@ -49,6 +50,13 @@ describe('the texts a shopper reads', () => {
     expect(languageFor({ ...on, arabicFirst: 1 }, null)).toBe('ar');
     expect(languageFor({ ...on, arabicFirst: 1 }, 'en')).toBe('en');
     expect(languageFor({ arabicEnabled: 0, arabicFirst: 1 }, 'ar')).toBe('en');
+  });
+
+  it('of an order stay Arabic after the shop turned Arabic off', () => {
+    const off = { arabicEnabled: 0, arabicFirst: 1 };
+    expect(orderLanguage(off, 'ar')).toBe('ar');
+    expect(orderLanguage(off, 'en')).toBe('en');
+    expect(orderLanguage(off, null)).toBe('en');
   });
 
   it('are laid out right to left without space between the letters', () => {

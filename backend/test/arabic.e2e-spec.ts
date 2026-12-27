@@ -4,6 +4,10 @@ import request from 'supertest';
 import type { App } from 'supertest/types';
 import type { RowDataPacket } from 'mysql2/promise';
 import type { DatabaseService } from '../src/database/database.service';
+import {
+  loadOrderEmailData,
+  loadOrderLanguage,
+} from '../src/orders/order-email-data';
 import { body, bootApp, makeFixtures, type W5Shop } from './helpers/w5-fixture';
 
 // A shop in two languages: what is off stays exactly as it was, what is missing stays
@@ -43,6 +47,13 @@ describe('Arabic (e2e)', () => {
       ).expect(200),
     ).data;
 
+  // What a platform admin does for one shop before the texts are approved.
+  const letIn = (shopId: number) =>
+    db.execute(
+      `INSERT INTO shopfeatureoverride (shopId, featureKey, enabled) VALUES (?, 'arabic_early_access', 1)`,
+      [shopId],
+    );
+
   async function arabicShop(prefix: string, on = true) {
     const shop = await fx.setupShop(prefix);
     const product = await fx.stockedProduct(shop, 50, {
@@ -54,10 +65,12 @@ describe('Arabic (e2e)', () => {
       [product.id],
     );
     await fx.publish(shop);
-    if (on)
+    if (on) {
+      await letIn(shop.shopId);
       await owner(request(http()).patch('/shop'), shop)
         .send({ arabicEnabled: true })
         .expect(200);
+    }
     return { shop, product, slug: row.slug as string };
   }
 
@@ -77,6 +90,56 @@ describe('Arabic (e2e)', () => {
       [shop.shopId],
     );
     expect(stored.language).toBe('en');
+  });
+
+  it('is locked until a platform admin approves the texts, and owners can write meanwhile', async () => {
+    const approve = (enabled: boolean) =>
+      db.execute(
+        `INSERT INTO platformswitch (name, enabled) VALUES ('arabic_texts_approved', ?)
+         ON DUPLICATE KEY UPDATE enabled = VALUES(enabled)`,
+        [enabled],
+      );
+    const [was] = await db.query<RowDataPacket[]>(
+      `SELECT enabled FROM platformswitch WHERE name = 'arabic_texts_approved'`,
+    );
+    const { shop, product } = await arabicShop('ar-lock', false);
+    const patch = (body: object, status: number) =>
+      owner(request(http()).patch('/shop'), shop).send(body).expect(status);
+    const summary = async () =>
+      body<Row>(
+        await owner(
+          request(http()).get('/translations/summary'),
+          shop,
+        ).expect(200),
+      );
+    try {
+      await approve(false);
+      expect(await summary()).toMatchObject({
+        approved: false,
+        mayTurnOn: false,
+      });
+      const refused = await patch({ arabicEnabled: true }, 400);
+      expect(body<Row>(refused).message).toContain('not available yet');
+      await patch({ invoiceBilingual: true }, 400);
+      // Nothing else in the settings is held back, and the texts can be written.
+      await patch({ arabicFirst: false, arabicEnabled: false }, 200);
+      await save(shop, [{ key: `product:${product.id}:name`, ar: 'ورد' }]);
+
+      await approve(true);
+      expect(await summary()).toMatchObject({
+        approved: true,
+        mayTurnOn: true,
+      });
+      await patch({ arabicEnabled: true }, 200);
+      // Taking the approval back leaves a shop that sells in Arabic alone.
+      await approve(false);
+      await patch({ arabicEnabled: true, arabicFirst: true }, 200);
+      expect((await read(`/public/${shop.slug}`)).arabic).toEqual({
+        first: true,
+      });
+    } finally {
+      await approve(Boolean(was?.enabled));
+    }
   });
 
   it('answers in Arabic where there is some and in English where there is none', async () => {
@@ -304,6 +367,25 @@ describe('Arabic (e2e)', () => {
     expect(english.subject).toMatch(/^Order confirmation #\d+$/);
     expect(english.html).toContain('Red Roses');
     expect(english.html).not.toContain('/ar/orders/');
+
+    // Arabic off: the order keeps its language, and its links lead to a page that exists.
+    const orders = await db.query<RowDataPacket[]>(
+      `SELECT id FROM \`order\` WHERE shopId = ? ORDER BY id`,
+      [shop.shopId],
+    );
+    await owner(request(http()).patch('/shop'), shop)
+      .send({ arabicEnabled: false })
+      .expect(200);
+    const [ar, en] = await Promise.all(
+      orders.map((o) => loadOrderEmailData(db, shop.shopId, o.id as number)),
+    );
+    expect(ar).toMatchObject({ lang: 'ar', rtl: true });
+    expect(ar!.lines[0].name).toBe('ورد أحمر');
+    expect(ar!.trackUrl).not.toContain('/ar/');
+    expect(en).toMatchObject({ lang: 'en', rtl: false });
+    expect(
+      await loadOrderLanguage(db, shop.shopId, orders[0].id as number),
+    ).toMatchObject({ lang: 'ar', linkLang: 'en' });
   });
 
   it('prints the invoice in both languages only when asked, and freezes it', async () => {
@@ -329,6 +411,9 @@ describe('Arabic (e2e)', () => {
     expect(first).toContain('فاتورة');
     expect(first).toContain('ورد أحمر');
     expect(first).toContain('TRN: 100123456700003');
+    expect(first).toContain(
+      'Tax Invoice <span class="ar" lang="ar" dir="rtl">فاتورة ضريبية</span>',
+    );
     await owner(request(http()).patch('/shop'), shop)
       .send({ invoiceBilingual: false })
       .expect(200);

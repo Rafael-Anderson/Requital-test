@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ArabicSection from "./ArabicSection";
+import ArabicSwitches from "./ArabicSwitches";
 import ArabicTexts from "./ArabicTexts";
 import { ToastProvider } from "@/components/ui/Toast";
 import { useArabicEditor } from "@/lib/useArabicEditor";
 import type { TranslationItem, TranslationSummary } from "@/lib/types";
 
 vi.mock("@/lib/api", () => ({
+  updateShop: vi.fn(),
   listTranslations: vi.fn(),
   saveTranslations: vi.fn(),
   getEntityTranslations: vi.fn(),
@@ -21,6 +23,7 @@ import {
   listTranslations,
   previewTranslationImport,
   saveTranslations,
+  updateShop,
 } from "@/lib/api";
 
 afterEach(cleanup);
@@ -42,7 +45,8 @@ const item = (id: number, en: string, ar = "", extra: Partial<TranslationItem> =
 const summary: TranslationSummary = {
   enabled: true,
   first: false,
-  reviewed: false,
+  approved: false,
+  mayTurnOn: false,
   groups: [
     { key: "products", label: "Products", total: 2, missing: 1, outdated: 0 },
     { key: "collections", label: "Collections", total: 1, missing: 0, outdated: 0 },
@@ -56,6 +60,46 @@ const texts = (onSaved = vi.fn()) => {
   );
   return onSaved;
 };
+
+describe("the switch", () => {
+  const show = (over: { on?: boolean; approved: boolean; mayTurnOn: boolean }) =>
+    render(
+      <ToastProvider>
+        <ArabicSwitches
+          value={{ arabicEnabled: !!over.on, arabicFirst: false, invoiceBilingual: false }}
+          approved={over.approved}
+          mayTurnOn={over.mayTurnOn}
+          missing={0}
+          onChange={vi.fn()}
+        />
+      </ToastProvider>,
+    );
+  const theSwitch = () => screen.getByRole("switch", { name: "Sell in English and Arabic" }) as HTMLButtonElement;
+
+  it("is locked, with the reason beside it, until the texts are approved", () => {
+    show({ approved: false, mayTurnOn: false });
+    expect(theSwitch().disabled).toBe(true);
+    expect(document.getElementById(theSwitch().getAttribute("aria-describedby")!)?.textContent).toMatch(/You can't turn this on yet.*already write/);
+  });
+
+  it("opens for a shop let in early, which is told the texts are not checked", async () => {
+    show({ approved: false, mayTurnOn: true });
+    expect(theSwitch().disabled).toBe(false);
+    await userEvent.click(theSwitch());
+    expect(updateShop).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByRole("button", { name: "Turn on Arabic" }));
+    await waitFor(() => expect(updateShop).toHaveBeenCalledWith({ arabicEnabled: true }));
+  });
+
+  it("turns on without a question once approved, and never locks a shop that has it on", async () => {
+    show({ approved: true, mayTurnOn: true });
+    await userEvent.click(theSwitch());
+    await waitFor(() => expect(updateShop).toHaveBeenCalledWith({ arabicEnabled: true }));
+    cleanup();
+    show({ on: true, approved: false, mayTurnOn: false });
+    expect(theSwitch().disabled).toBe(false);
+  });
+});
 
 describe("the owner's own texts", () => {
   beforeEach(() => {

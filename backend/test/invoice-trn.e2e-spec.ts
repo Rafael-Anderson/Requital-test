@@ -32,6 +32,7 @@ describe('The tax registration number', () => {
     };
     const before = await print('INVOICE', (await fx.deliveryOrder(shop)).id);
     expect(await before()).not.toContain('TRN');
+    expect(await before()).toContain('<p class="doc-title">Invoice</p>');
 
     await fx
       .r()
@@ -45,12 +46,23 @@ describe('The tax registration number', () => {
     const next = (await fx.deliveryOrder(shop)).id;
     const invoice = await print('INVOICE', next);
     expect(await invoice()).toContain('TRN: 100234567890003');
+    expect(await invoice()).toContain('<p class="doc-title">Tax Invoice</p>');
     expect(await (await print('PACKING_SLIP', next))()).not.toContain('TRN');
     // A document already given to a customer keeps what it said.
     expect(await before()).not.toContain('TRN');
+    expect(await before()).not.toContain('Tax Invoice');
 
     await fx.r().patch('/shop').set(auth).send({ trn: '' }).expect(200);
     expect(await invoice()).toContain('TRN: 100234567890003');
+    expect(await invoice()).toContain('Tax Invoice');
+    // One issued with a TRN before the title existed keeps its old title.
+    await fx.db.execute(
+      `UPDATE invoice SET snapshotJson = JSON_REMOVE(snapshotJson, '$.taxInvoice')
+        WHERE shopId = ? AND orderId = ? AND type = 'INVOICE'`,
+      [shop.shopId, next],
+    );
+    expect(await invoice()).toContain('TRN: 100234567890003');
+    expect(await invoice()).toContain('<p class="doc-title">Invoice</p>');
     const cleared = await fx.r().get('/shop').set(auth).expect(200);
     expect((cleared.body as { trn: string | null }).trn).toBeNull();
   });

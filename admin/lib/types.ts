@@ -5195,8 +5195,10 @@ export type TranslatedType = "product" | "collection" | "policypage" | "template
 export interface TranslationSummary {
   enabled: boolean;
   first: boolean;
-  // Whether a native speaker has approved the texts Requital wrote itself.
-  reviewed: boolean;
+  // Whether Requital has approved the Arabic it wrote itself, and whether this shop may
+  // turn Arabic on (approved, or let in early for a test).
+  approved: boolean;
+  mayTurnOn: boolean;
   groups: { key: TranslationGroup; label: string; total: number; missing: number; outdated: number }[];
 }
 

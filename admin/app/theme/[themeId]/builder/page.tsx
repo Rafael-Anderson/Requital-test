@@ -177,8 +177,8 @@ export default function ThemeBuilderPage() {
           {phone && !(showPanel && opened) && (
             <div className="flex shrink-0 items-center justify-between border-b border-border bg-surface px-3 py-1.5 dark:border-white/10 dark:bg-zinc-900">
               <PreviewPageSelector previewPath={editor.previewPath} setPreviewPath={editor.setPreviewPath} />
-              {shop.arabicEnabled && <LanguageChoice editor={editor} />}
-              {!proposal && !shop.arabicEnabled && <span className="ms-3 truncate text-sm text-text-muted">Tap a part to change it</span>}
+              {(shop.arabicEnabled || editor.arabic) && <LanguageChoice editor={editor} />}
+              {!proposal && !shop.arabicEnabled && !editor.arabic && <span className="ms-3 truncate text-sm text-text-muted">Tap a part to change it</span>}
             </div>
           )}
           <div className="min-h-0 flex-1 md:h-full">

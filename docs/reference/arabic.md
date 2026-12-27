@@ -4,7 +4,7 @@ A shop can sell in English and Arabic. The owner turns it on (`shop.arabicEnable
 
 ## Our own texts
 
-Every text a shopper reads is in one file, `i18n/shopper-arabic.json`, with its Arabic beside its English. `i18n/shopper-arabic.csv` is the same list for a native speaker. `"reviewed": false` says that nobody has approved it yet, and the admin shows that next to the switch.
+Every text a shopper reads is in one file, `i18n/shopper-arabic.json`, with its Arabic beside its English. `i18n/shopper-arabic.csv` is the same list for a native speaker. Whether they are approved is a switch in Platform admin (see "Approval" below).
 
 - In the code the English is the key: `t('Add to cart')`. `tn(n, 'one item', '{n} items')` for counts (Arabic has up to six forms), `msg('...')` for a text that is stored first and said later. `Home||address` tells two meanings of one English word apart; the part after `||` is never shown.
 - After changing the file run `node tools/arabic-texts.js --write`. It writes `backend/src/common/arabic.generated.ts` and `storefront/lib/i18n/arabic.generated.ts`, each with only the texts that app uses.
@@ -30,7 +30,7 @@ An order keeps the English name a product had when it was bought. The Arabic nam
 
 - The storefront adds `lang=ar` to its API calls. `RequestLanguageMiddleware` takes it off the address before any DTO sees it; `requestLanguage()` reads it.
 - `order.language` is stored when the order is placed, and `customer`, `abandonedcart` and `notifysubscription` keep theirs. NULL means unknown.
-- Emails use the row's language (`languageFor`), never the request's, because a job has none. A shop that turned Arabic off writes English again. A shop with `defaultLanguage = 'ar'` and Arabic off keeps what it had before: English labels laid out right to left.
+- Emails use the row's language (`languageFor`), never the request's, because a job has none. A shop that turned Arabic off writes English again, except about an order that was placed in Arabic (`orderLanguage`): its emails stay Arabic, while the addresses in them are English, because `/ar` is a 404 by then. A shop with `defaultLanguage = 'ar'` and Arabic off keeps what it had before: English labels laid out right to left.
 - A campaign's footer follows the language the owner wrote the body in.
 - Time slots ("10:00 AM - 11:00 AM") are names in the database. Only their look changes (`slotText`).
 
@@ -54,7 +54,14 @@ Arabic is searched with its usual spelling differences folded together (`src/tra
 - Settings > Arabic (`/settings/storefront/arabic`): the switches (owner only) and every text of the owner's with its English, what is missing, and what changed in English since. A store manager can write texts but not turn Arabic on. Download and Upload move all of it as one CSV; an empty cell never removes Arabic.
 - The same Arabic is in the product, collection, page and option group forms (`useArabicEditor`, `ArabicSection`), saved by the form's own Save after the English. It shows only for a saved row in a shop with Arabic on.
 - The products CSV has `Name (Arabic)` and `Description (Arabic)`. Blank leaves the Arabic alone.
-- Theme builder: the language choice above the preview shows the shop in Arabic and lists every text of the theme with its English (`lib/theme/arabic.ts`). It is part of the draft: undo, history and publish work as for the English. Colours, photos and layout are shared.
-- "Not checked yet" shows until `reviewed` is `true` in `i18n/shopper-arabic.json`.
+- Theme builder: the language choice above the preview (with Arabic off: "Write Arabic texts" in the menu) shows the shop in Arabic and lists every text of the theme with its English (`lib/theme/arabic.ts`). It is part of the draft: undo, history and publish work as for the English. Colours, photos and layout are shared.
+
+## Approval
+
+No shop can turn Arabic (or the two-language invoice) on until a platform admin has turned on "Arabic shopper texts approved" in Platform admin > Settings (`platformswitch`, name `arabic_texts_approved`, no row = off, audited). One shop can be let in early with the feature `arabic_early_access` on its page in Platform admin. The server checks it (`ArabicAccessService`), and only for off to on: a shop that already sells in Arabic keeps it if the approval is taken back. Meanwhile the owner sees the locked switch with its reason and can write every text in Settings > Arabic.
+
+## Invoice title
+
+An invoice issued while the shop has a TRN is titled "Tax Invoice" (`taxInvoice` in the frozen snapshot). Without that mark, so on every invoice issued before, it stays "Invoice". Credit notes keep their title. We do not claim that the document meets the tax rules.
 
 Tests: `arabic.e2e-spec.ts`, `arabic-text.spec.ts`, `shopper-text.spec.ts`, `theme-arabic.spec.ts`, `invoice-html.spec.ts`.

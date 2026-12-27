@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Check, Copy } from "lucide-react";
 import PlatformKeysCard from "@/components/platform/PlatformKeysCard";
+import PlatformSwitchesCard from "@/components/platform/PlatformSwitchesCard";
 import { getPlatformSettings, type PlatformSettings } from "@/lib/platform-api";
 
 function CopyButton({ value }: { value: string }) {
@@ -34,6 +35,8 @@ export default function PlatformSettingsPage() {
   return (
     <div className="space-y-6">
       <h1 className="text-xl font-bold text-slate-100">Platform settings</h1>
+
+      <PlatformSwitchesCard />
 
       <PlatformKeysCard />
 
