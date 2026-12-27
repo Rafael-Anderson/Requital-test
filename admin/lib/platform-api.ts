@@ -142,6 +142,36 @@ export interface PlatformSession {
   lastActiveAt: string;
   expiresAt: string;
 }
+export interface HealthPart {
+  part: string;
+  label: string;
+  // null = could not be looked at.
+  ok: boolean | null;
+  text: string;
+  // Since when, while a problem is open.
+  since: string | null;
+}
+export interface HealthReport {
+  checkedAt: string;
+  parts: HealthPart[];
+  incidents: {
+    id: number;
+    part: string;
+    title: string;
+    detail: string;
+    startedAt: string;
+    endedAt: string | null;
+    emailed: boolean;
+  }[];
+  emailsTo: string[];
+}
+export function getHealthReport(again = false) {
+  return platformFetch<HealthReport>(`/platform-admin/health${again ? "?again=1" : ""}`);
+}
+export function sendHealthTestEmail() {
+  return platformFetch<{ sent: boolean }>("/platform-admin/health/test-email", { method: "POST" });
+}
+
 export function listPlatformSessions() {
   return platformFetch<PlatformSession[]>("/platform-auth/sessions");
 }

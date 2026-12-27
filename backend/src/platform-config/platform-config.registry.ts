@@ -72,6 +72,7 @@ const secret = (extra?: (v: string) => string | null) => (v: string) =>
 
 const STRIPE_SECRET = /^(sk|rk)_(live|test)_[A-Za-z0-9]+$/;
 const STRIPE_WEBHOOK = /^whsec_[A-Za-z0-9+/=_-]+$/;
+const ALERT_EMAIL = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
 const RESEND_KEY = /^re_[A-Za-z0-9_-]+$/;
 const ANTHROPIC_KEY = /^sk-ant-[A-Za-z0-9_-]+$/;
 
@@ -116,6 +117,17 @@ export const EDITABLE_PLATFORM_KEYS: readonly EditablePlatformKey[] = [
     validate: secret(),
   },
   // Resend
+  {
+    name: 'ALERT_EMAILS',
+    group: 'Problem emails',
+    description:
+      'Who gets an email when something breaks. One address, or a few with commas between them. Empty: every platform admin.',
+    secret: false,
+    validate: (v) =>
+      v.split(',').every((e) => ALERT_EMAIL.test(e.trim()))
+        ? null
+        : 'Enter email addresses with commas between them.',
+  },
   {
     name: 'RESEND_API_KEY',
     group: 'Email (Resend)',

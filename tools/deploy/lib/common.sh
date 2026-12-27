@@ -824,6 +824,26 @@ staff_report() {
   return 0
 }
 
+# health_report <phase>: what the health check inside the app found in the last week.
+# Part names, times and whether an email went out. READ ONLY.
+health_report() {
+  local phase="$1" out
+  echo "health report ($phase) (read-only; parts and times only):"
+  echo "  problems in the last 7 days [part startedAt endedAt emailed quiet]:"
+  if out="$(db_query "SELECT part, startedAt, IFNULL(endedAt, 'still open'), startNotifiedAt IS NOT NULL, quiet FROM platformincident WHERE startedAt >= NOW() - INTERVAL 7 DAY ORDER BY id DESC LIMIT 30" 2>/dev/null)"; then
+    if [ -n "$out" ]; then printf '%s\n' "$out" | tr '\t' ' ' | sed 's/^/    /'; else echo "    (none)"; fi
+  else
+    echo "    (not there yet)"
+  fi
+  echo "  parts looked at [part badInARow goodInARow lastLooked]:"
+  if out="$(db_query "SELECT part, badStreak, goodStreak, checkedAt FROM platformhealthpart ORDER BY part" 2>/dev/null)"; then
+    if [ -n "$out" ]; then printf '%s\n' "$out" | tr '\t' ' ' | sed 's/^/    /'; else echo "    (none)"; fi
+  else
+    echo "    (not there yet)"
+  fi
+  return 0
+}
+
 # Customer accounts and the orders on them that are older than the account. Shop ids
 # and counts only: names and email addresses are compared inside the database and
 # never printed.

@@ -1,5 +1,6 @@
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
+import { PlatformHealthService } from '../platform-health/platform-health.service';
 import { Public } from '../auth/decorators/public.decorator';
 import { createLogger } from '../common/logging/logger';
 
@@ -12,7 +13,10 @@ const logger = createLogger('HealthController');
 // signal and nothing about the deployment itself.
 @Controller('health')
 export class HealthController {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly health: PlatformHealthService,
+  ) {}
 
   // Liveness: zero dependencies (no DB, no external call) — answers only
   // "is the process up and able to handle a request at all," which is what
@@ -40,5 +44,20 @@ export class HealthController {
       });
       throw new ServiceUnavailableException({ status: 'error' });
     }
+  }
+
+  // For the check that runs outside this server: 503 while a problem is open that
+  // no email could be sent about, so that check speaks up instead. Says only that.
+  @Public()
+  @Get('attention')
+  async attention() {
+    let unsent = true;
+    try {
+      unsent = await this.health.needsAttention();
+    } catch {
+      // Not readable is a reason to look, too.
+    }
+    if (unsent) throw new ServiceUnavailableException({ status: 'error' });
+    return { status: 'ok' };
   }
 }

@@ -14,6 +14,7 @@ const NAV = [
   { href: "/platform/settings", label: "Settings" },
   { href: "/platform/scan-ai", label: "AI scans" },
   { href: "/platform/webhooks", label: "Webhooks" },
+  { href: "/platform/health", label: "Health" },
   { href: "/platform/audit-log", label: "Audit log" },
   { href: "/platform/security", label: "Security" },
 ];
