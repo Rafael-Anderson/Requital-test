@@ -34,8 +34,9 @@ export function OutletFilterProvider({ children }: { children: React.ReactNode }
       return;
     }
     setLoading(true);
-    // A rider has no branch switcher and no access to the branch list.
-    if (user.role === "rider") {
+    // A rider has no branch switcher and no access to the branch list. Neither has anybody
+    // in a shop that is offline for its Requital plan.
+    if (user.role === "rider" || user.billingLocked) {
       setOutlets([]);
       setLoading(false);
       return;

@@ -4,7 +4,9 @@ import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { canOpen, homeFor } from "@/lib/access";
+import ShopClosed from "@/components/billing/ShopClosed";
 import AppLoading from "@/components/AppLoading";
+import { isBillingLocked } from "@/lib/billing";
 import { isApp, rememberPlace, takePlace } from "@/lib/native";
 import { forgetImpersonatingShop, getRememberedImpersonatingShopId } from "@/lib/impersonation";
 
@@ -90,5 +92,7 @@ export default function RequireAuth({ children }: { children: React.ReactNode })
   if (!user && !isPublicPath) return <AppLoading />;
   if (user && isGuestOnlyPath) return <AppLoading />;
   if (blocked) return null;
+  // The shop is offline for its Requital plan. The API refuses every other page.
+  if (user && !isPublicPath && !mustEnrolHere && isBillingLocked(user)) return <ShopClosed />;
   return <>{children}</>;
 }

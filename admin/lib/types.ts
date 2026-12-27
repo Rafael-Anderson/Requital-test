@@ -1374,6 +1374,10 @@ export interface AuthUser {
   // user has not set it up, so the API refuses everything but the enrolment
   // endpoints until they do.
   twoFactor?: { enabled: boolean; enrollmentRequired: boolean };
+  // GET /auth/me only: the shop is offline because its Requital plan is unpaid
+  // ("billing") or has ended ("cancelled"). The API then answers only the plan page
+  // and the data exports.
+  billingLocked?: "billing" | "cancelled";
 }
 
 // One row of the Team page (GET /auth/users).

@@ -3,6 +3,7 @@ import type { RowDataPacket } from 'mysql2/promise';
 import { DatabaseService } from '../database/database.service';
 import { FeaturesService } from '../features/features.service';
 import type { SubscriptioneventRow } from '../db/types';
+import { billingMode } from './billing-access.service';
 import { currentUsagePeriod, usageLevel } from './usage-period';
 
 // PLT-1 first slice: READ ONLY. Nothing in this service writes a plan or a
@@ -106,9 +107,10 @@ export class BillingService {
       [shopId],
     );
     if (!shop[0]) throw new NotFoundException(`Shop ${shopId} not found`);
-    const [subscription, usage, events] = await Promise.all([
+    const [subscription, usage, testShop, events] = await Promise.all([
       this.getSubscription(shopId),
       this.getUsage(shopId),
+      this.features.isEnabled(shopId, 'billing_test'),
       this.db.query<(SubscriptioneventRow & RowDataPacket)[]>(
         `SELECT e.id, e.fromStatus, e.toStatus, e.reason, e.actorType, e.actorId,
                 e.createdAt, fp.code AS fromPlanCode, tp.code AS toPlanCode
@@ -124,6 +126,8 @@ export class BillingService {
     return {
       subscription,
       usage,
+      // Requital marked this shop for trying billing out with test keys.
+      testShop: testShop && billingMode() === 'test',
       suspension: {
         suspendedAt: (shop[0].suspendedAt as Date | null) ?? null,
         reason: (shop[0].suspensionReason as string | null) ?? null,

@@ -1169,3 +1169,26 @@ ssh -i ~/.ssh/hostinger_vps root@187.52.114.246 \
 The database side (outcomes, stale deliveries) needs no shell: run the Deploy workflow in `dry-run` mode and read its "slider report" section. A dry-run of the commit that is already live still prints the read-only "udora report" and "slider report" (marked `now`) before it stops at "ALREADY DEPLOYED": no marker, no backup, no writes, no restarts. The Slider section opens with LAST 24 HOURS (webhook calls by outcome, reason and the header name the token came in, the last call ever received, open deliveries with no status change for over 2 hours, status changes in the last 24 hours), then the 14-day view.
 
 Reading the outcome: `rejected missing_token` means Slider sends no token (or in a header we do not read); `rejected wrong_token` means the values differ; `rejected token_not_configured` means our side has none; `ignored unknown_delivery` means the call named an order/Slider number pair we do not have (a sandbox delivery hitting production, or another integration's order). No rows at all after a real delivery means the webhook URL is not set at Slider for that environment; polling still keeps the status current.
+
+## Charging shops (Requital's own Stripe account)
+
+How it works: `docs/reference/billing.md`. Use a Stripe account of its own, never the one a shop uses for its customers. Keys go in Platform admin > Settings, never in a file or a chat.
+
+### Test mode
+
+1. In Stripe, open the new account and switch to a sandbox (test mode). Copy the secret key (`sk_test_...`) into Platform admin > Settings > `BILLING_STRIPE_SECRET_KEY`.
+2. Stripe > Workbench > Webhooks > Add destination. Events from: your account. Payload style: snapshot. API version: `2026-06-24.dahlia`. Pick the events listed in the reference page. Endpoint: `https://api.requital.io/billing/webhook`. Copy the signing secret (`whsec_...`) into `BILLING_STRIPE_WEBHOOK_SECRET`.
+3. Stripe > Settings > Billing > Subscriptions and emails: retry failed payments with Smart Retries for 2 weeks, then **leave the subscription past due**. Requital decides when a shop goes offline.
+4. Stripe > Settings > Business > Customer portal: switch on "update payment methods" only. Everything else happens in Requital.
+5. Stripe > Settings > Business details and Tax: the legal name, address and TRN that must be on the invoices.
+6. Platform admin > Billing > Plans: a price, and "On sale". Then Overview: turn the switch on.
+7. Platform admin > testadmin: switch on the feature `billing_test`. Only that shop sees it. Give it trial days, choose a plan, pay with card `4242 4242 4242 4242`, any future date, any three digits. `4000 0000 0000 0341` saves but fails when charged.
+8. Platform admin > Billing > "Check now" must say that everything matches.
+
+### Live
+
+Do the same in live mode with `sk_live_...` and the live signing secret. New shops then start a trial, existing shops stay free. Remove `billing_test` from testadmin.
+
+### If something is wrong
+
+Switch it off in Platform admin > Billing. Shops that were offline for a late payment are back online at once. Stripe keeps charging shops that already pay until you cancel them there.

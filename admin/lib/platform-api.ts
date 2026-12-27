@@ -321,6 +321,7 @@ export interface PlatformShopBilling {
     percent: number | null;
     level: number;
   };
+  testShop: boolean;
   suspension: { suspendedAt: string | null; reason: string | null };
   events: {
     id: number;
@@ -337,6 +338,102 @@ export interface PlatformShopBilling {
 export function getShopBilling(shopId: number) {
   return platformFetch<PlatformShopBilling>(`/platform-admin/shops/${shopId}/billing`);
 }
+
+// Charging shops for Requital. Mirrors backend/src/billing/billing-platform.service.ts.
+export type BillingState = "trial" | "paying" | "late" | "offline" | "cancelled" | "free" | "legacy";
+
+export interface PlatformBillingSettings {
+  trialPlanId: number | null;
+  trialDays: number;
+  trialGraceDays: number;
+  paymentGraceDays: number;
+  cancelAfterDays: number;
+  vatPercent: number;
+}
+
+export interface PlatformBillingCheck {
+  id: number;
+  mode: "test" | "live";
+  startedAt: string;
+  finishedAt: string | null;
+  checked: number;
+  differences: { shopId: number | null; what: string; fixed: boolean }[] | null;
+  error: string | null;
+}
+
+export interface PlatformBillingOverview {
+  enabled: boolean;
+  mode: "test" | "live" | null;
+  missing: string[];
+  settings: PlatformBillingSettings;
+  counts: Record<BillingState, number>;
+  monthlyIncome: { currency: string; amount: number; late: number; shops: number }[];
+  checks: PlatformBillingCheck[];
+}
+
+export interface PlatformBillingShop {
+  id: number;
+  name: string;
+  subdomain: string;
+  state: BillingState;
+  plan: string | null;
+  interval: "month" | "year" | null;
+  amount: number | null;
+  currency: string | null;
+  trialEndsAt: string | null;
+  currentPeriodEnd: string | null;
+  graceEndsAt: string | null;
+  cancelledAt: string | null;
+  cancelAtPeriodEnd: boolean;
+  stripeMode: "test" | "live" | null;
+  note: string | null;
+}
+
+export interface PlatformPlan {
+  id: number;
+  name: string;
+  description: string | null;
+  legacy: boolean;
+  onSale: boolean;
+  orderGuide: number | null;
+  sortOrder: number;
+  shops: number;
+  included: string[];
+  prices: { id: number; currency: string; interval: "month" | "year"; amount: number; active: boolean; shops: number }[];
+}
+export interface PlatformPlans {
+  features: { key: string; description: string; perShop: boolean; locked: boolean }[];
+  plans: PlatformPlan[];
+}
+
+const BILLING = "/platform-admin/billing";
+const send = <T>(method: string, path: string, body?: unknown) =>
+  platformFetch<T>(`${BILLING}${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+
+export const platformBilling = {
+  overview: () => platformFetch<PlatformBillingOverview>(`${BILLING}/overview`),
+  setSwitch: (enabled: boolean) => send<PlatformBillingOverview>("PUT", "/switch", { enabled }),
+  saveSettings: (s: Omit<PlatformBillingSettings, "trialPlanId"> & { trialPlanId?: number }) =>
+    send<PlatformBillingSettings>("PUT", "/settings", s),
+  check: () => send<{ checked: number; differences: unknown[]; error: string | null }>("POST", "/check"),
+  shops: (q: { state?: BillingState; search?: string; page?: number }) => {
+    const params = new URLSearchParams();
+    if (q.state) params.set("state", q.state);
+    if (q.search) params.set("search", q.search);
+    if (q.page && q.page > 1) params.set("page", String(q.page));
+    return platformFetch<{ data: PlatformBillingShop[]; total: number; page: number; pageSize: number }>(`${BILLING}/shops?${params}`);
+  },
+  giveTrial: (shopId: number, body: { days: number; note: string }) => send("POST", `/shops/${shopId}/trial`, body),
+  giveFreePlan: (shopId: number, body: { planId: number; endsAt?: string; note: string }) => send("POST", `/shops/${shopId}/free`, body),
+  restoreLegacy: (shopId: number, body: { shopName: string; note: string }) => send("POST", `/shops/${shopId}/legacy`, body),
+  plans: () => platformFetch<PlatformPlans>(`${BILLING}/plans`),
+  createPlan: (name: string) => send<PlatformPlans>("POST", "/plans", { name }),
+  updatePlan: (id: number, body: { name?: string; description?: string; orderGuide?: number | null; onSale?: boolean }) =>
+    send<PlatformPlans>("PATCH", `/plans/${id}`, body),
+  setFeature: (id: number, key: string, included: boolean) => send<PlatformPlans>("PUT", `/plans/${id}/features/${key}`, { included }),
+  setPrice: (id: number, body: { currency: string; interval: "month" | "year"; amount: number }) => send<PlatformPlans>("POST", `/plans/${id}/prices`, body),
+  removePrice: (id: number, priceId: number) => send<PlatformPlans>("DELETE", `/plans/${id}/prices/${priceId}`),
+};
 
 // Staff of one shop for the "Staff two-factor" card. The API never sends a
 // secret, hash, recovery code or token, so none appear here.

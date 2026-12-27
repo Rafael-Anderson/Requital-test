@@ -9,6 +9,7 @@ import RequitalLogo from "@/components/brand/RequitalLogo";
 
 const NAV = [
   { href: "/platform/shops", label: "Shops" },
+  { href: "/platform/billing", label: "Billing" },
   { href: "/platform/settings", label: "Settings" },
   { href: "/platform/scan-ai", label: "AI scans" },
   { href: "/platform/webhooks", label: "Webhooks" },

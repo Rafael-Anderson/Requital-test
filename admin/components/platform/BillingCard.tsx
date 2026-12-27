@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import { getShopBilling, type PlatformShopBilling } from "@/lib/platform-api";
 import LoadFailed from "@/components/ui/LoadFailed";
+import GiveAccess from "@/components/platform/billing/GiveAccess";
 
-// PLT-1 first slice: read only. Plans and subscriptions have no write route yet,
-// so this card only reports. "No subscription" means the fail-open rule is
+// What this shop pays Requital, and what we may give it. "No subscription" means the fail-open rule is
 // covering the shop (every feature available, never billed).
 function when(iso: string | null): string {
   return iso ? new Date(iso).toLocaleDateString() : "none";
@@ -91,6 +91,13 @@ export default function BillingCard({ shopId }: { shopId: number }) {
               }
             />
           </div>
+          <GiveAccess
+            shopId={shopId}
+            legacy={!sub.hasSubscription || sub.source === "legacy"}
+            testShop={data.testShop}
+            paying={sub.source === "stripe" && sub.status !== "cancelled"}
+            onDone={() => setNonce((n) => n + 1)}
+          />
           <h3 className="mb-2 mt-5 text-xs font-bold uppercase tracking-wide text-slate-500">Recent events</h3>
           {data.events.length === 0 ? (
             <div className="text-sm text-slate-500">No events recorded.</div>

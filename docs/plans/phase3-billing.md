@@ -1,6 +1,6 @@
 # Phase 3 billing design (PLT-1)
 
-**Status:** DESIGN ONLY, 2026-10-12. No code, no migration, no branch other than this
+**Status:** BUILT, December 2026, switched off. `docs/reference/billing.md` says how it works and where it differs from this design. Original status: DESIGN ONLY, 2026-10-12. No code, no migration, no branch other than this
 document. Written against `main` at `7024a6d7`. It turns
 `docs/plans/product-capability-audit.md` PLT-1 (section 2.13, "PLT-1, in detail"),
 section 6-F, section 8 Phase 3 and decisions D1 to D5 (section 9.3) into something that

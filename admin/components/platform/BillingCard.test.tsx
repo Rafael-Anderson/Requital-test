@@ -4,10 +4,11 @@ import BillingCard from "./BillingCard";
 
 afterEach(cleanup);
 
-vi.mock("@/lib/platform-api", () => ({ getShopBilling: vi.fn() }));
+vi.mock("@/lib/platform-api", () => ({ getShopBilling: vi.fn(), platformBilling: {} }));
 import { getShopBilling } from "@/lib/platform-api";
 
 const base = {
+  testShop: false,
   usage: { periodKey: "2026-10", used: 5, ceiling: null, percent: null, level: 0 },
   suspension: { suspendedAt: null, reason: null },
   events: [],
