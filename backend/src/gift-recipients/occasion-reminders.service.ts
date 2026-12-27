@@ -70,7 +70,7 @@ export class OccasionRemindersService {
          JOIN customer c ON c.id = r.customerId AND c.shopId = r.shopId
          JOIN giftreminderconsent k ON k.customerId = c.id AND k.withdrawnAt IS NULL
          JOIN shop s ON s.id = oc.shopId
-        WHERE oc.remind = 1 AND s.giftOptionsEnabled = 1 AND s.occasionRemindersEnabled = 1
+        WHERE oc.remind = 1 AND s.suspendedAt IS NULL AND s.giftOptionsEnabled = 1 AND s.occasionRemindersEnabled = 1
           AND c.email IS NOT NULL AND c.verifiedEmail = c.email
           AND NOT EXISTS (SELECT 1 FROM emailsuppression x
                            WHERE x.shopId = s.id AND x.email = c.email AND x.reason <> 'unsubscribe')

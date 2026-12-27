@@ -32,6 +32,12 @@ import type { TenantContext } from '../common/tenant-context';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { PasswordPolicyService } from '../common/password-policy/password-policy.service';
 import { TwoFactorService } from '../two-factor/two-factor.service';
+import { BillingTrialService } from '../billing/billing-trial.service';
+import {
+  BILLING_OFFLINE_MESSAGE,
+  isBillingSuspension,
+  maySignIn,
+} from '../common/shop-suspension';
 import { NO_SESSION_META, type SessionMeta } from './session-meta';
 import { DIAL_CODES, normalizePhoneToE164 } from '../common/phone';
 import { requitalEmailHeaderRow } from '../common/brand-email';
@@ -77,7 +83,11 @@ export const INVITE_HANDED = 'staff_invite_link';
 
 type UserWithRelations = UserRow & {
   outlet?: { id: number; name: string } | null;
-  shop?: { name: string; suspendedAt: Date | null };
+  shop?: {
+    name: string;
+    suspendedAt: Date | null;
+    suspensionReason: string | null;
+  };
 };
 
 @Injectable()
@@ -89,6 +99,7 @@ export class AuthService {
     private readonly jobsService: JobsService,
     private readonly passwordPolicy: PasswordPolicyService,
     private readonly twoFactor: TwoFactorService,
+    private readonly trial: BillingTrialService,
   ) {}
 
   async signup(dto: SignupDto, meta: SessionMeta = NO_SESSION_META) {
@@ -169,6 +180,8 @@ export class AuthService {
             'admin',
           ],
         );
+        // The free trial, once Requital charges for plans. Does nothing until then.
+        await this.trial.startForNewShop(conn, shopId);
         return (userResult as { insertId: number }).insertId;
       });
     } catch (error) {
@@ -239,12 +252,16 @@ export class AuthService {
     // real "shop offline" enforcement point for merchant login (see
     // AuthGuard's matching per-request check for an already-issued token,
     // and PublicService.resolveShop for the storefront half).
-    const usable = matched.filter((u) => !u.shop?.suspendedAt && !u.disabledAt);
+    const usable = matched.filter(
+      (u) => maySignIn(u.role, u.shop) && !u.disabledAt,
+    );
     if (usable.length === 0) {
       throw new ForbiddenException(
         matched.some((u) => u.disabledAt)
           ? 'This account is switched off. Ask your shop to switch it on.'
-          : 'This shop has been suspended',
+          : matched.some((u) => isBillingSuspension(u.shop?.suspensionReason))
+            ? BILLING_OFFLINE_MESSAGE
+            : 'This shop has been suspended',
       );
     }
     const user =
@@ -303,8 +320,12 @@ export class AuthService {
     if (user.disabledAt) {
       throw new ForbiddenException('This account is switched off');
     }
-    if (user.shop?.suspendedAt) {
-      throw new ForbiddenException('This shop has been suspended');
+    if (!maySignIn(user.role, user.shop)) {
+      throw new ForbiddenException(
+        isBillingSuspension(user.shop?.suspensionReason)
+          ? BILLING_OFFLINE_MESSAGE
+          : 'This shop has been suspended',
+      );
     }
     const kind = await this.twoFactor.verifyLoginCode(user.id, dto.code);
     await this.auditLogService.log(
@@ -443,6 +464,12 @@ export class AuthService {
       // Drives the Security page and the "set up two-factor to continue"
       // redirect. Never carries a secret.
       twoFactor: await this.twoFactor.meState(ctx),
+      // Set only while the shop is offline for its plan: the admin then shows the plan
+      // page and the data download, and nothing else.
+      ...(user.shop?.suspendedAt &&
+      isBillingSuspension(user.shop.suspensionReason)
+        ? { billingLocked: user.shop.suspensionReason }
+        : {}),
     };
   }
 
@@ -967,6 +994,7 @@ ${requitalEmailHeaderRow()}
     user.shop = {
       name: r.shopName as string,
       suspendedAt: r.shopSuspendedAt as Date | null,
+      suspensionReason: (r.shopSuspensionReason as string | null) ?? null,
     };
     user.outlet =
       r.outletJoinId != null
@@ -982,7 +1010,7 @@ ${requitalEmailHeaderRow()}
 
   async findById(id: number): Promise<UserWithRelations | null> {
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT u.*, o.id AS outletJoinId, o.name AS outletName, s.name AS shopName, s.suspendedAt AS shopSuspendedAt
+      `SELECT u.*, o.id AS outletJoinId, o.name AS outletName, s.name AS shopName, s.suspendedAt AS shopSuspendedAt, s.suspensionReason AS shopSuspensionReason
        FROM user u
        LEFT JOIN outlet o ON o.id = u.outletId
        JOIN shop s ON s.id = u.shopId
@@ -1021,7 +1049,7 @@ ${requitalEmailHeaderRow()}
     shopId: number,
   ): Promise<UserWithRelations | null> {
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT u.*, o.id AS outletJoinId, o.name AS outletName, s.name AS shopName, s.suspendedAt AS shopSuspendedAt
+      `SELECT u.*, o.id AS outletJoinId, o.name AS outletName, s.name AS shopName, s.suspendedAt AS shopSuspendedAt, s.suspensionReason AS shopSuspensionReason
        FROM user u
        LEFT JOIN outlet o ON o.id = u.outletId
        JOIN shop s ON s.id = u.shopId
@@ -1052,7 +1080,7 @@ ${requitalEmailHeaderRow()}
         ];
     if (!values.length) return [];
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT u.*, o.id AS outletJoinId, o.name AS outletName, s.name AS shopName, s.suspendedAt AS shopSuspendedAt
+      `SELECT u.*, o.id AS outletJoinId, o.name AS outletName, s.name AS shopName, s.suspendedAt AS shopSuspendedAt, s.suspensionReason AS shopSuspensionReason
        FROM user u
        LEFT JOIN outlet o ON o.id = u.outletId
        JOIN shop s ON s.id = u.shopId

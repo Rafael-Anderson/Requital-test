@@ -13,11 +13,14 @@ export class PlatformSwitchesService {
   constructor(private readonly db: DatabaseService) {}
 
   // No row is off. Read at call time, so a change works at once.
-  async isOn(name: PlatformSwitch): Promise<boolean> {
-    const rows = await this.db.query<(PlatformswitchRow & RowDataPacket)[]>(
-      `SELECT enabled FROM platformswitch WHERE name = ?`,
-      [name],
-    );
+  // Pass `conn` inside a transaction.
+  async isOn(name: PlatformSwitch, conn?: PoolConnection): Promise<boolean> {
+    const sql = `SELECT enabled FROM platformswitch WHERE name = ?`;
+    const rows = conn
+      ? (
+          await conn.query<(PlatformswitchRow & RowDataPacket)[]>(sql, [name])
+        )[0]
+      : await this.db.query<(PlatformswitchRow & RowDataPacket)[]>(sql, [name]);
     return Boolean(rows[0]?.enabled);
   }
 
@@ -28,16 +31,18 @@ export class PlatformSwitchesService {
       `SELECT s.*, a.name AS updatedByName FROM platformswitch s
          LEFT JOIN platformadmin a ON a.id = s.updatedBy`,
     );
-    return PLATFORM_SWITCH_NAMES.map((name) => {
-      const row = rows.find((r) => r.name === name);
-      return {
-        name,
-        ...PLATFORM_SWITCHES[name],
-        enabled: Boolean(row?.enabled),
-        updatedAt: row?.updatedAt ?? null,
-        updatedBy: row?.updatedByName ?? null,
-      };
-    });
+    return PLATFORM_SWITCH_NAMES.filter((n) => n !== 'merchant_billing').map(
+      (name) => {
+        const row = rows.find((r) => r.name === name);
+        return {
+          name,
+          ...PLATFORM_SWITCHES[name],
+          enabled: Boolean(row?.enabled),
+          updatedAt: row?.updatedAt ?? null,
+          updatedBy: row?.updatedByName ?? null,
+        };
+      },
+    );
   }
 
   async write(

@@ -11,7 +11,6 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 
 ## Owner decisions
 
-- The invoice is titled "Invoice". Article 59 of the UAE VAT Executive Regulation asks for the words "Tax Invoice" on one. Whether a registered shop's document should carry that title is the owner's call, with their tax adviser.
 - The Arabic in `i18n/shopper-arabic.json` is not approved yet (`reviewed: false`): a native speaker must read `i18n/shopper-arabic.csv`.
 - Registering with a phone claims an existing guest row with no proof of owning the phone, and shows its history. A phone taken by someone else cannot be recovered; it needs a merchant "release this account" action.
 - Automatic discounts and typed codes stack. A per-discount "combines with" setting is audit item DSC-5.
@@ -20,7 +19,7 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 - Merging customers keeps the more recent consent answer, not "any withdrawal wins".
 - A shopper's map pin that disagrees with the typed address is still used for dispatch. How long to keep dropoff coordinates is undecided.
 - The PDP line "Delivered in 30-60 minutes" shows for shops that never set it (the columns have defaults).
-- Billing prices, tier names and legal text (`docs/plans/phase3-billing.md`, section 23).
+- Billing (`docs/reference/billing.md`) is built and off. Still the owner's: plan names, prices and order guides, whether Requital is registered for VAT, the terms a shop accepts, and charging shops outside the UAE (needs an accountant).
 - Wallet buttons (`docs/investigations/pay-1-wallet-buttons.md`).
 - TikTok and Snap get no browser purchase event for online payments, because pixels never load on token pages.
 - Incident response policy, privacy and support pages are drafts until the owner confirms them.
@@ -68,6 +67,10 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 - Decided but not built: marketing to gift recipients who agree on a landing page (the rest of D13, needs a lawyer), reminders by WhatsApp, WhatsApp merchant alerts with Confirm and Reject buttons (D15, needs Meta templates), benchmarking between shops (D12, needs a lawyer).
 
 ## Security and platform
+
+- Billing has only met a pretend Stripe. Run it once with real test keys and a Stripe test clock before going live (`docs/runbook.md`, "Charging shops").
+- Billing reminders go by email and in the admin only, not WhatsApp. A cancelled shop's data is kept; there is no tool that deletes it after the 90 days.
+- A new shop outside the UAE gets a trial that never ends, because it cannot pay yet. When a country opens, those shops need notice before the clock starts.
 
 - Two delivery runs dispatched at the same instant can deadlock in MySQL on `deliveryrunlink` (gap lock on `runId`); one request answers 500 and a retry works. Seen in local tests only.
 

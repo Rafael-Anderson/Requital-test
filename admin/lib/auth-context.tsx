@@ -137,6 +137,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  // The shop went offline for its plan while this page was open: ask again who we are, and
+  // RequireAuth shows the plan page. Once we know, asking again would only go round in circles.
+  const locked = !!user?.billingLocked;
+  useEffect(() => {
+    if (locked) return;
+    let asking = false;
+    return api.onBillingLocked(() => {
+      if (asking) return;
+      asking = true;
+      api
+        .me()
+        .then(setUser)
+        .catch(() => undefined)
+        .finally(() => (asking = false));
+    });
+  }, [locked, setUser]);
+
   // Backstop for RequireAuth's impersonation-expiry handling (see
   // lib/impersonation.ts): by the time a dead token is discovered, `user`
   // is already null, so nothing on it is left to read. Re-derives the flag

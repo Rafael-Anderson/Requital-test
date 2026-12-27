@@ -70,6 +70,20 @@ export function valueFingerprint(value: string | null): string | null {
     .slice(0, 8);
 }
 
+// Requital's own billing and the shops' payments must never share a Stripe account.
+const STRIPE_PAIRS: Record<string, string> = {
+  BILLING_STRIPE_SECRET_KEY: 'STRIPE_SECRET_KEY',
+  STRIPE_SECRET_KEY: 'BILLING_STRIPE_SECRET_KEY',
+  BILLING_STRIPE_WEBHOOK_SECRET: 'STRIPE_WEBHOOK_SECRET',
+  STRIPE_WEBHOOK_SECRET: 'BILLING_STRIPE_WEBHOOK_SECRET',
+};
+function sameAsOtherStripe(name: string, value: string): string | null {
+  const other = STRIPE_PAIRS[name];
+  return other && platformEnv(other) === value
+    ? `This is the same value as ${other}. Billing and shop payments need separate Stripe keys.`
+    : null;
+}
+
 @Injectable()
 export class PlatformConfigService implements OnModuleInit {
   private readonly mfa: MfaStore;
@@ -221,7 +235,7 @@ export class PlatformConfigService implements OnModuleInit {
     const value = sanitizeCredentialValue(
       typeof rawValue === 'string' ? rawValue : '',
     );
-    const problem = key.validate(value);
+    const problem = key.validate(value) ?? sameAsOtherStripe(name, value);
     if (problem) {
       throw new BadRequestException({
         statusCode: 400,

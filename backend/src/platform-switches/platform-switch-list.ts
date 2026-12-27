@@ -6,6 +6,12 @@ export const PLATFORM_SWITCHES = {
     description:
       'Turn this on after a native speaker has approved the Arabic for buttons, checkout and emails. Until then no shop can turn Arabic on, except a shop with the "arabic_early_access" feature. Turning it off again does not change shops that already sell in Arabic.',
   },
+  // Set only through Platform admin > Billing, which checks the keys and prices first.
+  merchant_billing: {
+    title: 'Charge merchants',
+    description:
+      'Plans, trials and payments for shops. Change it in Platform admin > Billing.',
+  },
 } as const;
 
 export type PlatformSwitch = keyof typeof PLATFORM_SWITCHES;

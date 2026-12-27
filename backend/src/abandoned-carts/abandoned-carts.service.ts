@@ -198,7 +198,7 @@ export class AbandonedCartsService {
     const ids = await this.features.enabledShopIds('abandoned_cart_recovery');
     if (ids.length === 0) return;
     const shops = await this.db.query<RowDataPacket[]>(
-      `SELECT id, name, subdomain, abandonedCartWindowMinutes FROM shop WHERE id IN (${ids.map(() => '?').join(', ')})`,
+      `SELECT id, name, subdomain, abandonedCartWindowMinutes FROM shop WHERE suspendedAt IS NULL AND id IN (${ids.map(() => '?').join(', ')})`,
       ids,
     );
     for (const shop of shops) {

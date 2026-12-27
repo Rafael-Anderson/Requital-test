@@ -18,6 +18,7 @@ import {
 import { TwoFactorService } from './two-factor.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { AnyStaff, Roles } from '../auth/decorators/roles.decorator';
+import { AllowBillingLocked } from '../auth/decorators/allow-billing-locked.decorator';
 import { AllowPendingMfa } from '../auth/decorators/allow-pending-mfa.decorator';
 import type { TenantContext } from '../common/tenant-context';
 
@@ -63,12 +64,14 @@ export class TwoFactorController {
   constructor(private readonly twoFactor: TwoFactorService) {}
 
   @AllowPendingMfa()
+  @AllowBillingLocked()
   @Get()
   status(@CurrentUser() ctx: TenantContext) {
     return this.twoFactor.status(ctx);
   }
 
   @AllowPendingMfa()
+  @AllowBillingLocked()
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('enroll/start')
   start(@CurrentUser() ctx: TenantContext, @Body() dto: PasswordDto) {
@@ -76,6 +79,7 @@ export class TwoFactorController {
   }
 
   @AllowPendingMfa()
+  @AllowBillingLocked()
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('enroll/confirm')
   confirm(@CurrentUser() ctx: TenantContext, @Body() dto: CodeDto) {

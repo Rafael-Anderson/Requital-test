@@ -370,6 +370,31 @@ export const EDITABLE_PLATFORM_KEYS: readonly EditablePlatformKey[] = [
         ? null
         : 'Enter the listing URL, like https://apps.shopify.com/requital.',
   },
+  // Requital charging merchants. Never the shops' payment keys: a separate Stripe account.
+  {
+    name: 'BILLING_STRIPE_SECRET_KEY',
+    group: 'Billing (Requital plans)',
+    description:
+      'Secret key of the Stripe account that charges merchants for Requital. Not the key shops use for their own customers. A test key keeps billing visible to test shops only.',
+    secret: true,
+    validate: secret((v) =>
+      STRIPE_SECRET.test(v)
+        ? null
+        : 'A Stripe secret key starts with sk_test_, sk_live_, rk_test_ or rk_live_.',
+    ),
+  },
+  {
+    name: 'BILLING_STRIPE_WEBHOOK_SECRET',
+    group: 'Billing (Requital plans)',
+    description:
+      'Signing secret of the webhook that Stripe sends to /billing/webhook.',
+    secret: true,
+    validate: secret((v) =>
+      STRIPE_WEBHOOK.test(v)
+        ? null
+        : 'A Stripe webhook signing secret starts with whsec_.',
+    ),
+  },
   // Payment fallbacks (used only by shops that have not set their own keys)
   {
     name: 'STRIPE_SECRET_KEY',

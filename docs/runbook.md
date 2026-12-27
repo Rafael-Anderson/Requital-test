@@ -946,6 +946,7 @@ This project's migrations are hand-authored `migration.sql` files applied by `np
 | `20270119100000_show_delivery_time` | Safe to leave in place | One column, `shop.showDeliveryTime`. Older code ignores it and shows every shop's delivery time again |
 | `20270120100000_arabic` | Safe to leave in place | Additive: `shop.arabicEnabled`, `arabicFirst`, `invoiceBilingual` (default off), `language` on `order`, `customer`, `abandonedcart` and `notifysubscription`, tables `contenttranslation` and `shopphrase`. Older code ignores them: a shop with Arabic on goes back to English only, and its `/ar` addresses answer 404 |
 | `20270121100000_platform_switches` | Safe to leave in place | One new table, `platformswitch`, and `planfeature` rows for `arabic_early_access`. Older code ignores both: shops can then turn Arabic on without the approval |
+| `20270122100000_billing_subscriptions` | Safe to leave in place | Seven new tables, new nullable columns on `plan` and `shopsubscription`, a CHECK that keeps every legacy shop free, and `planfeature` rows for `billing_test`. Older code ignores all of it. If billing was already on, switch it off in Platform admin > Billing before rolling back: older code does not lift a billing suspension |
 | `20270112110000_rider_location` | Safe to leave in place | One new table, `driverlocation`. Older code ignores it and no longer clears it: `DELETE FROM driverlocation` |
 
 For any "Data-loss revert" row above, the actually-safe rollback procedure is: **restore from a backup taken before the migration was applied** (see Backup/Restore above), not attempt the down-path against a live database that already has real post-migration data in it. The down-paths listed are what you'd run to make the *schema* match a pre-migration state, not to un-lose the data that lived in the tables/columns being dropped.
@@ -1168,3 +1169,26 @@ ssh -i ~/.ssh/hostinger_vps root@187.52.114.246 \
 The database side (outcomes, stale deliveries) needs no shell: run the Deploy workflow in `dry-run` mode and read its "slider report" section. A dry-run of the commit that is already live still prints the read-only "udora report" and "slider report" (marked `now`) before it stops at "ALREADY DEPLOYED": no marker, no backup, no writes, no restarts. The Slider section opens with LAST 24 HOURS (webhook calls by outcome, reason and the header name the token came in, the last call ever received, open deliveries with no status change for over 2 hours, status changes in the last 24 hours), then the 14-day view.
 
 Reading the outcome: `rejected missing_token` means Slider sends no token (or in a header we do not read); `rejected wrong_token` means the values differ; `rejected token_not_configured` means our side has none; `ignored unknown_delivery` means the call named an order/Slider number pair we do not have (a sandbox delivery hitting production, or another integration's order). No rows at all after a real delivery means the webhook URL is not set at Slider for that environment; polling still keeps the status current.
+
+## Charging shops (Requital's own Stripe account)
+
+How it works: `docs/reference/billing.md`. Use a Stripe account of its own, never the one a shop uses for its customers. Keys go in Platform admin > Settings, never in a file or a chat.
+
+### Test mode
+
+1. In Stripe, open the new account and switch to a sandbox (test mode). Copy the secret key (`sk_test_...`) into Platform admin > Settings > `BILLING_STRIPE_SECRET_KEY`.
+2. Stripe > Workbench > Webhooks > Add destination. Events from: your account. Payload style: snapshot. API version: `2026-06-24.dahlia`. Pick the events listed in the reference page. Endpoint: `https://api.requital.io/billing/webhook`. Copy the signing secret (`whsec_...`) into `BILLING_STRIPE_WEBHOOK_SECRET`.
+3. Stripe > Settings > Billing > Subscriptions and emails: retry failed payments with Smart Retries for 2 weeks, then **leave the subscription past due**. Requital decides when a shop goes offline.
+4. Stripe > Settings > Business > Customer portal: switch on "update payment methods" only. Everything else happens in Requital.
+5. Stripe > Settings > Business details and Tax: the legal name, address and TRN that must be on the invoices.
+6. Platform admin > Billing > Plans: a price, and "On sale". Then Overview: turn the switch on.
+7. Platform admin > testadmin: switch on the feature `billing_test`. Only that shop sees it. Give it trial days, choose a plan, pay with card `4242 4242 4242 4242`, any future date, any three digits. `4000 0000 0000 0341` saves but fails when charged.
+8. Platform admin > Billing > "Check now" must say that everything matches.
+
+### Live
+
+Do the same in live mode with `sk_live_...` and the live signing secret. New shops then start a trial, existing shops stay free. Remove `billing_test` from testadmin.
+
+### If something is wrong
+
+Switch it off in Platform admin > Billing. Shops that were offline for a late payment are back online at once. Stripe keeps charging shops that already pay until you cancel them there.

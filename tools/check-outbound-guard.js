@@ -23,6 +23,7 @@ const ALLOW = {
   'common/error-tracking/http-error-tracking.provider.ts': 'our own webhook, called only when its URL is set',
   'shopify/shopify-app-home.page.ts': 'fetch inside a page script that runs in the merchant\'s browser',
   'payments/providers/stripe-payment.provider.ts': 'builds the Stripe client after assertOutboundAllowed',
+  'billing/billing-stripe.service.ts': 'builds the Stripe client after assertOutboundAllowed; a loopback fake skips it, never in production',
   'scan/extractors/anthropic-client.ts': 'builds the Anthropic client after assertOutboundAllowed',
 };
 const RULES = [

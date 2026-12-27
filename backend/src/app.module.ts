@@ -26,6 +26,7 @@ import { AppService } from './app.service';
 import { DatabaseModule } from './database/database.module';
 import { FeaturesModule } from './features/features.module';
 import { BillingModule } from './billing/billing.module';
+import { BillingPlatformModule } from './billing/billing-platform.module';
 import { AuthModule } from './auth/auth.module';
 import { OutletsModule } from './outlets/outlets.module';
 import { ProductsModule } from './products/products.module';
@@ -160,6 +161,7 @@ function isSignupRequest(context: ExecutionContext): boolean {
     DatabaseModule,
     FeaturesModule,
     BillingModule,
+    BillingPlatformModule,
     AuthModule,
     OutletsModule,
     ProductsModule,

@@ -10,6 +10,7 @@ import * as bcrypt from 'bcryptjs';
 import { UnauthorizedException } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { PasswordPolicyService } from '../common/password-policy/password-policy.service';
+import type { BillingTrialService } from '../billing/billing-trial.service';
 import type { TwoFactorService } from '../two-factor/two-factor.service';
 import type { DatabaseService } from '../database/database.service';
 import type { JwtService } from '@nestjs/jwt';
@@ -89,6 +90,11 @@ function createMockTwoFactor(): TwoFactorService {
   return { isEnrolled: jest.fn().mockResolvedValue(false) } as unknown as TwoFactorService;
 }
 
+// Billing is switched off: signup starts no trial.
+function createMockTrial(): BillingTrialService {
+  return { startForNewShop: jest.fn() } as unknown as BillingTrialService;
+}
+
 describe('AuthService.login — progressive lockout', () => {
   it('a correct password succeeds and resets the failed-attempt counter', async () => {
     const user = fakeUserRow({
@@ -106,6 +112,7 @@ describe('AuthService.login — progressive lockout', () => {
       createMockJobsService(),
       new PasswordPolicyService(),
       createMockTwoFactor(),
+      createMockTrial(),
     );
     await service.login({ email: user.email, password: 'correct' });
 
@@ -128,6 +135,7 @@ describe('AuthService.login — progressive lockout', () => {
       createMockJobsService(),
       new PasswordPolicyService(),
       createMockTwoFactor(),
+      createMockTrial(),
     );
     await service.login({ email: user.email, password: 'correct' });
     expect(audit.log).toHaveBeenCalledWith(
@@ -149,6 +157,7 @@ describe('AuthService.login — progressive lockout', () => {
       createMockJobsService(),
       new PasswordPolicyService(),
       createMockTwoFactor(),
+      createMockTrial(),
     );
     await expect(
       service.login({ email: user.email, password: 'wrong' }),
@@ -174,6 +183,7 @@ describe('AuthService.login — progressive lockout', () => {
       createMockJobsService(),
       new PasswordPolicyService(),
       createMockTwoFactor(),
+      createMockTrial(),
     );
     await expect(
       service.login({ email: 'nobody@nowhere.test', password: 'whatever' }),
@@ -203,6 +213,7 @@ describe('AuthService.login — progressive lockout', () => {
       createMockJobsService(),
       new PasswordPolicyService(),
       createMockTwoFactor(),
+      createMockTrial(),
     );
     await expect(
       service.login({ email: user.email, password: 'correct' }),
@@ -235,6 +246,7 @@ describe('AuthService.login — progressive lockout', () => {
       createMockJobsService(),
       new PasswordPolicyService(),
       createMockTwoFactor(),
+      createMockTrial(),
     );
     await service.login({ email: user.email, password: 'correct' });
 
@@ -260,6 +272,7 @@ describe('AuthService.login — progressive lockout', () => {
       createMockJobsService(),
       new PasswordPolicyService(),
       createMockTwoFactor(),
+      createMockTrial(),
     );
     await service.login({ email: user.email, password: 'correct' });
 
@@ -280,6 +293,7 @@ describe('AuthService — token supersession and invalidation', () => {
       createMockJobsService(),
       new PasswordPolicyService(),
       createMockTwoFactor(),
+      createMockTrial(),
     );
     await service.forgotPassword({ email: user.email });
 
@@ -309,6 +323,7 @@ describe('AuthService — token supersession and invalidation', () => {
       createMockJobsService(),
       new PasswordPolicyService(),
       createMockTwoFactor(),
+      createMockTrial(),
     );
     await service.resendVerification({
       userId: user.id,
@@ -337,6 +352,7 @@ describe('AuthService — token supersession and invalidation', () => {
       createMockJobsService(),
       new PasswordPolicyService(),
       createMockTwoFactor(),
+      createMockTrial(),
     );
     await service.changePassword(
       { userId: user.id, shopId: user.shopId, role: 'admin', outletId: null },
@@ -370,6 +386,7 @@ describe('AuthService — token supersession and invalidation', () => {
       createMockJobsService(),
       new PasswordPolicyService(),
       createMockTwoFactor(),
+      createMockTrial(),
     );
     await expect(
       service.resetPassword({
@@ -398,6 +415,7 @@ describe('AuthService — token supersession and invalidation', () => {
       createMockJobsService(),
       new PasswordPolicyService(),
       createMockTwoFactor(),
+      createMockTrial(),
     );
     await expect(
       service.resetPassword({
@@ -426,6 +444,7 @@ describe('AuthService — token supersession and invalidation', () => {
       createMockJobsService(),
       new PasswordPolicyService(),
       createMockTwoFactor(),
+      createMockTrial(),
     );
     await expect(
       service.resetPassword({
@@ -446,6 +465,7 @@ describe('AuthService — token supersession and invalidation', () => {
       createMockJobsService(),
       new PasswordPolicyService(),
       createMockTwoFactor(),
+      createMockTrial(),
     );
     await expect(
       service.verifyEmail({ token: 'not-a-real-token' }),

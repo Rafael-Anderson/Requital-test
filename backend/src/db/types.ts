@@ -789,6 +789,7 @@ export interface PlanRow {
   // Orders per calendar month; NULL = no ceiling. Soft: never blocks.
   orderSoftCeiling: number | null;
   sortOrder: number;
+  description: string | null;
   createdAt: Date;
 }
 
@@ -819,7 +820,7 @@ export interface ShopsubscriptionRow {
   planId: number;
   // 'trialing' | 'active' | 'past_due' | 'suspended' | 'cancelled'
   status: string;
-  // 'legacy' | 'stripe' | 'comp'
+  // 'legacy' | 'trial' | 'stripe' | 'comp'
   source: string;
   currency: string | null;
   billingInterval: string | null;
@@ -831,6 +832,16 @@ export interface ShopsubscriptionRow {
   cancelAtPeriodEnd: boolean;
   cancelledAt: Date | null;
   stripeSubscriptionId: string | null;
+  pastDueSince: Date | null;
+  graceEndsAt: Date | null;
+  suspendedSince: Date | null;
+  pendingPlanId: number | null;
+  pendingPlanPriceId: number | null;
+  // 'test' | 'live'
+  stripeMode: string | null;
+  stripeScheduleId: string | null;
+  stripeSyncedAt: Date | null;
+  note: string | null;
   version: number;
   createdAt: Date;
   updatedAt: Date;

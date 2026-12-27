@@ -244,6 +244,21 @@ describe('Platform settings keys (e2e)', () => {
     expect(rows).toHaveLength(0);
   });
 
+  it("refuses one Stripe key for both Requital's own billing and the shops' payments", async () => {
+    const a = await enrolledAdmin('pk-two-stripes');
+    const before = process.env.STRIPE_SECRET_KEY;
+    process.env.STRIPE_SECRET_KEY = 'sk_test_sharedByMistake1234567890';
+    try {
+      const r = await call(a.s, 'put', '/platform-admin/settings/keys/BILLING_STRIPE_SECRET_KEY')
+        .send({ value: process.env.STRIPE_SECRET_KEY, code: a.recoveryCodes[0] })
+        .expect(400);
+      expect(body<{ message: string }>(r).message).toContain('separate Stripe keys');
+    } finally {
+      if (before === undefined) delete process.env.STRIPE_SECRET_KEY;
+      else process.env.STRIPE_SECRET_KEY = before;
+    }
+  });
+
   it('save, replace and clear: precedence, immediate cache invalidation, audit by fingerprint, no value anywhere', async () => {
     process.env[KEY] = ENV_VALUE;
     const a = await enrolledAdmin('pk-flow');

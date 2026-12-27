@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const api = vi.hoisted(() => ({
@@ -7,6 +7,7 @@ const api = vi.hoisted(() => ({
   login: vi.fn(),
   logout: vi.fn(),
   onUnauthorized: vi.fn(() => () => {}),
+  onBillingLocked: vi.fn((_listener: () => void) => () => {}),
   forgetShopBasics: vi.fn(),
 }));
 vi.mock("./api", () => api);
@@ -53,6 +54,25 @@ describe("AuthProvider drops the shared marketplace-availability cache on identi
     await screen.findByText("user:a@b.c");
     expect(reset).toHaveBeenCalled();
   });
+});
+
+// The shop goes offline for its Requital plan while a page is open. Every refused call
+// reports it, so asking again after we know would never end.
+it("asks once who we are when the shop goes offline for its plan", async () => {
+  api.me.mockResolvedValueOnce({ id: 1, email: "a@b.c", role: "admin" }).mockResolvedValue({ id: 1, email: "locked@b.c", role: "admin", billingLocked: "billing" });
+  const stop = vi.fn();
+  api.onBillingLocked.mockReturnValue(stop);
+  show();
+  await screen.findByText("user:a@b.c");
+  const locked = api.onBillingLocked.mock.calls.at(-1)![0];
+  act(() => {
+    locked();
+    locked();
+  });
+  await screen.findByText("user:locked@b.c");
+  expect(api.me).toHaveBeenCalledTimes(2);
+  // Nobody listens any more.
+  expect(stop).toHaveBeenCalledTimes(api.onBillingLocked.mock.calls.length);
 });
 
 const show = () =>

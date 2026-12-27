@@ -1,3 +1,11 @@
+import type {
+  BillingBanner,
+  BillingCardInfo,
+  BillingChangePreview,
+  BillingDetails,
+  BillingDetailsInput,
+  BillingOverview,
+} from "./billing";
 import { buzz, isApp, stowSession, withSession } from "./native";
 import { smallerProductPhoto } from "./smaller-photo";
 import { ORDERS_CHANGED } from "./order-view";
@@ -330,6 +338,15 @@ function notifyUnauthorized() {
   unauthorizedListeners.forEach((listener) => listener());
 }
 
+let billingLockedListeners: Array<() => void> = [];
+/** Runs when the API says the shop went offline for its plan while somebody was working. */
+export function onBillingLocked(listener: () => void): () => void {
+  billingLockedListeners.push(listener);
+  return () => {
+    billingLockedListeners = billingLockedListeners.filter((l) => l !== listener);
+  };
+}
+
 // Carries the HTTP status alongside the message so callers can distinguish
 // e.g. a 404 "not found" from a genuine failure without string-matching
 // error text.
@@ -458,6 +475,7 @@ async function apiFetch<T>(path: string, init?: RequestInit, isRetry = false): P
       await apiFetch<unknown>("/auth/me");
       return apiFetch<T>(path, init, true);
     }
+    if (body?.code === "billing_locked") billingLockedListeners.forEach((l) => l());
     throw new ApiError(
       body?.message ?? `Request failed (${res.status})`,
       res.status,
@@ -1107,6 +1125,30 @@ export function getBillingSubscription() {
 export function getBillingUsage() {
   return apiFetch<BillingUsage>("/billing/usage");
 }
+
+// Requital charging the shop (docs/reference/billing.md). Every call but the banner is a
+// 404 with code "billing_off" while that is switched off.
+const billingPost = <T>(path: string, data: object = {}) =>
+  apiFetch<T>(`/billing/${path}`, { method: "POST", body: JSON.stringify(data) });
+export const billing = {
+  banner: () => apiFetch<BillingBanner>("/billing/banner"),
+  overview: () => apiFetch<BillingOverview>("/billing"),
+  card: () => apiFetch<{ card: BillingCardInfo | null }>("/billing/card"),
+  saveDetails: (data: BillingDetailsInput) =>
+    apiFetch<BillingDetails>("/billing/details", { method: "PUT", body: JSON.stringify(data) }),
+  checkout: (planPriceId: number, acknowledgeLeavingLegacy: boolean) =>
+    billingPost<{ url: string }>("checkout", { planPriceId, acknowledgeLeavingLegacy }),
+  preview: (planPriceId: number) => billingPost<BillingChangePreview>("change/preview", { planPriceId }),
+  change: (data: { planPriceId: number; prorationDate?: number; expectedTotal?: number }) =>
+    billingPost<{ result: "done" } | { result: "pay"; url: string | null }>("change", data),
+  undoChange: () => billingPost<{ result: "done" }>("change/undo"),
+  cancel: (reason?: string) => billingPost<{ result: "done" }>("cancel", reason ? { reason } : {}),
+  undoCancel: () => billingPost<{ result: "done" }>("cancel/undo"),
+  pay: () => billingPost<{ url: string }>("pay"),
+  changeCard: () => billingPost<{ url: string }>("card"),
+  invoice: (id: number) => billingPost<{ url: string }>(`invoices/${id}/link`),
+  refresh: () => billingPost<{ result: string }>("refresh"),
+};
 
 export function getShopDomain() {
   return apiFetch<ShopDomainConfig>("/shop/domain");

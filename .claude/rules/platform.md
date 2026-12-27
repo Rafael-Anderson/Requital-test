@@ -7,7 +7,7 @@ paths:
 ---
 # Platform: flags, keys, billing, jobs
 
-Background: `docs/reference/platform.md`, `docs/plans/phase3-billing.md`.
+Background: `docs/reference/platform.md`, `docs/reference/billing.md`.
 
 **Feature flags**
 - Read through `FeaturesService` only; a direct read of the shop column ignores the platform override. Order: override, then plan entitlement and shop preference, then default.
@@ -22,7 +22,11 @@ Background: `docs/reference/platform.md`, `docs/plans/phase3-billing.md`.
 
 **Credentials.** Clean pasted values with `common/credential-sanitize.ts` on save and again on use: invisible characters from Meta broke every send once.
 
-**Billing.** Order creation never touches billing tables. A missing subscription counts as entitled. No prices, trials or enforcement exist.
+**Billing** (`docs/reference/billing.md`).
+- Order creation never touches billing tables. A missing subscription, or `source = 'legacy'`, is free for good: never charge, limit, remind or suspend it.
+- Only `BillingLifecycleService.apply` writes `shopsubscription`. A Stripe message is a hint: read the truth from Stripe, never from the event.
+- Ask `BillingAccessService` before anything a shop sees or Stripe hears. No price in code, and none in the phone app.
+- Its keys are `BILLING_STRIPE_*`, never the shops' payment keys.
 
 **Jobs.** A sensitive job is scrubbed when it completes or dies. `GET /jobs/failed` must never show a live link.
 
