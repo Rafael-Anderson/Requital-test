@@ -84,7 +84,7 @@ export default function PlatformBillingPage() {
         {data.missing.length > 0 && (
           <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/15 px-4 py-3 text-sm text-amber-300">
             <p className="font-semibold">{data.enabled ? "Something is missing" : "Before you can turn it on"}</p>
-            <ul className="mt-1 list-disc space-y-1 ps-5">
+            <ul className="mt-1 list-disc space-y-1 ps-5 [overflow-wrap:anywhere]">
               {data.missing.map((m) => <li key={m}>{m}</li>)}
             </ul>
           </div>
@@ -148,9 +148,9 @@ export default function PlatformBillingPage() {
                   </span>
                   <span className="text-slate-400">{new Date(c.startedAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</span>
                 </div>
-                {c.error && <p className="mt-1 break-words text-slate-400">{c.error}</p>}
+                {c.error && <p className="mt-1 text-slate-400 [overflow-wrap:anywhere]">{c.error}</p>}
                 {!!c.differences?.length && (
-                  <ul className="mt-2 space-y-1 text-slate-300">
+                  <ul className="mt-2 space-y-1 text-slate-300 [overflow-wrap:anywhere]">
                     {c.differences.map((d, i) => (
                       <li key={i}>
                         {d.shopId && <Link href={`/platform/shops/${d.shopId}`} className="font-semibold text-platform-accent">Shop {d.shopId}: </Link>}
