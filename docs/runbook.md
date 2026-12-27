@@ -115,7 +115,7 @@ Measured, not estimated, from the 2026-09-19 drill on a 136 KB compressed dump:
 
 - **RPO (worst-case data loss): up to 24 hours,** plus however long a failed run goes unnoticed. One scheduled snapshot a day and no binlog shipping means everything written since the last 03:00 Gulf-time dump is gone. A merchant placing orders at 22:00 loses a full day's orders in a total-loss scenario.
 - **RTO (time to a serving database): a few minutes** — 3 seconds of `mysql` restore, plus fetching the dump from object storage (seconds at this size), plus the pm2 stop/start and a look at the logs. The restore itself is not the bottleneck at this data size and will not be for a long time; deciding to restore is.
-- **Failure detection depends on one env var being set.** A failed run writes `FAILED:` to `/home/deploy/backups/backup.log`, exits non-zero, and posts to `ERROR_TRACKING_WEBHOOK_URL` if that is configured in `backend/.env` (see **Error alerting** below). Cron mail is not configured on this box, so with that var unset the log is the only signal. Check it after any VPS work:
+- **Failure detection.** A failed run writes `FAILED:` to `/home/deploy/backups/backup.log` and exits non-zero. The health check reads that log every 5 minutes and emails when the last run failed or did not happen (see **Knowing when something breaks**); `ERROR_TRACKING_WEBHOOK_URL` in `backend/.env` adds a chat message (see **Error alerting**). Check it after any VPS work:
   ```bash
   ssh -i ~/.ssh/hostinger_vps root@<VPS_HOST> 'tail -20 /home/deploy/backups/backup.log'
   ```
@@ -307,7 +307,35 @@ age -d -i "$env:USERPROFILE\.requital\requital-backup.key" -o "$env:TEMP\restore
 
 For a real disaster restore onto a new VPS, copy the key in for the restore only and remove it right after (`shred -u`).
 
+Tested again 2026-12-27 on a developer machine: a dump of a 199-table, 1.2 million row database was written in 9 seconds and restored into a scratch database in 47, every table identical by checksum. Every deploy repeats the drill on the live data (step 6).
+
 Tested 2026-11-30 against a real age key pair and a local MySQL: an encrypted dump of the dev database decrypted to a valid gzip and restored into a scratch database with the same shop count as the source (10,661), and the restore refused to run without `AGE_IDENTITY_FILE`.
+
+## Knowing when something breaks
+
+Two watchers, because a dead server cannot send email.
+
+| Watcher | Where it runs | What it looks at |
+|---|---|---|
+| **Health check** (`backend/src/platform-health/`) | Inside the API, every 5 minutes | Shop fronts, admin, requital.io, API, database, checkout, each payment provider, waiting messages, disk, certificates, the nightly backup, and whether the outside check still runs |
+| **Outside check** (`.github/workflows/outside-check.yml`, `tools/outside-check.js`) | GitHub Actions, about every 10 minutes (GitHub may start it late when it is busy) | The same public pages, certificates, and `/health/attention` |
+
+Platform admin > **Health** shows every part in green or red, the last backup, when a backup was last tried out, and past problems.
+
+**When an email is sent.** One when a problem starts and one when it is over. A page, the database or messages must be bad twice in a row (about 10 minutes); checkout, a payment provider (three failed attempts in a row), the disk (under 10% free), a certificate (under 14 days) and the backup count at once. A problem is over after three good checks. The same part writes at most three times a day; after that only the Health page keeps count. Inside alerts go to `ALERT_EMAILS` (Platform admin > Settings > Problem emails), or to every platform admin when it is empty. They are sent directly, not through the job queue.
+
+**When the inside check cannot send its email** for 20 minutes, `GET /health/attention` answers 503 and the outside check writes instead.
+
+### Setting up the outside check's emails
+
+It works without this: a problem fails the run once and GitHub writes to the owner of the workflow. GitHub never writes when a problem is over, so set up the emails:
+
+1. resend.com > API Keys > Create API Key. Name: `Requital outside check`. Permission: **Sending access**. Domain: `requital.io`. Copy the key (it starts with `re_`).
+2. GitHub > the repository > Settings > Secrets and variables > Actions > New repository secret. Name `ALERT_RESEND_KEY`, value: the key.
+3. New repository secret again. Name `ALERT_EMAIL`, value: your address (several with commas between them).
+4. Actions > Outside check > Run workflow. It should end green.
+
+GitHub switches off scheduled workflows in a repository without a commit for 60 days. The Health page turns red when the outside check has been silent for 6 hours.
 
 ## Error alerting
 
@@ -949,6 +977,7 @@ This project's migrations are hand-authored `migration.sql` files applied by `np
 | `20270122100000_billing_subscriptions` | Safe to leave in place | Seven new tables, new nullable columns on `plan` and `shopsubscription`, a CHECK that keeps every legacy shop free, and `planfeature` rows for `billing_test`. Older code ignores all of it. If billing was already on, switch it off in Platform admin > Billing before rolling back: older code does not lift a billing suspension |
 | `20270123100000_customer_guest_record_key` | Safe to leave in place | A computed column, and the unique key on a customer's phone now covers guest records only. Do not put the old key back: two accounts may share a number by then. Older code still runs, but would again match a guest order to any record with that phone |
 | `20270124100000_platform_admin_session` | Safe to leave in place | One new table and one index on `job`. Older code ignores both; platform admins sign in again after a rollback, because the older code does not know the new sessions |
+| `20270125100000_platform_health` | Safe to leave in place | Three new tables. Older code ignores them |
 | `20270112110000_rider_location` | Safe to leave in place | One new table, `driverlocation`. Older code ignores it and no longer clears it: `DELETE FROM driverlocation` |
 
 For any "Data-loss revert" row above, the actually-safe rollback procedure is: **restore from a backup taken before the migration was applied** (see Backup/Restore above), not attempt the down-path against a live database that already has real post-migration data in it. The down-paths listed are what you'd run to make the *schema* match a pre-migration state, not to un-lose the data that lived in the tables/columns being dropped.

@@ -21,7 +21,8 @@ function recipients(sb, body = 'age1fakepublickeyfortestsonly0000000000000000000
   fs.writeFileSync(f, body);
   return f;
 }
-const backups = (sb) => (fs.existsSync(path.join(sb.root, 'backups')) ? fs.readdirSync(path.join(sb.root, 'backups')) : []);
+// the note of the last good restore sits beside the backups; it is not one
+const backups = (sb) => (fs.existsSync(path.join(sb.root, 'backups')) ? fs.readdirSync(path.join(sb.root, 'backups')).filter((n) => n !== 'last-restore-ok.txt') : []);
 const leftovers = (sb) => fs.readdirSync(path.join(sb.root, 'tmp')).filter((n) => n.startsWith('requital-drill.'));
 
 test('with a public key: drill from the plaintext temp dump, keep only the .age copy', () => withSb((sb) => {

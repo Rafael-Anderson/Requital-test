@@ -428,6 +428,7 @@ if [ "$PROD" = "$PIN" ]; then
         integration_switch_report "now" || echo "integration switch report: skipped"
         staff_report "now" || echo "staff report: skipped"
         customer_account_report "now" || echo "customer account report: skipped"
+        health_report "now" || echo "health report: skipped"
         theme_report "now" || echo "theme report: skipped"
         delivery_time_report "now" || echo "delivery time report: skipped"
         deliveroo_orders_report "now" || echo "deliveroo orders report: skipped"
@@ -588,6 +589,7 @@ scan_ai_report "before" || echo "scan ai report: skipped"
 integration_switch_report "before" || echo "integration switch report: skipped"
 staff_report "before" || echo "staff report: skipped"
 customer_account_report "before" || echo "customer account report: skipped"
+health_report "before" || echo "health report: skipped"
 theme_report "before" || echo "theme report: skipped"
 delivery_time_report "before" || echo "delivery time report: skipped"
 deliveroo_orders_report "before" || echo "deliveroo orders report: skipped"
@@ -677,6 +679,8 @@ done
 [ "$b5" = "$r5" ] || fail "restore drill failed: table count differs (live $b5, restored $r5)."
 [ "$mig_live" = "$mig_drill" ] || fail "restore drill failed: _migrations differ (live $mig_live, restored $mig_drill)."
 echo "restore drill: OK"
+# Shown on Platform admin > Health. A note only: never a reason to stop a deploy.
+date -u +%Y-%m-%dT%H:%M:%SZ > "$BACKUP_DIR/last-restore-ok.txt" 2>/dev/null || true
 # Store the backup: encrypted to the owner's PUBLIC key when it is in place
 # (this server cannot decrypt it), else plaintext exactly as before.
 if [ -s "$AGE_RECIPIENTS" ]; then
@@ -783,6 +787,7 @@ scan_ai_report "after" || echo "scan ai report: skipped"
 integration_switch_report "after" || echo "integration switch report: skipped"
 staff_report "after" || echo "staff report: skipped"
 customer_account_report "after" || echo "customer account report: skipped"
+health_report "after" || echo "health report: skipped"
 theme_report "after" || echo "theme report: skipped"
 delivery_time_report "after" || echo "delivery time report: skipped"
 deliveroo_orders_report "after" || echo "deliveroo orders report: skipped"

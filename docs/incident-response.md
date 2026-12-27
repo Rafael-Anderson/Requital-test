@@ -17,6 +17,7 @@ Any of these, confirmed or reasonably suspected:
 
 ## 2. Detection: where an incident is noticed
 
+- **Problem emails and the Health page**: see `docs/runbook.md`, "Knowing when something breaks".
 - **Error alerts**: unhandled 5xx errors and backup failures post to the error-tracking webhook (`ERROR_TRACKING_WEBHOOK_URL`).
 - **Backup log**: `FAILED:` lines in `/home/deploy/backups/backup.log`; the deploy pipeline checks it on every deploy.
 - **Audit logs**: staff actions (Activity log), platform-admin actions (platform audit log), and staff access to customer personal data (Settings > Security > Customer data access, see `CLAUDE.md`).

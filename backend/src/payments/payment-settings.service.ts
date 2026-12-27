@@ -5,6 +5,11 @@ import {
   Optional,
 } from '@nestjs/common';
 import type { RowDataPacket } from 'mysql2/promise';
+import {
+  isSetupProblem,
+  paymentPart,
+  recordHealthOutcome,
+} from '../platform-health/health-outcome';
 import { DatabaseService } from '../database/database.service';
 import type { QueryParam } from '../database/database.service';
 import { ShopService } from '../shop/shop.service';
@@ -380,6 +385,14 @@ export class PaymentSettingsService {
     credentials: Record<string, string> | null | undefined,
     outcome: { ok: true } | { ok: false; error: unknown },
   ): Promise<void> {
+    if (outcome.ok || !isSetupProblem(outcome.error)) {
+      await recordHealthOutcome(
+        this.db,
+        paymentPart(provider),
+        shopId,
+        outcome.ok,
+      );
+    }
     if (!this.health) return;
     await this.health.observe(shopId, provider, !!credentials, outcome);
   }

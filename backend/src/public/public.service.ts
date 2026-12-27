@@ -30,6 +30,11 @@ import type { EvaluateResult } from '../discounts/discounts.service';
 import type { EvaluateGiftCardResult } from '../gift-cards/gift-cards.service';
 import { GENERIC_GIFT_CARD_MESSAGE } from '../gift-cards/gift-card.constants';
 import type { RowDataPacket } from 'mysql2/promise';
+import {
+  CHECKOUT_PART,
+  isServerFailure,
+  recordHealthOutcome,
+} from '../platform-health/health-outcome';
 import { DatabaseService, type QueryParam } from '../database/database.service';
 import { trimDecimal } from '../database/decimal.util';
 import { NewsletterConfirmService } from '../newsletter/newsletter-confirm.service';
@@ -1950,6 +1955,28 @@ export class PublicService {
   ) {
     const shop = await this.resolveShop(shopSlug);
     this.assertPublished(shop);
+    try {
+      const placed = await this.checkOut(shop, dto, sessionCustomer, clientIp);
+      await recordHealthOutcome(this.db, CHECKOUT_PART, shop.id, true);
+      return placed;
+    } catch (err) {
+      // A provider that did not answer is counted on its own, where it was asked.
+      if (
+        isServerFailure(err) &&
+        !(err instanceof PaymentUnavailableException)
+      ) {
+        await recordHealthOutcome(this.db, CHECKOUT_PART, shop.id, false);
+      }
+      throw err;
+    }
+  }
+
+  private async checkOut(
+    shop: ShopRow,
+    dto: CreatePublicOrderDto,
+    sessionCustomer: CustomerContext | null,
+    clientIp?: string,
+  ) {
     const key = dto.idempotencyKey;
     if (!key) {
       return this.placeOrder(shop, dto, sessionCustomer, null, clientIp);
@@ -2628,13 +2655,13 @@ export class PublicService {
     // The order belongs to the SIGNED-IN account, not to whichever record the
     // typed phone number happens to match.
     const customer = sessionCustomer
-        ? await this.sessionCustomerRow(shop.id, sessionCustomer.customerId)
-        : await this.customersService.findOrCreateForOrder(shop.id, {
-            language: requestLanguage(),
-            name: dto.customerName,
-            phone: dto.customerPhone,
-            email: dto.customerEmail,
-          });
+      ? await this.sessionCustomerRow(shop.id, sessionCustomer.customerId)
+      : await this.customersService.findOrCreateForOrder(shop.id, {
+          language: requestLanguage(),
+          name: dto.customerName,
+          phone: dto.customerPhone,
+          email: dto.customerEmail,
+        });
 
     const person = discount
       ? await this.discountsService.customersWithSamePhone(

@@ -1,0 +1,53 @@
+# Looks at Requital from outside its server every ten minutes, because a server that is
+# down cannot say so itself. The rest is watched from inside (Platform admin > Health).
+#
+# It only opens public pages: no secret of the server is here. With the two repository
+# secrets ALERT_RESEND_KEY and ALERT_EMAIL it sends one email when a problem starts and
+# one when it is over. Without them the run fails once when a problem starts, and GitHub
+# itself writes to the owner. Set-up: docs/runbook.md, "Knowing when something breaks".
+name: Outside check
+
+on:
+  schedule:
+    # Off the full hour: GitHub is busiest then and starts runs late.
+    - cron: "4-59/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: outside-check
+  cancel-in-progress: false
+
+jobs:
+  look:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/outside-check.js
+          sparse-checkout-cone-mode: false
+
+      # What was already wrong at the last run. Saved again only when it changes.
+      - uses: actions/cache/restore@v4
+        with:
+          path: outside-state.json
+          key: outside-state-none
+          restore-keys: outside-state-
+
+      - name: Look
+        id: look
+        env:
+          ALERT_RESEND_KEY: ${{ secrets.ALERT_RESEND_KEY }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+        run: node tools/outside-check.js outside-state.json
+
+      - uses: actions/cache/save@v4
+        if: always() && steps.look.outputs.changed == 'true'
+        with:
+          path: outside-state.json
+          key: outside-state-${{ github.run_id }}-${{ github.run_attempt }}

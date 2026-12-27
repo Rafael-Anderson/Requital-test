@@ -2610,3 +2610,31 @@ export interface ShopphraseRow {
   value: string;
   updatedAt: Date;
 }
+
+export interface PlatformhealthpartRow {
+  part: string;
+  badStreak: number;
+  goodStreak: number;
+  checkedAt: Date;
+}
+
+export interface PlatformincidentRow {
+  id: number;
+  part: string;
+  openPart: string | null;
+  title: string;
+  detail: string;
+  startedAt: Date;
+  endedAt: Date | null;
+  startNotifiedAt: Date | null;
+  endNotifiedAt: Date | null;
+  quiet: boolean;
+}
+
+export interface HealthoutcomeRow {
+  id: number;
+  part: string;
+  shopId: number;
+  ok: boolean;
+  createdAt: Date;
+}

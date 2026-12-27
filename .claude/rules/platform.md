@@ -2,6 +2,8 @@
 paths:
   - "backend/src/{features,platform-config,billing,jobs,storage,customer-data-access,integrations}/**"
   - "backend/src/platform-admin/**"
+  - "backend/src/platform-health/**"
+  - "tools/outside-check.js"
   - "backend/src/common/{credential-sanitize,crypto,sanitize-env-at-boot}*"
   - "admin/app/platform/**"
 ---
@@ -31,3 +33,5 @@ Background: `docs/reference/platform.md`, `docs/reference/billing.md`.
 **Jobs.** A sensitive job is scrubbed when it completes or dies. `GET /jobs/failed` must never show a live link.
 
 **Privacy.** `customerdataaccess` records who opened what, never the data.
+
+**Health** (`platform-health/`, docs/runbook.md "Knowing when something breaks"). A new part is one `PartCheck` in `health-checks.ts`; `digest` and `notify` do the rest. Never send these emails through the job queue. The outside check's log is public: page names and results only.
