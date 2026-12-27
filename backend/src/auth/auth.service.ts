@@ -127,8 +127,8 @@ export class AuthService {
     try {
       userId = await this.db.transaction(async (conn) => {
         const [shopResult] = await conn.query(
-          `INSERT INTO shop (name, subdomain, businessType, trn, websiteUrl, address, operatingModel, branchCount, productEditorMode, country, countryCode)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO shop (name, subdomain, businessType, trn, websiteUrl, address, operatingModel, branchCount, productEditorMode, country, countryCode, getReadySince)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             dto.shopName,
             dto.subdomain,
@@ -145,6 +145,7 @@ export class AuthService {
             dto.productEditorMode ?? 'simple',
             dto.country ?? null,
             countryCodeFor(dto.country),
+            new Date(),
           ],
         );
         const shopId = (shopResult as { insertId: number }).insertId;

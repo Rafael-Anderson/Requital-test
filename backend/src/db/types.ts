@@ -774,6 +774,10 @@ export interface ShopRow {
   // 'billing' | 'cancelled'; NULL = not suspended. Written by the platform
   // suspend/unsuspend actions only in this slice.
   suspensionReason: string | null;
+  // The "Get ready to open" list (migration 20270127100000). Since: written at
+  // sign-up, NULL for older shops, which never see it. Done: complete or hidden.
+  getReadySince: Date | null;
+  getReadyDoneAt: Date | null;
 }
 
 // PLT-1 (migration 20261124100000). Platform-owned: no shopId.

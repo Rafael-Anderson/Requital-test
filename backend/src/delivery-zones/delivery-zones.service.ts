@@ -200,6 +200,10 @@ export class DeliveryZonesService {
       }
     }
 
+    if (dto.isActive === false && current?.isActive) {
+      await this.assertNotLastArea(outletId, zoneId);
+    }
+
     const set = buildSetClause({
       name: dto.name,
       fee: dto.fee,
@@ -276,6 +280,7 @@ export class DeliveryZonesService {
   async remove(ctx: TenantContext, outletId: number, zoneId: number) {
     await this.assertOutletBelongsToShop(ctx, outletId);
     await this.assertZoneBelongsToOutlet(zoneId, outletId);
+    await this.assertNotLastArea(outletId, zoneId);
     await this.db.execute(`DELETE FROM deliveryzone WHERE id = ?`, [zoneId]);
     return { id: zoneId, deleted: true };
   }
@@ -325,6 +330,25 @@ export class DeliveryZonesService {
       }
     }
     return zones.map((z) => ({ ...z, regions: byZone.get(z.id) ?? [] }));
+  }
+
+  // An outlet with no circle of its own delivers only to its areas. Without the last one it
+  // would deliver anywhere for the default fee, so delivery has to be turned off first.
+  private async assertNotLastArea(outletId: number, zoneId: number) {
+    const rows = await this.db.query<RowDataPacket[]>(
+      `SELECT o.id FROM outlet o
+        WHERE o.id = ? AND o.deliveryEnabled = 1 AND o.deliveryRadiusKm IS NULL
+          AND EXISTS (SELECT 1 FROM deliveryzone z
+                       WHERE z.id = ? AND z.outletId = o.id AND z.isActive = 1)
+          AND NOT EXISTS (SELECT 1 FROM deliveryzone z
+                           WHERE z.outletId = o.id AND z.isActive = 1 AND z.id <> ?)`,
+      [outletId, zoneId, zoneId],
+    );
+    if (rows.length > 0) {
+      throw new ConflictException(
+        'This is the only area you deliver to. Add another area, or turn delivery off, first.',
+      );
+    }
   }
 
   private async loadZoneRow(id: number) {

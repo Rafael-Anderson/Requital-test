@@ -1,7 +1,6 @@
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
-  ArrayNotEmpty,
   IsArray,
   IsBoolean,
   IsIn,
@@ -123,9 +122,11 @@ export class CreateProductDto {
   @IsNotEmpty()
   thumbnail: string;
 
+  // Empty: the shop has no code of its own for it, so we make one (autoSku).
+  @IsOptional()
   @IsString()
   @IsNotEmpty()
-  sku: string;
+  sku?: string;
 
   @IsOptional()
   @IsString()
@@ -358,8 +359,8 @@ export class CreateProductDto {
   faqs?: ProductFaqInput[];
 
   // At least one collection is required (SRS FR-4.2).
+  // Empty: the product is not in any collection yet. It is still on sale.
   @IsArray()
-  @ArrayNotEmpty()
   @Type(() => Number)
   @IsInt({ each: true })
   collectionIds: number[];

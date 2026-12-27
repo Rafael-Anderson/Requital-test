@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ShopController } from './shop.controller';
 import { ShopService } from './shop.service';
+import { GetReadyService } from './get-ready.service';
 import { DnsResolver } from './dns-resolver';
 import { CustomDomainVerificationService } from './custom-domain-verification.service';
 import { StorageModule } from '../storage/storage.module';
@@ -13,7 +14,12 @@ import { DomainsModule } from '../domains/domains.module';
   // DomainsService for resolve-cache invalidation on domain state changes.
   imports: [StorageModule, JobsModule, DomainsModule],
   controllers: [ShopController],
-  providers: [ShopService, DnsResolver, CustomDomainVerificationService],
+  providers: [
+    ShopService,
+    GetReadyService,
+    DnsResolver,
+    CustomDomainVerificationService,
+  ],
   // PaymentsModule reuses this for the COD toggle on the Payment Gateways
   // settings page — same shop.deliveryPaymentCashOnDelivery/
   // pickupPaymentCashOnPickup fields ShopService.update already validates

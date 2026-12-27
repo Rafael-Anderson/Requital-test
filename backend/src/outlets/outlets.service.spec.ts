@@ -129,7 +129,7 @@ describe('OutletsService — delivery radius/coordinates wiring', () => {
         longitude: 55.3,
       } as any),
     ).rejects.toThrow(
-      'Delivery radius (km) is required when delivery is enabled',
+      'Add a delivery area first, so we know where you deliver and what it costs',
     );
     expect(db.execute).not.toHaveBeenCalled();
   });

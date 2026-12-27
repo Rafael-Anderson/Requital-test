@@ -4,6 +4,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  HttpCode,
   Patch,
   Post,
   UploadedFile,
@@ -23,6 +24,7 @@ import { StorageService } from '../storage/storage.service';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { TenantContext } from '../common/tenant-context';
+import { GetReadyService } from './get-ready.service';
 
 // How orders are prepared, delivered and collected. Money, tax, publishing,
 // identity and everything else on the shop row stay with an admin.
@@ -62,6 +64,7 @@ function assertManagerMayEdit(dto: UpdateShopDto) {
 export class ShopController {
   constructor(
     private readonly shopService: ShopService,
+    private readonly getReady: GetReadyService,
     private readonly storageService: StorageService,
     private readonly customDomainVerification: CustomDomainVerificationService,
   ) {}
@@ -95,6 +98,18 @@ export class ShopController {
   @Get('publish-readiness')
   getPublishReadiness(@CurrentUser() ctx: TenantContext) {
     return this.shopService.getPublishReadiness(ctx);
+  }
+
+  // The "Get ready to open" list on a new shop's Home (docs/reference/get-ready.md).
+  @Get('get-ready')
+  readyList(@CurrentUser() ctx: TenantContext) {
+    return this.getReady.list(ctx);
+  }
+
+  @HttpCode(200)
+  @Post('get-ready/hide')
+  hideReadyList(@CurrentUser() ctx: TenantContext) {
+    return this.getReady.hide(ctx);
   }
 
   @Roles('admin', 'manager')

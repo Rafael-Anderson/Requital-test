@@ -273,7 +273,7 @@ export class ProductCatalogService {
             dto.estimatedDeliveryTimeTo ?? null,
             dto.estimatedDeliveryTimeUnit ?? null,
             thumbnail,
-            dto.sku,
+            dto.sku ?? autoSku(),
             dto.barcode ?? null,
             slug,
             dto.metaTitle ?? null,
@@ -352,13 +352,12 @@ export class ProductCatalogService {
             params,
           );
         }
-        const collectionPlaceholders = dto.collectionIds
-          .map(() => '(?, ?)')
-          .join(', ');
-        await conn.query(
-          `INSERT INTO productcollection (productId, collectionId) VALUES ${collectionPlaceholders}`,
-          dto.collectionIds.flatMap((collectionId) => [newId, collectionId]),
-        );
+        if (dto.collectionIds.length > 0) {
+          await conn.query(
+            `INSERT INTO productcollection (productId, collectionId) VALUES ${dto.collectionIds.map(() => '(?, ?)').join(', ')}`,
+            dto.collectionIds.flatMap((collectionId) => [newId, collectionId]),
+          );
+        }
         if (tagIds.length > 0) {
           const tagPlaceholders = tagIds.map(() => '(?, ?)').join(', ');
           await conn.query(
@@ -896,7 +895,7 @@ export class ProductCatalogService {
             id,
           ]);
         }
-        if (dto.collectionIds) {
+        if (dto.collectionIds?.length) {
           const placeholders = dto.collectionIds.map(() => '(?, ?)').join(', ');
           await conn.query(
             `INSERT INTO productcollection (productId, collectionId) VALUES ${placeholders}`,
@@ -1869,6 +1868,12 @@ export class ProductCatalogService {
 
 // Case-insensitive dedup that keeps the first-seen casing — same rule
 // resolveTagIds already applies to tag names.
+// The code of a product whose shop has none of its own. Random, not counted, so two
+// people adding products at once never collide; the unique key on (shopId, sku) stands.
+function autoSku(): string {
+  return `P-${randomUUID().slice(0, 8).toUpperCase()}`;
+}
+
 function dedupeCaseInsensitive(values: string[]): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
