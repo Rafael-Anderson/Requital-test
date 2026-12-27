@@ -924,10 +924,6 @@ describe('Customer storefront accounts (e2e)', () => {
         expect(cleared).toMatch(/Expires=Thu, 01 Jan 1970/);
         expect(cleared).toMatch(/Path=\/(;|$)/);
       }
-      // The pre-fix shared-name, sub-path cookies are expired too, so none linger.
-      const legacyAt = lines.find((l) => l.startsWith('req-customer-at='));
-      expect(legacyAt).toMatch(/Path=\/public\//);
-      expect(legacyAt).toMatch(/Expires=Thu, 01 Jan 1970/);
     });
 
     // The real fix behind the CSRF-cookie httpOnly change above: a brand

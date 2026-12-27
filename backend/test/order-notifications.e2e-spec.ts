@@ -118,7 +118,9 @@ async function processOwnEmailJob(idempotencyKey: string) {
       if (job.status === 'pending') {
         await jobsWorker.processJobById(job.id);
       }
-      return findJobByKey(idempotencyKey);
+      const done = await findJobByKey(idempotencyKey);
+      // With its text as queued: it is removed from the row once it is sent.
+      return done && { ...done, payload: job.payload };
     }
     await new Promise((resolve) => setTimeout(resolve, 30));
   }
