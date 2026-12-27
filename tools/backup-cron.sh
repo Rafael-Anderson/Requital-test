@@ -110,6 +110,9 @@ if [ -z "${BACKUP_S3_BUCKET:-}" ]; then
   exit 0
 fi
 
+# Nothing leaves this server that someone else could read.
+case "$DUMP" in *.age) ;; *) die "not copied: this dump is not encrypted (docs/runbook.md, Encrypted backups)" ;; esac
+
 command -v rclone >/dev/null || die "rclone is not installed (apt-get install -y rclone)"
 for var in BACKUP_S3_ENDPOINT BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY; do
   [ -n "${!var:-}" ] || die "$var is not set in $ENV_FILE"
@@ -137,7 +140,7 @@ export RCLONE_CONFIG_OFFSITE_NO_CHECK_BUCKET=true
 # failed is caught up by the next one, and the dumps already sitting on this
 # box get backfilled by the first successful run. Costs nothing — rclone skips
 # what is already there.
-rclone copy "$BACKUP_DIR" "offsite:$BACKUP_S3_BUCKET/daily" --include '*.sql.gz' --include '*.sql.gz.age' ||
+rclone copy "$BACKUP_DIR" "offsite:$BACKUP_S3_BUCKET/daily" --include '*.sql.gz.age' ||
   die "off-host copy to $BACKUP_S3_BUCKET/daily failed"
 
 # Sunday's dump doubles as that week's weekly copy. Splitting the two
@@ -154,7 +157,8 @@ rclone delete --min-age "${WEEKLY_KEEP_DAYS}d" "offsite:$BACKUP_S3_BUCKET/weekly
   die "pruning $BACKUP_S3_BUCKET/weekly failed"
 
 # Local copies are pruned only here, after the off-host copy has succeeded, so
-# a dump is never deleted from the only place it exists.
-find "$BACKUP_DIR" \( -name '*.sql.gz' -o -name '*.sql.gz.age' \) -type f -mtime "+$LOCAL_KEEP_DAYS" -delete
+# a dump is never deleted from the only place it exists. That is also why an old
+# unencrypted dump stays: it was not copied.
+find "$BACKUP_DIR" -name '*.sql.gz.age' -type f -mtime "+$LOCAL_KEEP_DAYS" -delete
 
 log "OK: $(basename "$DUMP") ($(du -h "$DUMP" | cut -f1)) -> $BACKUP_S3_BUCKET/daily"

@@ -1,5 +1,10 @@
-# Looks at Requital from outside its server every ten minutes, because a server that is
-# down cannot say so itself. The rest is watched from inside (Platform admin > Health).
+# Looks at Requital from outside its server, because a server that is down cannot say so
+# itself. The rest is watched from inside (Platform admin > Health).
+#
+# The same check runs on a free Cloudflare Worker, which keeps time (GitHub starts
+# scheduled runs late or not at all). This one is the stand-in until that is set up, and a
+# way to look by hand. On a private repository its schedule does nothing, so it never uses
+# the free minutes.
 #
 # It only opens public pages: no secret of the server is here. With the two repository
 # secrets ALERT_RESEND_KEY and ALERT_EMAIL it sends one email when a problem starts and
@@ -22,14 +27,16 @@ concurrency:
 
 jobs:
   look:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || toJSON(github.event.repository.private) == 'false')
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          sparse-checkout: tools/outside-check.js
+          sparse-checkout: |
+            tools/outside-check.mjs
+            tools/outside-check-worker.mjs
           sparse-checkout-cone-mode: false
 
       # What was already wrong at the last run. Saved again only when it changes.
@@ -44,7 +51,7 @@ jobs:
         env:
           ALERT_RESEND_KEY: ${{ secrets.ALERT_RESEND_KEY }}
           ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
-        run: node tools/outside-check.js outside-state.json
+        run: node tools/outside-check.mjs outside-state.json
 
       - uses: actions/cache/save@v4
         if: always() && steps.look.outputs.changed == 'true'

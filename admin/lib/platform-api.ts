@@ -150,6 +150,7 @@ export interface HealthPart {
   text: string;
   // Since when, while a problem is open.
   since: string | null;
+  sign?: string;
 }
 export interface HealthReport {
   checkedAt: string;

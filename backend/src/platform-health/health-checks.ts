@@ -16,6 +16,8 @@ export interface PartCheck {
   confirmations?: number;
   // false = shown on the page only, never emailed.
   alert?: boolean;
+  // Said next to a grey part instead of "Not checked".
+  sign?: string;
 }
 
 const HOUR = 60 * 60 * 1000;
@@ -29,6 +31,7 @@ export const FAILURES_IN_A_ROW = 3;
 export const MESSAGE_LATE_MINUTES = 20;
 export const MESSAGES_FAILED_IN_AN_HOUR = 10;
 export const OUTSIDE_LATE_HOURS = 6;
+export const TIMER_LATE_MINUTES = 30;
 
 const PROVIDER_NAMES: Record<string, string> = {
   stripe: 'Stripe',
@@ -168,7 +171,7 @@ export async function checkMessages(
     [new Date(now.getTime() - MESSAGE_LATE_MINUTES * 60_000)],
   );
   const [failed] = await db.query<RowDataPacket[]>(
-    `SELECT COUNT(*) AS n FROM job WHERE status = 'failed' AND updatedAt >= ?`,
+    `SELECT COUNT(*) AS n FROM job WHERE status = 'dead_letter' AND updatedAt >= ?`,
     [new Date(now.getTime() - HOUR)],
   );
   const waiting = Number(late.n);
@@ -308,7 +311,10 @@ export async function checkBackup(dir: string, now: Date): Promise<PartCheck> {
     .split('\n')
     .map((l) => LOG_LINE.exec(l))
     .filter((m) => m !== null);
+  // A night whose copy to the online store failed still made its backup: that is said by
+  // checkOffsite.
   const last = lines[lines.length - 1];
+  const failed = last?.[2] === 'FAILED' && !OFFSITE_FAILED.test(last[3]);
   const files = await Promise.all(
     names.map(async (n) => {
       const s = await stat(join(dir, n));
@@ -328,7 +334,7 @@ export async function checkBackup(dir: string, now: Date): Promise<PartCheck> {
     };
   }
   const at = new Date(last[1]);
-  if (last[2] === 'FAILED') {
+  if (failed) {
     return {
       ...base,
       ok: false,
@@ -343,6 +349,64 @@ export async function checkBackup(dir: string, now: Date): Promise<PartCheck> {
     };
   }
   return { ...base, ok: true, text: `Last ran ${ago(at, now)}. ${kept}` };
+}
+
+// The words of tools/backup-cron.sh when the dump was fine and its copy was not.
+const OFFSITE_FAILED =
+  /^(off-host copy|weekly copy|pruning|rclone is not|BACKUP_S3_|not copied)/;
+
+// The copy of the nightly backup in an online store (docs/runbook.md, "The online copy").
+export async function checkOffsite(dir: string, now: Date): Promise<PartCheck> {
+  const base = {
+    part: 'offsite',
+    label: 'Online copy of the backup',
+    confirmations: 1,
+  };
+  let log: string;
+  try {
+    log = await tail(join(dir, 'backup.log'));
+  } catch {
+    return {
+      ...base,
+      ok: null,
+      text: 'There are no backups on this computer.',
+    };
+  }
+  const nights = log
+    .split('\n')
+    .map((l) => LOG_LINE.exec(l))
+    .filter((m) => m !== null)
+    .filter(
+      (m) =>
+        (m[2] === 'OK' && m[3].includes(' -> ')) ||
+        (m[2] === 'FAILED' && OFFSITE_FAILED.test(m[3])) ||
+        (m[2] === 'WARNING' && m[3].startsWith('no BACKUP_S3_BUCKET')),
+    );
+  const last = nights[nights.length - 1];
+  if (!last || last[2] === 'WARNING') {
+    return {
+      ...base,
+      ok: null,
+      sign: 'Not set up',
+      text: 'Backups are only on the server and on one PC. The steps for a copy online are in docs/runbook.md, "The online copy".',
+    };
+  }
+  const copied = nights.filter((m) => m[2] === 'OK').pop();
+  const when = copied ? `Last copied ${ago(new Date(copied[1]), now)}.` : '';
+  if (last[2] === 'FAILED') {
+    return {
+      ...base,
+      ok: false,
+      text: `The last copy did not work, ${ago(new Date(last[1]), now)}. ${when || 'None has worked yet.'} Check the key and the bucket at Cloudflare; the next night catches up.`,
+    };
+  }
+  return now.getTime() - new Date(last[1]).getTime() > BACKUP_DUE_HOURS * HOUR
+    ? { ...base, ok: false, text: `Nothing was copied since. ${when}` }
+    : {
+        ...base,
+        ok: true,
+        text: `${when} It is encrypted before it leaves the server.`,
+      };
 }
 
 // Written by the deploy each time it restores a fresh backup into an empty database
@@ -370,12 +434,14 @@ export async function checkRestore(dir: string, now: Date): Promise<PartCheck> {
   }
 }
 
-// The check that runs somewhere else (GitHub), because a dead server cannot say so.
-// Asked for its last run, so its own silence is noticed too.
+// The check that runs somewhere else, because a dead server cannot say so. Asked for its
+// last run, so its own silence is noticed too. `timer` is its own address on Cloudflare,
+// once that is set up; until then GitHub is asked.
 export async function checkOutside(
-  runsUrl: string,
+  github: string,
   now: Date,
   get: typeof fetch,
+  timer?: string,
 ): Promise<PartCheck> {
   const base = {
     part: 'outside',
@@ -383,33 +449,113 @@ export async function checkOutside(
     confirmations: 3,
   };
   let at: Date;
+  let emails = 'ok';
   try {
-    const res = await get(runsUrl, {
+    const res = await get(timer ?? github, {
       signal: AbortSignal.timeout(10_000),
       headers: { 'user-agent': 'requital-health-check' },
     });
     if (!res.ok) throw new Error(String(res.status));
     const body = (await res.json()) as {
       workflow_runs?: { updated_at?: string }[];
+      ranAt?: string;
+      emails?: string;
     };
-    at = new Date(body.workflow_runs?.[0]?.updated_at ?? '');
+    at = new Date(
+      (timer ? body.ranAt : body.workflow_runs?.[0]?.updated_at) ?? '',
+    );
+    if (timer) emails = String(body.emails);
     if (Number.isNaN(at.getTime())) throw new Error('no runs');
   } catch {
+    // GitHub not answering says nothing about the check. The timer not answering does.
+    return timer
+      ? {
+          ...base,
+          ok: false,
+          text: 'It does not answer. Open Cloudflare, Workers & Pages, and look at the outside check.',
+        }
+      : {
+          ...base,
+          ok: null,
+          text: 'Could not ask GitHub about it just now.',
+        };
+  }
+  const late = timer ? TIMER_LATE_MINUTES * 60_000 : OUTSIDE_LATE_HOURS * HOUR;
+  if (now.getTime() - at.getTime() > late) {
     return {
       ...base,
-      ok: null,
-      text: 'Could not ask GitHub about it just now.',
+      ok: false,
+      text: timer
+        ? `It last ran ${ago(at, now)}. Open Cloudflare, Workers & Pages, the outside check, and look at its Cron Trigger.`
+        : `It last ran ${ago(at, now)}. GitHub does not keep time. Move it to Cloudflare: docs/runbook.md, "Setting up the outside check".`,
     };
   }
-  return now.getTime() - at.getTime() > OUTSIDE_LATE_HOURS * HOUR
-    ? {
-        ...base,
-        ok: false,
-        text: `It last ran ${ago(at, now)}. Open the repository on GitHub, choose Actions, then Outside check, and turn it on again.`,
-      }
-    : {
-        ...base,
-        ok: true,
-        text: `Last ran ${ago(at, now)}. It writes to you when the whole server is down.`,
-      };
+  if (emails !== 'ok') {
+    return {
+      ...base,
+      ok: false,
+      text: `It looks, but cannot write to you (its emails are ${emails === 'refused' ? 'refused' : 'not set up'}). Check ALERT_RESEND_KEY and ALERT_EMAIL at Cloudflare.`,
+    };
+  }
+  return {
+    ...base,
+    ok: true,
+    text: `Last ran ${ago(at, now)}. It writes to you when the whole server is down.`,
+  };
+}
+
+// What Google's own error means, and what to do.
+export const MAPS_FIX: Record<string, string> = {
+  BillingNotEnabledMapError:
+    'Billing is off for the Google Cloud project. It stops the map on every shop.',
+  OverQuotaMapError: 'The daily limit of the Google Maps key is used up.',
+  InvalidKeyMapError: 'The Google Maps key is wrong or was deleted.',
+  ExpiredKeyMapError: 'The Google Maps key has expired.',
+  DeletedApiProjectMapError: 'The Google Cloud project was deleted.',
+  ApiNotActivatedMapError: 'The Maps JavaScript API is off for the key.',
+  ApiTargetBlockedMapError: 'The key is not allowed to use the Maps API.',
+  RefererNotAllowedMapError:
+    'A shop address is missing from the websites the key allows.',
+};
+// The report is not signed in to, so one stray request is not a problem.
+export const MAPS_MIN_REPORTS = 3;
+
+// Has Google refused the map to shoppers in the last day? Its email is the daily one of
+// MapsAlertService, so this part is only shown.
+export async function checkMaps(
+  db: DatabaseService,
+  now: Date,
+): Promise<PartCheck> {
+  const base = { part: 'maps', label: 'Google Maps', alert: false };
+  const rows = await db.query<RowDataPacket[]>(
+    `SELECT code, COUNT(DISTINCT shopId) AS shops, SUM(hitCount) AS reports,
+            MAX(lastSeenAt) AS seen
+       FROM mapserrorlog WHERE hitCount > 0 AND lastSeenAt >= ?
+      GROUP BY code ORDER BY seen DESC`,
+    [new Date(now.getTime() - DAY)],
+  );
+  if (rows.reduce((n, r) => n + Number(r.reports), 0) < MAPS_MIN_REPORTS) {
+    return {
+      ...base,
+      ok: true,
+      text: 'No shop reported a problem with the map in the last day.',
+    };
+  }
+  const [mail] = await db.query<RowDataPacket[]>(
+    `SELECT sentAt FROM platformalert WHERE name = 'maps_refused' AND sentAt > '2000-01-01'`,
+  );
+  return {
+    ...base,
+    ok: false,
+    text: [
+      'Google refuses to show the map. Shoppers can still type their address.',
+      ...rows.map(
+        (r) =>
+          `${MAPS_FIX[r.code as string] ?? 'Google did not accept the key.'} (${r.code as string}, ${plural(Number(r.shops), 'shop', 'shops')}, last seen ${ago(r.seen as Date, now)})`,
+      ),
+      mail
+        ? `The last warning email went out ${ago(mail.sentAt as Date, now)}.`
+        : 'No warning email has gone out yet.',
+    ].join(' '),
+  };
 }

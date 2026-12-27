@@ -8,7 +8,9 @@ import { AppModule } from '../src/app.module';
 import * as email from '../src/common/email';
 import { DatabaseService } from '../src/database/database.service';
 import {
+  checkMaps,
   checkMessages,
+  MESSAGES_FAILED_IN_AN_HOUR,
   checkOutcomes,
   type PartCheck,
 } from '../src/platform-health/health-checks';
@@ -195,6 +197,52 @@ describe('Knowing when something breaks (e2e)', () => {
     await db.execute(`DELETE FROM job WHERE idempotencyKey = ?`, [key]);
     expect(seen.ok).toBe(false);
     expect(seen.text).toMatch(/waiting to go out/);
+  });
+
+  it('messages that could not be sent are counted', async () => {
+    const failed = async () => {
+      const text = (await checkMessages(db, new Date())).text;
+      return Number(/(\d+) messages? could not/.exec(text)?.[1] ?? 0);
+    };
+    const add = (n: number) =>
+      db.execute(
+        `INSERT INTO job (shopId, type, payload, idempotencyKey, status, updatedAt)
+         VALUES ${Array(n).fill(`(?, 'send_email', '{}', ?, 'dead_letter', ?)`).join(', ')}`,
+        Array.from({ length: n }, (_, i) => [
+          shopId,
+          `dead:${run}:${n}:${i}`,
+          new Date(),
+        ]).flat(),
+      );
+    // Another suite may have a message waiting: that is said first.
+    if (/waiting/.test((await checkMessages(db, new Date())).text)) return;
+    const before = await failed();
+    await add(MESSAGES_FAILED_IN_AN_HOUR);
+    expect(await failed()).toBeGreaterThanOrEqual(
+      before + MESSAGES_FAILED_IN_AN_HOUR,
+    );
+    expect((await checkMessages(db, new Date())).ok).toBe(false);
+    await db.execute(`DELETE FROM job WHERE shopId = ?`, [shopId]);
+  });
+
+  it('Google refusing the map is red, with the shops counted and never named', async () => {
+    // Far ahead, so reports left by other runs are out of its day.
+    const now = new Date('2210-01-01T00:00:00Z');
+    const see = (hits: number) =>
+      db.execute(
+        `INSERT INTO mapserrorlog (shopId, code, host, hitCount, firstSeenAt, lastSeenAt)
+         VALUES (?, 'BillingNotEnabledMapError', ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE hitCount = VALUES(hitCount)`,
+        [shopId, `maps-${run}.test`, hits, now, now],
+      );
+    await see(2);
+    expect((await checkMaps(db, now)).ok).toBe(true);
+    await see(3);
+    const seen = await checkMaps(db, now);
+    await db.execute(`DELETE FROM mapserrorlog WHERE shopId = ?`, [shopId]);
+    expect(seen).toMatchObject({ ok: false, alert: false });
+    expect(seen.text).toMatch(/Billing is off .* 1 shop, last seen just now/);
+    expect(seen.text).not.toContain(run);
   });
 
   it('the page and the test email are for platform admins only; the outside address says one word', async () => {

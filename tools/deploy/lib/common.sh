@@ -824,6 +824,34 @@ staff_report() {
   return 0
 }
 
+# clear_sent_messages: ONCE, on the release that adds the script, after its backup was
+# restored and checked: the text of emails and WhatsApp messages that were already sent
+# is removed, the rows stay. The only report step that writes. Counts only.
+clear_sent_messages() {
+  local out
+  echo "text of sent messages (the backup of this run is made and checked; counts only):"
+  out="$(cd "$APP_DIR/backend" && timeout 600 env NODE_ENV=production npx --no-install ts-node -r tsconfig-paths/register scripts/clear-sent-messages.ts 2>/dev/null \
+    | grep -E '^sent messages (before|after|cleared):( [A-Za-z]+=[0-9]+)+$|^sent messages: FAIL \([A-Za-z]+\)$')" || true
+  if [ -n "$out" ]; then printf '%s\n' "$out" | sed 's/^/  /'; else echo "  (no result)"; fi
+  return 0
+}
+
+# maps_report <phase>: is Google refusing the map, and when did staff last get the
+# warning email. Error names, counts and times only.
+maps_report() {
+  local phase="$1" out
+  echo "maps report ($phase) (read-only; error names, counts and times only):"
+  echo "  refused in the last 7 days [error shops reports lastSeen]:"
+  if out="$(db_query "SELECT code, COUNT(DISTINCT shopId), SUM(hitCount), MAX(lastSeenAt) FROM mapserrorlog WHERE hitCount > 0 AND lastSeenAt >= NOW() - INTERVAL 7 DAY GROUP BY code ORDER BY code" 2>/dev/null)"; then
+    if [ -n "$out" ]; then printf '%s\n' "$out" | tr '\t' ' ' | sed 's/^/    /'; else echo "    (none)"; fi
+  else
+    echo "    (query failed)"
+  fi
+  out="$(db_query "SELECT MAX(sentAt) FROM platformalert WHERE name = 'maps_refused'" 2>/dev/null)" || out="(query failed)"
+  echo "  last warning email: ${out:-never}"
+  return 0
+}
+
 # health_report <phase>: what the health check inside the app found in the last week.
 # Part names, times and whether an email went out. READ ONLY.
 health_report() {

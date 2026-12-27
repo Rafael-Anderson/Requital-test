@@ -1,6 +1,11 @@
 const test = require("node:test");
 const assert = require("node:assert");
-const { look, compare, letters, send, PAGES } = require("../../outside-check.js");
+
+let look, compare, letters, send, run, PAGES, worker;
+test.before(async () => {
+  worker = (await import("../../outside-check-worker.mjs")).default;
+  ({ look, compare, letters, send, run, PAGES } = worker.parts);
+});
 
 const at = (iso) => new Date(iso);
 const days = async () => 60;
@@ -61,4 +66,31 @@ test("a refused email is an error, and the key is never in it", async () => {
     send({ subject: "s", text: "t" }, { key: "re_secret", to: "a@b.co", get: async () => answer(401) }),
     (e) => !e.message.includes("re_secret"),
   );
+});
+
+test("on Cloudflare: keeps its note, writes once, and tries a refused email again", async () => {
+  const kept = {};
+  const env = {
+    STATE: { get: async (k) => kept[k] ?? null, put: async (k, v) => void (kept[k] = v) },
+    ALERT_RESEND_KEY: "re_secret",
+    ALERT_EMAIL: "a@b.co",
+  };
+  const said = async () => (await worker.fetch(null, env)).json();
+  assert.deepEqual(await said(), { ranAt: null, emails: "not set up" });
+  const sent = [];
+  let resend = 401;
+  const get = async (url, init) => {
+    if (!url.includes("resend")) return answer(502);
+    if (resend === 200) sent.push(JSON.parse(init.body).subject);
+    return answer(resend);
+  };
+  const options = { pages: [pages[0]], get, wait: 0 };
+  await run(env, at("2027-01-01T00:00:00Z"), options);
+  assert.deepEqual(await said(), { ranAt: "2027-01-01T00:00:00.000Z", emails: "refused" });
+  resend = 200;
+  await run(env, at("2027-01-01T00:05:00Z"), options);
+  await run(env, at("2027-01-01T00:10:00Z"), options);
+  assert.deepEqual(sent, ["Problem: Admin"]);
+  assert.deepEqual(await said(), { ranAt: "2027-01-01T00:10:00.000Z", emails: "ok" });
+  assert.ok(!JSON.stringify(kept).includes("re_secret"));
 });

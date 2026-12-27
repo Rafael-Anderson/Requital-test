@@ -3,7 +3,7 @@ paths:
   - "backend/src/{features,platform-config,billing,jobs,storage,customer-data-access,integrations}/**"
   - "backend/src/platform-admin/**"
   - "backend/src/platform-health/**"
-  - "tools/outside-check.js"
+  - "tools/outside-check*.mjs"
   - "backend/src/common/{credential-sanitize,crypto,sanitize-env-at-boot}*"
   - "admin/app/platform/**"
 ---

@@ -1,13 +1,11 @@
-#!/usr/bin/env node
-// The check that runs outside the server (.github/workflows/outside-check.yml). Opens
-// the public pages the way a visitor does. A page is only called broken after three
+// The check that runs outside the server, every five minutes, on a free Cloudflare Worker.
+// Opens the public pages the way a visitor does. A page is only called broken after three
 // tries, half a minute apart; one email when a problem starts, one when it is over.
 //
-// Usage: node tools/outside-check.js <state.json>
-// Prints page names and plain results only: the log of a public repository is public.
-const fs = require("fs");
-const tls = require("tls");
-
+// This one file is pasted into the Cloudflare dashboard as it is (steps: docs/runbook.md,
+// "Setting up the outside check"). It needs a KV namespace bound as STATE and two secrets,
+// ALERT_RESEND_KEY and ALERT_EMAIL. Nothing secret is in here.
+// tools/outside-check.mjs runs the same check from a computer or from GitHub.
 const PAGES = [
   { name: "Shop fronts", url: "https://testadmin.requital.io/" },
   { name: "requital.io", url: "https://requital.io/" },
@@ -40,25 +38,8 @@ async function open({ url, only }, get, slowMs) {
   }
 }
 
-// Days left on a site's certificate; null when it could not be read (the page check
-// then says what is wrong).
-function certificateDays(host) {
-  return new Promise((resolve) => {
-    const socket = tls.connect({ host, port: 443, servername: host }, () => {
-      const end = new Date(socket.getPeerCertificate().valid_to).getTime();
-      socket.destroy();
-      resolve(Number.isNaN(end) ? null : Math.floor((end - Date.now()) / 86_400_000));
-    });
-    socket.setTimeout(10_000, () => {
-      socket.destroy();
-      resolve(null);
-    });
-    socket.on("error", () => resolve(null));
-  });
-}
-
 // { name: what is wrong } for everything that is still wrong after the last try.
-async function look({ pages = PAGES, get = fetch, wait = 30_000, slowMs = SLOW_MS, days = certificateDays } = {}) {
+async function look({ pages = PAGES, get = fetch, wait = 30_000, slowMs = SLOW_MS, days = async () => null } = {}) {
   let left = pages;
   let bad = {};
   for (let attempt = 1; attempt <= TRIES && left.length; attempt++) {
@@ -134,38 +115,39 @@ async function send(letter, { key, to, get = fetch }) {
   if (!res.ok) throw new Error(`the email was refused (${res.status})`);
 }
 
-async function main(file) {
-  const now = new Date();
-  let before = {};
-  try {
-    before = JSON.parse(fs.readFileSync(file, "utf8"));
-  } catch {
-    // First run, or the note was cleared: everything counts as fine before.
-  }
-  const bad = await look();
-  for (const p of PAGES) console.log(`${bad[p.name] ? "PROBLEM" : "ok     "} ${p.name}${bad[p.name] ? ` ${bad[p.name]}` : ""}`);
+const NOTE = "note";
+
+// One look. `before` is kept until its emails left, so a refused email is tried again.
+async function run(env, now = new Date(), options = {}) {
+  const note = JSON.parse((await env.STATE.get(NOTE)) ?? "{}");
+  const before = note.problems ?? {};
+  const bad = await look(options);
   const change = compare(before, bad, now);
-  const key = process.env.ALERT_RESEND_KEY;
-  const to = process.env.ALERT_EMAIL;
-  if (key && to) {
-    // An email that does not leave fails the run (GitHub then writes) and is tried
-    // again next time, because the state below is not kept.
-    for (const letter of letters(change, bad, before, now)) await send(letter, { key, to });
+  let problems = change.after;
+  let emails = "ok";
+  if (!env.ALERT_RESEND_KEY || !env.ALERT_EMAIL) {
+    emails = "not set up";
+  } else {
+    try {
+      for (const letter of letters(change, bad, before, now)) {
+        await send(letter, { key: env.ALERT_RESEND_KEY, to: env.ALERT_EMAIL, get: options.get });
+      }
+    } catch {
+      problems = before;
+      emails = "refused";
+    }
   }
-  if (change.began.length || change.over.length) {
-    fs.writeFileSync(file, JSON.stringify(change.after));
-    fs.appendFileSync(process.env.GITHUB_OUTPUT ?? "/dev/null", "changed=true\n");
-  }
-  if (!(key && to) && change.began.length) {
-    console.log("No email is set up here, so this run fails once and GitHub writes to you.");
-    process.exitCode = 1;
-  }
+  await env.STATE.put(NOTE, JSON.stringify({ ranAt: now.toISOString(), problems, emails }));
 }
 
-module.exports = { look, compare, letters, send, PAGES };
-if (require.main === module) {
-  main(process.argv[2]).catch((e) => {
-    console.error(e.message);
-    process.exitCode = 1;
-  });
-}
+export default {
+  async scheduled(_event, env) {
+    await run(env);
+  },
+  // What the Health page asks: when it last looked, and whether it can write.
+  async fetch(_request, env) {
+    const { ranAt = null, emails = "not set up" } = JSON.parse((await env.STATE.get(NOTE)) ?? "{}");
+    return Response.json({ ranAt, emails }, { headers: { "cache-control": "no-store" } });
+  },
+  parts: { PAGES, look, compare, letters, send, run },
+};
