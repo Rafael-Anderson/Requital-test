@@ -61,7 +61,7 @@ export default function FulfilmentSection({ state }: { state: CheckoutFormState 
               <option key={o.id} value={o.id}>
                 {o.name}
                 {o.deliveryEnabled && o.pickupEnabled ? "" : o.pickupEnabled ? ` ${t("(pickup only)")}` : ` ${t("(delivery only)")}`}
-                {o.isOpen ? "" : " (closed)"}
+                {o.isOpen ? "" : ` ${t("(closed)")}`}
               </option>
             ))}
           </select>
@@ -72,7 +72,7 @@ export default function FulfilmentSection({ state }: { state: CheckoutFormState 
       {orderType === "pickup" && selectedOutlet && (
         <div data-testid="pickup-details" className="rounded-lg border border-black/10 p-4 text-sm space-y-1">
           <p className="font-medium">{t("Pickup from")}</p>
-          <p>{selectedOutlet.name}</p>
+          <p><bdi>{selectedOutlet.name}</bdi></p>
           {selectedOutlet.area && <p className="text-zinc-600">{selectedOutlet.area}</p>}
           {selectedOutlet.phone && <p className="text-zinc-600">{selectedOutlet.phone}</p>}
         </div>

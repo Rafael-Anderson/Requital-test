@@ -29,7 +29,7 @@ import StorefrontPageShell from "@/components/StorefrontPageShell";
 import GiftOrderNote from "@/components/GiftOrderNote";
 import DeliveryPhoto from "@/components/DeliveryPhoto";
 import CurrencySymbol from "@/components/CurrencySymbol";
-import { useT, rich, localeFor, useLanguage } from "@/lib/i18n";
+import { useT, rich, comma, slotText, localeFor, useLanguage } from "@/lib/i18n";
 
 const CARD = "rounded-2xl border border-foreground/10 bg-background p-4 sm:p-6";
 const BUTTON_PRIMARY =
@@ -267,7 +267,7 @@ function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupRes
             <div className="flex gap-2">
               <MapPin className="mt-0.5 size-4 shrink-0 text-foreground/75" aria-hidden="true" />
               <div className="min-w-0 [overflow-wrap:anywhere]">
-                <p className="font-medium">{order.pickupLocation.name}</p>
+                <p className="font-medium"><bdi>{order.pickupLocation.name}</bdi></p>
                 {order.pickupLocation.area && <p className="text-foreground/70">{order.pickupLocation.area}</p>}
                 {order.pickupLocation.phone && (
                   <a href={`tel:${order.pickupLocation.phone}`} className="text-accent-text hover:underline">
@@ -293,9 +293,9 @@ function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupRes
               <div className="flex gap-2">
                 <MapPin className="mt-0.5 size-4 shrink-0 text-foreground/75" aria-hidden="true" />
                 <div className="min-w-0 [overflow-wrap:anywhere]">
-                  <p>{order.deliveryAddress}</p>
+                  <p><bdi>{order.deliveryAddress}</bdi></p>
                   {(order.area || order.region) && (
-                    <p className="text-foreground/70">{[order.area, order.region?.nameEn].filter(Boolean).join(", ")}</p>
+                    <p className="text-foreground/70">{[order.area, language === "ar" ? order.region?.nameAr : order.region?.nameEn].filter(Boolean).join(comma(language))}</p>
                   )}
                 </div>
               </div>
@@ -305,7 +305,7 @@ function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupRes
           {order.receiverName && order.receiverPhone && (
             <Row label={t("Receiver")}>
               <span data-testid="order-receiver">
-                {order.receiverName}
+                <bdi>{order.receiverName}</bdi>
                 <span className="block text-foreground/70" dir="ltr">
                   {order.receiverPhone}
                 </span>
@@ -314,7 +314,7 @@ function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupRes
           )}
           {(dateText || order.deliveryTimeSlot) && (
             <Row label={isPickup ? t("Pickup time") : t("Delivery time")}>
-              {[dateText, order.deliveryTimeSlot].filter(Boolean).join(", ")}
+              {[dateText, order.deliveryTimeSlot && slotText(order.deliveryTimeSlot, language)].filter(Boolean).join(comma(language))}
             </Row>
           )}
           {methodLabel && <Row label={t("Payment method")}>{methodLabel}</Row>}

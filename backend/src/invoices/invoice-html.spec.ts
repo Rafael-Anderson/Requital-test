@@ -340,6 +340,15 @@ describe('gift message', () => {
   });
 });
 
+describe('Arabic typed by a customer', () => {
+  it('keeps an address with a number and a letter in its own order', () => {
+    const typed = data({ type: 'PACKING_SLIP' });
+    typed.order = { ...typed.order, customerAddress: 'فيلا 12، شارع 8B' };
+    expect(renderInvoiceHtml(typed)).toContain('<bdi>فيلا 12، شارع 8B</bdi>');
+    expect(renderInvoiceHtml(data())).not.toContain('<bdi>');
+  });
+});
+
 describe('in English and Arabic together', () => {
   const words = { 'Test Florist': 'زهور الاختبار', 'Rose Bouquet': 'باقة ورد', Dubai: 'دبي' };
 

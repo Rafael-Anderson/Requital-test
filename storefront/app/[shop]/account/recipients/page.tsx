@@ -12,7 +12,7 @@ import type { MyRecipients, SavedRecipient, SaveRecipientInput } from "@/lib/typ
 import { BUTTON_PRIMARY_CLASS, BUTTON_OUTLINE_CLASS } from "@/lib/form-styles";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
 import RecipientForm, { dayOfMonth } from "@/components/RecipientForm";
-import { useT, rich } from "@/lib/i18n";
+import { useT, rich, comma, useLanguage } from "@/lib/i18n";
 
 const SMALL = `h-9 max-md:h-11 px-3 rounded-lg text-sm cursor-pointer disabled:opacity-50 ${BUTTON_OUTLINE_CLASS}`;
 
@@ -51,6 +51,7 @@ function EmailNeeded({ shopSlug, email }: { shopSlug: string; email: string | nu
 
 function Recipients() {
   const t = useT();
+  const language = useLanguage();
   const router = useRouter();
   const forId = Number(useSearchParams().get("gift")) || null;
   const { shopSlug, shopBasePath, shop, autoDiscounts = [] } = useShop();
@@ -180,17 +181,17 @@ function Recipients() {
             className={`rounded-lg border p-4 space-y-3 ${p.id === forId ? "border-accent" : "border-black/10"}`}
           >
             <div className="min-w-0 [overflow-wrap:anywhere]">
-              <h2 className="font-medium">{p.name}</h2>
+              <h2 className="font-medium"><bdi>{p.name}</bdi></h2>
               <p className="text-sm text-zinc-600"><span dir="ltr">{p.phone}</span></p>
               {p.address && (
-                <p className="text-sm text-zinc-600">{[p.address, p.area, p.regionName].filter(Boolean).join(", ")}</p>
+                <p className="text-sm text-zinc-600">{[p.address, p.area, p.regionName].filter(Boolean).join(comma(language))}</p>
               )}
             </div>
             {p.occasions.length > 0 && (
               <ul className="text-sm space-y-1">
                 {p.occasions.map((o) => (
                   <li key={o.id}>
-                    <span className="font-medium">{o.name}</span>, {dayOfMonth(o, t)}
+                    <span className="font-medium"><bdi>{o.name}</bdi></span>{comma(language)}{dayOfMonth(o, t)}
                     {data?.reminders && o.remind && (
                       <span className="text-zinc-600"> {t("(reminder {remindDaysBefore} days before)", { remindDaysBefore: o.remindDaysBefore })}</span>
                     )}

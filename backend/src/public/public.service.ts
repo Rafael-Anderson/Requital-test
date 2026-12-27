@@ -1562,9 +1562,10 @@ export class PublicService {
         outlets.map((o) => o.id),
       ),
     ]);
+    const arabic = await this.arabic.forRequest(shop.id);
     return withRegion.map((o) => ({
       id: o.id,
-      name: o.name,
+      name: (arabic && o.nameAr) || o.name,
       nameAr: o.nameAr,
       region: o.region,
       area: o.area,

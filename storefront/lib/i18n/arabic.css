@@ -215,3 +215,13 @@
   unicode-bidi: isolate;
   display: inline-block;
 }
+
+/* What is typed keeps its own order ("Noura S." or an address in English). */
+@layer base {
+  [dir="rtl"] :is(input, textarea) {
+    unicode-bidi: plaintext;
+  }
+  [dir="rtl"] input:is([type="tel"], [type="email"]) {
+    direction: ltr;
+  }
+}

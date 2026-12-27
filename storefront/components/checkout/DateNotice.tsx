@@ -4,7 +4,7 @@ import type { CheckoutFormState } from "@/lib/useCheckoutForm";
 import CurrencySymbol from "@/components/CurrencySymbol";
 import { formatPriceAmount } from "@/lib/currency";
 import { nextFree } from "@/lib/useAvailability";
-import { useT, rich, msg, slotText, localeFor, useLanguage, type Language } from "@/lib/i18n";
+import { useT, rich, msg, slotText, comma, localeFor, useLanguage, type Language } from "@/lib/i18n";
 
 // A calendar day, on no clock at all.
 export const dayLabel = (day: string, language: Language) =>
@@ -29,7 +29,7 @@ export default function DateNotice({ state }: { state: CheckoutFormState }) {
       ? t("{day} is too far ahead.", { day: dayLabel(deliveryDate, language) })
       : slotFull
         ? t("{slot} is full.", { slot: slotText(deliveryTimeSlot, language) })
-        : t(WHY[day.state as keyof typeof WHY], { day: `${day.name ? `${day.name}, ` : ""}${dayLabel(day.day, language)}` });
+        : t(WHY[day.state as keyof typeof WHY], { day: `${day.name ? day.name + comma(language) : ""}${dayLabel(day.day, language)}` });
     const next = day ? nextFree(availability.days, deliveryDate, deliveryTimeSlot) : null;
     return (
       <div role="status" className="mt-2 space-y-2" data-testid="date-notice">
@@ -45,7 +45,7 @@ export default function DateNotice({ state }: { state: CheckoutFormState }) {
           >
             <span className="text-zinc-600">{t("Next free:")} </span>
             <span className="font-medium">
-              {dayLabel(next.day, language)}, {slotText(next.slot, language)}
+              {dayLabel(next.day, language)}{comma(language)}{slotText(next.slot, language)}
             </span>
           </button>
         ) : (

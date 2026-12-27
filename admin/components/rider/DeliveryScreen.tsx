@@ -188,7 +188,7 @@ function Delivery({ order }: { order: WaitingOrder }) {
           <div className="mt-4 flex gap-3">
             <MapPin className="mt-0.5 size-[22px] shrink-0 text-accent dark:text-brand-mint" strokeWidth={1.9} aria-hidden="true" />
             <div className="min-w-0">
-              <p className={`text-[17px] font-bold leading-snug ${TITLE}`}>{order.street || order.address}</p>
+              <p className={`text-[17px] font-bold leading-snug ${TITLE}`}><bdi>{order.street || order.address}</bdi></p>
               {(order.areaName || order.deliveryNotes) && (
                 <p className={`mt-0.5 text-[15px] leading-snug ${SOFT}`}>{[order.street && order.areaName, order.deliveryNotes].filter(Boolean).join(". ")}</p>
               )}

@@ -33,6 +33,7 @@ vi.mock("@/lib/api", () => ({
   resolveImageUrl: (path: string | null | undefined) => path || null,
   uploadProductImage: vi.fn(),
   updateProductOptions: vi.fn(),
+  getEntityTranslations: vi.fn().mockResolvedValue({ enabled: false, items: [] }),
   createProduct: vi.fn(),
   updateProduct: vi.fn(),
   updateProductAvailability: vi.fn(),

@@ -291,7 +291,15 @@
       "Thanks for subscribing!": "شكراً لاشتراكك!",
       "{filled} out of 5 stars": "{filled} من 5 نجوم",
       "No links yet.": "لا توجد روابط بعد.",
-      "Links from {shop}.": "روابط من {shop}."
+      "Links from {shop}.": "روابط من {shop}.",
+      "{n} ratings": {
+        "zero": "لا توجد تقييمات",
+        "one": "تقييم واحد",
+        "two": "تقييمان",
+        "few": "{n} تقييمات",
+        "many": "{n} تقييماً",
+        "other": "{n} تقييم"
+      }
     },
     "Product": {
       "Add to cart": "أضف للسلة",
@@ -300,7 +308,7 @@
       "Added ✓": "تمت الإضافة ✓",
       "Buy Now": "اشترِ الآن",
       "In stock": "متوفر",
-      "Out of stock": "غير متوفر",
+      "Out of stock": "نفدت الكمية",
       "Sold out": "نفدت الكمية",
       "Only {n} left": {
         "one": "بقيت قطعة واحدة",
@@ -482,7 +490,9 @@
       "You cancelled the payment.": "ألغيت عملية الدفع.",
       "Your payment did not go through.": "لم تنجح عملية الدفع.",
       "Your payment was not completed.": "لم تكتمل عملية الدفع.",
-      "Your order is saved, so you will not be charged twice or placed twice. Review your details and continue to payment below.": "طلبك محفوظ، فلن تُحاسب مرتين ولن يتكرر الطلب. راجع بياناتك ثم أكمل الدفع أدناه."
+      "Your order is saved, so you will not be charged twice or placed twice. Review your details and continue to payment below.": "طلبك محفوظ، فلن تُحاسب مرتين ولن يتكرر الطلب. راجع بياناتك ثم أكمل الدفع أدناه.",
+      "(optional)": "(اختياري)",
+      "(closed)": "(مغلق)"
     },
     "Date and time": {
       "Time slot": "الفترة الزمنية",
@@ -536,13 +546,13 @@
       "Receiver phone": "رقم هاتف المستلم",
       "Receiver: {receiverName}": "المستلم: {receiverName}",
       "Fill this in only if they collect it themselves.": "املأ هذا الحقل فقط إذا كان المستلم سيأتي لاستلامه بنفسه.",
-      "Card message (optional)": "رسالة البطاقة (اختياري)",
+      "Card message (optional)": "رسالة الهدية (اختياري)",
       "Gift message (optional)": "رسالة الهدية (اختياري)",
       "Gift message: {receiverMessage}": "رسالة الهدية: {receiverMessage}",
       "Don't show prices": "إخفاء الأسعار",
       "The slip in the parcel shows no prices.": "الورقة المرفقة مع الهدية بلا أسعار.",
       "Don't tell them who it's from": "إخفاء اسم المرسل",
-      "Your name stays off the parcel, and the driver is not given it. Your card message is printed as you write it.": "لن يظهر اسمك على الهدية ولن يعرفه السائق. تُطبع رسالة البطاقة كما كتبتها.",
+      "Your name stays off the parcel, and the driver is not given it. Your card message is printed as you write it.": "لن يظهر اسمك على الهدية ولن يعرفه السائق. تُطبع رسالة الهدية كما كتبتها.",
       "You pay online now, so they are not asked for anything.": "ستدفع الآن عبر الإنترنت، فلن يُطلب من المستلم أي مبلغ.",
       "The person receiving it will be asked to pay.": "سيُطلب من المستلم دفع المبلغ.",
       "This shop takes payment at the door only, so they will see the price.": "الدفع في هذا المتجر عند الاستلام فقط، لذلك سيرى المستلم السعر.",
@@ -969,7 +979,9 @@
       "Track your order online": "تتبّع طلبك عبر الإنترنت",
       "Hear from us first": "كن أول من يعرف",
       "New arrivals and offers, by email.": "الجديد والعروض على بريدك الإلكتروني.",
-      "Sign up": "اشترك"
+      "Sign up": "اشترك",
+      "Our products": "منتجاتنا",
+      "Our brands": "علاماتنا التجارية"
     }
   }
 }

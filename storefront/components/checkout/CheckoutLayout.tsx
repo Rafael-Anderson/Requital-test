@@ -229,7 +229,7 @@ export default function CheckoutLayout(state: CheckoutFormState) {
             <div className="grid sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-sm font-medium block mb-1">{isPickup ? t("Pickup date") : t("Delivery date")}
-                  {availability.required ? "" : " (optional)"}</label>
+                  {availability.required ? "" : ` ${t("(optional)")}`}</label>
                 <DeliveryDateCalendar
                   value={deliveryDate}
                   onChange={setDeliveryDate}
@@ -286,7 +286,7 @@ export default function CheckoutLayout(state: CheckoutFormState) {
           {state.cartNote && (
             <p className="text-sm whitespace-pre-wrap break-words">
               <span className="text-zinc-500">{t("Your note:")} </span>
-              {state.cartNote}
+              <bdi>{state.cartNote}</bdi>
             </p>
           )}
 

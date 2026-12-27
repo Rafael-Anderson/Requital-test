@@ -85,18 +85,18 @@ export default function OrderDetailPage() {
             </div>
             <div className="flex justify-between">
               <span className="text-zinc-500">{t("Location")}</span>
-              <span>{order.outletName}</span>
+              <span><bdi>{order.outletName}</bdi></span>
             </div>
             <div className="flex justify-between">
               <span className="text-zinc-500">{t("Delivery address")}</span>
-              <span className="text-end max-w-56">{order.customerAddress}</span>
+              <span className="text-end max-w-56"><bdi>{order.customerAddress}</bdi></span>
             </div>
             <GiftOrderNote order={order} />
             {order.receiverName && order.receiverPhone && (
               <div className="flex justify-between">
                 <span className="text-zinc-500">{t("Receiver")}</span>
                 <span className="text-end max-w-56">
-                  {order.receiverName}
+                  <bdi>{order.receiverName}</bdi>
                   <span className="block text-zinc-500" dir="ltr">{order.receiverPhone}</span>
                 </span>
               </div>

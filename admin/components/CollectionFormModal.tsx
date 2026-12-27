@@ -18,6 +18,8 @@ import {
 } from "@/lib/types";
 import { isRuleComplete } from "@/lib/collection-rules";
 import CollectionRulesEditor from "@/components/CollectionRulesEditor";
+import ArabicSection from "@/components/arabic/ArabicSection";
+import { useArabicEditor } from "@/lib/useArabicEditor";
 import SegmentedToggle from "@/components/ui/SegmentedToggle";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
@@ -57,6 +59,7 @@ export default function CollectionFormModal({
   const [metaTitle, setMetaTitle] = useState(collection?.metaTitle ?? "");
   const [metaDescription, setMetaDescription] = useState(collection?.metaDescription ?? "");
   const storefrontBase = useStorefrontBaseUrl();
+  const arabic = useArabicEditor("collection", collection?.id ?? null);
   const [defaultSort, setDefaultSort] = useState<string>(collection?.defaultSort ?? "");
   const [displayOrder, setDisplayOrder] = useState(String(collection?.displayOrder ?? 0));
   const [isFeatured, setIsFeatured] = useState(collection?.isFeatured ?? false);
@@ -174,6 +177,9 @@ export default function CollectionFormModal({
         };
         await updateCollection(collection.id, payload);
         await saveMetafields(collection.id);
+        await arabic.save().catch((err: unknown) => {
+          throw new Error(`Collection saved, but the Arabic was not: ${err instanceof Error ? err.message : "unknown error"}`);
+        });
         toast(`"${name}" updated`);
       } else {
         const payload: CollectionInput = {
@@ -266,6 +272,8 @@ export default function CollectionFormModal({
             baseUrl={storefrontBase}
             path={`/collections/${slug}`}
           />
+
+          <ArabicSection editor={arabic} plain />
 
           <Select
             label="Default sort"

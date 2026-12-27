@@ -4,6 +4,8 @@ import ActionBar from "@/components/phone/ActionBar";
 import { useEffect, useState } from "react";
 import { getPolicyPages, updatePolicyPage } from "@/lib/api";
 import { POLICY_PAGE_TYPES, POLICY_PAGE_LABELS, type PolicyPage, type PolicyPageType } from "@/lib/types";
+import ArabicSection from "@/components/arabic/ArabicSection";
+import { useArabicEditor } from "@/lib/useArabicEditor";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import RichTextEditor from "@/components/ui/RichTextEditor";
@@ -33,6 +35,7 @@ export default function PolicyPagesSettingsPage() {
     setMetaDescription(row?.metaDescription ?? "");
   }
   const [saving, setSaving] = useState(false);
+  const arabic = useArabicEditor("policypage", pages?.find((p) => p.type === selected)?.id ?? null);
 
   // Try again bumps `reloadKey`; a failed request ends in an error with Try
   // again, never the skeleton for good.
@@ -65,10 +68,12 @@ export default function PolicyPagesSettingsPage() {
     setSaving(true);
     try {
       const updated = await updatePolicyPage(selected, draft, { metaTitle, metaDescription });
+      await arabic.save();
       setPages((prev) =>
         (prev ?? []).map((p) =>
           p.type === selected
             ? {
+                id: updated.id ?? p.id,
                 type: p.type,
                 content: updated.content,
                 metaTitle: updated.metaTitle ?? null,
@@ -149,6 +154,7 @@ export default function PolicyPagesSettingsPage() {
           baseUrl={storefrontBase}
           path={`/policies/${selected.toLowerCase()}`}
         />
+        <ArabicSection editor={arabic} />
         <ActionBar desktop="md:flex md:justify-end">
           <Button variant="primary" onClick={handleSave} disabled={saving}>
             {saving ? "Saving…" : "Save"}

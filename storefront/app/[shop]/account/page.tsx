@@ -134,7 +134,7 @@ export default function AccountDashboardPage() {
           <div className="space-y-2">
             <div className="flex justify-between text-sm">
               <span className="text-zinc-500">{t("Name")}</span>
-              <span>{customer.name}</span>
+              <span><bdi>{customer.name}</bdi></span>
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-zinc-500">{t("Phone")}</span>

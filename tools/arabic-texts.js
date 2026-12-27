@@ -88,8 +88,8 @@ function textsOf(app) {
 
 const readMaster = () => JSON.parse(fs.readFileSync(MASTER, 'utf8'));
 const allTexts = (m) => Object.values(m.sections).flatMap((s) => Object.entries(s));
-const generated = (entries, theme) =>
-  `// Written by tools/arabic-texts.js from i18n/shopper-arabic.json. Do not edit.\nexport const ARABIC: Record<string, string | Record<string, string>> = ${JSON.stringify(Object.fromEntries(entries), null, 2)};\n\nexport const THEME_TEXTS: Record<string, string> = ${JSON.stringify(theme, null, 2)};\n`;
+const generated = (entries, theme, more = '') =>
+  `// Written by tools/arabic-texts.js from i18n/shopper-arabic.json. Do not edit.\nexport const ARABIC: Record<string, string | Record<string, string>> = ${JSON.stringify(Object.fromEntries(entries), null, 2)};\n\nexport const THEME_TEXTS: Record<string, string> = ${JSON.stringify(theme, null, 2)};\n${more}`;
 
 function csvOf(m) {
   const q = (v) => `"${String(v).replace(/"/g, '""')}"`;
@@ -150,9 +150,13 @@ function build(only) {
       used.add(en);
       if (!master.has(en) && (!only || only === app)) missing.push(`${where}  ${JSON.stringify(en)}`);
     }
-    out[APPS[app].out] = generated(entries.filter(([en]) => found.has(en) || (app === 'storefront' && server.has(en))), theme);
+    out[APPS[app].out] = generated(entries.filter(([en]) => found.has(en) || (app === 'storefront' && server.has(en))), theme,
+      // The admin tells the owner whether a native speaker has approved the file.
+      app === 'backend' ? `\nexport const ARABIC_REVIEWED: boolean = ${m.reviewed === true};\n` : '');
   }
   for (const en of master.keys()) if (!used.has(en) && !server.has(en)) problems.push(`no longer used: ${en}`);
+  // The theme builder shows the owner which of our words are used until they write their own.
+  out['admin/lib/theme/arabic-starter.generated.ts'] = `// Written by tools/arabic-texts.js from i18n/shopper-arabic.json. Do not edit.\nexport const THEME_TEXTS: Record<string, string> = ${JSON.stringify(theme, null, 2)};\n`;
   out[path.relative(ROOT, CSV)] = csvOf(m);
   return { m, out, missing, problems };
 }

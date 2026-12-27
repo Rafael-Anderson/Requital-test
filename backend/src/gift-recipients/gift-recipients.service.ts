@@ -73,7 +73,7 @@ export class GiftRecipientsService {
     const only = id === undefined ? '' : 'AND r.id = ?';
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT r.id, r.name, r.phone, r.address, r.regionId, r.area, r.latitude, r.longitude,
-              r.lastOrderId, g.nameEn AS regionName
+              r.lastOrderId, g.${requestLanguage() === 'ar' ? 'nameAr' : 'nameEn'} AS regionName
          FROM giftrecipient r LEFT JOIN region g ON g.id = r.regionId
         WHERE r.customerId = ? AND r.shopId = ? ${only}
         ORDER BY r.name, r.id`,

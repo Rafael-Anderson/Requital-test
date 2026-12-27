@@ -111,6 +111,13 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;');
 }
 
+// What a person typed. Arabic with English or a number in it is kept in its own order on this
+// left to right page.
+function typed(value: string): string {
+  const html = escapeHtml(value);
+  return /[\u0600-\u06ff]/.test(value) ? `<bdi>${html}</bdi>` : html;
+}
+
 // Code first, matching how this document has always read, but with the
 // currency's own decimal width instead of a hardcoded 2 - a KWD invoice line
 // must print three decimals or it states a different amount.
@@ -128,7 +135,7 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
   // A name, escaped, with the owner's Arabic after it when there is one.
   const named = (english: string) => {
     const arabic = data.arabic?.[english];
-    return escapeHtml(english) + (arabic ? arabicSpan(escapeHtml(arabic)) : '');
+    return typed(english) + (arabic ? arabicSpan(escapeHtml(arabic)) : '');
   };
   const title =
     data.type === 'PACKING_SLIP'
@@ -164,7 +171,7 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
       const hasAutoDiscount =
         item.autoDiscountAmount !== null && Number(item.autoDiscountAmount) > 0;
       const name =
-        escapeHtml(baseName) +
+        typed(baseName) +
         arabicItem(item.productName, variant) +
         (hasAutoDiscount
           ? `<br><span class="muted">Auto discount: -${money(item.autoDiscountAmount!, data.currency)} per item</span>`
@@ -208,7 +215,7 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
         : `<div class="cash-due-box"><span class="cash-due-label">${both(msg('Cash Due'))}</span><span class="cash-due-amount">${money(due, data.currency)}</span></div>`;
 
   const line = (v: string | null | undefined) =>
-    v ? `${escapeHtml(v)}<br />` : '';
+    v ? `${typed(v)}<br />` : '';
   const buyer = [
     data.order.customerName,
     data.order.customerPhone,
@@ -317,7 +324,7 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
   .notes { margin-top: 24px; font-size: 13px; color: #52525b; white-space: pre-wrap; }
   .gift-message { margin: 24px 0; padding: 16px 20px; border: 2px dashed #18181b; border-radius: 8px; break-inside: avoid; }
   .gift-message h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #71717a; margin: 0 0 8px; }
-  .gift-message p { margin: 0; font-size: 17px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .gift-message p { margin: 0; text-align: start; unicode-bidi: plaintext; font-size: 17px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
   .cash-due-box { width: 280px; margin-left: auto; margin-top: 12px; padding: 12px 16px; border: 2px solid #18181b; border-radius: 6px; display: flex; justify-content: space-between; align-items: baseline; }
   .cash-due-label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: #71717a; }
   .cash-due-amount { font-size: 20px; font-weight: 700; }
@@ -331,7 +338,7 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
   <div class="header">
     <div>
       <p class="shop-name">${named(data.shopName)}</p>
-      ${data.shopAddress ? `<p class="muted">${escapeHtml(data.shopAddress)}</p>` : ''}
+      ${data.shopAddress ? `<p class="muted">${typed(data.shopAddress)}</p>` : ''}
       ${data.shopEmail ? `<p class="muted">${escapeHtml(data.shopEmail)}</p>` : ''}
       ${showMoney && data.shopTrn ? `<p class="muted">TRN: ${escapeHtml(data.shopTrn)}${data.arabic ? arabicSpan(`${inArabic('Tax registration number')}: ${escapeHtml(data.shopTrn)}`) : ''}</p>` : ''}
     </div>
@@ -347,16 +354,16 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
       <h3>${slipGift ? 'Deliver to' : both(msg('Bill To'))}</h3>
       <p class="muted">
         ${slipGift ? giftAddressee : buyer}
-        ${escapeHtml(data.order.customerAddress)}<br />
-        ${escapeHtml([data.order.area, data.order.regionName].filter(Boolean).join(', '))}${data.order.regionName && data.arabic?.[data.order.regionName] ? arabicSpan(escapeHtml(data.arabic[data.order.regionName])) : ''}
+        ${typed(data.order.customerAddress)}<br />
+        ${[data.order.area, data.order.regionName].flatMap((v) => (v ? [typed(v)] : [])).join(', ')}${data.order.regionName && data.arabic?.[data.order.regionName] ? arabicSpan(escapeHtml(data.arabic[data.order.regionName])) : ''}
       </p>
       ${
         slipGift
           ? slipGift.hideSender
             ? ''
-            : `<h3>From</h3><p class="muted">${escapeHtml(data.order.customerName)}</p>`
+            : `<h3>From</h3><p class="muted">${typed(data.order.customerName)}</p>`
           : data.order.receiverName && data.order.receiverPhone
-          ? `<h3>${both(msg('Receiver'))}</h3><p class="muted"><strong>${escapeHtml(data.order.receiverName)}</strong><br />${escapeHtml(data.order.receiverPhone)}</p>`
+          ? `<h3>${both(msg('Receiver'))}</h3><p class="muted"><strong>${typed(data.order.receiverName)}</strong><br />${escapeHtml(data.order.receiverPhone)}</p>`
           : ''
       }
       ${
@@ -400,7 +407,7 @@ export function renderInvoiceHtml(data: InvoiceHtmlData): string {
 
   ${codBlock}
 
-  ${data.notes ? `<p class="notes">${escapeHtml(data.notes)}</p>` : ''}
+  ${data.notes ? `<p class="notes">${typed(data.notes)}</p>` : ''}
 </body>
 </html>`;
 }

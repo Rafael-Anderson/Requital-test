@@ -20,6 +20,7 @@ import {
   previewImportProducts,
   updateProductAvailability,
   downloadExport,
+  listProductArabic,
 } from "@/lib/api";
 import {
   buildCollectionTree,
@@ -328,7 +329,8 @@ function InventoryPageContent() {
     }
   }
 
-  function handleBulkExport() {
+  async function handleBulkExport() {
+    const arabic = await listProductArabic();
     const source = (visibleProducts ?? []).filter((p) => selection.selected.has(p.id));
     const rows: unknown[][] = [];
     for (const p of source) {
@@ -353,11 +355,12 @@ function InventoryPageContent() {
       // A variant-bearing product's own Stock column is meaningless (stock
       // lives per-variant, not on the product) — only a simple product's row
       // carries it.
+      const inArabic = arabic.size > 0 ? [arabic.get(`product:${p.id}:name`) ?? "", arabic.get(`product:${p.id}:description`) ?? ""] : [];
       if (p.variants.length === 0) {
-        rows.push([...base, "", "", "", "", p.stockQuantity ?? ""]);
+        rows.push([...base, "", "", "", "", p.stockQuantity ?? "", ...inArabic]);
       } else {
         for (const v of p.variants) {
-          rows.push([...base, v.label ?? "", v.sku ?? "", v.price ?? "", v.compareAtPrice ?? "", v.stockQuantity ?? ""]);
+          rows.push([...base, v.label ?? "", v.sku ?? "", v.price ?? "", v.compareAtPrice ?? "", v.stockQuantity ?? "", ...inArabic]);
         }
       }
     }
@@ -385,6 +388,7 @@ function InventoryPageContent() {
         "Variant Price",
         "Variant Compare At Price",
         "Stock",
+        ...(arabic.size > 0 ? ["Name (Arabic)", "Description (Arabic)"] : []),
       ],
       rows,
     );

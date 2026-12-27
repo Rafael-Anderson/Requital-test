@@ -81,6 +81,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     pages: [
       { href: "/theme", label: "Theme", description: "Layout, colours and sections", external: true },
       { href: "/settings/storefront/display", label: "Display", description: "Product list layout, image zoom and collection menu" },
+      { href: "/settings/storefront/arabic", label: "Arabic", description: "Sell in English and Arabic, and write your Arabic texts" },
       { href: "/settings/business/online-presence", label: "Online Presence", description: "Social media links" },
       { href: "/settings/business/seo", label: "SEO", description: "Meta title, description, sharing image and sitemap" },
       { href: "/settings/business/policy-pages", label: "Policy Pages", description: "Terms, privacy, refund, payment and shipping policies" },
@@ -201,6 +202,9 @@ const SETTINGS: SettingEntry[] = [
   { label: "Time to accept", page: "/settings/fulfilment/riders", keywords: "seconds offer nobody again" },
   { label: "Most orders at once per rider", page: "/settings/fulfilment/riders", keywords: "maximum limit active" },
   { label: "Proof of delivery", page: "/settings/fulfilment/riders", keywords: "photo code otp driver" },
+  { label: "Arabic for shoppers", page: "/settings/storefront/arabic", keywords: "language translate translation rtl عربي" },
+  { label: "First language of the shop", page: "/settings/storefront/arabic", keywords: "arabic english default" },
+  { label: "Invoices in English and Arabic", page: "/settings/storefront/arabic", keywords: "bilingual invoice trn" },
   { label: "Pickup payment methods", page: "/settings/fulfilment/pickup", keywords: "cash on pickup card" },
   { label: "Pickup hours", page: "/settings/fulfilment/pickup", keywords: "opening hours" },
   { label: "Pickup time slot gap", page: "/settings/fulfilment/pickup" },

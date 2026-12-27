@@ -11,7 +11,7 @@ import { FIELD_CLASS, TEXTAREA_CLASS, BUTTON_PRIMARY_CLASS, BUTTON_OUTLINE_CLASS
 import StorefrontPageShell from "@/components/StorefrontPageShell";
 import MapPicker from "@/components/MapPicker";
 import RegionSelect from "@/components/checkout/RegionSelect";
-import { useT } from "@/lib/i18n";
+import { useT, comma, useLanguage } from "@/lib/i18n";
 
 interface AddressFormState {
   label: string;
@@ -26,6 +26,7 @@ const EMPTY_FORM: AddressFormState = { label: "", address: "", regionId: null, a
 
 export default function AddressesPage() {
   const t = useT();
+  const language = useLanguage();
   const router = useRouter();
   const { shopSlug, shopBasePath } = useShop();
   const { customer, loading: authLoading } = useAuth();
@@ -188,11 +189,10 @@ export default function AddressesPage() {
         {addresses?.map((a) => (
           <div key={a.id} className="rounded-lg border border-black/10 p-4 flex justify-between gap-3">
             <div className="min-w-0">
-              {a.label && <p className="font-medium">{a.label}</p>}
-              <p className="text-sm text-zinc-600">{a.address}</p>
+              {a.label && <p className="font-medium"><bdi>{a.label}</bdi></p>}
+              <p className="text-sm text-zinc-600"><bdi>{a.address}</bdi></p>
               <p className="text-xs text-zinc-500">
-                {a.area ? `${a.area}, ` : ""}
-                {a.region?.nameEn}
+                {[a.area, language === "ar" ? a.region?.nameAr : a.region?.nameEn].filter(Boolean).join(comma(language))}
               </p>
             </div>
             <div className="flex flex-col gap-1 shrink-0">

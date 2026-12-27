@@ -10,6 +10,9 @@ import { DatabaseService } from '../database/database.service';
 import { PublicService } from '../public/public.service';
 import { PaymentsService } from '../payments/payments.service';
 import { createLogger } from '../common/logging/logger';
+import { requestLanguage } from '../common/request-language';
+import { shopNameIn } from '../translations/shop-name';
+import { draftInArabic } from './draft-in-arabic';
 import { PAY_TOKEN_SHAPE } from './draft-order-constants';
 import { DraftOrdersService, type DraftSnapshot } from './draft-orders.service';
 
@@ -97,14 +100,24 @@ export class DraftPayService {
 
   // What the pay page renders. Read-only: no order, no session.
   async summary(shopSlug: string, token: string) {
-    const { shop, draft, snapshot } = await this.load(shopSlug, token);
+    const { shop, draft, snapshot: agreed } = await this.load(shopSlug, token);
     const { state, order } = await this.state(shop.id, draft);
+    const language = requestLanguage();
+    const snapshot =
+      language === 'ar'
+        ? await draftInArabic(this.db, shop.id, agreed)
+        : agreed;
     const { stockWarnings: _omit, ...bill } = snapshot.bill;
     void _omit;
     return {
       state,
       shop: {
-        name: shop.displayName || shop.name,
+        name: await shopNameIn(
+          (sql, params) => this.db.query<RowDataPacket[]>(sql, params),
+          shop.id,
+          shop.displayName || shop.name,
+          language,
+        ),
         phone: shop.whatsappNumber
           ? `${shop.whatsappCountryCode ?? ''}${shop.whatsappNumber}`
           : null,

@@ -10,7 +10,8 @@ import type { CustomOrderPay } from "@/lib/types";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
 import CurrencySymbol from "@/components/CurrencySymbol";
 import { AUTH_CARD_CLASS, AUTH_HEADING_CLASS, BUTTON_PRIMARY_CLASS } from "@/lib/form-styles";
-import { useT, slotText, useLanguage } from "@/lib/i18n";
+import { useT, comma, localeFor, slotText, useLanguage } from "@/lib/i18n";
+import { formatDeliveryDate } from "@/lib/order-confirmation";
 
 // The pay page of an order the shop prepared for the customer (an admin custom
 // order): /pay/<token>. Shows the items, the bill split and the delivery or
@@ -107,6 +108,7 @@ export default function CustomOrderPayPage() {
   }
 
   const { bill, fulfilment: f, shop } = data;
+  const day = language === "ar" ? formatDeliveryDate(f.deliveryDate, localeFor(language)) : f.deliveryDate;
   const c = bill.currency;
   const contact = [shop.phone, shop.email].filter(Boolean).join(" · ");
 
@@ -173,20 +175,20 @@ export default function CustomOrderPayPage() {
           {f.orderType === "pickup" ? (
             <p>{t("Pickup at {outletName}", { outletName: f.outletName })}</p>
           ) : (
-            <p>{t("Delivery to {value}", { value: [f.customerAddress, f.area, f.regionName].filter(Boolean).join(", ") })}</p>
+            <p>{t("Delivery to {value}", { value: [f.customerAddress, f.area, f.regionName].filter(Boolean).join(comma(language)) })}</p>
           )}
-          {f.deliveryDate && (
+          {day && (
             <p>
               {f.orderType === "pickup"
-                ? t("Pickup on {date}", { date: f.deliveryDate })
-                : t("Delivery on {date}", { date: f.deliveryDate })}
-              {f.deliveryTimeSlot ? `, ${slotText(f.deliveryTimeSlot, language)}` : ""}
+                ? t("Pickup on {date}", { date: day })
+                : t("Delivery on {date}", { date: day })}
+              {f.deliveryTimeSlot ? comma(language) + slotText(f.deliveryTimeSlot, language) : ""}
             </p>
           )}
           {f.receiverName && (
             <p>
               {t("Receiver: {receiverName}", { receiverName: f.receiverName })}
-              {f.receiverPhone ? `, ${f.receiverPhone}` : ""}
+              {f.receiverPhone && <>{comma(language)}<bdi>{f.receiverPhone}</bdi></>}
             </p>
           )}
           {f.receiverMessage && <p>{t("Gift message: {receiverMessage}", { receiverMessage: f.receiverMessage })}</p>}

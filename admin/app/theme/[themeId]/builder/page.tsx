@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { ChevronDown, ChevronUp, Eye, LayoutList, Palette } from "lucide-react";
+import { ChevronDown, ChevronUp, Eye, Languages, LayoutList, Palette } from "lucide-react";
 import PageLoader from "@/components/ui/PageLoader";
 import Button from "@/components/ui/Button";
+import ArabicPanel from "@/components/theme-builder/ArabicPanel";
 import BuilderPanel from "@/components/theme-builder/BuilderPanel";
 import BuilderTopBar from "@/components/theme-builder/BuilderTopBar";
+import LanguageChoice from "@/components/theme-builder/LanguageChoice";
 import PreviewFrame, { PreviewPageSelector } from "@/components/theme-builder/PreviewFrame";
 import { SettingsLoadFailed } from "@/components/SettingsContentSkeleton";
 import { getShop } from "@/lib/api";
@@ -21,6 +23,9 @@ const PHONE_VIEWS = [
   { key: "sections", label: "Sections", Icon: LayoutList },
   { key: "design", label: "Design", Icon: Palette },
 ] as const;
+
+// In Arabic there is one list: every text.
+const ARABIC_VIEWS = [PHONE_VIEWS[0], { key: "sections", label: "Arabic texts", Icon: Languages }] as const;
 
 /** The preview follows what is being edited: the product page while its settings are open, and so on. */
 function useFollowPreview(editor: ThemeEditorState) {
@@ -163,7 +168,7 @@ export default function ThemeBuilderPage() {
               {tall ? <ChevronDown className="size-5" /> : <ChevronUp className="size-5" />}
             </button>
           )}
-          <BuilderPanel editor={editor} />
+          {editor.arabic ? <ArabicPanel editor={editor} /> : <BuilderPanel editor={editor} />}
         </aside>
         <main
           className="min-w-0 max-md:absolute max-md:inset-x-0 max-md:top-0 max-md:flex max-md:flex-col md:flex-1"
@@ -172,7 +177,8 @@ export default function ThemeBuilderPage() {
           {phone && !(showPanel && opened) && (
             <div className="flex shrink-0 items-center justify-between border-b border-border bg-surface px-3 py-1.5 dark:border-white/10 dark:bg-zinc-900">
               <PreviewPageSelector previewPath={editor.previewPath} setPreviewPath={editor.setPreviewPath} />
-              {!proposal && <span className="ms-3 truncate text-sm text-text-muted">Tap a part to change it</span>}
+              {shop.arabicEnabled && <LanguageChoice editor={editor} />}
+              {!proposal && !shop.arabicEnabled && <span className="ms-3 truncate text-sm text-text-muted">Tap a part to change it</span>}
             </div>
           )}
           <div className="min-h-0 flex-1 md:h-full">
@@ -185,8 +191,8 @@ export default function ThemeBuilderPage() {
       ) : (
         <nav aria-label="Theme builder" className="z-30 shrink-0 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] dark:border-white/10 dark:bg-zinc-900 md:hidden">
           <div className="mx-auto flex h-[68px] items-center px-2">
-            {PHONE_VIEWS.map(({ key, label, Icon }) => {
-              const on = showPanel ? view.tab === key : key === "preview";
+            {(editor.arabic ? ARABIC_VIEWS : PHONE_VIEWS).map(({ key, label, Icon }) => {
+              const on = showPanel ? editor.arabic ? key !== "preview" : view.tab === key : key === "preview";
               return (
                 <button
                   key={key}

@@ -12,6 +12,7 @@ import type { Shop } from "@/lib/types";
 import type { DevicePreview, ThemeEditorState } from "@/lib/useThemeEditor";
 import BuilderSearch from "./BuilderSearch";
 import { PreviewPageSelector } from "./PreviewFrame";
+import LanguageChoice from "./LanguageChoice";
 import Versions from "./Versions";
 import { ICON_BUTTON } from "./fields/styles";
 
@@ -128,6 +129,7 @@ export default function BuilderTopBar({ editor, shop }: { editor: ThemeEditorSta
 
       <div className="hidden shrink-0 items-center gap-2 md:flex">
         <PreviewPageSelector previewPath={editor.previewPath} setPreviewPath={editor.setPreviewPath} />
+        {shop.arabicEnabled && <LanguageChoice editor={editor} />}
         <div role="group" aria-label="Preview size" className="flex shrink-0 rounded-lg bg-border-light p-0.5 dark:bg-white/10">
           {DEVICES.map(({ value, label, Icon }) => (
             <Tooltip key={value} label={label}>

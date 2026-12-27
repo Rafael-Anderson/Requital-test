@@ -45,6 +45,10 @@ export function esc(value: string | number | null | undefined): string {
     .replace(/'/g, '&#39;');
 }
 
+// What a person typed. Arabic keeps its own order on this left to right page.
+const typed = (value: string) =>
+  /[\u0600-\u06ff]/.test(value) ? `<bdi>${esc(value)}</bdi>` : esc(value);
+
 export function renderRunSheetHtml(d: RunSheetData): string {
   const stops = d.stops
     .map(
@@ -52,14 +56,14 @@ export function renderRunSheetHtml(d: RunSheetData): string {
   <div class="head"><span class="n">${esc(s.position)}</span><strong>Order #${esc(s.orderNumber)}</strong>${s.status !== 'pending' ? `<span class="tag">${esc(s.status)}</span>` : ''}${s.timeSlot ? `<span class="slot">${esc(s.timeSlot)}</span>` : ''}</div>
   ${
     s.receiverName && s.receiverPhone
-      ? `<p class="who">Receiver: ${esc(s.receiverName)} &middot; ${esc(s.receiverPhone)}</p>${s.secretSender ? '' : `
-  <p class="cust">Customer: ${esc(s.customerName)} &middot; ${esc(s.customerPhone)}</p>`}`
-      : `<p class="who">${esc(s.customerName)} &middot; ${esc(s.customerPhone)}</p>`
+      ? `<p class="who">Receiver: ${typed(s.receiverName)} &middot; ${esc(s.receiverPhone)}</p>${s.secretSender ? '' : `
+  <p class="cust">Customer: ${typed(s.customerName)} &middot; ${esc(s.customerPhone)}</p>`}`
+      : `<p class="who">${typed(s.customerName)} &middot; ${esc(s.customerPhone)}</p>`
   }
-  <p class="addr">${esc(s.address)}</p>
+  <p class="addr">${typed(s.address)}</p>
   ${s.giftNote ? `<p class="cust">${esc(s.giftNote)}</p>` : ''}
-  ${s.deliveryNotes ? `<p class="notes">Notes: ${esc(s.deliveryNotes)}</p>` : ''}
-  ${s.items.length ? `<p class="items">${s.items.map(esc).join('; ')}</p>` : ''}
+  ${s.deliveryNotes ? `<p class="notes">Notes: ${typed(s.deliveryNotes)}</p>` : ''}
+  ${s.items.length ? `<p class="items">${s.items.map(typed).join('; ')}</p>` : ''}
   ${s.cod ? `<p class="cash">CASH TO COLLECT: ${esc(s.cod.amount)} ${esc(s.cod.currency)}</p>` : ''}
   <div class="sign"><span>Received by (name / signature)</span></div>
 </section>`,

@@ -4,7 +4,7 @@ import { createContext, Fragment, useContext, type ReactNode } from "react";
 import type { Language } from "./address";
 import { say, type Say } from "./text";
 
-export { msg, tn, slotText, localeFor, isolate, inEnglish, type Say } from "./text";
+export { msg, tn, slotText, comma, localeFor, isolate, inEnglish, type Say } from "./text";
 export type { Language } from "./address";
 
 const LanguageContext = createContext<Language>("en");
