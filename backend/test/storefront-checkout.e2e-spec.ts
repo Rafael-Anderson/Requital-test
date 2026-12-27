@@ -427,7 +427,7 @@ describe('Storefront public checkout (e2e)', () => {
     });
   });
 
-  describe('fulfilment type must be enabled on the order\'s outlet (C3)', () => {
+  describe("fulfilment type must be enabled on the order's outlet (C3)", () => {
     async function setOutletFulfilment(
       deliveryEnabled: boolean,
       pickupEnabled: boolean,
@@ -495,7 +495,10 @@ describe('Storefront public checkout (e2e)', () => {
       const row = body<
         { id: number; deliveryEnabled: boolean; pickupEnabled: boolean }[]
       >(res).find((o) => o.id === outletId);
-      expect(row).toMatchObject({ deliveryEnabled: false, pickupEnabled: true });
+      expect(row).toMatchObject({
+        deliveryEnabled: false,
+        pickupEnabled: true,
+      });
     });
   });
 
@@ -646,9 +649,10 @@ describe('Storefront public checkout (e2e)', () => {
       // can only supply once its country is known. This shop has none (the other
       // tests here deliberately order without a region), so give it one for this
       // order only.
-      await db.execute(`UPDATE shop SET countryCode = 'AE' WHERE subdomain = ?`, [
-        shopSlug,
-      ]);
+      await db.execute(
+        `UPDATE shop SET countryCode = 'AE' WHERE subdomain = ?`,
+        [shopSlug],
+      );
       try {
         const dubai = (
           await db.query<({ id: number } & RowDataPacket)[]>(
@@ -769,12 +773,9 @@ describe('Storefront public checkout (e2e)', () => {
   });
 
   describe('an address matching no zone AND no radius configured is rejected, not defaulted through', () => {
-    // deliveryRadiusKm is currently mandatory whenever deliveryEnabled is
-    // true (enforced in OutletsService.validateDelivery) — so this state
-    // can't be reached through the normal admin outlet-edit flow today.
-    // Simulated via a direct DB write (legacy data / a future relaxation of
-    // that constraint) specifically to prove the defensive branch in
-    // PublicService.resolveDeliveryFee actually blocks rather than guesses.
+    // An outlet that delivers by areas only (OutletsService.validateDelivery):
+    // PublicService.resolveDeliveryFee blocks an address outside them rather
+    // than guess a fee.
     let noRadiusOutletId: number;
     let zoneId: number;
 
@@ -797,9 +798,10 @@ describe('Storefront public checkout (e2e)', () => {
         })
         .expect(200);
       // Force the otherwise-unreachable "no radius" state directly.
-      await db.execute('UPDATE outlet SET deliveryRadiusKm = NULL WHERE id = ?', [
-        noRadiusOutletId,
-      ]);
+      await db.execute(
+        'UPDATE outlet SET deliveryRadiusKm = NULL WHERE id = ?',
+        [noRadiusOutletId],
+      );
 
       const zone = await db.execute(
         'INSERT INTO deliveryzone (outletId, name, fee, minOrderAmount, isActive) VALUES (?, ?, ?, 0, 1)',
@@ -809,6 +811,12 @@ describe('Storefront public checkout (e2e)', () => {
     });
 
     afterAll(async () => {
+      // The last area of an outlet that delivers cannot go, so delivery goes first.
+      await request(app.getHttpServer())
+        .patch(`/outlets/${noRadiusOutletId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ deliveryEnabled: false })
+        .expect(200);
       await request(app.getHttpServer())
         .delete(`/outlets/${noRadiusOutletId}/delivery-zones/${zoneId}`)
         .set('Authorization', `Bearer ${adminToken}`)
@@ -950,7 +958,7 @@ describe('Storefront public checkout (e2e)', () => {
     // lib/slots.ts) — a shopper who leaves the checkout page open past a
     // slot's own start time, or a client that skips the filtering
     // entirely, must still be rejected here, server-side.
-    it("rejects an already-passed same-day slot even though nothing on the client was bypassed to submit it — the server regenerates and re-checks membership itself", async () => {
+    it('rejects an already-passed same-day slot even though nothing on the client was bypassed to submit it — the server regenerates and re-checks membership itself', async () => {
       // Delivery open the entire day, at the shop's default gap — the very
       // first slot of the day ("12:00 AM - 1:00 AM") is guaranteed to have
       // already started by the time this test runs, regardless of the real

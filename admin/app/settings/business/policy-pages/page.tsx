@@ -174,8 +174,7 @@ export default function PolicyPagesSettingsPage() {
           <div>
             <h3 className="text-[15px] font-bold text-text-primary dark:text-zinc-50">{POLICY_PAGE_LABELS[selected]}</h3>
             <p className="text-xs text-text-faint mt-1">
-              Publicly viewable on your storefront once saved, and linked from the footer&apos;s Useful Links column.
-              Left blank, the footer simply won&apos;t link to it: no broken or empty page.
+              Customers can read it as soon as you save it. The footer links to the ones you have written: check that Links to your policies is on in Theme, under Footer.
             </p>
           </div>
           {!plainText(draft) && (

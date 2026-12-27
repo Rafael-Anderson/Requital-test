@@ -14,7 +14,7 @@ interface TokenPair {
   refreshToken: string;
 }
 interface SignupResponse extends TokenPair {
-  user: { role: string; emailVerified: boolean };
+  user: { id: number; role: string; emailVerified: boolean };
   devVerificationLink?: string;
 }
 interface ErrorBody {
@@ -327,6 +327,11 @@ describe('Auth security: refresh rotation, password reset, email verification, p
         .post('/auth/verify-email')
         .send({ token })
         .expect(201);
+      // Opened again while the address is confirmed it only says so; it confirms nothing by
+      // itself, so once the address is not confirmed any more it is refused.
+      await db.execute(`UPDATE user SET emailVerified = 0 WHERE id = ?`, [
+        signup.user.id,
+      ]);
       const second = await request(app.getHttpServer())
         .post('/auth/verify-email')
         .send({ token })

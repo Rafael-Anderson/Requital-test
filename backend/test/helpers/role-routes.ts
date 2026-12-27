@@ -213,6 +213,8 @@ export const MANAGER_REFUSED = [
   'GET /shop/domain',
   'PATCH /shop/domain',
   'POST /shop/domain/verify',
+  'GET /shop/get-ready',
+  'POST /shop/get-ready/hide',
   'GET /shop/maps-health',
   'POST /shop/maps-health/resolve',
   'GET /shop/policy-pages',
