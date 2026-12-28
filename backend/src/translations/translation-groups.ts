@@ -151,6 +151,17 @@ const PHRASE_SOURCES: { group: GroupKey; label: string; sql: string }[] = [
             JOIN product p ON p.id = o.productId WHERE p.shopId = ? AND p.status <> 'Archived'`,
   },
   {
+    group: 'options',
+    label: 'Question at the till',
+    sql: `SELECT name AS t FROM poschoicegroup WHERE shopId = ?`,
+  },
+  {
+    group: 'options',
+    label: 'Answer at the till',
+    sql: `SELECT c.name AS t FROM poschoice c JOIN poschoicegroup g ON g.id = c.groupId
+           WHERE g.shopId = ? AND c.name IS NOT NULL`,
+  },
+  {
     group: 'details',
     label: 'Detail',
     sql: `SELECT a.name AS t FROM productattribute a JOIN product p ON p.id = a.productId

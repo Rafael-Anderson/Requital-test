@@ -67,6 +67,16 @@ export interface PersonOnBill {
   phone: string;
 }
 
+export interface GuestApply {
+  send: boolean;
+  // Runs in the same transaction, with the keys of the steps that could not be applied.
+  claim: (
+    conn: PoolConnection,
+    tabId: number,
+    refused: ReadonlySet<string>,
+  ) => Promise<void>;
+}
+
 export const posProblem = (code: string, message: string, extra = {}) =>
   new ConflictException({ statusCode: 409, code, message, ...extra });
 
@@ -104,7 +114,13 @@ export class PosTabsService {
 
   // Applies what one till did. Steps the server has already seen are skipped; a step it
   // cannot accept is refused on its own and the rest still count.
-  async apply(ctx: TenantContext, key: string, dto: PosStepsDto) {
+  // `guest`: the items come from a table's phone or the kiosk.
+  async apply(
+    ctx: TenantContext,
+    key: string,
+    dto: PosStepsDto,
+    guest?: GuestApply,
+  ) {
     const existing = await this.access.findTab(ctx, key);
     const outletId = existing
       ? existing.outletId
@@ -151,6 +167,19 @@ export class PosTabsService {
       }
     }
     const shop = await this.shopTax(ctx.shopId);
+    const routes = guest?.send
+      ? await this.kitchen.routes(
+          ctx.shopId,
+          ready.flatMap(({ priced }) =>
+            priced
+              ? [
+                  priced.productId,
+                  ...(priced.picks ?? []).map((p) => p.priced.productId),
+                ]
+              : [],
+          ),
+        )
+      : null;
     let takenOff: string[] = [];
     let toldKitchen: string[] = [];
     const late = await retryOnLockConflict(() =>
@@ -161,7 +190,7 @@ export class PosTabsService {
           await conn.query(
             `INSERT INTO postab (shopId, outletId, clientKey, currency, createdByUserId) VALUES (?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE id = id`,
-            [ctx.shopId, outletId, key, shop.currency, ctx.userId],
+            [ctx.shopId, outletId, key, shop.currency, ctx.userId || null],
           );
         const tab = await this.lock(conn, ctx.shopId, key);
         // A second till that made the same bill at another branch at this very moment.
@@ -201,9 +230,26 @@ export class PosTabsService {
           }
           await conn.query(
             `INSERT INTO posstep (tabId, stepKey, userId) VALUES (?, ?, ?)`,
-            [tab.id, item.step.key, ctx.userId],
+            [tab.id, item.step.key, ctx.userId || null],
           );
           changed = true;
+        }
+        if (guest) {
+          // Throws when this was handled by somebody else: then nothing above happened.
+          await guest.claim(
+            conn,
+            tab.id,
+            new Set([...refused, ...turnedAway].map((r) => r.key)),
+          );
+          if (routes)
+            await this.kitchen.sendIn(
+              conn,
+              tab,
+              routes,
+              ctx.userId || null,
+              false,
+              new Set(dto.steps.flatMap((s) => (s.line ? [s.line] : []))),
+            );
         }
         if (changed) {
           toldKitchen = await this.kitchen.trimIn(conn, ctx.shopId, tab.id);
@@ -288,7 +334,7 @@ export class PosTabsService {
           p.taxRate,
           step.text?.trim() || null,
           step.course ?? null,
-          ctx.userId,
+          ctx.userId || null,
         ],
       );
       for (const pick of picks)
@@ -311,7 +357,7 @@ export class PosTabsService {
             step.course ?? null,
             added.insertId,
             pick.each,
-            ctx.userId,
+            ctx.userId || null,
           ],
         );
     } else if (step.type === 'change') {

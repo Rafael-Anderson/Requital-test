@@ -68,7 +68,7 @@ export class PosTablesService {
         name: f.name,
         tables: tables
           .filter((t) => t.floorId === f.id)
-          .map(({ id, name, seats, shape, x, y, w, h }) => ({
+          .map(({ id, name, seats, shape, x, y, w, h, bookable }) => ({
             id,
             name,
             seats,
@@ -77,6 +77,7 @@ export class PosTablesService {
             y,
             w,
             h,
+            bookable: Boolean(bookable),
           })),
       })),
     };
@@ -176,15 +177,16 @@ export class PosTablesService {
             t.y,
             t.w,
             t.h,
+            t.bookable === undefined ? null : t.bookable,
           ];
           if (t.id)
             await conn.query(
-              `UPDATE postable SET floorId = ?, name = ?, seats = ?, shape = ?, x = ?, y = ?, w = ?, h = ? WHERE id = ? AND shopId = ?`,
+              `UPDATE postable SET floorId = ?, name = ?, seats = ?, shape = ?, x = ?, y = ?, w = ?, h = ?, bookable = COALESCE(?, bookable) WHERE id = ? AND shopId = ?`,
               [...values, t.id, ctx.shopId],
             );
           else
             await conn.query(
-              `INSERT INTO postable (floorId, name, seats, shape, x, y, w, h, shopId, outletId) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              `INSERT INTO postable (floorId, name, seats, shape, x, y, w, h, bookable, shopId, outletId) VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, 1), ?, ?)`,
               [...values, ctx.shopId, outletId],
             );
         }
@@ -200,13 +202,24 @@ export class PosTablesService {
   }
 
   // Seats people at a table. If somebody was faster, both work on the same bill.
-  async openTable(ctx: TenantContext, tableId: number, dto: OpenTableDto) {
+  // `booked` runs in the same transaction, for guests who booked it.
+  async openTable(
+    ctx: TenantContext,
+    tableId: number,
+    dto: OpenTableDto,
+    booked?: (conn: PoolConnection, tabId: number) => Promise<void>,
+  ) {
     const table = await this.table(ctx, tableId);
     const currency = (await this.tabs.shopTax(ctx.shopId)).currency;
     const key = await retryOnLockConflict(() =>
       this.db.transaction(async (conn) => {
         await this.lockTables(conn, ctx.shopId, table.outletId, [tableId]);
         const [there] = await this.billsAt(conn, [tableId]);
+        if (there && booked)
+          throw posProblem(
+            'pos_table_taken',
+            'Somebody is sitting there. Choose another table.',
+          );
         if (there) return there.clientKey;
         const [res] = await conn.query<ResultSetHeader>(
           `INSERT INTO postab (shopId, outletId, clientKey, currency, atTable, guests, createdByUserId)
@@ -217,13 +230,14 @@ export class PosTablesService {
             dto.key,
             currency,
             dto.guests ?? null,
-            ctx.userId,
+            ctx.userId || null,
           ],
         );
         await conn.query(
           `INSERT INTO postabtable (tabId, tableId) VALUES (?, ?)`,
           [res.insertId, tableId],
         );
+        await booked?.(conn, res.insertId);
         return dto.key;
       }),
     ).catch((err: unknown) => {
@@ -496,7 +510,7 @@ export class PosTablesService {
       );
   }
 
-  private async table(ctx: TenantContext, id: number): Promise<Table> {
+  async table(ctx: TenantContext, id: number): Promise<Table> {
     await this.access.assertOn(ctx.shopId);
     const rows = await this.db.query<Table[]>(
       `SELECT * FROM postable WHERE id = ? AND shopId = ? AND removedAt IS NULL`,
@@ -509,7 +523,7 @@ export class PosTablesService {
     return table;
   }
 
-  private async lockTables(
+  async lockTables(
     conn: PoolConnection,
     shopId: number,
     outletId: number,

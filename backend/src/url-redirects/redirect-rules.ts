@@ -452,6 +452,9 @@ export const STOREFRONT_ROUTE_SEGMENTS: ReadonlySet<string> = new Set([
   'search',
   'pages',
   'blogs',
+  'table',
+  'kiosk',
+  'book-a-table',
 ]);
 
 const SLUG_SHAPE = /^[\p{Ll}\p{Lo}\p{Nd}][\p{Ll}\p{Lo}\p{Nd}\p{M}_-]{0,190}$/u;

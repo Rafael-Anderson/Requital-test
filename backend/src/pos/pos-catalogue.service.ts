@@ -31,13 +31,20 @@ export class PosCatalogueService {
   ) {}
 
   async list(ctx: TenantContext, requestedOutletId?: number) {
-    const outletId = await this.access.outlet(ctx, requestedOutletId);
+    return this.build(
+      ctx.shopId,
+      await this.access.outlet(ctx, requestedOutletId),
+    );
+  }
+
+  // Also for guests, who see less of it. `only`: some products.
+  async build(shopId: number, outletId: number, only?: number[]) {
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT id, name, thumbnail, sku, barcode, trackInventory, continueSellingOutOfStock
          FROM product
-        WHERE shopId = ? AND status = 'Available' AND isGiftCard = 0 AND systemRole IS NULL
+        WHERE shopId = ? AND status = 'Available' AND isGiftCard = 0 AND systemRole IS NULL${only ? ` AND id IN (${only.map(() => '?').join(', ')})` : ''}
         ORDER BY name LIMIT ?`,
-      [ctx.shopId, MAX_TILL_PRODUCTS + 1],
+      [shopId, ...(only ?? []), MAX_TILL_PRODUCTS + 1],
     );
     const tooMany = rows.length > MAX_TILL_PRODUCTS;
     const list = rows.slice(0, MAX_TILL_PRODUCTS);
@@ -69,16 +76,16 @@ export class PosCatalogueService {
              FROM ingredient ing
              LEFT JOIN outletingredientstock s ON s.ingredientId = ing.id AND s.outletId = ?
             WHERE ing.shopId = ? AND ing.trackInventory = 1 AND ing.shadowProductId IN (${marks})`,
-          [outletId, ctx.shopId, ...ids],
+          [outletId, shopId, ...ids],
         ),
         this.db.query<RowDataPacket[]>(
           `SELECT productId, collectionId FROM productcollection WHERE productId IN (${marks})`,
           ids,
         ),
-        this.collectionRules.automatedCollectionIdsByProduct(ctx.shopId, ids),
+        this.collectionRules.automatedCollectionIdsByProduct(shopId, ids),
         this.db.query<RowDataPacket[]>(
           `SELECT id, name FROM collection WHERE shopId = ? ORDER BY displayOrder, name`,
-          [ctx.shopId],
+          [shopId],
         ),
       ],
     );
@@ -98,7 +105,7 @@ export class PosCatalogueService {
           }))
         : [{ productId: p.id as number, quantity: 1 }];
     });
-    const priced = await this.priceEach(ctx.shopId, wanted);
+    const priced = await this.priceEach(shopId, wanted);
     const id = (productId: number, variantId?: number | null) =>
       `${productId}:${variantId ?? ''}`;
     const price = new Map(
@@ -164,7 +171,7 @@ export class PosCatalogueService {
         },
       ];
     });
-    const choices = await this.choices.groups(ctx.shopId);
+    const choices = await this.choices.groups(shopId);
     return {
       outletId,
       products: products.map((p) => ({
