@@ -6,13 +6,14 @@ import { join } from 'path';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
+import express from 'express';
 import helmet from 'helmet';
 import { corsFor } from './common/cors';
 import { AppModule } from './app.module';
 import { StructuredLoggerService } from './common/logging/structured-logger.service';
 import { validateEnv } from './common/env-validation';
 import { DomainsService } from './domains/domains.service';
-import { blockPrivateUploads } from './storage/private-uploads';
+import { publicUploads } from './storage/private-uploads';
 
 // Constructed standalone (no Nest DI needed yet) so even the fail-fast
 // validation error itself goes out as a structured JSON line, not a raw
@@ -77,17 +78,21 @@ async function bootstrap() {
   // pre-Phase-6 keys (no shopId path segment) and current shop-scoped keys
   // identically — Express's static middleware doesn't care about the
   // shape of what's under this root, just that it maps to a real file.
-  // delivery-proof/ is private (storage/private-uploads.ts): 404 before static.
-  app.use('/uploads', blockPrivateUploads);
+  // Only the folders shoppers see are served here (storage/private-uploads.ts); any
+  // other address goes on to UploadsController, which needs a staff sign-in.
   // Every upload is written once under a fresh random name (StorageService:
   // randomUUID keys) and never overwritten, so a URL's bytes never change:
   // browsers and the storefront's image optimiser may keep them for a year.
   // (It was max-age=0, so every page view revalidated multi-megabyte images.)
-  app.useStaticAssets(join(process.cwd(), 'uploads'), {
-    prefix: '/uploads/',
-    maxAge: '365d',
-    immutable: true,
-  });
+  app.use(
+    '/uploads',
+    publicUploads(
+      express.static(join(process.cwd(), 'uploads'), {
+        maxAge: '365d',
+        immutable: true,
+      }),
+    ),
+  );
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

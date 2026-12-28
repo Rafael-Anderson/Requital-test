@@ -295,6 +295,18 @@ export function resolveImageUrl(path: string | null | undefined): string | null 
   return path.startsWith("/") ? `${API_URL}${path}` : path;
 }
 
+// Photos only staff may open (backend storage/private-uploads.ts). The browser sends
+// the sign-in with them; after 15 quiet minutes it has run out and the photo fails.
+// Any call to the API renews it, one call however many photos are waiting.
+let renewing: Promise<boolean> | null = null;
+export function renewForStaffPhoto(url: string): Promise<boolean> | null {
+  if (!url.startsWith(`${API_URL}/uploads/ingredients/`)) return null;
+  renewing ??= me()
+    .then(() => true, () => false)
+    .finally(() => setTimeout(() => (renewing = null), 5000));
+  return renewing;
+}
+
 // Session-cookie migration (security audit finding #1), phase 2 — the
 // staff access/refresh tokens are httpOnly cookies now, set by the backend
 // on login/signup/refresh and never readable here. `credentials: "include"`

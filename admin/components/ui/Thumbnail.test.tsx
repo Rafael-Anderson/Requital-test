@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { render, fireEvent } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { render, fireEvent, waitFor } from "@testing-library/react";
 import Thumbnail from "./Thumbnail";
 
 // alt="" gives the <img> an accessible role of "presentation", not "img"
@@ -23,5 +23,18 @@ describe("Thumbnail", () => {
     expect(img).not.toBeNull();
     fireEvent.error(img!);
     expect(container.querySelector("img")).toBeNull();
+  });
+
+  it("asks for the sign-in again once for a staff photo, then gives up", async () => {
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { container } = render(<Thumbnail src="/uploads/ingredients/1/x.jpg" />);
+    const first = container.querySelector("img")!;
+    fireEvent.error(first);
+    await waitFor(() => expect(container.querySelector("img")).not.toBe(first));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fireEvent.error(container.querySelector("img")!);
+    expect(container.querySelector("img")).toBeNull();
+    vi.unstubAllGlobals();
   });
 });

@@ -30,6 +30,8 @@ Background: `docs/reference/platform.md`, `docs/reference/billing.md`.
 - Ask `BillingAccessService` before anything a shop sees or Stripe hears. No price in code, and none in the phone app.
 - Its keys are `BILLING_STRIPE_*`, never the shops' payment keys.
 
+**Uploads** (`storage/private-uploads.ts`). Every kind of file is either for shoppers or for staff, and is listed there. A folder in neither list stays closed. Staff files keep their `/uploads/...` address and open with a staff sign-in and the right role.
+
 **Jobs.** A sensitive job is scrubbed when it completes or dies. `GET /jobs/failed` must never show a live link.
 
 **Privacy.** `customerdataaccess` records who opened what, never the data.
