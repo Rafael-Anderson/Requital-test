@@ -327,8 +327,8 @@ export class PosTablesService {
         const percent = from.discountKind === 'percent';
         const [res] = await conn.query<ResultSetHeader>(
           `INSERT INTO postab (shopId, outletId, clientKey, currency, label, atTable, serviceOff, splitFromId, createdByUserId,
-                  discountKind, discountValue, discountReason, discountCapPercent)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                  discountKind, discountValue, discountReason, discountCapPercent, priceListId, priceListBy)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             ctx.shopId,
             from.outletId,
@@ -343,6 +343,8 @@ export class PosTablesService {
             percent ? from.discountValue : null,
             percent ? from.discountReason : null,
             percent ? from.discountCapPercent : null,
+            from.priceListId,
+            from.priceListBy,
           ],
         );
         const to = res.insertId;
@@ -437,6 +439,11 @@ export class PosTablesService {
           throw posProblem(
             'pos_two_discounts',
             'The other bill has its own discount. Take it off first.',
+          );
+        if (from.priceListId !== to.priceListId)
+          throw posProblem(
+            'pos_two_prices',
+            'These two bills have different prices. Choose the same prices on both first.',
           );
         const [a, b] = [
           await this.lines(conn, to.id),

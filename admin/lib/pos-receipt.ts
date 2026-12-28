@@ -54,6 +54,7 @@ ${sale.taxInclusive ? "" : taxes.map((t) => row(`Tax ${Number(t.rate)}% on ${mon
 ${row("Total", esc(formatMoney(sale.total, sale.currency)), "big")}
 ${sale.taxInclusive ? taxes.map((t) => row(`<span class="s">Includes tax ${Number(t.rate)}% on ${money(t.taxable)}</span>`, `<span class="s">${money(t.tax)}</span>`)).join("") : ""}
 </table>
+${sale.priceList && Number(sale.priceList.saved) > 0 ? `<p class="s">${esc(sale.priceList.name)} prices, you saved ${money(sale.priceList.saved)}</p>` : ""}
 <hr>
 <table>${paid}${back}</table>
 ${sale.shop.footer ? `<hr><p class="c" style="white-space:pre-line">${esc(sale.shop.footer)}</p>` : ""}

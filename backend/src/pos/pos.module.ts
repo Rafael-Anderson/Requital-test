@@ -24,6 +24,7 @@ import {
 } from './pos-guests.controller';
 import { PosGuestsService } from './pos-guests.service';
 import { PosKitchenService } from './pos-kitchen.service';
+import { PosPriceListsService } from './pos-price-lists.service';
 import { PosPaymentsService } from './pos-payments.service';
 import { PosSalesService } from './pos-sales.service';
 import { PosShiftsService } from './pos-shifts.service';
@@ -56,6 +57,7 @@ import { PosTabsService } from './pos-tabs.service';
     PosGuestsService,
     PosKitchenService,
     PosPaymentsService,
+    PosPriceListsService,
     PosSalesService,
     PosShiftsService,
     PosTablesService,

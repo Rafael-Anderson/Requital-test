@@ -15,7 +15,7 @@ import PayScreen from "@/components/pos/PayScreen";
 import ReadySheet from "@/components/pos/ReadySheet";
 import RequestsSheet, { requestSays } from "@/components/pos/RequestsSheet";
 import ProductGrid from "@/components/pos/ProductGrid";
-import { CustomerSheet, CustomItemSheet, DiscountSheet, NoteSheet, OptionsSheet } from "@/components/pos/sheets";
+import { CustomerSheet, CustomItemSheet, DiscountSheet, NoteSheet, OptionsSheet, PricesSheet } from "@/components/pos/sheets";
 import { CHOICE, FIELD, RoundButton, chosen } from "@/components/pos/parts";
 import TableDialogs, { type TableDialog } from "@/components/pos/TableDialogs";
 import { tableNames } from "@/components/pos/table-sheets";
@@ -34,7 +34,7 @@ import { printHtml } from "@/lib/print-html";
 import { receiptHtml } from "@/lib/pos-receipt";
 import { courseName, type PosCatalogue, type PosPlan, type PosProduct, type PosStart, type PosTab } from "@/lib/pos-types";
 import { useTheme } from "@/lib/theme";
-import { billOf, findCode, hasUnsent, noAnswer, searchProducts, Till, type Bill } from "@/lib/till";
+import { atList, billOf, findCode, hasUnsent, noAnswer, searchProducts, Till, type Bill } from "@/lib/till";
 import { useDrawer } from "@/lib/useDrawer";
 import { useGuests } from "@/lib/useGuests";
 import { useReady } from "@/lib/useReady";
@@ -150,7 +150,7 @@ export default function TillApp() {
 
 type Open =
   | { is: "options"; product: PosProduct }
-  | { is: "customer" | "discount" | "custom" | "bills" | "branch" | "categories" | "me" | "ready" | "guests" }
+  | { is: "customer" | "discount" | "custom" | "bills" | "branch" | "categories" | "prices" | "me" | "ready" | "guests" }
   | { is: "note"; line: string }
   | null;
 
@@ -205,14 +205,18 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
   }, [till, toast, restaurant]);
 
   const catalogue = state.catalogue;
-  const bill = billOf(state.current, state.tabs[state.current], state.waiting, currency, start.serviceChargePercent);
+  const lists = catalogue?.priceLists;
+  const bill = billOf(state.current, state.tabs[state.current], state.waiting, currency, start.serviceChargePercent, lists);
+  const priceList = lists?.find((l) => l.id === bill.priceList?.id) ?? null;
+  const mine = lists?.filter((l) => l.mayChoose) ?? [];
   const products = catalogue?.products ?? NO_PRODUCTS;
   const wanted = useDeferredValue(query);
-  const list = useMemo(() => searchProducts(products, wanted, category), [products, wanted, category]);
+  const shown = useMemo(() => atList(products, priceList, currency), [products, priceList, currency]);
+  const list = useMemo(() => searchProducts(shown, wanted, category), [shown, wanted, category]);
   const counts = new Map<number, number>();
   bill.lines.forEach((l) => !l.custom && !l.parent && counts.set(l.productId, (counts.get(l.productId) ?? 0) + l.quantity));
   const openBills = [...new Set([...Object.keys(state.tabs), ...state.waiting.map((w) => w.tab)])]
-    .map((k) => billOf(k, state.tabs[k], state.waiting, currency, start.serviceChargePercent))
+    .map((k) => billOf(k, state.tabs[k], state.waiting, currency, start.serviceChargePercent, lists))
     .filter((b) => b.status === "open" || b.status === "closing");
   const tableBills = openBills.filter((b) => b.atTable);
   const others = openBills.filter((b) => (b.key !== state.current || onFloor) && !b.atTable && (b.lines.length > 0 || b.payments.length > 0));
@@ -360,6 +364,7 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
       course={course}
       onCourse={bill.atTable ? setCourse : undefined}
       onTable={() => setDialog({ is: "menu" })}
+      onPrices={mine.length ? () => setOpen({ is: "prices" }) : undefined}
       kitchen={cooks ? { busy: asking, onSend: () => void sendToKitchen(), onCall: (c) => void askKitchen(() => till.callCourse(c, bill.key), `The kitchen starts the ${courseName(c).toLowerCase()}`) } : undefined}
     />
   );
@@ -544,7 +549,7 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
 
       {open?.is === "options" && (
         <OptionsSheet
-          product={open.product}
+          product={shown.find((p) => p.id === open.product.id) ?? open.product}
           groups={groupsOf(open.product)}
           currency={currency}
           onClose={close}
@@ -631,6 +636,17 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
           onClose={close}
           onGive={(d) => {
             till.discount(d);
+            close();
+          }}
+        />
+      )}
+      {open?.is === "prices" && (
+        <PricesSheet
+          lists={mine}
+          now={bill.priceList}
+          onClose={close}
+          onPick={(id) => {
+            if (id !== (bill.priceList?.id ?? null)) till.prices(id);
             close();
           }}
         />

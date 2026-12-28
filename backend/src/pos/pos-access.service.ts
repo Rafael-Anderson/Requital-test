@@ -161,6 +161,9 @@ export class PosAccessService {
       refund: !cashier || (s.cashierRefunds && !waiter),
       // Taking the service charge off a bill.
       service: !cashier,
+      // Special price lists they may choose by hand: some are only for managers.
+      priceLists: (waiter ? 'none' : cashier ? 'some' : 'all') as
+        'none' | 'some' | 'all',
       settings: ['admin', 'manager'].includes(ctx.role),
       floor: ['admin', 'manager', 'branch'].includes(ctx.role),
       tills: ['admin', 'manager', 'branch'].includes(ctx.role),

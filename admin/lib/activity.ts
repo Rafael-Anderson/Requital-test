@@ -157,6 +157,8 @@ const LABELS: Record<string, string> = {
   "pos.cash_in": "Put cash in the till",
   "pos.cash_out": "Took cash out of the till",
   "pos.choices_changed": "Changed what the till asks for an item",
+  "pos.price_lists_changed": "Changed the special price lists",
+  "pos.prices_chosen": "Chose special prices on the till",
   "pos.discount_given": "Gave a discount on the till",
   "pos.discount_removed": "Took a discount off on the till",
   "pos.item_removed": "Took an item off a bill on the till",

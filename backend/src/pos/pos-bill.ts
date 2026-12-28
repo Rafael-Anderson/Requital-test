@@ -17,6 +17,16 @@ export interface BillLineInput {
   note: string | null;
   // Chosen with another line of the bill.
   parentId?: number | null;
+  // The normal price, when a price list makes it cheaper.
+  listFrom?: string | null;
+}
+
+// A special price list, such as VIP.
+export interface PriceList {
+  id: number;
+  name: string;
+  percentOff: number;
+  prices: { productId: number; variantId: number | null; price: number }[];
 }
 
 export interface TaxSettings {
@@ -47,6 +57,8 @@ export interface Bill {
   lines: FrozenLine[];
   // The goods; the service charge is a line of its own and not in here.
   subtotal: string;
+  // The list these prices come from, and what it saved.
+  priceList?: { id: number; name: string; saved: string } | null;
   service: { percent: number; amount: string } | null;
   discount: BillDiscount | null;
   tax: string;
@@ -77,6 +89,62 @@ export function goodsTotal(
 ): number {
   return lines.reduce((sum, l) => sum + Number(l.unitPrice) * l.quantity, 0);
 }
+
+// What a list asks for one product. Never more than the shop asks everybody today, and
+// never on top of a running sale: the lower of the two counts.
+// Mirrored by hand in admin/lib/till.ts (listPrice).
+export function listPrice(
+  list: Pick<PriceList, 'percentOff' | 'prices'>,
+  item: { productId: number; variantId: number | null },
+  // What it costs without a sale, and today.
+  full: number,
+  today: number,
+  currency: string,
+): number {
+  const own = list.prices.filter((p) => p.productId === item.productId);
+  const fixed =
+    own.find((p) => p.variantId === item.variantId) ??
+    own.find((p) => p.variantId === null);
+  const wanted = fixed
+    ? fixed.price
+    : roundMoney((full * (100 - list.percentOff)) / 100, currency);
+  return Math.min(wanted, today);
+}
+
+// The lines of a bill at the prices of a list. Typed-in items, and what was chosen with
+// something else, keep the price they have.
+export function withPriceList(
+  lines: BillLineInput[],
+  list: PriceList,
+  currency: string,
+): BillLineInput[] {
+  return lines.map((l) => {
+    if (l.customName !== null || l.parentId) return l;
+    const today = Number(l.unitPrice);
+    const full = roundMoney(
+      today + Number(l.autoDiscountAmount ?? 0),
+      currency,
+    );
+    const price = listPrice(list, l, full, today, currency);
+    return price < today
+      ? {
+          ...l,
+          unitPrice: String(price),
+          listFrom: String(full),
+          // The sale it replaces is not on this line any more.
+          autoDiscountAmount: null,
+          autoCombinable: null,
+        }
+      : l;
+  });
+}
+
+// What the list took off, compared with what everybody pays today.
+export const listSaved = (
+  before: { unitPrice: string | number; quantity: number }[],
+  after: { unitPrice: string | number; quantity: number }[],
+  currency: string,
+): number => roundMoney(goodsTotal(before) - goodsTotal(after), currency);
 
 // The one place a till bill is added up, with the same totals function as every order.
 export function makeBill(

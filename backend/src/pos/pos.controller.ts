@@ -17,6 +17,7 @@ import { PosAccessService } from './pos-access.service';
 import { PosCatalogueService } from './pos-catalogue.service';
 import { PosChoicesService } from './pos-choices.service';
 import { PosKitchenService } from './pos-kitchen.service';
+import { PosPriceListsService } from './pos-price-lists.service';
 import { PosPaymentsService } from './pos-payments.service';
 import { PosSalesService } from './pos-sales.service';
 import { PosShiftsService } from './pos-shifts.service';
@@ -36,6 +37,7 @@ import {
   OpenTableDto,
   OpenTillDto,
   PlanDto,
+  PriceListDto,
   SplitTabDto,
   StationsDto,
   TabTablesDto,
@@ -81,6 +83,7 @@ export class PosController {
     private readonly shifts: PosShiftsService,
     private readonly tables: PosTablesService,
     private readonly choices: PosChoicesService,
+    private readonly priceLists: PosPriceListsService,
     private readonly kitchen: PosKitchenService,
   ) {}
 
@@ -323,6 +326,39 @@ export class PosController {
     @Param('id', ParseIntPipe) id: number,
   ) {
     return this.choices.remove(ctx, id);
+  }
+
+  // ------------------------------- special price lists
+
+  @Roles('admin', 'manager')
+  @Get('price-lists')
+  priceListList(@CurrentUser() ctx: TenantContext) {
+    return this.priceLists.list(ctx);
+  }
+
+  @Roles('admin', 'manager')
+  @Post('price-lists')
+  addPriceList(@CurrentUser() ctx: TenantContext, @Body() dto: PriceListDto) {
+    return this.priceLists.save(ctx, dto);
+  }
+
+  @Roles('admin', 'manager')
+  @Put('price-lists/:id')
+  changePriceList(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: PriceListDto,
+  ) {
+    return this.priceLists.save(ctx, dto, id);
+  }
+
+  @Roles('admin', 'manager')
+  @Delete('price-lists/:id')
+  removePriceList(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.priceLists.remove(ctx, id);
   }
 
   @Get('sales')

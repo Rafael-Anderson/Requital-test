@@ -139,6 +139,9 @@ export class PosSalesService {
       discount: bill.discount
         ? { amount: bill.discount.amount, code: bill.discount.code }
         : null,
+      priceList: bill.priceList
+        ? { name: bill.priceList.name, saved: bill.priceList.saved }
+        : null,
       tax: bill.tax,
       taxes: bill.taxes,
       total: bill.total,

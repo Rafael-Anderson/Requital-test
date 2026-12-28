@@ -100,3 +100,24 @@ test('counts the drawer, says what is missing, and closes the till', async ({ pa
   await page.goto(`${ADMIN_URL}/pos/day`);
   await expect(page.getByLabel('Tills of this day')).toContainText('Missing');
 });
+
+test('shows and charges the prices of a special list, and goes back to the normal ones', async ({ page }) => {
+  const lists = await api<{ id: number }[]>('/pos/price-lists', {}, shop.session);
+  for (const l of lists) await api(`/pos/price-lists/${l.id}`, { method: 'DELETE' }, shop.session);
+  await api('/pos/price-lists', { method: 'POST', body: JSON.stringify({ name: 'VIP', percentOff: 20, cashierMayChoose: false, prices: [], customerIds: [] }) }, shop.session);
+  const tile = await till(page);
+  await tile.click();
+  await expect(page.getByTestId('till-pay')).toContainText('45');
+  await page.getByTestId('till-prices').click();
+  await page.getByRole('button', { name: /^VIP/ }).click();
+  await expect(page.getByTestId('till-pay')).toContainText('36');
+  await expect(tile).toContainText('36');
+  // What the server says, not only what the screen shows.
+  await expect
+    .poll(async () => (await api<{ total: string }[]>(`/pos/tabs?outletId=${shop.outletId}`, {}, shop.session)).map((t) => Number(t.total)), { timeout: 30_000 })
+    .toContain(36);
+  await page.getByTestId('till-prices').click();
+  await page.getByRole('button', { name: 'Normal prices' }).click();
+  await expect(page.getByTestId('till-pay')).toContainText('45');
+  await expect(tile).not.toContainText('36');
+});

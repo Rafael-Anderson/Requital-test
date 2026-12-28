@@ -17,7 +17,9 @@ import type { AlertChoices, AlertSettings, AlertTopic } from "./alerts";
 import type { KitchenBoard, KitchenTicket, PosStation, PosCatalogue,
   PosCodes,
   PosGuests,
-  PosBookingDay, PosDay, PosMethod, PosMethodLine, PosPerson, PosPlan, PosQuestion, PosQuestionInput, PosSale, PosSaleRow, PosSettings, PosShiftReport, PosStart, PosStep, PosTab, PosTill } from "./pos-types";
+  PosBookingDay, PosDay, PosMethod, PosMethodLine, PosPerson, PosPlan, PosQuestion, PosQuestionInput,
+  PosPriceListFull,
+  PosPriceListInput, PosSale, PosSaleRow, PosSettings, PosShiftReport, PosStart, PosStep, PosTab, PosTill } from "./pos-types";
 import type { OrderListSort, OrderSource } from "./order-sources";
 import type {
   UdoraFilterShop,
@@ -3993,6 +3995,9 @@ export const pos = {
   join: (key: string, from: string) => posPost<PosTab>(`tabs/${key}/join`, { from }),
   choices: () => posGet<PosQuestion[]>("choices"),
   saveChoices: (data: PosQuestionInput, id?: number) => (id ? posPut<PosQuestion[]>(`choices/${id}`, data) : posPost<PosQuestion[]>("choices", data)),
+  priceLists: () => posGet<PosPriceListFull[]>("price-lists"),
+  savePriceList: (data: PosPriceListInput, id?: number) => (id ? posPut<PosPriceListFull[]>(`price-lists/${id}`, data) : posPost<PosPriceListFull[]>("price-lists", data)),
+  removePriceList: (id: number) => apiFetch<PosPriceListFull[]>(`/pos/price-lists/${id}`, { method: "DELETE" }),
   removeChoices: (id: number) => apiFetch<PosQuestion[]>(`/pos/choices/${id}`, { method: "DELETE" }),
   send: (key: string) => posPost<PosTab>(`tabs/${key}/send`),
   callCourse: (key: string, course: number) => posPost<PosTab>(`tabs/${key}/course`, { course }),

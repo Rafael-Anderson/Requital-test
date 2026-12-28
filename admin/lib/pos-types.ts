@@ -238,6 +238,8 @@ export interface PosVariant {
   barcode: string | null;
   price: string;
   wasPrice: string | null;
+  // Only when a price list makes it cheaper: what everybody pays.
+  normal?: string | null;
   stock: number | null;
 }
 export interface PosProduct {
@@ -249,6 +251,7 @@ export interface PosProduct {
   categories: number[];
   price: string | null;
   wasPrice: string | null;
+  normal?: string | null;
   // Only for a product that is counted and may not go below zero.
   stock: number | null;
   variants: PosVariant[];
@@ -260,7 +263,27 @@ export interface PosCatalogue {
   products: PosProduct[];
   categories: { id: number; name: string }[];
   choices?: PosChoiceGroup[];
+  priceLists?: PosPriceList[];
   tooMany: boolean;
+}
+// Special prices, such as VIP.
+export interface PosPriceList {
+  id: number;
+  name: string;
+  percentOff: number;
+  prices: { productId: number; variantId: number | null; price: number }[];
+  mayChoose?: boolean;
+}
+export interface PosPriceListFull extends PosPriceList {
+  cashierMayChoose: boolean;
+  customers: PosPerson[];
+}
+export interface PosPriceListInput {
+  name: string;
+  percentOff: number;
+  cashierMayChoose: boolean;
+  prices: { productId: number; variantId?: number; price: number }[];
+  customerIds: number[];
 }
 
 export interface PosPerson {
@@ -278,6 +301,9 @@ export interface PosLine {
   quantity: number;
   unitPrice: string;
   wasPrice: string | null;
+  // For everybody: today, and without a sale.
+  today?: string;
+  full?: string;
   lineTotal: string;
   note: string | null;
   course: number | null;
@@ -313,6 +339,7 @@ export interface PosTab {
   atTable: boolean;
   guests: number | null;
   serviceOff: boolean;
+  priceList?: { id: number; name: string; saved: string } | null;
   service: { percent: number; amount: string } | null;
   createdAt: string;
   updatedAt: string;
@@ -331,7 +358,8 @@ export interface PosTab {
 // One thing somebody did on the till. The server applies each key once.
 export interface PosStep {
   key: string;
-  type: "add" | "change" | "note" | "label" | "customer" | "discount" | "course" | "guests" | "service";
+  type: "add" | "change" | "note" | "label" | "customer" | "discount" | "course" | "guests" | "service" | "prices";
+  priceListId?: number | null;
   line?: string;
   productId?: number;
   variantId?: number;
@@ -380,6 +408,7 @@ export interface PosSale {
   guests?: number | null;
   subtotal: string;
   discount: { amount: string; code: string | null } | null;
+  priceList?: { name: string; saved: string } | null;
   tax: string;
   taxes: { rate: number; taxable: string; tax: string }[];
   total: string;
