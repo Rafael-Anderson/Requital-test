@@ -254,7 +254,10 @@ export class PosPriceListsService {
         : [],
     ]);
     const known = new Set(
-      found.flatMap((r) => [`${r.id}:`, `${r.id}:${r.variantId ?? ''}`]),
+      (found as { id: number; variantId: number | null }[]).flatMap((r) => [
+        `${r.id}:`,
+        `${r.id}:${r.variantId ?? ''}`,
+      ]),
     );
     if ([...seen].some((k) => !known.has(k)))
       throw new NotFoundException('Product not found');
