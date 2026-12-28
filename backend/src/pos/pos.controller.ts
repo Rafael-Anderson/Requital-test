@@ -16,22 +16,28 @@ import type { TenantContext } from '../common/tenant-context';
 import { PosAccessService } from './pos-access.service';
 import { PosCatalogueService } from './pos-catalogue.service';
 import { PosChoicesService } from './pos-choices.service';
+import { PosKitchenService } from './pos-kitchen.service';
 import { PosPaymentsService } from './pos-payments.service';
 import { PosSalesService } from './pos-sales.service';
 import { PosShiftsService } from './pos-shifts.service';
 import { PosTablesService } from './pos-tables.service';
 import { PosTabsService } from './pos-tabs.service';
 import {
+  CallCourseDto,
   CashMoveDto,
   ChoiceGroupDto,
   CloseTillDto,
   CountsDto,
   DayQueryDto,
   JoinTabDto,
+  KitchenItemsDto,
+  KitchenQueryDto,
+  KitchenReadyDto,
   OpenTableDto,
   OpenTillDto,
   PlanDto,
   SplitTabDto,
+  StationsDto,
   TabTablesDto,
   TillChangeDto,
   TillDto,
@@ -54,6 +60,15 @@ const WITH_WAITER = [
   'waiter',
 ] as const;
 
+const KITCHEN = [
+  'admin',
+  'manager',
+  'branch',
+  'order_manager',
+  'cashier',
+  'kitchen',
+] as const;
+
 @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
 @Controller('pos')
 export class PosController {
@@ -66,9 +81,10 @@ export class PosController {
     private readonly shifts: PosShiftsService,
     private readonly tables: PosTablesService,
     private readonly choices: PosChoicesService,
+    private readonly kitchen: PosKitchenService,
   ) {}
 
-  @Roles(...WITH_WAITER)
+  @Roles(...WITH_WAITER, 'kitchen')
   @Get('start')
   start(@CurrentUser() ctx: TenantContext) {
     return this.access.start(ctx);
@@ -209,6 +225,71 @@ export class PosController {
     @Body() dto: JoinTabDto,
   ) {
     return this.tables.join(ctx, key, dto.from);
+  }
+
+  // ------------------------------- kitchen and bar
+
+  @Roles(...WITH_WAITER)
+  @HttpCode(200)
+  @Post('tabs/:key/send')
+  send(@CurrentUser() ctx: TenantContext, @Param('key') key: string) {
+    return this.tabs.send(ctx, key);
+  }
+
+  @Roles(...WITH_WAITER)
+  @HttpCode(200)
+  @Post('tabs/:key/course')
+  callCourse(
+    @CurrentUser() ctx: TenantContext,
+    @Param('key') key: string,
+    @Body() dto: CallCourseDto,
+  ) {
+    return this.tabs.callCourse(ctx, key, dto.course);
+  }
+
+  @Roles(...WITH_WAITER)
+  @Get('ready')
+  pickUps(@CurrentUser() ctx: TenantContext, @Query() query: OutletQueryDto) {
+    return this.kitchen.pickUps(ctx, query.outletId);
+  }
+
+  @Roles(...WITH_WAITER)
+  @HttpCode(200)
+  @Post('ready/served')
+  served(@CurrentUser() ctx: TenantContext, @Body() dto: KitchenItemsDto) {
+    return this.kitchen.served(ctx, dto.outletId, dto.ids);
+  }
+
+  @Roles(...KITCHEN)
+  @Get('kitchen')
+  board(@CurrentUser() ctx: TenantContext, @Query() query: KitchenQueryDto) {
+    return this.kitchen.board(ctx, query.outletId, query.stationId);
+  }
+
+  @Roles(...KITCHEN)
+  @HttpCode(200)
+  @Post('kitchen/ready')
+  ready(@CurrentUser() ctx: TenantContext, @Body() dto: KitchenReadyDto) {
+    return this.kitchen.ready(ctx, dto.outletId, dto.ids, dto.ready);
+  }
+
+  @Roles(...KITCHEN)
+  @HttpCode(200)
+  @Post('kitchen/seen')
+  seen(@CurrentUser() ctx: TenantContext, @Body() dto: KitchenItemsDto) {
+    return this.kitchen.seen(ctx, dto.outletId, dto.ids);
+  }
+
+  @Roles('admin', 'manager')
+  @Get('stations')
+  stations(@CurrentUser() ctx: TenantContext) {
+    return this.kitchen.list(ctx);
+  }
+
+  @Roles('admin', 'manager')
+  @Put('stations')
+  saveStations(@CurrentUser() ctx: TenantContext, @Body() dto: StationsDto) {
+    return this.kitchen.saveStations(ctx, dto);
   }
 
   // ------------------------------- set menus and extras

@@ -69,6 +69,11 @@ export const CASHIER_ROUTES = [
   'GET /outlets/:outletId/delivery-zones',
   'GET /pos/catalogue',
   'GET /pos/customers',
+  'GET /pos/kitchen',
+  'POST /pos/kitchen/ready',
+  'POST /pos/kitchen/seen',
+  'GET /pos/ready',
+  'POST /pos/ready/served',
   'GET /pos/sales',
   'GET /pos/sales/:key',
   // The till. A refund also needs the owner's setting.
@@ -82,6 +87,8 @@ export const CASHIER_ROUTES = [
   'GET /pos/tabs',
   'GET /pos/tabs/:key',
   'POST /pos/tabs/:key/cancel',
+  'POST /pos/tabs/:key/course',
+  'POST /pos/tabs/:key/send',
   'POST /pos/tabs/:key/finish',
   'POST /pos/tabs/:key/payments',
   'POST /pos/tabs/:key/payments/:paymentKey/remove',
@@ -130,19 +137,31 @@ export const CASHIER_ROUTES = [
 export const WAITER_ROUTES = [
   'GET /pos/catalogue',
   'GET /pos/plan',
+  'GET /pos/ready',
+  'POST /pos/ready/served',
   'GET /pos/start',
   'POST /pos/tables/:id/open',
   'GET /pos/tabs',
   'GET /pos/tabs/:key',
   'POST /pos/tabs/:key/cancel',
+  'POST /pos/tabs/:key/course',
   'POST /pos/tabs/:key/finish',
   'POST /pos/tabs/:key/join',
+  'POST /pos/tabs/:key/send',
   'POST /pos/tabs/:key/payments',
   'POST /pos/tabs/:key/payments/:paymentKey/remove',
   'POST /pos/tabs/:key/split',
   'POST /pos/tabs/:key/steps',
   'PUT /pos/tabs/:key/tables',
   'GET /pos/tills',
+];
+
+// The kitchen: its screen, nothing else.
+export const KITCHEN_ROUTES = [
+  'GET /pos/kitchen',
+  'POST /pos/kitchen/ready',
+  'POST /pos/kitchen/seen',
+  'GET /pos/start',
 ];
 
 // What a Store manager is refused: billing, keys, domain, design, money

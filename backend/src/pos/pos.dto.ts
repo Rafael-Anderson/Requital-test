@@ -27,6 +27,8 @@ export const POS_METHODS = [
   'bank_transfer',
   'other',
 ] as const;
+// Orders from outside the till that also show in the kitchen.
+export const KITCHEN_ORDERS = ['none', 'apps', 'all'] as const;
 export type PosMethod = (typeof POS_METHODS)[number];
 
 export const POS_MODES = ['counter', 'restaurant'] as const;
@@ -324,6 +326,16 @@ export class PosSettingsDto {
   @IsOptional()
   @IsBoolean()
   waiterPayments?: boolean;
+
+  @IsOptional()
+  @IsIn(KITCHEN_ORDERS)
+  kitchenOrders?: (typeof KITCHEN_ORDERS)[number];
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(240)
+  kitchenLateMinutes?: number;
 }
 
 export class TillDto {
@@ -592,4 +604,66 @@ export class ChoiceGroupDto {
   @ArrayMaxSize(1000)
   @IsInt({ each: true })
   productIds: number[];
+}
+
+export class StationDto {
+  @IsOptional()
+  @IsInt()
+  @IsPositive()
+  id?: number;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(40)
+  name: string;
+
+  // Gets every item that belongs to no other screen.
+  @IsBoolean()
+  takesRest: boolean;
+
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsInt({ each: true })
+  collectionIds: number[];
+}
+
+export class StationsDto {
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => StationDto)
+  stations: StationDto[];
+}
+
+export class KitchenQueryDto extends OutletQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @IsPositive()
+  stationId?: number;
+}
+
+export class KitchenItemsDto {
+  @IsOptional()
+  @IsInt()
+  @IsPositive()
+  outletId?: number;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(300)
+  @IsInt({ each: true })
+  ids: number[];
+}
+
+export class KitchenReadyDto extends KitchenItemsDto {
+  @IsBoolean()
+  ready: boolean;
+}
+
+export class CallCourseDto {
+  @IsInt()
+  @Min(1)
+  @Max(3)
+  course: number;
 }

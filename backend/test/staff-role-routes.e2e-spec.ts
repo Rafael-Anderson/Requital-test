@@ -10,6 +10,7 @@ import {
   MANAGER_REFUSED,
   OWN_ACCOUNT_ROUTES,
   RIDER_ROUTES,
+  KITCHEN_ROUTES,
   WAITER_ROUTES,
 } from './helpers/role-routes';
 
@@ -26,7 +27,7 @@ describe('What each staff role can reach (every backend route)', () => {
     shop = await fx.f.setupShop('role-routes');
     await enableRiders(fx.db, shop.shopId);
     await enablePos(fx.db, shop.shopId);
-    for (const role of ['manager', 'cashier', 'waiter', 'rider'] as const) {
+    for (const role of ['manager', 'cashier', 'waiter', 'kitchen', 'rider'] as const) {
       tokens[role] = await createStaffToken(
         fx.app,
         shop.adminToken,
@@ -103,6 +104,7 @@ describe('What each staff role can reach (every backend route)', () => {
   it.each([
     ['cashier', CASHIER_ROUTES],
     ['waiter', WAITER_ROUTES],
+    ['kitchen', KITCHEN_ROUTES],
   ] as const)('a %s reaches exactly the pinned routes', async (role, list) => {
     const own = new Set(OWN_ACCOUNT_ROUTES);
     const staff = routes.filter((r) => !r.isPublic && !own.has(r.key));

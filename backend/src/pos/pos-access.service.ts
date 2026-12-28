@@ -23,6 +23,8 @@ const DEFAULTS: PosSettings = {
   receiptFooter: null,
   serviceChargePercent: 0,
   waiterPayments: false,
+  kitchenOrders: 'none',
+  kitchenLateMinutes: 15,
 };
 
 // Who may use the till, at which branch, and what the owner allows a cashier.
@@ -79,7 +81,7 @@ export class PosAccessService {
   async settings(shopId: number): Promise<PosSettings> {
     const rows = await this.db.query<(PossettingRow & RowDataPacket)[]>(
       `SELECT mode, cashierMaxDiscountPercent, cashierCustomItems, cashierRefunds, receiptFooter,
-              serviceChargePercent, waiterPayments
+              serviceChargePercent, waiterPayments, kitchenOrders, kitchenLateMinutes
          FROM possetting WHERE shopId = ?`,
       [shopId],
     );
@@ -111,13 +113,16 @@ export class PosAccessService {
       serviceChargePercent:
         dto.serviceChargePercent ?? before.serviceChargePercent,
       waiterPayments: dto.waiterPayments ?? before.waiterPayments,
+      kitchenOrders: dto.kitchenOrders ?? before.kitchenOrders,
+      kitchenLateMinutes: dto.kitchenLateMinutes ?? before.kitchenLateMinutes,
     };
     await this.db.execute(
-      `INSERT INTO possetting (shopId, mode, cashierMaxDiscountPercent, cashierCustomItems, cashierRefunds, receiptFooter, serviceChargePercent, waiterPayments)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?) AS n
+      `INSERT INTO possetting (shopId, mode, cashierMaxDiscountPercent, cashierCustomItems, cashierRefunds, receiptFooter, serviceChargePercent, waiterPayments, kitchenOrders, kitchenLateMinutes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AS n
        ON DUPLICATE KEY UPDATE mode = n.mode, cashierMaxDiscountPercent = n.cashierMaxDiscountPercent,
          cashierCustomItems = n.cashierCustomItems, cashierRefunds = n.cashierRefunds, receiptFooter = n.receiptFooter,
-         serviceChargePercent = n.serviceChargePercent, waiterPayments = n.waiterPayments`,
+         serviceChargePercent = n.serviceChargePercent, waiterPayments = n.waiterPayments,
+         kitchenOrders = n.kitchenOrders, kitchenLateMinutes = n.kitchenLateMinutes`,
       [
         ctx.shopId,
         next.mode,
@@ -127,6 +132,8 @@ export class PosAccessService {
         next.receiptFooter,
         next.serviceChargePercent,
         next.waiterPayments,
+        next.kitchenOrders,
+        next.kitchenLateMinutes,
       ],
     );
     await this.auditLog.logCtx(ctx, {
@@ -141,11 +148,15 @@ export class PosAccessService {
 
   // What this person may do at the till. NULL percent: any discount.
   can(ctx: TenantContext, s: PosSettings) {
-    const waiter = ctx.role === 'waiter';
+    // The kitchen may do nothing at the till, which is what `waiter` below says too.
+    const kitchen = ctx.role === 'kitchen';
+    const waiter = ctx.role === 'waiter' || kitchen;
     const cashier = ctx.role === 'cashier' || waiter;
     return {
       // A waiter takes orders. Money, discounts and customers are for the till.
-      pay: !waiter || s.waiterPayments,
+      orders: !kitchen,
+      kitchen: !waiter || kitchen,
+      pay: !kitchen && (!waiter || s.waiterPayments),
       discount: !waiter,
       discountMaxPercent: waiter
         ? 0
@@ -169,7 +180,7 @@ export class PosAccessService {
   // Everything the till needs to open.
   async start(ctx: TenantContext) {
     await this.assertOn(ctx.shopId);
-    const [settings, shops, outlets] = await Promise.all([
+    const [settings, shops, outlets, stations] = await Promise.all([
       this.settings(ctx.shopId),
       this.db.query<RowDataPacket[]>(
         `SELECT name, displayName, currency, taxInclusive FROM shop WHERE id = ?`,
@@ -177,6 +188,10 @@ export class PosAccessService {
       ),
       this.db.query<RowDataPacket[]>(
         `SELECT id, name FROM outlet WHERE shopId = ? AND active = 1 ORDER BY id`,
+        [ctx.shopId],
+      ),
+      this.db.query<RowDataPacket[]>(
+        `SELECT id, name FROM posstation WHERE shopId = ? AND removedAt IS NULL ORDER BY sortOrder, id`,
         [ctx.shopId],
       ),
     ]);
@@ -190,6 +205,10 @@ export class PosAccessService {
       outlets: outlets
         .filter((o) => !isOutletPinned(ctx) || o.id === ctx.outletId)
         .map((o) => ({ id: o.id as number, name: o.name as string })),
+      stations: stations.map((s) => ({
+        id: s.id as number,
+        name: s.name as string,
+      })),
       can: this.can(ctx, settings),
     };
   }

@@ -38,6 +38,7 @@ import {
   type BillLineInput,
 } from './pos-bill';
 import { PosAccessService } from './pos-access.service';
+import { PosKitchenService } from './pos-kitchen.service';
 import { PosChoicesService, type ChoiceRow } from './pos-choices.service';
 import type { PosStepDto, PosStepsDto } from './pos.dto';
 
@@ -82,6 +83,7 @@ export class PosTabsService {
     private readonly discounts: DiscountsService,
     private readonly customers: CustomersService,
     private readonly choices: PosChoicesService,
+    private readonly kitchen: PosKitchenService,
     private readonly auditLog: AuditLogService,
   ) {}
 
@@ -150,6 +152,7 @@ export class PosTabsService {
     }
     const shop = await this.shopTax(ctx.shopId);
     let takenOff: string[] = [];
+    let toldKitchen: string[] = [];
     const late = await retryOnLockConflict(() =>
       this.db.transaction(async (conn) => {
         // Only for a new bill: this insert also locks the gap beside it, so other
@@ -166,6 +169,7 @@ export class PosTabsService {
           throw new NotFoundException('Bill not found');
         const turnedAway: { key: string; message: string }[] = [];
         takenOff = [];
+        toldKitchen = [];
         let changed = false;
         for (const item of ready) {
           const [seen] = await conn.query<RowDataPacket[]>(
@@ -201,11 +205,13 @@ export class PosTabsService {
           );
           changed = true;
         }
-        if (changed)
+        if (changed) {
+          toldKitchen = await this.kitchen.trimIn(conn, ctx.shopId, tab.id);
           await conn.query(
             `UPDATE postab SET version = version + 1 WHERE id = ? AND shopId = ?`,
             [tab.id, ctx.shopId],
           );
+        }
         return turnedAway;
       }),
     );
@@ -217,6 +223,13 @@ export class PosTabsService {
         entityType: 'pos_bill',
         entityId: await this.idOf(ctx.shopId, key),
         after: { items: takenOff },
+      });
+    if (toldKitchen.length)
+      await this.auditLog.logCtx(ctx, {
+        action: 'pos.sent_item_removed',
+        entityType: 'pos_bill',
+        entityId: await this.idOf(ctx.shopId, key),
+        after: { items: toldKitchen },
       });
     return { tab: await this.view(ctx, key), refused };
   }
@@ -332,17 +345,36 @@ export class PosTabsService {
           [line.id, quantity, quantity, line.id, line.id],
         );
     } else if (step.type === 'note') {
+      const line = (await lines()).find((l) => l.clientKey === step.line);
+      if (line?.sentQuantity)
+        await this.kitchen.noteIn(
+          conn,
+          ctx.shopId,
+          line.rootId ?? line.id,
+          step.text?.trim() || null,
+        );
       await conn.query(
         `UPDATE postabline SET note = ? WHERE tabId = ? AND clientKey = ? AND removedAt IS NULL`,
         [step.text?.trim() || null, tab.id, step.line ?? ''],
       );
     } else if (step.type === 'course') {
-      const line = (await lines()).find((l) => l.clientKey === step.line);
-      if (line)
+      const now = await lines();
+      const line = now.find((l) => l.clientKey === step.line);
+      if (line) {
         await conn.query(
           `UPDATE postabline SET course = ? WHERE id = ? OR parentId = ?`,
           [step.course ?? null, line.id, line.id],
         );
+        await this.kitchen.courseIn(
+          conn,
+          ctx.shopId,
+          now
+            .filter((l) => l.id === line.id || l.parentId === line.id)
+            .map((l) => l.rootId ?? l.id),
+          step.course ?? null,
+          tab.calledCourse,
+        );
+      }
     } else if (step.type === 'guests') {
       await conn.query(
         `UPDATE postab SET guests = ? WHERE id = ? AND shopId = ?`,
@@ -594,6 +626,7 @@ export class PosTabsService {
           WHERE id = ? AND shopId = ? AND status = 'open'`,
         [ctx.userId, reason?.trim() || null, locked.id, ctx.shopId],
       );
+      await this.kitchen.trimIn(conn, ctx.shopId, locked.id, true);
       return true;
     });
     if (done && before.lines.length)
@@ -608,6 +641,45 @@ export class PosTabsService {
           reason: reason?.trim() || null,
         },
       });
+    return this.view(ctx, key);
+  }
+
+  // Everything on the bill that the kitchen does not know yet.
+  async send(ctx: TenantContext, key: string) {
+    const tab = await this.access.tab(ctx, key);
+    const lines = (await this.linesOf([tab.id])).get(tab.id)!;
+    const routes = await this.kitchen.routes(
+      ctx.shopId,
+      lines.map((l) => l.productId),
+    );
+    await retryOnLockConflict(() =>
+      this.db.transaction(async (conn) => {
+        const locked = await this.lock(conn, ctx.shopId, key);
+        if (locked.status === 'cancelled')
+          throw posProblem('pos_closed', 'This bill is already closed.');
+        await this.kitchen.sendIn(conn, locked, routes, ctx.userId);
+        await conn.query(
+          `UPDATE postab SET version = version + 1 WHERE id = ? AND shopId = ?`,
+          [locked.id, ctx.shopId],
+        );
+      }),
+    );
+    return this.view(ctx, key);
+  }
+
+  // "Mains now": the kitchen starts what was waiting.
+  async callCourse(ctx: TenantContext, key: string, course: number) {
+    await this.access.tab(ctx, key);
+    await retryOnLockConflict(() =>
+      this.db.transaction(async (conn) => {
+        const locked = await this.lock(conn, ctx.shopId, key);
+        await this.kitchen.callIn(conn, locked, course);
+        await conn.query(
+          `UPDATE postab SET version = version + 1 WHERE id = ? AND shopId = ?`,
+          [locked.id, ctx.shopId],
+        );
+      }),
+    );
     return this.view(ctx, key);
   }
 
@@ -796,6 +868,13 @@ export class PosTabsService {
         ids,
       ),
     ]);
+    const cooked = await this.kitchen.progress(
+      tabs[0].shopId,
+      [...lines.values()]
+        .flat()
+        .filter((l) => l.sentQuantity > 0)
+        .map((l) => l.rootId ?? l.id),
+    );
     const out: PosTabView[] = [];
     for (const tab of tabs) {
       const own = lines.get(tab.id)!;
@@ -858,6 +937,16 @@ export class PosTabsService {
           note: l.note,
           course: l.course,
           parent: own.find((p) => p.id === l.parentId)?.clientKey ?? null,
+          sent: l.sentQuantity,
+          ready: Math.min(
+            l.sentQuantity,
+            cooked.get(l.rootId ?? l.id)?.ready ?? 0,
+          ),
+          served: Math.min(
+            l.sentQuantity,
+            cooked.get(l.rootId ?? l.id)?.served ?? 0,
+          ),
+          later: cooked.get(l.rootId ?? l.id)?.later ?? false,
         })),
         subtotal: bill.subtotal,
         service: bill.service ?? null,
@@ -918,6 +1007,12 @@ export interface PosTabView {
     note: string | null;
     course: number | null;
     parent: string | null;
+    // How many the kitchen knows, has ready, has seen go out.
+    sent: number;
+    ready: number;
+    served: number;
+    // Sent, for a course nobody asked for yet.
+    later: boolean;
   }[];
   subtotal: string;
   service: Bill['service'];

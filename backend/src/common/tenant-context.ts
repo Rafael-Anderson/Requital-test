@@ -8,7 +8,7 @@
 // 'manager': shop-wide, everything day to day; no billing, keys, domain or admin
 // accounts. 'cashier': one outlet, orders only. 'rider': delivers; reaches only
 // routes made for riders. 'waiter': one outlet, the tables and their bills only (point of
-// sale). These four are deny-by-default (RolesGuard): a route
+// sale). 'kitchen': one outlet, the kitchen screen only. These five are deny-by-default (RolesGuard): a route
 // that does not name them refuses them, even when it has no @Roles at all.
 export type UserRole =
   | 'admin'
@@ -18,6 +18,7 @@ export type UserRole =
   | 'viewer'
   | 'cashier'
   | 'waiter'
+  | 'kitchen'
   | 'rider';
 
 export const ALL_STAFF_ROLES: readonly UserRole[] = [
@@ -28,6 +29,7 @@ export const ALL_STAFF_ROLES: readonly UserRole[] = [
   'viewer',
   'cashier',
   'waiter',
+  'kitchen',
   'rider',
 ];
 
@@ -35,6 +37,7 @@ export const EXPLICIT_ROLES: ReadonlySet<UserRole> = new Set<UserRole>([
   'manager',
   'cashier',
   'waiter',
+  'kitchen',
   'rider',
 ]);
 
@@ -49,7 +52,7 @@ export interface TenantContext {
   userId: number;
   shopId: number;
   role: UserRole;
-  outletId: number | null; // set for the one-outlet roles (branch, cashier, waiter), else null
+  outletId: number | null; // set for the one-outlet roles (branch, cashier, waiter, kitchen), else null
   // The shop's one protected Owner (an admin nobody else can demote or remove).
   isOwner?: boolean;
   // Staff who also deliver: they keep their role and may use the rider routes.

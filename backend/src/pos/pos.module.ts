@@ -13,6 +13,7 @@ import { PosCatalogueService } from './pos-catalogue.service';
 import { PosChoicesService } from './pos-choices.service';
 import { PosController } from './pos.controller';
 import { PosFinishService } from './pos-finish.service';
+import { PosKitchenService } from './pos-kitchen.service';
 import { PosPaymentsService } from './pos-payments.service';
 import { PosSalesService } from './pos-sales.service';
 import { PosShiftsService } from './pos-shifts.service';
@@ -37,6 +38,7 @@ import { PosTabsService } from './pos-tabs.service';
     PosCatalogueService,
     PosChoicesService,
     PosFinishService,
+    PosKitchenService,
     PosPaymentsService,
     PosSalesService,
     PosShiftsService,
