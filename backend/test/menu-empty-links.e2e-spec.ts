@@ -118,11 +118,8 @@ describe('Menu links to empty collections, and old template promises (e2e)', () 
       'Full',
       'More',
     ]);
-    const { body } = await http()
-      .get('/menu-items/settings')
-      .set(as(0))
-      .expect(200);
-    const s = body as {
+    const res = await http().get('/menu-items/settings').set(as(0)).expect(200);
+    const s = res.body as {
       hideEmptyMenuLinks: boolean;
       emptyCollectionIds: number[];
     };
@@ -146,11 +143,11 @@ describe('Menu links to empty collections, and old template promises (e2e)', () 
   });
 
   it('changes only the shop of the person who asks', async () => {
-    const { body } = await http()
-      .get('/menu-items/settings')
-      .set(as(1))
-      .expect(200);
-    expect(body).toEqual({ hideEmptyMenuLinks: false, emptyCollectionIds: [] });
+    const res = await http().get('/menu-items/settings').set(as(1)).expect(200);
+    expect(res.body).toEqual({
+      hideEmptyMenuLinks: false,
+      emptyCollectionIds: [],
+    });
     await http()
       .patch('/menu-items/settings')
       .set(as(1))
