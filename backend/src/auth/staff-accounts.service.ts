@@ -35,6 +35,7 @@ import {
   canManageAccount,
   ONE_OUTLET_ROLES,
   PHONE_ONLY_ROLES,
+  POS_ROLES,
 } from './staff-roles';
 
 const BCRYPT_ROUNDS = 10;
@@ -129,7 +130,9 @@ export class StaffAccountsService {
   async create(ctx: TenantContext, dto: CreateBranchUserDto) {
     const role = dto.role ?? 'branch';
     if (!canAssignRole(ctx, role)) {
-      throw new ForbiddenException('Only an admin can add this kind of account');
+      throw new ForbiddenException(
+        'Only an admin can add this kind of account',
+      );
     }
     const email = dto.email?.trim() || null;
     if (!email && !PHONE_ONLY_ROLES.has(role)) {
@@ -138,6 +141,7 @@ export class StaffAccountsService {
     const phone = await this.normalisePhone(ctx.shopId, dto.phone);
     const delivers = role === 'rider' || dto.canDeliver === true;
     if (delivers) await this.assertRiderFeature(ctx.shopId);
+    await this.assertPosRole(ctx.shopId, role);
     if (delivers && !phone) {
       throw new BadRequestException('A phone number is needed for a rider');
     }
@@ -196,7 +200,10 @@ export class StaffAccountsService {
     const base = this.auth.toUserResponse(user);
     if (dto.password) {
       const devVerificationLink = await this.auth.sendVerificationEmail(user);
-      return { ...base, ...(devVerificationLink ? { devVerificationLink } : {}) };
+      return {
+        ...base,
+        ...(devVerificationLink ? { devVerificationLink } : {}),
+      };
     }
     return { ...base, ...(await this.sendInvite(user, dto.delivery)) };
   }
@@ -219,8 +226,12 @@ export class StaffAccountsService {
     } else this.assertManages(ctx, existing);
     const role: UserRole = dto.role ?? (existing.role as UserRole);
     if (dto.role !== undefined && !canAssignRole(ctx, dto.role)) {
-      throw new ForbiddenException('Only an admin can give this kind of access');
+      throw new ForbiddenException(
+        'Only an admin can give this kind of access',
+      );
     }
+    if (dto.role !== undefined && dto.role !== existing.role)
+      await this.assertPosRole(ctx.shopId, dto.role);
     if (existing.role === 'admin' && role !== 'admin') {
       await this.assertNotLastAdmin(ctx, id);
     }
@@ -548,6 +559,16 @@ export class StaffAccountsService {
     if (user.disabledAt) {
       throw new BadRequestException('Switch the account on first');
     }
+  }
+
+  private async assertPosRole(shopId: number, role: string) {
+    if (
+      POS_ROLES.has(role) &&
+      !(await this.features.isEnabled(shopId, 'point_of_sale'))
+    )
+      throw new BadRequestException(
+        'This kind of account is for shops that use the point of sale',
+      );
   }
 
   private async assertRiderFeature(shopId: number) {

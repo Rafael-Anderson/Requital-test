@@ -3,7 +3,7 @@ import type { TenantContext } from './tenant-context';
 
 // Roles that work at exactly one outlet, their own.
 export function isOutletPinned(ctx: Pick<TenantContext, 'role'>): boolean {
-  return ctx.role === 'branch' || ctx.role === 'cashier';
+  return ['branch', 'cashier', 'waiter'].includes(ctx.role);
 }
 
 // The branch-user outlet-override rule, shared by every outlet-scoped

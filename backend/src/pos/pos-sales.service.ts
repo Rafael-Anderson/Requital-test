@@ -3,6 +3,7 @@ import type { RowDataPacket } from 'mysql2/promise';
 import { DatabaseService } from '../database/database.service';
 import type { PostabRow } from '../db/types';
 import type { TenantContext } from '../common/tenant-context';
+import { roundMoney } from '../common/currency-minor-units';
 import { PosAccessService } from './pos-access.service';
 import { PosPaymentsService } from './pos-payments.service';
 import { PosTabsService, toBillLine } from './pos-tabs.service';
@@ -116,7 +117,7 @@ export class PosSalesService {
       },
       currency: bill.currency,
       taxInclusive: bill.taxInclusive,
-      lines: items.map((i) => ({
+      lines: items.map((i, n) => ({
         id: i.id as number,
         name: i.productName as string,
         variantLabel: i.variantLabel as string | null,
@@ -124,8 +125,17 @@ export class PosSalesService {
         returned: Number(i.returned),
         unitPrice: String(Number(i.priceAtPurchase)),
         note: i.note as string | null,
+        // Chosen with the line above it. The order was made from the bill, line for line.
+        chosen: items.length === bill.lines.length && !!bill.lines[n].parentId,
       })),
-      subtotal: bill.subtotal,
+      table: view[0].tables.map((t) => t.name).join(', ') || null,
+      guests: view[0].guests,
+      subtotal: String(
+        roundMoney(
+          Number(bill.subtotal) + Number(bill.service?.amount ?? 0),
+          bill.currency,
+        ),
+      ),
       discount: bill.discount
         ? { amount: bill.discount.amount, code: bill.discount.code }
         : null,

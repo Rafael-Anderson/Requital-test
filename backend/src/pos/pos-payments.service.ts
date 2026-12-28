@@ -45,7 +45,13 @@ export class PosPaymentsService {
     private readonly auditLog: AuditLogService,
   ) {}
 
+  private async assertMayPay(ctx: TenantContext) {
+    if (!this.access.can(ctx, await this.access.settings(ctx.shopId)).pay)
+      throw new ForbiddenException('Ask the till to take the payment');
+  }
+
   async pay(ctx: TenantContext, key: string, dto: PosPaymentDto) {
+    await this.assertMayPay(ctx);
     for (let attempt = 0; ; attempt++) {
       const tab = await this.access.tab(ctx, key);
       const lines = (await this.tabs.linesOf([tab.id])).get(tab.id)!;
@@ -274,6 +280,7 @@ export class PosPaymentsService {
     paymentKey: string,
     reason?: string,
   ) {
+    await this.assertMayPay(ctx);
     const tab = await this.access.tab(ctx, key);
     const removed = await this.db.transaction(async (conn) => {
       const locked = await this.tabs.lock(conn, ctx.shopId, key);

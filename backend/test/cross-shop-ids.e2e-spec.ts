@@ -64,6 +64,8 @@ const TABLES: [RegExp, string][] = [
   [/^\/payment-settings\/nomod/, 'nomodcheckout'],
   [/^\/pos\/tills/, 'postill'],
   [/^\/pos\/shifts/, 'posshift'],
+  [/^\/pos\/tables/, 'postable'],
+  [/^\/pos\/choices/, 'poschoicegroup'],
 ];
 
 // Not a row of a shop: a provider or a day, a file (staff-files.e2e-spec.ts), or the
@@ -111,6 +113,14 @@ const BODIES: Record<string, object> = {
   'PATCH /reviews/:id/featured': { featured: true },
   'PATCH /affiliates/orders/:id/status': { status: 'approved' },
   'PUT /pos/tills/:id': { name: 'x' },
+  'POST /pos/tables/:id/open': { key: 'cross-shop-table-1' },
+  'PUT /pos/choices/:id': {
+    name: 'x',
+    minPick: 0,
+    maxPick: 1,
+    choices: [{ name: 'x', extraPrice: 0 }],
+    productIds: [],
+  },
   'POST /pos/shifts/:id/moves': {
     key: 'cross-shop-move-1',
     direction: 'in',

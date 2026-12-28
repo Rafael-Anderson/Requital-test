@@ -5,7 +5,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
+import { randomUUID } from 'crypto';
+import type {
+  PoolConnection,
+  ResultSetHeader,
+  RowDataPacket,
+} from 'mysql2/promise';
 import { DatabaseService } from '../database/database.service';
 import { retryOnLockConflict } from '../database/mysql-errors';
 import type { PospaymentRow, PostablineRow, PostabRow } from '../db/types';
@@ -25,6 +30,7 @@ import {
   discountShare,
   goodsTotal,
   makeBill,
+  serviceAmount,
   staffDiscount,
   sumMinor,
   type Bill,
@@ -32,6 +38,7 @@ import {
   type BillLineInput,
 } from './pos-bill';
 import { PosAccessService } from './pos-access.service';
+import { PosChoicesService, type ChoiceRow } from './pos-choices.service';
 import type { PosStepDto, PosStepsDto } from './pos.dto';
 
 type Tab = PostabRow & RowDataPacket;
@@ -49,6 +56,8 @@ interface Priced {
   autoCombinable: boolean | null;
   taxClassId: number | null;
   taxRate: number;
+  // What was chosen with it, and how many for each one.
+  picks?: { priced: Priced; each: number }[];
 }
 
 export interface PersonOnBill {
@@ -72,6 +81,7 @@ export class PosTabsService {
     private readonly draftPricing: DraftPricingService,
     private readonly discounts: DiscountsService,
     private readonly customers: CustomersService,
+    private readonly choices: PosChoicesService,
     private readonly auditLog: AuditLogService,
   ) {}
 
@@ -82,12 +92,12 @@ export class PosTabsService {
         ORDER BY createdAt, id`,
       [ctx.shopId, outletId],
     );
-    return this.views(tabs);
+    return (await this.views(tabs)).map((t) => forRole(ctx, t));
   }
 
   async view(ctx: TenantContext, key: string) {
     const tab = await this.access.tab(ctx, key);
-    return (await this.views([tab as Tab]))[0];
+    return forRole(ctx, (await this.views([tab as Tab]))[0]);
   }
 
   // Applies what one till did. Steps the server has already seen are skipped; a step it
@@ -115,12 +125,20 @@ export class PosTabsService {
             step,
             priced: await this.price(ctx.shopId, step, can.customItems),
           });
+        else if (step.type === 'customer' && !can.customers)
+          throw new BadRequestException('Ask the till to add a customer');
+        else if (step.type === 'service' && !can.service)
+          throw new BadRequestException(
+            'Ask a manager to change the service charge',
+          );
         else if (step.type === 'customer')
           ready.push({
             step,
             customer: await this.customerFor(ctx.shopId, step),
           });
         else {
+          if (step.type === 'discount' && !can.discount)
+            throw new BadRequestException(tooMuch(0));
           if (step.type === 'discount')
             await this.checkDiscount(ctx.shopId, step, can.discountMaxPercent);
           ready.push({ step });
@@ -134,11 +152,14 @@ export class PosTabsService {
     let takenOff: string[] = [];
     const late = await retryOnLockConflict(() =>
       this.db.transaction(async (conn) => {
-        await conn.query(
-          `INSERT INTO postab (shopId, outletId, clientKey, currency, createdByUserId) VALUES (?, ?, ?, ?, ?)
-           ON DUPLICATE KEY UPDATE id = id`,
-          [ctx.shopId, outletId, key, shop.currency, ctx.userId],
-        );
+        // Only for a new bill: this insert also locks the gap beside it, so other
+        // bills that open at that moment would wait for it.
+        if (!existing)
+          await conn.query(
+            `INSERT INTO postab (shopId, outletId, clientKey, currency, createdByUserId) VALUES (?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE id = id`,
+            [ctx.shopId, outletId, key, shop.currency, ctx.userId],
+          );
         const tab = await this.lock(conn, ctx.shopId, key);
         // A second till that made the same bill at another branch at this very moment.
         if (tab.outletId !== outletId)
@@ -217,18 +238,27 @@ export class PosTabsService {
         )
       )[0];
     if (step.type === 'add') {
+      // The same line sent under another step: it is on the bill already, or was
+      // taken off since. The bill is locked, so looking first is enough. (An
+      // affected-rows count cannot tell: the pool counts rows found.)
+      const [[known]] = await conn.query<RowDataPacket[]>(
+        `SELECT id FROM postabline WHERE tabId = ? AND clientKey = ?`,
+        [tab.id, step.line!],
+      );
+      if (known) return null;
       const p = item.priced!;
       const quantity = step.quantity ?? 1;
       const now = await lines();
-      if (now.length >= MAX_ORDER_LINES)
+      const picks = p.picks ?? [];
+      const units = quantity * (1 + picks.reduce((n, x) => n + x.each, 0));
+      if (now.length + picks.length >= MAX_ORDER_LINES)
         return `A bill can have ${MAX_ORDER_LINES} lines`;
-      if (now.reduce((n, l) => n + l.quantity, quantity) > MAX_ORDER_UNITS)
+      if (now.reduce((n, l) => n + l.quantity, units) > MAX_ORDER_UNITS)
         return `A bill can have ${MAX_ORDER_UNITS} items`;
-      await conn.query(
+      const [added] = await conn.query<ResultSetHeader>(
         `INSERT INTO postabline (tabId, clientKey, productId, variantId, customName, name, variantLabel, quantity,
-                unitPrice, autoDiscountAmount, autoCombinable, taxClassId, taxRate, note, createdByUserId)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE id = id`,
+                unitPrice, autoDiscountAmount, autoCombinable, taxClassId, taxRate, note, course, createdByUserId)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           tab.id,
           step.line!,
@@ -244,9 +274,33 @@ export class PosTabsService {
           p.taxClassId,
           p.taxRate,
           step.text?.trim() || null,
+          step.course ?? null,
           ctx.userId,
         ],
       );
+      for (const pick of picks)
+        await conn.query(
+          `INSERT INTO postabline (tabId, clientKey, productId, variantId, customName, name, variantLabel, quantity,
+                  unitPrice, autoDiscountAmount, autoCombinable, taxClassId, taxRate, course, parentId, perParent, createdByUserId)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?)`,
+          [
+            tab.id,
+            randomUUID(),
+            pick.priced.productId,
+            pick.priced.variantId,
+            pick.priced.customName,
+            pick.priced.name,
+            pick.priced.variantLabel,
+            quantity * pick.each,
+            pick.priced.unitPrice,
+            pick.priced.taxClassId,
+            pick.priced.taxRate,
+            step.course ?? null,
+            added.insertId,
+            pick.each,
+            ctx.userId,
+          ],
+        );
     } else if (step.type === 'change') {
       const now = await lines();
       const line = now.find((l) => l.clientKey === step.line);
@@ -255,26 +309,49 @@ export class PosTabsService {
         return step.by && step.by > 0
           ? 'That item was taken off the bill'
           : null;
+      if (line.parentId !== null) return 'Change the item it belongs to';
+      const picks = now.filter((l) => l.parentId === line.id);
+      const each = picks.reduce((n, l) => n + (l.perParent ?? 0), 1);
       const quantity = line.quantity + (step.by ?? 0);
       if (quantity > MAX_LINE_QUANTITY)
         return `One line can have ${MAX_LINE_QUANTITY} items`;
-      if (now.reduce((n, l) => n + l.quantity, step.by ?? 0) > MAX_ORDER_UNITS)
+      if (
+        now.reduce((n, l) => n + l.quantity, (step.by ?? 0) * each) >
+        MAX_ORDER_UNITS
+      )
         return `A bill can have ${MAX_ORDER_UNITS} items`;
       if (quantity <= 0) {
         await conn.query(
-          `UPDATE postabline SET removedAt = NOW(3), removedByUserId = ? WHERE id = ?`,
-          [ctx.userId, line.id],
+          `UPDATE postabline SET removedAt = NOW(3), removedByUserId = ? WHERE id = ? OR (parentId = ? AND removedAt IS NULL)`,
+          [ctx.userId, line.id, line.id],
         );
         takenOff.push(`${line.quantity} x ${line.name}`);
       } else
-        await conn.query(`UPDATE postabline SET quantity = ? WHERE id = ?`, [
-          quantity,
-          line.id,
-        ]);
+        await conn.query(
+          `UPDATE postabline SET quantity = IF(id = ?, ?, perParent * ?) WHERE id = ? OR (parentId = ? AND removedAt IS NULL)`,
+          [line.id, quantity, quantity, line.id, line.id],
+        );
     } else if (step.type === 'note') {
       await conn.query(
         `UPDATE postabline SET note = ? WHERE tabId = ? AND clientKey = ? AND removedAt IS NULL`,
         [step.text?.trim() || null, tab.id, step.line ?? ''],
+      );
+    } else if (step.type === 'course') {
+      const line = (await lines()).find((l) => l.clientKey === step.line);
+      if (line)
+        await conn.query(
+          `UPDATE postabline SET course = ? WHERE id = ? OR parentId = ?`,
+          [step.course ?? null, line.id, line.id],
+        );
+    } else if (step.type === 'guests') {
+      await conn.query(
+        `UPDATE postab SET guests = ? WHERE id = ? AND shopId = ?`,
+        [step.guests ?? null, tab.id, ctx.shopId],
+      );
+    } else if (step.type === 'service') {
+      await conn.query(
+        `UPDATE postab SET serviceOff = ? WHERE id = ? AND shopId = ?`,
+        [step.on === false ? 1 : 0, tab.id, ctx.shopId],
       );
     } else if (step.type === 'label') {
       await conn.query(
@@ -352,7 +429,16 @@ export class PosTabsService {
       throw new BadRequestException(
         `${r.product.name as string} cannot be sold here`,
       );
+    const picks = customName
+      ? []
+      : await this.choices.answer(shopId, productId, step.picks ?? []);
     return {
+      picks: await Promise.all(
+        picks.map(async ({ choice, quantity }) => ({
+          each: quantity,
+          priced: await this.pricePick(shopId, choice),
+        })),
+      ),
       productId,
       variantId: (r.variant?.id as number | undefined) ?? null,
       customName,
@@ -361,6 +447,36 @@ export class PosTabsService {
       unitPrice: r.price,
       autoDiscountAmount: r.autoDiscountAmount,
       autoCombinable: r.autoCombinable,
+      taxClassId: r.taxClassId,
+      taxRate: r.taxRate,
+    };
+  }
+
+  // Something chosen with a product: its own stock and tax, at the price of the choice.
+  private async pricePick(shopId: number, c: ChoiceRow): Promise<Priced> {
+    const productId =
+      c.productId ?? (await this.draftPricing.ensureCarrier(shopId, true));
+    const [r] = await this.products.resolveOrderItems(shopId, [
+      {
+        productId,
+        variantId: c.variantId ?? undefined,
+        quantity: 1,
+        priceOverride: Number(c.extraPrice),
+      },
+    ]);
+    if (c.productId && r.product.status !== 'Available')
+      throw new BadRequestException(
+        `${r.product.name as string} cannot be sold now. Choose something else.`,
+      );
+    return {
+      productId,
+      variantId: c.variantId,
+      customName: c.productId ? null : c.name,
+      name: c.productId ? (r.product.name as string) : c.name!,
+      variantLabel: r.variantLabel,
+      unitPrice: r.price,
+      autoDiscountAmount: null,
+      autoCombinable: null,
       taxClassId: r.taxClassId,
       taxRate: r.taxRate,
     };
@@ -441,6 +557,13 @@ export class PosTabsService {
               }
             : undefined,
         });
+      if (step.type === 'service')
+        await this.auditLog.logCtx(ctx, {
+          action: 'pos.service_changed',
+          entityType: 'pos_bill',
+          entityId: await this.idOf(ctx.shopId, key),
+          after: { charged: step.on !== false },
+        });
     }
   }
 
@@ -501,12 +624,14 @@ export class PosTabsService {
 
   async shopTax(shopId: number) {
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT currency, taxInclusive FROM shop WHERE id = ?`,
+      `SELECT s.currency, s.taxInclusive, COALESCE(p.serviceChargePercent, 0) AS service
+         FROM shop s LEFT JOIN possetting p ON p.shopId = s.id WHERE s.id = ?`,
       [shopId],
     );
     return {
       currency: rows[0].currency as string,
       taxInclusive: Boolean(rows[0].taxInclusive),
+      service: Number(rows[0].service),
     };
   }
 
@@ -523,7 +648,39 @@ export class PosTabsService {
       currency: tab.currency,
       taxInclusive: shop.taxInclusive,
     };
-    return makeBill(lines, settings, await this.discountOn(tab, lines));
+    const discount = await this.discountOn(tab, lines);
+    const percent = tab.atTable && !tab.serviceOff ? shop.service : 0;
+    const amount = serviceAmount(
+      percent,
+      goodsTotal(lines),
+      Number(discount?.amount ?? 0),
+      tab.currency,
+    );
+    if (!amount) return makeBill(lines, settings, discount);
+    // Its own line on the order, on the shop's normal tax, so every report adds up.
+    const productId = await this.draftPricing.ensureCarrier(tab.shopId, true);
+    const [r] = await this.products.resolveOrderItems(tab.shopId, [
+      { productId, quantity: 1, priceOverride: amount },
+    ]);
+    const name = `Service charge ${percent}%`;
+    return makeBill(lines, settings, discount, {
+      percent,
+      line: {
+        id: 0,
+        productId,
+        variantId: null,
+        customName: name,
+        name,
+        variantLabel: null,
+        quantity: 1,
+        unitPrice: r.price,
+        autoDiscountAmount: null,
+        autoCombinable: null,
+        taxClassId: r.taxClassId,
+        taxRate: r.taxRate,
+        note: null,
+      },
+    });
   }
 
   private async discountOn(
@@ -615,7 +772,7 @@ export class PosTabsService {
     const ids = tabs.map((t) => t.id);
     if (!ids.length) return [];
     const marks = ids.map(() => '?').join(', ');
-    const [lines, payments, people, orders] = await Promise.all([
+    const [lines, payments, people, orders, tables] = await Promise.all([
       this.linesOf(ids),
       this.db.query<(Payment & { by: string | null })[]>(
         `SELECT p.*, u.name AS \`by\` FROM pospayment p LEFT JOIN user u ON u.id = p.userId
@@ -631,6 +788,11 @@ export class PosTabsService {
       ),
       this.db.query<RowDataPacket[]>(
         `SELECT id, shopOrderNumber, posTabId FROM \`order\` WHERE posTabId IN (${marks}) AND awaitingPayment = 0`,
+        ids,
+      ),
+      this.db.query<RowDataPacket[]>(
+        `SELECT x.tabId, t.id, t.name FROM postabtable x JOIN postable t ON t.id = x.tableId
+          WHERE x.tabId IN (${marks}) ORDER BY t.id`,
         ids,
       ),
     ]);
@@ -666,6 +828,12 @@ export class PosTabsService {
             }
           : null,
         staff: (person.staff as string | null) ?? null,
+        tables: tables
+          .filter((t) => t.tabId === tab.id)
+          .map((t) => ({ id: t.id as number, name: t.name as string })),
+        atTable: Boolean(tab.atTable),
+        guests: tab.guests,
+        serviceOff: Boolean(tab.serviceOff),
         createdAt: tab.createdAt,
         updatedAt: tab.updatedAt,
         lines: own.map((l) => ({
@@ -688,8 +856,11 @@ export class PosTabsService {
                 ),
           lineTotal: lineTotals.get(l.id) ?? '0',
           note: l.note,
+          course: l.course,
+          parent: own.find((p) => p.id === l.parentId)?.clientKey ?? null,
         })),
         subtotal: bill.subtotal,
+        service: bill.service ?? null,
         discount: bill.discount,
         tax: bill.tax,
         taxInclusive: bill.taxInclusive,
@@ -727,6 +898,10 @@ export interface PosTabView {
   currency: string;
   customer: PersonOnBill | null;
   staff: string | null;
+  tables: { id: number; name: string }[];
+  atTable: boolean;
+  guests: number | null;
+  serviceOff: boolean;
   createdAt: Date;
   updatedAt: Date;
   lines: {
@@ -741,8 +916,11 @@ export interface PosTabView {
     wasPrice: string | null;
     lineTotal: string;
     note: string | null;
+    course: number | null;
+    parent: string | null;
   }[];
   subtotal: string;
+  service: Bill['service'];
   discount: BillDiscount | null;
   tax: string;
   taxInclusive: boolean;
@@ -761,6 +939,12 @@ export interface PosTabView {
   }[];
   order: { id: number; number: number } | null;
 }
+
+// A waiter needs to know whose table it is, not how to call them.
+const forRole = (ctx: TenantContext, t: PosTabView): PosTabView =>
+  ctx.role === 'waiter' && t.customer
+    ? { ...t, customer: { ...t.customer, phone: '' } }
+    : t;
 
 const minorFactor = (currency: string) => toMinorUnits(1, currency);
 
@@ -788,6 +972,7 @@ export function toBillLine(l: PostablineRow): BillLineInput {
     taxClassId: l.taxClassId,
     taxRate: Number(l.taxRate),
     note: l.note,
+    parentId: l.parentId,
   };
 }
 

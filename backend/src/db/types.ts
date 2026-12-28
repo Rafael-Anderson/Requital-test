@@ -2679,6 +2679,8 @@ export interface PossettingRow {
   cashierCustomItems: boolean;
   cashierRefunds: boolean;
   receiptFooter: string | null;
+  serviceChargePercent: number;
+  waiterPayments: boolean;
   updatedAt: Date;
 }
 
@@ -2702,6 +2704,10 @@ export interface PostabRow {
   closedByUserId: number | null;
   closedAt: Date | null;
   cancelReason: string | null;
+  atTable: number;
+  guests: number | null;
+  serviceOff: number;
+  splitFromId: number | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -2722,6 +2728,9 @@ export interface PostablineRow {
   taxClassId: number | null;
   taxRate: number;
   note: string | null;
+  course: number | null;
+  parentId: number | null;
+  perParent: number | null;
   createdByUserId: number | null;
   createdAt: Date;
   removedAt: Date | null;
@@ -2784,5 +2793,31 @@ export interface PoscashmoveRow {
   amount: string;
   reason: string;
   userId: number | null;
+  createdAt: Date;
+}
+
+export interface PosfloorRow {
+  id: number;
+  shopId: number;
+  outletId: number;
+  name: string;
+  sortOrder: number;
+  removedAt: Date | null;
+  createdAt: Date;
+}
+
+export interface PostableRow {
+  id: number;
+  shopId: number;
+  outletId: number;
+  floorId: number;
+  name: string;
+  seats: number;
+  shape: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  removedAt: Date | null;
   createdAt: Date;
 }

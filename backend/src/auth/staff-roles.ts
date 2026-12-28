@@ -7,19 +7,25 @@ const MANAGER_CAN_MANAGE: ReadonlySet<string> = new Set<UserRole>([
   'order_manager',
   'viewer',
   'cashier',
+  'waiter',
   'rider',
 ]);
 
 export const ONE_OUTLET_ROLES: ReadonlySet<string> = new Set<UserRole>([
   'branch',
   'cashier',
+  'waiter',
 ]);
 
 // Can log in with a phone alone. Every other role needs an email.
 export const PHONE_ONLY_ROLES: ReadonlySet<string> = new Set<UserRole>([
   'cashier',
+  'waiter',
   'rider',
 ]);
+
+// Exist only for a shop that uses the point of sale.
+export const POS_ROLES: ReadonlySet<string> = new Set<UserRole>(['waiter']);
 
 export function canAssignRole(ctx: TenantContext, role: string): boolean {
   if (ctx.role === 'admin') return true;

@@ -96,7 +96,7 @@ export class PosShiftsService {
         name: t.name,
         active: Boolean(t.active),
         lastCash:
-          before && before.counted !== null
+          ctx.role !== 'waiter' && before && before.counted !== null
             ? String(Number(before.counted))
             : null,
         shift: shift
