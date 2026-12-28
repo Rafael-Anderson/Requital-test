@@ -13,6 +13,7 @@ import { useToast } from "@/components/ui/Toast";
 import { ApiError, pos } from "@/lib/api";
 import { METHOD_LABEL, POS_METHODS, type PosMethod, type PosSale, type PosSaleRow } from "@/lib/pos-types";
 import { newKey, noAnswer } from "@/lib/till";
+import { useDrawer } from "@/lib/useDrawer";
 
 const when = (at: string) => new Date(at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const WAIT_MS = 300;
@@ -112,7 +113,7 @@ export default function SalesList() {
           </div>
         </div>
         <div className={`min-h-0 min-w-0 flex-1 overflow-y-auto ${open ? "" : "max-md:hidden"}`}>
-          {open ? <Sale key={open} saleKey={open} onChanged={() => setTurn((t) => t + 1)} /> : <p className={`px-6 py-24 text-center text-base ${SOFT}`}>Choose a sale to see it.</p>}
+          {open && outletId ? <Sale key={open} saleKey={open} outletId={outletId} onChanged={() => setTurn((t) => t + 1)} /> : <p className={`px-6 py-24 text-center text-base ${SOFT}`}>Choose a sale to see it.</p>}
         </div>
       </div>
       {!outletId && <BranchSheet start={start} now={null} onPick={choose} onClose={() => router.push("/")} />}
@@ -120,7 +121,7 @@ export default function SalesList() {
   );
 }
 
-function Sale({ saleKey, onChanged }: { saleKey: string; onChanged: () => void }) {
+function Sale({ saleKey, outletId, onChanged }: { saleKey: string; outletId: number; onChanged: () => void }) {
   const [sale, setSale] = useState<PosSale | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [turn, setTurn] = useState(0);
@@ -216,6 +217,7 @@ function Sale({ saleKey, onChanged }: { saleKey: string; onChanged: () => void }
       {refunding ? (
         <Refund
           sale={sale}
+          outletId={outletId}
           onClose={() => setRefunding(false)}
           onDone={(r) => {
             setGave(r);
@@ -254,7 +256,7 @@ const REASONS = [
   ["other", "Other"],
 ] as const;
 
-function Refund({ sale, onClose, onDone }: { sale: PosSale; onClose: () => void; onDone: (r: { amount: string; currency: string; method: PosMethod }) => void }) {
+function Refund({ sale, outletId, onClose, onDone }: { sale: PosSale; outletId: number; onClose: () => void; onDone: (r: { amount: string; currency: string; method: PosMethod }) => void }) {
   const [take, setTake] = useState<Record<number, number>>({});
   const [reason, setReason] = useState<string>("");
   const paidBy = sale.payments[0]?.method as PosMethod | undefined;
@@ -264,12 +266,13 @@ function Refund({ sale, onClose, onDone }: { sale: PosSale; onClose: () => void;
   // One key until there is an answer: pressing again never refunds twice.
   const [again, setAgain] = useState<Parameters<typeof pos.refund>[1] | null>(null);
   const toast = useToast();
+  const { tills, shiftId } = useDrawer(outletId);
   const items = Object.entries(take)
     .filter(([, n]) => n > 0)
     .map(([id, quantity]) => ({ orderItemId: Number(id), quantity }));
   async function send() {
     setBusy(true);
-    const data = again ?? { key: newKey(), items, reason, method, restock };
+    const data = again ?? { key: newKey(), shiftId: shiftId!, items, reason, method, restock };
     try {
       onDone({ ...(await pos.refund(sale.key, data)), method: data.method });
     } catch (err) {
@@ -333,7 +336,16 @@ function Refund({ sale, onClose, onDone }: { sale: PosSale; onClose: () => void;
         <input type="checkbox" checked={restock} disabled={!!again} onChange={(e) => setRestock(e.target.checked)} className="size-6 accent-accent" />
         Put the items back in stock
       </label>
-      <button type="button" disabled={busy || (!again && (!items.length || !reason))} onClick={() => void send()} className={MAIN}>
+      {tills && !shiftId && (
+        <p className="rounded-[14px] bg-warning-bg p-3 text-base text-warning-text dark:bg-amber-950 dark:text-amber-200">
+          The till is closed.{" "}
+          <Link href="/pos/till" className="font-semibold underline">
+            Open it
+          </Link>{" "}
+          to give money back.
+        </p>
+      )}
+      <button type="button" disabled={busy || (!again && (!items.length || !reason || !shiftId))} onClick={() => void send()} className={MAIN}>
         {busy && <LoaderCircle className="size-5 animate-spin" aria-hidden="true" />}
         {again ? "Check again" : "Refund"}
       </button>

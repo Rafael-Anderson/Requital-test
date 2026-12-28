@@ -18,6 +18,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { MAX_LINE_QUANTITY } from '../common/order-limits';
+import { IsCalendarDay } from '../fulfilment-limits/dto/is-calendar-day';
 import { RETURN_REASONS } from '../returns/returns.constants';
 
 export const POS_METHODS = [
@@ -177,6 +178,11 @@ export class PosPaymentDto {
   @IsIn(POS_METHODS)
   method: PosMethod;
 
+  // The open till the money goes into.
+  @IsInt()
+  @IsPositive()
+  shiftId: number;
+
   @IsNumber({ maxDecimalPlaces: 3 })
   @Min(0)
   amount: number;
@@ -236,6 +242,11 @@ export class PosRefundDto {
   @IsIn(POS_METHODS)
   method: PosMethod;
 
+  // The open till the money comes out of.
+  @IsInt()
+  @IsPositive()
+  shiftId: number;
+
   @IsOptional()
   @IsBoolean()
   restock?: boolean;
@@ -264,4 +275,90 @@ export class PosSettingsDto {
   @IsString()
   @MaxLength(255)
   receiptFooter?: string;
+}
+
+export class TillDto {
+  @IsInt()
+  @IsPositive()
+  outletId: number;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(60)
+  name: string;
+}
+
+export class TillChangeDto {
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(60)
+  name?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  active?: boolean;
+}
+
+export class OpenTillDto {
+  @Matches(KEY_SHAPE)
+  key: string;
+
+  @IsInt()
+  @IsPositive()
+  tillId: number;
+
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0)
+  @Max(10_000_000)
+  openingCash: number;
+}
+
+export class CashMoveDto {
+  @Matches(KEY_SHAPE)
+  key: string;
+
+  @IsIn(['in', 'out'])
+  direction: 'in' | 'out';
+
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @IsPositive()
+  @Max(10_000_000)
+  amount: number;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(255)
+  reason: string;
+}
+
+class CountDto {
+  @IsIn(POS_METHODS)
+  method: PosMethod;
+
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0)
+  @Max(10_000_000)
+  counted: number;
+}
+
+export class CountsDto {
+  @IsArray()
+  @ArrayMaxSize(POS_METHODS.length)
+  @ValidateNested({ each: true })
+  @Type(() => CountDto)
+  counts: CountDto[];
+}
+
+export class CloseTillDto extends CountsDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  note?: string;
+}
+
+export class DayQueryDto extends OutletQueryDto {
+  @IsOptional()
+  @IsCalendarDay()
+  date?: string;
 }

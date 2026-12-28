@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   Param,
+  ParseIntPipe,
   Post,
   Put,
   Query,
@@ -15,8 +16,16 @@ import { PosAccessService } from './pos-access.service';
 import { PosCatalogueService } from './pos-catalogue.service';
 import { PosPaymentsService } from './pos-payments.service';
 import { PosSalesService } from './pos-sales.service';
+import { PosShiftsService } from './pos-shifts.service';
 import { PosTabsService } from './pos-tabs.service';
 import {
+  CashMoveDto,
+  CloseTillDto,
+  CountsDto,
+  DayQueryDto,
+  OpenTillDto,
+  TillChangeDto,
+  TillDto,
   CustomerSearchDto,
   OutletQueryDto,
   PosPaymentDto,
@@ -36,6 +45,7 @@ export class PosController {
     private readonly tabs: PosTabsService,
     private readonly payments: PosPaymentsService,
     private readonly sales: PosSalesService,
+    private readonly shifts: PosShiftsService,
   ) {}
 
   @Get('start')
@@ -133,6 +143,77 @@ export class PosController {
     @Body() dto: PosRefundDto,
   ) {
     return this.payments.refund(ctx, key, dto);
+  }
+
+  @Get('tills')
+  tills(@CurrentUser() ctx: TenantContext, @Query() query: OutletQueryDto) {
+    return this.shifts.tills(ctx, query.outletId);
+  }
+
+  @Roles('admin', 'manager', 'branch')
+  @Post('tills')
+  addTill(@CurrentUser() ctx: TenantContext, @Body() dto: TillDto) {
+    return this.shifts.addTill(ctx, dto);
+  }
+
+  @Roles('admin', 'manager', 'branch')
+  @Put('tills/:id')
+  changeTill(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: TillChangeDto,
+  ) {
+    return this.shifts.changeTill(ctx, id, dto);
+  }
+
+  @HttpCode(200)
+  @Post('shifts')
+  openTill(@CurrentUser() ctx: TenantContext, @Body() dto: OpenTillDto) {
+    return this.shifts.open(ctx, dto);
+  }
+
+  @Get('shifts/:id')
+  report(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.shifts.report(ctx, id);
+  }
+
+  @HttpCode(200)
+  @Post('shifts/:id/moves')
+  move(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CashMoveDto,
+  ) {
+    return this.shifts.move(ctx, id, dto);
+  }
+
+  @HttpCode(200)
+  @Post('shifts/:id/check')
+  check(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CountsDto,
+  ) {
+    return this.shifts.check(ctx, id, dto);
+  }
+
+  @HttpCode(200)
+  @Post('shifts/:id/close')
+  closeTill(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CloseTillDto,
+  ) {
+    return this.shifts.close(ctx, id, dto);
+  }
+
+  @Roles('admin', 'manager', 'branch', 'order_manager')
+  @Get('day')
+  day(@CurrentUser() ctx: TenantContext, @Query() query: DayQueryDto) {
+    return this.shifts.day(ctx, query.outletId, query.date);
   }
 
   @Roles('admin', 'manager')

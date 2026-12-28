@@ -3,12 +3,13 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ChevronDown, CloudOff, LayoutGrid, Moon, Printer, ReceiptText, RefreshCw, Search, Sun, Tags, X, Check, TicketCheck } from "lucide-react";
+import { ArrowLeft, ChevronDown, CloudOff, LayoutGrid, Moon, Printer, ReceiptText, RefreshCw, Search, Sun, Tags, X, Check, TicketCheck, Banknote } from "lucide-react";
 import AppLoading from "@/components/AppLoading";
 import ScanButton from "@/components/BarcodeCamera";
 import Money from "@/components/Money";
 import RequitalLogo from "@/components/brand/RequitalLogo";
 import BillPanel from "@/components/pos/BillPanel";
+import { OpenTill } from "@/components/pos/Drawer";
 import PayScreen from "@/components/pos/PayScreen";
 import ProductGrid from "@/components/pos/ProductGrid";
 import { CustomerSheet, CustomItemSheet, DiscountSheet, NoteSheet, OptionsSheet } from "@/components/pos/sheets";
@@ -27,6 +28,7 @@ import { receiptHtml } from "@/lib/pos-receipt";
 import type { PosCatalogue, PosProduct, PosStart, PosTab } from "@/lib/pos-types";
 import { useTheme } from "@/lib/theme";
 import { billOf, findCode, noAnswer, searchProducts, Till, type Bill } from "@/lib/till";
+import { useDrawer } from "@/lib/useDrawer";
 import { usePhone } from "@/lib/usePhone";
 
 const PLACE = "requital_till_branch";
@@ -118,7 +120,9 @@ export function BranchSheet({ start, now, onPick, onClose }: { start: PosStart; 
 
 export default function TillApp() {
   const { user } = useAuth();
+  const router = useRouter();
   const { start, problem, outletId, choose, retry } = usePosStart();
+  const drawer = useDrawer(outletId);
   if (problem) return <PosNotReady problem={problem} onRetry={retry} />;
   if (!start || !user) return <AppLoading />;
   if (!outletId)
@@ -127,7 +131,10 @@ export default function TillApp() {
         <BranchSheet start={start} now={null} onPick={choose} onClose={() => {}} />
       </main>
     );
-  return <Counter key={outletId} start={start} outletId={outletId} userId={user.id} onBranch={choose} />;
+  if (drawer.failed) return <PosNotReady problem="failed" onRetry={() => void drawer.reload()} />;
+  if (!drawer.tills) return <AppLoading />;
+  if (!drawer.shiftId) return <OpenTill start={start} drawer={drawer} outletId={outletId} onLeave={() => router.push("/")} />;
+  return <Counter key={outletId} start={start} outletId={outletId} shiftId={drawer.shiftId} userId={user.id} onBranch={choose} onTillClosed={() => void drawer.reload()} />;
 }
 
 type Open =
@@ -138,7 +145,7 @@ type Open =
 
 const NO_PRODUCTS: PosCatalogue["products"] = [];
 
-function Counter({ start, outletId, userId, onBranch }: { start: PosStart; outletId: number; userId: number; onBranch: (id: number) => void }) {
+function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: { start: PosStart; outletId: number; shiftId: number; userId: number; onBranch: (id: number) => void; onTillClosed: () => void }) {
   const [till] = useState(() => new Till(outletId, userId, start.currency));
   const state = useSyncExternalStore(till.subscribe, till.read, till.read);
   const toast = useToast();
@@ -290,6 +297,7 @@ function Counter({ start, outletId, userId, onBranch }: { start: PosStart; outle
         <div className="ms-auto flex shrink-0">
           <ScanButton label="Scan with the camera" title="Scan products" keep onCode={scan} className="hidden size-12 cursor-pointer items-center justify-center rounded-[14px] md:flex" />
           <RoundButton label="Bills on hold" icon={ReceiptText} badge={others.length} onClick={() => setOpen({ is: "bills" })} />
+          <RoundButton label="The till: cash and closing" icon={Banknote} onClick={() => router.push("/pos/till")} />
           <RoundButton label="Finished sales" icon={TicketCheck} onClick={() => router.push("/pos/sales")} />
           <RoundButton label={isDark ? "Light colours" : "Dark colours"} icon={isDark ? Sun : Moon} onClick={() => setTheme(!isDark)} className="max-md:hidden" />
         </div>
@@ -398,7 +406,7 @@ function Counter({ start, outletId, userId, onBranch }: { start: PosStart; outle
         </div>
       )}
 
-      {paying && <PayScreen till={till} bill={bill} offline={state.offline} onBack={() => setPaying(false)} onPaid={paid} />}
+      {paying && <PayScreen till={till} shiftId={shiftId} onTillClosed={onTillClosed} bill={bill} offline={state.offline} onBack={() => setPaying(false)} onPaid={paid} />}
       {done && (
         <DoneScreen
           tab={done}

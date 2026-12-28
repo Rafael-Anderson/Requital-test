@@ -14,7 +14,7 @@ import type { FullnessAnswer, LimitProblem, LimitValues, OrderLimits, SpecialDay
 import type { RiderCash, RiderHistoryItem, RiderMe, RiderOffers, RiderOrder } from "./rider";
 import type { RiderBoard, LiveOffer, RiderOnTheWay, RiderSettings, RiderSettingsAnswer, RiderState, SendMode } from "./riders";
 import type { AlertChoices, AlertSettings, AlertTopic } from "./alerts";
-import type { PosCatalogue, PosMethod, PosPerson, PosSale, PosSaleRow, PosSettings, PosStart, PosStep, PosTab } from "./pos-types";
+import type { PosCatalogue, PosDay, PosMethod, PosMethodLine, PosPerson, PosSale, PosSaleRow, PosSettings, PosShiftReport, PosStart, PosStep, PosTab, PosTill } from "./pos-types";
 import type { OrderListSort, OrderSource } from "./order-sources";
 import type {
   UdoraFilterShop,
@@ -3966,12 +3966,21 @@ export const pos = {
   tab: (key: string) => posGet<PosTab>(`tabs/${key}`),
   steps: (key: string, outletId: number, steps: PosStep[]) => posPost<{ tab: PosTab; refused: { key: string; message: string }[] }>(`tabs/${key}/steps`, { outletId, steps }),
   cancel: (key: string, reason?: string) => posPost<PosTab>(`tabs/${key}/cancel`, { reason }),
-  pay: (key: string, data: { key: string; method: PosMethod; amount: number; tendered?: number; reference?: string; expectedDue: number; sellAnyway?: boolean }) => posPost<PosTab>(`tabs/${key}/payments`, data),
+  pay: (key: string, data: { key: string; shiftId: number; method: PosMethod; amount: number; tendered?: number; reference?: string; expectedDue: number; sellAnyway?: boolean }) => posPost<PosTab>(`tabs/${key}/payments`, data),
   removePayment: (key: string, payment: string, reason: string) => posPost<PosTab>(`tabs/${key}/payments/${payment}/remove`, { reason }),
   finish: (key: string) => posPost<PosTab>(`tabs/${key}/finish`),
   sales: (outletId: number, page: number, search: string) => posGet<{ sales: PosSaleRow[]; more: boolean }>(`sales?${new URLSearchParams({ outletId: String(outletId), page: String(page), ...(search ? { search } : {}) })}`),
   sale: (key: string) => posGet<PosSale>(`sales/${key}`),
-  refund: (key: string, data: { key: string; items: { orderItemId: number; quantity: number }[]; reason: string; method: PosMethod; restock: boolean }) => posPost<{ amount: string; currency: string }>(`sales/${key}/refund`, data),
+  refund: (key: string, data: { key: string; shiftId: number; items: { orderItemId: number; quantity: number }[]; reason: string; method: PosMethod; restock: boolean }) => posPost<{ amount: string; currency: string }>(`sales/${key}/refund`, data),
+  tills: (outletId: number) => posGet<PosTill[]>(`tills?outletId=${outletId}`),
+  addTill: (outletId: number, name: string) => posPost<PosTill[]>("tills", { outletId, name }),
+  changeTill: (id: number, data: { name?: string; active?: boolean }) => apiFetch<PosTill[]>(`/pos/tills/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  openTill: (data: { key: string; tillId: number; openingCash: number }) => posPost<PosTill[]>("shifts", data),
+  shift: (id: number) => posGet<PosShiftReport>(`shifts/${id}`),
+  cashMove: (id: number, data: { key: string; direction: "in" | "out"; amount: number; reason: string }) => posPost<PosShiftReport>(`shifts/${id}/moves`, data),
+  checkCount: (id: number, counts: { method: PosMethod; counted: number }[]) => posPost<{ currency: string; methods: PosMethodLine[] }>(`shifts/${id}/check`, { counts }),
+  closeTill: (id: number, counts: { method: PosMethod; counted: number }[], note: string) => posPost<PosShiftReport>(`shifts/${id}/close`, { counts, ...(note && { note }) }),
+  day: (outletId: number, date?: string) => posGet<PosDay>(`day?outletId=${outletId}${date ? `&date=${date}` : ""}`),
   settings: () => posGet<PosSettings>("settings"),
   saveSettings: (data: Partial<PosSettings>) => apiFetch<PosSettings>("/pos/settings", { method: "PUT", body: JSON.stringify(data) }),
 };

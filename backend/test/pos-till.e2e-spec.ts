@@ -10,7 +10,13 @@ import { OrdersService } from '../src/orders/orders.service';
 import { PosFinishService } from '../src/pos/pos-finish.service';
 import { createStaffToken } from './helpers/staff-login';
 import { getShadowStockQuantity } from './helpers/stock';
-import { addProduct, newKey, signUpPosShop, type PosShop } from './helpers/pos';
+import {
+  addProduct,
+  newKey,
+  openTill,
+  signUpPosShop,
+  type PosShop,
+} from './helpers/pos';
 
 describe('The till (e2e)', () => {
   let app: INestApplication<App>;
@@ -20,6 +26,7 @@ describe('The till (e2e)', () => {
   let cashier: string;
   let rose: number;
   let vase: number;
+  let shiftId: number;
   const run = Date.now();
 
   const call = (
@@ -49,7 +56,7 @@ describe('The till (e2e)', () => {
     ...extra,
   });
   const pay = (key: string, body: object, token = shop.token) =>
-    call('post', `/pos/tabs/${key}/payments`, body, token);
+    call('post', `/pos/tabs/${key}/payments`, { shiftId, ...body }, token);
   const ordersOf = (key: string) =>
     db.query<any[]>(
       `SELECT o.* FROM \`order\` o JOIN postab t ON t.id = o.posTabId WHERE t.clientKey = ? AND t.shopId = ?`,
@@ -90,6 +97,7 @@ describe('The till (e2e)', () => {
     vase = await addProduct(app, shop.token, 'Vase', 42.5, {
       trackInventory: true,
     });
+    shiftId = await openTill(app, shop);
     cashier = await createStaffToken(
       app,
       shop.token,
@@ -498,6 +506,7 @@ describe('The till (e2e)', () => {
       items: [{ orderItemId: sale.lines[0].id, quantity: 1 }],
       reason: 'changed_mind',
       method: 'cash',
+      shiftId,
     };
     await call('post', `/pos/sales/${key}/refund`, body, cashier).expect(403);
     const both = await Promise.all([

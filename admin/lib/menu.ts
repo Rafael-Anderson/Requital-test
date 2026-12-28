@@ -63,12 +63,14 @@ interface MenuPage {
 
 const from = (where: string, tabs: { href: string; label: string }[]): MenuPage[] => tabs.map(({ href, label }) => ({ href, label, where }));
 
-const TILL_PAGES = ["/pos", "/pos/sales", "/settings/selling/point-of-sale"];
+const TILL_PAGES = ["/pos", "/pos/sales", "/pos/till", "/pos/day", "/settings/selling/point-of-sale"];
 
 const PAGES: MenuPage[] = [
   ...GROUPS.flat().map(({ href, label }) => ({ href, label, where: "" })),
   { href: "/orders/draft-orders/new", label: "New order", where: "Orders" },
   { href: "/pos/sales", label: "Finished sales", where: "Point of sale" },
+  { href: "/pos/till", label: "Open or close the till", where: "Point of sale" },
+  { href: "/pos/day", label: "Till day report", where: "Point of sale" },
   { href: "/products/new", label: "New product", where: "Products" },
   ...from("Orders", [...ORDER_TABS, FULLNESS_TAB, MARKETPLACE_TAB, RIDERS_TAB]),
   ...from("Products", PRODUCT_TABS),
