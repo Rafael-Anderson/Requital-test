@@ -1,4 +1,4 @@
-import { BarChart3, FileText, Gift, History, LayoutDashboard, Link2, Mail, Motorbike, Palette, Plug, Settings, Share2, ShoppingCart, Tag, UserRound, Users, Warehouse, type LucideIcon } from "lucide-react";
+import { BarChart3, Calculator, FileText, Gift, History, LayoutDashboard, Link2, Mail, Motorbike, Palette, Plug, Settings, Share2, ShoppingCart, Tag, UserRound, Users, Warehouse, type LucideIcon } from "lucide-react";
 import { canOpen } from "@/lib/access";
 import type { AuthUser } from "@/lib/types";
 import { searchSettings } from "@/lib/settings-registry";
@@ -18,10 +18,13 @@ export interface MenuRow {
   label: string;
   description: string;
   icon: LucideIcon;
+  // Only for a shop that has the till.
+  till?: boolean;
 }
 
 const GROUPS: MenuRow[][] = [
   [
+    { href: "/pos", label: "Point of sale", description: "Sell in your shop", icon: Calculator, till: true },
     { href: "/deliveries", label: "My deliveries", description: "Orders you deliver yourself", icon: Motorbike },
     { href: "/dashboard", label: "Dashboard", description: "Sales and performance", icon: LayoutDashboard },
     { href: "/orders/draft-orders", label: "Draft orders", description: "Orders waiting for payment", icon: FileText },
@@ -48,8 +51,8 @@ const GROUPS: MenuRow[][] = [
   ],
 ];
 
-export function menuFor(user: AuthUser | null | undefined): MenuRow[][] {
-  return GROUPS.map((g) => g.filter((r) => canOpen(user, r.href))).filter((g) => g.length > 0);
+export function menuFor(user: AuthUser | null | undefined, tillOn = false): MenuRow[][] {
+  return GROUPS.map((g) => g.filter((r) => canOpen(user, r.href) && (tillOn || !r.till))).filter((g) => g.length > 0);
 }
 
 interface MenuPage {
@@ -60,9 +63,12 @@ interface MenuPage {
 
 const from = (where: string, tabs: { href: string; label: string }[]): MenuPage[] => tabs.map(({ href, label }) => ({ href, label, where }));
 
+const TILL_PAGES = ["/pos", "/pos/sales", "/settings/selling/point-of-sale"];
+
 const PAGES: MenuPage[] = [
   ...GROUPS.flat().map(({ href, label }) => ({ href, label, where: "" })),
   { href: "/orders/draft-orders/new", label: "New order", where: "Orders" },
+  { href: "/pos/sales", label: "Finished sales", where: "Point of sale" },
   { href: "/products/new", label: "New product", where: "Products" },
   ...from("Orders", [...ORDER_TABS, FULLNESS_TAB, MARKETPLACE_TAB, RIDERS_TAB]),
   ...from("Products", PRODUCT_TABS),
@@ -80,14 +86,14 @@ export interface MenuHit {
   where: string;
 }
 
-export function searchMenu(query: string, user: AuthUser | null | undefined): MenuHit[] {
+export function searchMenu(query: string, user: AuthUser | null | undefined, tillOn = false): MenuHit[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   const seen = new Set<string>();
   const hits: MenuHit[] = [];
   const add = (hit: MenuHit) => {
     const key = `${hit.href}|${hit.label.toLowerCase()}`;
-    if (seen.has(key) || !canOpen(user, hit.href)) return;
+    if (seen.has(key) || !canOpen(user, hit.href) || (!tillOn && TILL_PAGES.includes(hit.href))) return;
     seen.add(key);
     hits.push(hit);
   };

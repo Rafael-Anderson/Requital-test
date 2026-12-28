@@ -95,6 +95,7 @@ Area rules in `.claude/rules/` load by themselves when you read a matching file.
 | `testing.md` | Test seams, shared-database traps, Playwright |
 | `auth.md` | Sessions, cookies, CSRF, 2FA, roles, platform admin |
 | `orders-money-stock.md` | Pricing, tax, discounts, invoices, returns, stock |
+| `pos.md` | The till: bills, steps, payments, receipts |
 | `payments.md` | Gateways, webhooks, reconciliation, custom orders |
 | `delivery.md` | Zones, regions, Slider, drivers |
 | `channels.md` | Deliveroo, Talabat, noon, Shopify, Udora |

@@ -8,6 +8,7 @@ import { settingsGroupsFor } from "@/lib/settings-registry";
 import { useAuth } from "@/lib/auth-context";
 import { useGettingReady } from "@/lib/useGettingReady";
 import { useRidersOn } from "@/lib/useRiders";
+import { useTillOn } from "@/lib/useTill";
 
 // The grouped Settings sidebar (audit §14.4). Driven by the same registry as
 // the landing page and its search, so the three can never disagree. Pages that
@@ -17,11 +18,12 @@ export default function SettingsNav() {
   const pathname = usePathname();
   const { user } = useAuth();
   const ridersOn = useRidersOn();
+  const tillOn = useTillOn();
   const [all, setAll] = useState(false);
   const gettingReady = useGettingReady();
   // A new shop sees the few pages it needs first, and always the one it is on.
-  const short = !!gettingReady && !all && settingsGroupsFor(user, ridersOn, true).some((g) => g.pages.some((p) => p.href === pathname));
-  const groups = settingsGroupsFor(user, ridersOn, short);
+  const short = !!gettingReady && !all && settingsGroupsFor(user, ridersOn, true, tillOn).some((g) => g.pages.some((p) => p.href === pathname));
+  const groups = settingsGroupsFor(user, ridersOn, short, tillOn);
 
   return (
     <nav

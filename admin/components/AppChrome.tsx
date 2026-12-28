@@ -39,7 +39,10 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
   // The rider interface has its own bars; the merchant menu never shows there.
   const isRiderPath = pathname === RIDER_HOME || pathname.startsWith(`${RIDER_HOME}/`);
 
-  if (isFullBleed || isPlatformPath || isDriverPath || isRiderPath) {
+  // The till fills the screen and has its own bar.
+  const isTillPath = pathname === "/pos" || pathname.startsWith("/pos/");
+
+  if (isTillPath || isFullBleed || isPlatformPath || isDriverPath || isRiderPath) {
     return <>{children}</>;
   }
 

@@ -110,6 +110,7 @@ export class ShopService {
         ctx.shopId,
         'rider_accounts',
       ),
+      pointOfSale: await this.features.isEnabled(ctx.shopId, 'point_of_sale'),
       orderLimits: await this.usesOrderLimits(ctx.shopId),
       giftOptions: Boolean(shop.giftOptionsEnabled),
       // A new shop still working through its "Get ready to open" list.

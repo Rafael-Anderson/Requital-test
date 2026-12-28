@@ -8,6 +8,7 @@ import { forgetImpersonatingShop, rememberImpersonatingShop } from "./impersonat
 import { homeFor } from "./access";
 import { forgetPerson } from "./push";
 import { forgetSteps } from "./rider-queue";
+import { forgetTill } from "./till";
 import { isApp, openStart } from "./native";
 import { allowRider, forgetRider, openedSaved, savedRider } from "./saved-rider";
 import { openPage, reloadPage } from "./page-load";
@@ -251,6 +252,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // server cannot be reached they are still signed in, so nothing is cleared.
   const logout = useCallback(async () => {
     await api.logout();
+    forgetTill();
     void forgetRider();
     if (isApp() && user) await forgetSteps(user.id).catch(() => undefined);
     await forgetPerson();

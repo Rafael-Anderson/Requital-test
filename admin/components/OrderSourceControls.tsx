@@ -28,17 +28,21 @@ export default function OrderSourceControls({
   onChange,
   udoraShopOptions = [],
   udoraShops = [],
+  tillOn = false,
 }: {
   sources: readonly OrderSource[];
   sort: OrderListSort;
   onChange: (next: SourceFilterChange) => void;
   udoraShopOptions?: readonly UdoraFilterShop[];
   udoraShops?: readonly number[];
+  tillOn?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const listId = useId();
   const all = sources.length === 0;
+  // A shop without the till has no till sales to look for.
+  const offered = ORDER_SOURCES.filter((s) => s.key !== "pos" || tillOn || sources.includes("pos"));
 
   useEffect(() => {
     if (!open) return;
@@ -62,14 +66,14 @@ export default function OrderSourceControls({
     // Unticking Udora also drops its shop sub-filter.
     const nextShops = key === "udora" && sources.includes(key) ? [] : shops;
     // Every source ticked is the same as All.
-    onChange({ sources: next.length === ORDER_SOURCES.length ? [] : next, sort, udoraShops: nextShops });
+    onChange({ sources: next.length === offered.length ? [] : next, sort, udoraShops: nextShops });
   }
 
   function toggleShop(id: number) {
     const nextShops = shops.includes(id) ? shops.filter((x) => x !== id) : [...shops, id];
     // A Udora shop picked while other sources are filtered keeps Udora in.
     const nextSources = sources.length && !sources.includes("udora") ? [...sources, "udora" as OrderSource] : [...sources];
-    onChange({ sources: nextSources.length === ORDER_SOURCES.length ? [] : nextSources, sort, udoraShops: nextShops });
+    onChange({ sources: nextSources.length === offered.length ? [] : nextSources, sort, udoraShops: nextShops });
   }
 
   const shopLabel = (id: number) => udoraShopOptions.find((s) => s.udoraShopId === id)?.name ?? `Udora shop ${id}`;
@@ -115,7 +119,7 @@ export default function OrderSourceControls({
               <span>All</span>
             </label>
             <div className="my-1 border-t border-border dark:border-white/10" />
-            {ORDER_SOURCES.map((s) => (
+            {offered.map((s) => (
               <div key={s.key}>
                 <label className="flex items-center gap-2 px-3 py-1.5 text-sm cursor-pointer hover:bg-black/5 dark:hover:bg-white/10">
                   <Checkbox aria-label={s.label} checked={sources.includes(s.key)} onChange={() => toggle(s.key)} />

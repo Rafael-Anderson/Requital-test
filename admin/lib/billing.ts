@@ -134,6 +134,7 @@ const FEATURE: Record<string, string> = {
   loyalty: "Loyalty points",
   nomod_payments: "Card payments with Nomod",
   rider_accounts: "Accounts for your own riders",
+  point_of_sale: "Point of sale",
 };
 export const featureName = (key: string) => FEATURE[key] ?? key.replace(/_/g, " ");
 

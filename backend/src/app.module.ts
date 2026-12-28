@@ -66,6 +66,7 @@ import { AffiliateModule } from './affiliate/affiliate.module';
 import { BioLinksModule } from './bio-links/bio-links.module';
 import { DiscountsModule } from './discounts/discounts.module';
 import { DraftOrdersModule } from './draft-orders/draft-orders.module';
+import { PosModule } from './pos/pos.module';
 import { SearchModule } from './search/search.module';
 import { AuditLogModule } from './audit-log/audit-log.module';
 import { CustomerDataAccessModule } from './customer-data-access/customer-data-access.module';
@@ -209,6 +210,7 @@ function isSignupRequest(context: ExecutionContext): boolean {
     BioLinksModule,
     DiscountsModule,
     DraftOrdersModule,
+    PosModule,
     SearchModule,
     AuditLogModule,
     CustomerDataAccessModule,

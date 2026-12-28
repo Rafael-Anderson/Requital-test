@@ -51,6 +51,7 @@ describe('order source registry', () => {
       'shopify',
       'udora',
       'noon',
+      'pos',
     ]);
     expect(new Set(ORDER_SOURCES.map((s) => s.key)).size).toBe(
       ORDER_SOURCES.length,
@@ -77,7 +78,7 @@ describe('order source registry', () => {
 
   it('sorts in registry order, then newest first, then id', () => {
     expect(orderSourceSortSql('o')).toMatch(
-      /^FIELD\(COALESCE\(o\.source,[\s\S]*\), 'website', 'custom', 'talabat', 'deliveroo', 'shopify', 'udora', 'noon'\) ASC, o\.createdAt DESC, o\.id DESC$/,
+      /^FIELD\(COALESCE\(o\.source,[\s\S]*\), 'website', 'custom', 'talabat', 'deliveroo', 'shopify', 'udora', 'noon', 'pos'\) ASC, o\.createdAt DESC, o\.id DESC$/,
     );
   });
 });

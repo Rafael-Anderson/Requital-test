@@ -24,6 +24,7 @@ const PAGES: Record<string, UserRole[]> = {
   "/orders/abandoned-carts": AM,
   "/orders/runs": AMB,
   "/orders/drivers": AMB,
+  "/pos": [...AMBO, "cashier"],
   "/products": AMBOV,
   "/products/new": AM,
   "/products/templates": AM,
@@ -50,6 +51,7 @@ const PAGES: Record<string, UserRole[]> = {
   "/settings/outlets": AM,
   // The texts. Turning Arabic on and off is the owner's (admin only).
   "/settings/storefront/arabic": AM,
+  "/settings/selling/point-of-sale": AM,
   "/settings/users": AM,
   "/settings/security": STAFF,
   // The switch for this phone. The emails on the same page are the owner's (admin only).

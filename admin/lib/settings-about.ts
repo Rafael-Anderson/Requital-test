@@ -24,6 +24,7 @@ export const SETTINGS_ABOUT: Record<string, string> = {
   "/settings/business/seo": "The title, text and picture people see when your shop turns up in Google or is shared in a chat, and who may read your pages.",
   "/settings/business/policy-pages": "Your terms, privacy and refund rules. Customers look for them before they pay, and card providers ask for them.",
   "/settings/storefront/redirects": "Send an old web address to the right page, for example after moving from another website. The 404 report lists addresses visitors asked for that do not exist.",
+  "/settings/selling/point-of-sale": "How the till works at your counter, what a cashier may do without a manager, and the text under every receipt.",
   "/settings/users": "Who can sign in to this shop and what each person can see and do. Give everyone their own login.",
   "/settings/security": "Your own password, the second step when you sign in, and the devices you are signed in on.",
   "/settings/notifications": "Which messages you get about new orders and stock, and which emails your customers get.",

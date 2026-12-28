@@ -6,6 +6,7 @@ import { formatMoney } from "./money";
 // that is not yet reads as its own words, so nothing is ever hidden.
 export const AREAS: { label: string; kinds: string[] }[] = [
   { label: "Orders", kinds: ["order", "orderreturn", "creditnote"] },
+  { label: "Point of sale", kinds: ["pos_bill"] },
   { label: "Phone orders and drafts", kinds: ["draft_order"] },
   { label: "Marketplaces", kinds: ["channelorder", "channelconnection", "channelitemmapping", "noon_connection"] },
   { label: "Shopify and Udora", kinds: ["shopifystore", "udoraconnection", "udorashoplink", "udorastore"] },
@@ -143,6 +144,14 @@ const LABELS: Record<string, string> = {
   "order.rider_offered": "Offered order to riders",
   "order.rider_removed": "Took order from rider",
   "order.status_changed": "Changed order status",
+  "pos.bill_cancelled": "Cleared a bill on the till",
+  "pos.discount_given": "Gave a discount on the till",
+  "pos.discount_removed": "Took a discount off on the till",
+  "pos.item_removed": "Took an item off a bill on the till",
+  "pos.payment_removed": "Took a payment off on the till",
+  "pos.payment_taken": "Took a payment on the till",
+  "pos.refund_given": "Gave money back on the till",
+  "pos.settings_changed": "Changed the point of sale settings",
   "product.bulk_imported": "Imported products",
   "product.bulk_price_changed": "Changed many prices",
   "product.bulk_status_changed": "Changed many products' status",

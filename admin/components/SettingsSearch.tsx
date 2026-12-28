@@ -3,13 +3,14 @@
 import { usePhone } from "@/lib/usePhone";
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRightLeft, BadgeCheck, BadgePercent, Bell, Boxes, Briefcase, ChartLine, CreditCard, FileText, Gift, Globe, LayoutGrid, Link2, ListPlus, Mail, MapPin, MessageCircle, Motorbike, Package, Palette, Percent, Plug, ReceiptText, Search, Share2, Shield, ShoppingBag, SlidersHorizontal, Star, Stethoscope, Store, Truck, Users, type LucideIcon } from "lucide-react";
+import { ArrowRightLeft, BadgeCheck, BadgePercent, Bell, Boxes, Briefcase, ChartLine, CreditCard, FileText, Gift, Globe, LayoutGrid, Link2, ListPlus, Mail, MapPin, MessageCircle, Motorbike, Package, Palette, Percent, Plug, ReceiptText, Search, Share2, Shield, ShoppingBag, Calculator, SlidersHorizontal, Star, Stethoscope, Store, Truck, Users, type LucideIcon } from "lucide-react";
 import Card from "@/components/ui/Card";
 import MenuCard from "@/components/phone/MenuCard";
 import { searchSettings, settingsGroupsFor } from "@/lib/settings-registry";
 import { useAuth } from "@/lib/auth-context";
 import { useGettingReady } from "@/lib/useGettingReady";
 import { useRidersOn } from "@/lib/useRiders";
+import { useTillOn } from "@/lib/useTill";
 import { canOpen } from "@/lib/access";
 
 const GROUP_ICONS: Record<string, LucideIcon> = {
@@ -37,6 +38,7 @@ const PAGE_ICONS: Record<string, LucideIcon> = {
   "/settings/selling/products-stock": Boxes,
   "/settings/selling/loyalty": Star,
   "/settings/selling/gifts": Gift,
+  "/settings/selling/point-of-sale": Calculator,
   "/integrations/payments": CreditCard,
   "/settings/fulfilment/pickup": Package,
   "/settings/fulfilment/riders": Motorbike,
@@ -61,11 +63,12 @@ export default function SettingsSearch() {
   const phone = usePhone();
   const { user } = useAuth();
   const ridersOn = useRidersOn();
+  const tillOn = useTillOn();
   const [all, setAll] = useState(false);
   const gettingReady = useGettingReady();
   const short = !!gettingReady && !all;
-  const groups = settingsGroupsFor(user, ridersOn, short);
-  const hits = searchSettings(query).filter((hit) => canOpen(user, hit.href) && (ridersOn || hit.href !== "/settings/fulfilment/riders"));
+  const groups = settingsGroupsFor(user, ridersOn, short, tillOn);
+  const hits = searchSettings(query).filter((hit) => canOpen(user, hit.href) && (ridersOn || hit.href !== "/settings/fulfilment/riders") && (tillOn || hit.href !== "/settings/selling/point-of-sale"));
   const searching = query.trim().length > 0;
 
   return (

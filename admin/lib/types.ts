@@ -1438,6 +1438,8 @@ export interface ShopBasics {
   customDomain: string | null;
   customDomainStatus: Shop["customDomainStatus"];
   riderAccounts: boolean;
+  // The till is on for this shop.
+  pointOfSale?: boolean;
   // The owner has set an order limit or a special date.
   orderLimits?: boolean;
   // Gift options are on for the shop.
