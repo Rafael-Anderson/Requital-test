@@ -312,6 +312,11 @@ export class CustomerMergeService {
       `UPDATE IGNORE giftreminderconsent SET customerId = ? WHERE customerId = ? AND shopId = ? AND withdrawnAt IS NULL`,
       [p, d, shopId],
     );
+    // Special prices at the till: the one they keep, or else the one that is moved.
+    await conn.query(
+      `UPDATE IGNORE pospricelistcustomer SET customerId = ? WHERE customerId = ? AND shopId = ?`,
+      [p, d, shopId],
+    );
     const consentEvents = await this.mergeConsent(conn, shopId, p, d, run);
     // Custom-field values: keep the primary's where both have one.
     await conn.query(

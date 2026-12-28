@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, pos } from "./api";
-import { billOf, cashGuesses, findCode, forgetTill, hasUnsent, searchProducts, Till, unsent, type Bill } from "./till";
+import { atList, billOf, cashGuesses, findCode, forgetTill, hasUnsent, searchProducts, Till, unsent, type Bill } from "./till";
 import { sameCode } from "./barcode";
-import type { PosProduct, PosStep, PosTab } from "./pos-types";
+import type { PosPriceList, PosProduct, PosStep, PosTab } from "./pos-types";
 
 const product = (id: number, name: string, extra: Partial<PosProduct> = {}): PosProduct => ({ id, name, image: null, sku: null, barcode: null, categories: [], price: "10", wasPrice: null, stock: null, variants: [], ...extra });
 const rose = product(1, "Rose", { barcode: "0123456789012", categories: [5] });
@@ -197,5 +197,25 @@ describe("what the kitchen knows", () => {
     expect(unsent({ lines: [line({ quantity: 3, sent: 1 }), line({ sent: 1 }), line({ parent: "a", sent: 1 })] })).toBe(2);
     expect(hasUnsent({ lines: [line({ sent: 1 }), line({ parent: "a" })] })).toBe(true);
     expect(hasUnsent({ lines: [line({ sent: 2 })] })).toBe(false);
+  });
+});
+
+// The same cases as backend/src/pos/pos-bill.spec.ts: the two copies must agree.
+describe("special prices", () => {
+  const vip: PosPriceList = { id: 1, name: "VIP", percentOff: 10, prices: [{ productId: 5, variantId: null, price: 80 }, { productId: 5, variantId: 51, price: 70 }, { productId: 6, variantId: null, price: 500 }] };
+  const size = (id: number) => ({ id, label: "Size", sku: null, barcode: null, price: "100", wasPrice: null, stock: null });
+  it("shows them on the tiles, never above what everybody pays", () => {
+    const shown = atList([product(1, "Rose", { price: "99.95" }), product(2, "Sale", { price: "80", wasPrice: "100" }), product(3, "Small sale", { price: "95", wasPrice: "100" }), product(5, "Vase", { price: null, variants: [size(51), size(52)] }), product(6, "Rare", { price: "100" })], vip, "AED");
+    expect(shown.map((p) => [p.price, p.normal ?? null])).toEqual([["89.96", "99.95"], ["80", null], ["90", "95"], [null, null], ["100", null]]);
+    expect(shown[3].variants.map((v) => v.price)).toEqual(["70", "80"]);
+  });
+  it("works them out until the server has answered, and back again", () => {
+    const steps: Parameters<typeof billOf>[2] = [
+      { tab: "k", step: { key: "a", type: "add", line: "l", productId: 1, quantity: 2 }, show: { name: "Rose", variantLabel: null, price: "100" } },
+      { tab: "k", step: { key: "c", type: "add", line: "m", customName: "Ribbon", customPrice: 10, quantity: 1 }, show: { name: "Ribbon", variantLabel: null, price: "10" } },
+      { tab: "k", step: { key: "b", type: "prices", priceListId: 1 } },
+    ];
+    expect(billOf("k", undefined, steps, "AED", 0, [vip])).toMatchObject({ total: 190, priceList: { name: "VIP", saved: "20" } });
+    expect(billOf("k", undefined, [...steps, { tab: "k", step: { key: "d", type: "prices", priceListId: null } }], "AED", 0, [vip])).toMatchObject({ total: 210, priceList: null });
   });
 });

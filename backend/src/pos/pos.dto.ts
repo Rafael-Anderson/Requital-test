@@ -76,6 +76,7 @@ export const STEP_TYPES = [
   'course',
   'guests',
   'service',
+  'prices',
 ] as const;
 
 export class PickDto {
@@ -141,6 +142,12 @@ export class PosStepDto {
   @IsOptional()
   @IsBoolean()
   on?: boolean;
+
+  // prices: which special price list. NULL or left out: the normal prices.
+  @IsOptional()
+  @IsInt()
+  @IsPositive()
+  priceListId?: number | null;
 
   // change: how many more (or fewer), never "the quantity is now".
   @IsOptional()
@@ -651,6 +658,48 @@ export class ChoiceGroupDto {
   @ArrayMaxSize(1000)
   @IsInt({ each: true })
   productIds: number[];
+}
+
+export class ListPriceDto {
+  @IsInt()
+  @IsPositive()
+  productId: number;
+
+  @IsOptional()
+  @IsInt()
+  @IsPositive()
+  variantId?: number | null;
+
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0)
+  @Max(1_000_000)
+  price: number;
+}
+
+export class PriceListDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(60)
+  name: string;
+
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100)
+  percentOff: number;
+
+  @IsBoolean()
+  cashierMayChoose: boolean;
+
+  @IsArray()
+  @ArrayMaxSize(2000)
+  @ValidateNested({ each: true })
+  @Type(() => ListPriceDto)
+  prices: ListPriceDto[];
+
+  @IsArray()
+  @ArrayMaxSize(2000)
+  @IsInt({ each: true })
+  customerIds: number[];
 }
 
 export class StationDto {

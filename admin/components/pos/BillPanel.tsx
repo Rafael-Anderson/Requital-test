@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronRight, Armchair, BellRing, ChefHat, ListPlus, Minus, PauseCircle, Percent, Plus, ShoppingBasket, SquarePen, Trash2, UserRound } from "lucide-react";
+import { ChevronRight, Armchair, BellRing, ChefHat, ListPlus, Minus, PauseCircle, Percent, Plus, ShoppingBasket, SquarePen, Tag, Trash2, UserRound } from "lucide-react";
 import Money from "@/components/Money";
 import { SOFT, TITLE } from "@/components/phone/look";
 import { Row } from "@/components/pos/parts";
@@ -68,6 +68,7 @@ export default function BillPanel({
   course,
   onCourse,
   onTable,
+  onPrices,
   kitchen,
 }: {
   bill: Bill;
@@ -87,6 +88,8 @@ export default function BillPanel({
   course?: number | null;
   onCourse?: (id: number | null) => void;
   onTable: () => void;
+  // Only when there is a list this person may choose.
+  onPrices?: () => void;
   // Shops with a kitchen screen.
   kitchen?: { busy: boolean; onSend: () => void; onCall: (course: number) => void };
 }) {
@@ -104,6 +107,7 @@ export default function BillPanel({
     before.current = count;
   }, [count]);
   const locked = bill.payments.length > 0 || bill.status !== "open";
+  const saved = Number(bill.priceList?.saved ?? 0);
   const units = main.reduce((n, l) => n + l.quantity, 0);
   const parts = COURSES.map((c) => ({ ...c, lines: main.filter((l) => (l.course ?? null) === c.id) })).filter((c) => c.lines.length);
   const titled = parts.some((c) => c.id !== null);
@@ -121,17 +125,32 @@ export default function BillPanel({
           <ChevronRight className="size-5 shrink-0" aria-hidden="true" />
         </button>
       )}
-      {can.customers && !bill.atTable && <button type="button" onClick={onCustomer} disabled={locked} className={`${LINK} mx-2 mt-2`}>
-        <UserRound className="size-5 shrink-0 text-text-muted" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate">
-          {bill.customer ? (
-            <span className={TITLE}>{bill.customer.name}</span>
-          ) : (
-            <span className={SOFT}>Add a customer</span>
+      {((can.customers && !bill.atTable) || onPrices || bill.priceList) && (
+        <div className="mx-2 mt-2 flex gap-1.5">
+          {can.customers && !bill.atTable && (
+            <button type="button" onClick={onCustomer} disabled={locked} className={`${LINK} flex-1`}>
+              <UserRound className="size-5 shrink-0 text-text-muted" aria-hidden="true" />
+              <span className="min-w-0 flex-1 truncate">
+                {bill.customer ? <span className={TITLE}>{bill.customer.name}</span> : <span className={SOFT}>Add a customer</span>}
+              </span>
+              {!onPrices && !bill.priceList && <ChevronRight className="size-5 shrink-0 text-text-faint" aria-hidden="true" />}
+            </button>
           )}
-        </span>
-        <ChevronRight className="size-5 shrink-0 text-text-faint" aria-hidden="true" />
-      </button>}
+          {(onPrices || bill.priceList) && (
+            <button
+              type="button"
+              onClick={onPrices}
+              disabled={locked || !onPrices}
+              aria-label={`Prices: ${bill.priceList?.name ?? "Normal"}`}
+              data-testid="till-prices"
+              className={`${LINK} ${bill.atTable || !can.customers ? "flex-1" : "max-w-[50%] shrink-0"} ${bill.priceList ? "bg-accent-tint text-accent-text disabled:opacity-100 dark:bg-accent/20 dark:text-brand-mint" : ""}`}
+            >
+              <Tag className={`size-5 shrink-0 ${bill.priceList ? "" : "text-text-muted"}`} aria-hidden="true" />
+              <span className="min-w-0 truncate">{bill.priceList ? bill.priceList.name : <span className={SOFT}>Prices</span>}</span>
+            </button>
+          )}
+        </div>
+      )}
       {onCourse && !locked && (
         <div className="px-2 pb-2 pt-2">
           <CourseChips value={course ?? null} onChange={onCourse} />
@@ -189,6 +208,11 @@ export default function BillPanel({
                       <span className={`block text-sm tabular-nums ${SOFT}`}>
                         <Money amount={l.unitPrice} currency={currency} /> each
                       </span>
+                    )}
+                    {bill.priceList && Number(l.today ?? 0) > Number(l.unitPrice) && !l.parent && !l.custom && (
+                      <s className={`block text-sm tabular-nums ${SOFT}`}>
+                        <Money amount={Number(l.today) * l.quantity} currency={currency} />
+                      </s>
                     )}
                   </span>
                   <span className={`shrink-0 text-base font-semibold leading-7 tabular-nums ${TITLE}`}>
@@ -255,8 +279,13 @@ export default function BillPanel({
         </div>
       )}
       <div className="m-2 rounded-[18px] bg-brand-ink p-3 text-white dark:border dark:border-white/10 dark:bg-black">
-        {count > 0 && (bill.discount || bill.service || bill.tax > 0 || bill.paid > 0) && (
+        {count > 0 && (saved > 0 || bill.discount || bill.service || bill.tax > 0 || bill.paid > 0) && (
           <div className="mb-2 space-y-1 px-1 [&_*]:text-white/75">
+            {saved > 0 && (
+              <Row label={`Saved with ${bill.priceList!.name}`}>
+                <Money amount={saved} currency={currency} />
+              </Row>
+            )}
             {bill.discount && (
               <Row label="Before discount">
                 <Money amount={bill.subtotal} currency={currency} />

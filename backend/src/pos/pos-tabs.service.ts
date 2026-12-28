@@ -29,10 +29,12 @@ import type { TenantContext } from '../common/tenant-context';
 import {
   discountShare,
   goodsTotal,
+  listSaved,
   makeBill,
   serviceAmount,
   staffDiscount,
   sumMinor,
+  withPriceList,
   type Bill,
   type BillDiscount,
   type BillLineInput,
@@ -40,6 +42,7 @@ import {
 import { PosAccessService } from './pos-access.service';
 import { PosKitchenService } from './pos-kitchen.service';
 import { PosChoicesService, type ChoiceRow } from './pos-choices.service';
+import { PosPriceListsService } from './pos-price-lists.service';
 import type { PosStepDto, PosStepsDto } from './pos.dto';
 
 type Tab = PostabRow & RowDataPacket;
@@ -94,6 +97,7 @@ export class PosTabsService {
     private readonly customers: CustomersService,
     private readonly choices: PosChoicesService,
     private readonly kitchen: PosKitchenService,
+    private readonly priceLists: PosPriceListsService,
     private readonly auditLog: AuditLogService,
   ) {}
 
@@ -135,6 +139,8 @@ export class PosTabsService {
       step: PosStepDto;
       priced?: Priced;
       customer?: PersonOnBill | null;
+      // The list to use from now on; NULL is the normal prices.
+      list?: { id: number; name: string } | null;
     }[] = [];
     for (const step of dto.steps) {
       try {
@@ -149,10 +155,19 @@ export class PosTabsService {
           throw new BadRequestException(
             'Ask a manager to change the service charge',
           );
-        else if (step.type === 'customer')
+        else if (step.type === 'customer') {
+          const customer = await this.customerFor(ctx.shopId, step);
           ready.push({
             step,
-            customer: await this.customerFor(ctx.shopId, step),
+            customer,
+            list: customer
+              ? await this.priceLists.ofCustomer(ctx.shopId, customer.id)
+              : null,
+          });
+        } else if (step.type === 'prices')
+          ready.push({
+            step,
+            list: await this.priceLists.choose(ctx, step.priceListId ?? null),
           });
         else {
           if (step.type === 'discount' && !can.discount)
@@ -284,7 +299,12 @@ export class PosTabsService {
     conn: PoolConnection,
     ctx: TenantContext,
     tab: Tab,
-    item: { step: PosStepDto; priced?: Priced; customer?: PersonOnBill | null },
+    item: {
+      step: PosStepDto;
+      priced?: Priced;
+      customer?: PersonOnBill | null;
+      list?: { id: number; name: string } | null;
+    },
     can: { discountMaxPercent: number | null },
     takenOff: string[],
   ): Promise<string | null> {
@@ -441,6 +461,12 @@ export class PosTabsService {
         `UPDATE postab SET customerId = ? WHERE id = ? AND shopId = ?`,
         [item.customer?.id ?? null, tab.id, ctx.shopId],
       );
+      // Their prices come and go with them, unless somebody chose prices by hand.
+      const next = item.list?.id ?? null;
+      if (tab.priceListBy !== 'staff' && tab.priceListId !== next)
+        await this.setPrices(conn, tab, next, next ? 'customer' : null);
+    } else if (step.type === 'prices') {
+      await this.setPrices(conn, tab, item.list?.id ?? null, 'staff');
     } else if (step.type === 'discount') {
       const kind = step.discountKind ?? null;
       if (kind === 'fixed' && can.discountMaxPercent !== null) {
@@ -467,6 +493,20 @@ export class PosTabsService {
       );
     }
     return null;
+  }
+
+  private async setPrices(
+    conn: PoolConnection,
+    tab: Tab,
+    id: number | null,
+    by: 'customer' | 'staff' | null,
+  ) {
+    await conn.query(
+      `UPDATE postab SET priceListId = ?, priceListBy = ? WHERE id = ? AND shopId = ?`,
+      [id, by, tab.id, tab.shopId],
+    );
+    tab.priceListId = id;
+    tab.priceListBy = by;
   }
 
   private async price(
@@ -613,12 +653,22 @@ export class PosTabsService {
   private async logSteps(
     ctx: TenantContext,
     key: string,
-    ready: { step: PosStepDto }[],
+    ready: { step: PosStepDto; list?: { name: string } | null }[],
     refused: { key: string }[],
   ) {
     const not = new Set(refused.map((r) => r.key));
-    for (const { step } of ready) {
+    for (const { step, list } of ready) {
       if (not.has(step.key)) continue;
+      if (step.type === 'prices' || (step.type === 'customer' && list))
+        await this.auditLog.logCtx(ctx, {
+          action: 'pos.prices_chosen',
+          entityType: 'pos_bill',
+          entityId: await this.idOf(ctx.shopId, key),
+          after: {
+            prices: list?.name ?? 'Normal prices',
+            withCustomer: step.type === 'customer',
+          },
+        });
       if (step.type === 'discount')
         await this.auditLog.logCtx(ctx, {
           action: step.discountKind
@@ -754,7 +804,7 @@ export class PosTabsService {
   }
 
   // The bill as it stands: the locked copy once a payment was taken, else added up now.
-  async bill(tab: PostabRow, lines: BillLineInput[]): Promise<Bill> {
+  async bill(tab: PostabRow, plain: BillLineInput[]): Promise<Bill> {
     if (tab.billJson)
       return (
         typeof tab.billJson === 'string'
@@ -766,6 +816,19 @@ export class PosTabsService {
       currency: tab.currency,
       taxInclusive: shop.taxInclusive,
     };
+    const list = tab.priceListId
+      ? await this.priceLists.pricesFor(
+          tab.shopId,
+          tab.priceListId,
+          plain.map((l) => l.productId),
+        )
+      : null;
+    const lines = list ? withPriceList(plain, list, tab.currency) : plain;
+    const priceList = list && {
+      id: list.id,
+      name: list.name,
+      saved: String(listSaved(plain, lines, tab.currency)),
+    };
     const discount = await this.discountOn(tab, lines);
     const percent = tab.atTable && !tab.serviceOff ? shop.service : 0;
     const amount = serviceAmount(
@@ -774,14 +837,14 @@ export class PosTabsService {
       Number(discount?.amount ?? 0),
       tab.currency,
     );
-    if (!amount) return makeBill(lines, settings, discount);
+    if (!amount) return { ...makeBill(lines, settings, discount), priceList };
     // Its own line on the order, on the shop's normal tax, so every report adds up.
     const productId = await this.draftPricing.ensureCarrier(tab.shopId, true);
     const [r] = await this.products.resolveOrderItems(tab.shopId, [
       { productId, quantity: 1, priceOverride: amount },
     ]);
     const name = `Service charge ${percent}%`;
-    return makeBill(lines, settings, discount, {
+    const bill = makeBill(lines, settings, discount, {
       percent,
       line: {
         id: 0,
@@ -799,6 +862,7 @@ export class PosTabsService {
         note: null,
       },
     });
+    return { ...bill, priceList };
   }
 
   private async discountOn(
@@ -937,7 +1001,7 @@ export class PosTabsService {
         String(roundMoney(minor / minorFactor(tab.currency), tab.currency));
       const person = people.find((p) => p.tabId === tab.id)!;
       const order = orders.find((o) => o.posTabId === tab.id);
-      const lineTotals = new Map(bill.lines.map((l) => [l.id, l.lineTotal]));
+      const billed = new Map(bill.lines.map((l) => [l.id, l]));
       out.push({
         key: tab.clientKey,
         outletId: tab.outletId,
@@ -969,17 +1033,27 @@ export class PosTabsService {
           name: l.name,
           variantLabel: l.variantLabel,
           quantity: l.quantity,
-          unitPrice: String(Number(l.unitPrice)),
+          unitPrice: String(Number(billed.get(l.id)?.unitPrice ?? l.unitPrice)),
+          // What it costs everybody: today, and without a sale. For a till that shows
+          // the prices of another list before the server has answered.
+          today: String(Number(l.unitPrice)),
+          full: String(
+            roundMoney(
+              Number(l.unitPrice) + Number(l.autoDiscountAmount ?? 0),
+              tab.currency,
+            ),
+          ),
           wasPrice:
-            l.autoDiscountAmount === null
+            billed.get(l.id)?.listFrom ??
+            (l.autoDiscountAmount === null
               ? null
               : String(
                   roundMoney(
                     Number(l.unitPrice) + Number(l.autoDiscountAmount),
                     tab.currency,
                   ),
-                ),
-          lineTotal: lineTotals.get(l.id) ?? '0',
+                )),
+          lineTotal: billed.get(l.id)?.lineTotal ?? '0',
           note: l.note,
           course: l.course,
           parent: own.find((p) => p.id === l.parentId)?.clientKey ?? null,
@@ -995,6 +1069,7 @@ export class PosTabsService {
           later: cooked.get(l.rootId ?? l.id)?.later ?? false,
         })),
         subtotal: bill.subtotal,
+        priceList: bill.priceList ?? null,
         service: bill.service ?? null,
         discount: bill.discount,
         tax: bill.tax,
@@ -1049,6 +1124,8 @@ export interface PosTabView {
     quantity: number;
     unitPrice: string;
     wasPrice: string | null;
+    today: string;
+    full: string;
     lineTotal: string;
     note: string | null;
     course: number | null;
@@ -1061,6 +1138,7 @@ export interface PosTabView {
     later: boolean;
   }[];
   subtotal: string;
+  priceList: { id: number; name: string; saved: string } | null;
   service: Bill['service'];
   discount: BillDiscount | null;
   tax: string;

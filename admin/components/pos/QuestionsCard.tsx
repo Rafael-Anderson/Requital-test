@@ -180,7 +180,7 @@ function QuestionModal({ question, products, onClose, onSaved }: { question: Pos
             </fieldset>
             <MultiCombobox label="Ask it for these products" value={ids} onChange={setIds} options={askedFor} placeholder="Choose products" />
           </div>
-          <div className="sticky bottom-0 mt-5 flex flex-wrap items-center gap-2 border-t border-border bg-white py-4 dark:border-white/10 dark:bg-zinc-900">
+          <div className="sticky -bottom-6 -mb-6 mt-5 flex flex-wrap items-center gap-2 border-t border-border bg-white py-4 dark:border-white/10 dark:bg-zinc-900">
             {question && (
               <Button type="button" variant="danger" disabled={busy} onClick={() => void remove()}>
                 Remove

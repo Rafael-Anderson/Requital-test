@@ -16,6 +16,7 @@ import Textarea from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
 import GuestsCard from "@/components/pos/GuestsCard";
 import QuestionsCard from "@/components/pos/QuestionsCard";
+import PriceListsCard from "@/components/pos/PriceListsCard";
 import StationsCard from "@/components/pos/StationsCard";
 import TillsCard from "@/components/pos/TillsCard";
 import SettingsContentSkeleton, { SettingsLoadFailed } from "@/components/SettingsContentSkeleton";
@@ -123,6 +124,7 @@ export default function PointOfSalePage() {
           </Card>
         )}
         <QuestionsCard />
+        <PriceListsCard />
         <GuestsCard restaurant={form.mode === "restaurant"} form={form} onChange={(next) => setForm({ ...form, ...next })} />
         <Card>
           <h3 className={HEAD}>What a cashier may do without a manager</h3>

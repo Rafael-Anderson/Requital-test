@@ -7,6 +7,7 @@ import { buildVariantLabel } from '../products/variant-generator';
 import type { TenantContext } from '../common/tenant-context';
 import { PosAccessService } from './pos-access.service';
 import { PosChoicesService } from './pos-choices.service';
+import { PosPriceListsService } from './pos-price-lists.service';
 
 // More than this and the till says to use the search on the product pages instead of
 // sending a list a cheap tablet cannot hold.
@@ -28,13 +29,16 @@ export class PosCatalogueService {
     private readonly collectionRules: CollectionRulesService,
     private readonly access: PosAccessService,
     private readonly choices: PosChoicesService,
+    private readonly priceLists: PosPriceListsService,
   ) {}
 
   async list(ctx: TenantContext, requestedOutletId?: number) {
-    return this.build(
-      ctx.shopId,
-      await this.access.outlet(ctx, requestedOutletId),
-    );
+    const outletId = await this.access.outlet(ctx, requestedOutletId);
+    const [list, priceLists] = await Promise.all([
+      this.build(ctx.shopId, outletId),
+      this.priceLists.forTill(ctx),
+    ]);
+    return { ...list, priceLists };
   }
 
   // Also for guests, who see less of it. `only`: some products.

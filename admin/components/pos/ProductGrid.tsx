@@ -14,6 +14,7 @@ export const lowestPrice = (p: PosProduct) => (p.variants.length ? p.variants.re
 
 const Tile = memo(function Tile({ product, count, currency, onPick }: { product: PosProduct; count: number; currency: string; onPick: (p: PosProduct) => void }) {
   const samePrice = new Set(product.variants.map((v) => v.price)).size <= 1;
+  const cheapest = product.variants.length ? product.variants.reduce((a, v) => (Number(v.price) < Number(a.price) ? v : a)) : product;
   const left = product.variants.length ? null : product.stock;
   return (
     <button
@@ -30,6 +31,11 @@ const Tile = memo(function Tile({ product, count, currency, onPick }: { product:
         <span className={`text-[15px] font-bold tabular-nums ${TITLE}`}>
           {!samePrice && <span className={`font-medium ${SOFT}`}>From </span>}
           <Money amount={lowestPrice(product)} currency={currency} />
+          {cheapest.normal && (
+            <s className={`ms-1.5 inline-block text-sm font-medium ${SOFT}`}>
+              <Money amount={cheapest.normal} currency={currency} />
+            </s>
+          )}
         </span>
       </span>
       {count > 0 && <span className="absolute end-2 top-2 flex h-8 min-w-8 items-center justify-center rounded-full bg-accent px-2 text-base font-bold tabular-nums text-white shadow-[0_0_0_3px_#fff] dark:shadow-[0_0_0_3px_#18181b]">{count}</span>}

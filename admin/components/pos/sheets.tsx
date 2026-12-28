@@ -8,7 +8,7 @@ import { MAIN, PLAIN, SOFT, TITLE } from "@/components/phone/look";
 import { CHOICE, FIELD, chosen, typedNumber } from "@/components/pos/parts";
 import { pos } from "@/lib/api";
 import type { Bill } from "@/lib/till";
-import { COURSES, type PosChoiceGroup, type PosPerson, type PosPick, type PosProduct, type PosStart, type PosVariant } from "@/lib/pos-types";
+import { COURSES, type PosChoiceGroup, type PosPerson, type PosPick, type PosPriceList, type PosProduct, type PosStart, type PosVariant } from "@/lib/pos-types";
 
 export function Stepper({ value, onChange, min = 1 }: { value: number; onChange: (n: number) => void; min?: number }) {
   const key = "flex size-14 cursor-pointer items-center justify-center rounded-[14px] bg-accent-tint text-accent-text transition-transform active:scale-95 disabled:opacity-40 dark:bg-accent/20 dark:text-brand-mint";
@@ -122,6 +122,11 @@ export function OptionsSheet({ product, groups = [], currency, onAdd, onClose }:
                 <span className="block leading-tight">{v.label}</span>
                 <span className="mt-0.5 block text-[15px] font-medium tabular-nums opacity-80">
                   <Money amount={v.price} currency={currency} />
+                  {v.normal && (
+                    <s className="ms-1.5 opacity-75">
+                      <Money amount={v.normal} currency={currency} />
+                    </s>
+                  )}
                   {v.stock !== null && v.stock <= 5 && <span className="ms-2">{v.stock <= 0 ? "Out of stock" : `${v.stock} left`}</span>}
                 </span>
               </button>
@@ -136,6 +141,27 @@ export function OptionsSheet({ product, groups = [], currency, onAdd, onClose }:
           <span className={`mb-1.5 block text-[15px] font-semibold ${TITLE}`}>Note</span>
           <input value={note} maxLength={255} onChange={(e) => setNote(e.target.value)} placeholder="For example: no nuts, red ribbon" className={FIELD} />
         </label>
+      </div>
+    </Sheet>
+  );
+}
+
+/** Which prices this bill uses. */
+export function PricesSheet({ lists, now, onPick, onClose }: { lists: PosPriceList[]; now: Bill["priceList"]; onPick: (id: number | null) => void; onClose: () => void }) {
+  const says = (l: PosPriceList) => [l.percentOff > 0 ? `${l.percentOff}% off` : null, l.prices.length ? `own price for ${new Set(l.prices.map((p) => p.productId)).size} ${new Set(l.prices.map((p) => p.productId)).size === 1 ? "product" : "products"}` : null].filter(Boolean).join(", ");
+  return (
+    <Sheet title="Prices" subtitle="For everything on this bill." onClose={onClose}>
+      <div className="space-y-2 px-1 pb-4">
+        <button type="button" aria-pressed={!now} onClick={() => onPick(null)} className={`${CHOICE} ${chosen(!now)} w-full px-4 text-start`}>
+          Normal prices
+        </button>
+        {lists.map((l) => (
+          <button key={l.id} type="button" aria-pressed={now?.id === l.id} onClick={() => onPick(l.id)} className={`${CHOICE} ${chosen(now?.id === l.id)} w-full px-4 py-2.5 text-start`}>
+            <span className="block truncate">{l.name}</span>
+            <span className="mt-0.5 block text-[15px] font-medium opacity-80">{says(l)}</span>
+          </button>
+        ))}
+        <p className={`pt-1 text-[15px] ${SOFT}`}>A product on sale for less keeps its sale price.</p>
       </div>
     </Sheet>
   );

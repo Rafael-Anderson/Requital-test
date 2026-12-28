@@ -106,6 +106,7 @@ We do not claim that any tax or receipt rule is met.
 - Stage 3: done. Restaurant mode: a floor plan per branch, seat, move and join tables, courses, set menus and extras with their own stock, split by item, by person or by amount, a service charge that is off until the owner sets it, and a waiter role. Not in it: reservations on the plan (stage 5), service charge per person or by table, courses with other names.
 - Stage 4: done. Screens for the kitchen and the bar, each with its own categories; new items ring; ready items are told to the till; changes and cancellations stay marked until the cook has seen them; time waiting in amber and red; tickets on 80 mm paper; a kitchen role. Not in it: a push to a locked phone, printing without the browser window, making times per product.
 - Stage 5: done. A QR code per table (menu only, order after staff say yes, or straight to the kitchen), calling a waiter, asking for the bill, a kiosk with order numbers, and table booking on the shop's website. All in English and Arabic, all off until the owner switches them on. Not in it: paying from the phone or at the kiosk, booking emails or SMS, a deposit for a booking, a waiting list.
+- Stage 6: done. Special price lists with a percent, own prices per product or option, and customers who always get them. Not in it: lists on the website, lists that work on some days or hours only, a report per list.
 
 ### Tables, in plain words
 
@@ -136,3 +137,13 @@ We do not claim that any tax or receipt rule is met.
 - A booking takes the smallest free table that fits. Two people can never get the same table for the same time. Staff answer each booking unless the owner chooses "say yes by itself".
 - A guest sees and cancels the booking on a private link. Staff answer with a WhatsApp message that is ready to send; nothing is sent by itself.
 - Waiters do not see phone numbers. Names, numbers and notes of bookings are cleared after 90 days, and orders sent by guests are deleted after 90 days.
+
+### Special price lists, in plain words
+
+- A list is a percent off everything, own prices for some products, or both. The owner makes them under Settings, Point of sale. A shop has none until then.
+- A customer can be on one list. Its prices come with them as soon as they are on the bill, and go when they are taken off.
+- Staff can also choose a list by hand. Managers may choose any list, cashiers only the ones the owner allows, waiters none. A list chosen by hand stays when the customer changes. Every choice is in the activity log.
+- Nobody pays more with a list than without it. A list does not add up with a sale: the lower price counts. Staff discounts and codes come after it, as on any bill.
+- A list changes the price of products only. Extras chosen with a product, items typed by hand and the service charge stay as they are.
+- An open bill follows the list if the owner changes it. From the first payment the bill is fixed.
+- Only at the till. The website, the QR menu and the kiosk show the normal prices.

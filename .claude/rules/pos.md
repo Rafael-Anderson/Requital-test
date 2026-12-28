@@ -33,3 +33,4 @@ Plan, stages and limits: `docs/plans/point-of-sale.md`. Off per shop (`point_of_
 - Guests: the shop, branch and table come from the code (`guestToken`) matched with the shop, never from the body. A guest's order is a `posguestorder`; it reaches a bill only through `PosTabsService.apply` with step keys made from its id, so accepting it twice adds nothing.
 - `/table` and `/kiosk` without a code, and `/book-a-table` with bookings off, are a 404 from the server. The first two are noindex. The phone keeps its own copy of what it sent, and never the code itself.
 - Bookings: a table is chosen inside the lock on the branch's tables. No name or number in a push alert, and none for a waiter.
+- Price lists: a line on a bill keeps the price for everybody; `PosTabsService.bill` puts the list on top (`listPrice` in `pos-bill.ts`, copied by hand in `admin/lib/till.ts` with the same test cases). Read prices from `bill.lines`, never from `postabline`.

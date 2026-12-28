@@ -2719,6 +2719,8 @@ export interface PostabRow {
   serviceOff: number;
   splitFromId: number | null;
   calledCourse: number;
+  priceListId: number | null;
+  priceListBy: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -2908,4 +2910,29 @@ export interface PosbookingRow {
   handledByUserId: number | null;
   handledAt: Date | null;
   createdAt: Date;
+}
+
+export interface PospricelistRow {
+  id: number;
+  shopId: number;
+  name: string;
+  percentOff: string;
+  cashierMayChoose: boolean;
+  sortOrder: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface PospricelistpriceRow {
+  id: number;
+  priceListId: number;
+  productId: number;
+  variantId: number | null;
+  price: string;
+}
+
+export interface PospricelistcustomerRow {
+  customerId: number;
+  priceListId: number;
+  shopId: number;
 }
