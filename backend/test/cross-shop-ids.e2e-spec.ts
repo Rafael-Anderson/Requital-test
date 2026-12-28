@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import request from 'supertest';
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
+import { enablePos } from './helpers/pos';
 import { bootDriverFixture } from './helpers/driver-fixture';
 import type { W5Shop } from './helpers/driver-fixture';
 import { enableRiders } from './helpers/staff-login';
@@ -66,6 +67,9 @@ const TABLES: [RegExp, string][] = [
   [/^\/pos\/shifts/, 'posshift'],
   [/^\/pos\/tables/, 'postable'],
   [/^\/pos\/choices/, 'poschoicegroup'],
+  [/^\/pos\/codes\/table/, 'postable'],
+  [/^\/pos\/guests/, 'posguestorder'],
+  [/^\/pos\/bookings/, 'posbooking'],
 ];
 
 // Not a row of a shop: a provider or a day, a file (staff-files.e2e-spec.ts), or the
@@ -127,6 +131,9 @@ const BODIES: Record<string, object> = {
     amount: 1,
     reason: 'test',
   },
+  'POST /pos/bookings/:id/status': { status: 'confirmed' },
+  'PUT /pos/bookings/:id/table': { tableId: 1 },
+  'POST /pos/bookings/:id/seat': { key: 'cross-shop-seat-1', tableId: 1 },
   'POST /pos/shifts/:id/check': { counts: [{ method: 'cash', counted: 1 }] },
   'POST /pos/shifts/:id/close': { counts: [{ method: 'cash', counted: 1 }] },
 };
@@ -145,6 +152,8 @@ describe("Another shop's ids", () => {
     a = await fx.f.setupShop('ids-a');
     b = await fx.f.setupShop('ids-b');
     await enableRiders(fx.db, a.shopId);
+    // Off, every till route answers 404 before it looks at the id.
+    await enablePos(fx.db, a.shopId);
     await fx.db.transaction(async (conn) => {
       await conn.query('SET FOREIGN_KEY_CHECKS = 0');
       try {

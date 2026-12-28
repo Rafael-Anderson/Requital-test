@@ -23,6 +23,7 @@ const FIXED = new Set([
   '',
   'account',
   'bio',
+  'book-a-table',
   'cart',
   'checkout',
   'newsletter',

@@ -25,7 +25,16 @@ const DEFAULTS: PosSettings = {
   waiterPayments: false,
   kitchenOrders: 'none',
   kitchenLateMinutes: 15,
+  guestOrders: 'off',
+  kioskOn: false,
+  bookingOn: false,
+  bookingAuto: false,
+  bookingMinutes: 90,
+  bookingMaxGuests: 8,
+  bookingDays: 30,
+  bookingNoticeMinutes: 60,
 };
+const COLUMNS = Object.keys(DEFAULTS) as (keyof PosSettings)[];
 
 // Who may use the till, at which branch, and what the owner allows a cashier.
 @Injectable()
@@ -80,9 +89,7 @@ export class PosAccessService {
 
   async settings(shopId: number): Promise<PosSettings> {
     const rows = await this.db.query<(PossettingRow & RowDataPacket)[]>(
-      `SELECT mode, cashierMaxDiscountPercent, cashierCustomItems, cashierRefunds, receiptFooter,
-              serviceChargePercent, waiterPayments, kitchenOrders, kitchenLateMinutes
-         FROM possetting WHERE shopId = ?`,
+      `SELECT ${COLUMNS.join(', ')} FROM possetting WHERE shopId = ?`,
       [shopId],
     );
     const row = rows[0];
@@ -94,47 +101,31 @@ export class PosAccessService {
       cashierRefunds: Boolean(row.cashierRefunds),
       serviceChargePercent: Number(row.serviceChargePercent),
       waiterPayments: Boolean(row.waiterPayments),
+      kioskOn: Boolean(row.kioskOn),
+      bookingOn: Boolean(row.bookingOn),
+      bookingAuto: Boolean(row.bookingAuto),
     };
   }
 
   async save(ctx: TenantContext, dto: PosSettingsDto) {
     await this.assertOn(ctx.shopId);
     const before = await this.settings(ctx.shopId);
+    const { receiptFooter, ...rest } = dto;
+    // What was not sent stays as it is.
     const next: PosSettings = {
-      mode: dto.mode ?? before.mode,
-      cashierMaxDiscountPercent:
-        dto.cashierMaxDiscountPercent ?? before.cashierMaxDiscountPercent,
-      cashierCustomItems: dto.cashierCustomItems ?? before.cashierCustomItems,
-      cashierRefunds: dto.cashierRefunds ?? before.cashierRefunds,
-      receiptFooter:
-        dto.receiptFooter === undefined
-          ? before.receiptFooter
-          : dto.receiptFooter.trim() || null,
-      serviceChargePercent:
-        dto.serviceChargePercent ?? before.serviceChargePercent,
-      waiterPayments: dto.waiterPayments ?? before.waiterPayments,
-      kitchenOrders: dto.kitchenOrders ?? before.kitchenOrders,
-      kitchenLateMinutes: dto.kitchenLateMinutes ?? before.kitchenLateMinutes,
+      ...before,
+      ...Object.fromEntries(
+        Object.entries(rest).filter(([, v]) => v !== undefined),
+      ),
+      ...(receiptFooter === undefined
+        ? {}
+        : { receiptFooter: receiptFooter.trim() || null }),
     };
     await this.db.execute(
-      `INSERT INTO possetting (shopId, mode, cashierMaxDiscountPercent, cashierCustomItems, cashierRefunds, receiptFooter, serviceChargePercent, waiterPayments, kitchenOrders, kitchenLateMinutes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AS n
-       ON DUPLICATE KEY UPDATE mode = n.mode, cashierMaxDiscountPercent = n.cashierMaxDiscountPercent,
-         cashierCustomItems = n.cashierCustomItems, cashierRefunds = n.cashierRefunds, receiptFooter = n.receiptFooter,
-         serviceChargePercent = n.serviceChargePercent, waiterPayments = n.waiterPayments,
-         kitchenOrders = n.kitchenOrders, kitchenLateMinutes = n.kitchenLateMinutes`,
-      [
-        ctx.shopId,
-        next.mode,
-        next.cashierMaxDiscountPercent,
-        next.cashierCustomItems,
-        next.cashierRefunds,
-        next.receiptFooter,
-        next.serviceChargePercent,
-        next.waiterPayments,
-        next.kitchenOrders,
-        next.kitchenLateMinutes,
-      ],
+      `INSERT INTO possetting (shopId, ${COLUMNS.join(', ')})
+       VALUES (?, ${COLUMNS.map(() => '?').join(', ')}) AS n
+       ON DUPLICATE KEY UPDATE ${COLUMNS.map((c) => `${c} = n.${c}`).join(', ')}`,
+      [ctx.shopId, ...COLUMNS.map((c) => next[c])],
     );
     await this.auditLog.logCtx(ctx, {
       action: 'pos.settings_changed',
@@ -174,6 +165,8 @@ export class PosAccessService {
       floor: ['admin', 'manager', 'branch'].includes(ctx.role),
       tills: ['admin', 'manager', 'branch'].includes(ctx.role),
       dayReport: !cashier,
+      // Bookings with a phone number. A waiter sees who comes, on the plan.
+      bookings: !waiter,
     };
   }
 
@@ -199,6 +192,9 @@ export class PosAccessService {
     return {
       mode: settings.mode,
       serviceChargePercent: settings.serviceChargePercent,
+      guests:
+        settings.kioskOn || ['ask', 'direct'].includes(settings.guestOrders),
+      bookings: settings.bookingOn,
       currency: shop.currency as string,
       taxInclusive: Boolean(shop.taxInclusive),
       shopName: (shop.displayName as string | null) || (shop.name as string),

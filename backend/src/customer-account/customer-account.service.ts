@@ -444,6 +444,12 @@ export class CustomerAccountService {
     // the address goes on the shop's do-not-contact list: that record (an address
     // and a reason, no name) is KEPT on purpose, because deleting it would let a
     // confirmed newsletter row for the same address be mailed again.
+    // Tables they booked: the booking stays in the shop's day, the person does not.
+    if (phoneRows[0]?.phone)
+      await this.db.execute(
+        `UPDATE posbooking SET name = NULL, phone = NULL, note = NULL WHERE shopId = ? AND phone = ?`,
+        [shopId, phoneRows[0].phone],
+      );
     const oldEmail = phoneRows[0]?.email as string | null | undefined;
     if (oldEmail && !oldEmail.endsWith('@deleted.requital')) {
       await this.db.execute(

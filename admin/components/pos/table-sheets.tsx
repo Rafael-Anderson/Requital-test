@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowRightLeft, ChevronRight, Combine, Minus, Percent, Plus, Split, Trash2, UserRound, UsersRound, type LucideIcon } from "lucide-react";
 import Money from "@/components/Money";
 import Sheet from "@/components/ui/Sheet";
@@ -12,12 +12,12 @@ import type { Bill } from "@/lib/till";
 
 export const tableNames = (b: Pick<Bill, "tables">) => (b.tables.length ? `Table ${b.tables.map((t) => t.name).join(" + ")}` : "");
 
-export function GuestsSheet({ title, start, action, busy, onSave, onClose }: { title: string; start: number; action: string; busy: boolean; onSave: (n: number) => void; onClose: () => void }) {
+export function GuestsSheet({ title, start, action, busy, booked, onSave, onClose }: { title: string; booked?: ReactNode; start: number; action: string; busy: boolean; onSave: (n: number) => void; onClose: () => void }) {
   const [n, setN] = useState(start);
   return (
     <Sheet
       title={title}
-      subtitle="How many people?"
+      subtitle={booked ? "Who is here?" : "How many people?"}
       onClose={onClose}
       footer={
         <button type="button" disabled={busy} onClick={() => onSave(n)} className={MAIN}>
@@ -26,6 +26,8 @@ export function GuestsSheet({ title, start, action, busy, onSave, onClose }: { t
       }
     >
       <div className="space-y-4 px-1 pb-2">
+        {booked}
+        {booked && <p className={`text-[15px] font-semibold ${SOFT}`}>Or somebody without a booking</p>}
         <div className="grid grid-cols-4 gap-2">
           {[1, 2, 3, 4, 5, 6, 7, 8].map((k) => (
             <button key={k} type="button" aria-pressed={n === k} onClick={() => setN(k)} className={`${CHOICE} ${chosen(n === k)} min-h-[58px] text-xl tabular-nums`}>

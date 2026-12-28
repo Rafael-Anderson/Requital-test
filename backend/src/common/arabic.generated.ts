@@ -165,7 +165,13 @@ export const ARABIC: Record<string, string | Record<string, string>> = {
   "Email me before the dates I choose. {shop} sends one email per date each year, and I can stop them at any time.": "راسلوني قبل المناسبات التي أختارها. يرسل {shop} رسالة واحدة لكل مناسبة في السنة، ويمكنني إيقافها في أي وقت.",
   "I agree to receive marketing emails from {shop}, such as offers and news. I can withdraw this at any time.": "أوافق على استلام رسائل تسويقية بالبريد الإلكتروني من {shop}، مثل العروض والأخبار. يمكنني سحب موافقتي في أي وقت.",
   "I agree to receive marketing WhatsApp messages from {shop}, such as offers and news. I can withdraw this at any time.": "أوافق على استلام رسائل تسويقية عبر واتساب من {shop}، مثل العروض والأخبار. يمكنني سحب موافقتي في أي وقت.",
-  "I agree to receive marketing text messages (SMS) from {shop}, such as offers and news. I can withdraw this at any time.": "أوافق على استلام رسائل تسويقية نصية (SMS) من {shop}، مثل العروض والأخبار. يمكنني سحب موافقتي في أي وقت."
+  "I agree to receive marketing text messages (SMS) from {shop}, such as offers and news. I can withdraw this at any time.": "أوافق على استلام رسائل تسويقية نصية (SMS) من {shop}، مثل العروض والأخبار. يمكنني سحب موافقتي في أي وقت.",
+  "Scan to see the menu and order": "امسح الرمز لرؤية القائمة والطلب",
+  "Scan to see the menu": "امسح الرمز لرؤية القائمة",
+  "Hi {name}, your table at {shop} is booked: {when}, guests: {n}.": "مرحباً {name}، تم حجز طاولتك في {shop}: {when}، عدد الأشخاص: {n}.",
+  "Hi {name}, sorry, we have no table at {shop} for {when}.": "مرحباً {name}، عذراً، لا توجد لدينا طاولة في {shop} في {when}.",
+  "Hi {name}, your booking at {shop} for {when} is cancelled.": "مرحباً {name}، تم إلغاء حجزك في {shop} في {when}.",
+  "See or cancel your booking": "عرض حجزك أو إلغاؤه"
 };
 
 export const THEME_TEXTS: Record<string, string> = {

@@ -64,6 +64,23 @@ const ALLOWLIST = [
   "pos/pos-kitchen.service.ts:newItem",
   "pos/pos-kitchen.service.ts:syncOrders",
   "pos/pos-kitchen.service.ts:followOrder",
+  // Guests: the outlet comes from the table or the kiosk whose code was matched together with the
+  // shop's id, never from the request. Staff's menu goes through PosAccess.outlet first.
+  "pos/pos-catalogue.service.ts:build",
+  "pos/pos-guests.service.ts:menu",
+  "pos/pos-guests.service.ts:check",
+  "pos/pos-guests.service.ts:put",
+  // The checker reads the counts of waiting orders in orderAtTable as methods of their own.
+  "pos/pos-guests.service.ts:Number",
+  // Table bookings: the outlet of the request goes through bookable(), which finds it by its id and
+  // the shop's id, or through PosAccess.outlet; the rest only get an outlet that came out of those.
+  "pos/pos-bookings.service.ts:bookable",
+  "pos/pos-bookings.service.ts:sitting",
+  "pos/pos-bookings.service.ts:tellStaff",
+  "pos/pos-bookings.service.ts:held",
+  "pos/pos-bookings.service.ts:tableHere",
+  "pos/pos-bookings.service.ts:Boolean",
+  "pos/pos-bookings.service.ts:dateKeyInTimezone",
   "pos/pos-kitchen.service.ts:orderItemIn",
   // Order limits. overview goes through assertOutlet (which calls assertOwnOutlet); the
   // others get the outlet their caller already resolved for this shop, or only touch rows

@@ -230,15 +230,19 @@ export class PosKitchenService {
     routes: KitchenRoutes,
     userId: number | null,
     everyCourse = false,
+    // Only these lines (and what was chosen with them): somebody may still be typing the rest.
+    only?: ReadonlySet<string>,
   ): Promise<number> {
     if (!routes.stations.length) return 0;
     const [lines] = await conn.query<Line[]>(
       `SELECT * FROM postabline WHERE tabId = ? AND removedAt IS NULL ORDER BY id`,
       [tab.id],
     );
-    const fresh = lines.filter((l) => l.quantity > l.sentQuantity);
-    if (!fresh.length) return 0;
     const byId = new Map(lines.map((l) => [l.id, l]));
+    const wanted = (l: Line) =>
+      !only || only.has((byId.get(l.parentId ?? 0) ?? l).clientKey);
+    const fresh = lines.filter((l) => l.quantity > l.sentQuantity && wanted(l));
+    if (!fresh.length) return 0;
     const stationOf = (l: Line): number | null => {
       const parent = l.parentId === null ? undefined : byId.get(l.parentId);
       const own =

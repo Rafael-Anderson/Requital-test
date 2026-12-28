@@ -14,6 +14,7 @@ const NOT_SHOPPER = [
   /^app\/\[shop\]\/account\/forgot-password\/page\.tsx: Dev mode, reset link:$/,
   // The language switch names the other language in that language.
   /^components\/theme-sections\/ThemeDrivenHeader\.tsx: EN$/,
+  /^components\/guest\/KioskPage\.tsx: English$/,
 ];
 const CSS = /\b\d+(px|vw|vh)\b|^\(prefers-|translate3d|serif$|^\[class/;
 

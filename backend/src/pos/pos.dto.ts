@@ -29,6 +29,8 @@ export const POS_METHODS = [
 ] as const;
 // Orders from outside the till that also show in the kitchen.
 export const KITCHEN_ORDERS = ['none', 'apps', 'all'] as const;
+// What the QR code on a table does.
+export const GUEST_ORDERS = ['off', 'menu', 'ask', 'direct'] as const;
 export type PosMethod = (typeof POS_METHODS)[number];
 
 export const POS_MODES = ['counter', 'restaurant'] as const;
@@ -336,6 +338,46 @@ export class PosSettingsDto {
   @Min(1)
   @Max(240)
   kitchenLateMinutes?: number;
+
+  @IsOptional()
+  @IsIn(GUEST_ORDERS)
+  guestOrders?: (typeof GUEST_ORDERS)[number];
+
+  @IsOptional()
+  @IsBoolean()
+  kioskOn?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  bookingOn?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  bookingAuto?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(30)
+  @Max(480)
+  bookingMinutes?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  bookingMaxGuests?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(180)
+  bookingDays?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(2880)
+  bookingNoticeMinutes?: number;
 }
 
 export class TillDto {
@@ -468,6 +510,11 @@ export class PlanTableDto {
   @Min(2)
   @Max(PLAN_WIDTH)
   h: number;
+
+  // May be given to a booking from the website.
+  @IsOptional()
+  @IsBoolean()
+  bookable?: boolean;
 }
 
 export class PlanFloorDto {

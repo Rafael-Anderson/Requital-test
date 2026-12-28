@@ -244,6 +244,12 @@ function Plan({ outletId, name, onBranch }: { outletId: number; name: string; on
               </div>
               <Count label="Width" value={table.w} min={2} max={PLAN_WIDTH} onChange={(w) => resize(picked!, { w })} />
               <Count label="Length" value={table.h} min={2} max={PLAN_WIDTH} onChange={(h) => resize(picked!, { h })} />
+              <button type="button" role="switch" aria-checked={table.bookable !== false} onClick={() => change(picked!, { bookable: table.bookable === false })} className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 text-start">
+                <span className={`text-base font-semibold ${TITLE}`}>Can be booked on the website</span>
+                <span className={`flex h-8 w-14 shrink-0 items-center rounded-full p-1 transition-colors ${table.bookable !== false ? "justify-end bg-accent" : "justify-start bg-border dark:bg-white/20"}`} aria-hidden="true">
+                  <span className="size-6 rounded-full bg-white" />
+                </span>
+              </button>
               <div className="flex items-center justify-between gap-3">
                 <span className={`text-base font-semibold ${TITLE}`}>Move</span>
                 <div className="flex gap-1">

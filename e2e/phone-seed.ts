@@ -172,6 +172,25 @@ export async function seedPhoneShop(): Promise<PhoneSeed> {
     const [[longProduct]] = await db.query('SELECT slug FROM product WHERE id = ?', [products[2]]);
     const [[collection]] = await db.query('SELECT slug FROM collection WHERE id = ?', [seed.collectionId]);
 
+    // A restaurant: tables with codes, a kiosk, a table that is booked and one that asks for the bill.
+    const days = Object.fromEntries(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].map((d) => [d, { open: '08:00', close: '23:00', closed: false }]));
+    await db.query('UPDATE outlet SET businessHours = ? WHERE id = ?', [JSON.stringify(days), seed.outletId]);
+    await call('/pos/settings', 'PUT', { mode: 'restaurant', serviceChargePercent: 10, guestOrders: 'ask', kioskOn: true, bookingOn: true });
+    await call('/pos/plan', 'PUT', {
+      outletId: seed.outletId,
+      floors: [{ name: 'Terrace with the sea view', tables: [{ name: '1', seats: 4, shape: 'square', x: 0, y: 0, w: 3, h: 2 }, { name: 'Window 12', seats: 2, shape: 'round', x: 4, y: 0, w: 2, h: 2 }] }],
+    });
+    const codes = await call<{ tables: { url: string }[]; kiosk: string }>('/pos/codes', 'POST', { outletId: seed.outletId });
+    const tokenOf = (url: string) => new URL(url).searchParams.get('token')!;
+    const guest = <T>(path: string, body?: unknown) => call<T>(`/public/${seed.subdomain}${path}`, body ? 'POST' : 'GET', body);
+    await guest(`/table/call?token=${tokenOf(codes.tables[0].url)}`, { key: `phone-check-${seed.runId}`, kind: 'bill' });
+    const booking = await guest<{ today: string }>('/booking');
+    const tomorrow = new Date(Date.parse(booking.today) + 864e5).toISOString().slice(0, 10);
+    const { times } = await guest<{ times: string[] }>(`/booking/times?outletId=${seed.outletId}&day=${tomorrow}&guests=2`);
+    const booked = await guest<{ token: string }>('/booking', {
+      key: `phone-check-${seed.runId}`, outletId: seed.outletId, startsAt: times[4], guests: 2, name: PEOPLE[0], phone: SHOPPER.phone, note: 'A birthday, a quiet table by the window if there is one, and a baby chair.',
+    });
+
     // One login per role, taken from the invitation so no password login is spent.
     const logins = { admin: stateOf(session) } as Record<Role | 'platform', StorageState>;
     const tail = seed.runId.slice(-6);
@@ -217,7 +236,7 @@ export async function seedPhoneShop(): Promise<PhoneSeed> {
       ids: {
         product: String(products[2]), order: String(orders[5]), orderConfirmed: String(orders[1]), supplier: String(supplier.id), purchaseOrder: String(po.id),
         draftOrder: String(draft.id), campaign: String(campaign.id), template: String(template.id), run: String(run.id), theme: String(theme.id),
-        brand: String(brand.id), collectionSlug: String(collection.slug), trackingToken: String(tracked.trackingToken), surveyToken: String(survey?.token ?? 'none'), payToken, productSlug: String(longProduct.slug),
+        brand: String(brand.id), collectionSlug: String(collection.slug), trackingToken: String(tracked.trackingToken), surveyToken: String(survey?.token ?? 'none'), payToken, tableToken: tokenOf(codes.tables[0].url), kioskToken: tokenOf(codes.kiosk), bookingToken: booked.token, productSlug: String(longProduct.slug),
         customer: String(customer.id), outlet: String(seed.outletId), secondOutlet: String(second.id),
       },
     };

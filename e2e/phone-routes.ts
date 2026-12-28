@@ -63,6 +63,9 @@ const STORE_IDS: Record<string, (s: PhoneSeed) => string> = {
 };
 const STORE_VIEWS: Record<string, (s: PhoneSeed) => string[]> = {
   '/orders/track': (s) => ['', `?token=${s.ids.trackingToken}`],
+  '/table': (s) => [`?token=${s.ids.tableToken}`],
+  '/kiosk': (s) => [`?token=${s.ids.kioskToken}`],
+  '/book-a-table': (s) => ['', `?token=${s.ids.bookingToken}`],
   '/survey': (s) => [`?token=${s.ids.surveyToken}`],
   '/products/[slug]': (s) => ['', `~${s.variantProduct.slug}`],
 };

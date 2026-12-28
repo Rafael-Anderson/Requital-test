@@ -8,11 +8,21 @@ import { DraftOrdersModule } from '../draft-orders/draft-orders.module';
 import { OrdersModule } from '../orders/orders.module';
 import { ProductsModule } from '../products/products.module';
 import { ReturnsModule } from '../returns/returns.module';
+import { JobsModule } from '../jobs/jobs.module';
+import { PublicModule } from '../public/public.module';
+import { PushModule } from '../push/push.module';
+import { TranslationsModule } from '../translations/translations.module';
 import { PosAccessService } from './pos-access.service';
+import { PosBookingsService } from './pos-bookings.service';
 import { PosCatalogueService } from './pos-catalogue.service';
 import { PosChoicesService } from './pos-choices.service';
 import { PosController } from './pos.controller';
 import { PosFinishService } from './pos-finish.service';
+import {
+  PosGuestsController,
+  PosPublicController,
+} from './pos-guests.controller';
+import { PosGuestsService } from './pos-guests.service';
 import { PosKitchenService } from './pos-kitchen.service';
 import { PosPaymentsService } from './pos-payments.service';
 import { PosSalesService } from './pos-sales.service';
@@ -31,13 +41,19 @@ import { PosTabsService } from './pos-tabs.service';
     OrdersModule,
     ProductsModule,
     ReturnsModule,
+    JobsModule,
+    PublicModule,
+    PushModule,
+    TranslationsModule,
   ],
-  controllers: [PosController],
+  controllers: [PosController, PosGuestsController, PosPublicController],
   providers: [
     PosAccessService,
+    PosBookingsService,
     PosCatalogueService,
     PosChoicesService,
     PosFinishService,
+    PosGuestsService,
     PosKitchenService,
     PosPaymentsService,
     PosSalesService,

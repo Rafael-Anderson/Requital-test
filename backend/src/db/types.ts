@@ -2683,6 +2683,14 @@ export interface PossettingRow {
   waiterPayments: boolean;
   kitchenOrders: string;
   kitchenLateMinutes: number;
+  guestOrders: string;
+  kioskOn: boolean;
+  bookingOn: boolean;
+  bookingAuto: boolean;
+  bookingMinutes: number;
+  bookingMaxGuests: number;
+  bookingDays: number;
+  bookingNoticeMinutes: number;
   updatedAt: Date;
 }
 
@@ -2823,6 +2831,8 @@ export interface PostableRow {
   y: number;
   w: number;
   h: number;
+  guestToken: string | null;
+  bookable: boolean;
   removedAt: Date | null;
   createdAt: Date;
 }
@@ -2849,5 +2859,53 @@ export interface PosticketitemRow {
   servedAt: Date | null;
   noticeAt: Date | null;
   open: number;
+  createdAt: Date;
+}
+
+// Sent by guests themselves: an order from a table or the kiosk, or a call for staff.
+export interface PosguestorderRow {
+  id: number;
+  shopId: number;
+  outletId: number;
+  source: string;
+  tableId: number | null;
+  clientKey: string;
+  kind: string;
+  status: string;
+  itemsJson: unknown;
+  leftOutJson: unknown;
+  total: string | null;
+  currency: string;
+  reason: string | null;
+  tabId: number | null;
+  day: string | null;
+  number: number | null;
+  place: string | null;
+  takeAway: boolean;
+  handledByUserId: number | null;
+  handledAt: Date | null;
+  createdAt: Date;
+}
+
+export interface PosbookingRow {
+  id: number;
+  shopId: number;
+  outletId: number;
+  tableId: number | null;
+  clientKey: string;
+  token: string;
+  startsAt: Date;
+  endsAt: Date;
+  guests: number;
+  name: string | null;
+  phone: string | null;
+  note: string | null;
+  status: string;
+  source: string;
+  language: string;
+  tabId: number | null;
+  createdByUserId: number | null;
+  handledByUserId: number | null;
+  handledAt: Date | null;
   createdAt: Date;
 }

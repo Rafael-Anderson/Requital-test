@@ -105,6 +105,7 @@ We do not claim that any tax or receipt rule is met.
 - Stage 2: done. A till is opened before the first payment, cash in and out needs a reason, closing compares expected with counted per way of paying, and there is a day report. Not in it: opening the cash drawer by itself (needs direct printing).
 - Stage 3: done. Restaurant mode: a floor plan per branch, seat, move and join tables, courses, set menus and extras with their own stock, split by item, by person or by amount, a service charge that is off until the owner sets it, and a waiter role. Not in it: reservations on the plan (stage 5), service charge per person or by table, courses with other names.
 - Stage 4: done. Screens for the kitchen and the bar, each with its own categories; new items ring; ready items are told to the till; changes and cancellations stay marked until the cook has seen them; time waiting in amber and red; tickets on 80 mm paper; a kitchen role. Not in it: a push to a locked phone, printing without the browser window, making times per product.
+- Stage 5: done. A QR code per table (menu only, order after staff say yes, or straight to the kitchen), calling a waiter, asking for the bill, a kiosk with order numbers, and table booking on the shop's website. All in English and Arabic, all off until the owner switches them on. Not in it: paying from the phone or at the kiosk, booking emails or SMS, a deposit for a booking, a waiting list.
 
 ### Tables, in plain words
 
@@ -123,3 +124,15 @@ We do not claim that any tax or receipt rule is met.
 - Without internet the screen says so, keeps the last orders and keeps what the cook marks. New orders do not arrive until it is back.
 - Orders from delivery apps, or all online orders, show there only if the owner chooses that. Only accepted orders for today. Ready in the kitchen changes nothing in Orders or in the app.
 - No prices and no phone numbers on the screen or on the kitchen ticket.
+
+### Guests, in plain words
+
+- The code on a table opens the menu for that table only. A new code can be made at any time; the old one stops at once.
+- "Straight to the kitchen" works only at a table staff have opened. At an empty table staff still say yes first, so nobody can order from home with a photo of the code.
+- The server checks every price again. If the menu changed while somebody was choosing, they are told and see the new menu.
+- If the answer to an order gets lost, the phone sends the same order with the same key, and it counts once.
+- Guests pay with the staff. A kiosk order gets a number, waits at the till under "Bills on hold", and the kitchen starts when it is paid.
+- The kiosk goes back to its first page by itself and keeps nothing of the last guest.
+- A booking takes the smallest free table that fits. Two people can never get the same table for the same time. Staff answer each booking unless the owner chooses "say yes by itself".
+- A guest sees and cancels the booking on a private link. Staff answer with a WhatsApp message that is ready to send; nothing is sent by itself.
+- Waiters do not see phone numbers. Names, numbers and notes of bookings are cleared after 90 days, and orders sent by guests are deleted after 90 days.

@@ -40,6 +40,10 @@ describe("canOpen", () => {
     ["waiter", "/orders", false],
     ["waiter", "/customers", false],
     ["manager", "/pos/floor", true],
+    ["branch", "/pos/codes", true],
+    ["cashier", "/pos/codes", false],
+    ["cashier", "/pos/bookings", true],
+    ["waiter", "/pos/bookings", false],
     ["cashier", "/pos/floor", false],
     ["cashier", "/deliveries", false],
   ])("%s on %s: %s", (role, path, open) => expect(canOpen(as(role), path)).toBe(open));

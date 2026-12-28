@@ -14,6 +14,7 @@ import PageShell from "@/components/ui/PageShell";
 import SegmentedToggle from "@/components/ui/SegmentedToggle";
 import Textarea from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
+import GuestsCard from "@/components/pos/GuestsCard";
 import QuestionsCard from "@/components/pos/QuestionsCard";
 import StationsCard from "@/components/pos/StationsCard";
 import TillsCard from "@/components/pos/TillsCard";
@@ -64,7 +65,7 @@ export default function PointOfSalePage() {
   async function save() {
     setSaving(true);
     try {
-      await pos.saveSettings({ mode: form!.mode, serviceChargePercent: Number(form!.service), waiterPayments: form!.waiterPayments, kitchenOrders: form!.kitchenOrders, kitchenLateMinutes: Number(form!.late), cashierMaxDiscountPercent: Number(form!.percent), cashierCustomItems: form!.cashierCustomItems, cashierRefunds: form!.cashierRefunds, receiptFooter: form!.receiptFooter ?? "" });
+      await pos.saveSettings({ mode: form!.mode, serviceChargePercent: Number(form!.service), waiterPayments: form!.waiterPayments, kitchenOrders: form!.kitchenOrders, kitchenLateMinutes: Number(form!.late), guestOrders: form!.guestOrders, kioskOn: form!.kioskOn, bookingOn: form!.bookingOn, bookingAuto: form!.bookingAuto, bookingMinutes: form!.bookingMinutes, bookingMaxGuests: form!.bookingMaxGuests, bookingDays: form!.bookingDays, bookingNoticeMinutes: form!.bookingNoticeMinutes, cashierMaxDiscountPercent: Number(form!.percent), cashierCustomItems: form!.cashierCustomItems, cashierRefunds: form!.cashierRefunds, receiptFooter: form!.receiptFooter ?? "" });
       toast("Point of sale settings saved");
     } catch (err) {
       toast(err instanceof Error ? err.message : "Could not save the settings", "error");
@@ -122,6 +123,7 @@ export default function PointOfSalePage() {
           </Card>
         )}
         <QuestionsCard />
+        <GuestsCard restaurant={form.mode === "restaurant"} form={form} onChange={(next) => setForm({ ...form, ...next })} />
         <Card>
           <h3 className={HEAD}>What a cashier may do without a manager</h3>
           <div className="space-y-4">
