@@ -36,7 +36,7 @@ type State = ReadyShopReport | "failed" | undefined;
 // through the shop's checkout, which is what Health looks at.
 function orders(shop: ReadyShop): string {
   if (!shop.lastOrderAt) return "No order yet.";
-  const checkout = `Last checkout by a shopper ${ago(shop.lastCheckoutAt, "never")}.`;
+  const checkout = shop.lastCheckoutAt ? `Last checkout by a shopper ${ago(shop.lastCheckoutAt, "never")}.` : "No shopper has checked out yet.";
   return shop.lastOrderAt === shop.lastCheckoutAt
     ? checkout
     : `${checkout} Last order of any kind ${ago(shop.lastOrderAt, "never")}, entered by staff or from a marketplace.`;

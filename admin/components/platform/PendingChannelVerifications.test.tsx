@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import PendingChannelVerifications from "./PendingChannelVerifications";
 import * as api from "@/lib/platform-api";
 
-vi.mock("@/lib/platform-api", () => ({ listPendingChannelVerifications: vi.fn() }));
+vi.mock("@/lib/platform-api", () => ({ listPendingChannelVerifications: vi.fn(), getShopNames: vi.fn(async () => []) }));
 const list = vi.mocked(api.listPendingChannelVerifications);
 
 const row = (over: Partial<api.PendingChannelVerification> = {}): api.PendingChannelVerification => ({

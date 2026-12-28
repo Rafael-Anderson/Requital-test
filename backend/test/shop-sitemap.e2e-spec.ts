@@ -321,6 +321,9 @@ describe('Shop sitemap and robots.txt (e2e)', () => {
     }
     expect(mayOpen(after, 'Googlebot', `/api/public/${slug}/menu`)).toBe(true);
     expect(mayOpen(after, 'Googlebot', '/_next/image')).toBe(true);
+    expect(
+      mayOpen(after, 'Googlebot', '/_photos/products/1/a.jpg.w640.webp'),
+    ).toBe(true);
     expect(mayOpen(after, 'Googlebot', `/api/public/${slug}/orders/t`)).toBe(
       false,
     );
