@@ -10,7 +10,7 @@ beforeEach(() => {
 });
 
 describe("PaymentReturnNotice", () => {
-  it("says the order is saved when the gateway cancel link returns a shopper who just submitted", async () => {
+  it("says nothing was ordered yet when the gateway cancel link returns a shopper who just submitted", async () => {
     await checkoutAttemptKey("shop", "sig");
     window.history.pushState({}, "", "/checkout?orderId=12");
     render(<PaymentReturnNotice shopSlug="shop" />);
@@ -26,7 +26,7 @@ describe("PaymentReturnNotice", () => {
     window.history.pushState({}, "", "/checkout?orderId=12&payment=cancelled");
     rerender(<PaymentReturnNotice key="again" shopSlug="shop" />);
     expect(screen.getByRole("status").textContent).toMatch(/You cancelled the payment/);
-    expect(screen.getByRole("status").textContent).toMatch(/not be charged twice/);
+    expect(screen.getByRole("status").textContent).toMatch(/No order has been placed yet/);
     expect(screen.getByRole("status").textContent).not.toContain("—");
   });
 

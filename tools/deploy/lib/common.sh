@@ -940,6 +940,10 @@ payments_report() {
     "SELECT shopId, IFNULL(JSON_UNQUOTE(JSON_EXTRACT(metadata, '\$.gateway')), '-'), COUNT(*), DATE_FORMAT(MIN(createdAt), '%Y-%m-%d %H:%i'), DATE_FORMAT(MAX(createdAt), '%Y-%m-%d %H:%i') FROM auditlog WHERE action = 'order.status_changed' AND JSON_UNQUOTE(JSON_EXTRACT(metadata, '\$.reason')) = 'payment_gateway_failure' AND createdAt >= NOW() - INTERVAL 30 DAY GROUP BY shopId, 2 ORDER BY shopId, 2"
   _pay_q "online card orders by payment status, last 30 days [shopId status paymentStatus count]:" \
     "SELECT shopId, status, paymentStatus, COUNT(*) FROM \`order\` WHERE paymentMethod = 'card_online' AND createdAt >= NOW() - INTERVAL 30 DAY GROUP BY shopId, status, paymentStatus ORDER BY shopId, status, paymentStatus"
+  _pay_q "unpaid online orders of every age that still show as orders [shopId method status count oldest newest]:" \
+    "SELECT shopId, paymentMethod, status, COUNT(*), DATE_FORMAT(MIN(createdAt), '%Y-%m-%d'), DATE_FORMAT(MAX(createdAt), '%Y-%m-%d') FROM \`order\` WHERE paymentMethod IN ('card_online', 'tabby', 'tamara', 'paypal') AND paymentStatus = 'unpaid' AND channel = 'storefront' GROUP BY shopId, paymentMethod, status ORDER BY shopId, paymentMethod, status"
+  _pay_q "abandoned cart reminders, shops that are open to the public [shopId on waitMinutes]:" \
+    "SELECT s.id, COALESCE(o.enabled, COALESCE(pf.entitled, 1) AND s.notifyAbandonedCart), s.abandonedCartWindowMinutes FROM shop s LEFT JOIN shopfeatureoverride o ON o.shopId = s.id AND o.featureKey = 'abandoned_cart_recovery' LEFT JOIN shopsubscription ss ON ss.shopId = s.id LEFT JOIN planfeature pf ON pf.planId = ss.planId AND pf.featureKey = 'abandoned_cart_recovery' WHERE s.published = 1 AND s.suspendedAt IS NULL ORDER BY s.id"
   gateway_failure_log_summary
   return 0
 }

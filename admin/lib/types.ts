@@ -329,6 +329,8 @@ export interface PaginatedProducts {
 
 export interface PaginatedOrders {
   data: Order[];
+  // With `acceptable`: orders paid online in the last minutes that need no accepting.
+  justPaid?: Pick<Order, "id" | "shopOrderNumber" | "customerName">[];
   page: number;
   pageSize: number;
   total: number;
@@ -3648,7 +3650,12 @@ export interface AbandonedCart {
   customerName: string;
   customerPhone: string;
   customerEmail: string | null;
+  items: { name: string; variantLabel: string | null; quantity: number }[];
   cartValue: string;
+  currency: string;
+  // They went to pay online and did not finish. `open` = the payment page may still be open.
+  unpaid: { method: string | null; total: string; currency: string; at: string; open: boolean } | null;
+  whatsappOpenedAt: string | null;
   capturedAt: string;
   recoveryEmailSentAt: string | null;
   recoveredOrderId: number | null;

@@ -12,7 +12,16 @@ import { useAvailability } from "@/lib/useAvailability";
 import { useCart } from "@/lib/cart";
 import { useAuth } from "@/lib/auth";
 import { captureAbandonedCart, createOrder, HttpError, listMyAddresses } from "@/lib/api";
-import { attemptEnded, checkoutAttemptKey, discardCheckoutAttempt, payloadSignature } from "@/lib/checkout-attempt";
+import {
+  attemptEnded,
+  checkoutAttemptKey,
+  discardCheckoutAttempt,
+  forgetUnpaidCheckout,
+  payloadSignature,
+  rememberUnpaidCheckout,
+  unpaidCheckout,
+} from "@/lib/checkout-attempt";
+import { holdRecoveredDetails, recoveredDetails } from "@/lib/recovered-details";
 import {
   dateKeyInTimezone,
   generateTimeSlots,
@@ -91,26 +100,31 @@ export function useCheckoutForm() {
   // The shopper's preference survives an outlet switch: A (both) -> B (delivery
   // only) -> A shows their pickup choice again.
   const t = useT();
-  const [preferredOrderType, setOrderType] = useState<OrderType>("delivery");
+  const [preferredOrderType, setOrderType] = useState<OrderType>(() => (recoveredDetails(shopSlug)?.orderType === "pickup" ? "pickup" : "delivery"));
   const orderType = effectiveOrderType(fulfilment, preferredOrderType);
 
-  const [customerName, setCustomerName] = useState("");
-  const [customerPhone, setCustomerPhoneRaw] = useState("");
+  // From a reminder's link: what they had typed when they went to pay.
+  const [back] = useState(() => recoveredDetails(shopSlug));
+  const [customerName, setCustomerName] = useState(back?.customerName ?? "");
+  const [customerPhone, setCustomerPhoneRaw] = useState(sanitizePhoneInput(back?.customerPhone ?? ""));
   // Sanitized once here rather than at each presentational component's
   // input onChange — both the single-page and step-by-step layouts get the
   // same phone-input filtering for free, with no risk of one preset
   // forgetting to apply it.
   const setCustomerPhone = (value: string) => setCustomerPhoneRaw(sanitizePhoneInput(value));
-  const [customerEmail, setCustomerEmail] = useState("");
-  const [customerAddress, setCustomerAddress] = useState("");
+  const [customerEmail, setCustomerEmail] = useState(back?.customerEmail ?? "");
+  const [customerAddress, setCustomerAddress] = useState(back?.address?.address ?? "");
   // No default: a silent "Dubai" picked a zone fee the customer never chose. The
   // region field is required for delivery (the browser enforces it), and there is
   // none for pickup, where the customer gives no address.
-  const [regionId, setRegionId] = useState<number | null>(null);
-  const [area, setArea] = useState("");
-  const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [regionId, setRegionId] = useState<number | null>(back?.address?.regionId ?? null);
+  const [area, setArea] = useState(back?.address?.area ?? "");
+  const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(() => {
+    const { latitude = null, longitude = null } = back?.address ?? {};
+    return latitude !== null && longitude !== null ? { latitude, longitude } : null;
+  });
   const [locating, setLocating] = useState(false);
-  const [deliveryNotes, setDeliveryNotes] = useState("");
+  const [deliveryNotes, setDeliveryNotes] = useState(back?.address?.notes ?? "");
   // The gift message printed for the recipient (order.receiverMessage).
   const [receiverMessage, setReceiverMessage] = useState("");
   // A separate RECEIVER. Off = the customer is the receiver and nothing extra is
@@ -375,13 +389,22 @@ export function useCheckoutForm() {
         giftCardCode: giftCardCode || undefined,
         useStoreCredit: useStoreCredit || undefined,
       };
-      const res = await createOrder(shopSlug, {
-        ...orderPayload,
-        idempotencyKey: await checkoutAttemptKey(shopSlug, payloadSignature(orderPayload)),
-        // MKT-14: where this order came from + the cookie-consent state at this
-        // moment. Click ids / fbp / fbc are included only if the visitor accepted.
-        attribution: buildOrderAttribution(shopSlug),
-      }, Boolean(customer));
+      const send = async () =>
+        createOrder(shopSlug, {
+          ...orderPayload,
+          idempotencyKey: await checkoutAttemptKey(shopSlug, payloadSignature(orderPayload)),
+          previousAttempt: unpaidCheckout(shopSlug),
+          // MKT-14: where this order came from + the cookie-consent state at this
+          // moment. Click ids / fbp / fbc are included only if the visitor accepted.
+          attribution: buildOrderAttribution(shopSlug),
+        }, Boolean(customer));
+      const res = await send().catch((err: unknown) => {
+        // They came back after the unpaid checkout had ended. Nothing was ordered, so the
+        // same button starts a new one.
+        if (!(err instanceof HttpError) || err.code !== "checkout_attempt_closed") throw err;
+        discardCheckoutAttempt(shopSlug);
+        return send();
+      });
       if (!customer && res.order.trackingToken) rememberRecentOrder(shopSlug, res.order.trackingToken);
       const purchase = buildPurchasePayload(
         { id: res.order.id, total: res.order.total, currency: res.order.currency },
@@ -391,6 +414,7 @@ export function useCheckoutForm() {
         // Leaves for the gateway: the browser purchase event is sent when the
         // customer returns (orders/<token>, once the server says paid), see lib/purchase-tracking.ts.
         stashPurchase(res.order.id, purchase);
+        if (res.order.trackingToken) rememberUnpaidCheckout(shopSlug, res.order.trackingToken);
         // Stay "submitting" while the browser leaves: re-enabling the button here
         // would let a second click place a second order.
         // The attempt key is KEPT here on purpose: if they come back (Back, or the
@@ -400,8 +424,12 @@ export function useCheckoutForm() {
         window.location.href = res.checkoutUrl;
         return;
       }
-      track("purchase", purchase);
+      // Paid already, in another tab or a moment ago: its own page sends the event, from
+      // what was parked when they left to pay.
+      if (res.order.trackingToken === null || res.order.trackingToken !== unpaidCheckout(shopSlug)) track("purchase", purchase);
+      forgetUnpaidCheckout(shopSlug);
       discardCheckoutAttempt(shopSlug);
+      holdRecoveredDetails(shopSlug, null);
       forgetGiftFor(shopSlug);
       clear();
       // The confirmation page reads the order with its tracking token, never its

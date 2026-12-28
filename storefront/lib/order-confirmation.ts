@@ -18,8 +18,15 @@ export function isTrackingToken(value: string | null | undefined): value is stri
 export const POLL_INTERVAL_MS = 2000;
 export const POLL_MAX_TICKS = 20;
 
+// No order yet, so nothing on the page may read like one.
+export function isOrder(order: Pick<OrderLookupResult, "awaitingPayment" | "paymentStatus">): boolean {
+  return !order.awaitingPayment || order.paymentStatus !== "unpaid";
+}
+
 export type PaymentView =
   | { kind: "cancelled" }
+  // Sent to pay and not paid: there is no order. `ended` = its time is over.
+  | { kind: "unfinished" | "attempt_failed" | "ended" }
   | { kind: "paid" }
   | { kind: "refunded" }
   | { kind: "failed" }
@@ -34,9 +41,14 @@ export type PaymentView =
 // returned: a `?paid=1` (or any other query string) is not an input here, so a
 // forged or stale return URL can never produce "Payment received".
 export function derivePaymentView(
-  order: Pick<OrderLookupResult, "status" | "paymentStatus" | "onlinePayment" | "paymentFailed" | "orderType" | "paymentMethod">,
+  order: Pick<OrderLookupResult, "status" | "paymentStatus" | "onlinePayment" | "awaitingPayment" | "paymentFailed" | "orderType" | "paymentMethod">,
   pollExhausted: boolean,
 ): PaymentView {
+  if (order.awaitingPayment && order.paymentStatus === "unpaid") {
+    if (order.status === "cancelled") return { kind: "ended" };
+    if (order.paymentFailed) return { kind: "attempt_failed" };
+    return { kind: pollExhausted ? "unfinished" : "confirming" };
+  }
   if (order.status === "cancelled") return { kind: "cancelled" };
   if (order.paymentStatus === "paid") return { kind: "paid" };
   if (order.paymentStatus === "refunded") return { kind: "refunded" };

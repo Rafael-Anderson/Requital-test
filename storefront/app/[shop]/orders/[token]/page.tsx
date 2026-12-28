@@ -18,17 +18,19 @@ import {
   POLL_MAX_TICKS,
   derivePaymentView,
   formatDeliveryDate,
+  isOrder,
   isTrackingToken,
   paymentMethodLabel,
   timelineSteps,
   type PaymentView,
 } from "@/lib/order-confirmation";
-import { discardCheckoutAttempt } from "@/lib/checkout-attempt";
+import { discardCheckoutAttempt, forgetUnpaidCheckout, unpaidCheckout } from "@/lib/checkout-attempt";
 import type { OrderLookupResult } from "@/lib/types";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
 import GiftOrderNote from "@/components/GiftOrderNote";
 import DeliveryPhoto from "@/components/DeliveryPhoto";
 import CurrencySymbol from "@/components/CurrencySymbol";
+import { msg } from "@/lib/i18n/text";
 import { useT, rich, comma, slotText, localeFor, useLanguage } from "@/lib/i18n";
 
 const CARD = "rounded-2xl border border-foreground/10 bg-background p-4 sm:p-6";
@@ -103,6 +105,34 @@ function PaymentBanner({ view, onCheckAgain }: { view: PaymentView; onCheckAgain
           </button>
         </div>
       );
+    case "unfinished":
+      return (
+        <div className="space-y-2">
+          <p className="flex items-start gap-2 text-foreground/80">
+            <CircleAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+            <span>
+              {t("We have not received your payment, so no order has been placed yet. If you did pay, this page will show it in a few minutes. If you did not finish, go back to checkout and try again.")}
+            </span>
+          </p>
+          <button type="button" onClick={onCheckAgain} className="tap text-sm font-medium text-accent-text hover:underline">
+            {t("Check again")}
+          </button>
+        </div>
+      );
+    case "attempt_failed":
+      return (
+        <p className="flex items-start gap-2 text-red-600">
+          <XCircle className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+          <span>{t("No order has been placed yet. Go back to checkout to try again or choose another way to pay.")}</span>
+        </p>
+      );
+    case "ended":
+      return (
+        <p className="flex items-start gap-2 text-foreground/80">
+          <CircleAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+          <span>{t("We did not receive your payment, so no order was placed. You can start again from checkout. If money left your account, please contact the shop below.")}</span>
+        </p>
+      );
     case "failed":
       return (
         <p className="flex items-start gap-2 text-red-600">
@@ -151,6 +181,12 @@ function Timeline({ order }: { order: OrderLookupResult }) {
   );
 }
 
+const TITLES: Partial<Record<PaymentView["kind"], string>> = {
+  cancelled: msg("This order was cancelled"),
+  failed: msg("Your payment did not go through"),
+  attempt_failed: msg("Your payment did not go through"),
+};
+
 function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupResult; token: string; view: PaymentView; onCheckAgain: () => void }) {
   const t = useT();
   const language = useLanguage();
@@ -162,7 +198,8 @@ function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupRes
   const wa = buildWhatsAppUrl(shop?.whatsappCountryCode ?? null, shop?.whatsappNumber ?? null, t("Hi, I have a question about order #{number}", { number: order.shopOrderNumber }));
   const phone = parseJsonField<string[]>(shop?.contactNumbers, [])[0];
   const email = shop?.email ?? null;
-  const showTimeline = view.kind !== "cancelled";
+  const placed = isOrder(order);
+  const showTimeline = placed && view.kind !== "cancelled";
   const showDeliveryRow = order.orderType === "delivery" && order.deliveryFee !== null;
   const usedCredit = hasAmount(order.giftCardAmount) || hasAmount(order.storeCreditAmount);
 
@@ -170,14 +207,16 @@ function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupRes
     <div className="space-y-4">
       <header className="text-center">
         <h1 className="text-2xl font-semibold sm:text-3xl">
-          {view.kind === "cancelled" ? t("This order was cancelled") : view.kind === "failed" ? t("Your payment did not go through") : t("Thank you for your order")}
+          {TITLES[view.kind] ? t(TITLES[view.kind]!) : placed ? t("Thank you for your order") : view.kind === "confirming" ? t("Checking your payment") : t("Your payment is not finished")}
         </h1>
-        <p className="mt-2 text-foreground/70">
-          {rich(t("Order {number} from {shop}"), {
-            number: <span dir="ltr" className="font-semibold text-foreground">#{order.shopOrderNumber}</span>,
-            shop: order.shopName,
-          })}
-        </p>
+        {placed && (
+          <p className="mt-2 text-foreground/70">
+            {rich(t("Order {number} from {shop}"), {
+              number: <span dir="ltr" className="font-semibold text-foreground">#{order.shopOrderNumber}</span>,
+              shop: order.shopName,
+            })}
+          </p>
+        )}
       </header>
 
       <section className={CARD} role="status" aria-live="polite">
@@ -344,17 +383,25 @@ function OrderBody({ order, token, view, onCheckAgain }: { order: OrderLookupRes
         </section>
       )}
 
-      <section className={CARD}>
-        <p className="text-sm font-medium">{t("Your tracking code")}</p>
-        <p className="mt-1 text-xs text-foreground/75">{t("Use it to check this order any time, no account needed.")}</p>
-        <p className="mt-2 break-all font-mono text-sm tracking-wide">{token}</p>
-      </section>
+      {placed && (
+        <section className={CARD}>
+          <p className="text-sm font-medium">{t("Your tracking code")}</p>
+          <p className="mt-1 text-xs text-foreground/75">{t("Use it to check this order any time, no account needed.")}</p>
+          <p className="mt-2 break-all font-mono text-sm tracking-wide">{token}</p>
+        </section>
+      )}
 
       <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:justify-center">
-        <Link href={`${shopBasePath}/orders/track?token=${encodeURIComponent(token)}`} className={BUTTON_OUTLINE}>
-          {t("Track order")}
-        </Link>
-        <Link href={shopBasePath || "/"} className={BUTTON_PRIMARY}>
+        {placed ? (
+          <Link href={`${shopBasePath}/orders/track?token=${encodeURIComponent(token)}`} className={BUTTON_OUTLINE}>
+            {t("Track order")}
+          </Link>
+        ) : (
+          <Link href={`${shopBasePath}/checkout`} className={view.kind === "confirming" ? BUTTON_OUTLINE : BUTTON_PRIMARY}>
+            {t("Back to checkout")}
+          </Link>
+        )}
+        <Link href={shopBasePath || "/"} className={placed ? BUTTON_PRIMARY : BUTTON_OUTLINE}>
           {t("Continue shopping")}
         </Link>
       </div>
@@ -494,12 +541,13 @@ export default function OrderConfirmationPage() {
     // The checkout attempt that produced this order is finished: a later purchase
     // of the same cart must be a new order (lib/checkout-attempt.ts).
     discardCheckoutAttempt(shopSlug);
+    if (unpaidCheckout(shopSlug) === token) forgetUnpaidCheckout(shopSlug);
     const stashed = takeStashedPurchase(orderId);
     if (stashed) {
       track("purchase", stashed);
       clear();
     }
-  }, [paid, orderId, clear, shopSlug]);
+  }, [paid, orderId, clear, shopSlug, token]);
 
   const retry = useCallback(() => {
     setError(null);

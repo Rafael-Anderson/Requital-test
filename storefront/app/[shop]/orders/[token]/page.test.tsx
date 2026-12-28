@@ -252,6 +252,50 @@ describe("order confirmation page", () => {
     expect(lookupOrder).toHaveBeenCalledTimes(1);
   });
 
+  const UNFINISHED = { ...ONLINE_UNPAID, awaitingPayment: true } as const;
+  const noOrder = () => {
+    expect(screen.queryByText(/Thank you for your order/)).not.toBeInTheDocument();
+    expect(screen.queryByText("#7")).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Order progress" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Your tracking code")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to checkout" }).getAttribute("href")).toBe("/rose/checkout");
+  };
+
+  it("does not read like an order while an online payment is not confirmed", async () => {
+    lookupOrder.mockResolvedValue(makeOrder(UNFINISHED));
+    await renderPage();
+    expect(screen.getByRole("heading", { name: "Checking your payment" })).toBeInTheDocument();
+    noOrder();
+    await tickEvery2s(21);
+    expect(screen.getByRole("heading", { name: "Your payment is not finished" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Check again" })).toBeInTheDocument();
+    noOrder();
+  });
+
+  it("says a failed or ended payment left no order, and never that nothing was charged", async () => {
+    lookupOrder.mockResolvedValue(makeOrder({ ...UNFINISHED, paymentFailed: true }));
+    await renderPage();
+    expect(screen.getByRole("heading", { name: "Your payment did not go through" })).toBeInTheDocument();
+    noOrder();
+    cleanup();
+    lookupOrder.mockResolvedValue(makeOrder({ ...UNFINISHED, status: "cancelled" }));
+    await renderPage();
+    expect(screen.getByText(/no order was placed/)).toBeInTheDocument();
+    expect(screen.getByText(/If money left your account, please contact the shop/)).toBeInTheDocument();
+    noOrder();
+  });
+
+  it("is a normal order the moment the server says paid, and forgets the unpaid checkout", async () => {
+    localStorage.setItem("requital_unpaid_checkout:rose", JSON.stringify({ token: TOKEN, at: Date.now() }));
+    lookupOrder.mockResolvedValueOnce(makeOrder(UNFINISHED)).mockResolvedValue(makeOrder({ ...UNFINISHED, paymentStatus: "paid" }));
+    await renderPage();
+    expect(localStorage.getItem("requital_unpaid_checkout:rose")).not.toBeNull();
+    await tick(2000);
+    expect(screen.getByRole("heading", { name: "Thank you for your order" })).toBeInTheDocument();
+    expect(screen.getByText("#7")).toBeInTheDocument();
+    expect(localStorage.getItem("requital_unpaid_checkout:rose")).toBeNull();
+  });
+
   it("renders the status timeline for the order status", async () => {
     lookupOrder.mockResolvedValue(makeOrder({ status: "preparing" }));
     await renderPage();

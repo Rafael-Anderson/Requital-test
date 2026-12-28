@@ -6,24 +6,19 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useShop } from "@/lib/shop-context";
 import { useCart } from "@/lib/cart";
 import { recoverAbandonedCart } from "@/lib/api";
+import { holdRecoveredDetails } from "@/lib/recovered-details";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
 import { useT } from "@/lib/i18n";
 
-// Destination for the abandoned-cart recovery email's link. There's no
-// server-side "resumable checkout session" in this architecture (carts are
-// purely client-side until a real Order exists — see
-// AbandonedCartsService's own comment on why) — so recovery means
-// repopulating the shopper's local cart from the saved snapshot and
-// dropping them at /cart to continue, not resuming a checkout form
-// mid-fill. Falls back to the shop's first outlet if the abandoned cart
-// didn't have one recorded (a customer who bailed before reaching the
-// outlet-dependent part of checkout).
+// Where a reminder's link lands. It rebuilds the cart from the saved copy and, when the
+// shopper had already gone to pay, brings back the details they typed. Falls back to the
+// shop's first outlet when the saved cart has none.
 function RecoverContent() {
   const t = useT();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { shopBasePath, outlets, loading: shopLoading } = useShop();
-  const { addItem } = useCart();
+  const { shopSlug, shopBasePath, outlets, loading: shopLoading } = useShop();
+  const { addItem, removeItem } = useCart();
   const [status, setStatus] = useState<"loading" | "error">("loading");
 
   useEffect(() => {
@@ -34,13 +29,15 @@ function RecoverContent() {
       return;
     }
     recoverAbandonedCart(token)
-      .then(({ cartItems, outletId }) => {
+      .then(({ cartItems, outletId, details }) => {
         const resolvedOutletId = outletId ?? outlets[0]?.id;
         if (!resolvedOutletId || cartItems.length === 0) {
           setStatus("error");
           return;
         }
         for (const item of cartItems) {
+          // The same phone may still hold this cart: bring it back, never double it.
+          removeItem(item.productId, item.variantId);
           addItem(
             {
               productId: item.productId,
@@ -50,6 +47,8 @@ function RecoverContent() {
               price: item.price,
               thumbnail: item.thumbnail,
               maxStock: null,
+              isGiftCard: item.isGiftCard || undefined,
+              note: item.note,
               // No taxRate: a recovered cart is rebuilt from the abandoned-cart
               // snapshot, which never carried one. lib/order-tax.ts treats that
               // as unknown and labels the quote estimated rather than guessing
@@ -59,7 +58,9 @@ function RecoverContent() {
             resolvedOutletId,
           );
         }
-        router.replace(`${shopBasePath}/cart`);
+        holdRecoveredDetails(shopSlug, details);
+        // They had already filled in checkout: straight back to it.
+        router.replace(`${shopBasePath}/${details ? "checkout" : "cart"}`);
       })
       .catch(() => setStatus("error"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
