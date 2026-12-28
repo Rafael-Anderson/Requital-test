@@ -63,9 +63,10 @@ const TABLES: [RegExp, string][] = [
   [/^\/payment-settings\/nomod/, 'nomodcheckout'],
 ];
 
-// Not a row of a shop: a provider or a day, or the caller's own sign-ins.
+// Not a row of a shop: a provider or a day, a file (staff-files.e2e-spec.ts), or the
+// caller's own sign-ins.
 const NO_ROW =
-  /^\/(auth\/sessions|exports|rider)\/|:provider|:day\b|:orderNr|:code\b|policy-pages\/:type/;
+  /^\/(auth\/sessions|exports|rider|uploads)\/|:provider|:day\b|:orderNr|:code\b|policy-pages\/:type/;
 
 // A write that a plain empty body would stop at validation.
 const BODIES: Record<string, object> = {
