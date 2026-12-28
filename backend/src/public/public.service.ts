@@ -237,7 +237,10 @@ export function forCard(p: PublicProductResponse): PublicProductResponse {
     ...card,
     description:
       text.length > CARD_TEXT_MAX
-        ? text.slice(0, text.lastIndexOf(' ', CARD_TEXT_MAX) + 1 || CARD_TEXT_MAX)
+        ? text.slice(
+            0,
+            text.lastIndexOf(' ', CARD_TEXT_MAX) + 1 || CARD_TEXT_MAX,
+          )
         : text || null,
     collections: (p.collections as { id: number; name: string }[]).map((c) => ({
       id: c.id,
@@ -868,20 +871,20 @@ export class PublicService {
       shape === 'none'
         ? []
         : collection.collectionType === 'automated'
-        ? await this.collectionRules.availableProductIds(
-            shop.id,
-            collection.id,
-            collection.matchMode as MatchMode,
-          )
-        : (
-            await this.db.query<RowDataPacket[]>(
-              `SELECT p.id FROM product p
+          ? await this.collectionRules.availableProductIds(
+              shop.id,
+              collection.id,
+              collection.matchMode as MatchMode,
+            )
+          : (
+              await this.db.query<RowDataPacket[]>(
+                `SELECT p.id FROM product p
        JOIN productcollection pc ON pc.productId = p.id
        WHERE p.shopId = ? AND ${publicProductSql('p')} AND pc.collectionId = ?
        ORDER BY p.id ASC`,
-              [shop.id, collection.id],
-            )
-          ).map((r) => r.id as number);
+                [shop.id, collection.id],
+              )
+            ).map((r) => r.id as number);
     const [products, salesCounts] = await Promise.all([
       this.loadPublicProductsWithRelations(productIds, shop.id, outletId),
       this.loadSalesCounts(productIds),
@@ -2107,14 +2110,17 @@ export class PublicService {
       [paidId],
     );
     const list = (
-      items: { productId: number; variantId?: number | null; quantity: number }[],
+      items: {
+        productId: number;
+        variantId?: number | null;
+        quantity: number;
+      }[],
     ) =>
       items
         .map((i) => `${i.productId}:${i.variantId ?? 0}:${i.quantity}`)
         .sort()
         .join();
-    return list(lines as Parameters<typeof list>[0]) ===
-      list(dto.items)
+    return list(lines as Parameters<typeof list>[0]) === list(dto.items)
       ? { order: await this.checkoutOrderResponse(paidId), checkoutUrl: null }
       : null;
   }
@@ -2170,7 +2176,10 @@ export class PublicService {
       row.paymentStatus === 'unpaid' &&
       amountStillDue(row) > 0
     ) {
-      if (row.awaitingPayment && (await this.unpaidOrders.nearlyOver(order.id))) {
+      if (
+        row.awaitingPayment &&
+        (await this.unpaidOrders.nearlyOver(order.id))
+      ) {
         const paid = await this.unpaidOrders.finishPrevious(
           shop.id,
           row.trackingToken as string,
@@ -3141,12 +3150,7 @@ export class PublicService {
     // been announced, by design.
     // The customer's "we received your order", the shop's alert and the rest wait for the
     // payment (PaymentsService.applyWebhookResult).
-    return this.obtainPaymentSession(
-      shop,
-      order,
-      gatewayName,
-      remainderTotal,
-    );
+    return this.obtainPaymentSession(shop, order, gatewayName, remainderTotal);
   }
 
   // The cart as its recovery link brings it back.
@@ -3165,15 +3169,18 @@ export class PublicService {
       images.map((i) => [i.productId as number, i.url as string]),
     );
     return items.map(
-      ({ product, variant, variantLabel, quantity, price }, idx) => ({
+      (
+        { product, variant, variantLabel, quantity, price },
+        idx,
+      ): CartItemSnapshot => ({
         productId: product.id as number,
-        ...(variant && { variantId: variant.id }),
+        ...(variant && { variantId: variant.id as number }),
         name: product.name as string,
         ...(variantLabel && { variantLabel }),
         price: Number(price),
         quantity,
         thumbnail: first.get(product.id as number) ?? '',
-        ...(product.isGiftCard && { isGiftCard: true }),
+        ...(Boolean(product.isGiftCard) && { isGiftCard: true }),
         ...(dto.items[idx].note && { note: dto.items[idx].note }),
       }),
     );
