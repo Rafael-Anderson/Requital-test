@@ -1,7 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { ThrottlerGuard } from '@nestjs/throttler';
+import { ThrottlerGuard, type ThrottlerRequest } from '@nestjs/throttler';
 import { throttleKey } from './client-ip';
-import { internalThrottleTracker } from './internal-auth';
+import {
+  internalThrottleTracker,
+  SERVER_READS_PER_MINUTE,
+  serverReadTracker,
+} from './internal-auth';
 
 // The stock guard keys on req.ip verbatim; this normalises it (see
 // throttleKey). req.ip itself is what TRUST_PROXY governs.
@@ -16,7 +20,22 @@ export class ClientIpThrottlerGuard extends ThrottlerGuard {
       req as Parameters<typeof internalThrottleTracker>[0],
     );
     return Promise.resolve(
-      internal ?? throttleKey(req.ip as string | undefined),
+      internal ??
+        serverReadTracker(req as Parameters<typeof serverReadTracker>[0]) ??
+        throttleKey(req.ip as string | undefined),
+    );
+  }
+
+  // The storefront server's own page reads: a higher ceiling, still a ceiling.
+  protected handleRequest(props: ThrottlerRequest): Promise<boolean> {
+    const { req } = this.getRequestResponse(props.context);
+    const own = serverReadTracker(
+      req as Parameters<typeof serverReadTracker>[0],
+    );
+    return super.handleRequest(
+      own
+        ? { ...props, limit: Math.max(props.limit, SERVER_READS_PER_MINUTE) }
+        : props,
     );
   }
 }

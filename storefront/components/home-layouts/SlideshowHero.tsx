@@ -3,12 +3,12 @@
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { resolveImageUrl } from "@/lib/api";
-import type { Product } from "@/lib/types";
+import type { CardProduct } from "@/lib/types";
 import StoreImage from "@/components/StoreImage";
 import { useT } from "@/lib/i18n";
 
 const AUTO_ADVANCE_MS = 4000;
-const MAX_PRODUCT_SLIDES = 4;
+export const MAX_PRODUCT_SLIDES = 4;
 
 export interface Slide {
   image: string;
@@ -28,7 +28,7 @@ export interface BannerImageInput {
 // still something to rotate through rather than a blank hero. Previously
 // this always mixed in product thumbnails alongside a single banner image —
 // real multi-image banners replace that stand-in entirely once any exist.
-export function buildSlides(banners: BannerImageInput[], products: Product[]): Slide[] {
+export function buildSlides(banners: BannerImageInput[], products: CardProduct[]): Slide[] {
   if (banners.length > 0) {
     return banners.map((b) => ({ image: resolveImageUrl(b.url) ?? "", label: null, linkUrl: b.linkUrl }));
   }
@@ -49,7 +49,7 @@ export default function SlideshowHero({
 }: {
   banners: BannerImageInput[];
   heroText: string | null;
-  products: Product[];
+  products: CardProduct[];
 }) {
   const t = useT();
   const slides = buildSlides(banners, products);

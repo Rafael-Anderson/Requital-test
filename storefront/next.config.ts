@@ -171,6 +171,8 @@ const nextConfig: NextConfig = {
   // lib/image-url.ts IMAGE_SIZES + DEVICE_SIZES. Upload names never change
   // content, so a year of caching is safe. AVIF is not enabled: it takes about
   // 50% longer to encode on the first request, on the same small server.
+  // Photos no longer go through Next's optimiser (lib/image-url.ts). This stays so that a
+  // page opened before that change still finds its photos.
   images: {
     remotePatterns: [imageRemotePattern(API_ORIGIN)],
     deviceSizes: [640, 828, 1080, 1200, 1920],
@@ -183,6 +185,8 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [
       { source: "/api/:path*", destination: `${REWRITE_ORIGIN}/:path*` },
+      // The smaller copies of shoppers' photos (lib/image-url.ts).
+      { source: "/_photos/:path*", destination: `${REWRITE_ORIGIN}/uploads/:path*` },
     ];
   },
   async headers() {

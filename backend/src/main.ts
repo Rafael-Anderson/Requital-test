@@ -14,6 +14,7 @@ import { StructuredLoggerService } from './common/logging/structured-logger.serv
 import { validateEnv } from './common/env-validation';
 import { DomainsService } from './domains/domains.service';
 import { publicUploads } from './storage/private-uploads';
+import { StorageService } from './storage/storage.service';
 
 // Constructed standalone (no Nest DI needed yet) so even the fail-fast
 // validation error itself goes out as a structured JSON line, not a raw
@@ -84,6 +85,9 @@ async function bootstrap() {
   // randomUUID keys) and never overwritten, so a URL's bytes never change:
   // browsers and the storefront's image optimiser may keep them for a year.
   // (It was max-age=0, so every page view revalidated multi-megabyte images.)
+  // The smaller copies of a photo ("<address>.w384.webp") come first; they are made
+  // from the original when they are missing (storage/photo-sizes.ts).
+  app.use('/uploads', app.get(StorageService).sizes.handler());
   app.use(
     '/uploads',
     publicUploads(

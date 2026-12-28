@@ -63,3 +63,5 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 # Locally-stored product image uploads (dev-only storage, see
 # product-image-upload.config.ts)
 /uploads
+# Smaller copies of them, made again whenever they are missing (storage/photo-sizes.ts)
+/photo-sizes

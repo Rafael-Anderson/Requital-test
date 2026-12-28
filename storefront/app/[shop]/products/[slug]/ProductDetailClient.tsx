@@ -28,7 +28,7 @@ import CurrencySymbol from "@/components/CurrencySymbol";
 import BnplWidgetCard from "@/components/BnplWidgetCard";
 import TabbyPromoBanner from "@/components/TabbyPromoBanner";
 import { tamaraWidgetPublicKey } from "@/lib/bnpl-widgets";
-import type { Collection, Product, ProductVariant, Shop } from "@/lib/types";
+import type { CardProduct, Collection, Product, ProductVariant, Shop } from "@/lib/types";
 import StoreImage from "@/components/StoreImage";
 import { optionSwatches } from "@/lib/swatches";
 import { formatPriceAmount } from "@/lib/currency";
@@ -89,7 +89,7 @@ export default function ProductDetailClient({
   // Breadcrumb (3A) and "You might also want" (3C) — both need data this
   // page's own product fetch doesn't return, so they're separate requests.
   const [collections, setCollections] = useState<Collection[]>([]);
-  const [addons, setAddons] = useState<Product[]>([]);
+  const [addons, setAddons] = useState<CardProduct[]>([]);
   // True only for a real 404 (an old or mistyped URL), as opposed to a failed
   // request; shows the not-found state and reports it to the 404 log.
   const [missing, setMissing] = useState(false);
@@ -241,7 +241,7 @@ export default function ProductDetailClient({
       ? buildWhatsAppUrl(shop?.whatsappCountryCode ?? null, shop?.whatsappNumber ?? null, t("Hi, I'm interested in {name}", { name: product.name }))
       : null;
 
-  function buildCartItem(product: Product) {
+  function buildCartItem(product: CardProduct) {
     return {
       productId: product.id,
       variantId: selectedVariant?.id,

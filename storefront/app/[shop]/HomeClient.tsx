@@ -3,11 +3,11 @@
 import { useEffect, useState } from "react";
 import { useShop } from "@/lib/shop-context";
 import { listCollections, listProducts } from "@/lib/api";
-import type { Collection, HomepageLayout, Product } from "@/lib/types";
+import type { Collection, HomepageLayout, CardProduct } from "@/lib/types";
 import CollectionShowcase from "@/components/CollectionShowcase";
 import TemplateSections from "@/components/home-layouts/TemplateSections";
 import ClassicHero from "@/components/home-layouts/ClassicHero";
-import SlideshowHero, { type BannerImageInput } from "@/components/home-layouts/SlideshowHero";
+import SlideshowHero, { MAX_PRODUCT_SLIDES, type BannerImageInput } from "@/components/home-layouts/SlideshowHero";
 import FeaturedGrid from "@/components/home-layouts/FeaturedGrid";
 import GridFirstHero from "@/components/home-layouts/GridFirstHero";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
@@ -36,7 +36,7 @@ function HomepageTop({
   bannerUrl: string | null;
   banners: BannerImageInput[];
   heroText: string | null;
-  products: Product[];
+  products: CardProduct[];
   collections: Collection[];
 }) {
   if (layout === "slideshow") {
@@ -53,7 +53,7 @@ function HomepageTop({
 
 function HomeContent() {
   const { shopSlug, shop, outlets, loading: shopLoading, error: shopError, themeConfig } = useShop();
-  const [products, setProducts] = useState<Product[] | null>(null);
+  const [products, setProducts] = useState<CardProduct[] | null>(null);
   const [collections, setCollections] = useState<Collection[]>([]);
 
   // Stock is per-outlet — for browsing, before the customer has picked a
@@ -73,7 +73,7 @@ function HomeContent() {
     // they need) — skipped so a shop that published a new-system theme
     // doesn't pay for a legacy fetch nothing reads.
     if (shopLoading || themeConfig) return;
-    listProducts(shopSlug, defaultOutletId)
+    listProducts(shopSlug, defaultOutletId, undefined, undefined, undefined, undefined, MAX_PRODUCT_SLIDES)
       .then(setProducts)
       .catch(() => setProducts([]));
   }, [shopSlug, defaultOutletId, shopLoading, themeConfig]);

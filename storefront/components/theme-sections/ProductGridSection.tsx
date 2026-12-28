@@ -20,7 +20,7 @@ import { stockLabel } from "@/lib/stock-label";
 import { cardDensity, cardTextAlignClass, resolveCardAspectClass, resolveCardStyleClass } from "@/lib/product-card-style";
 import CurrencySymbol from "@/components/CurrencySymbol";
 import WishlistButton from "@/components/WishlistButton";
-import type { Collection, Product } from "@/lib/types";
+import type { Collection, CardProduct } from "@/lib/types";
 import type { SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
 import StoreImage from "@/components/StoreImage";
 import { formatPriceAmount } from "@/lib/currency";
@@ -81,7 +81,7 @@ function QuickAddButton({
   previewMode,
   tagProps,
 }: {
-  product: Product;
+  product: CardProduct;
   // The price the card is DISPLAYING, auto-discount already applied - not
   // product.price. The server charges the auto-discounted price
   // (ProductsService.resolveOrderItems), so adding the catalog price here
@@ -191,7 +191,7 @@ function GridProductCard({
   salePriceStyle,
   showCompareAt,
 }: {
-  product: Product;
+  product: CardProduct;
   // Post-G0 batch — this card's position in the grid, for the stagger
   // --i custom property (theme-stagger-child, see globals.css).
   index: number;
@@ -416,7 +416,7 @@ export default function ProductGridSection({ sectionId, settings, blocks }: { se
   const seededCollections = usableSeed?.collections;
   const hasProductSeed = seededProducts !== undefined;
   const hasCollectionSeed = seededCollections !== undefined;
-  const [products, setProducts] = useState<Product[] | null>(seededProducts ?? null);
+  const [products, setProducts] = useState<CardProduct[] | null>(seededProducts ?? null);
   const [collections, setCollections] = useState<Collection[]>(seededCollections ?? []);
   const quickAddLabel = typeof settings.quickAddLabel === "string" && settings.quickAddLabel ? settings.quickAddLabel : t("Add");
   const sectionTitle = typeof settings.sectionTitle === "string" ? settings.sectionTitle.trim() : "";
@@ -437,7 +437,7 @@ export default function ProductGridSection({ sectionId, settings, blocks }: { se
 
   useEffect(() => {
     if (hasProductSeed) return;
-    listProducts(shopSlug, outletId, collectionId, undefined, previewToken)
+    listProducts(shopSlug, outletId, collectionId, undefined, previewToken, undefined, productLimit)
       .then((res) => setProducts(res.slice(0, productLimit)))
       .catch(() => setProducts([]));
   }, [shopSlug, outletId, collectionId, productLimit, previewToken, hasProductSeed]);

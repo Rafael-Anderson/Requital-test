@@ -242,7 +242,7 @@ export interface CollectionDetail {
   parentCollectionId: number | null;
   // The order the page opens in when the URL has no ?sort= (null = Newest).
   defaultSort?: string | null;
-  products: Product[];
+  products: CardProduct[];
 }
 
 export interface TemplateSummary {
@@ -452,6 +452,13 @@ export interface Product {
   // contain this product.
   isCheckoutAddon: boolean;
 }
+
+// A product as lists carry it (GET ...?fields=card): what a card shows, nothing of the
+// product page. `description` is then plain text, cut short.
+export type CardProduct = Omit<
+  Product,
+  "longSummary" | "additionalInfo" | "attributes" | "faqs" | "metaTitle" | "metaDescription"
+>;
 
 export interface Brand {
   id: number;

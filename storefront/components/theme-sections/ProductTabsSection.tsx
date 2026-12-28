@@ -8,7 +8,7 @@ import { themeTextPresetStyle } from "@/lib/theme-element-style";
 import { PanelsTopLeft } from "lucide-react";
 import PreviewEmpty from "./PreviewEmpty";
 import ProductCard from "@/components/ProductCard";
-import type { Product } from "@/lib/types";
+import type { CardProduct } from "@/lib/types";
 import type { SectionSettings, ThemeBlock } from "@/lib/theme-config-types";
 import { useT } from "@/lib/i18n";
 
@@ -50,7 +50,7 @@ export default function ProductTabsSection({
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // Keyed by collection, not by tab: a tab that is pointed at another collection must load again.
-  const [byCollection, setByCollection] = useState<Record<string, Product[]>>({});
+  const [byCollection, setByCollection] = useState<Record<string, CardProduct[]>>({});
 
   // The effective active tab, derived in render (not an effect) — a selection
   // that no longer matches any tab (merchant reordered/removed one in the
@@ -62,8 +62,9 @@ export default function ProductTabsSection({
   useEffect(() => {
     if (collectionId === undefined || byCollection[collectionId] !== undefined) return;
     let cancelled = false;
-    listProducts(shopSlug, outletId, collectionId, undefined, previewToken)
-      .catch(() => [] as Product[])
+    // In the builder the number can change without a new load, so it reads them all.
+    listProducts(shopSlug, outletId, collectionId, undefined, previewToken, undefined, previewToken ? undefined : productLimit)
+      .catch(() => [] as CardProduct[])
       .then((res) => {
         if (!cancelled) setByCollection((prev) => ({ ...prev, [collectionId]: res }));
       });

@@ -31,8 +31,8 @@ describe("fetchHomeSeed", () => {
     );
     expect(api.listCollections).toHaveBeenCalledTimes(1);
     expect(api.listProducts.mock.calls).toEqual([
-      ["rose", 5, 7],
-      ["rose", 5, undefined],
+      ["rose", 5, 7, 10],
+      ["rose", 5, undefined, 8],
     ]);
     expect(seed.products["7"]).toHaveLength(10);
     expect(seed.products.all).toHaveLength(8);

@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { GripVertical } from "lucide-react";
 import { useShop } from "@/lib/shop-context";
 import { resolveImageUrl } from "@/lib/api";
+import { backgroundImageUrl } from "@/lib/image-url";
 import { isTrustedAdminOrigin } from "@/lib/theme-preview-origin";
 import { resolveScheme } from "@/lib/theme-color-scheme";
 import { sectionRect } from "@/lib/preview-section-selection";
@@ -42,7 +43,7 @@ export function backgroundStyle(bg: SectionSettings["background"]): CSSPropertie
     // reason (see ImageTextSection.tsx); this was the one place that didn't.
     const resolved = resolveImageUrl(bg.imageUrl);
     if (!resolved) return {};
-    return { backgroundImage: `url(${resolved})`, backgroundSize: "cover", backgroundPosition: "center" };
+    return { backgroundImage: `url(${backgroundImageUrl(resolved)})`, backgroundSize: "cover", backgroundPosition: "center" };
   }
   return {};
 }

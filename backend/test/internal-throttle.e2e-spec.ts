@@ -30,7 +30,10 @@ describe('Internal storefront throttle bucket (e2e)', () => {
   };
 
   const get = (headers: Record<string, string> = {}) =>
-    request(app.getHttpServer()).get(URL).set(headers);
+    request(app.getHttpServer())
+      .get(URL)
+      // What Caddy writes on everything from outside.
+      .set({ 'X-Forwarded-For': '203.0.113.9', ...headers });
 
   beforeAll(async () => {
     process.env.THROTTLE_IN_TESTS = '1';
@@ -151,5 +154,19 @@ describe('Internal storefront throttle bucket (e2e)', () => {
     } finally {
       process.env.INTERNAL_API_SECRET = SECRET;
     }
+  });
+
+  it("never lets one shop's page reads use up another's: the storefront server on this machine", async () => {
+    // No X-Forwarded-For: made here, not by a visitor. Well past the visitor limit.
+    const read = (path: string) => request(app.getHttpServer()).get(path);
+    for (let i = 0; i < 150; i++)
+      await read('/public/throttle-probe-a/products').expect(404);
+    await read('/public/throttle-probe-b/products').expect(404);
+    // Only the read-only catalogue: anything else keeps the ordinary limit.
+    for (let i = 0; i < 100; i++)
+      await read('/domains/verify?domain=throttle-probe.invalid').expect((r) =>
+        expect(r.status).not.toBe(429),
+      );
+    await read('/domains/verify?domain=throttle-probe.invalid').expect(429);
   });
 });

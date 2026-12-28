@@ -99,3 +99,28 @@ export function internalThrottleTracker(req: {
   if (ip && isIP(ip)) return `internal:ip:${throttleKey(ip)}`;
   return `internal:path:${path.slice(0, MAX_PATH_KEY)}`;
 }
+
+// Without the secret above, every page the storefront server renders reads the
+// catalogue from 127.0.0.1, and all shops shared ONE bucket per route: a busy
+// minute on one shop left the pages of all the others without products. Such a
+// read is known by what it lacks: Caddy writes X-Forwarded-For on everything
+// that comes from outside (and the storefront passes it on), so a request from
+// this machine without it was made here. It gets a bucket per address (one shop,
+// one list) and SERVER_READS_PER_MINUTE. Only the same read-only public routes.
+export const SERVER_READS_PER_MINUTE = 1200;
+
+export function serverReadTracker(req: {
+  method?: string;
+  originalUrl?: string;
+  url?: string;
+  headers: Record<string, string | string[] | undefined>;
+  socket?: { remoteAddress?: string };
+}): string | null {
+  if (req.headers['x-forwarded-for'] !== undefined) return null;
+  const from = throttleKey(req.socket?.remoteAddress);
+  if (!from.startsWith('127.') && !/^0:0:0:0::/.test(from)) return null;
+  const path = (req.originalUrl ?? req.url ?? '').split('?')[0];
+  return isInternalBucketRoute(req.method ?? 'GET', path)
+    ? `server:${path.slice(0, MAX_PATH_KEY)}`
+    : null;
+}

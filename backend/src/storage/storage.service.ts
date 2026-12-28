@@ -11,6 +11,7 @@ import {
   type UploadFolder,
 } from './private-uploads';
 import { resizeImage } from './resize-image';
+import { PhotoSizes } from './photo-sizes';
 import {
   buildImageKey,
   deriveVariantKeys,
@@ -46,7 +47,12 @@ export interface UploadImageResult {
 // Content-Type), generates resized variants, and persists all three
 // through whichever StorageProvider is active.
 export class StorageService {
-  constructor(private readonly provider: StorageProvider) {}
+  // The smaller copies shoppers are sent (photo-sizes.ts).
+  readonly sizes: PhotoSizes;
+
+  constructor(private readonly provider: StorageProvider) {
+    this.sizes = new PhotoSizes((key) => this.provider.read(key));
+  }
 
   async uploadImage(
     shopId: number,
@@ -100,6 +106,8 @@ export class StorageService {
         contentType: sniffed.mime,
       }),
     ]);
+
+    this.sizes.soon(original.key);
 
     // A staff file is always opened through our own address, wherever it is stored.
     const at = (f: { key: string; url: string }) =>
@@ -203,6 +211,7 @@ export class StorageService {
       const saved = await this.provider.save({ key: to[i], buffer, contentType });
       if (i === 0) url = saved.url;
     }
+    await this.sizes.copied(fromKey, toKey);
     return url!;
   }
 
@@ -225,6 +234,7 @@ export class StorageService {
     await Promise.all(
       deriveVariantKeys(key).map((k) => this.provider.delete(k)),
     );
+    await this.sizes.remove(key);
   }
 
   // Proof-of-delivery photo (SHP-5). Unlike uploadImage this is not a catalogue

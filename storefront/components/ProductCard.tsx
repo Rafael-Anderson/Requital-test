@@ -12,7 +12,7 @@ import type { PriceSettings } from "@/lib/theme-config-types";
 import CurrencySymbol from "@/components/CurrencySymbol";
 import WishlistButton from "@/components/WishlistButton";
 import { useProductCardImageIndex } from "@/lib/use-product-card-image-index";
-import type { Product } from "@/lib/types";
+import type { CardProduct } from "@/lib/types";
 import StoreImage from "@/components/StoreImage";
 import { formatPriceAmount } from "@/lib/currency";
 import { useT, rich } from "@/lib/i18n";
@@ -27,7 +27,7 @@ function PriceDisplay({
   saleStyle,
   showCompareAt,
 }: {
-  product: Product;
+  product: CardProduct;
   currency: string | undefined;
   discounted: ReturnType<typeof computeAutoDiscountedPrice>;
   saleStyle?: PriceSettings["salePriceStyle"];
@@ -61,7 +61,7 @@ function PriceDisplay({
 // here as a fallback so a card excerpt still has *something* rather than
 // silently showing nothing when a merchant filled in the long description
 // but never touched the short one.
-function cardExcerpt(product: Product): string | null {
+function cardExcerpt(product: CardProduct): string | null {
   if (product.shortSummary) return product.shortSummary;
   if (product.description) return stripHtmlToText(product.description);
   return null;
@@ -72,7 +72,7 @@ export default function ProductCard({
   orientation,
   deliveryEstimate,
 }: {
-  product: Product;
+  product: CardProduct;
   orientation: "grid" | "list";
   // #13 — "Today" / "Tomorrow" from the collection page (shop-level cutoff,
   // resolved once there); undefined/null on every other surface (search,
