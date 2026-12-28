@@ -12,7 +12,7 @@ import { AUTH_CARD_CLASS, AUTH_HEADING_CLASS, FIELD_CLASS, BUTTON_PRIMARY_CLASS 
 import DeliveryPhoto from "@/components/DeliveryPhoto";
 import CurrencySymbol from "@/components/CurrencySymbol";
 import { formatPriceAmount } from "@/lib/currency";
-import { orderStatusLabel } from "@/lib/order-confirmation";
+import { isOrder, orderStatusLabel } from "@/lib/order-confirmation";
 import { useT, rich, slotText, useLanguage } from "@/lib/i18n";
 
 function TrackOrderContent() {
@@ -154,7 +154,7 @@ function TrackOrderContent() {
           )}
           <div>
             <p className="text-xs text-zinc-500 uppercase tracking-wide">{t("Order #{shopOrderNumber}", { shopOrderNumber: order.shopOrderNumber })}</p>
-            <p className="font-medium">{orderStatusLabel(order.status, order.orderType, t)}</p>
+            <p className="font-medium">{isOrder(order) ? orderStatusLabel(order.status, order.orderType, t) : t("Payment not received, so no order has been placed yet")}</p>
           </div>
           <div className="text-sm space-y-1">
             <div className="flex justify-between">

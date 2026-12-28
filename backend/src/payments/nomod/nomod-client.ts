@@ -171,6 +171,35 @@ export class NomodClient {
     return this.parseCheckout(res);
   }
 
+  // Archives an unpaid checkout, so its page takes no more payments. False when Nomod
+  // refuses (already paid, already gone).
+  async deleteCheckout(
+    creds: NomodCredentials,
+    checkoutId: string,
+  ): Promise<boolean> {
+    try {
+      await this.call(
+        creds,
+        'DELETE',
+        `/v1/checkout/${safeId(checkoutId)}/delete`,
+        undefined,
+        undefined,
+        { allow: [201, 202, 204] },
+      );
+      return true;
+    } catch (err) {
+      if (
+        err instanceof NomodApiError &&
+        err.status !== null &&
+        [400, 404, 409, 422].includes(err.status)
+      )
+        return false;
+      // 200 with a body that is not JSON: archived all the same.
+      if (err instanceof NomodApiError && err.status === 200) return true;
+      throw err;
+    }
+  }
+
   async refund(
     creds: NomodCredentials,
     checkoutId: string,
@@ -273,7 +302,7 @@ export class NomodClient {
   // error. Nothing from the response body reaches an error message.
   private async call(
     creds: NomodCredentials,
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'DELETE',
     path: string,
     body?: unknown,
     signal?: AbortSignal,

@@ -611,7 +611,11 @@ export class CustomerAccountService {
     shopId: number,
     onlyOrderId?: number,
   ): Promise<OrderWithItems[]> {
-    const conditions = ['o.customerId = ?', 'o.shopId = ?'];
+    const conditions = [
+      'o.customerId = ?',
+      'o.shopId = ?',
+      'o.awaitingPayment = 0',
+    ];
     const params: number[] = [customerId, shopId];
     if (onlyOrderId !== undefined) {
       conditions.push('o.id = ?');

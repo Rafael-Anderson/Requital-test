@@ -263,6 +263,24 @@ export function makeFixtures(app: INestApplication<App>, db: DatabaseService) {
     return request(http()).post(`/orders/${orderId}/cancel`).set(auth(shop));
   }
 
+  // An online order from before unpaid ones were kept apart (order.awaitingPayment):
+  // staff see it, and the older rules still finish it. Custom orders work the same way.
+  async function asPlacedBefore(orderId: number) {
+    await db.execute(`UPDATE \`order\` SET awaitingPayment = 0 WHERE id = ?`, [
+      orderId,
+    ]);
+    await db.execute(`DELETE FROM unpaidorder WHERE orderId = ?`, [orderId]);
+    return orderId;
+  }
+
+  async function shopOrderIds(shop: W5Shop): Promise<number[]> {
+    const rows = await db.query<RowDataPacket[]>(
+      `SELECT id FROM \`order\` WHERE shopId = ?`,
+      [shop.shopId],
+    );
+    return rows.map((r) => r.id as number);
+  }
+
   function editItems(
     shop: W5Shop,
     orderId: number,
@@ -407,6 +425,8 @@ export function makeFixtures(app: INestApplication<App>, db: DatabaseService) {
     storefrontOrderRaw,
     setStatus,
     cancelOrder,
+    asPlacedBefore,
+    shopOrderIds,
     editItems,
     advance,
     shadowIngredientId,

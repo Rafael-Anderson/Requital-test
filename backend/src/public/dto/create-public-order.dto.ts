@@ -274,6 +274,13 @@ export class CreatePublicOrderDto {
   )
   idempotencyKey?: string;
 
+  // The tracking token of this browser's last online attempt that was never paid. It is
+  // finished before this order is placed, so only one of the two can be paid.
+  @IsOptional()
+  @IsString()
+  @Matches(/^[0-9A-Fa-f]{32}$/)
+  previousAttempt?: string;
+
   @IsArray()
   @ArrayNotEmpty()
   @ArrayMaxSize(MAX_ORDER_LINES)

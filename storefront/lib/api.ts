@@ -1,6 +1,7 @@
 import type {
   AvailableDay,
   AbandonedCartItemInput,
+  RecoveredDetails,
   AutoDiscount,
   BioLink,
   BioPageConfig,
@@ -563,13 +564,13 @@ export function captureAbandonedCart(
     cartItems: AbandonedCartItemInput[];
   },
 ) {
-  return post<{ id: number }>(`/public/${shopSlug}/abandoned-carts`, data);
+  return post<{ captured: true }>(`/public/${shopSlug}/abandoned-carts`, data);
 }
 
 // Not shop-scoped — same reasoning as lookupOrder above (recoverToken is
 // globally unique and self-sufficient).
 export function recoverAbandonedCart(token: string) {
-  return get<{ cartItems: AbandonedCartItemInput[]; outletId: number | null }>(
+  return get<{ cartItems: AbandonedCartItemInput[]; outletId: number | null; details: RecoveredDetails | null }>(
     `/public/abandoned-carts/recover?token=${encodeURIComponent(token)}`,
   );
 }

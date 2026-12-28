@@ -330,6 +330,10 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         run: node tools/check-region-validation.js
 
+      - name: Unpaid-orders guardrail (every order query decides about unpaid online orders)
+        if: steps.scope.outputs.run == 'true'
+        run: node tools/check-unpaid-orders.js
+
       - name: No-emirate-list guardrail (addresses use the region table)
         if: steps.scope.outputs.run == 'true'
         run: node tools/check-no-emirate-list.js

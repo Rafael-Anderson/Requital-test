@@ -785,7 +785,7 @@ export class FulfilmentLimitsService {
     },
   ) {
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT outletId, orderType FROM \`order\` WHERE id = ? AND shopId = ?`,
+      `SELECT outletId, orderType FROM \`order\` WHERE awaitingPayment = 0 AND id = ? AND shopId = ?`,
       [orderId, ctx.shopId],
     );
     const order = rows[0];
@@ -819,7 +819,7 @@ export class FulfilmentLimitsService {
     const before = await this.db.transaction(async (conn) => {
       const [locked] = await conn.query<RowDataPacket[]>(
         `SELECT status, deliveryTimeSlot, DATE_FORMAT(deliveryDate, '%Y-%m-%d') AS day
-           FROM \`order\` WHERE id = ? AND shopId = ? FOR UPDATE`,
+           FROM \`order\` WHERE awaitingPayment = 0 AND id = ? AND shopId = ? FOR UPDATE`,
         [orderId, ctx.shopId],
       );
       const now = locked[0];
@@ -835,7 +835,7 @@ export class FulfilmentLimitsService {
         if (!problems.length) await this.assertPlaceLeft(conn, claim, orderId);
       }
       await conn.query(
-        `UPDATE \`order\` SET deliveryDate = ?, deliveryTimeSlot = ?, overLimit = ? WHERE id = ? AND shopId = ?`,
+        `UPDATE \`order\` SET deliveryDate = ?, deliveryTimeSlot = ?, overLimit = ? WHERE awaitingPayment = 0 AND id = ? AND shopId = ?`,
         [
           new Date(dto.deliveryDate),
           dto.deliveryTimeSlot,

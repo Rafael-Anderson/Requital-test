@@ -187,6 +187,21 @@ describe("NewOrderBanner", () => {
     expect(screen.queryByText("Order #101")).not.toBeInTheDocument();
   });
 
+  it("rings once for an order paid online, without calling it waiting", async () => {
+    vi.mocked(useAuth).mockReturnValue({ user: mockUser("admin") } as ReturnType<typeof useAuth>);
+    vi.mocked(listOrders)
+      .mockResolvedValueOnce({ data: [], page: 1, pageSize: 50, total: 0, justPaid: [mockOrder(1)] })
+      .mockResolvedValue({ data: [], page: 1, pageSize: 50, total: 0, justPaid: [mockOrder(1), mockOrder(2, "Paid Online")] });
+    render(<NewOrderBanner />);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(playOrderSound).not.toHaveBeenCalled();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)));
+    expect(playOrderSound).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Order #102")).toBeInTheDocument();
+    expect(screen.queryByText(/waiting to be accepted/)).not.toBeInTheDocument();
+  });
+
   it("dismissing a new-order notification removes only that one", async () => {
     vi.mocked(useAuth).mockReturnValue({ user: mockUser("admin") } as ReturnType<typeof useAuth>);
     vi.mocked(listOrders)

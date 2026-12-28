@@ -76,7 +76,7 @@ const OWNER_LOOKUP: Record<MetafieldOwnerType, string> = {
   variant: `SELECT v.id, NULL AS outletId FROM productvariant v JOIN product p ON p.id = v.productId WHERE v.id = ? AND p.shopId = ?`,
   collection: `SELECT id, NULL AS outletId FROM collection WHERE id = ? AND shopId = ?`,
   customer: `SELECT id, NULL AS outletId FROM customer WHERE id = ? AND shopId = ?`,
-  order: `SELECT id, outletId FROM \`order\` WHERE id = ? AND shopId = ?`,
+  order: `SELECT id, outletId FROM \`order\` WHERE awaitingPayment = 0 AND id = ? AND shopId = ?`,
   outlet: `SELECT id, id AS outletId FROM outlet WHERE id = ? AND shopId = ?`,
 };
 

@@ -73,7 +73,8 @@ export class GiftRecipientsService {
     const only = id === undefined ? '' : 'AND r.id = ?';
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT r.id, r.name, r.phone, r.address, r.regionId, r.area, r.latitude, r.longitude,
-              r.lastOrderId, g.${requestLanguage() === 'ar' ? 'nameAr' : 'nameEn'} AS regionName
+              (SELECT lo.id FROM \`order\` lo WHERE lo.id = r.lastOrderId AND lo.shopId = r.shopId AND lo.awaitingPayment = 0) AS lastOrderId,
+              g.${requestLanguage() === 'ar' ? 'nameAr' : 'nameEn'} AS regionName
          FROM giftrecipient r LEFT JOIN region g ON g.id = r.regionId
         WHERE r.customerId = ? AND r.shopId = ? ${only}
         ORDER BY r.name, r.id`,
@@ -275,7 +276,7 @@ export class GiftRecipientsService {
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT o.id, o.outletId FROM giftrecipient r
          JOIN \`order\` o ON o.id = r.lastOrderId AND o.shopId = r.shopId
-        WHERE r.id = ? AND r.customerId = ? AND r.shopId = ?`,
+        WHERE o.awaitingPayment = 0 AND r.id = ? AND r.customerId = ? AND r.shopId = ?`,
       [id, ctx.customerId, ctx.shopId],
     );
     if (!rows[0]) throw new NotFoundException('No order to repeat');

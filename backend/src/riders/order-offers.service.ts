@@ -142,7 +142,7 @@ export class OrderOffersService {
          FROM \`order\` o JOIN shop s ON s.id = o.shopId
          JOIN outlet t ON t.id = o.outletId
          LEFT JOIN region g ON g.id = o.regionId
-        WHERE o.id = ? AND o.shopId = ?${outletId === undefined ? '' : ' AND o.outletId = ?'}`,
+        WHERE o.awaitingPayment = 0 AND o.id = ? AND o.shopId = ?${outletId === undefined ? '' : ' AND o.outletId = ?'}`,
       outletId === undefined
         ? [orderId, ctx.shopId]
         : [orderId, ctx.shopId, outletId],
@@ -634,7 +634,7 @@ export class OrderOffersService {
     const order = await this.loadOrder(ctx, orderId, 'deliveries.manage');
     const res = await this.db.execute(
       `UPDATE \`order\` SET readyAt = NOW(3)
-        WHERE id = ? AND shopId = ? AND status = 'preparing' AND readyAt IS NULL`,
+        WHERE awaitingPayment = 0 AND id = ? AND shopId = ? AND status = 'preparing' AND readyAt IS NULL`,
       [order.id, order.shopId],
     );
     if (res.affectedRows === 0) {

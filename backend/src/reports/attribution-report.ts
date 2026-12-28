@@ -53,6 +53,7 @@ export async function queryAttributionRows(
   const conditions = [
     'o.shopId = ?',
     `o.status <> 'cancelled'`,
+    'o.awaitingPayment = 0',
     `NOT (o.paymentStatus = 'unpaid' AND o.paymentMethod IN (${ONLINE_PAYMENT_METHODS.map(() => '?').join(', ')}))`,
   ];
   const params: QueryParam[] = [filters.shopId, ...ONLINE_PAYMENT_METHODS];

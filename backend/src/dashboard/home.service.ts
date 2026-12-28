@@ -76,7 +76,7 @@ export class HomeService {
                       (SELECT MIN(co.acceptBy) FROM channelorder co
                         WHERE co.orderId = o.id AND co.shopId = o.shopId AND co.state = 'pending_acceptance') AS acceptBy
                  FROM \`order\` o
-                WHERE o.shopId = ? AND o.status = 'pending' ${outletId === undefined ? '' : 'AND o.outletId = ?'}) t`,
+                WHERE o.awaitingPayment = 0 AND o.shopId = ? AND o.status = 'pending' ${outletId === undefined ? '' : 'AND o.outletId = ?'}) t`,
       [new Date(), shopId, ...(outletId === undefined ? [] : [outletId])],
     );
     return {
@@ -96,7 +96,7 @@ export class HomeService {
     const [[r], [online]] = await Promise.all([
       this.db.query<RowDataPacket[]>(
         `SELECT COUNT(*) AS n FROM \`order\` o
-          WHERE o.shopId = ? AND o.status = 'preparing' AND o.orderType = 'delivery' AND o.readyAt IS NOT NULL
+          WHERE o.awaitingPayment = 0 AND o.shopId = ? AND o.status = 'preparing' AND o.orderType = 'delivery' AND o.readyAt IS NOT NULL
             ${outlet.length ? 'AND o.outletId = ?' : ''}
             AND NOT EXISTS (SELECT 1 FROM deliveryrunstop s WHERE s.activeOrderId = o.id)
             AND NOT EXISTS (SELECT 1 FROM externaldelivery e WHERE e.orderId = o.id AND e.status <> 'cancelled')`,
@@ -150,7 +150,7 @@ export class HomeService {
     const load = (from: Date, to: Date) =>
       this.db.query<RowDataPacket[]>(
         `SELECT total, currency, status, createdAt FROM \`order\`
-          WHERE shopId = ? ${outletId === undefined ? '' : 'AND outletId = ?'}
+          WHERE awaitingPayment = 0 AND shopId = ? ${outletId === undefined ? '' : 'AND outletId = ?'}
             AND status <> 'cancelled' AND createdAt >= ? AND createdAt < ?`,
         [...params, from, to],
       );

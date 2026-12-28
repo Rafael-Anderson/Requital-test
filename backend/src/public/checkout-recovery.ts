@@ -100,7 +100,7 @@ export function describeProviderError(err: unknown): {
 // Fields that do not describe WHAT is being ordered and so must not make the same
 // attempt look like a different one: the key itself, and the marketing attribution
 // blob (a fresh consent state or click id between two submits is not a new order).
-const EXCLUDED = new Set(['idempotencyKey', 'attribution']);
+const EXCLUDED = new Set(['idempotencyKey', 'attribution', 'previousAttempt']);
 
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);

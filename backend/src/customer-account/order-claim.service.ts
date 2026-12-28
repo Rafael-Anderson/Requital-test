@@ -66,7 +66,7 @@ export class OrderClaimService {
          FROM \`order\` o
          JOIN customer me ON me.id = ? AND me.shopId = o.shopId
          JOIN shop s ON s.id = o.shopId
-        WHERE o.trackingToken = ? AND o.shopId = ?`,
+        WHERE o.awaitingPayment = 0 AND o.trackingToken = ? AND o.shopId = ?`,
       [ctx.customerId, token, ctx.shopId],
     );
     const order = rows[0];
@@ -131,7 +131,7 @@ export class OrderClaimService {
     // Greets the person on the order: the name on the account is whatever the
     // asker typed, and does not belong in someone else's inbox.
     const [named] = await this.db.query<RowDataPacket[]>(
-      `SELECT customerName FROM \`order\` WHERE id = ? AND shopId = ?`,
+      `SELECT customerName FROM \`order\` WHERE awaitingPayment = 0 AND id = ? AND shopId = ?`,
       [orders[orders.length - 1], ctx.shopId],
     );
     await this.sendLink(
@@ -185,7 +185,7 @@ export class OrderClaimService {
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT o.id FROM \`order\` o
          JOIN customer c ON c.id = o.customerId AND c.shopId = o.shopId
-        WHERE o.shopId = ? AND o.customerEmail = ? AND c.passwordHash IS NULL
+        WHERE o.awaitingPayment = 0 AND o.shopId = ? AND o.customerEmail = ? AND c.passwordHash IS NULL
         ORDER BY o.id`,
       [shopId, email],
     );

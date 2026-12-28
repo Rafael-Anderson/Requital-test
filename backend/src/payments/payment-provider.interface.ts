@@ -107,9 +107,9 @@ export interface RefundResult {
 // Fix 3a: lets the reconciliation sweep ask the gateway what actually happened to
 // a checkout session whose webhook never arrived.
 //
-// OPTIONAL on purpose. Only Stripe implements it today, and a provider that
-// cannot answer the question should not be forced to pretend it can - the sweep
-// skips any provider without it rather than guessing. Returns null when the
+// OPTIONAL on purpose: a provider that cannot answer the question should not be
+// forced to pretend it can - the sweep skips any provider without it rather than
+// guessing. Returns null when the
 // session is unknown to the gateway.
 export type CheckoutSessionOutcome =
   | { status: 'paid'; chargeReference?: string }
@@ -124,10 +124,21 @@ export interface ConnectionTestResult {
 
 export interface PaymentProvider {
   // See CheckoutSessionOutcome. Undefined on providers that cannot be polled.
+  // Tabby, Tamara and PayPal approve first and move the money when WE ask for it:
+  // their answer collects an approved payment, unless `collect` is false (the shopper
+  // has started again and must not pay twice).
   retrieveSessionOutcome?(
     sessionId: string,
     credentials?: Record<string, string> | null,
+    opts?: { collect?: boolean },
   ): Promise<CheckoutSessionOutcome | null>;
+  // Closes the payment page so nobody can pay on it any more. False when the company
+  // refused (it may just have been paid: ask again). Undefined where a page cannot be
+  // closed at all.
+  closeSession?(
+    sessionId: string,
+    credentials?: Record<string, string> | null,
+  ): Promise<boolean>;
 
   readonly name: string;
   // F8: can this provider create a session at all for a shop with these resolved

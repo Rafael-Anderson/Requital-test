@@ -125,6 +125,37 @@ export function hasCheckoutAttempt(shopSlug: string, now: number = Date.now()): 
   }
 }
 
+// The payment page this browser was last sent to, by its order's tracking code. Shared by
+// every tab, so an order placed in another tab finishes the unpaid one first and nobody
+// pays twice. Forgotten once something was really ordered.
+const UNPAID_TTL_MS = 24 * 60 * 60 * 1000;
+const unpaidKey = (shopSlug: string) => `requital_unpaid_checkout:${shopSlug}`;
+
+export function rememberUnpaidCheckout(shopSlug: string, token: string, now: number = Date.now()): void {
+  try {
+    localStorage.setItem(unpaidKey(shopSlug), JSON.stringify({ token, at: now }));
+  } catch {
+    // Blocked storage: the server still ends an unpaid checkout after half an hour.
+  }
+}
+
+export function unpaidCheckout(shopSlug: string, now: number = Date.now()): string | undefined {
+  try {
+    const stored = JSON.parse(localStorage.getItem(unpaidKey(shopSlug)) ?? "null") as { token?: string; at?: number } | null;
+    return stored?.token && /^[0-9a-f]{32}$/i.test(stored.token) && now - (stored.at ?? 0) < UNPAID_TTL_MS ? stored.token : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function forgetUnpaidCheckout(shopSlug: string): void {
+  try {
+    localStorage.removeItem(unpaidKey(shopSlug));
+  } catch {
+    // nothing to do
+  }
+}
+
 // The server's reasons an attempt is over for good (see PublicService.createOrder).
 const ENDED = new Set(["payment_unavailable", "idempotency_key_reused", "checkout_attempt_closed"]);
 export function attemptEnded(code: string | undefined): boolean {

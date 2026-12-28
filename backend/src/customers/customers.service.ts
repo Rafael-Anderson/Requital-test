@@ -157,7 +157,7 @@ export class CustomersService {
               COALESCE(SUM(IF(o.currency = ?, o.total, 0)), 0) AS lifetimeValue,
               MAX(o.createdAt) AS lastOrderDate
        FROM customer c
-       LEFT JOIN \`order\` o ON o.customerId = c.id AND o.status != 'cancelled'
+       LEFT JOIN \`order\` o ON o.awaitingPayment = 0 AND o.customerId = c.id AND o.status != 'cancelled'
        WHERE c.shopId = ? ${searchCondition}
        GROUP BY c.id
        ORDER BY ${sortColumn} ${sortDir}
@@ -170,7 +170,7 @@ export class CustomersService {
       const spent = await this.db.query<RowDataPacket[]>(
         `SELECT customerId, currency, SUM(total) AS revenue, COUNT(*) AS orders
            FROM \`order\`
-          WHERE shopId = ? AND status != 'cancelled' AND currency <> ?
+          WHERE awaitingPayment = 0 AND shopId = ? AND status != 'cancelled' AND currency <> ?
             AND customerId IN (${rows.map(() => '?').join(', ')})
           GROUP BY customerId, currency`,
         [ctx.shopId, currency, ...rows.map((r) => r.id as number)],
@@ -218,7 +218,7 @@ export class CustomersService {
     // one branch), and this endpoint is admin-only anyway (see
     // customers.controller.ts), so there's no branch-outlet filter to apply.
     const orderRows = await this.db.query<RowDataPacket[]>(
-      `SELECT * FROM \`order\` WHERE customerId = ? AND shopId = ? ORDER BY createdAt DESC`,
+      `SELECT * FROM \`order\` WHERE awaitingPayment = 0 AND customerId = ? AND shopId = ? ORDER BY createdAt DESC`,
       [id, ctx.shopId],
     );
     const orderIds = orderRows.map((o) => o.id as number);

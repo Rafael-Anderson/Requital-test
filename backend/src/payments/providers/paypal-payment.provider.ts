@@ -1,6 +1,7 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import type {
   CheckoutSession,
+  CheckoutSessionOutcome,
   CreateCheckoutSessionParams,
   PaymentProvider,
   RefundPaymentParams,
@@ -21,6 +22,15 @@ interface PayPalOrderResponse {
   id: string;
   links?: { rel: string; href: string }[];
 }
+
+interface PayPalOrderState {
+  status?: string;
+  purchase_units?: {
+    payments?: { captures?: { id: string; status?: string }[] };
+  }[];
+}
+
+const ASK_TIMEOUT_MS = 15_000;
 
 interface PayPalVerifyResponse {
   verification_status: string;
@@ -155,6 +165,56 @@ export class PayPalPaymentProvider implements PaymentProvider {
       );
     }
     return { providerReference: data.id, checkoutUrl: approveLink };
+  }
+
+  // The shopper only approves on PayPal's page; the money moves when it is captured
+  // here. PayPal-Request-Id makes a repeated capture answer the first one.
+  async retrieveSessionOutcome(
+    paypalOrderId: string,
+    credentials?: Record<string, string> | null,
+    opts: { collect?: boolean } = {},
+  ): Promise<CheckoutSessionOutcome | null> {
+    const clientId = credentials?.clientId ?? platformEnv('PAYPAL_CLIENT_ID');
+    const clientSecret =
+      credentials?.clientSecret ?? platformEnv('PAYPAL_CLIENT_SECRET');
+    if (!clientId || !clientSecret) return null;
+    const accessToken = await getAccessToken(clientId, clientSecret);
+    const headers = {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    };
+    const url = `${PAYPAL_API_URL}/v2/checkout/orders/${encodeURIComponent(paypalOrderId)}`;
+    const read = async () => {
+      const res = await outboundFetch('paypal')(url, {
+        headers,
+        signal: AbortSignal.timeout(ASK_TIMEOUT_MS),
+      });
+      // PayPal forgets an order nobody approved after a few hours.
+      if (res.status === 404) return { status: 'VOIDED' } as PayPalOrderState;
+      if (!res.ok) throw new Error(`PayPal answered ${res.status}`);
+      return (await res.json()) as PayPalOrderState;
+    };
+    let order = await read();
+    if (order.status === 'APPROVED') {
+      if (opts.collect === false) return { status: 'unpaid' };
+      const taken = await outboundFetch('paypal')(`${url}/capture`, {
+        method: 'POST',
+        headers: { ...headers, 'PayPal-Request-Id': `capture-${paypalOrderId}` },
+        signal: AbortSignal.timeout(ASK_TIMEOUT_MS),
+        body: '{}',
+      });
+      // 422: the card was refused, or somebody captured it a moment ago.
+      if (!taken.ok && taken.status !== 422)
+        throw new Error(`PayPal capture answered ${taken.status}`);
+      order = await read();
+    }
+    if (order.status === 'VOIDED') return { status: 'expired' };
+    const capture = order.purchase_units
+      ?.flatMap((u) => u.payments?.captures ?? [])
+      .find((c) => c.status === 'COMPLETED');
+    return capture
+      ? { status: 'paid', chargeReference: capture.id }
+      : { status: 'unpaid' };
   }
 
   // webhookSecret here is a JSON-encoded bundle of the shop's full

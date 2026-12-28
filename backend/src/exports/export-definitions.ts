@@ -79,7 +79,7 @@ async function spendPerCurrency(
   const sums = await db.query<RowDataPacket[]>(
     `SELECT customerId, currency, SUM(total) AS spend
        FROM \`order\`
-      WHERE shopId = ? AND status <> 'cancelled' AND customerId IN (${customers.map(() => '?').join(', ')})
+      WHERE awaitingPayment = 0 AND shopId = ? AND status <> 'cancelled' AND customerId IN (${customers.map(() => '?').join(', ')})
       GROUP BY customerId, currency
       ORDER BY currency`,
     [shopId, ...customers.map((c) => c.id as number)],
@@ -129,7 +129,7 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
            FROM customer c
            JOIN shop s ON s.id = c.shopId
            LEFT JOIN \`order\` o
-             ON o.customerId = c.id AND o.status <> 'cancelled'
+             ON o.awaitingPayment = 0 AND o.customerId = c.id AND o.status <> 'cancelled'
           WHERE c.shopId = ? ${searchSql}
           GROUP BY c.id
           ORDER BY c.id
@@ -173,8 +173,8 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
       const predicate = await loadSegmentPredicate(db, ctx.shopId, segmentId);
       const rows = await db.query<RowDataPacket[]>(
         `SELECT c.id, c.name, c.phone, c.email,
-                (SELECT COUNT(*) FROM \`order\` o WHERE o.customerId = c.id AND o.shopId = c.shopId AND o.status <> 'cancelled') AS orderCount,
-                (SELECT MAX(o.createdAt) FROM \`order\` o WHERE o.customerId = c.id AND o.shopId = c.shopId AND o.status <> 'cancelled') AS lastOrderDate
+                (SELECT COUNT(*) FROM \`order\` o WHERE o.awaitingPayment = 0 AND o.customerId = c.id AND o.shopId = c.shopId AND o.status <> 'cancelled') AS orderCount,
+                (SELECT MAX(o.createdAt) FROM \`order\` o WHERE o.awaitingPayment = 0 AND o.customerId = c.id AND o.shopId = c.shopId AND o.status <> 'cancelled') AS lastOrderDate
            FROM customer c
           WHERE c.shopId = ? AND ${predicate.sql}
           ORDER BY c.id
@@ -217,7 +217,7 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
         `SELECT o.id, o.shopOrderNumber, o.status, o.customerName, o.orderType,
                 o.paymentStatus, o.total, o.currency, o.channel, o.createdAt
            FROM \`order\` o
-          WHERE o.shopId = ? ${outletSql}
+          WHERE o.awaitingPayment = 0 AND o.shopId = ? ${outletSql}
           ORDER BY o.id DESC
           LIMIT ? OFFSET ?`,
         [ctx.shopId, ...outletParam, limit, offset],
@@ -524,7 +524,7 @@ export const EXPORT_DEFINITIONS: Record<string, ExportDefinition> = {
                 o.currency AS currency
            FROM orderitem oi
            JOIN \`order\` o ON o.id = oi.orderId
-          WHERE o.shopId = ? ${outletSql}
+          WHERE o.awaitingPayment = 0 AND o.shopId = ? ${outletSql}
           GROUP BY oi.productId, oi.productName, o.currency
           ORDER BY oi.productId, oi.productName, o.currency
           LIMIT ? OFFSET ?`,

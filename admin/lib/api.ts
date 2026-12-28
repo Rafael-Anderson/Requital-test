@@ -2877,6 +2877,11 @@ export function listAbandonedCarts() {
   return apiFetch<AbandonedCart[]>("/abandoned-carts");
 }
 
+// The ready message for one cart, checked again at this moment. Nothing is sent.
+export function abandonedCartWhatsApp(id: number) {
+  return apiFetch<{ phone: string; message: string }>(`/abandoned-carts/${id}/whatsapp`, { method: "POST" });
+}
+
 // --- Gift Cards ---
 
 export function listGiftCards() {

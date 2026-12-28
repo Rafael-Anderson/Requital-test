@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { createOrder, HttpError } from "@/lib/api";
+import { track } from "@/lib/analytics";
+import { holdRecoveredDetails } from "@/lib/recovered-details";
 import { useCheckoutForm } from "./useCheckoutForm";
+
+vi.mock("@/lib/analytics", async (original) => ({ ...(await original<object>()), track: vi.fn() }));
 
 afterEach(cleanup);
 
@@ -202,6 +206,7 @@ describe("useCheckoutForm - idempotent checkout attempts", () => {
     mockOutlets = openOutlet;
     mockQuantity = 1;
     sessionStorage.clear();
+    localStorage.clear();
   });
 
   async function submit(result: { current: ReturnType<typeof useCheckoutForm> }) {
@@ -275,5 +280,63 @@ describe("useCheckoutForm - idempotent checkout attempts", () => {
     await submit(result);
     await submit(result);
     expect(keyOf(1)).not.toBe(keyOf(0));
+  });
+
+  const TOKEN = "a".repeat(32);
+  const sent = (call: number) => vi.mocked(createOrder).mock.calls[call][1] as { previousAttempt?: string };
+  const place = (order: object, checkoutUrl: string | null) =>
+    vi.mocked(createOrder).mockResolvedValueOnce({ order: { id: 1, total: "10", currency: "AED", ...order }, checkoutUrl } as never);
+
+  it("tells the server which payment page this browser went to before, until something is ordered", async () => {
+    localStorage.setItem("requital_unpaid_checkout:test-shop", JSON.stringify({ token: TOKEN, at: Date.now() }));
+    place({ trackingToken: "b".repeat(32), paymentStatus: "unpaid" }, null);
+    place({ trackingToken: "c".repeat(32), paymentStatus: "unpaid" }, null);
+    vi.mocked(track).mockClear();
+    const { result } = renderHook(() => useCheckoutForm());
+    await submit(result);
+    expect(sent(0).previousAttempt).toBe(TOKEN);
+    expect(vi.mocked(track).mock.calls.filter(([e]) => e === "purchase")).toHaveLength(1);
+    await submit(result);
+    expect(sent(1).previousAttempt).toBeUndefined();
+  });
+
+  it("does not count a purchase twice when the server answers with the order already paid", async () => {
+    localStorage.setItem("requital_unpaid_checkout:test-shop", JSON.stringify({ token: TOKEN, at: Date.now() }));
+    place({ trackingToken: TOKEN, paymentStatus: "paid" }, null);
+    vi.mocked(track).mockClear();
+    const { result } = renderHook(() => useCheckoutForm());
+    await submit(result);
+    expect(vi.mocked(track).mock.calls.filter(([e]) => e === "purchase")).toHaveLength(0);
+    expect(localStorage.getItem("requital_unpaid_checkout:test-shop")).toBeNull();
+  });
+
+  it("starts again by itself, once, when the unpaid checkout had ended", async () => {
+    const closed = () => new HttpError("This checkout attempt has ended.", 409, "checkout_attempt_closed");
+    vi.mocked(createOrder).mockRejectedValueOnce(closed());
+    place({ trackingToken: TOKEN, paymentStatus: "unpaid" }, null);
+    const { result } = renderHook(() => useCheckoutForm());
+    await submit(result);
+    expect(createOrder).toHaveBeenCalledTimes(2);
+    expect(keyOf(1)).not.toBe(keyOf(0));
+    expect(result.current.error).toBeNull();
+    vi.mocked(createOrder).mockRejectedValueOnce(closed()).mockRejectedValueOnce(closed());
+    await submit(result);
+    expect(createOrder).toHaveBeenCalledTimes(4);
+    expect(result.current.error).toMatch(/has ended/);
+  });
+
+  it("puts back what the shopper typed when they follow a reminder's link", async () => {
+    holdRecoveredDetails("test-shop", {
+      customerName: "Sara",
+      customerPhone: "+971501112222",
+      customerEmail: null,
+      orderType: "delivery",
+      address: { address: "9 Palm Street", regionId: 3, area: "Marina", latitude: 25.1, longitude: 55.2, notes: "Gate 2" },
+    });
+    const { result } = renderHook(() => useCheckoutForm());
+    await waitFor(() => expect(result.current.customerName).toBe("Sara"));
+    expect(result.current).toMatchObject({ customerPhone: "+971501112222", customerAddress: "9 Palm Street", regionId: 3, area: "Marina", deliveryNotes: "Gate 2" });
+    expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain("Palm");
+    holdRecoveredDetails("test-shop", null);
   });
 });

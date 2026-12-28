@@ -56,6 +56,10 @@ import {
 import { getZoneMatchingMode } from '../delivery-zones/zone-matching-mode';
 import { PaymentProviderRegistry } from '../payments/payment-provider.registry';
 import { PaymentSettingsService } from '../payments/payment-settings.service';
+import {
+  UNPAID_HOLD_MINUTES,
+  UnpaidOrdersService,
+} from '../payments/unpaid-orders.service';
 import { NomodConfirmService } from '../payments/nomod/nomod-confirm.service';
 import { amountStillDue } from '../payments/payments.service';
 import type { CheckoutSession } from '../payments/payment-provider.interface';
@@ -120,7 +124,10 @@ import { DiscountsService } from '../discounts/discounts.service';
 import { OrderNotificationsService } from '../orders/order-notifications.service';
 import { TemplatesService } from '../templates/templates.service';
 import { MenuService } from '../menu/menu.service';
-import { AbandonedCartsService } from '../abandoned-carts/abandoned-carts.service';
+import {
+  AbandonedCartsService,
+  type CartItemSnapshot,
+} from '../abandoned-carts/abandoned-carts.service';
 import { GiftCardsService } from '../gift-cards/gift-cards.service';
 import { StoreCreditService } from '../store-credit/store-credit.service';
 import type { CustomerContext } from '../customer-auth/customer-context';
@@ -230,7 +237,10 @@ export function forCard(p: PublicProductResponse): PublicProductResponse {
     ...card,
     description:
       text.length > CARD_TEXT_MAX
-        ? text.slice(0, text.lastIndexOf(' ', CARD_TEXT_MAX) + 1 || CARD_TEXT_MAX)
+        ? text.slice(
+            0,
+            text.lastIndexOf(' ', CARD_TEXT_MAX) + 1 || CARD_TEXT_MAX,
+          )
         : text || null,
     collections: (p.collections as { id: number; name: string }[]).map((c) => ({
       id: c.id,
@@ -287,6 +297,8 @@ const ORDER_STAFF_COLUMNS = [
   'adminSource',
   'deliveryPhotoHiddenAt',
   'overLimit',
+  'awaitingPayment',
+  'onlinePaidAt',
 ] as const;
 
 const SHOP_TEXTS = [
@@ -365,6 +377,7 @@ export class PublicService {
     private readonly newsletterConfirm: NewsletterConfirmService,
     private readonly collectionRules: CollectionRulesService,
     private readonly nomodConfirm: NomodConfirmService,
+    private readonly unpaidOrders: UnpaidOrdersService,
     private readonly fulfilmentLimits: FulfilmentLimitsService,
     private readonly giftRecipients: GiftRecipientsService,
     private readonly arabic: ArabicContentService,
@@ -858,20 +871,20 @@ export class PublicService {
       shape === 'none'
         ? []
         : collection.collectionType === 'automated'
-        ? await this.collectionRules.availableProductIds(
-            shop.id,
-            collection.id,
-            collection.matchMode as MatchMode,
-          )
-        : (
-            await this.db.query<RowDataPacket[]>(
-              `SELECT p.id FROM product p
+          ? await this.collectionRules.availableProductIds(
+              shop.id,
+              collection.id,
+              collection.matchMode as MatchMode,
+            )
+          : (
+              await this.db.query<RowDataPacket[]>(
+                `SELECT p.id FROM product p
        JOIN productcollection pc ON pc.productId = p.id
        WHERE p.shopId = ? AND ${publicProductSql('p')} AND pc.collectionId = ?
        ORDER BY p.id ASC`,
-              [shop.id, collection.id],
-            )
-          ).map((r) => r.id as number);
+                [shop.id, collection.id],
+              )
+            ).map((r) => r.id as number);
     const [products, salesCounts] = await Promise.all([
       this.loadPublicProductsWithRelations(productIds, shop.id, outletId),
       this.loadSalesCounts(productIds),
@@ -912,7 +925,7 @@ export class PublicService {
       `SELECT oi.productId AS productId, SUM(oi.quantity) AS sold
        FROM orderitem oi
        JOIN \`order\` o ON o.id = oi.orderId
-       WHERE oi.productId IN (${productIds.map(() => '?').join(', ')}) AND o.status != 'cancelled'
+       WHERE o.awaitingPayment = 0 AND oi.productId IN (${productIds.map(() => '?').join(', ')}) AND o.status != 'cancelled'
        GROUP BY oi.productId`,
       productIds,
     );
@@ -1708,13 +1721,16 @@ export class PublicService {
     const lookup = async () =>
       this.orderInArabic(await lookupOrderView(this.db, token, shopSlug));
     const view = await lookup();
-    // A shopper polling an unpaid ONLINE order may be back from Nomod before its
-    // webhook arrived: the return page is not proof of payment, so the server asks
-    // Nomod itself (GET /v1/checkout/{id}), rate-limited per checkout. Only orders
-    // that actually have a Nomod checkout do anything. Never fails the lookup.
+    // A shopper polling an unpaid ONLINE order may be back from the payment page before
+    // its webhook arrived: the return page is not proof of payment, so the server asks
+    // the payment company itself, rate-limited per order. Never fails the lookup.
     if (view.paymentStatus === 'unpaid' && view.onlinePayment) {
       try {
-        if (await this.nomodConfirm.confirmForOrder(view.id)) {
+        if (
+          view.awaitingPayment
+            ? await this.unpaidOrders.confirm(view.id)
+            : await this.nomodConfirm.confirmForOrder(view.id)
+        ) {
           return await lookup();
         }
       } catch {
@@ -2039,6 +2055,8 @@ export class PublicService {
   ) {
     const key = dto.idempotencyKey;
     if (!key) {
+      const paid = await this.finishPreviousAttempt(shop, dto);
+      if (paid) return paid;
       return this.placeOrder(shop, dto, sessionCustomer, null, clientIp);
     }
     const fingerprint = checkoutFingerprint(
@@ -2049,6 +2067,8 @@ export class PublicService {
     );
     const replay = await this.replayCheckout(shop, key, fingerprint);
     if (replay) return replay;
+    const paid = await this.finishPreviousAttempt(shop, dto);
+    if (paid) return paid;
     try {
       return await this.placeOrder(
         shop,
@@ -2072,6 +2092,39 @@ export class PublicService {
     }
   }
 
+  // This browser went to pay online before and is ordering again (it closed the page,
+  // went back, or uses another tab). The attempt before is finished first. When it turns
+  // out to be paid and holds the same items, that order is the answer: nobody pays twice.
+  private async finishPreviousAttempt(
+    shop: ShopRow,
+    dto: CreatePublicOrderDto,
+  ) {
+    if (!dto.previousAttempt) return null;
+    const paidId = await this.unpaidOrders.finishPrevious(
+      shop.id,
+      dto.previousAttempt,
+    );
+    if (!paidId) return null;
+    const lines = await this.db.query<RowDataPacket[]>(
+      `SELECT productId, variantId, quantity FROM orderitem WHERE orderId = ?`,
+      [paidId],
+    );
+    const list = (
+      items: {
+        productId: number;
+        variantId?: number | null;
+        quantity: number;
+      }[],
+    ) =>
+      items
+        .map((i) => `${i.productId}:${i.variantId ?? 0}:${i.quantity}`)
+        .sort()
+        .join();
+    return list(lines as Parameters<typeof list>[0]) === list(dto.items)
+      ? { order: await this.checkoutOrderResponse(paidId), checkoutUrl: null }
+      : null;
+  }
+
   // The order a prior attempt with this key already created, shaped exactly like
   // the original response; null when there is none. Shop-scoped: a key is only
   // ever looked up inside the shop whose slug the request used.
@@ -2083,7 +2136,7 @@ export class PublicService {
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT id, status, paymentStatus, paymentMethod, currency, total,
               giftCardAmount, storeCreditAmount, shopOrderNumber,
-              trackingToken, idempotencyFingerprint, paymentSessionId, paymentSessionUrl,
+              trackingToken, idempotencyFingerprint, awaitingPayment, paymentSessionId, paymentSessionUrl,
               TIMESTAMPDIFF(SECOND, paymentSessionAt, NOW(3)) AS sessionAgeSeconds
          FROM \`order\` WHERE shopId = ? AND idempotencyKey = ?`,
       [shop.id, key],
@@ -2116,13 +2169,34 @@ export class PublicService {
     );
     // An unpaid online order the shopper never finished paying (closed the tab,
     // came back from the gateway with Back). Only while it is still pending and
-    // unpaid and something is still due.
+    // unpaid and something is still due. Announced to nobody: it is not an order yet.
     if (
       gatewayName &&
       row.status === 'pending' &&
       row.paymentStatus === 'unpaid' &&
       amountStillDue(row) > 0
     ) {
+      if (
+        row.awaitingPayment &&
+        (await this.unpaidOrders.nearlyOver(order.id))
+      ) {
+        const paid = await this.unpaidOrders.finishPrevious(
+          shop.id,
+          row.trackingToken as string,
+        );
+        if (paid)
+          return {
+            order: await this.checkoutOrderResponse(paid),
+            checkoutUrl: null,
+          };
+        const [now] = await this.db.query<RowDataPacket[]>(
+          `SELECT status FROM \`order\` WHERE id = ? AND shopId = ?`,
+          [order.id, shop.id],
+        );
+        if (now?.status === 'cancelled')
+          return this.settledOutcome(shop, order.id);
+        // The payment company gave no answer: its page is still the one to pay on.
+      }
       // A session is already recorded and recent: hand back the SAME open session
       // rather than minting a second payable one (if both were paid the shopper
       // would be charged twice). Only a session older than the reuse window, which
@@ -2134,7 +2208,6 @@ export class PublicService {
         row.sessionAgeSeconds !== null &&
         Number(row.sessionAgeSeconds) < SESSION_REUSE_SECONDS
       ) {
-        this.notifyOrderPlaced(shop.id, order);
         return { order, checkoutUrl: row.paymentSessionUrl as string };
       }
       const result = await this.obtainPaymentSession(
@@ -2143,9 +2216,6 @@ export class PublicService {
         gatewayName,
         amountStillDue(row),
       );
-      // A first attempt that got as far as committing but died before announcing
-      // it is announced now (a no-op if it already was).
-      this.notifyOrderPlaced(shop.id, result.order);
       return result;
     }
     // Pay on delivery / pickup (or already paid): the order committed, so announce
@@ -2746,6 +2816,21 @@ export class PublicService {
     // NULL (unknown) / a trimmed object, not a 400.
     const attributionData = sanitizeAttribution(dto.attribution);
 
+    // Sent to pay online: not an order until it is paid.
+    const awaitingPayment = Boolean(
+      this.gatewayFor(shop, dto.paymentMethod) && remainderTotal > 0,
+    );
+    const cartItems = awaitingPayment
+      ? await this.cartSnapshot(shop.id, dto, resolvedItems)
+      : [];
+    const cartIds = awaitingPayment
+      ? []
+      : await this.abandonedCartsService.openCartsOf(shop.id, {
+          phone: dto.customerPhone,
+          email: dto.customerEmail,
+          customerId: customer.id as number,
+        });
+
     const orderId = await this.db.transaction(async (conn) => {
       // The day's lock comes before every other one, and nothing holding another
       // lock ever waits for it except a move of an existing order (order first).
@@ -2837,8 +2922,8 @@ export class PublicService {
           giftCardId, giftCardCode, giftCardAmount, storeCreditAmount, total, paymentStatus, trackingToken, shopOrderNumber,
           currency, rateBaseCurrency, exchangeRate, attributionJson, addressUnverified,
           dropoffLatitude, dropoffLongitude,
-          idempotencyKey, idempotencyFingerprint, language
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          idempotencyKey, idempotencyFingerprint, language, awaitingPayment
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
               [
                 shop.id,
                 ingredientsConsumed ? new Date() : null,
@@ -2910,6 +2995,7 @@ export class PublicService {
                   : [null, null]),
                 ...idemParams,
                 shop.arabicEnabled ? requestLanguage() : 'en',
+                awaitingPayment ? 1 : 0,
               ],
             ),
           );
@@ -3010,23 +3096,34 @@ export class PublicService {
           shop.name,
           // Sold by an unpaid ONLINE order: the codes are emailed once it is paid.
           {
-            deferEmail: Boolean(
-              this.gatewayFor(shop, dto.paymentMethod) && remainderTotal > 0,
-            ),
+            deferEmail: awaitingPayment,
           },
         );
       }
 
-      // Abandoned Cart Recovery: this completion, whenever it lands, is
-      // what makes the "recovery job racing a same-window completion"
-      // scenario safe — see AbandonedCartsService.markRecovered's own
-      // comment on the CAS claim this performs.
-      await this.abandonedCartsService.markRecovered(
-        conn,
-        shop.id,
-        dto.customerPhone,
-        newOrderId,
-      );
+      if (awaitingPayment) {
+        await conn.query(
+          `INSERT INTO unpaidorder (orderId, shopId, holdUntil) VALUES (?, ?, NOW(3) + INTERVAL ${UNPAID_HOLD_MINUTES} MINUTE)`,
+          [newOrderId, shop.id],
+        );
+        // "Did not finish paying", until the payment says otherwise.
+        await this.abandonedCartsService.save(conn, shop.id, {
+          customerName: dto.customerName,
+          customerPhone: dto.customerPhone,
+          customerEmail: dto.customerEmail ?? null,
+          outletId: outlet.id,
+          items: cartItems,
+          unpaidOrderId: newOrderId,
+        });
+      } else {
+        await this.abandonedCartsService.markRecovered(
+          conn,
+          shop.id,
+          dto.customerPhone,
+          newOrderId,
+          cartIds,
+        );
+      }
 
       return newOrderId;
     });
@@ -3050,26 +3147,48 @@ export class PublicService {
     // The order has committed and holds stock, a discount use and tenders. If the
     // gateway cannot give the shopper a session, obtainPaymentSession cancels it
     // (when nothing payable exists for it) and throws a safe error; nothing has
-    // been announced yet, by design (below).
-    const result = await this.obtainPaymentSession(
-      shop,
-      order,
-      gatewayName,
-      remainderTotal,
-    );
-    // Announced only now that a payment session exists. Before F8 the customer's
-    // "we received your order" message and the merchant's new-order WhatsApp alert
-    // went out BEFORE the gateway was asked, so a gateway failure left both
-    // announcing an order that was never payable. COD / pickup orders have no such
-    // step and are announced right after commit, above.
-    this.notifyOrderPlaced(shop.id, result.order);
-    return result;
+    // been announced, by design.
+    // The customer's "we received your order", the shop's alert and the rest wait for the
+    // payment (PaymentsService.applyWebhookResult).
+    return this.obtainPaymentSession(shop, order, gatewayName, remainderTotal);
   }
 
-  // "We received your order" to the customer plus the merchant alert. Fires on
-  // order placement itself, not on payment completion, and is consistent for every
-  // payment method; for an online order it is called only after the gateway
-  // session exists (see placeOrder). Not awaited, deliberately: a slow or down
+  // The cart as its recovery link brings it back.
+  private async cartSnapshot(
+    shopId: number,
+    dto: CreatePublicOrderDto,
+    items: Awaited<ReturnType<ProductsService['resolveOrderItems']>>,
+  ): Promise<CartItemSnapshot[]> {
+    const ids = [...new Set(items.map((i) => i.product.id as number))];
+    const images = await this.db.query<RowDataPacket[]>(
+      `SELECT pi.productId, pi.url FROM productimage pi JOIN product p ON p.id = pi.productId AND p.shopId = ?
+        WHERE pi.productId IN (${ids.map(() => '?').join(', ')}) ORDER BY pi.\`order\` DESC, pi.id DESC`,
+      [shopId, ...ids],
+    );
+    const first = new Map(
+      images.map((i) => [i.productId as number, i.url as string]),
+    );
+    return items.map(
+      (
+        { product, variant, variantLabel, quantity, price },
+        idx,
+      ): CartItemSnapshot => ({
+        productId: product.id as number,
+        ...(variant && { variantId: variant.id as number }),
+        name: product.name as string,
+        ...(variantLabel && { variantLabel }),
+        price: Number(price),
+        quantity,
+        thumbnail: first.get(product.id as number) ?? '',
+        ...(Boolean(product.isGiftCard) && { isGiftCard: true }),
+        ...(dto.items[idx].note && { note: dto.items[idx].note }),
+      }),
+    );
+  }
+
+  // "We received your order" to the customer plus the merchant alert, for an order that
+  // needs no online payment. One that does is announced when it is paid
+  // (OrderNotificationsService.announcePlaced). Not awaited, deliberately: a slow or down
   // email/WhatsApp provider must never delay (or, if it throws, fail) checkout for
   // a real customer, the same fire-and-forget/.catch()-guarded discipline as
   // NotifySubscriptionsService.triggerForProduct. The order has already committed

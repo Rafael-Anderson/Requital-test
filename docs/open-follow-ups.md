@@ -80,7 +80,7 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 - Deliveroo: catalogue guidelines not met yet (own categories, allergens, age and alcohol fields) and just-in-time screen guidelines (sort by rider arrival, arrival and overdue alerts) are in `docs/integrations/deliveroo-retail.md`. Whether `{restaurant_id}` in the active-orders path is the location id is unconfirmed. Opt-in automatic confirm of scheduled orders does nothing for Retail locations. Cases where a Requital order can still differ from Deliveroo's after an item change are listed there too (section 2c).
 - noon: the acknowledgement deadline and category field names are unconfirmed (`docs/integrations/noon-marketplace.md`).
 - Salla and Zid import columns were inferred from public docs, never from a real export.
-- Provider wire formats never checked live: TikTok, Snap, Resend domains, Tabby/Tamara/PayPal failure paths.
+- Provider wire formats never checked live: TikTok, Snap, Resend domains, Tabby/Tamara/PayPal failure paths, and what Tabby, Tamara and PayPal answer about an unfinished payment.
 
 ## Arabic
 

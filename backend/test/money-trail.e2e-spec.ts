@@ -366,7 +366,9 @@ describe('Follow the money, one payment method at a time (e2e)', () => {
     const g = gateways.stripe;
     const { shop, product } = await openShop('mt-late');
     await useGateway(shop, 'stripe');
-    const orderId = await buy(shop, product.id, 2, 'card_online');
+    const orderId = await f.asPlacedBefore(
+      await buy(shop, product.id, 2, 'card_online'),
+    );
     await f
       .editItems(shop, orderId, [{ productId: product.id, quantity: 1 }])
       .expect(200);
@@ -382,7 +384,9 @@ describe('Follow the money, one payment method at a time (e2e)', () => {
     const g = gateways.stripe;
     const { shop, product } = await openShop('mt-dead');
     await useGateway(shop, 'stripe');
-    const orderId = await buy(shop, product.id, 2, 'card_online');
+    const orderId = await f.asPlacedBefore(
+      await buy(shop, product.id, 2, 'card_online'),
+    );
     await f.cancelOrder(shop, orderId).expect(201);
     const charge = await pay(g, orderId);
     expect((await moneyBack(shop, orderId)).owed).toBe('200.00');

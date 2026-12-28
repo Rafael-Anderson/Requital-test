@@ -20,4 +20,5 @@ Background: `docs/reference/customers-marketing.md`.
 - Reviews shown on a storefront need the shopper's explicit consent and the merchant's approval. Never invent one.
 - Customer WhatsApp confirmations need an approved template: free text only arrives inside a 24-hour window. The merchant alert is a separate, platform-owned account and falls back to email. Never email a driver message to the owner.
 - A gift recipient never signed up: use their details only to deliver, never for campaigns, segments or pixels. A gift's hidden prices and sender stay off every paper, message and rider screen (`docs/reference/gifts.md`).
+- A cart is recovered only by an order that is paid or placed with cash, never by a visit to a payment page. Before a reminder, email or WhatsApp, check again that this person has not ordered since. Recovered details stay in memory in the browser, never in its storage.
 - New customer-owned data joins the PDPL export and the anonymiser.

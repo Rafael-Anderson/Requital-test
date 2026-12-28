@@ -57,14 +57,17 @@ export default function NewOrderBanner() {
         setPendingCount(res.total);
         setWaitingOrders(res.total);
 
-        const fetchedIds = res.data.map((o) => o.id);
+        // An order paid online is accepted already: it rings like any new one, but does
+        // not wait for anybody.
+        const orders = [...res.data, ...(res.justPaid ?? [])];
+        const fetchedIds = orders.map((o) => o.id);
         if (seenIdsRef.current === null) {
           seenIdsRef.current = new Set(fetchedIds);
           return;
         }
         const newIds = diffNewOrderIds(seenIdsRef.current, fetchedIds);
         if (newIds.length === 0) return;
-        const arrived = res.data.filter((o) => newIds.includes(o.id));
+        const arrived = orders.filter((o) => newIds.includes(o.id));
         setNewOrders((prev) => [...prev, ...arrived.map((o) => ({ id: o.id, shopOrderNumber: o.shopOrderNumber, customerName: o.customerName }))]);
         playOrderSound();
       } catch {

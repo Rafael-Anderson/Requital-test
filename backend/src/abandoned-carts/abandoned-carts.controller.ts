@@ -1,4 +1,4 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, Param, ParseIntPipe, Post } from '@nestjs/common';
 import { AbandonedCartsService } from './abandoned-carts.service';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -15,5 +15,13 @@ export class AbandonedCartsController {
   @Get()
   findAll(@CurrentUser() ctx: TenantContext) {
     return this.abandonedCartsService.findAllForShop(ctx);
+  }
+
+  @Post(':id/whatsapp')
+  whatsapp(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.abandonedCartsService.whatsappMessage(ctx, id);
   }
 }

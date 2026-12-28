@@ -126,8 +126,8 @@ export class ReadyToSellService {
   async shops(): Promise<ShopSummary[]> {
     const rows = await this.db.query<Shop[]>(
       `SELECT s.*,
-              (SELECT MAX(o.createdAt) FROM \`order\` o WHERE o.shopId = s.id) AS lastOrderAt,
-              (SELECT MAX(o.createdAt) FROM \`order\` o WHERE o.shopId = s.id AND o.source = 'website') AS lastCheckoutAt,
+              (SELECT MAX(o.createdAt) FROM \`order\` o WHERE o.awaitingPayment = 0 AND o.shopId = s.id) AS lastOrderAt,
+              (SELECT MAX(o.createdAt) FROM \`order\` o WHERE o.awaitingPayment = 0 AND o.shopId = s.id AND o.source = 'website') AS lastCheckoutAt,
               (SELECT MAX(t.createdAt) FROM refreshtoken t JOIN user u ON u.id = t.userId
                 WHERE u.shopId = s.id) AS lastLoginAt
          FROM shop s ORDER BY s.id`,
@@ -141,8 +141,8 @@ export class ReadyToSellService {
       return kept;
     const [shop] = await this.db.query<Shop[]>(
       `SELECT s.*,
-              (SELECT MAX(o.createdAt) FROM \`order\` o WHERE o.shopId = s.id) AS lastOrderAt,
-              (SELECT MAX(o.createdAt) FROM \`order\` o WHERE o.shopId = s.id AND o.source = 'website') AS lastCheckoutAt,
+              (SELECT MAX(o.createdAt) FROM \`order\` o WHERE o.awaitingPayment = 0 AND o.shopId = s.id) AS lastOrderAt,
+              (SELECT MAX(o.createdAt) FROM \`order\` o WHERE o.awaitingPayment = 0 AND o.shopId = s.id AND o.source = 'website') AS lastCheckoutAt,
               (SELECT MAX(t.createdAt) FROM refreshtoken t JOIN user u ON u.id = t.userId
                 WHERE u.shopId = s.id) AS lastLoginAt
          FROM shop s WHERE s.id = ?`,
@@ -897,7 +897,7 @@ export class ReadyToSellService {
     const [[waiting], [late]] = await Promise.all([
       this.db.query<Row[]>(
         `SELECT COUNT(*) AS n, MIN(createdAt) AS oldest FROM \`order\`
-          WHERE shopId = ? AND status = 'pending' AND paymentAbandonedAt IS NULL AND createdAt < ?
+          WHERE awaitingPayment = 0 AND shopId = ? AND status = 'pending' AND paymentAbandonedAt IS NULL AND createdAt < ?
             AND NOT (paymentStatus = 'unpaid' AND COALESCE(paymentMethod, '') IN ('card_online', ${INDEPENDENT_ONLINE_PROVIDERS.map(() => '?').join(', ')}))`,
         [
           shop.id,
@@ -907,7 +907,7 @@ export class ReadyToSellService {
       ),
       this.db.query<Row[]>(
         `SELECT COUNT(*) AS n FROM \`order\`
-          WHERE shopId = ? AND status IN ('confirmed', 'preparing', 'out_for_delivery') AND deliveryDate < ?`,
+          WHERE awaitingPayment = 0 AND shopId = ? AND status IN ('confirmed', 'preparing', 'out_for_delivery') AND deliveryDate < ?`,
         [shop.id, new Date(now - DAY)],
       ),
     ]);

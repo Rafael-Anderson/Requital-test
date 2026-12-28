@@ -49,6 +49,8 @@ const ALLOWLIST = [
   // for its own shop.
   "delivery-zones/delivery-zones.service.ts:assertNotLastArea",
   "outlets/outlets.service.ts:validateDelivery",
+  // Private read; findAll resolved the outlet with resolveOutletFilter, and it matches shopId too.
+  "orders/orders.service.ts:justPaid",
   // Order limits. overview goes through assertOutlet (which calls assertOwnOutlet); the
   // others get the outlet their caller already resolved for this shop, or only touch rows
   // that also match the shopId.

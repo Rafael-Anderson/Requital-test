@@ -84,7 +84,7 @@ export class DashboardService {
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT currency, COALESCE(SUM(total), 0) AS revenue, COUNT(*) AS orderCount
          FROM \`order\`
-        WHERE shopId = ? AND status != 'cancelled' AND createdAt >= ? AND createdAt < ?
+        WHERE awaitingPayment = 0 AND shopId = ? AND status != 'cancelled' AND createdAt >= ? AND createdAt < ?
           ${outletId !== undefined ? 'AND outletId = ?' : ''}
         GROUP BY currency ORDER BY currency`,
       [
@@ -153,12 +153,12 @@ export class DashboardService {
       ),
       this.db.query<RowDataPacket[]>(
         `SELECT COUNT(*) AS c FROM \`order\`
-         WHERE shopId = ? ${outletConditionSql} AND createdAt >= ? AND createdAt < ?`,
+         WHERE awaitingPayment = 0 AND shopId = ? ${outletConditionSql} AND createdAt >= ? AND createdAt < ?`,
         [ctx.shopId, ...outletParam, from, toExclusive],
       ),
       this.db.query<RowDataPacket[]>(
         `SELECT status, COUNT(*) AS c FROM \`order\`
-         WHERE shopId = ? ${outletConditionSql} AND createdAt >= ? AND createdAt < ?
+         WHERE awaitingPayment = 0 AND shopId = ? ${outletConditionSql} AND createdAt >= ? AND createdAt < ?
          GROUP BY status`,
         [ctx.shopId, ...outletParam, from, toExclusive],
       ),
@@ -168,13 +168,13 @@ export class DashboardService {
       // it, not just that they ordered again during it.
       this.db.query<RowDataPacket[]>(
         `SELECT customerPhone, MIN(createdAt) AS firstOrder FROM \`order\`
-         WHERE shopId = ? ${outletConditionSql}
+         WHERE awaitingPayment = 0 AND shopId = ? ${outletConditionSql}
          GROUP BY customerPhone`,
         [ctx.shopId, ...outletParam],
       ),
       this.db.query<RowDataPacket[]>(
         `SELECT channel, COUNT(*) AS c FROM \`order\`
-         WHERE shopId = ? ${outletConditionSql} AND status != 'cancelled' AND createdAt >= ? AND createdAt < ?
+         WHERE awaitingPayment = 0 AND shopId = ? ${outletConditionSql} AND status != 'cancelled' AND createdAt >= ? AND createdAt < ?
          GROUP BY channel`,
         [ctx.shopId, ...outletParam, from, toExclusive],
       ),
@@ -183,7 +183,7 @@ export class DashboardService {
       // this endpoint used before outlets were built.
       this.db.query<RowDataPacket[]>(
         `SELECT outletId, COUNT(*) AS c FROM \`order\`
-         WHERE shopId = ? ${outletConditionSql} AND createdAt >= ? AND createdAt < ?
+         WHERE awaitingPayment = 0 AND shopId = ? ${outletConditionSql} AND createdAt >= ? AND createdAt < ?
          GROUP BY outletId`,
         [ctx.shopId, ...outletParam, from, toExclusive],
       ),
@@ -199,7 +199,7 @@ export class DashboardService {
         `SELECT COUNT(*) AS c, COALESCE(SUM(s.rating), 0) AS total
            FROM surveyresponse s
            JOIN \`order\` o ON o.id = s.orderId AND o.shopId = s.shopId
-          WHERE s.shopId = ? AND o.shopId = ?
+          WHERE o.awaitingPayment = 0 AND s.shopId = ? AND o.shopId = ?
             AND s.respondedAt IS NOT NULL AND s.rating IS NOT NULL
             AND o.createdAt >= ? AND o.createdAt < ?
             ${outletId !== undefined ? 'AND o.outletId = ?' : ''}`,
@@ -324,7 +324,7 @@ export class DashboardService {
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT TIMESTAMPDIFF(MINUTE, ?, createdAt) DIV 15 AS quarter, SUM(total) AS revenue
        FROM \`order\`
-       WHERE shopId = ? AND currency = ? AND status != 'cancelled'
+       WHERE awaitingPayment = 0 AND shopId = ? AND currency = ? AND status != 'cancelled'
          AND createdAt >= ? AND createdAt < ?
          ${outletFilter}
        GROUP BY quarter
@@ -392,7 +392,7 @@ export class DashboardService {
               SUM(oi.quantity) AS unitsSold
        FROM orderitem oi
        JOIN \`order\` o ON o.id = oi.orderId
-       WHERE o.shopId = ? AND o.currency = ? AND o.status != 'cancelled'
+       WHERE o.awaitingPayment = 0 AND o.shopId = ? AND o.currency = ? AND o.status != 'cancelled'
          AND o.createdAt >= ? AND o.createdAt < ?
          ${outletFilter}
        GROUP BY oi.productId
@@ -466,7 +466,7 @@ export class DashboardService {
       this.db.query<RowDataPacket[]>(
         `SELECT o.id, o.status, o.total, o.currency, o.createdAt
            FROM \`order\` o
-          WHERE o.shopId = ? ${outletSqlAliased}
+          WHERE o.awaitingPayment = 0 AND o.shopId = ? ${outletSqlAliased}
             AND o.createdAt >= DATE_SUB(?, INTERVAL 1 DAY)
             AND o.createdAt < DATE_ADD(?, INTERVAL 2 DAY)`,
         [ctx.shopId, ...outletParam, windowStart, windowStart],
@@ -474,7 +474,7 @@ export class DashboardService {
       this.db.query<RowDataPacket[]>(
         `SELECT deliveryTimeSlot, COUNT(*) AS c
            FROM \`order\`
-          WHERE shopId = ? ${outletSql}
+          WHERE awaitingPayment = 0 AND shopId = ? ${outletSql}
             AND status <> 'cancelled'
             AND DATE(deliveryDate) = ?
           GROUP BY deliveryTimeSlot

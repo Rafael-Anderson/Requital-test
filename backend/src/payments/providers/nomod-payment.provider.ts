@@ -123,6 +123,15 @@ export class NomodPaymentProvider implements PaymentProvider {
     }
   }
 
+  async closeSession(
+    sessionId: string,
+    credentials?: Record<string, string> | null,
+  ): Promise<boolean> {
+    const creds = nomodCredentials(credentials ?? null);
+    if (!creds) throw new PaymentProviderNotConfiguredException('Nomod');
+    return this.client.deleteCheckout(creds, sessionId);
+  }
+
   // Webhooks do not come through here: Nomod's Standard Webhooks need three headers
   // and a per-shop token route, handled by NomodWebhookService. This route-agnostic
   // hook is never reached for Nomod.

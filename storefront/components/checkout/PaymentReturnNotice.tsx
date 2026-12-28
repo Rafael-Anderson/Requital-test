@@ -8,10 +8,9 @@ const subscribe = () => () => {};
 
 // The payment gateway's cancel link returns the shopper to /checkout?orderId=<n>
 // with their cart intact. If this tab really did just submit a checkout (it holds
-// that attempt's key), say what happened and what to do: the order is saved, so
-// submitting the same details again goes back to payment for that same order
-// instead of placing a second one (the server answers the same key with the same
-// order). Without the key (another tab or browser) there is nothing to claim, so
+// that attempt's key), say what happened and what to do. Submitting again is safe: the
+// server finishes the unpaid checkout first, or hands back the same payment page.
+// Without the key (another tab or browser) there is nothing to claim, so
 // nothing is shown. Read through useSyncExternalStore: it needs the URL and
 // sessionStorage, which the server render cannot see.
 export default function PaymentReturnNotice({ shopSlug }: { shopSlug: string }) {
@@ -37,7 +36,7 @@ export default function PaymentReturnNotice({ shopSlug }: { shopSlug: string }) 
         : t("Your payment was not completed.");
   return (
     <p role="status" className="theme-round-md border border-stroke p-3 mb-4 text-sm">
-      {lead} {t("Your order is saved, so you will not be charged twice or placed twice. Review your details and continue to payment below.")}
+      {lead} {t("No order has been placed yet. Check your details and pay below, or choose another way to pay.")}
     </p>
   );
 }

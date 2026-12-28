@@ -44,6 +44,9 @@ export interface PublicOrderView {
   // True when the payment method is an online one (a card/BNPL gateway), so a
   // still-unpaid order is "waiting for the gateway" rather than "pay later".
   onlinePayment: boolean;
+  // Sent to pay online and not paid yet: not an order. With status 'cancelled' its half
+  // hour is over and the shopper starts again.
+  awaitingPayment: boolean;
   // A gateway reported this order's payment as failed and it is still unpaid.
   paymentFailed: boolean;
   deliveryDate: string | null; // YYYY-MM-DD
@@ -115,7 +118,7 @@ export async function lookupOrderView(
                 o.customerName, o.receiverName, o.receiverPhone, o.isGift, o.giftHidePrices, o.giftHideSender, o.customerAddress, o.regionId, o.area,
                 DATE_FORMAT(o.deliveryDate, '%Y-%m-%d') AS deliveryDate,
                 o.deliveryTimeSlot, o.orderType, o.paymentMethod, o.status,
-                o.paymentStatus, o.deliveryFee, o.taxAmount, o.discountCode,
+                o.paymentStatus, o.awaitingPayment, o.deliveryFee, o.taxAmount, o.discountCode,
                 o.discountAmount, o.giftCardAmount, o.storeCreditAmount,
                 o.total, o.currency, o.createdAt,
                 s.name AS shopName, s.showDeliveryTime, s.estimatedDeliveryTimeFrom,
@@ -229,6 +232,7 @@ export async function lookupOrderView(
     onlinePayment: ONLINE_PAYMENT_METHODS.includes(
       order.paymentMethod as string,
     ),
+    awaitingPayment: Boolean(order.awaitingPayment),
     // Only the LATEST gateway report counts: a failure followed by a retry is
     // not a failed order.
     paymentFailed: failedRows[0]?.status === 'failed',

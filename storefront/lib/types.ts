@@ -555,6 +555,8 @@ export interface CreateOrderPayload {
   giftHideSender?: boolean;
   recipientId?: number;
   saveRecipient?: boolean;
+  // The payment page this browser went to before and may not have finished.
+  previousAttempt?: string;
   // Captured from ?ref=<code> and persisted — see lib/referral.ts. An
   // unknown/expired/blocked code is silently ignored server-side, never
   // blocks checkout.
@@ -597,10 +599,27 @@ export interface OrderResult {
   // purchase event must report - not whatever the shop is set to today.
   currency: string;
   status: string;
+  paymentStatus?: string;
   customerName: string;
   // Short code the customer needs to look their order up later — there's no
   // login system, so this (not the sequential order id) is the credential.
   trackingToken: string | null;
+}
+
+// What a recovery link brings back about the buyer (GET /public/abandoned-carts/recover).
+export interface RecoveredDetails {
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string | null;
+  orderType: string | null;
+  address: {
+    address: string;
+    regionId: number | null;
+    area: string | null;
+    latitude: number | null;
+    longitude: number | null;
+    notes: string | null;
+  } | null;
 }
 
 export interface CreateOrderResponse {
@@ -633,6 +652,8 @@ export interface OrderLookupResult {
   paymentStatus: string;
   // An online (card / BNPL) method: an unpaid order is waiting on the gateway.
   onlinePayment: boolean;
+  // Sent to pay and not paid yet, so not an order. Cancelled as well = its time is over.
+  awaitingPayment?: boolean;
   // A gateway reported a failed payment and the order is still unpaid.
   paymentFailed: boolean;
   // YYYY-MM-DD
@@ -774,6 +795,8 @@ export interface ValidateGiftCardResult {
 }
 
 export interface AbandonedCartItemInput {
+  isGiftCard?: boolean;
+  note?: string;
   productId: number;
   variantId?: number;
   name: string;

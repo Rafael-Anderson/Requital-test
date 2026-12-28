@@ -8,6 +8,7 @@ import type { RowDataPacket } from 'mysql2/promise';
 import { AppModule } from '../src/app.module';
 import { DatabaseService } from '../src/database/database.service';
 import { PaymentProviderRegistry } from '../src/payments/payment-provider.registry';
+import { UnpaidOrdersService } from '../src/payments/unpaid-orders.service';
 import { PaymentReconciliationService } from '../src/payments/payment-reconciliation.service';
 import type {
   CheckoutSession,
@@ -790,10 +791,10 @@ describe('Analytics pixels, Meta CAPI and order attribution (e2e)', () => {
       const orderId = body<OrderResponse>(res).order.id;
       expect(await jobsFor(orderId)).toHaveLength(0);
       await db.execute(
-        `UPDATE \`order\` SET createdAt = DATE_SUB(NOW(), INTERVAL 45 MINUTE) WHERE id = ?`,
+        `UPDATE unpaidorder SET createdAt = DATE_SUB(NOW(), INTERVAL 10 MINUTE) WHERE orderId = ?`,
         [orderId],
       );
-      await reconciliation.runSweep();
+      await app.get(UnpaidOrdersService).sweep(shop.shopId);
       expect(await jobsFor(orderId)).toHaveLength(1);
     });
 

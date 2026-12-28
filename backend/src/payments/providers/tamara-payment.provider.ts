@@ -1,6 +1,7 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import type {
   CheckoutSession,
+  CheckoutSessionOutcome,
   CreateCheckoutSessionParams,
   PaymentProvider,
   WebhookResult,
@@ -14,6 +15,7 @@ import { outboundFetch } from '../../common/outbound-guard';
 
 const logger = createLogger('TamaraPaymentProvider');
 const DEFAULT_TAMARA_API_URL = 'https://api-sandbox.tamara.co';
+const ASK_TIMEOUT_MS = 15_000;
 
 interface TamaraCheckoutResponse {
   order_id: string;
@@ -103,9 +105,60 @@ export class TamaraPaymentProvider implements PaymentProvider {
       );
     }
     return {
-      providerReference: data.checkout_id,
+      // Tamara's own order id: what the payment is asked about later.
+      providerReference: data.order_id ?? data.checkout_id,
       checkoutUrl: data.checkout_url,
     };
+  }
+
+  // 'approved' means the shopper is done and Tamara waits for the shop to accept
+  // ("authorise"); asking twice answers the same.
+  async retrieveSessionOutcome(
+    tamaraOrderId: string,
+    credentials?: Record<string, string> | null,
+  ): Promise<CheckoutSessionOutcome | null> {
+    const apiToken = credentials?.apiToken ?? platformEnv('TAMARA_TOKEN');
+    if (!apiToken) return null;
+    const apiUrl =
+      credentials?.apiUrl ??
+      process.env.TAMARA_API_URL ??
+      DEFAULT_TAMARA_API_URL;
+    const headers = {
+      Authorization: `Bearer ${apiToken}`,
+      'Content-Type': 'application/json',
+    };
+    const url = `${apiUrl}/orders/${encodeURIComponent(tamaraOrderId)}`;
+    const res = await outboundFetch('tamara')(url, {
+      headers,
+      signal: AbortSignal.timeout(ASK_TIMEOUT_MS),
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`Tamara answered ${res.status}`);
+    const order = (await res.json()) as { status?: string };
+    switch ((order.status ?? '').toLowerCase()) {
+      case 'approved': {
+        const accepted = await outboundFetch('tamara')(`${url}/authorise`, {
+          method: 'POST',
+          headers,
+          signal: AbortSignal.timeout(ASK_TIMEOUT_MS),
+        });
+        if (!accepted.ok)
+          throw new Error(`Tamara authorisation answered ${accepted.status}`);
+        return { status: 'paid', chargeReference: tamaraOrderId };
+      }
+      case 'authorised':
+      case 'partially_captured':
+      case 'fully_captured':
+        return { status: 'paid', chargeReference: tamaraOrderId };
+      case 'declined':
+      case 'expired':
+      case 'canceled':
+        return { status: 'expired' };
+      case 'new':
+        return { status: 'unpaid' };
+      default:
+        return null;
+    }
   }
 
   parseWebhookEvent(

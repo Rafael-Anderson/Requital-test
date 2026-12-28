@@ -126,6 +126,9 @@ export interface OrderRow {
   paidAmount?: string | null;
   paymentSessionAmount?: string | null;
   paymentAbandonedAt: Date | null;
+  // 1 = sent to pay online and not paid: not an order yet (payments.md).
+  awaitingPayment: boolean;
+  onlinePaidAt: Date | null;
 }
 
 export interface MapsErrorLogRow {
@@ -1580,6 +1583,9 @@ export interface AbandonedcartRow {
   recoverToken: string;
   recoveryEmailSentAt: Date | null;
   recoveredOrderId: number | null;
+  unpaidOrderId: number | null;
+  unpaidAt: Date | null;
+  whatsappOpenedAt: Date | null;
 }
 
 export interface GiftcardRow {
@@ -1767,6 +1773,18 @@ export interface MetafieldvalueRow {
 
 // Per-order check state for the payment reconciliation sweep (migration
 // 20261009100000). Operational only: never selected into an API response.
+// What an unpaid online checkout still holds (payments/unpaid-orders.service.ts).
+export interface UnpaidorderRow {
+  orderId: number;
+  shopId: number;
+  holdUntil: Date;
+  lastCheckedAt: Date | null;
+  releasedAt: Date | null;
+  replacedAt: Date | null;
+  settledAt: Date | null;
+  createdAt: Date;
+}
+
 export interface PaymentreconciliationRow {
   orderId: number;
   shopId: number;
