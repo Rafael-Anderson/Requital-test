@@ -21,6 +21,8 @@ const DEFAULTS: PosSettings = {
   cashierCustomItems: false,
   cashierRefunds: false,
   receiptFooter: null,
+  serviceChargePercent: 0,
+  waiterPayments: false,
 };
 
 // Who may use the till, at which branch, and what the owner allows a cashier.
@@ -76,7 +78,8 @@ export class PosAccessService {
 
   async settings(shopId: number): Promise<PosSettings> {
     const rows = await this.db.query<(PossettingRow & RowDataPacket)[]>(
-      `SELECT mode, cashierMaxDiscountPercent, cashierCustomItems, cashierRefunds, receiptFooter
+      `SELECT mode, cashierMaxDiscountPercent, cashierCustomItems, cashierRefunds, receiptFooter,
+              serviceChargePercent, waiterPayments
          FROM possetting WHERE shopId = ?`,
       [shopId],
     );
@@ -87,6 +90,8 @@ export class PosAccessService {
       cashierMaxDiscountPercent: Number(row.cashierMaxDiscountPercent),
       cashierCustomItems: Boolean(row.cashierCustomItems),
       cashierRefunds: Boolean(row.cashierRefunds),
+      serviceChargePercent: Number(row.serviceChargePercent),
+      waiterPayments: Boolean(row.waiterPayments),
     };
   }
 
@@ -103,12 +108,16 @@ export class PosAccessService {
         dto.receiptFooter === undefined
           ? before.receiptFooter
           : dto.receiptFooter.trim() || null,
+      serviceChargePercent:
+        dto.serviceChargePercent ?? before.serviceChargePercent,
+      waiterPayments: dto.waiterPayments ?? before.waiterPayments,
     };
     await this.db.execute(
-      `INSERT INTO possetting (shopId, mode, cashierMaxDiscountPercent, cashierCustomItems, cashierRefunds, receiptFooter)
-       VALUES (?, ?, ?, ?, ?, ?) AS n
+      `INSERT INTO possetting (shopId, mode, cashierMaxDiscountPercent, cashierCustomItems, cashierRefunds, receiptFooter, serviceChargePercent, waiterPayments)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?) AS n
        ON DUPLICATE KEY UPDATE mode = n.mode, cashierMaxDiscountPercent = n.cashierMaxDiscountPercent,
-         cashierCustomItems = n.cashierCustomItems, cashierRefunds = n.cashierRefunds, receiptFooter = n.receiptFooter`,
+         cashierCustomItems = n.cashierCustomItems, cashierRefunds = n.cashierRefunds, receiptFooter = n.receiptFooter,
+         serviceChargePercent = n.serviceChargePercent, waiterPayments = n.waiterPayments`,
       [
         ctx.shopId,
         next.mode,
@@ -116,6 +125,8 @@ export class PosAccessService {
         next.cashierCustomItems,
         next.cashierRefunds,
         next.receiptFooter,
+        next.serviceChargePercent,
+        next.waiterPayments,
       ],
     );
     await this.auditLog.logCtx(ctx, {
@@ -130,12 +141,26 @@ export class PosAccessService {
 
   // What this person may do at the till. NULL percent: any discount.
   can(ctx: TenantContext, s: PosSettings) {
-    const cashier = ctx.role === 'cashier';
+    const waiter = ctx.role === 'waiter';
+    const cashier = ctx.role === 'cashier' || waiter;
     return {
-      discountMaxPercent: cashier ? s.cashierMaxDiscountPercent : null,
-      customItems: !cashier || s.cashierCustomItems,
-      refund: !cashier || s.cashierRefunds,
+      // A waiter takes orders. Money, discounts and customers are for the till.
+      pay: !waiter || s.waiterPayments,
+      discount: !waiter,
+      discountMaxPercent: waiter
+        ? 0
+        : cashier
+          ? s.cashierMaxDiscountPercent
+          : null,
+      customers: !waiter,
+      sales: !waiter,
+      till: !waiter,
+      customItems: !cashier || (s.cashierCustomItems && !waiter),
+      refund: !cashier || (s.cashierRefunds && !waiter),
+      // Taking the service charge off a bill.
+      service: !cashier,
       settings: ['admin', 'manager'].includes(ctx.role),
+      floor: ['admin', 'manager', 'branch'].includes(ctx.role),
       tills: ['admin', 'manager', 'branch'].includes(ctx.role),
       dayReport: !cashier,
     };
@@ -158,6 +183,7 @@ export class PosAccessService {
     const shop = shops[0];
     return {
       mode: settings.mode,
+      serviceChargePercent: settings.serviceChargePercent,
       currency: shop.currency as string,
       taxInclusive: Boolean(shop.taxInclusive),
       shopName: (shop.displayName as string | null) || (shop.name as string),

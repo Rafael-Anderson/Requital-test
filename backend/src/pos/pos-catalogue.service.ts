@@ -6,6 +6,7 @@ import { CollectionRulesService } from '../collections/collection-rules.service'
 import { buildVariantLabel } from '../products/variant-generator';
 import type { TenantContext } from '../common/tenant-context';
 import { PosAccessService } from './pos-access.service';
+import { PosChoicesService } from './pos-choices.service';
 
 // More than this and the till says to use the search on the product pages instead of
 // sending a list a cheap tablet cannot hold.
@@ -26,6 +27,7 @@ export class PosCatalogueService {
     private readonly products: ProductsService,
     private readonly collectionRules: CollectionRulesService,
     private readonly access: PosAccessService,
+    private readonly choices: PosChoicesService,
   ) {}
 
   async list(ctx: TenantContext, requestedOutletId?: number) {
@@ -41,7 +43,13 @@ export class PosCatalogueService {
     const list = rows.slice(0, MAX_TILL_PRODUCTS);
     const ids = list.map((p) => p.id as number);
     if (!ids.length)
-      return { outletId, products: [], categories: [], tooMany: false };
+      return {
+        outletId,
+        products: [],
+        categories: [],
+        choices: [],
+        tooMany: false,
+      };
     const marks = ids.map(() => '?').join(', ');
     const [variants, stock, manual, automated, collections] = await Promise.all(
       [
@@ -156,9 +164,26 @@ export class PosCatalogueService {
         },
       ];
     });
+    const choices = await this.choices.groups(ctx.shopId);
     return {
       outletId,
-      products,
+      products: products.map((p) => ({
+        ...p,
+        choices: choices
+          .filter((g) => g.productIds.includes(p.id))
+          .map((g) => g.id),
+      })),
+      choices: choices
+        .filter((g) => g.productIds.length)
+        .map((g) => ({
+          id: g.id,
+          name: g.name,
+          min: g.minPick,
+          max: g.maxPick,
+          choices: g.choices
+            .filter((c) => c.available)
+            .map((c) => ({ id: c.id, name: c.label, price: c.extraPrice })),
+        })),
       categories: collections
         .filter((c) => used.has(c.id as number))
         .map((c) => ({ id: c.id as number, name: c.name as string })),

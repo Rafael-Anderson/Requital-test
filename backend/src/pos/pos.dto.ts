@@ -69,7 +69,21 @@ export const STEP_TYPES = [
   'label',
   'customer',
   'discount',
+  'course',
+  'guests',
+  'service',
 ] as const;
+
+export class PickDto {
+  @IsInt()
+  @IsPositive()
+  id: number;
+
+  @IsInt()
+  @IsPositive()
+  @Max(20)
+  quantity: number;
+}
 
 export class PosStepDto {
   @Matches(KEY_SHAPE)
@@ -98,6 +112,31 @@ export class PosStepDto {
   @IsPositive()
   @Max(MAX_LINE_QUANTITY)
   quantity?: number;
+
+  // add: the answers to the questions this product asks
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(40)
+  @ValidateNested({ each: true })
+  @Type(() => PickDto)
+  picks?: PickDto[];
+
+  // add, course. NULL: right away.
+  @IsOptional()
+  @IsIn([1, 2, 3])
+  course?: number | null;
+
+  // guests
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(500)
+  guests?: number;
+
+  // service: charge it on this bill, or not
+  @IsOptional()
+  @IsBoolean()
+  on?: boolean;
 
   // change: how many more (or fewer), never "the quantity is now".
   @IsOptional()
@@ -275,6 +314,16 @@ export class PosSettingsDto {
   @IsString()
   @MaxLength(255)
   receiptFooter?: string;
+
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(50)
+  serviceChargePercent?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  waiterPayments?: boolean;
 }
 
 export class TillDto {
@@ -361,4 +410,186 @@ export class DayQueryDto extends OutletQueryDto {
   @IsOptional()
   @IsCalendarDay()
   date?: string;
+}
+
+// ------------------------------------------------------------------ restaurant
+
+export const PLAN_WIDTH = 12;
+export const PLAN_HEIGHT = 40;
+
+export class PlanTableDto {
+  // None: a new table.
+  @IsOptional()
+  @IsInt()
+  @IsPositive()
+  id?: number;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(12)
+  name: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  seats: number;
+
+  @IsIn(['square', 'round'])
+  shape: 'square' | 'round';
+
+  @IsInt()
+  @Min(0)
+  @Max(PLAN_WIDTH - 2)
+  x: number;
+
+  @IsInt()
+  @Min(0)
+  @Max(PLAN_HEIGHT - 2)
+  y: number;
+
+  @IsInt()
+  @Min(2)
+  @Max(PLAN_WIDTH)
+  w: number;
+
+  @IsInt()
+  @Min(2)
+  @Max(PLAN_WIDTH)
+  h: number;
+}
+
+export class PlanFloorDto {
+  @IsOptional()
+  @IsInt()
+  @IsPositive()
+  id?: number;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(40)
+  name: string;
+
+  @IsArray()
+  @ArrayMaxSize(150)
+  @ValidateNested({ each: true })
+  @Type(() => PlanTableDto)
+  tables: PlanTableDto[];
+}
+
+export class PlanDto {
+  @IsInt()
+  @IsPositive()
+  outletId: number;
+
+  @IsArray()
+  @ArrayMaxSize(12)
+  @ValidateNested({ each: true })
+  @Type(() => PlanFloorDto)
+  floors: PlanFloorDto[];
+}
+
+export class OpenTableDto {
+  // The key of the bill, if the table has none yet.
+  @Matches(KEY_SHAPE)
+  key: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(500)
+  guests?: number;
+}
+
+export class TabTablesDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(20)
+  @IsInt({ each: true })
+  tableIds: number[];
+}
+
+class SplitLineDto {
+  @Matches(KEY_SHAPE)
+  line: string;
+
+  @IsInt()
+  @IsPositive()
+  quantity: number;
+}
+
+export class SplitTabDto {
+  // The key of the new bill. The same key again changes nothing.
+  @Matches(KEY_SHAPE)
+  key: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => SplitLineDto)
+  lines: SplitLineDto[];
+}
+
+export class JoinTabDto {
+  // The bill that is added to this one.
+  @Matches(KEY_SHAPE)
+  from: string;
+}
+
+export class ChoiceDto {
+  @IsOptional()
+  @IsInt()
+  @IsPositive()
+  id?: number;
+
+  @IsOptional()
+  @IsInt()
+  @IsPositive()
+  productId?: number;
+
+  @IsOptional()
+  @IsInt()
+  @IsPositive()
+  variantId?: number;
+
+  // Instead of a product.
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  name?: string;
+
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0)
+  @Max(1_000_000)
+  extraPrice: number;
+}
+
+export class ChoiceGroupDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(60)
+  name: string;
+
+  @IsInt()
+  @Min(0)
+  @Max(20)
+  minPick: number;
+
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  maxPick: number;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(60)
+  @ValidateNested({ each: true })
+  @Type(() => ChoiceDto)
+  choices: ChoiceDto[];
+
+  @IsArray()
+  @ArrayMaxSize(1000)
+  @IsInt({ each: true })
+  productIds: number[];
 }

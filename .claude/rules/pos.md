@@ -2,7 +2,7 @@
 paths:
   - "backend/src/pos/**"
   - "admin/{app,components}/pos/**"
-  - "admin/lib/{pos-types,pos-receipt,till,useTill,useDrawer,cash-count}*"
+  - "admin/lib/{pos-types,pos-receipt,till,useTill,useDrawer,cash-count,floor-plan}*"
 ---
 # Point of sale
 
@@ -18,3 +18,8 @@ Plan, stages and limits: `docs/plans/point-of-sale.md`. Off per shop (`point_of_
 - Card payments are recorded by staff after the shop's own machine approves. Never ask for a card number.
 - Every payment and refund names the open till it belongs to (`shiftId`) and holds it with `PosShiftsService.hold`, so none can slip into a till being closed. One open shift per till: `posshift.openTillId` is unique.
 - A cashier never gets expected amounts before counting (`hidden` in the report). Keep it so in anything new that shows a till.
+- Tables: `PosTablesService` locks the table rows first (lowest id first), then the bills. One table, one bill, except after a split. Everything there needs the internet.
+- What is chosen with an item is a child line (`parentId`, `perParent`): it moves, splits and goes with its parent and cannot be changed by itself.
+- The pool counts found rows, so `affectedRows` is 1 for a duplicate too: look for the line key inside the lock before inserting.
+- The service charge is worked out by the server for bills at a table only, and becomes one order line without a product.
+- A waiter sees the tables and nothing else. A new screen or amount for them is a decision, not a default.

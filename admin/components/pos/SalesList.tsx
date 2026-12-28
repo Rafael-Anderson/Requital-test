@@ -172,9 +172,9 @@ function Sale({ saleKey, outletId, onChanged }: { saleKey: string; outletId: num
         <ul className="my-3 divide-y divide-border-light border-y border-border-light dark:divide-white/5 dark:border-white/5">
           {sale.lines.map((l) => (
             <li key={l.id} className="flex items-start gap-3 py-2.5 text-base">
-              <span className={`w-7 shrink-0 tabular-nums font-bold ${TITLE}`}>{l.quantity}</span>
+              <span className={`w-7 shrink-0 tabular-nums font-bold ${TITLE} ${l.chosen ? "ms-7" : ""}`}>{l.quantity}</span>
               <span className="min-w-0 flex-1">
-                <span className={`block font-semibold ${TITLE}`}>{l.name}</span>
+                <span className={`block ${l.chosen ? "" : "font-semibold"} ${TITLE}`}>{l.name}</span>
                 {[l.variantLabel, l.note].filter(Boolean).map((t) => (
                   <span key={t} className={`block text-[15px] ${SOFT}`}>{t}</span>
                 ))}
@@ -256,6 +256,18 @@ const REASONS = [
   ["other", "Other"],
 ] as const;
 
+/** What was chosen with an item comes back with it. It can still be changed by itself. */
+export function takeBack(lines: Pick<PosSale["lines"][number], "id" | "quantity" | "returned" | "chosen">[], take: Record<number, number>, id: number, n: number) {
+  const next = { ...take, [id]: n };
+  const at = lines.findIndex((l) => l.id === id);
+  if (lines[at].chosen) return next;
+  for (const l of lines.slice(at + 1)) {
+    if (!l.chosen) break;
+    next[l.id] = Math.min(l.quantity - l.returned, (l.quantity / lines[at].quantity) * n);
+  }
+  return next;
+}
+
 function Refund({ sale, outletId, onClose, onDone }: { sale: PosSale; outletId: number; onClose: () => void; onDone: (r: { amount: string; currency: string; method: PosMethod }) => void }) {
   const [take, setTake] = useState<Record<number, number>>({});
   const [reason, setReason] = useState<string>("");
@@ -298,15 +310,15 @@ function Refund({ sale, outletId, onClose, onDone }: { sale: PosSale; outletId: 
             const most = l.quantity - l.returned;
             return (
               <li key={l.id} className="flex items-center gap-1">
-                <span className={`min-w-0 flex-1 text-base font-semibold ${TITLE}`}>
+                <span className={`min-w-0 flex-1 text-base ${l.chosen ? "ps-4" : "font-semibold"} ${TITLE}`}>
                   {l.name}
                   {l.variantLabel && <span className={`font-normal ${SOFT}`}> {l.variantLabel}</span>}
                 </span>
-                <RoundButton label={`One less ${l.name}`} icon={Minus} disabled={n === 0 || !!again} onClick={() => setTake({ ...take, [l.id]: n - 1 })} tone="tint" />
+                <RoundButton label={`One less ${l.name}`} icon={Minus} disabled={n === 0 || !!again} onClick={() => setTake(takeBack(sale.lines, take, l.id, n - 1))} tone="tint" />
                 <span className={`w-14 text-center text-base font-bold tabular-nums ${TITLE}`}>
                   {n} of {most}
                 </span>
-                <RoundButton label={`One more ${l.name}`} icon={Plus} disabled={n === most || !!again} onClick={() => setTake({ ...take, [l.id]: n + 1 })} tone="tint" />
+                <RoundButton label={`One more ${l.name}`} icon={Plus} disabled={n === most || !!again} onClick={() => setTake(takeBack(sale.lines, take, l.id, n + 1))} tone="tint" />
               </li>
             );
           })}

@@ -8,7 +8,7 @@ import { MAIN, PLAIN, SOFT, TITLE } from "@/components/phone/look";
 import { CHOICE, FIELD, chosen, typedNumber } from "@/components/pos/parts";
 import { pos } from "@/lib/api";
 import type { Bill } from "@/lib/till";
-import type { PosPerson, PosProduct, PosStart, PosVariant } from "@/lib/pos-types";
+import { COURSES, type PosChoiceGroup, type PosPerson, type PosPick, type PosProduct, type PosStart, type PosVariant } from "@/lib/pos-types";
 
 export function Stepper({ value, onChange, min = 1 }: { value: number; onChange: (n: number) => void; min?: number }) {
   const key = "flex size-14 cursor-pointer items-center justify-center rounded-[14px] bg-accent-tint text-accent-text transition-transform active:scale-95 disabled:opacity-40 dark:bg-accent/20 dark:text-brand-mint";
@@ -27,25 +27,89 @@ export function Stepper({ value, onChange, min = 1 }: { value: number; onChange:
   );
 }
 
-/** Size or colour, how many, and a note, before it goes on the bill. */
-export function OptionsSheet({ product, currency, onAdd, onClose }: { product: PosProduct; currency: string; onAdd: (variant: PosVariant | null, quantity: number, note: string) => void; onClose: () => void }) {
+/** Which part of the meal: the kitchen makes the courses one after the other. */
+export function CourseChips({ value, onChange }: { value: number | null; onChange: (id: number | null) => void }) {
+  return (
+    <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Course">
+      {COURSES.map((c) => (
+        <button key={c.id ?? 0} type="button" role="radio" aria-checked={value === c.id} onClick={() => onChange(c.id)} className={`${CHOICE} ${chosen(value === c.id)} min-h-12 !px-1 !text-sm leading-tight`}>
+          {c.name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Question({ group, picks, currency, onChange }: { group: PosChoiceGroup; picks: Record<number, number>; currency: string; onChange: (next: Record<number, number>) => void }) {
+  const total = group.choices.reduce((n, c) => n + (picks[c.id] ?? 0), 0);
+  const rule = group.min === group.max ? `Choose ${group.min}` : group.min ? `Choose ${group.min} to ${group.max}` : `Up to ${group.max}, if they like`;
+  const missing = total < group.min;
+  const set = (id: number, n: number) => {
+    const next = { ...picks };
+    if (group.max === 1) group.choices.forEach((c) => delete next[c.id]);
+    if (n) next[id] = n;
+    else delete next[id];
+    onChange(next);
+  };
+  return (
+    <section aria-label={group.name}>
+      <h3 className="mb-2 flex items-baseline justify-between gap-3">
+        <span className={`text-base font-bold ${TITLE}`}>{group.name}</span>
+        <span className={`text-[15px] font-semibold ${missing ? "text-warning-text dark:text-amber-300" : SOFT}`}>{total && group.max > 1 ? `${total} of ${group.max}` : rule}</span>
+      </h3>
+      <div className="grid grid-cols-2 gap-2">
+        {group.choices.map((c) => {
+          const n = picks[c.id] ?? 0;
+          const full = group.max > 1 && total >= group.max;
+          return (
+            <div key={c.id} className={`${CHOICE} ${chosen(n > 0)} flex items-stretch !px-0 ${full && !n ? "opacity-45" : ""}`}>
+              <button type="button" aria-pressed={n > 0} disabled={full && !n} onClick={() => (group.max === 1 ? set(c.id, n && !group.min ? 0 : 1) : full ? undefined : set(c.id, n + 1))} className="min-w-0 flex-1 cursor-pointer px-3 py-2.5 text-start disabled:cursor-default">
+                <span className="block break-words leading-tight">
+                  {n > 1 && `${n} x `}
+                  {c.name}
+                </span>
+                {Number(c.price) > 0 && (
+                  <span className="mt-0.5 block text-[15px] font-medium tabular-nums opacity-80">
+                    +<Money amount={c.price} currency={currency} />
+                  </span>
+                )}
+              </button>
+              {n > 0 && group.max > 1 && (
+                <button type="button" aria-label={`One less ${c.name}`} onClick={() => set(c.id, n - 1)} className="flex w-12 shrink-0 cursor-pointer items-center justify-center">
+                  <Minus className="size-5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/** Size or colour, what is chosen for a set menu, how many, and a note, before it goes on the bill. */
+export function OptionsSheet({ product, groups = [], currency, onAdd, onClose }: { product: PosProduct; groups?: PosChoiceGroup[]; currency: string; onAdd: (variant: PosVariant | null, quantity: number, note: string, picks: PosPick[]) => void; onClose: () => void }) {
+  const [picks, setPicks] = useState<Record<number, number>>({});
   const [variant, setVariant] = useState<PosVariant | null>(product.variants.length === 1 ? product.variants[0] : null);
   const [quantity, setQuantity] = useState(1);
   const [note, setNote] = useState("");
-  const price = variant?.price ?? (product.variants.length ? null : product.price);
-  const ready = !product.variants.length || variant;
+  const base = variant?.price ?? (product.variants.length ? null : product.price);
+  const extra = groups.flatMap((g) => g.choices).reduce((n, c) => n + Number(c.price) * (picks[c.id] ?? 0), 0);
+  const price = base === null ? null : Number(base) + extra;
+  const open = groups.find((g) => g.choices.reduce((n, c) => n + (picks[c.id] ?? 0), 0) < g.min);
+  const ready = (!product.variants.length || variant) && !open;
   return (
     <Sheet
       title={product.name}
       onClose={onClose}
       footer={
-        <button type="button" disabled={!ready} onClick={() => onAdd(variant, quantity, note.trim())} className={MAIN}>
+        <button type="button" disabled={!ready} onClick={() => onAdd(variant, quantity, note.trim(), Object.entries(picks).map(([id, n]) => ({ id: Number(id), quantity: n })))} className={MAIN}>
           {ready ? (
             <>
               Add {price !== null && <Money amount={Number(price) * quantity} currency={currency} />}
             </>
           ) : (
-            "Choose an option"
+            product.variants.length && !variant ? "Choose an option" : (open?.name ?? "Choose")
           )}
         </button>
       }
@@ -64,10 +128,13 @@ export function OptionsSheet({ product, currency, onAdd, onClose }: { product: P
             ))}
           </div>
         )}
+        {groups.map((g) => (
+          <Question key={g.id} group={g} picks={picks} currency={currency} onChange={setPicks} />
+        ))}
         <Stepper value={quantity} onChange={setQuantity} />
         <label className="block">
           <span className={`mb-1.5 block text-[15px] font-semibold ${TITLE}`}>Note</span>
-          <input value={note} maxLength={255} onChange={(e) => setNote(e.target.value)} placeholder="For example: red ribbon" className={FIELD} />
+          <input value={note} maxLength={255} onChange={(e) => setNote(e.target.value)} placeholder="For example: no nuts, red ribbon" className={FIELD} />
         </label>
       </div>
     </Sheet>
@@ -247,20 +314,22 @@ export function DiscountSheet({ bill, can, currency, onGive, onClose }: { bill: 
   );
 }
 
-export function NoteSheet({ name, note, onSave, onClose }: { name: string; note: string; onSave: (text: string) => void; onClose: () => void }) {
+export function NoteSheet({ name, note, course, onSave, onClose }: { name: string; note: string; course?: number | null; onSave: (text: string, course?: number | null) => void; onClose: () => void }) {
   const [text, setText] = useState(note);
+  const [when, setWhen] = useState(course);
   return (
     <Sheet
-      title="Note"
+      title={course === undefined ? "Note" : "Note and course"}
       subtitle={name}
       onClose={onClose}
       footer={
-        <button type="button" onClick={() => onSave(text.trim())} className={MAIN}>
+        <button type="button" onClick={() => onSave(text.trim(), when)} className={MAIN}>
           Save
         </button>
       }
     >
-      <div className="px-1">
+      <div className="space-y-4 px-1">
+        {when !== undefined && <CourseChips value={when} onChange={setWhen} />}
         <textarea aria-label="Note" rows={3} maxLength={255} value={text} onChange={(e) => setText(e.target.value)} placeholder="For example: no nuts, red ribbon" className={`${FIELD} h-auto py-3`} />
       </div>
     </Sheet>

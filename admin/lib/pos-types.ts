@@ -16,15 +16,97 @@ export interface PosSettings {
   cashierCustomItems: boolean;
   cashierRefunds: boolean;
   receiptFooter: string | null;
+  serviceChargePercent: number;
+  waiterPayments: boolean;
+}
+
+export const COURSES = [
+  { id: null, name: "Right away" },
+  { id: 1, name: "Starters" },
+  { id: 2, name: "Mains" },
+  { id: 3, name: "Desserts" },
+] as const;
+export const courseName = (id: number | null) => COURSES.find((c) => c.id === id)?.name ?? "";
+
+// The floor plan: every room is 12 cells wide (PLAN_WIDTH in backend/src/pos/pos.dto.ts).
+export const PLAN_WIDTH = 12;
+export const PLAN_HEIGHT = 40;
+export interface PosTable {
+  id?: number;
+  name: string;
+  seats: number;
+  shape: "square" | "round";
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export interface PosFloor {
+  id?: number;
+  name: string;
+  tables: PosTable[];
+}
+export interface PosPlan {
+  outletId: number;
+  floors: PosFloor[];
+}
+
+// A question a product asks when it is ordered: "Choose a main".
+export interface PosChoice {
+  id: number;
+  name: string;
+  price: string;
+}
+export interface PosChoiceGroup {
+  id: number;
+  name: string;
+  min: number;
+  max: number;
+  choices: PosChoice[];
+}
+// The same question as the owner edits it.
+export interface PosQuestion {
+  id: number;
+  name: string;
+  minPick: number;
+  maxPick: number;
+  choices: { id: number; productId: number | null; variantId: number | null; name: string | null; extraPrice: string; label: string; available: boolean }[];
+  productIds: number[];
+}
+export interface PosQuestionInput {
+  name: string;
+  minPick: number;
+  maxPick: number;
+  choices: { id?: number; productId?: number; variantId?: number; name?: string; extraPrice: number }[];
+  productIds: number[];
+}
+export interface PosPick {
+  id: number;
+  quantity: number;
 }
 
 export interface PosStart {
   mode: "counter" | "restaurant";
+  serviceChargePercent: number;
   currency: string;
   taxInclusive: boolean;
   shopName: string;
   outlets: { id: number; name: string }[];
-  can: { discountMaxPercent: number | null; customItems: boolean; refund: boolean; settings: boolean; tills: boolean; dayReport: boolean };
+  can: {
+    pay: boolean;
+    discount: boolean;
+    discountMaxPercent: number | null;
+    customers: boolean;
+    sales: boolean;
+    till: boolean;
+    customItems: boolean;
+    refund: boolean;
+    service: boolean;
+    settings: boolean;
+    floor: boolean;
+    tills: boolean;
+    dayReport: boolean;
+  };
 }
 
 export interface PosVariant {
@@ -48,11 +130,14 @@ export interface PosProduct {
   // Only for a product that is counted and may not go below zero.
   stock: number | null;
   variants: PosVariant[];
+  // Questions asked when it is ordered.
+  choices?: number[];
 }
 export interface PosCatalogue {
   outletId: number;
   products: PosProduct[];
   categories: { id: number; name: string }[];
+  choices?: PosChoiceGroup[];
   tooMany: boolean;
 }
 
@@ -73,6 +158,9 @@ export interface PosLine {
   wasPrice: string | null;
   lineTotal: string;
   note: string | null;
+  course: number | null;
+  // The line it was chosen for: part of a set menu.
+  parent: string | null;
 }
 export interface PosPayment {
   key: string;
@@ -93,6 +181,11 @@ export interface PosTab {
   currency: string;
   customer: PosPerson | null;
   staff: string | null;
+  tables: { id: number; name: string }[];
+  atTable: boolean;
+  guests: number | null;
+  serviceOff: boolean;
+  service: { percent: number; amount: string } | null;
   createdAt: string;
   updatedAt: string;
   lines: PosLine[];
@@ -110,7 +203,7 @@ export interface PosTab {
 // One thing somebody did on the till. The server applies each key once.
 export interface PosStep {
   key: string;
-  type: "add" | "change" | "note" | "label" | "customer" | "discount";
+  type: "add" | "change" | "note" | "label" | "customer" | "discount" | "course" | "guests" | "service";
   line?: string;
   productId?: number;
   variantId?: number;
@@ -125,6 +218,10 @@ export interface PosStep {
   discountKind?: "percent" | "fixed" | "code";
   discountValue?: number;
   discountCode?: string;
+  picks?: PosPick[];
+  course?: number | null;
+  guests?: number | null;
+  on?: boolean;
 }
 
 export interface PosSaleRow {
@@ -150,7 +247,9 @@ export interface PosSale {
   shop: { name: string; trn: string | null; outlet: string; phone: string | null; footer: string | null };
   currency: string;
   taxInclusive: boolean;
-  lines: { id: number; name: string; variantLabel: string | null; quantity: number; returned: number; unitPrice: string; note: string | null }[];
+  lines: { id: number; name: string; variantLabel: string | null; quantity: number; returned: number; unitPrice: string; note: string | null; chosen?: boolean }[];
+  table?: string | null;
+  guests?: number | null;
   subtotal: string;
   discount: { amount: string; code: string | null } | null;
   tax: string;

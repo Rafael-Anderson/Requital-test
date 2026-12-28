@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -14,16 +15,24 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import type { TenantContext } from '../common/tenant-context';
 import { PosAccessService } from './pos-access.service';
 import { PosCatalogueService } from './pos-catalogue.service';
+import { PosChoicesService } from './pos-choices.service';
 import { PosPaymentsService } from './pos-payments.service';
 import { PosSalesService } from './pos-sales.service';
 import { PosShiftsService } from './pos-shifts.service';
+import { PosTablesService } from './pos-tables.service';
 import { PosTabsService } from './pos-tabs.service';
 import {
   CashMoveDto,
+  ChoiceGroupDto,
   CloseTillDto,
   CountsDto,
   DayQueryDto,
+  JoinTabDto,
+  OpenTableDto,
   OpenTillDto,
+  PlanDto,
+  SplitTabDto,
+  TabTablesDto,
   TillChangeDto,
   TillDto,
   CustomerSearchDto,
@@ -36,6 +45,15 @@ import {
   SalesQueryDto,
 } from './pos.dto';
 
+const WITH_WAITER = [
+  'admin',
+  'manager',
+  'branch',
+  'order_manager',
+  'cashier',
+  'waiter',
+] as const;
+
 @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
 @Controller('pos')
 export class PosController {
@@ -46,13 +64,17 @@ export class PosController {
     private readonly payments: PosPaymentsService,
     private readonly sales: PosSalesService,
     private readonly shifts: PosShiftsService,
+    private readonly tables: PosTablesService,
+    private readonly choices: PosChoicesService,
   ) {}
 
+  @Roles(...WITH_WAITER)
   @Get('start')
   start(@CurrentUser() ctx: TenantContext) {
     return this.access.start(ctx);
   }
 
+  @Roles(...WITH_WAITER)
   @Get('catalogue')
   products(@CurrentUser() ctx: TenantContext, @Query() query: OutletQueryDto) {
     return this.catalogue.list(ctx, query.outletId);
@@ -66,16 +88,19 @@ export class PosController {
     return this.sales.findCustomers(ctx, query.search.trim());
   }
 
+  @Roles(...WITH_WAITER)
   @Get('tabs')
   open(@CurrentUser() ctx: TenantContext, @Query() query: OutletQueryDto) {
     return this.tabs.open(ctx, query.outletId);
   }
 
+  @Roles(...WITH_WAITER)
   @Get('tabs/:key')
   one(@CurrentUser() ctx: TenantContext, @Param('key') key: string) {
     return this.tabs.view(ctx, key);
   }
 
+  @Roles(...WITH_WAITER)
   @HttpCode(200)
   @Post('tabs/:key/steps')
   steps(
@@ -86,6 +111,7 @@ export class PosController {
     return this.tabs.apply(ctx, key, dto);
   }
 
+  @Roles(...WITH_WAITER)
   @HttpCode(200)
   @Post('tabs/:key/cancel')
   cancel(
@@ -96,6 +122,7 @@ export class PosController {
     return this.tabs.cancel(ctx, key, dto.reason);
   }
 
+  @Roles(...WITH_WAITER)
   @HttpCode(200)
   @Post('tabs/:key/payments')
   pay(
@@ -106,6 +133,7 @@ export class PosController {
     return this.payments.pay(ctx, key, dto);
   }
 
+  @Roles(...WITH_WAITER)
   @HttpCode(200)
   @Post('tabs/:key/payments/:paymentKey/remove')
   removePayment(
@@ -118,11 +146,102 @@ export class PosController {
   }
 
   // Paid, but the sale was not finished (the connection broke in between).
+  @Roles(...WITH_WAITER)
   @HttpCode(200)
   @Post('tabs/:key/finish')
   async finish(@CurrentUser() ctx: TenantContext, @Param('key') key: string) {
     await this.payments.finish(ctx, key);
     return this.tabs.view(ctx, key);
+  }
+
+  // ---------------------------------------------------------- tables
+
+  @Roles(...WITH_WAITER)
+  @Get('plan')
+  plan(@CurrentUser() ctx: TenantContext, @Query() query: OutletQueryDto) {
+    return this.tables.plan(ctx, query.outletId);
+  }
+
+  @Roles('admin', 'manager', 'branch')
+  @Put('plan')
+  savePlan(@CurrentUser() ctx: TenantContext, @Body() dto: PlanDto) {
+    return this.tables.savePlan(ctx, dto);
+  }
+
+  @Roles(...WITH_WAITER)
+  @HttpCode(200)
+  @Post('tables/:id/open')
+  openTable(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: OpenTableDto,
+  ) {
+    return this.tables.openTable(ctx, id, dto);
+  }
+
+  @Roles(...WITH_WAITER)
+  @Put('tabs/:key/tables')
+  setTables(
+    @CurrentUser() ctx: TenantContext,
+    @Param('key') key: string,
+    @Body() dto: TabTablesDto,
+  ) {
+    return this.tables.setTables(ctx, key, dto.tableIds);
+  }
+
+  @Roles(...WITH_WAITER)
+  @HttpCode(200)
+  @Post('tabs/:key/split')
+  split(
+    @CurrentUser() ctx: TenantContext,
+    @Param('key') key: string,
+    @Body() dto: SplitTabDto,
+  ) {
+    return this.tables.split(ctx, key, dto);
+  }
+
+  @Roles(...WITH_WAITER)
+  @HttpCode(200)
+  @Post('tabs/:key/join')
+  join(
+    @CurrentUser() ctx: TenantContext,
+    @Param('key') key: string,
+    @Body() dto: JoinTabDto,
+  ) {
+    return this.tables.join(ctx, key, dto.from);
+  }
+
+  // ------------------------------- set menus and extras
+
+  @Roles('admin', 'manager')
+  @Get('choices')
+  choiceList(@CurrentUser() ctx: TenantContext) {
+    return this.choices.list(ctx);
+  }
+
+  @Roles('admin', 'manager')
+  @Post('choices')
+  addChoice(@CurrentUser() ctx: TenantContext, @Body() dto: ChoiceGroupDto) {
+    return this.choices.save(ctx, dto);
+  }
+
+  @Roles('admin', 'manager')
+  @Put('choices/:id')
+  changeChoice(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ChoiceGroupDto,
+  ) {
+    return this.choices.save(ctx, dto, id);
+  }
+
+  @Roles('admin', 'manager')
+  @Delete('choices/:id')
+  removeChoice(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.choices.remove(ctx, id);
   }
 
   @Get('sales')
@@ -145,6 +264,7 @@ export class PosController {
     return this.payments.refund(ctx, key, dto);
   }
 
+  @Roles(...WITH_WAITER)
   @Get('tills')
   tills(@CurrentUser() ctx: TenantContext, @Query() query: OutletQueryDto) {
     return this.shifts.tills(ctx, query.outletId);

@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronRight, ListPlus, Minus, PauseCircle, Percent, Plus, ShoppingBasket, SquarePen, Trash2, UserRound } from "lucide-react";
+import { ChevronRight, Armchair, ListPlus, Minus, PauseCircle, Percent, Plus, ShoppingBasket, SquarePen, Trash2, UserRound } from "lucide-react";
 import Money from "@/components/Money";
 import { SOFT, TITLE } from "@/components/phone/look";
 import { Row } from "@/components/pos/parts";
+import { CourseChips } from "@/components/pos/sheets";
+import { tableNames } from "@/components/pos/table-sheets";
 import type { Bill } from "@/lib/till";
-import type { PosStart } from "@/lib/pos-types";
+import { COURSES, type PosStart } from "@/lib/pos-types";
 
 const LINK = "flex min-h-[52px] min-w-0 cursor-pointer items-center gap-2.5 rounded-[14px] px-3 text-start text-[15px] font-semibold transition-colors active:bg-border-light disabled:opacity-40 dark:active:bg-white/10";
 
@@ -20,6 +22,15 @@ export function DiscountRow({ bill, currency }: { bill: Pick<Bill, "discount">; 
       </Row>
       {d.problem && <p className="text-sm font-medium text-warning-text dark:text-amber-300">{d.problem}</p>}
     </>
+  );
+}
+
+export function ServiceRow({ bill, currency }: { bill: Pick<Bill, "service">; currency: string }) {
+  if (!bill.service) return null;
+  return (
+    <Row label={`Service charge ${bill.service.percent}%`}>
+      <Money amount={bill.service.amount} currency={currency} />
+    </Row>
   );
 }
 
@@ -38,6 +49,9 @@ export default function BillPanel({
   onHold,
   onThrowAway,
   onPay,
+  course,
+  onCourse,
+  onTable,
 }: {
   bill: Bill;
   can: PosStart["can"];
@@ -52,25 +66,43 @@ export default function BillPanel({
   onHold: () => void;
   onThrowAway: () => void;
   onPay: () => void;
+  // Restaurants: which course the next items belong to.
+  course?: number | null;
+  onCourse?: (id: number | null) => void;
+  onTable: () => void;
 }) {
-  const last = bill.lines.at(-1)?.key ?? null;
+  const main = bill.lines.filter((l) => !l.parent);
+  const chosenFor = (key: string) => bill.lines.filter((l) => l.parent === key);
+  const last = main.at(-1)?.key ?? null;
   const [picked, setPicked] = useState<{ line: string | null; last: string | null }>({ line: null, last: null });
   // The newest item is open for a change until somebody taps another one.
   const openLine = picked.last === last ? picked.line : last;
   const list = useRef<HTMLUListElement>(null);
-  const count = bill.lines.length;
+  const count = main.length;
   const before = useRef(count);
   useEffect(() => {
     if (count > before.current) list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" });
     before.current = count;
   }, [count]);
   const locked = bill.payments.length > 0 || bill.status !== "open";
-  const units = bill.lines.reduce((n, l) => n + l.quantity, 0);
+  const units = main.reduce((n, l) => n + l.quantity, 0);
+  const parts = COURSES.map((c) => ({ ...c, lines: main.filter((l) => (l.course ?? null) === c.id) })).filter((c) => c.lines.length);
+  const titled = parts.some((c) => c.id !== null);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {top}
-      <button type="button" onClick={onCustomer} disabled={locked} className={`${LINK} mx-2 mt-2`}>
+      {bill.atTable && (
+        <button type="button" onClick={onTable} className={`${LINK} mx-2 mt-2 bg-accent-tint text-accent-text dark:bg-accent/20 dark:text-brand-mint`} data-testid="table-actions">
+          <Armchair className="size-5 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate">
+            {tableNames(bill)}
+            {!!bill.guests && `, ${bill.guests} ${bill.guests === 1 ? "guest" : "guests"}`}
+          </span>
+          <ChevronRight className="size-5 shrink-0" aria-hidden="true" />
+        </button>
+      )}
+      {can.customers && !bill.atTable && <button type="button" onClick={onCustomer} disabled={locked} className={`${LINK} mx-2 mt-2`}>
         <UserRound className="size-5 shrink-0 text-text-muted" aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate">
           {bill.customer ? (
@@ -80,17 +112,28 @@ export default function BillPanel({
           )}
         </span>
         <ChevronRight className="size-5 shrink-0 text-text-faint" aria-hidden="true" />
-      </button>
+      </button>}
+      {onCourse && !locked && (
+        <div className="px-2 pb-2 pt-2">
+          <CourseChips value={course ?? null} onChange={onCourse} />
+        </div>
+      )}
       <div className="mx-4 border-t border-border dark:border-white/10" />
 
       {count === 0 ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
           <ShoppingBasket className="size-11 text-text-faint" strokeWidth={1.4} aria-hidden="true" />
-          <p className={`text-base ${SOFT}`}>Tap a product or scan its barcode to start.</p>
+          <p className={`text-base ${SOFT}`}>{onCourse ? "Choose the course above, then tap what they order." : "Tap a product or scan its barcode to start."}</p>
         </div>
       ) : (
         <ul ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-1" aria-label="On the bill">
-          {bill.lines.map((l) => {
+          {parts.map((part) => [
+            titled ? (
+              <li key={`c${part.id}`} className={`px-2.5 pb-1 pt-3 text-sm font-bold ${SOFT}`}>
+                {part.name}
+              </li>
+            ) : null,
+            ...part.lines.map((l) => {
             const open = !locked && openLine === l.key;
             return (
               <li key={l.key} className={`rounded-[14px] ${open ? "bg-page dark:bg-white/5" : ""}`}>
@@ -99,6 +142,20 @@ export default function BillPanel({
                   <span className="min-w-0 flex-1">
                     <span className={`block text-base font-semibold leading-7 ${TITLE}`}>{l.name}</span>
                     {l.variantLabel && <span className={`block text-[15px] ${SOFT}`}>{l.variantLabel}</span>}
+                    {chosenFor(l.key).map((c) => (
+                      <span key={c.key} className={`flex justify-between gap-2 text-[15px] ${SOFT}`}>
+                        <span className="min-w-0">
+                          {c.quantity > 1 && `${c.quantity} x `}
+                          {c.name}
+                          {c.variantLabel && `, ${c.variantLabel}`}
+                        </span>
+                        {Number(c.unitPrice) > 0 && (
+                          <span className="shrink-0 tabular-nums">
+                            +<Money amount={c.lineTotal} currency={currency} />
+                          </span>
+                        )}
+                      </span>
+                    ))}
                     {l.note && <span className="block text-[15px] font-medium text-accent-text dark:text-brand-mint">{l.note}</span>}
                     {l.quantity > 1 && (
                       <span className={`block text-sm tabular-nums ${SOFT}`}>
@@ -120,27 +177,28 @@ export default function BillPanel({
                     </button>
                     <button type="button" onClick={() => onNote(l.key)} className="flex h-12 flex-[1.4] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border bg-white text-[15px] font-semibold transition-transform active:scale-95 dark:border-white/15 dark:bg-zinc-900">
                       <SquarePen className="size-[18px]" aria-hidden="true" />
-                      Note
+                      {onCourse ? "Note, course" : "Note"}
                     </button>
                   </div>
                 )}
               </li>
             );
-          })}
+          }),
+          ])}
         </ul>
       )}
 
       {!locked && (
         <div className="grid grid-cols-3 gap-1 px-2 pt-1">
-          <button type="button" onClick={onDiscount} disabled={!count} className={`${LINK} flex-col justify-center gap-0.5 px-1 py-2 text-center text-sm`}>
+          <button type="button" onClick={onDiscount} disabled={!count || !can.discount} className={`${LINK} flex-col justify-center gap-0.5 px-1 py-2 text-center text-sm`}>
             <Percent className="size-5" aria-hidden="true" />
             Discount
           </button>
-          <button type="button" onClick={onHold} disabled={!count} className={`${LINK} flex-col justify-center gap-0.5 px-1 py-2 text-center text-sm`}>
+          <button type="button" onClick={onHold} disabled={!count && !bill.atTable} className={`${LINK} flex-col justify-center gap-0.5 px-1 py-2 text-center text-sm`}>
             <PauseCircle className="size-5" aria-hidden="true" />
-            Hold
+            {bill.atTable ? "Tables" : "Hold"}
           </button>
-          {can.customItems && !count ? (
+          {can.customItems && (!count || bill.atTable) ? (
             <button type="button" onClick={onCustom} className={`${LINK} flex-col justify-center gap-0.5 px-1 py-2 text-center text-sm`}>
               <ListPlus className="size-5" aria-hidden="true" />
               Other item
@@ -153,7 +211,7 @@ export default function BillPanel({
           )}
         </div>
       )}
-      {can.customItems && !locked && count > 0 && (
+      {can.customItems && !locked && count > 0 && !bill.atTable && (
         <button type="button" onClick={onCustom} className={`${LINK} mx-2 min-h-11 justify-center text-accent-text dark:text-brand-mint`}>
           <ListPlus className="size-5" aria-hidden="true" />
           Add something else
@@ -161,7 +219,7 @@ export default function BillPanel({
       )}
 
       <div className="m-2 rounded-[18px] bg-brand-ink p-3 text-white dark:border dark:border-white/10 dark:bg-black">
-        {count > 0 && (bill.discount || bill.tax > 0 || bill.paid > 0) && (
+        {count > 0 && (bill.discount || bill.service || bill.tax > 0 || bill.paid > 0) && (
           <div className="mb-2 space-y-1 px-1 [&_*]:text-white/75">
             {bill.discount && (
               <Row label="Before discount">
@@ -169,6 +227,7 @@ export default function BillPanel({
               </Row>
             )}
             <DiscountRow bill={bill} currency={currency} />
+            <ServiceRow bill={bill} currency={currency} />
             {bill.tax > 0 && !bill.pending && (
               <Row label="Tax">
                 <Money amount={bill.tax} currency={currency} />
@@ -184,12 +243,12 @@ export default function BillPanel({
         <button
           type="button"
           onClick={onPay}
-          disabled={!count || offline}
+          disabled={!count || offline || !can.pay}
           data-testid="till-pay"
           className="flex min-h-[62px] w-full cursor-pointer items-center justify-between gap-3 rounded-[14px] bg-accent px-4 text-start text-white transition-[background-color,transform] active:scale-[0.985] active:bg-accent-hover disabled:cursor-default disabled:bg-white/15"
         >
           <span>
-            <span className="block text-xl font-bold leading-6">{offline ? "Waiting for internet" : bill.status === "closing" ? "Finish" : "Pay"}</span>
+            <span className="block text-xl font-bold leading-6">{!can.pay ? "Paid at the till" : offline ? "Waiting for internet" : bill.status === "closing" ? "Finish" : "Pay"}</span>
             {count > 0 && (
               <span className="block text-sm text-white/80">
                 {units} {units === 1 ? "item" : "items"}

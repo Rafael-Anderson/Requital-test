@@ -10,11 +10,13 @@ import { ProductsModule } from '../products/products.module';
 import { ReturnsModule } from '../returns/returns.module';
 import { PosAccessService } from './pos-access.service';
 import { PosCatalogueService } from './pos-catalogue.service';
+import { PosChoicesService } from './pos-choices.service';
 import { PosController } from './pos.controller';
 import { PosFinishService } from './pos-finish.service';
 import { PosPaymentsService } from './pos-payments.service';
 import { PosSalesService } from './pos-sales.service';
 import { PosShiftsService } from './pos-shifts.service';
+import { PosTablesService } from './pos-tables.service';
 import { PosTabsService } from './pos-tabs.service';
 
 @Module({
@@ -33,10 +35,12 @@ import { PosTabsService } from './pos-tabs.service';
   providers: [
     PosAccessService,
     PosCatalogueService,
+    PosChoicesService,
     PosFinishService,
     PosPaymentsService,
     PosSalesService,
     PosShiftsService,
+    PosTablesService,
     PosTabsService,
   ],
 })

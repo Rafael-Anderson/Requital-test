@@ -13,11 +13,11 @@ function fakeServer() {
   const seen = new Set<string>();
   const tabs: Record<string, PosTab> = {};
   const answer = (key: string, steps: PosStep[]) => {
-    const tab = (tabs[key] ??= { key, outletId: 1, status: "open", label: null, version: 0, currency: "AED", customer: null, staff: null, createdAt: "", updatedAt: "", lines: [], subtotal: "0", discount: null, tax: "0", taxInclusive: true, total: "0", paid: "0", due: "0", payments: [], order: null });
+    const tab = (tabs[key] ??= { key, outletId: 1, status: "open", label: null, version: 0, currency: "AED", customer: null, staff: null, tables: [], atTable: false, guests: null, serviceOff: false, service: null, createdAt: "", updatedAt: "", lines: [], subtotal: "0", discount: null, tax: "0", taxInclusive: true, total: "0", paid: "0", due: "0", payments: [], order: null });
     for (const s of steps) {
       if (seen.has(s.key)) continue;
       seen.add(s.key);
-      if (s.type === "add") tab.lines = [...tab.lines, { key: s.line!, productId: s.productId!, variantId: null, custom: false, name: "Rose", variantLabel: null, quantity: s.quantity!, unitPrice: "10", wasPrice: null, lineTotal: "10", note: null }];
+      if (s.type === "add") tab.lines = [...tab.lines, { key: s.line!, productId: s.productId!, variantId: null, custom: false, name: "Rose", variantLabel: null, quantity: s.quantity!, unitPrice: "10", wasPrice: null, lineTotal: "10", note: null, course: null, parent: null }];
       if (s.type === "change") tab.lines = tab.lines.map((l) => (l.key === s.line ? { ...l, quantity: l.quantity + s.by! } : l)).filter((l) => l.quantity > 0);
     }
     tab.version++;
@@ -91,7 +91,7 @@ describe("the till's memory", () => {
       return a;
     });
     till = make();
-    till.add(rose, null, 3);
+    till.add(rose, null, { quantity: 3 });
     await vi.advanceTimersByTimeAsync(5_000);
     expect(till.bill()).toMatchObject({ total: 30, pending: false });
   });
@@ -120,6 +120,21 @@ describe("the till's memory", () => {
     expect(told).toHaveBeenCalledOnce();
     expect(till.state.current).not.toBe(key);
     expect(till.bill().lines).toEqual([]);
+  });
+
+  it("keeps a table when its bill is still empty, and clears an empty counter bill", async () => {
+    vi.spyOn(pos, "steps").mockImplementation(async (key, _o, steps) => server.answer(key, steps));
+    const cancel = vi.spyOn(pos, "cancel").mockResolvedValue(undefined as never);
+    till = make();
+    till.add(rose, null);
+    await vi.advanceTimersByTimeAsync(10);
+    const base = { ...structuredClone(Object.values(server.tabs)[0]), lines: [] };
+    till.took({ ...base, key: "table", atTable: true }, { ...base, key: "counter" });
+    till.open("table");
+    till.fresh();
+    till.open("counter");
+    till.fresh();
+    expect(cancel.mock.calls.map((c) => c[0])).toEqual(["counter"]);
   });
 
   it("leaves nothing behind after signing out", async () => {
@@ -154,5 +169,24 @@ describe("till helpers", () => {
       { tab: "k", step: { key: "b", type: "discount", discountKind: "percent", discountValue: 10, text: "x" } },
     ], "AED");
     expect(bill).toMatchObject({ subtotal: 20, total: 18, pending: true });
+  });
+  it("shows what was chosen with an item, and moves it with the item", () => {
+    const show = { name: "Set menu", variantLabel: null, price: "100", chosen: [{ name: "Soup", price: "0", each: 1 }, { name: "Fries", price: "14", each: 2 }] };
+    const bill = billOf("k", undefined, [
+      { tab: "k", step: { key: "a", type: "add", line: "l", productId: 1, quantity: 1, course: 2 }, show },
+      { tab: "k", step: { key: "b", type: "change", line: "l", by: 1 } },
+      { tab: "k", step: { key: "c", type: "course", line: "l", course: 3 } },
+    ], "AED");
+    expect(bill.lines.map((l) => [l.name, l.quantity, l.course, l.parent])).toEqual([["Set menu", 2, 3, null], ["Soup", 2, 3, "l"], ["Fries", 4, 3, "l"]]);
+    expect(bill.total).toBe(256);
+    const gone = billOf("k", undefined, [{ tab: "k", step: { key: "a", type: "add", line: "l", productId: 1, quantity: 1 }, show }, { tab: "k", step: { key: "b", type: "change", line: "l", by: -1 } }], "AED");
+    expect(gone.lines).toEqual([]);
+  });
+  it("estimates the service charge only at a table, after the discount", () => {
+    const tab = { ...fakeServer().answer("k", [{ key: "a", type: "add", line: "l", productId: 1, quantity: 10 }]).tab, atTable: true };
+    const more: Parameters<typeof billOf>[2] = [{ tab: "k", step: { key: "d", type: "discount", discountKind: "percent", discountValue: 50, text: "x" } }];
+    expect(billOf("k", tab, more, "AED", 10)).toMatchObject({ service: { percent: 10, amount: "5" }, total: 55 });
+    expect(billOf("k", tab, [...more, { tab: "k", step: { key: "s", type: "service", on: false } }], "AED", 10)).toMatchObject({ service: null, total: 50 });
+    expect(billOf("k", { ...tab, atTable: false }, more, "AED", 10)).toMatchObject({ service: null, total: 50 });
   });
 });

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
+import { usesPanel } from "@/lib/access";
 import { listOrders } from "@/lib/api";
 import { ORDERS_CHANGED } from "@/lib/order-view";
 import { setWaitingOrders } from "@/lib/phone-chrome";
@@ -44,7 +45,7 @@ export default function NewOrderBanner() {
     // 'viewer' has no accept action (Orders status PATCH is admin/branch/
     // order_manager only) — a persistent "go accept this" banner makes no
     // sense for a role that structurally can't act on it.
-    if (!user || (user.role === "viewer" || user.role === "rider")) return;
+    if (!user || (user.role === "viewer" || !usesPanel(user))) return;
     let cancelled = false;
     let latest = 0;
 
@@ -87,7 +88,7 @@ export default function NewOrderBanner() {
     };
   }, [user]);
 
-  const works = !!user && user.role !== "viewer" && user.role !== "rider";
+  const works = !!user && user.role !== "viewer" && usesPanel(user);
   useEffect(() => {
     if (works) void keepStaffPush().catch(() => undefined);
   }, [works]);
@@ -112,7 +113,7 @@ export default function NewOrderBanner() {
     router.push(`/orders?orderId=${orderId}`);
   }
 
-  if (!user || (user.role === "viewer" || user.role === "rider")) return null;
+  if (!user || (user.role === "viewer" || !usesPanel(user))) return null;
 
   return (
     <>

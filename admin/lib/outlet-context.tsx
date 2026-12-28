@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useAuth } from "./auth-context";
-import { isOnePlace } from "./access";
+import { isOnePlace, usesPanel } from "./access";
 import { listOutlets } from "./api";
 import type { Outlet } from "./types";
 
@@ -36,7 +36,7 @@ export function OutletFilterProvider({ children }: { children: React.ReactNode }
     setLoading(true);
     // A rider has no branch switcher and no access to the branch list. Neither has anybody
     // in a shop that is offline for its Requital plan.
-    if (user.role === "rider" || user.billingLocked) {
+    if (!usesPanel(user) || user.billingLocked) {
       setOutlets([]);
       setLoading(false);
       return;

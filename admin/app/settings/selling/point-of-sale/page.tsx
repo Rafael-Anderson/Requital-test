@@ -11,8 +11,10 @@ import Card from "@/components/ui/Card";
 import Checkbox from "@/components/ui/Checkbox";
 import Input from "@/components/ui/Input";
 import PageShell from "@/components/ui/PageShell";
+import SegmentedToggle from "@/components/ui/SegmentedToggle";
 import Textarea from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
+import QuestionsCard from "@/components/pos/QuestionsCard";
 import TillsCard from "@/components/pos/TillsCard";
 import SettingsContentSkeleton, { SettingsLoadFailed } from "@/components/SettingsContentSkeleton";
 
@@ -20,7 +22,7 @@ const HEAD = "mb-2 text-[15px] font-bold text-text-primary dark:text-zinc-50";
 const HINT = "mt-1.5 text-xs text-text-faint max-md:text-sm";
 
 export default function PointOfSalePage() {
-  const [form, setForm] = useState<(Omit<PosSettings, "cashierMaxDiscountPercent"> & { percent: string }) | null>(null);
+  const [form, setForm] = useState<(Omit<PosSettings, "cashierMaxDiscountPercent" | "serviceChargePercent"> & { percent: string; service: string }) | null>(null);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<"off" | "failed" | null>(null);
   const [turn, setTurn] = useState(0);
@@ -30,10 +32,10 @@ export default function PointOfSalePage() {
     let live = true;
     pos
       .settings()
-      .then(({ cashierMaxDiscountPercent, ...s }) => {
+      .then(({ cashierMaxDiscountPercent, serviceChargePercent, ...s }) => {
         if (!live) return;
         setProblem(null);
-        setForm({ ...s, percent: String(cashierMaxDiscountPercent) });
+        setForm({ ...s, percent: String(cashierMaxDiscountPercent), service: String(serviceChargePercent) });
       })
       .catch((err) => live && setProblem(err instanceof ApiError && err.status === 404 ? "off" : "failed"));
     return () => {
@@ -52,13 +54,14 @@ export default function PointOfSalePage() {
     );
   if (!form) return problem ? <SettingsLoadFailed onRetry={() => { setProblem(null); setTurn((t) => t + 1); }} /> : <SettingsContentSkeleton />;
 
-  const percent = Number(form.percent);
-  const wrong = form.percent.trim() === "" || !Number.isFinite(percent) || percent < 0 || percent > 100;
+  const bad = (text: string, most: number) => text.trim() === "" || !(Number(text) >= 0 && Number(text) <= most);
+  const wrong = bad(form.percent, 100);
+  const wrongService = bad(form.service, 50);
 
   async function save() {
     setSaving(true);
     try {
-      await pos.saveSettings({ cashierMaxDiscountPercent: percent, cashierCustomItems: form!.cashierCustomItems, cashierRefunds: form!.cashierRefunds, receiptFooter: form!.receiptFooter ?? "" });
+      await pos.saveSettings({ mode: form!.mode, serviceChargePercent: Number(form!.service), waiterPayments: form!.waiterPayments, cashierMaxDiscountPercent: Number(form!.percent), cashierCustomItems: form!.cashierCustomItems, cashierRefunds: form!.cashierRefunds, receiptFooter: form!.receiptFooter ?? "" });
       toast("Point of sale settings saved");
     } catch (err) {
       toast(err instanceof Error ? err.message : "Could not save the settings", "error");
@@ -78,7 +81,27 @@ export default function PointOfSalePage() {
             <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         </Card>
+        <Card>
+          <h3 className={HEAD}>How you sell</h3>
+          <SegmentedToggle value={form.mode} onChange={(mode) => setForm({ ...form, mode })} options={[{ value: "counter", label: "At a counter" }, { value: "restaurant", label: "At tables" }]} />
+          <p className={HINT}>{form.mode === "counter" ? "For a flower or gift shop: products, bill, payment." : "For a restaurant or cafe: the till opens on your tables. Selling without a table still works."}</p>
+          {form.mode === "restaurant" && (
+            <div className="mt-4 space-y-4">
+              <Link href="/pos/floor" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-accent-text hover:underline max-md:text-base dark:text-accent">
+                Draw your tables
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
+              <div className="max-w-xs">
+                <Input label="Service charge, in percent" inputMode="decimal" value={form.service} onChange={(e) => setForm({ ...form, service: e.target.value })} error={wrongService ? "Enter a number from 0 to 50" : undefined} />
+                <p className={HINT}>0 means none. Only for bills at a table, after the discount, with your normal tax. Ask your accountant whether you may charge it and how to show it.</p>
+              </div>
+              <Checkbox label="Waiters may take payments" checked={form.waiterPayments} onChange={(e) => setForm({ ...form, waiterPayments: e.target.checked })} />
+              <p className={HINT}>Add waiters under Settings, Team. A waiter sees the tables and nothing else.</p>
+            </div>
+          )}
+        </Card>
         <TillsCard />
+        <QuestionsCard />
         <Card>
           <h3 className={HEAD}>What a cashier may do without a manager</h3>
           <div className="space-y-4">
@@ -97,7 +120,7 @@ export default function PointOfSalePage() {
           <p className={HINT}>Printed on 80 mm paper by the browser. Your shop name, branch, phone and TRN come from your settings.</p>
         </Card>
         <ActionBar>
-          <Button variant="primary" onClick={() => void save()} disabled={saving || wrong} loading={saving} className="w-fit">
+          <Button variant="primary" onClick={() => void save()} disabled={saving || wrong || wrongService} loading={saving} className="w-fit">
             <Check className="-mt-0.5 me-1 inline size-4" />
             Save changes
           </Button>

@@ -15,6 +15,8 @@ export interface BillLineInput {
   taxClassId: number | null;
   taxRate: number;
   note: string | null;
+  // Chosen with another line of the bill.
+  parentId?: number | null;
 }
 
 export interface TaxSettings {
@@ -43,7 +45,9 @@ export interface Bill {
   currency: string;
   taxInclusive: boolean;
   lines: FrozenLine[];
+  // The goods; the service charge is a line of its own and not in here.
   subtotal: string;
+  service: { percent: number; amount: string } | null;
   discount: BillDiscount | null;
   tax: string;
   taxes: { rate: number; taxable: string; tax: string }[];
@@ -79,11 +83,13 @@ export function makeBill(
   lines: BillLineInput[],
   settings: TaxSettings,
   discount: BillDiscount | null,
+  service: { percent: number; line: BillLineInput } | null = null,
 ): Bill {
   const { currency, taxInclusive } = settings;
   const money = (n: number) => String(roundMoney(n, currency));
+  const all = service ? [...lines, service.line] : lines;
   const totals = computeOrderTotals({
-    lines: lines.map((l) => ({
+    lines: all.map((l) => ({
       amount: Number(l.unitPrice) * l.quantity,
       taxRate: l.taxRate,
       taxClassId: l.taxClassId,
@@ -95,12 +101,15 @@ export function makeBill(
   return {
     currency,
     taxInclusive,
-    lines: lines.map((l) => ({
+    lines: all.map((l) => ({
       ...l,
       unitPrice: String(l.unitPrice),
       lineTotal: money(Number(l.unitPrice) * l.quantity),
     })),
     subtotal: money(goodsTotal(lines)),
+    service: service
+      ? { percent: service.percent, amount: String(service.line.unitPrice) }
+      : null,
     discount,
     tax: money(totals.taxAmount),
     taxes: totals.breakdown
@@ -122,3 +131,12 @@ export const sumMinor = (
     (sum, a) => sum + toMinorUnits(Number(a ?? 0), currency),
     0,
   );
+
+// A share of what the goods cost after the discount.
+export const serviceAmount = (
+  percent: number,
+  goods: number,
+  discount: number,
+  currency: string,
+): number =>
+  roundMoney((Math.max(0, goods - discount) * percent) / 100, currency);

@@ -1,6 +1,7 @@
 "use client";
 
 import CreateButton from "@/components/phone/CreateButton";
+import { useTillOn } from "@/lib/useTill";
 import { useCallback, useEffect, useState } from "react";
 import { Crown, KeyRound, Link2, LogOut, Pencil, Plus, Power, ShieldOff, Trash2 } from "lucide-react";
 import {
@@ -64,6 +65,7 @@ export default function TeamSection({
   const { user: me } = useAuth();
   const toast = useToast();
   const [ridersOn, setRidersOn] = useState(false);
+  const tillOn = useTillOn();
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<TeamMember | null>(null);
   const [link, setLink] = useState<HandoverLink | null>(null);
@@ -288,8 +290,8 @@ export default function TeamSection({
               An admin nobody else can remove or change. One per shop. Only the Owner can hand it to another admin.
             </dd>
           </div>
-          {(["admin", "manager", "branch", "order_manager", "cashier", "viewer", "rider"] as UserRole[])
-            .filter((r) => r !== "rider" || ridersOn)
+          {(["admin", "manager", "branch", "order_manager", "cashier", "waiter", "viewer", "rider"] as UserRole[])
+            .filter((r) => (r !== "rider" || ridersOn) && (r !== "waiter" || tillOn))
             .map((r) => (
               <div key={r}>
                 <dt className="text-sm font-semibold">{STAFF_ROLE_LABELS[r]}</dt>
@@ -307,6 +309,7 @@ export default function TeamSection({
           viewerIsAdmin={isAdmin}
           isSelf={editing?.id === me?.id}
           ridersOn={ridersOn}
+          tillOn={tillOn}
           onClose={() => {
             setAdding(false);
             setEditing(null);

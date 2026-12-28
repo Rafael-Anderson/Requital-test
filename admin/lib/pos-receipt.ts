@@ -23,6 +23,7 @@ export function receiptHtml(sale: PosSale): string {
   const when = (at: string) => new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: sale.timezone }).format(new Date(at));
   const lines = sale.lines
     .map((l) => {
+      if (l.chosen) return row(`<span class="s">&nbsp;&nbsp;${l.quantity > 1 ? `${l.quantity} x ` : ""}${esc([l.name, l.variantLabel].filter(Boolean).join(", "))}</span>`, Number(l.unitPrice) > 0 ? money(Number(l.unitPrice) * l.quantity) : "");
       const about = [l.variantLabel, l.note].filter(Boolean).map((t) => `<br><span class="s">${esc(t)}</span>`).join("");
       return row(`${l.quantity} x ${esc(l.name)}${about}${l.quantity > 1 ? `<br><span class="s">${money(l.unitPrice)} each</span>` : ""}`, money(Number(l.unitPrice) * l.quantity));
     })
@@ -40,6 +41,7 @@ ${sale.shop.trn ? `<p class="c">TRN ${esc(sale.shop.trn)}</p>` : ""}
 <hr>
 <p class="b">Receipt ${esc(sale.number)}</p>
 <p>${esc(when(sale.at))}${sale.staff ? `, served by ${esc(sale.staff)}` : ""}</p>
+${sale.table ? `<p>Table ${esc(sale.table)}${sale.guests ? `, ${sale.guests} ${sale.guests === 1 ? "guest" : "guests"}` : ""}</p>` : ""}
 ${sale.customer ? `<p>${esc(sale.customer.name)}</p>` : ""}
 <hr>
 <table>${lines}</table>

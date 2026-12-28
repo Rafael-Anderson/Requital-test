@@ -1,3 +1,4 @@
+import { usesPanel } from "./access";
 import { useEffect, useState } from "react";
 import { getShopBasics } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -129,7 +130,7 @@ export const daysOf = (g: { from: string; to: string }) => {
 export function useOrderLimitsOn(): boolean {
   const { user } = useAuth();
   const [on, setOn] = useState(false);
-  const staff = !!user && user.role !== "rider";
+  const staff = usesPanel(user);
   useEffect(() => {
     if (!staff) return;
     let live = true;

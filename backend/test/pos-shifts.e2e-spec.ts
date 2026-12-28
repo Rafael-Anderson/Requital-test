@@ -99,7 +99,9 @@ describe('Opening and closing the till (e2e)', () => {
         transform: true,
       }),
     );
-    await app.init();
+    // One listening server: without it each request opens and closes its own, which
+    // cuts off others that run at the same moment.
+    await app.listen(0);
     db = app.get(DatabaseService);
     shop = await signUpPosShop(app, db, `shift-${run}`);
     other = await signUpPosShop(app, db, `shiftb-${run}`);

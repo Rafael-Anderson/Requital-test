@@ -5,7 +5,7 @@ import { ArrowLeft, Banknote, CircleCheck, CreditCard, Ellipsis, Landmark, Loade
 import Money from "@/components/Money";
 import { MAIN, PLAIN, SOFT, TITLE } from "@/components/phone/look";
 import { CHOICE, FIELD, Keypad, Row, RoundButton, chosen, typedNumber } from "@/components/pos/parts";
-import { DiscountRow } from "@/components/pos/BillPanel";
+import { DiscountRow, ServiceRow } from "@/components/pos/BillPanel";
 import { ApiError, pos } from "@/lib/api";
 import { confirmDialog, promptDialog } from "@/lib/dialogs";
 import { currencyDecimals, formatAmount } from "@/lib/money";
@@ -128,13 +128,15 @@ export default function PayScreen({ till, shiftId, onTillClosed, bill, offline, 
   }
 
   const stuck = problem?.kind === "unknown" || problem?.kind === "finishing";
-  const people = [2, 3, 4];
+  // At a table: one share for each guest who has not paid yet.
+  const left = (bill.guests ?? 0) - bill.payments.length;
+  const people = left > 4 ? [2, 3, left] : [2, 3, 4];
 
   return (
     <div className="fixed inset-0 z-40 flex flex-col bg-page dark:bg-zinc-950" role="dialog" aria-modal="true" aria-label="Payment">
       <header className="flex min-h-16 shrink-0 items-center gap-2 border-b border-border bg-white px-2 pt-[env(safe-area-inset-top)] dark:border-white/10 dark:bg-zinc-900">
         <RoundButton label="Back to the bill" icon={ArrowLeft} onClick={onBack} disabled={busy || !!attempt} />
-        <h1 className={`text-lg font-bold ${TITLE}`}>Payment</h1>
+        <h1 className={`text-lg font-bold ${TITLE}`}>{bill.tables.length ? `Payment, table ${bill.tables.map((t) => t.name).join(" + ")}` : "Payment"}</h1>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto grid w-full grid-cols-1 max-w-5xl gap-4 p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] md:gap-6 md:p-6">
@@ -144,9 +146,10 @@ export default function PayScreen({ till, shiftId, onTillClosed, bill, offline, 
               <p className="mt-1 text-[40px] font-extrabold leading-none tabular-nums tracking-[-0.02em]" data-testid="till-due">
                 <Money amount={due} currency={currency} />
               </p>
-              {(bill.discount || bill.paid > 0) && (
+              {(bill.discount || bill.service || bill.paid > 0) && (
                 <div className="mt-4 space-y-1 border-t border-white/15 pt-3 [&_*]:text-white/75">
                   <DiscountRow bill={bill} currency={currency} />
+                  <ServiceRow bill={bill} currency={currency} />
                   {bill.paid > 0 && (
                     <Row label="Bill">
                       <Money amount={bill.total} currency={currency} />
@@ -212,8 +215,9 @@ export default function PayScreen({ till, shiftId, onTillClosed, bill, offline, 
                   <div className="space-y-2">
                     <div className="grid grid-cols-3 gap-2">
                       {people.map((n) => (
-                        <button key={n} type="button" onClick={() => { setAmount(plain(Math.ceil((due / n) * 10 ** currencyDecimals(currency) - 1e-6) / 10 ** currencyDecimals(currency))); setField(cash ? "given" : "amount"); }} className={`${CHOICE} ${chosen(false)}`}>
+                        <button key={n} type="button" onClick={() => { setAmount(plain(Math.ceil((due / n) * 10 ** currencyDecimals(currency) - 1e-6) / 10 ** currencyDecimals(currency))); setField(cash ? "given" : "amount"); }} className={`${CHOICE} ${chosen(false)} leading-tight`}>
                           1 of {n}
+                          {n === left && <span className="block text-sm font-medium">guests</span>}
                         </button>
                       ))}
                     </div>

@@ -86,6 +86,11 @@ export const CASHIER_ROUTES = [
   'POST /pos/tabs/:key/payments',
   'POST /pos/tabs/:key/payments/:paymentKey/remove',
   'POST /pos/tabs/:key/steps',
+  'GET /pos/plan',
+  'POST /pos/tables/:id/open',
+  'POST /pos/tabs/:key/join',
+  'POST /pos/tabs/:key/split',
+  'PUT /pos/tabs/:key/tables',
   'GET /pos/tills',
   'GET /products',
   'GET /products/:id',
@@ -118,6 +123,26 @@ export const CASHIER_ROUTES = [
   'GET /udora/filter-shops',
   'GET /udora/orders/:orderId',
   'POST /udora/orders/:orderId/photo',
+];
+
+// A waiter: the tables and their bills, nothing else. Payments also need the owner's
+// setting.
+export const WAITER_ROUTES = [
+  'GET /pos/catalogue',
+  'GET /pos/plan',
+  'GET /pos/start',
+  'POST /pos/tables/:id/open',
+  'GET /pos/tabs',
+  'GET /pos/tabs/:key',
+  'POST /pos/tabs/:key/cancel',
+  'POST /pos/tabs/:key/finish',
+  'POST /pos/tabs/:key/join',
+  'POST /pos/tabs/:key/payments',
+  'POST /pos/tabs/:key/payments/:paymentKey/remove',
+  'POST /pos/tabs/:key/split',
+  'POST /pos/tabs/:key/steps',
+  'PUT /pos/tabs/:key/tables',
+  'GET /pos/tills',
 ];
 
 // What a Store manager is refused: billing, keys, domain, design, money

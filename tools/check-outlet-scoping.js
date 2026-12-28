@@ -55,6 +55,8 @@ const ALLOWLIST = [
   "pos/pos-shifts.service.ts:tillsOf",
   // The outlet comes from the locked bill or order, never from the request; it is the check.
   "pos/pos-shifts.service.ts:hold",
+  // Locks the tables of an outlet its callers already resolved (the bill's or the table's own), and matches shopId too.
+  "pos/pos-tables.service.ts:lockTables",
   // Order limits. overview goes through assertOutlet (which calls assertOwnOutlet); the
   // others get the outlet their caller already resolved for this shop, or only touch rows
   // that also match the shopId.
