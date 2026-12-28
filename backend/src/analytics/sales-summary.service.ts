@@ -263,7 +263,7 @@ export class SalesSummaryService {
     const elsewhere = await this.db.query<RowDataPacket[]>(
       `SELECT currency, SUM(total) AS revenue, COUNT(*) AS orders
          FROM \`order\`
-        WHERE shopId = ? AND status <> 'cancelled' AND currency <> ?
+        WHERE awaitingPayment = 0 AND shopId = ? AND status <> 'cancelled' AND currency <> ?
           AND createdAt >= ? AND createdAt < ?
         GROUP BY currency`,
       [

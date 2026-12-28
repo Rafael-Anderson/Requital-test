@@ -56,6 +56,7 @@ const TABLES: [RegExp, string][] = [
   [/^\/invoices/, 'invoice'],
   [/^\/credit-notes/, 'creditnote'],
   [/^\/campaigns/, 'campaign'],
+  [/^\/abandoned-carts/, 'abandonedcart'],
   [/^\/jobs/, 'job'],
   [/^\/billing\/invoices/, 'platforminvoice'],
   [/^\/udora\/connections/, 'udoraconnection'],

@@ -57,7 +57,7 @@ export class AffiliateService {
       this.db.query<RowDataPacket[]>(
         `SELECT o.currency, SUM(o.total) AS revenue, COUNT(*) AS orders FROM affiliateorder ao
          JOIN \`order\` o ON o.id = ao.orderId
-         WHERE ao.shopId = ? AND ao.status = 'approved' GROUP BY o.currency`,
+         WHERE o.awaitingPayment = 0 AND ao.shopId = ? AND ao.status = 'approved' GROUP BY o.currency`,
         [ctx.shopId],
       ),
     ]);
@@ -347,7 +347,7 @@ export class AffiliateService {
          JOIN \`order\` o ON o.id = ao.orderId
          JOIN affiliatecode ac ON ac.id = ao.affiliateCodeId
          JOIN affiliate af ON af.id = ac.affiliateId
-         WHERE ao.shopId = ?
+         WHERE o.awaitingPayment = 0 AND ao.shopId = ?
          ORDER BY ao.createdAt DESC
          LIMIT ? OFFSET ?`,
         [ctx.shopId, pageSize, (page - 1) * pageSize],

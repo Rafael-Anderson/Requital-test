@@ -228,6 +228,19 @@ describe('Gateway failure recovery and idempotent checkout (e2e)', () => {
     return { shop, product, discount, card, customer, phone };
   }
 
+  const deliverPaid = (shop: Shop, orderId: number, ref: string) =>
+    app.get(PaymentsService).applyWebhookResult(
+      'stripe',
+      'stripe',
+      {
+        providerReference: `${ref}_${f.runId}`,
+        orderId,
+        status: 'paid',
+        chargeReference: `ch_${ref}`,
+      },
+      shop.shopId,
+    );
+
   function place(
     shop: Shop,
     payload: Record<string, unknown>,
@@ -300,15 +313,13 @@ describe('Gateway failure recovery and idempotent checkout (e2e)', () => {
       expect(notifySpy).not.toHaveBeenCalled();
       expect(await jobsFor(rows[0].id as number)).toHaveLength(0);
 
-      // Attributed to the system, with a clear label and no staff user.
+      // It never was an order, so the activity log has nothing about it either.
       const audit = await db.query<RowDataPacket[]>(
-        `SELECT actorUserId, actorLabel, \`after\`, metadata FROM auditlog
+        `SELECT id FROM auditlog
           WHERE shopId = ? AND entityType = 'order' AND entityId = ?`,
         [t.shop.shopId, rows[0].id as number],
       );
-      expect(audit).toHaveLength(1);
-      expect(audit[0].actorUserId).toBeNull();
-      expect(audit[0].actorLabel).toBe('system (payment gateway failure)');
+      expect(audit).toHaveLength(0);
 
       // The failed attempt is closed: replaying its key never revives it...
       const replay = await place(t.shop, payload, t.customer);
@@ -435,8 +446,8 @@ describe('Gateway failure recovery and idempotent checkout (e2e)', () => {
     });
   });
 
-  describe('announcements wait for a payment session', () => {
-    it('the customer message and merchant alert go out only after the session exists (online), right after commit (pickup)', async () => {
+  describe('announcements wait for the payment', () => {
+    it('the customer message and merchant alert go out once it is paid (online), right after commit (pickup)', async () => {
       const { shop, product } = await shopWithStock('f8-notify');
       notifySpy.mockClear();
       const online = await place(shop, {
@@ -448,6 +459,11 @@ describe('Gateway failure recovery and idempotent checkout (e2e)', () => {
       expect(
         stripe.notifiedWhenAsked[stripe.notifiedWhenAsked.length - 1],
       ).toBe(0);
+      await settle();
+      expect(notifySpy).not.toHaveBeenCalled();
+      const id = body<{ order: { id: number } }>(online).order.id;
+      await deliverPaid(shop, id, 'evt_notify');
+      await deliverPaid(shop, id, 'evt_notify');
       await settle();
       expect(notifySpy).toHaveBeenCalledTimes(1);
 
@@ -576,7 +592,9 @@ describe('Gateway failure recovery and idempotent checkout (e2e)', () => {
       };
       const before = stripe.calls.length;
       const first = await place(shop, payload).expect(201);
-      const id = body<{ order: { id: number } }>(first).order.id;
+      const id = await f.asPlacedBefore(
+        body<{ order: { id: number } }>(first).order.id,
+      );
       const url1 = body<{ checkoutUrl: string }>(first).checkoutUrl;
       const again = await place(shop, payload).expect(201);
       expect(body<{ order: { id: number } }>(again).order.id).toBe(id);
@@ -649,18 +667,6 @@ describe('Gateway failure recovery and idempotent checkout (e2e)', () => {
 
   // ---- review findings (H1, M1, L1, L3, L4) ----
   describe('a payment can never land on a cancelled order unannounced (H1)', () => {
-    const deliverPaid = (shop: Shop, orderId: number, ref: string) =>
-      app.get(PaymentsService).applyWebhookResult(
-        'stripe',
-        'stripe',
-        {
-          providerReference: `${ref}_${f.runId}`,
-          orderId,
-          status: 'paid',
-          chargeReference: `ch_${ref}`,
-        },
-        shop.shopId,
-      );
     const txRows = (orderId: number) =>
       db.query<RowDataPacket[]>(
         `SELECT gatewayReference, status FROM paymenttransaction WHERE orderId = ? ORDER BY id`,
@@ -674,7 +680,7 @@ describe('Gateway failure recovery and idempotent checkout (e2e)', () => {
     const orderOf = async (orderId: number) =>
       (
         await db.query<RowDataPacket[]>(
-          `SELECT status, paymentStatus, paymentSessionId, paymentSessionClaimedAt FROM \`order\` WHERE id = ?`,
+          `SELECT status, paymentStatus, awaitingPayment, paymentSessionId, paymentSessionClaimedAt FROM \`order\` WHERE id = ?`,
           [orderId],
         )
       )[0];
@@ -725,7 +731,7 @@ describe('Gateway failure recovery and idempotent checkout (e2e)', () => {
       expect(await lateJobs(id)).toHaveLength(0);
     });
 
-    it('a payment for an AUTO-cancelled order is recorded, the order stays cancelled and unpaid, and the merchant is alerted once', async () => {
+    it('a payment for a checkout the gateway failure closed brings the order back, and the merchant is alerted once', async () => {
       const { shop, product } = await shopWithStock('f8-h1b');
       stripe.mode = 'throw';
       const res = await place(shop, onlinePayload(product.id));
@@ -735,35 +741,37 @@ describe('Gateway failure recovery and idempotent checkout (e2e)', () => {
 
       await deliverPaid(shop, id, 'evt_h1b_1');
       const row = await orderOf(id);
-      expect(row.status).toBe('cancelled');
-      expect(row.paymentStatus).toBe('unpaid');
+      expect(row.status).toBe('pending');
+      expect(row.paymentStatus).toBe('paid');
+      expect(row.awaitingPayment).toBe(false);
       expect(await txRows(id)).toEqual([
         expect.objectContaining({
           gatewayReference: `evt_h1b_1_${f.runId}`,
           status: 'paid',
         }),
       ]);
-      let jobs = await lateJobs(id);
-      expect(jobs).toHaveLength(1);
-      const payload = jobs[0].payload as { body: string };
-      expect(payload.body).toMatch(
-        /^Payment received for cancelled order #\d+\. Fulfil it or refund it in the payment provider\.$/,
-      );
+      const alerts = async () =>
+        (
+          await db.query<RowDataPacket[]>(
+            `SELECT id FROM job WHERE shopId = ? AND idempotencyKey LIKE ?`,
+            [shop.shopId, `order:${id}:paid-after-release`],
+          )
+        ).length;
+      expect(await alerts()).toBe(1);
 
-      // The same event again, and a second payment event: no second alert.
       await deliverPaid(shop, id, 'evt_h1b_1');
-      await deliverPaid(shop, id, 'evt_h1b_2');
-      expect(await txRows(id)).toHaveLength(2);
-      jobs = await lateJobs(id);
-      expect(jobs).toHaveLength(1);
-      // Nothing it released was taken again.
-      expect(await f.productStock(shop.outletId, product.id)).toBe(10);
+      expect(await txRows(id)).toHaveLength(1);
+      expect(await alerts()).toBe(1);
+      // What it had given back is taken again, once.
+      expect(await f.productStock(shop.outletId, product.id)).toBe(9);
     });
 
     it('a staff cancel followed by a paid event is handled the same way', async () => {
       const { shop, product } = await shopWithStock('f8-h1c');
       const res = await place(shop, onlinePayload(product.id)).expect(201);
-      const id = body<{ order: { id: number } }>(res).order.id;
+      const id = await f.asPlacedBefore(
+        body<{ order: { id: number } }>(res).order.id,
+      );
       await f.cancelOrder(shop, id).expect(201);
 
       await deliverPaid(shop, id, 'evt_h1c');
@@ -777,7 +785,9 @@ describe('Gateway failure recovery and idempotent checkout (e2e)', () => {
     it('a failed-payment event for a cancelled order raises nothing', async () => {
       const { shop, product } = await shopWithStock('f8-h1d');
       const res = await place(shop, onlinePayload(product.id)).expect(201);
-      const id = body<{ order: { id: number } }>(res).order.id;
+      const id = await f.asPlacedBefore(
+        body<{ order: { id: number } }>(res).order.id,
+      );
       await f.cancelOrder(shop, id).expect(201);
       await app.get(PaymentsService).applyWebhookResult(
         'stripe',
@@ -963,6 +973,7 @@ describe('Gateway failure recovery and idempotent checkout (e2e)', () => {
     it('cancelled meanwhile is reported as a closed attempt', async () => {
       const { shop, product } = await shopWithStock('f8-l4b');
       stripe.hook = async (p) => {
+        await f.asPlacedBefore(p.orderId);
         await f.cancelOrder(shop, p.orderId).expect(201);
       };
       const res = await place(shop, {
@@ -1252,7 +1263,9 @@ describe('Gateway failure recovery and idempotent checkout (e2e)', () => {
         paymentMethod: 'card_online',
         items: [{ productId: card.id, quantity: 1, giftCardAmount: 100 }],
       }).expect(201);
-      const id = body<{ order: { id: number } }>(res).order.id;
+      const id = await f.asPlacedBefore(
+        body<{ order: { id: number } }>(res).order.id,
+      );
       await f.cancelOrder(shop, id).expect(201);
       expect((await cardsOf(id)).map((c) => c.status as string)).toEqual([
         'disabled',
@@ -1277,7 +1290,7 @@ describe('Gateway failure recovery and idempotent checkout (e2e)', () => {
   });
 
   describe('announcement once, and late payment with no alert number (LOW-2, LOW-4)', () => {
-    it('a replay announces an order the first attempt never announced, and never twice', async () => {
+    it('a replay never announces an unpaid order, and a repeated payment repairs a lost announcement once', async () => {
       const { shop, product } = await shopWithStock('f8-low2');
       const body1 = {
         paymentMethod: 'card_online',
@@ -1286,23 +1299,21 @@ describe('Gateway failure recovery and idempotent checkout (e2e)', () => {
       };
       notifySpy.mockClear();
       await place(shop, body1).expect(201);
-      await settle();
-      expect(notifySpy).toHaveBeenCalledTimes(1);
-      // Replays after a normal first attempt do not announce again.
       await place(shop, body1).expect(201);
       await settle();
-      expect(notifySpy).toHaveBeenCalledTimes(1);
+      expect(notifySpy).not.toHaveBeenCalled();
 
-      // First attempt died after committing, before announcing it.
       const id = (await orders(shop))[0].id as number;
+      await deliverPaid(shop, id, 'evt_low2');
+      await settle();
+      expect(notifySpy).toHaveBeenCalledTimes(1);
+      // The delivery that recorded the payment died before announcing it.
       await db.execute(
         `UPDATE \`order\` SET placedNotifiedAt = NULL WHERE id = ?`,
         [id],
       );
-      await place(shop, body1).expect(201);
-      await settle();
-      expect(notifySpy).toHaveBeenCalledTimes(2);
-      await place(shop, body1).expect(201);
+      await deliverPaid(shop, id, 'evt_low2');
+      await deliverPaid(shop, id, 'evt_low2');
       await settle();
       expect(notifySpy).toHaveBeenCalledTimes(2);
     });
@@ -1320,7 +1331,9 @@ describe('Gateway failure recovery and idempotent checkout (e2e)', () => {
         paymentMethod: 'card_online',
         items: [{ productId: product.id, quantity: 1 }],
       }).expect(201);
-      const id = body<{ order: { id: number } }>(res).order.id;
+      const id = await f.asPlacedBefore(
+        body<{ order: { id: number } }>(res).order.id,
+      );
       await f.cancelOrder(shop, id).expect(201);
       const chunks: string[] = [];
       const capture = (chunk: unknown) => {
@@ -1515,7 +1528,9 @@ describe('Gateway failure recovery and idempotent checkout (e2e)', () => {
       };
       const before = stripe.calls.length;
       const first = await place(shop, payload).expect(201);
-      const id = body<{ order: { id: number } }>(first).order.id;
+      const id = await f.asPlacedBefore(
+        body<{ order: { id: number } }>(first).order.id,
+      );
       const url1 = body<{ checkoutUrl: string }>(first).checkoutUrl;
       const amount1 = stripe.calls[before].amount;
 
@@ -1554,7 +1569,9 @@ describe('Gateway failure recovery and idempotent checkout (e2e)', () => {
       };
       const before = stripe.calls.length;
       const first = await place(shop, payload).expect(201);
-      const id = body<{ order: { id: number } }>(first).order.id;
+      const id = await f.asPlacedBefore(
+        body<{ order: { id: number } }>(first).order.id,
+      );
       const url1 = body<{ checkoutUrl: string }>(first).checkoutUrl;
       await request(f.http())
         .patch(`/orders/${id}/delivery-fee`)

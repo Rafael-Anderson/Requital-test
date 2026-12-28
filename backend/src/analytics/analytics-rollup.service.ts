@@ -31,7 +31,8 @@ export const ROLLUP_CATCHUP_MAX_DAYS = 30;
 // Sales Report; the General Report deliberately differs because it is a raw
 // audit view (see .claude/rules/orders-money-stock.md). Kept as one constant so every query in this
 // file - day rollups AND customer ltv - cannot drift apart.
-const EXCLUDE_CANCELLED = `o.status <> 'cancelled'`;
+// An online order nobody has paid for is not an order yet either.
+const EXCLUDE_CANCELLED = `o.status <> 'cancelled' AND o.awaitingPayment = 0`;
 
 function addDays(dateKey: string, days: number): string {
   const [y, m, d] = dateKey.split('-').map(Number);
@@ -89,7 +90,7 @@ export class AnalyticsRollupService implements OnModuleInit {
       `SELECT s.id, s.timezone FROM shop s
         WHERE EXISTS (
           SELECT 1 FROM \`order\` o
-           WHERE o.shopId = s.id AND o.status <> 'cancelled'
+           WHERE o.awaitingPayment = 0 AND o.shopId = s.id AND o.status <> 'cancelled'
         )`,
     );
     for (const shop of shops) {

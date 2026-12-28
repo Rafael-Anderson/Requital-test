@@ -49,7 +49,7 @@ export class MoneyBackService {
     const { shopId } = await this.ordersService.findOne(ctx, orderId);
     const [orders, rows] = await Promise.all([
       this.db.query<RowDataPacket[]>(
-        `SELECT ${ORDER_COLUMNS} FROM \`order\` WHERE id = ? AND shopId = ?`,
+        `SELECT ${ORDER_COLUMNS} FROM \`order\` WHERE awaitingPayment = 0 AND id = ? AND shopId = ?`,
         [orderId, shopId],
       ),
       this.db.query<RowDataPacket[]>(
@@ -124,7 +124,7 @@ export class MoneyBackService {
     // with no lock held.
     const row = await this.db.transaction(async (conn) => {
       const [locked] = await conn.query<RowDataPacket[]>(
-        `SELECT ${ORDER_COLUMNS} FROM \`order\` WHERE id = ? AND shopId = ? FOR UPDATE`,
+        `SELECT ${ORDER_COLUMNS} FROM \`order\` WHERE awaitingPayment = 0 AND id = ? AND shopId = ? FOR UPDATE`,
         [orderId, shopId],
       );
       const given = await this.givenMinor(conn, shopId, orderId, currency);
@@ -190,7 +190,7 @@ export class MoneyBackService {
       }
       await this.db.transaction(async (conn) => {
         await conn.query(
-          `SELECT id FROM \`order\` WHERE id = ? AND shopId = ? FOR UPDATE`,
+          `SELECT id FROM \`order\` WHERE awaitingPayment = 0 AND id = ? AND shopId = ? FOR UPDATE`,
           [orderId, shopId],
         );
         await conn.query(

@@ -97,6 +97,7 @@ export class NewOrderPushService {
 
   private async newOrders(people: RowDataPacket[]): Promise<void> {
     const shops = [...new Set(people.map((p) => p.shopId as number))];
+    // An online order is one from the moment it is paid, and is confirmed at once.
     // Old orders stay quiet: a server that was down for an hour must not ring for each.
     const orders = await this.db.query<RowDataPacket[]>(
       `SELECT o.id, o.shopId, o.outletId, o.shopOrderNumber, o.orderType, o.createdAt, t.name AS outlet,
@@ -106,7 +107,8 @@ export class NewOrderPushService {
               (SELECT COALESCE(SUM(i.quantity), 0) FROM orderitem i WHERE i.orderId = o.id) AS items,
               (SELECT COUNT(*) FROM outlet x WHERE x.shopId = o.shopId) AS outlets
          FROM \`order\` o JOIN outlet t ON t.id = o.outletId
-        WHERE o.shopId IN (${shops.map(() => '?').join(', ')}) AND o.status = 'pending'
+        WHERE o.shopId IN (${shops.map(() => '?').join(', ')}) AND o.awaitingPayment = 0
+          AND (o.status = 'pending' OR (o.status = 'confirmed' AND o.onlinePaidAt IS NOT NULL))
           AND o.staffPushedAt IS NULL AND o.createdAt > NOW(3) - INTERVAL 10 MINUTE
           AND NOT ${pastAcceptBySql('o')}
         ORDER BY o.id LIMIT 100`,
@@ -115,7 +117,8 @@ export class NewOrderPushService {
     for (const o of orders) {
       // One server announces it, once.
       const mine = await this.db.execute(
-        `UPDATE \`order\` SET staffPushedAt = NOW(3) WHERE id = ? AND shopId = ? AND staffPushedAt IS NULL AND status = 'pending'`,
+        `UPDATE \`order\` SET staffPushedAt = NOW(3) WHERE id = ? AND shopId = ? AND staffPushedAt IS NULL
+            AND awaitingPayment = 0 AND status IN ('pending', 'confirmed')`,
         [o.id, o.shopId],
       );
       if (mine.affectedRows !== 1) continue;

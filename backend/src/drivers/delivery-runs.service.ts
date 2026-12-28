@@ -309,7 +309,7 @@ export class DeliveryRunsService {
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT o.id, o.outletId, o.deliveryPhotoHiddenAt, s.sendDeliveryPhotoToCustomer AS shopSends
          FROM \`order\` o JOIN shop s ON s.id = o.shopId
-        WHERE o.id = ? AND o.shopId = ?${outletId === undefined ? '' : ' AND o.outletId = ?'}`,
+        WHERE o.awaitingPayment = 0 AND o.id = ? AND o.shopId = ?${outletId === undefined ? '' : ' AND o.outletId = ?'}`,
       outletId === undefined
         ? [orderId, ctx.shopId]
         : [orderId, ctx.shopId, outletId],
@@ -612,7 +612,7 @@ export class DeliveryRunsService {
               o.deliveryDate, o.deliveryTimeSlot, o.status, o.paymentMethod, o.total, o.currency,
               rg.nameEn AS regionName
          FROM \`order\` o LEFT JOIN region rg ON rg.id = o.regionId
-        WHERE o.shopId = ? AND o.outletId = ? AND o.orderType = 'delivery'
+        WHERE o.awaitingPayment = 0 AND o.shopId = ? AND o.outletId = ? AND o.orderType = 'delivery'
           AND o.status IN (${RUNNABLE_ORDER_STATUSES.map(() => '?').join(', ')})
           AND NOT EXISTS (SELECT 1 FROM deliveryrunstop s WHERE s.orderId = o.id AND s.shopId = o.shopId
                            AND (s.activeOrderId IS NOT NULL OR s.status = 'delivered'))
@@ -662,7 +662,7 @@ export class DeliveryRunsService {
                 OR EXISTS (SELECT 1 FROM channelorder co WHERE co.orderId = o.id AND co.handover = 'marketplace_courier')) AS external,
               EXISTS (SELECT 1 FROM deliveryrunstop s WHERE s.orderId = o.id AND s.shopId = o.shopId AND s.status = 'delivered') AS wasDelivered
          FROM \`order\` o
-        WHERE o.id IN (${ph}) AND o.shopId = ? AND o.outletId = ?`,
+        WHERE o.awaitingPayment = 0 AND o.id IN (${ph}) AND o.shopId = ? AND o.outletId = ?`,
       [...orderIds, shopId, outletId],
     );
     const byId = new Map(rows.map((r) => [r.id as number, r]));

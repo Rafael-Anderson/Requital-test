@@ -130,7 +130,7 @@ export class ReturnsService {
     const result = await this.db.transaction(async (conn) => {
       const [lockRows] = await conn.query<RowDataPacket[]>(
         `SELECT status, paymentStatus, total, deliveryFee, discountAmount, taxAmount, giftCardId, giftCardAmount, storeCreditAmount, customerId, consumptionRecordedAt
-           FROM \`order\` WHERE id = ? AND shopId = ? FOR UPDATE`,
+           FROM \`order\` WHERE awaitingPayment = 0 AND id = ? AND shopId = ? FOR UPDATE`,
         [orderId, order.shopId],
       );
       const locked = lockRows[0];
@@ -510,7 +510,7 @@ export class ReturnsService {
 
       if (alreadyMinor + refundMinor >= totalMinor) {
         await conn.query(
-          `UPDATE \`order\` SET paymentStatus = 'refunded' WHERE id = ?`,
+          `UPDATE \`order\` SET paymentStatus = 'refunded' WHERE awaitingPayment = 0 AND id = ?`,
           [orderId],
         );
         // A full refund gives the order's discount use back, exactly like a
@@ -681,7 +681,7 @@ export class ReturnsService {
       `SELECT r.id, r.refundAmount, r.giftCardRefundAmount, r.storeCreditRefundAmount,
               r.providerRefundKey, r.providerRefundStatus, ${REFUND_OPEN} AS refundOpen
          FROM orderreturn r JOIN \`order\` o ON o.id = r.orderId
-        WHERE r.id = ? AND r.orderId = ? AND o.shopId = ?`,
+        WHERE o.awaitingPayment = 0 AND r.id = ? AND r.orderId = ? AND o.shopId = ?`,
       [returnId, orderId, order.shopId],
     );
     const ret = rows[0];

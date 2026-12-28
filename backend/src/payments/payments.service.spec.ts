@@ -9,6 +9,7 @@ import type {
   WebhookResult,
 } from './payment-provider.interface';
 import type { BranchRolesService } from '../branch-roles/branch-roles.service';
+import type { AbandonedCartsService } from '../abandoned-carts/abandoned-carts.service';
 import type { FulfilmentLimitsService } from '../fulfilment-limits/fulfilment-limits.service';
 import type { GiftCardsService } from '../gift-cards/gift-cards.service';
 import type { OrderNotificationsService } from '../orders/order-notifications.service';
@@ -116,6 +117,15 @@ const mockConversionEvents = {
   enqueuePurchase: jest.fn().mockResolvedValue(null),
 } as unknown as ConversionEventsService;
 
+const mockNotifications = {
+  announcePlaced: jest.fn(),
+} as unknown as OrderNotificationsService;
+
+const mockCarts = {
+  openCartsOf: jest.fn().mockResolvedValue([]),
+  markRecovered: jest.fn(),
+} as unknown as AbandonedCartsService;
+
 const mockLimits = {
   afterPayment: jest.fn(),
 } as unknown as FulfilmentLimitsService;
@@ -134,9 +144,10 @@ describe('PaymentsService.handleWebhook — idempotency (shared across every gat
       mockOrdersService,
       mockWebhookLogService,
       mockConversionEvents,
-      {} as OrderNotificationsService,
+      mockNotifications,
       {} as GiftCardsService,
       mockLimits,
+      mockCarts,
     );
 
     const result = await service.handleWebhook(
@@ -173,9 +184,10 @@ describe('PaymentsService.handleWebhook — idempotency (shared across every gat
       mockOrdersService,
       mockWebhookLogService,
       mockConversionEvents,
-      {} as OrderNotificationsService,
+      mockNotifications,
       {} as GiftCardsService,
       mockLimits,
+      mockCarts,
     );
 
     const result = await service.handleWebhook(
@@ -216,9 +228,10 @@ describe('PaymentsService.handleWebhook — idempotency (shared across every gat
       mockOrdersService,
       mockWebhookLogService,
       mockConversionEvents,
-      {} as OrderNotificationsService,
+      mockNotifications,
       {} as GiftCardsService,
       mockLimits,
+      mockCarts,
     );
 
     await expect(
@@ -247,9 +260,10 @@ describe('PaymentsService.handleWebhook — idempotency (shared across every gat
       mockOrdersService,
       mockWebhookLogService,
       mockConversionEvents,
-      {} as OrderNotificationsService,
+      mockNotifications,
       {} as GiftCardsService,
       mockLimits,
+      mockCarts,
     );
 
     const result = await service.handleWebhook(
@@ -273,9 +287,10 @@ describe('PaymentsService.handleWebhook — idempotency (shared across every gat
       mockOrdersService,
       mockWebhookLogService,
       mockConversionEvents,
-      {} as OrderNotificationsService,
+      mockNotifications,
       {} as GiftCardsService,
       mockLimits,
+      mockCarts,
     );
 
     await expect(
@@ -319,9 +334,10 @@ describe('PaymentsService.handleWebhook — BNPL advanceOrderStatus (Tabby/Tamar
       ordersService,
       mockWebhookLogService,
       mockConversionEvents,
-      {} as OrderNotificationsService,
+      mockNotifications,
       {} as GiftCardsService,
       mockLimits,
+      mockCarts,
     );
 
     await service.handleWebhook('fake', Buffer.from('{}'), 'sig');
@@ -371,9 +387,10 @@ describe('PaymentsService.handleWebhook — BNPL advanceOrderStatus (Tabby/Tamar
       ordersService,
       mockWebhookLogService,
       mockConversionEvents,
-      {} as OrderNotificationsService,
+      mockNotifications,
       {} as GiftCardsService,
       mockLimits,
+      mockCarts,
     );
 
     await service.handleWebhook('fake', Buffer.from('{}'), 'sig');
@@ -422,9 +439,10 @@ describe('PaymentsService.handleWebhook — BNPL advanceOrderStatus (Tabby/Tamar
       ordersService,
       mockWebhookLogService,
       mockConversionEvents,
-      {} as OrderNotificationsService,
+      mockNotifications,
       {} as GiftCardsService,
       mockLimits,
+      mockCarts,
     );
 
     const result = await service.handleWebhook(
@@ -469,9 +487,10 @@ describe('PaymentsService.handleWebhook — BNPL advanceOrderStatus (Tabby/Tamar
       ordersService,
       mockWebhookLogService,
       mockConversionEvents,
-      {} as OrderNotificationsService,
+      mockNotifications,
       {} as GiftCardsService,
       mockLimits,
+      mockCarts,
     );
 
     await expect(
@@ -538,9 +557,10 @@ describe('PaymentsService.handleWebhook after a lock conflict', () => {
       mockOrdersService,
       mockWebhookLogService,
       mockConversionEvents,
-      {} as OrderNotificationsService,
+      mockNotifications,
       {} as GiftCardsService,
       mockLimits,
+      mockCarts,
     );
   }
 

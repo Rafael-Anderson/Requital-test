@@ -302,7 +302,7 @@ export class InvoicesService {
     shopId: number,
     customerId?: number,
   ): Promise<OrderForInvoice | null> {
-    const conditions = ['o.id = ?', 'o.shopId = ?'];
+    const conditions = ['o.id = ?', 'o.shopId = ?', 'o.awaitingPayment = 0'];
     const params: (number | string)[] = [orderId, shopId];
     if (customerId !== undefined) {
       conditions.push('o.customerId = ?');

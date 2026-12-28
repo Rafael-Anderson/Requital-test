@@ -59,6 +59,8 @@ const WINDOW_SQL = `(CASE
             WHEN TIMESTAMPDIFF(MINUTE, o.createdAt, NOW()) < ${LIVE_UNDER_MINUTES} THEN ${RECHECK_MINUTES.live}
             ELSE ${RECHECK_MINUTES.late} END)`;
 
+// Orders of the shop front that wait for their first payment have a service of their own
+// (unpaid-orders.service.ts). Here: custom orders and orders from before it.
 @Injectable()
 export class PaymentReconciliationService {
   constructor(
@@ -102,7 +104,7 @@ export class PaymentReconciliationService {
               ${WINDOW_SQL} AS windowMinutes
          FROM \`order\` o
          LEFT JOIN paymentreconciliation r ON r.orderId = o.id
-        WHERE o.paymentStatus = 'unpaid'
+        WHERE o.paymentStatus = 'unpaid' AND o.awaitingPayment = 0
           AND o.paymentSessionId IS NOT NULL
           AND o.paymentSessionGateway IS NOT NULL
           AND o.status <> 'cancelled'
@@ -174,8 +176,7 @@ export class PaymentReconciliationService {
     const sessionId = row.paymentSessionId as string;
 
     const provider = this.providerRegistry.get(gateway);
-    // A provider that cannot be polled is skipped rather than guessed at. Only
-    // Stripe implements retrieveSessionOutcome today.
+    // A provider that cannot be polled is skipped rather than guessed at.
     if (!provider.retrieveSessionOutcome) return false;
 
     const credentials = await this.paymentSettingsService.resolveCredentials(
@@ -270,7 +271,7 @@ export class PaymentReconciliationService {
       `SELECT o.id, o.shopId, o.paymentSessionId, o.paymentSessionGateway,
               o.paymentSessionStartedAt IS NOT NULL AS startKnown
          FROM \`order\` o
-        WHERE o.status = 'pending' AND o.paymentStatus = 'unpaid'
+        WHERE o.status = 'pending' AND o.paymentStatus = 'unpaid' AND o.awaitingPayment = 0
           AND o.paymentMethod = 'card_online'
           AND o.channel IN (${channels})
           AND o.paymentSessionId IS NOT NULL

@@ -60,7 +60,8 @@ export class OccasionRemindersService {
   async sendDue(now = new Date(), onlyShopId?: number): Promise<number> {
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT oc.id, oc.name AS occasion, oc.month, oc.day, oc.remindDaysBefore, oc.remindedYear,
-              r.id AS recipientId, r.name AS recipient, r.lastOrderId,
+              r.id AS recipientId, r.name AS recipient,
+              (SELECT lo.id FROM \`order\` lo WHERE lo.id = r.lastOrderId AND lo.shopId = r.shopId AND lo.awaitingPayment = 0) AS lastOrderId,
               c.name AS customer, c.email, c.language, k.token,
               s.arabicEnabled, s.arabicFirst,
               s.id AS shopId, s.name AS shopName, s.displayName, s.timezone, s.email AS shopEmail,

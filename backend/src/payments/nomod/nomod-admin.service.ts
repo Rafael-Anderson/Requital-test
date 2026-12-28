@@ -63,7 +63,7 @@ export class NomodAdminService {
               c.amountMinor, c.currency, c.createdAt, c.lastCheckedAt
          FROM nomodcheckout c JOIN \`order\` o ON o.id = c.orderId AND o.shopId = c.shopId
         WHERE c.shopId = ?
-          AND ((o.paymentStatus = 'unpaid' AND o.status <> 'cancelled'
+          AND ((o.awaitingPayment = 0 AND o.paymentStatus = 'unpaid' AND o.status <> 'cancelled'
                 AND c.status IN ('created', 'creating')
                 AND c.createdAt < NOW() - INTERVAL ? MINUTE)
                OR c.status = 'review' OR c.disputedAt IS NOT NULL)

@@ -32,6 +32,8 @@ import { WebhookLogModule } from '../webhook-log/webhook-log.module';
 import { JobsModule } from '../jobs/jobs.module';
 import { ShopAnalyticsModule } from '../shop-analytics/shop-analytics.module';
 import { PaymentReconciliationService } from './payment-reconciliation.service';
+import { UnpaidOrdersService } from './unpaid-orders.service';
+import { AbandonedCartsModule } from '../abandoned-carts/abandoned-carts.module';
 
 // Every implemented gateway is registered up front — which one a given shop
 // actually uses is a per-shop runtime choice (shop.paymentGateway for the
@@ -72,6 +74,7 @@ import { FulfilmentLimitsModule } from '../fulfilment-limits/fulfilment-limits.m
     WebhookLogModule,
     ShopAnalyticsModule,
     FulfilmentLimitsModule,
+    AbandonedCartsModule,
   ],
   controllers: [
     PaymentLinkController,
@@ -82,6 +85,7 @@ import { FulfilmentLimitsModule } from '../fulfilment-limits/fulfilment-limits.m
   ],
   providers: [
     PaymentReconciliationService,
+    UnpaidOrdersService,
     PaymentsService,
     PaymentSettingsService,
     CredentialHealthService,
@@ -109,6 +113,7 @@ import { FulfilmentLimitsModule } from '../fulfilment-limits/fulfilment-limits.m
     PaymentSettingsService,
     PaymentsService,
     NomodConfirmService,
+    UnpaidOrdersService,
   ],
 })
 export class PaymentsModule {}

@@ -171,6 +171,7 @@ describe('Order confirmation lookup (e2e)', () => {
   const EXPECTED_KEYS = [
     'amountDue',
     'area',
+  'awaitingPayment',
     'createdAt',
     'currency',
     'customerName',

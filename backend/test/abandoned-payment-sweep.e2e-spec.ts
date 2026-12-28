@@ -318,7 +318,12 @@ describe('Abandoned card-payment sweep (e2e)', () => {
         items: [{ productId: s.productId, quantity: 1 }],
       });
     if (res.status !== 201) throw new Error(JSON.stringify(res.body));
-    return body<{ order: { id: number } }>(res).order.id;
+    const id = body<{ order: { id: number } }>(res).order.id;
+    // As one placed before unpaid online orders were kept apart: this sweep still
+    // finishes those. The new ones are UnpaidOrdersService's (unpaid-orders.e2e-spec.ts).
+    await db.execute(`UPDATE \`order\` SET awaitingPayment = 0 WHERE id = ?`, [id]);
+    await db.execute(`DELETE FROM unpaidorder WHERE orderId = ?`, [id]);
+    return id;
   }
 
   function deliverPaid(s: Shop, referenceId: string, total: string) {

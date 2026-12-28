@@ -254,6 +254,22 @@ export class StripePaymentProvider implements PaymentProvider {
     return { status: 'unpaid' };
   }
 
+  async closeSession(
+    sessionId: string,
+    credentials?: Record<string, string> | null,
+  ): Promise<boolean> {
+    try {
+      await this.clientFor(credentials?.secretKey).checkout.sessions.expire(
+        sessionId,
+      );
+      return true;
+    } catch (err) {
+      // Not open any more: paid, being settled or already expired.
+      if (err instanceof Stripe.errors.StripeInvalidRequestError) return false;
+      throw err;
+    }
+  }
+
   parseWebhookEvent(
     payload: Buffer,
     signatureHeader: string,
@@ -282,8 +298,13 @@ export class StripePaymentProvider implements PaymentProvider {
     // the same event.id, so that's the field that identifies "have we
     // already handled this exact webhook delivery", not the checkout
     // session it happens to be about.
-    if (event.type === 'checkout.session.completed') {
+    if (
+      event.type === 'checkout.session.completed' ||
+      event.type === 'checkout.session.async_payment_succeeded'
+    ) {
       const session = event.data.object;
+      // The page is finished but the bank has not moved the money yet.
+      if (session.payment_status === 'unpaid') return null;
       const orderId = Number(session.metadata?.orderId);
       if (!orderId) return null;
       const chargeReference =

@@ -137,6 +137,7 @@ describe('Gift options (e2e)', () => {
     body<{ order: { id: number } }>(res).order.id;
   const said = (res: request.Response) => String(body<Row>(res).message);
   async function slip(shop: W5Shop, id: number) {
+    await fx.asPlacedBefore(id);
     const made = await request(http())
       .post('/invoices')
       .set(fx.auth(shop))
@@ -396,6 +397,9 @@ describe('Gift options (e2e)', () => {
       expect(await list()).toHaveLength(0);
       await place({ saveRecipient: true });
       await place({ saveRecipient: true });
+      // Not paid: there is no order to repeat yet.
+      expect((await list())[0].hasOrder).toBe(false);
+      for (const o of await fx.shopOrderIds(shop)) await fx.asPlacedBefore(o);
       const [saved, ...rest] = await list();
       expect(rest).toHaveLength(0);
       expect(saved).toMatchObject({ name: mum.name, hasOrder: true });
@@ -494,7 +498,8 @@ describe('Gift options (e2e)', () => {
         .expect(201);
       const done = orderId(await fx.storefrontOrder(shop, item, gift));
       const open = orderId(await fx.storefrontOrder(shop, item, gift));
-      for (const id of [done, open]) await giveOrderTo(db, id, s.id);
+      for (const id of [done, open])
+        await giveOrderTo(db, await fx.asPlacedBefore(id), s.id);
       await slip(shop, done);
       await request(http())
         .post('/invoices')

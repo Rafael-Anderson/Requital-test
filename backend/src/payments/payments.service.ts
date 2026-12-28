@@ -28,6 +28,8 @@ import { storefrontUrl, type ShopUrlFields } from '../common/storefront-url';
 import { requestLanguage } from '../common/request-language';
 import { languageOfRequest } from '../common/shopper-text';
 import { minorUnitFactor } from '../common/currency-minor-units';
+import { AbandonedCartsService } from '../abandoned-carts/abandoned-carts.service';
+import { formatMoney } from '../common/money-format';
 import { trimDecimal } from '../database/decimal.util';
 import { amountDueMinor, amountDueDecimal } from '../common/amount-due';
 import {
@@ -65,6 +67,7 @@ export class PaymentsService {
     private readonly orderNotificationsService: OrderNotificationsService,
     private readonly giftCardsService: GiftCardsService,
     private readonly fulfilmentLimits: FulfilmentLimitsService,
+    private readonly abandonedCarts: AbandonedCartsService,
   ) {}
 
   // Pre-flight for a caller that is about to CREATE an order and then mint a
@@ -92,7 +95,7 @@ export class PaymentsService {
 
   async generateLink(ctx: TenantContext, orderId: number) {
     const outletId = resolveOutletFilter(ctx);
-    const conditions = ['id = ?', 'shopId = ?'];
+    const conditions = ['id = ?', 'shopId = ?', 'awaitingPayment = 0'];
     const params: (string | number)[] = [orderId, ctx.shopId];
     if (outletId !== undefined) {
       conditions.push('outletId = ?');
@@ -442,7 +445,18 @@ export class PaymentsService {
       return { received: true };
     }
 
-    let outcome: 'applied' | 'cancelled' | 'duplicate' = 'applied';
+    // Read before the transaction (nothing in it may use the pool).
+    const cartIds =
+      result.status === 'paid' && order.awaitingPayment
+        ? await this.abandonedCarts.openCartsOf(order.shopId as number, {
+            phone: order.customerPhone as string,
+            email: order.customerEmail as string | null,
+            customerId: order.customerId as number | null,
+          })
+        : [];
+    let outcome: 'applied' | 'cancelled' | 'duplicate' | 'repeat' = 'applied';
+    // Its checkout had run out and given everything back before the money came.
+    let late: { missing: string | null } | null = null;
     try {
       // The paymenttransaction insert and the order update live in one
       // transaction, guarded by a unique (gateway, gatewayReference) index —
@@ -457,12 +471,17 @@ export class PaymentsService {
         // a cancel.
         let cancelled = false;
         let duplicate = false;
+        let awaiting = false;
+        let released = false;
         if (result.status === 'paid') {
           const [rows] = await conn.query<RowDataPacket[]>(
-            `SELECT status, paymentStatus FROM \`order\` WHERE id = ? AND shopId = ? FOR UPDATE`,
+            `SELECT status, paymentStatus, awaitingPayment FROM \`order\` WHERE id = ? AND shopId = ? FOR UPDATE`,
             [order.id, order.shopId],
           );
-          cancelled = rows[0]?.status === 'cancelled';
+          // Never an order yet: the payment makes it one, even after its checkout ran out.
+          awaiting = Boolean(rows[0]?.awaitingPayment);
+          released = awaiting && rows[0]?.status === 'cancelled';
+          cancelled = rows[0]?.status === 'cancelled' && !awaiting;
           // A second payment: the order is already paid, and by a DIFFERENT
           // charge (the same payment reported again, say by the webhook after the
           // reconciliation sweep, carries the same charge reference and is not
@@ -480,6 +499,16 @@ export class PaymentsService {
               [order.id, result.chargeReference],
             );
             duplicate = prior.length > 0;
+            // The very same payment, told a second way (the page came back and asked,
+            // then the webhook arrived): it is on record already.
+            if (!duplicate) {
+              const [same] = await conn.query<RowDataPacket[]>(
+                `SELECT id FROM paymenttransaction
+                  WHERE orderId = ? AND status = 'paid' AND gateway = ? AND providerChargeReference = ? LIMIT 1`,
+                [order.id, providerName, result.chargeReference],
+              );
+              if (same.length > 0) return 'repeat';
+            }
           }
         }
         // What the gateway was asked for when this payment was started. The order may
@@ -512,7 +541,32 @@ export class PaymentsService {
         //
         // A duplicate payment is recorded too and leaves the order exactly as it is
         // (already paid); it is raised for refund the same way.
-        if (result.status === 'paid' && !cancelled && !duplicate) {
+        if (awaiting) {
+          if (released)
+            late = await this.ordersService.takeBackForLatePayment(
+              conn,
+              order.shopId as number,
+              order.id as number,
+            );
+          // From this moment it is an order: new today, counted today.
+          await conn.query(
+            `UPDATE \`order\` SET paymentStatus = 'paid', paidAmount = ?, awaitingPayment = 0,
+                    onlinePaidAt = NOW(3), createdAt = NOW(3), staffPushedAt = NULL
+              WHERE id = ? AND shopId = ?`,
+            [received, order.id, order.shopId],
+          );
+          await conn.query(
+            `UPDATE unpaidorder SET settledAt = NOW(3) WHERE orderId = ? AND shopId = ?`,
+            [order.id, order.shopId],
+          );
+          await this.abandonedCarts.markRecovered(
+            conn,
+            order.shopId as number,
+            order.customerPhone as string,
+            order.id as number,
+            cartIds,
+          );
+        } else if (result.status === 'paid' && !cancelled && !duplicate) {
           await conn.query(
             `UPDATE \`order\` SET paymentStatus = 'paid', paidAmount = COALESCE(paidAmount, ?) WHERE id = ?`,
             [received, order.id],
@@ -537,6 +591,7 @@ export class PaymentsService {
       // surfacing a 500 that would make the gateway retry a delivery that
       // already succeeded elsewhere.
       if (isDuplicateKeyError(error) || isLockConflict(error)) {
+        outcome = 'repeat';
         // A duplicate key proves the event is already recorded. A lock conflict
         // proves nothing of the kind (our own transaction was the one rolled
         // back), so unless the row is really there the failure is rethrown and the
@@ -548,51 +603,12 @@ export class PaymentsService {
           );
           if (!recorded[0]) throw error;
         }
-        await this.webhookLogService.log(
-          order.shopId as number,
-          gateway,
-          result.status,
-          'duplicate',
-        );
-        // At-least-once for the ad-platform conversion: if the delivery that
-        // committed the payment died before queueing it, a redelivery repairs
-        // that here. Idempotent (job key capi:purchase:<orderId>), so this can
-        // never produce a second job.
-        if (result.status === 'paid') {
-          // The order's status NOW, not the one read before this delivery started:
-          // a cancel may have landed since.
-          const fresh = await this.db.query<RowDataPacket[]>(
-            `SELECT status, paymentStatus FROM \`order\` WHERE id = ? AND shopId = ?`,
-            [order.id as number, order.shopId as number],
-          );
-          if (fresh[0]?.status === 'cancelled') {
-            // The delivery that recorded it may have died before alerting.
-            await this.raiseLatePayment(order, gateway, result);
-          } else {
-            await this.conversionEventsService.enqueuePurchase(
-              order.id as number,
-              { paid: true },
-            );
-            await this.sendPaidGiftCardCodes(order);
-            // A redelivery of a SECOND payment's event: if the delivery that
-            // recorded it died before alerting, alert now (idempotent by job key).
-            // Only a charge that differs from an EARLIER paid row counts, so the
-            // original payment's own redelivery is never mislabelled.
-            if (
-              fresh[0]?.paymentStatus === 'paid' &&
-              (await this.isLaterDifferentCharge(
-                order.id as number,
-                providerName,
-                result,
-              ))
-            ) {
-              await this.raiseDuplicatePayment(order, gateway, result);
-            }
-          }
-        }
-        return { received: true };
+      } else {
+        throw error;
       }
-      throw error;
+    }
+    if (outcome === 'repeat') {
+      return this.repairAfterRepeat(order, gateway, providerName, result);
     }
     await this.webhookLogService.log(
       order.shopId as number,
@@ -611,6 +627,15 @@ export class PaymentsService {
     }
 
     if (result.status === 'paid') {
+      // An unpaid online checkout told nobody: this is its "new order" moment. Orders
+      // announced when they were placed (custom orders, and those from before) have it
+      // on record and are not announced again.
+      if (order.awaitingPayment)
+        await this.orderNotificationsService.announcePlaced(
+          order.shopId as number,
+          order.id as number,
+        );
+      if (late) await this.raisePaidAfterRelease(order, late);
       await this.affiliateService.syncOrderStatus(order.id as number, {
         paymentPaid: true,
       });
@@ -633,7 +658,20 @@ export class PaymentsService {
       });
     }
 
-    if (result.advanceOrderStatus) {
+    // "Declined" or "expired" for a checkout that was never an order: nothing to cancel.
+    // Its hold ends now, and UnpaidOrdersService asks once more before giving it back.
+    if (result.status === 'failed' && order.awaitingPayment) {
+      if (result.advanceOrderStatus === 'cancelled')
+        await this.db.execute(
+          `UPDATE unpaidorder SET holdUntil = NOW(3), lastCheckedAt = NULL
+            WHERE orderId = ? AND shopId = ? AND releasedAt IS NULL AND holdUntil > NOW(3)`,
+          [order.id as number, order.shopId as number],
+        );
+      return { received: true };
+    }
+
+    // One that was paid after its things were given back waits for a person to look.
+    if (result.advanceOrderStatus && !late) {
       await this.applyAdvanceOrderStatus(
         order.id as number,
         order.shopId as number,
@@ -642,6 +680,102 @@ export class PaymentsService {
     }
 
     return { received: true };
+  }
+
+  // This payment is on record already. Whatever the delivery that recorded it may have
+  // died before doing is done now; every step runs at most once by its own key.
+  private async repairAfterRepeat(
+    order: RowDataPacket,
+    gateway: string,
+    providerName: string,
+    result: WebhookResult,
+  ): Promise<{ received: boolean }> {
+    await this.webhookLogService.log(
+      order.shopId as number,
+      gateway,
+      result.status,
+      'duplicate',
+    );
+    // At-least-once for the ad-platform conversion: if the delivery that
+    // committed the payment died before queueing it, a redelivery repairs
+    // that here. Idempotent (job key capi:purchase:<orderId>), so this can
+    // never produce a second job.
+    if (result.status === 'paid') {
+      // The order's status NOW, not the one read before this delivery started:
+      // a cancel may have landed since.
+      const fresh = await this.db.query<RowDataPacket[]>(
+        `SELECT status, paymentStatus FROM \`order\` WHERE id = ? AND shopId = ?`,
+        [order.id as number, order.shopId as number],
+      );
+      if (fresh[0]?.status === 'cancelled') {
+        // The delivery that recorded it may have died before alerting.
+        await this.raiseLatePayment(order, gateway, result);
+      } else {
+        await this.conversionEventsService.enqueuePurchase(
+          order.id as number,
+          { paid: true },
+        );
+        await this.orderNotificationsService.announcePlaced(
+          order.shopId as number,
+          order.id as number,
+        );
+        await this.sendPaidGiftCardCodes(order);
+        // A redelivery of a SECOND payment's event: if the delivery that
+        // recorded it died before alerting, alert now (idempotent by job key).
+        // Only a charge that differs from an EARLIER paid row counts, so the
+        // original payment's own redelivery is never mislabelled.
+        if (
+          fresh[0]?.paymentStatus === 'paid' &&
+          (await this.isLaterDifferentCharge(
+            order.id as number,
+            providerName,
+            result,
+          ))
+        ) {
+          await this.raiseDuplicatePayment(order, gateway, result);
+        }
+      }
+    }
+    return { received: true };
+  }
+
+  private async raisePaidAfterRelease(
+    order: RowDataPacket,
+    late: { missing: string | null },
+  ) {
+    const orderId = order.id as number;
+    const shopId = order.shopId as number;
+    logger.warn('an online checkout was paid after it had run out', {
+      orderId,
+      shopId,
+    });
+    try {
+      const others = await this.db.query<RowDataPacket[]>(
+        `SELECT shopOrderNumber FROM \`order\`
+          WHERE shopId = ? AND id <> ? AND awaitingPayment = 0 AND status <> 'cancelled'
+            AND createdAt > ? - INTERVAL 1 DAY AND (customerPhone = ? OR customerId = ?)
+          ORDER BY id DESC LIMIT 1`,
+        [
+          shopId,
+          orderId,
+          order.createdAt as Date,
+          order.customerPhone as string,
+          (order.customerId as number | null) ?? null,
+        ],
+      );
+      await this.orderNotificationsService.alertPaidAfterRelease(
+        shopId,
+        orderId,
+        late.missing && formatMoney(late.missing, order.currency as string),
+        (others[0]?.shopOrderNumber as number | undefined) ?? null,
+      );
+    } catch (err) {
+      logger.error('paid-after-release alert failed', {
+        orderId,
+        shopId,
+        error: err instanceof Error ? err.name : 'non-error',
+      });
+    }
   }
 
   // Gift cards an ONLINE order sold are emailed only once it is paid (see

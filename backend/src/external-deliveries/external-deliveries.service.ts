@@ -181,7 +181,7 @@ export class ExternalDeliveriesService {
 
   private async assertOrderBelongsToShop(ctx: TenantContext, orderId: number) {
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT id FROM \`order\` WHERE id = ? AND shopId = ?`,
+      `SELECT id FROM \`order\` WHERE awaitingPayment = 0 AND id = ? AND shopId = ?`,
       [orderId, ctx.shopId],
     );
     if (rows.length === 0) {

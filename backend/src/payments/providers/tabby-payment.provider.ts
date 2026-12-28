@@ -1,6 +1,7 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import type {
   CheckoutSession,
+  CheckoutSessionOutcome,
   CreateCheckoutSessionParams,
   PaymentProvider,
   WebhookResult,
@@ -14,10 +15,12 @@ import { outboundFetch } from '../../common/outbound-guard';
 
 const logger = createLogger('TabbyPaymentProvider');
 const TABBY_API_URL = 'https://api.tabby.ai/api/v2';
+const ASK_TIMEOUT_MS = 15_000;
 
 interface TabbyCheckoutResponse {
   id: string;
   status: string;
+  payment?: { id?: string };
   configuration?: {
     available_products?: {
       installments?: { web_url?: string }[];
@@ -118,7 +121,64 @@ export class TabbyPaymentProvider implements PaymentProvider {
         'Tabby did not return an installments checkout URL',
       );
     }
-    return { providerReference: data.id, checkoutUrl: webUrl };
+    // The payment's own id: what the payment is asked about later.
+    return {
+      providerReference: data.payment?.id ?? data.id,
+      checkoutUrl: webUrl,
+    };
+  }
+
+  // AUTHORIZED means the shopper has paid Tabby and Tabby waits for the shop to
+  // collect. The same reference_id makes a repeated collection harmless.
+  async retrieveSessionOutcome(
+    paymentId: string,
+    credentials?: Record<string, string> | null,
+  ): Promise<CheckoutSessionOutcome | null> {
+    const secretKey = credentials?.secretKey ?? platformEnv('TABBY_SECRET_KEY');
+    if (!secretKey) return null;
+    const headers = {
+      Authorization: `Bearer ${secretKey}`,
+      'Content-Type': 'application/json',
+    };
+    const url = `${TABBY_API_URL}/payments/${encodeURIComponent(paymentId)}`;
+    const res = await outboundFetch('tabby')(url, {
+      headers,
+      signal: AbortSignal.timeout(ASK_TIMEOUT_MS),
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`Tabby answered ${res.status}`);
+    const payment = (await res.json()) as {
+      status?: string;
+      amount?: string;
+      captures?: unknown[];
+    };
+    switch ((payment.status ?? '').toUpperCase()) {
+      case 'AUTHORIZED': {
+        const taken = await outboundFetch('tabby')(`${url}/captures`, {
+          method: 'POST',
+          headers,
+          signal: AbortSignal.timeout(ASK_TIMEOUT_MS),
+          body: JSON.stringify({
+            amount: payment.amount,
+            reference_id: `requital-${paymentId}`,
+          }),
+        });
+        if (!taken.ok)
+          throw new Error(`Tabby collection answered ${taken.status}`);
+        return { status: 'paid', chargeReference: paymentId };
+      }
+      case 'CLOSED':
+        return payment.captures?.length
+          ? { status: 'paid', chargeReference: paymentId }
+          : { status: 'expired' };
+      case 'REJECTED':
+      case 'EXPIRED':
+        return { status: 'expired' };
+      case 'CREATED':
+        return { status: 'unpaid' };
+      default:
+        return null;
+    }
   }
 
   parseWebhookEvent(

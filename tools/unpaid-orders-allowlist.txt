@@ -1,0 +1,143 @@
+# Statements on the order table that do not filter on awaitingPayment, and why.
+# path/from/backend/src.ts#function  reason. See tools/check-unpaid-orders.js.
+abandoned-carts/abandoned-carts.service.ts#findAllForShop  this page is where unpaid online orders are shown
+abandoned-carts/abandoned-carts.service.ts#openCartsOf  this page is where unpaid online orders are shown
+channels/channel-ingestion.service.ts#cancelOrderOfClosedLink  orders of another platform, never paid on our checkout
+channels/channel-orders.service.ts#list  orders of another platform, never paid on our checkout
+channels/channel-orders.service.ts#one  orders of another platform, never paid on our checkout
+channels/channel-sweep.service.ts#scrubClosedOrders  orders of another platform, never paid on our checkout
+channels/channel-sweep.service.ts#staleOrders  orders of another platform, never paid on our checkout
+channels/providers/deliveroo/deliveroo-order-sync.service.ts#applyTx  orders of another platform, never paid on our checkout
+channels/providers/deliveroo/deliveroo-retail.service.ts#orderRecord  orders of another platform, never paid on our checkout
+customer-account/customer-account.service.ts#anonymiseCustomer  removes personal details, so it must reach every order
+customer-account/customer-account.service.ts#fetchOrdersWithItems  the shared conditions of this query include awaitingPayment = 0
+customer-account/order-claim.service.ts#moveBalances  moves the orders its caller chose, or everything a merged customer has
+customer-account/order-claim.service.ts#moveTx  moves the orders its caller chose, or everything a merged customer has
+customer-merge/customer-merge.service.ts#moveOrders  moves the orders its caller chose, or everything a merged customer has
+delivery-providers/slider-delivery.service.ts#saveDropoffPin  the caller loaded the order through findOne, which hides unpaid ones
+delivery-providers/slider-poll.service.ts#refreshNow  starts from a delivery, which an unpaid order cannot have
+delivery-providers/slider-poll.service.ts#runOnce  starts from a delivery, which an unpaid order cannot have
+delivery-providers/slider-tracking.service.ts#apply  starts from a delivery, which an unpaid order cannot have
+delivery-providers/slider-tracking.service.ts#findDelivery  starts from a delivery, which an unpaid order cannot have
+delivery-providers/slider-tracking.service.ts#orderStatus  starts from a delivery, which an unpaid order cannot have
+delivery-providers/slider-tracking.service.ts#reconcile  starts from a delivery, which an unpaid order cannot have
+discounts/release-redemption.ts#releaseDiscountRedemption  gives back or takes what this one order holds, paid or not
+draft-orders/draft-orders.service.ts#announceAfterSession  custom orders: their pay link works as before and never sets awaitingPayment
+draft-orders/draft-orders.service.ts#convertForPayment  custom orders: their pay link works as before and never sets awaitingPayment
+draft-orders/draft-orders.service.ts#releasePendingOrder  custom orders: their pay link works as before and never sets awaitingPayment
+draft-orders/draft-orders.service.ts#syncStatuses  custom orders: their pay link works as before and never sets awaitingPayment
+draft-orders/draft-orders.service.ts#toDetail  custom orders: their pay link works as before and never sets awaitingPayment
+draft-orders/draft-orders.service.ts#toListItem  custom orders: their pay link works as before and never sets awaitingPayment
+draft-orders/draft-pay.service.ts#state  custom orders: their pay link works as before and never sets awaitingPayment
+drivers/buyer-delivery-photo.ts#FROM  starts from a delivery run or an offer, which an unpaid order cannot have
+drivers/delivery-runs.service.ts#dispatch  starts from a delivery run or an offer, which an unpaid order cannot have
+drivers/delivery-runs.service.ts#loadStopsForStaff  starts from a delivery run or an offer, which an unpaid order cannot have
+drivers/delivery-runs.service.ts#reconciliation  starts from a delivery run or an offer, which an unpaid order cannot have
+drivers/delivery-runs.service.ts#setPhotoHidden  starts from a delivery run or an offer, which an unpaid order cannot have
+drivers/driver-app.service.ts#finishDelivery  starts from a delivery run or an offer, which an unpaid order cannot have
+drivers/driver-app.service.ts#getRun  starts from a delivery run or an offer, which an unpaid order cannot have
+drivers/driver-app.service.ts#loadStop  starts from a delivery run or an offer, which an unpaid order cannot have
+drivers/driver-app.service.ts#stopViews  starts from a delivery run or an offer, which an unpaid order cannot have
+drivers/drivers.service.ts#remove  a usage check before a delete: every order counts
+drivers/proof-photo-cleanup.ts#removeDeliveryProofs  starts from a delivery run or an offer, which an unpaid order cannot have
+external-deliveries/external-deliveries.service.ts#create  starts from a delivery, which an unpaid order cannot have
+external-deliveries/external-deliveries.service.ts#createSliderDelivery  starts from a delivery, which an unpaid order cannot have
+fulfilment-limits/fulfilment-limits.service.ts#flagIfOver  one order by id, called once it is placed or paid
+fulfilment-limits/fulfilment-limits.service.ts#loads  an unpaid order keeps its time slot until it is released, then it is cancelled
+gift-cards/gift-cards.service.ts#enqueueIssuedEmail  one order by id for a caller that already decided it is a placed order
+gift-cards/gift-cards.service.ts#sendIssuedEmailForOrder  one order by id for a caller that already decided it is a placed order
+invoices/invoices.service.ts#generateForOrder  one order by id for a caller that already decided it is a placed order
+invoices/invoices.service.ts#loadOrderForInvoice  the shared conditions of this query include awaitingPayment = 0
+invoices/invoices.service.ts#loadSlipMessages  one order by id for a caller that already decided it is a placed order
+loyalty/loyalty.service.ts#earnForOrder  one order by id for a caller that already decided it is a placed order
+loyalty/loyalty.service.ts#entries  one order by id for a caller that already decided it is a placed order
+noon/noon-orders.service.ts#recentOrders  orders of another platform, never paid on our checkout
+orders/order-email-data.ts#loadDeliveryPhotoLinks  one order by id for a caller that already decided it is a placed order
+orders/order-email-data.ts#loadOrderEmailData  one order by id for a caller that already decided it is a placed order
+orders/order-email-data.ts#loadOrderLanguage  one order by id for a caller that already decided it is a placed order
+orders/order-email-data.ts#loadOrderReceiver  one order by id for a caller that already decided it is a placed order
+orders/order-email-data.ts#loadTrackUrl  one order by id for a caller that already decided it is a placed order
+orders/order-notifications.service.ts#alertMerchantAboutOrder  one order by id for a caller that already decided it is a placed order
+orders/order-notifications.service.ts#announcePlaced  one order by id for a caller that already decided it is a placed order
+orders/order-notifications.service.ts#isMarketplaceOrder  one order by id for a caller that already decided it is a placed order
+orders/order-notifications.service.ts#notifySurveyConsentGiven  one order by id for a caller that already decided it is a placed order
+orders/order-number.ts#shopOrderNumberLabel  one order by id for a caller that already decided it is a placed order
+orders/orders.service.ts#adjustStockForOrder  gives back or takes what this one order holds, paid or not
+orders/orders.service.ts#applyCancel  gives back or takes what this one order holds, paid or not
+orders/orders.service.ts#cancelAbandonedPayment  gives back or takes what this one order holds, paid or not
+orders/orders.service.ts#collectCash  one order by id, loaded through findOne first or just created by staff
+orders/orders.service.ts#create  one order by id, loaded through findOne first or just created by staff
+orders/orders.service.ts#findAll  the shared conditions of this query include awaitingPayment = 0
+orders/orders.service.ts#findOne  the shared conditions of this query include awaitingPayment = 0
+orders/orders.service.ts#loadOrderDetailWithRelations  one order by id, loaded through findOne first or just created by staff
+orders/orders.service.ts#loadOrdersWithRelations  one order by id, loaded through findOne first or just created by staff
+orders/orders.service.ts#moveToOutForDeliveryTx  one order by id, loaded through findOne first or just created by staff
+orders/orders.service.ts#readConsumptionState  gives back or takes what this one order holds, paid or not
+orders/orders.service.ts#releaseOverpaidTenders  gives back or takes what this one order holds, paid or not
+orders/orders.service.ts#returnToReadyAfterFailedDelivery  one order by id, loaded through findOne first or just created by staff
+orders/orders.service.ts#takeBackForLatePayment  gives back or takes what this one order holds, paid or not
+orders/orders.service.ts#updateDeliveryFee  one order by id, loaded through findOne first or just created by staff
+orders/orders.service.ts#updateItems  one order by id, loaded through findOne first or just created by staff
+orders/orders.service.ts#updateStatus  one order by id, loaded through findOne first or just created by staff
+orders/whatsapp-order-confirmation.service.ts#enqueueIfEnabled  one order by id for a caller that already decided it is a placed order
+orders/whatsapp-order-confirmation.service.ts#send  one order by id for a caller that already decided it is a placed order
+outlets/outlets.service.ts#remove  a usage check before a delete: every order counts
+payments/nomod/nomod-confirm.service.ts#confirmForOrder  the payment of one order by id: this is what turns an unpaid order into an order
+payments/nomod/nomod-payment.service.ts#loadOrderForVerification  the payment of one order by id: this is what turns an unpaid order into an order
+payments/nomod/nomod-payment.service.ts#loadSnapshot  the payment of one order by id: this is what turns an unpaid order into an order
+payments/nomod/nomod-webhook.service.ts#settlePendingRefunds  the payment of one order by id: this is what turns an unpaid order into an order
+payments/payment-reconciliation.service.ts#reconcileOne  the payment of one order by id: this is what turns an unpaid order into an order
+payments/payments.service.ts#applyAdvanceOrderStatus  the payment of one order by id: this is what turns an unpaid order into an order
+payments/payments.service.ts#applyWebhookResult  the payment of one order by id: this is what turns an unpaid order into an order
+payments/payments.service.ts#generateLink  the shared conditions of this query include awaitingPayment = 0
+payments/payments.service.ts#getCheckoutSession  the payment of one order by id: this is what turns an unpaid order into an order
+payments/payments.service.ts#getPaymentLinkSummary  the payment of one order by id: this is what turns an unpaid order into an order
+payments/payments.service.ts#repairAfterRepeat  the payment of one order by id: this is what turns an unpaid order into an order
+payments/unpaid-orders.service.ts#finishPrevious  the payment of one order by id: this is what turns an unpaid order into an order
+platform-health/health-checks.ts#checkDatabase  only checks that the table answers
+public/public.service.ts#checkoutOrderResponse  the checkout of one order by id, which starts out unpaid
+public/public.service.ts#failAfterGateway  the checkout of one order by id, which starts out unpaid
+public/public.service.ts#notifyOrderPlaced  the checkout of one order by id, which starts out unpaid
+public/public.service.ts#orderInArabic  the checkout of one order by id, which starts out unpaid
+public/public.service.ts#replayCheckout  the checkout of one order by id, which starts out unpaid
+public/public.service.ts#settledOutcome  the checkout of one order by id, which starts out unpaid
+public/public.service.ts#startPaymentSession  the checkout of one order by id, which starts out unpaid
+push/new-order-push.service.ts#stillWaiting  starts from a marketplace order, never paid on our checkout
+reports/attribution-report.ts#queryAttributionRows  the shared conditions of this query include awaitingPayment = 0
+reports/reports.service.ts#getGeneralSummary  the shared conditions of this query include awaitingPayment = 0
+reports/reports.service.ts#getMarginBreakdown  the shared conditions of this query include awaitingPayment = 0
+reports/reports.service.ts#getMarginSummary  the shared conditions of this query include awaitingPayment = 0
+reports/reports.service.ts#getPrepTimeTruth  the shared conditions of this query include awaitingPayment = 0
+reports/reports.service.ts#listExternalDeliveries  the shared conditions of this query include awaitingPayment = 0
+reports/reports.service.ts#listGeneralOrders  the shared conditions of this query include awaitingPayment = 0
+reports/reports.service.ts#listProductSales  the shared conditions of this query include awaitingPayment = 0
+returns/money-back.service.ts#settleCancelled  one order by id that was paid and then cancelled
+reviews/reviews.service.ts#list  starts from a survey, sent only for a delivered order
+reviews/reviews.service.ts#listFeatured  starts from a survey, sent only for a delivered order
+riders/order-offers.service.ts#closeFinished  starts from a delivery run or an offer, which an unpaid order cannot have
+riders/order-offers.service.ts#live  starts from a delivery run or an offer, which an unpaid order cannot have
+riders/order-offers.service.ts#nextRound  starts from a delivery run or an offer, which an unpaid order cannot have
+riders/order-offers.service.ts#nobodyTook  starts from a delivery run or an offer, which an unpaid order cannot have
+riders/order-offers.service.ts#onTheWay  starts from a delivery run or an offer, which an unpaid order cannot have
+riders/rider-location.service.ts#UNDER_WAY  starts from a delivery run or an offer, which an unpaid order cannot have
+riders/rider.service.ts#accept  starts from a delivery run or an offer, which an unpaid order cannot have
+riders/rider.service.ts#cashSummary  starts from a delivery run or an offer, which an unpaid order cannot have
+riders/rider.service.ts#history  starts from a delivery run or an offer, which an unpaid order cannot have
+riders/rider.service.ts#liveStops  starts from a delivery run or an offer, which an unpaid order cannot have
+riders/rider.service.ts#openOffers  starts from a delivery run or an offer, which an unpaid order cannot have
+search/search.service.ts#searchOrders  the shared conditions of this query include awaitingPayment = 0
+shop-analytics/conversion-events.service.ts#enqueuePurchase  one order by id for a caller that already decided it is a placed order
+shop-analytics/conversion-events.service.ts#sendConversion  one order by id for a caller that already decided it is a placed order
+shopify/shopify-app-home.service.ts#recentOrders  orders of another platform, never paid on our checkout
+shopify/shopify-import.service.ts#cancelFromShopify  orders of another platform, never paid on our checkout
+shopify/shopify-import.service.ts#update  orders of another platform, never paid on our checkout
+shopify/shopify-webhooks.service.ts#anonymiseImported  orders of another platform, never paid on our checkout
+shopify/shopify-webhooks.service.ts#dataRequest  orders of another platform, never paid on our checkout
+shopify/shopify-writeback-queue.ts#queueShopifyWriteback  orders of another platform, never paid on our checkout
+shopify/shopify-writeback.service.ts#orderContext  orders of another platform, never paid on our checkout
+store-credit/store-credit.service.ts#entries  one order by id for a caller that already decided it is a placed order
+udora/udora-import.service.ts#cancelFromUdora  orders of another platform, never paid on our checkout
+udora/udora-import.service.ts#mirror  orders of another platform, never paid on our checkout
+udora/udora-import.service.ts#refresh  orders of another platform, never paid on our checkout
+udora/udora-sync.service.ts#sweepOpen  orders of another platform, never paid on our checkout
+udora/udora-writeback-queue.ts#queueUdoraWriteback  orders of another platform, never paid on our checkout

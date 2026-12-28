@@ -85,7 +85,7 @@ export class BillingService {
     const period = currentUsagePeriod(now, shop[0].timezone as string);
     const counted = await this.db.query<RowDataPacket[]>(
       `SELECT COUNT(*) AS n FROM \`order\`
-        WHERE shopId = ? AND createdAt >= ? AND createdAt < ? AND status <> 'cancelled'`,
+        WHERE awaitingPayment = 0 AND shopId = ? AND createdAt >= ? AND createdAt < ? AND status <> 'cancelled'`,
       [shopId, period.start, period.endExclusive],
     );
     const used = Number(counted[0].n);

@@ -134,7 +134,10 @@ export class ReportsService {
     filters: ReportsFilterQueryDto,
     alias = 'o',
   ): { sql: string; params: QueryParam[] } {
-    const conditions = [`${alias}.shopId = ?`];
+    const conditions = [
+      `${alias}.shopId = ?`,
+      `${alias}.awaitingPayment = 0`,
+    ];
     const params: QueryParam[] = [ctx.shopId];
     if (filters.outletId !== undefined) {
       conditions.push(`${alias}.outletId = ?`);
@@ -628,7 +631,11 @@ export class ReportsService {
       PRODUCT_SALES_SORT_COLUMN[query.sortBy ?? 'totalSalePrice'];
     const sortDir = query.sortDir === 'asc' ? 'ASC' : 'DESC';
 
-    const conditions = ['o.shopId = ?', "o.status != 'cancelled'"];
+    const conditions = [
+      'o.shopId = ?',
+      "o.status != 'cancelled'",
+      'o.awaitingPayment = 0',
+    ];
     const params: QueryParam[] = [ctx.shopId];
     if (query.outletId !== undefined) {
       conditions.push('o.outletId = ?');

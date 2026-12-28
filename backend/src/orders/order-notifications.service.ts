@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { trimDecimal } from '../database/decimal.util';
 import { DatabaseService } from '../database/database.service';
 import { FeaturesService } from '../features/features.service';
 import type { RowDataPacket } from 'mysql2/promise';
@@ -112,6 +113,41 @@ export class OrderNotificationsService {
       [orderId, shopId],
     );
     return isImportedOrderChannel(rows[0]?.channel as string | undefined);
+  }
+
+  // "We received your order" for an online order, the moment it is paid. Exactly once,
+  // however often the payment is reported: a compare-and-swap on placedNotifiedAt,
+  // reopened when nothing could be queued so the next report tries again. Never throws.
+  async announcePlaced(shopId: number, orderId: number): Promise<void> {
+    try {
+      const mine = await this.db.execute(
+        `UPDATE \`order\` SET placedNotifiedAt = NOW(3)
+          WHERE id = ? AND shopId = ? AND placedNotifiedAt IS NULL AND awaitingPayment = 0`,
+        [orderId, shopId],
+      );
+      if (mine.affectedRows !== 1) return;
+      const rows = await this.db.query<(NotifiableOrder & RowDataPacket)[]>(
+        `SELECT id, shopOrderNumber, customerName, customerEmail, customerPhone, orderType, total, currency, outletId
+           FROM \`order\` WHERE id = ? AND shopId = ?`,
+        [orderId, shopId],
+      );
+      await this.notifyOrderConfirmed(shopId, {
+        ...rows[0],
+        total: trimDecimal(rows[0].total),
+      });
+    } catch (err) {
+      logger.error(`order #${orderId}: notifyOrderConfirmed failed`, {
+        orderId,
+        shopId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      await this.db
+        .execute(
+          `UPDATE \`order\` SET placedNotifiedAt = NULL WHERE id = ? AND shopId = ?`,
+          [orderId, shopId],
+        )
+        .catch(() => undefined);
+    }
   }
 
   async notifyOrderConfirmed(shopId: number, order: NotifiableOrder) {
@@ -819,6 +855,31 @@ ${renderPeopleBlockHtml(
       `order:${orderId}:late-payment`,
       (n) =>
         `Payment received for cancelled order #${n}. Fulfil it or refund it in the payment provider.`,
+    );
+  }
+
+  // An online checkout that had run out was paid after all. The order is kept; what it
+  // held may be gone. `missing`: gift card or store credit that already went back.
+  async alertPaidAfterRelease(
+    shopId: number,
+    orderId: number,
+    missing: string | null,
+    alsoOrdered: number | null,
+  ): Promise<boolean> {
+    return this.alertMerchantAboutOrder(
+      shopId,
+      orderId,
+      `order:${orderId}:paid-after-release`,
+      (n) =>
+        [
+          `Order #${n} was paid late, after its items were given back to your stock. Check the stock and the delivery time before you prepare it.`,
+          missing &&
+            `${missing} of gift card or store credit had already gone back to the customer and is not paid.`,
+          alsoOrdered &&
+            `The same customer also has order #${alsoOrdered}. Check that they did not order twice.`,
+        ]
+          .filter(Boolean)
+          .join(' '),
     );
   }
 

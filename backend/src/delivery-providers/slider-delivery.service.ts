@@ -426,7 +426,7 @@ export class SliderDeliveryService {
         dropoffLongitude: number | null;
       } & RowDataPacket)[]
     >(
-      `SELECT dropoffLatitude, dropoffLongitude FROM \`order\` WHERE id = ? AND shopId = ?`,
+      `SELECT dropoffLatitude, dropoffLongitude FROM \`order\` WHERE awaitingPayment = 0 AND id = ? AND shopId = ?`,
       [order.id, ctx.shopId],
     );
     const pin = pinRows[0];

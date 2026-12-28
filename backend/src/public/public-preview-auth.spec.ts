@@ -62,6 +62,7 @@ function buildService(db: DatabaseService) {
     unused, // newsletterConfirm
     unused, // collectionRules
     unused, // nomodConfirm
+    unused, // unpaidOrders
     {
       publicSummary: (_shop: unknown, ids: number[]) =>
         Promise.resolve(

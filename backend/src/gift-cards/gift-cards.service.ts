@@ -266,6 +266,44 @@ export class GiftCardsService {
     );
   }
 
+  // The order's own card again, for money that came late: only while the balance is
+  // still there and the card still works. False = not taken.
+  async redeemAgain(
+    conn: PoolConnection,
+    shopId: number,
+    giftCardId: number,
+    amount: string,
+    orderId: number,
+  ): Promise<boolean> {
+    const [res] = await conn.query(
+      `UPDATE giftcard SET remainingBalance = remainingBalance - ?, updatedAt = ?
+        WHERE id = ? AND shopId = ? AND status = 'active' AND remainingBalance >= ?
+          AND (expiresAt IS NULL OR expiresAt > NOW(3))`,
+      [amount, new Date(), giftCardId, shopId, amount],
+    );
+    if ((res as { affectedRows: number }).affectedRows !== 1) return false;
+    await conn.query(
+      `INSERT INTO giftcardredemption (giftCardId, orderId, amountUsed) VALUES (?, ?, ?)`,
+      [giftCardId, orderId, amount],
+    );
+    await this.syncStatus(conn, giftCardId);
+    return true;
+  }
+
+  // Undoes voidIssuedForOrder for an unpaid order that was paid after all.
+  async reviveIssuedForOrder(
+    conn: PoolConnection,
+    shopId: number,
+    orderId: number,
+  ) {
+    await conn.query(
+      `UPDATE giftcard SET status = 'active', updatedAt = ?
+        WHERE purchaseOrderId = ? AND shopId = ? AND status = 'disabled'
+          AND remainingBalance = initialValue`,
+      [new Date(), orderId, shopId],
+    );
+  }
+
   // One unit issued per quantity — e.g. quantity 3 of a 200 AED gift card
   // product creates three independent 200-balance cards, each individually
   // redeemable (not one 600-balance card), matching how a shopper buying 3

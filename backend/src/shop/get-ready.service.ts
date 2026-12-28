@@ -82,7 +82,7 @@ export class GetReadyService {
                   AND TRIM(COALESCE(pp.content, '')) <> '') AS policies,
               COALESCE((SELECT u.emailVerified FROM user u
                          WHERE u.id = ? AND u.shopId = s.id), 0) AS email,
-              EXISTS (SELECT 1 FROM \`order\` ord WHERE ord.shopId = s.id) AS orders
+              EXISTS (SELECT 1 FROM \`order\` ord WHERE ord.shopId = s.id AND ord.awaitingPayment = 0) AS orders
          FROM shop s WHERE s.id = ?`,
       [...READY_POLICIES, ctx.userId, ctx.shopId],
     );

@@ -74,7 +74,7 @@ export class SearchService {
     }
 
     const like = `%${query}%`;
-    const conditions = ['shopId = ?'];
+    const conditions = ['shopId = ?', 'awaitingPayment = 0'];
     const params: (string | number)[] = [ctx.shopId];
     if (outletId !== undefined) {
       conditions.push('outletId = ?');

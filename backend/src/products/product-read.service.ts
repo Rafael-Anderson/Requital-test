@@ -123,7 +123,7 @@ export class ProductReadService {
       `SELECT oi.productId AS productId, SUM(oi.quantity) AS unitsSold
        FROM orderitem oi
        JOIN \`order\` o ON o.id = oi.orderId
-       WHERE o.shopId = ? AND o.status != 'cancelled'
+       WHERE o.awaitingPayment = 0 AND o.shopId = ? AND o.status != 'cancelled'
          AND oi.productId IN (${productIds.map(() => '?').join(', ')})
        GROUP BY oi.productId`,
       [shopId, ...productIds],

@@ -215,7 +215,8 @@ export class OrdersService {
       );
     }
 
-    const conditions = ['o.shopId = ?'];
+    // An online order nobody has paid for yet is not an order: it lives in Abandoned carts.
+    const conditions = ['o.shopId = ?', 'o.awaitingPayment = 0'];
     const params: QueryParam[] = [ctx.shopId];
     if (outletId !== undefined) {
       conditions.push('o.outletId = ?');
@@ -313,7 +314,22 @@ export class OrdersService {
       page,
       pageSize,
       total: Number(totalRows[0].c),
+      ...(query.acceptable && {
+        justPaid: await this.justPaid(ctx.shopId, outletId),
+      }),
     };
+  }
+
+  // Online orders that came in by being paid. They are confirmed at once, so the list of
+  // orders waiting to be accepted never shows them, but staff still have to hear them.
+  private async justPaid(shopId: number, outletId: number | undefined) {
+    return this.db.query<RowDataPacket[]>(
+      `SELECT id, shopOrderNumber, customerName FROM \`order\`
+        WHERE shopId = ? AND onlinePaidAt > NOW(3) - INTERVAL 10 MINUTE
+          AND awaitingPayment = 0 AND status = 'confirmed'${outletId === undefined ? '' : ' AND outletId = ?'}
+        ORDER BY id DESC LIMIT 50`,
+      outletId === undefined ? [shopId] : [shopId, outletId],
+    );
   }
 
   // The single shared "load + tenant/outlet scope check" every read and
@@ -328,7 +344,7 @@ export class OrdersService {
   // is intentional: you can't manage what you can't view.
   async findOne(ctx: TenantContext, id: number) {
     const outletId = resolveOutletFilter(ctx);
-    const conditions = ['id = ?', 'shopId = ?'];
+    const conditions = ['id = ?', 'shopId = ?', 'awaitingPayment = 0'];
     const params: QueryParam[] = [id, ctx.shopId];
     if (outletId !== undefined) {
       conditions.push('outletId = ?');
@@ -360,7 +376,7 @@ export class OrdersService {
     // Repeat-customer count is shop-wide by design — a customer who has
     // ordered from a different branch is still a repeat customer.
     const countRows = await this.db.query<RowDataPacket[]>(
-      `SELECT COUNT(*) AS c FROM \`order\` WHERE shopId = ? AND customerPhone = ?`,
+      `SELECT COUNT(*) AS c FROM \`order\` WHERE awaitingPayment = 0 AND shopId = ? AND customerPhone = ?`,
       [ctx.shopId, order.customerPhone],
     );
     return {
@@ -2216,7 +2232,13 @@ export class OrdersService {
     conn: PoolConnection,
     actor: { shopId: number; userId: number | null },
     order: { id: number; outletId: number; channel: string | null },
-    opts: { gatewayFailure?: boolean; abandonedSessionId?: string } = {},
+    opts: {
+      gatewayFailure?: boolean;
+      abandonedSessionId?: string;
+      // The unpaid checkout's own release, on the session that was asked about (null =
+      // it never got one).
+      unpaidSession?: { id: string | null };
+    } = {},
   ): Promise<boolean> {
     const { id, outletId } = order;
     // The abandoned-payment sweep cancels only the exact state it asked the
@@ -2226,16 +2248,21 @@ export class OrdersService {
     // this matches nothing; one that commits after is parked by
     // applyWebhookResult (recorded, order left cancelled, merchant alerted).
     const abandoned = opts.abandonedSessionId !== undefined;
+    const unpaid = opts.unpaidSession;
     // A cancelled order costs nothing, so whatever was paid for it here is owed back
     // (shown to staff, never sent by itself). Money another platform took is theirs.
     const freeze = isImportedOrderChannel(order.channel)
       ? ''
       : `${FREEZE_PAID_AMOUNT_SQL}, `;
     const [fromPending] = await conn.query(
-      `UPDATE \`order\` SET ${freeze}status = 'cancelled'${abandoned ? ', paymentAbandonedAt = NOW(3)' : ''} WHERE id = ? AND shopId = ? AND outletId = ? AND status = 'pending'${opts.gatewayFailure ? " AND paymentStatus = 'unpaid' AND paymentSessionId IS NULL AND paymentSessionClaimToken IS NULL" : ''}${abandoned ? " AND paymentStatus = 'unpaid' AND paymentSessionId = ? AND paymentSessionClaimToken IS NULL" : ''}`,
-      abandoned
-        ? [id, actor.shopId, outletId, opts.abandonedSessionId]
-        : [id, actor.shopId, outletId],
+      `UPDATE \`order\` SET ${freeze}status = 'cancelled'${abandoned || unpaid ? ', paymentAbandonedAt = NOW(3)' : ''} WHERE id = ? AND shopId = ? AND outletId = ? AND status = 'pending'${opts.gatewayFailure ? " AND paymentStatus = 'unpaid' AND paymentSessionId IS NULL AND paymentSessionClaimToken IS NULL" : ''}${abandoned ? " AND paymentStatus = 'unpaid' AND paymentSessionId = ? AND paymentSessionClaimToken IS NULL" : ''}${unpaid ? " AND awaitingPayment = 1 AND paymentStatus = 'unpaid' AND paymentSessionId <=> ? AND (paymentSessionClaimToken IS NULL OR paymentSessionClaimedAt < NOW(3) - INTERVAL 5 MINUTE)" : ''}`,
+      [
+        id,
+        actor.shopId,
+        outletId,
+        ...(abandoned ? [opts.abandonedSessionId] : []),
+        ...(unpaid ? [unpaid.id] : []),
+      ],
     );
     if ((fromPending as { affectedRows: number }).affectedRows === 1) {
       // A cancelled order is no longer described by any invoice issued for it
@@ -2276,7 +2303,7 @@ export class OrdersService {
       await this.giftCardsService.voidIssuedForOrder(conn, actor.shopId, id);
       return true;
     }
-    if (opts.gatewayFailure || abandoned) return false;
+    if (opts.gatewayFailure || abandoned || unpaid) return false;
 
     const [fromStockDecremented] = await conn.query(
       `UPDATE \`order\` SET ${freeze}status = 'cancelled'
@@ -2322,13 +2349,13 @@ export class OrdersService {
   ): Promise<boolean> {
     // A pool read BEFORE the transaction (nothing inside it may touch the pool).
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT id, outletId, channel FROM \`order\` WHERE id = ? AND shopId = ?`,
+      `SELECT id, outletId, channel, awaitingPayment FROM \`order\` WHERE id = ? AND shopId = ?`,
       [orderId, shopId],
     );
     const row = rows[0];
     if (!row) return false;
     const cancelled = await this.db.transaction(async (conn) => {
-      return this.applyCancel(
+      const done = await this.applyCancel(
         conn,
         { shopId, userId: null },
         {
@@ -2338,8 +2365,16 @@ export class OrdersService {
         },
         { gatewayFailure: true },
       );
+      if (done && row.awaitingPayment)
+        await conn.query(
+          `UPDATE unpaidorder SET releasedAt = NOW(3), settledAt = NOW(3) WHERE orderId = ? AND shopId = ?`,
+          [orderId, shopId],
+        );
+      return done;
     });
     if (!cancelled) return false;
+    // It never became an order: nothing for staff to read about it.
+    if (row.awaitingPayment) return true;
     await this.affiliateService.syncOrderStatus(orderId, {
       orderStatus: 'cancelled',
     });
@@ -2359,6 +2394,105 @@ export class OrdersService {
       },
     );
     return true;
+  }
+
+  // An online checkout nobody paid for gives back what it held: stock, time slot,
+  // discount use, gift card balance and store credit, by the same transaction body as
+  // every cancel. It stays "awaiting payment", so it never shows as a cancelled order,
+  // and a payment that still comes brings it back (takeBackForLatePayment).
+  // `settled`: its payment page can take no more money.
+  async releaseUnpaid(
+    shopId: number,
+    orderId: number,
+    sessionId: string | null,
+    opts: { settled: boolean; replaced?: boolean },
+  ): Promise<boolean> {
+    const rows = await this.db.query<RowDataPacket[]>(
+      `SELECT outletId, channel FROM \`order\` WHERE id = ? AND shopId = ? AND awaitingPayment = 1`,
+      [orderId, shopId],
+    );
+    const row = rows[0];
+    if (!row) return false;
+    return this.db.transaction(async (conn) => {
+      const done = await this.applyCancel(
+        conn,
+        { shopId, userId: null },
+        {
+          id: orderId,
+          outletId: row.outletId as number,
+          channel: row.channel as string | null,
+        },
+        { unpaidSession: { id: sessionId } },
+      );
+      if (done)
+        await conn.query(
+          `UPDATE unpaidorder SET releasedAt = NOW(3)${opts.settled ? ', settledAt = NOW(3)' : ''}${opts.replaced ? ', replacedAt = NOW(3)' : ''}
+            WHERE orderId = ? AND shopId = ?`,
+          [orderId, shopId],
+        );
+      return done;
+    });
+  }
+
+  // The money came after everything was given back. The order takes its place again:
+  // stock even below zero (the shop is told), the discount use, the gift card if the
+  // balance is still there. Store credit is not taken twice. Returns what could not be
+  // taken back, in the order's currency. The caller holds the order row's lock.
+  async takeBackForLatePayment(
+    conn: PoolConnection,
+    shopId: number,
+    orderId: number,
+  ): Promise<{ missing: string | null }> {
+    const [rows] = await conn.query<RowDataPacket[]>(
+      `SELECT outletId, customerId, currency, discountId, giftCardId, giftCardAmount, storeCreditAmount
+         FROM \`order\` WHERE id = ? AND shopId = ?`,
+      [orderId, shopId],
+    );
+    const o = rows[0];
+    const currency = o.currency as string;
+    await conn.query(
+      `UPDATE \`order\` SET status = 'pending', paymentAbandonedAt = NULL WHERE id = ? AND shopId = ?`,
+      [orderId, shopId],
+    );
+    await this.adjustStockForOrder(
+      conn,
+      { shopId, userId: null },
+      orderId,
+      o.outletId as number,
+      -1,
+    );
+    if (o.discountId) {
+      const [used] = await conn.query(
+        `UPDATE discount SET timesUsed = timesUsed + 1, updatedAt = ? WHERE id = ? AND shopId = ?`,
+        [new Date(), o.discountId as number, shopId],
+      );
+      if ((used as { affectedRows: number }).affectedRows === 1)
+        await conn.query(
+          `INSERT INTO discountredemption (discountId, customerId, orderId) VALUES (?, ?, ?)
+           ON DUPLICATE KEY UPDATE orderId = VALUES(orderId)`,
+          [o.discountId as number, (o.customerId as number | null) ?? null, orderId],
+        );
+    }
+    let missing = decimalToMinor(String(o.storeCreditAmount ?? 0), currency) ?? 0;
+    const card = decimalToMinor(String(o.giftCardAmount ?? 0), currency) ?? 0;
+    const cardTaken =
+      card > 0 &&
+      (await this.giftCardsService.redeemAgain(
+        conn,
+        shopId,
+        o.giftCardId as number,
+        minorToDecimal(card, currency),
+        orderId,
+      ));
+    if (card > 0 && !cardTaken) missing += card;
+    // What was not taken is not on the order either, or a refund would give it back.
+    await conn.query(
+      `UPDATE \`order\` SET storeCreditAmount = NULL${card > 0 && !cardTaken ? ', giftCardAmount = NULL, giftCardId = NULL, giftCardCode = NULL' : ''}
+        WHERE id = ? AND shopId = ?`,
+      [orderId, shopId],
+    );
+    await this.giftCardsService.reviveIssuedForOrder(conn, shopId, orderId);
+    return { missing: missing > 0 ? minorToDecimal(missing, currency) : null };
   }
 
   // The abandoned-payment sweep (PaymentReconciliationService): a card order

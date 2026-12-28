@@ -239,8 +239,8 @@ export class PlatformAdminService {
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT s.id, s.name, s.subdomain, s.published, s.suspendedAt, s.createdAt,
-              (SELECT COUNT(*) FROM \`order\` o WHERE o.shopId = s.id) AS orderCount,
-              (SELECT MAX(o.createdAt) FROM \`order\` o WHERE o.shopId = s.id) AS lastOrderAt
+              (SELECT COUNT(*) FROM \`order\` o WHERE o.awaitingPayment = 0 AND o.shopId = s.id) AS orderCount,
+              (SELECT MAX(o.createdAt) FROM \`order\` o WHERE o.awaitingPayment = 0 AND o.shopId = s.id) AS lastOrderAt
        FROM shop s
        ${where}
        ORDER BY s.createdAt DESC
@@ -290,7 +290,7 @@ export class PlatformAdminService {
         this.db.query<
           ({ orderCount: number; lastOrderAt: Date | null } & RowDataPacket)[]
         >(
-          `SELECT COUNT(*) AS orderCount, MAX(createdAt) AS lastOrderAt FROM \`order\` WHERE shopId = ?`,
+          `SELECT COUNT(*) AS orderCount, MAX(createdAt) AS lastOrderAt FROM \`order\` WHERE awaitingPayment = 0 AND shopId = ?`,
           [shopId],
         ),
         this.db.query<({ provider: string } & RowDataPacket)[]>(

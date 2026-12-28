@@ -74,7 +74,8 @@ describe('TamaraPaymentProvider', () => {
       });
 
       expect(session).toEqual({
-        providerReference: 'checkout_abc',
+        // Tamara's order id: what the payment is asked about later.
+        providerReference: 'order_abc',
         checkoutUrl: 'https://checkout.tamara.co/checkout_abc',
       });
       expect(global.fetch).toHaveBeenCalledWith(
