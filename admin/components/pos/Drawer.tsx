@@ -88,7 +88,7 @@ export function OpenTill({ start, drawer, outletId, onLeave }: { start: PosStart
             </div>
             <div className="flex min-h-[72px] items-center justify-between gap-3 rounded-[18px] border-2 border-accent bg-white px-5 dark:border-brand-mint dark:bg-zinc-900">
               <span className={`text-base font-semibold ${SOFT}`}>Cash in the drawer</span>
-              <span className={`text-3xl font-extrabold tabular-nums ${cash ? TITLE : "text-text-faint"}`}>
+              <span className={`whitespace-nowrap text-3xl font-extrabold tabular-nums ${cash ? TITLE : "text-text-faint"}`}>
                 {cash || "0"} <span className="text-base font-semibold">{currency}</span>
               </span>
             </div>
@@ -318,11 +318,11 @@ function CloseTill({ shift, onClosed, onBack }: { shift: PosShiftReport; onClose
         <ul className={`${CARD} divide-y divide-border-light dark:divide-white/5`}>
           {notes.map((n) => (
             <li key={n} className="flex items-center gap-3 px-4 py-1.5">
-              <span className={`w-20 shrink-0 text-lg font-bold tabular-nums ${TITLE}`}>{n}</span>
-              <span className={SOFT} aria-hidden="true">
+              <span className={`w-11 shrink-0 text-lg min-[380px]:w-20 font-bold tabular-nums ${TITLE}`}>{n}</span>
+              <span className={`${SOFT} max-[379px]:hidden`} aria-hidden="true">
                 x
               </span>
-              <input inputMode="numeric" aria-label={`How many of ${n}`} value={counts[n] ?? ""} placeholder="0" onChange={(e) => setCounts({ ...counts, [n]: e.target.value.replace(/\D/g, "").slice(0, 5) })} className={`${FIELD} !w-24 text-center text-lg font-bold tabular-nums`} />
+              <input inputMode="numeric" aria-label={`How many of ${n}`} value={counts[n] ?? ""} placeholder="0" onChange={(e) => setCounts({ ...counts, [n]: e.target.value.replace(/\D/g, "").slice(0, 5) })} className={`${FIELD} !w-20 shrink-0 text-center min-[380px]:!w-24 text-lg font-bold tabular-nums`} />
               <span className={`ms-auto text-base font-semibold tabular-nums ${Number(counts[n]) ? TITLE : "text-text-faint"}`}>
                 <Money amount={addNotes({ [n]: counts[n] ?? "" })} currency={currency} />
               </span>
