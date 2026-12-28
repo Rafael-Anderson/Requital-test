@@ -114,6 +114,12 @@ async function open(page: Page, width: number, dir: 'ltr' | 'rtl') {
   await page.setViewportSize({ width, height: 900 });
   await page.goto(`${STOREFRONT_URL}/${seed.subdomain}`);
   await page.getByRole('button', { name: 'Flowers', exact: true }).waitFor({ timeout: 120_000 });
+  // The page sets its own direction once React runs on it, so wait for that before turning it round.
+  await page.waitForFunction(() => {
+    const el = document.querySelector('nav button, header button');
+    return !!el && Object.keys(el).some((k) => k.startsWith('__reactProps'));
+  });
+  await page.waitForTimeout(300);
   await page.evaluate((d) => {
     document.documentElement.dir = d;
     window.scrollTo(0, 0);
