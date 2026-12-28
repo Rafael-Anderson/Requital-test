@@ -24,6 +24,7 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 ## Server settings to confirm in production
 
 - `INTERNAL_API_URL` and `INTERNAL_API_SECRET` for the storefront (rebuild it afterwards) and `RESEND_DOMAINS_API_KEY` for merchant sending domains were never confirmed as set.
+- Cloudflare adds its own lines about AI services to `requital.io/robots.txt` (Cloudflare > requital.io > AI Crawl Control > managed robots.txt). Shops are not affected: their addresses do not go through Cloudflare. The owner decides whether to switch it off.
 - Ports 3000 and 3002 must stay closed from outside; `TRUST_PROXY=loopback` depends on it (`docs/runbook.md`).
 
 ## Money and orders
