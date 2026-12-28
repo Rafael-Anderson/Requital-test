@@ -1,36 +1,78 @@
 import { posix } from 'path';
-import type { NextFunction, Request, Response } from 'express';
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import type { UserRole } from '../common/tenant-context';
 
-// Keys under these prefixes are PRIVATE: they are read back only through an
-// authenticated, tenant-scoped endpoint (StorageService.readProof), never from
-// the public /uploads static route. Files written before this existed sit in
-// the same directory, so the prefix is refused here rather than moved.
-export const PRIVATE_UPLOAD_PREFIXES = ['delivery-proof/'];
+// Every kind of uploaded file, and who may open it. A file sits in
+// /uploads/<folder>/. A folder that is in none of these lists stays closed, and
+// StorageService only accepts a listed one, so a new kind has to be decided here.
 
-export function isPrivateUploadPath(rawPath: string): boolean {
+// Shown to shoppers (or fetched by a marketplace): open to everyone.
+export const PUBLIC_UPLOAD_FOLDERS = [
+  'products',
+  'collections',
+  'brands',
+  'shop',
+  'theme',
+  'templates',
+  'seo',
+  'bio-links',
+  'channels',
+] as const;
+
+// Only for staff of the shop, with these roles: the same roles that may read the
+// list the file belongs to. Opened through StaffFilesService, at the same address.
+export const STAFF_UPLOAD_ROLES = {
+  ingredients: ['admin', 'manager', 'branch', 'order_manager', 'viewer'],
+  scans: ['admin', 'manager'],
+} as const satisfies Record<string, readonly UserRole[]>;
+
+// Delivery photos (delivery-proof/) are never opened by address: staff and the
+// buyer read them through their own endpoints (StorageService.readProof).
+
+export type PublicUploadFolder = (typeof PUBLIC_UPLOAD_FOLDERS)[number];
+export type StaffUploadFolder = keyof typeof STAFF_UPLOAD_ROLES;
+export type UploadFolder = PublicUploadFolder | StaffUploadFolder;
+
+// The key behind an address, as the static handler would read it. Null when it
+// cannot be read (a malformed escape).
+export function uploadKey(rawPath: string): string | null {
   let decoded: string;
   try {
-    // Express's static handler decodes percent-escapes, so this must too.
     decoded = decodeURIComponent(rawPath);
   } catch {
-    return true; // malformed escape: refuse rather than guess
+    return null;
   }
-  const clean = posix
-    .normalize(decoded.replace(/\\/g, '/'))
-    .replace(/^\/+/, '')
-    .toLowerCase();
-  return PRIVATE_UPLOAD_PREFIXES.some((p) => clean.startsWith(p));
+  if (decoded.includes('\0')) return null;
+  return posix.normalize(decoded.replace(/\\/g, '/')).replace(/^\/+/, '');
 }
 
-// Mount at '/uploads' BEFORE the static handler.
-export function blockPrivateUploads(
-  req: Request,
-  res: Response,
-  next: NextFunction,
-): void {
-  if (isPrivateUploadPath(req.path)) {
-    res.status(404).end();
-    return;
-  }
-  next();
+const folderOf = (key: string): string =>
+  key.includes('/') ? key.slice(0, key.indexOf('/')) : '';
+
+export function staffFolderOf(key: string): StaffUploadFolder | null {
+  const folder = folderOf(key);
+  return Object.hasOwn(STAFF_UPLOAD_ROLES, folder)
+    ? (folder as StaffUploadFolder)
+    : null;
+}
+
+export function isPrivateUploadPath(rawPath: string): boolean {
+  const key = uploadKey(rawPath);
+  return (
+    key === null ||
+    !(PUBLIC_UPLOAD_FOLDERS as readonly string[]).includes(folderOf(key))
+  );
+}
+
+// Mount at '/uploads'. Files for everyone go to the static handler; the rest goes
+// on to UploadsController, which asks for a sign-in.
+export function publicUploads(serve: RequestHandler): RequestHandler {
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    if (isPrivateUploadPath(req.path)) return next();
+    void serve(req, res, (err?: unknown) => {
+      if (err) return next(err);
+      res.status(404).end();
+    });
+  };
 }

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Package } from "lucide-react";
-import { resolveImageUrl } from "@/lib/api";
+import { renewForStaffPhoto, resolveImageUrl } from "@/lib/api";
 
 export default function Thumbnail({
   src,
@@ -12,6 +12,7 @@ export default function Thumbnail({
   size?: string;
 }) {
   const [broken, setBroken] = useState(false);
+  const [retried, setRetried] = useState(false);
   const resolved = resolveImageUrl(src);
   if (!resolved || broken) {
     return (
@@ -25,9 +26,14 @@ export default function Thumbnail({
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
+      key={retried ? "again" : "first"}
       src={resolved}
       alt=""
-      onError={() => setBroken(true)}
+      onError={() => {
+        const renewal = retried ? null : renewForStaffPhoto(resolved);
+        if (!renewal) setBroken(true);
+        else void renewal.then((ok) => (ok ? setRetried(true) : setBroken(true)));
+      }}
       className={`${size} rounded-md object-cover shrink-0`}
     />
   );

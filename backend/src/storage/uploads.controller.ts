@@ -1,4 +1,15 @@
-import { Body, Controller, Delete } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Header,
+  Req,
+  StreamableFile,
+} from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
+import type { Request } from 'express';
+import { StaffFilesService } from './staff-files.service';
 import { StorageService } from './storage.service';
 import { DeleteUploadDto } from './dto/delete-upload.dto';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -19,7 +30,28 @@ import type { TenantContext } from '../common/tenant-context';
 @Roles('admin', 'manager')
 @Controller('uploads')
 export class UploadsController {
-  constructor(private readonly storageService: StorageService) {}
+  constructor(
+    private readonly storageService: StorageService,
+    private readonly staffFiles: StaffFilesService,
+  ) {}
+
+  // A file only staff may open, at the address it always had. main.ts answers the
+  // files shoppers see before this. A list shows many photos at once, so these
+  // reads are outside the per-minute limit; they need a sign-in anyway.
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'viewer')
+  @SkipThrottle()
+  @Get('*path')
+  @Header('Cache-Control', 'private, max-age=300')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @Header('Content-Security-Policy', "default-src 'none'; sandbox")
+  @Header('Cross-Origin-Resource-Policy', 'same-site')
+  async open(@CurrentUser() ctx: TenantContext, @Req() req: Request) {
+    const file = await this.staffFiles.open(
+      ctx,
+      req.path.replace(/^\/uploads/, ''),
+    );
+    return new StreamableFile(file.bytes, { type: file.type });
+  }
 
   @Delete()
   async delete(

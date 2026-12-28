@@ -4,7 +4,12 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { StorageProvider } from './storage-provider.interface';
 import { sniffImageType } from './image-sniff';
 import { isFilenameSafe } from './filename';
-import { isPrivateUploadPath } from './private-uploads';
+import {
+  isPrivateUploadPath,
+  staffFolderOf,
+  type PublicUploadFolder,
+  type UploadFolder,
+} from './private-uploads';
 import { resizeImage } from './resize-image';
 import {
   buildImageKey,
@@ -45,7 +50,7 @@ export class StorageService {
 
   async uploadImage(
     shopId: number,
-    subdir: string,
+    subdir: UploadFolder,
     file: Express.Multer.File,
   ): Promise<UploadImageResult> {
     if (!isFilenameSafe(file.originalname)) {
@@ -96,7 +101,14 @@ export class StorageService {
       }),
     ]);
 
-    return { url: original.url, thumbnailUrl: thumb.url, mediumUrl: medium.url };
+    // A staff file is always opened through our own address, wherever it is stored.
+    const at = (f: { key: string; url: string }) =>
+      staffFolderOf(f.key) ? `/uploads/${f.key}` : f.url;
+    return {
+      url: at(original),
+      thumbnailUrl: at(thumb),
+      mediumUrl: at(medium),
+    };
   }
 
   // A Scan to Stock PDF (supplier invoice). The caller has already checked the
@@ -115,14 +127,14 @@ export class StorageService {
       buffer,
       contentType: 'application/pdf',
     });
-    return { url: saved.url };
+    return { url: `/uploads/${saved.key}` };
   }
 
   // One ready-made JPEG (already decoded and re-encoded by the caller), stored
   // once under the shop's namespace, no variants.
   async saveJpeg(
     shopId: number,
-    subdir: string,
+    subdir: PublicUploadFolder,
     buffer: Buffer,
   ): Promise<{ url: string }> {
     const saved = await this.provider.save({
@@ -131,6 +143,11 @@ export class StorageService {
       contentType: 'image/jpeg',
     });
     return { url: saved.url };
+  }
+
+  // A staff-only file's bytes. The caller (StaffFilesService) has checked whose it is.
+  async readStaffFile(key: string): Promise<Buffer | null> {
+    return staffFolderOf(key) ? this.provider.read(key) : null;
   }
 
   // The bytes behind a public "/uploads/..." image URL. Another shop's file and
