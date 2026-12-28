@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { PlatformAuthProvider, usePlatformAuth } from "@/lib/platform-auth-context";
 import RequirePlatformAuth from "@/components/RequirePlatformAuth";
+import MapsWarning from "@/components/platform/MapsWarning";
 import ConfirmItsYou from "@/components/platform/ConfirmItsYou";
 import ScrollFade from "@/components/ui/ScrollFade";
 import RequitalLogo from "@/components/brand/RequitalLogo";
@@ -82,6 +83,7 @@ function PlatformChrome({ children }: { children: React.ReactNode }) {
           </button>
         </div>
       </header>
+      {pathname !== "/platform/health" && <MapsWarning />}
       <main className="mx-auto max-w-[1400px] px-4 py-6 md:px-8 md:py-8">{children}</main>
       <ConfirmItsYou />
     </div>

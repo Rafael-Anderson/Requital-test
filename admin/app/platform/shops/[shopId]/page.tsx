@@ -1,5 +1,6 @@
 "use client";
 
+import { useShopAddress } from "@/components/platform/ShopName";
 import { useToast } from "@/components/ui/Toast";
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
@@ -47,6 +48,7 @@ export default function PlatformShopDetailPage() {
   const toast = useToast();
   const params = useParams();
   const shopId = Number(params.shopId);
+  const address = useShopAddress(shopId);
   const loadAccess = useCallback(
     (page: number, pageSize: number) => listPlatformCustomerDataAccess(shopId, page, pageSize),
     [shopId],
@@ -78,7 +80,7 @@ export default function PlatformShopDetailPage() {
   async function toggleSuspend() {
     // Unsuspend needs no confirmation (reversing a block is low-stakes);
     // suspend does, and confirmSuspend() states plainly what it does.
-    if (shop!.status === "active" && !(await confirmSuspend())) return;
+    if (shop!.status === "active" && !(await confirmSuspend(shopId))) return;
     setBusy(true);
     try {
       const updated = shop!.status === "active" ? await suspendShop(shopId) : await unsuspendShop(shopId);
@@ -147,7 +149,7 @@ export default function PlatformShopDetailPage() {
         <div className="mt-1 flex items-center justify-between">
           <div>
             <h1 className="text-xl font-bold text-slate-100">{shop.name}</h1>
-            <p className="text-sm text-slate-500">{shop.subdomain}</p>
+            <p className="text-sm text-slate-400">{address?.address ?? shop.subdomain}</p>
           </div>
           <span
             className={`inline-block rounded-full border px-2.5 py-1 text-xs font-semibold ${

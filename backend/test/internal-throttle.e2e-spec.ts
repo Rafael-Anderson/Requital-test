@@ -162,11 +162,11 @@ describe('Internal storefront throttle bucket (e2e)', () => {
     for (let i = 0; i < 150; i++)
       await read('/public/throttle-probe-a/products').expect(404);
     await read('/public/throttle-probe-b/products').expect(404);
-    // Only the read-only catalogue: anything else keeps the ordinary limit.
-    for (let i = 0; i < 100; i++)
-      await read('/domains/verify?domain=throttle-probe.invalid').expect((r) =>
+    // Only the read-only catalogue: anything else keeps its own limit (60 here).
+    for (let i = 0; i < 60; i++)
+      await read('/public/throttle-probe-a/availability').expect((r) =>
         expect(r.status).not.toBe(429),
       );
-    await read('/domains/verify?domain=throttle-probe.invalid').expect(429);
+    await read('/public/throttle-probe-a/availability').expect(429);
   });
 });

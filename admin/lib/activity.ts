@@ -104,6 +104,7 @@ const LABELS: Record<string, string> = {
   "loyalty.program_saved": "Changed loyalty program",
   "maps_health.resolved": "Cleared a map problem",
   "menuitem.deleted": "Deleted menu link",
+  "menuitem.hide_empty_changed": "Changed links to empty collections",
   "merchant_feed.token_changed": "Changed the Google product feed link",
   "metafield_definition.created": "Added custom field",
   "metafield_definition.deleted": "Deleted custom field",

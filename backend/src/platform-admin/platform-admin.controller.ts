@@ -24,6 +24,7 @@ import { WebhookLogService } from '../webhook-log/webhook-log.service';
 import { SliderSettingsService } from '../delivery-providers/slider-settings.service';
 import { SetSliderAccountIdDto } from '../delivery-providers/dto/set-slider-account-id.dto';
 import { BillingService } from '../billing/billing.service';
+import { ShopNamesQueryDto } from './dto/shop-names-query.dto';
 import { ListShopsQueryDto } from './dto/list-shops-query.dto';
 import { SetFeatureOverrideDto } from './dto/set-feature-override.dto';
 import { ListWebhookLogQueryDto } from './dto/list-webhook-log-query.dto';
@@ -35,7 +36,10 @@ import { VerifyChannelLocationDto } from '../channels/dto/channels.dto';
 import { CurrencyRatesService } from '../currency-rates/currency-rates.service';
 import { SetCurrencyRateDto } from '../currency-rates/dto/set-currency-rate.dto';
 import { ScanAiUsageService } from '../scan/scan-ai-usage.service';
-import { ScanAiUsageQueryDto, SetScanAiLimitDto } from './dto/set-scan-ai-limit.dto';
+import {
+  ScanAiUsageQueryDto,
+  SetScanAiLimitDto,
+} from './dto/set-scan-ai-limit.dto';
 import { RequiresFreshCode } from '../platform-auth/decorators/requires-fresh-code.decorator';
 import { PlatformAdminGuard } from '../platform-auth/guards/platform-admin.guard';
 import { CurrentPlatformAdmin } from '../platform-auth/decorators/current-platform-admin.decorator';
@@ -98,11 +102,26 @@ export class PlatformAdminController {
     @Param('shopId', ParseIntPipe) shopId: number,
     @Body() dto: SetScanAiLimitDto,
   ) {
-    const result = await this.scanAiUsage.setShopLimit(shopId, dto.limit ?? null, admin.id);
-    await this.platformAuditLogService.log(admin.id, 'shop.scan_ai_limit.set', shopId, {
-      limit: dto.limit ?? null,
-    });
+    const result = await this.scanAiUsage.setShopLimit(
+      shopId,
+      dto.limit ?? null,
+      admin.id,
+    );
+    await this.platformAuditLogService.log(
+      admin.id,
+      'shop.scan_ai_limit.set',
+      shopId,
+      {
+        limit: dto.limit ?? null,
+      },
+    );
     return result;
+  }
+
+  // Before shops/:shopId, which would take the word for an id.
+  @Get('shops/names')
+  shopNames(@Query() query: ShopNamesQueryDto) {
+    return this.platformAdminService.shopNames(query);
   }
 
   @Get('shops')
@@ -181,7 +200,10 @@ export class PlatformAdminController {
   // Who in this shop opened customer personal data (protected customer data
   // level 2). Read-only, newest first, paginated.
   @Get('shops/:shopId/customer-data-access')
-  listCustomerDataAccess(@Param('shopId', ParseIntPipe) shopId: number, @Query() q: PaginationQueryDto) {
+  listCustomerDataAccess(
+    @Param('shopId', ParseIntPipe) shopId: number,
+    @Query() q: PaginationQueryDto,
+  ) {
     const { page, pageSize } = resolvePage(q);
     return this.dataAccess.list(shopId, page, pageSize);
   }
@@ -410,10 +432,15 @@ export class PlatformAdminController {
     );
     // shopId is null: this is a platform-wide change, not one shop's. Awaited
     // before returning, per PlatformAuditLogService's fail-closed contract.
-    await this.platformAuditLogService.log(admin.id, 'currency_rate.set', null, {
-      quoteCurrency: result.quoteCurrency,
-      rate: result.rate,
-    });
+    await this.platformAuditLogService.log(
+      admin.id,
+      'currency_rate.set',
+      null,
+      {
+        quoteCurrency: result.quoteCurrency,
+        rate: result.rate,
+      },
+    );
     return result;
   }
 

@@ -6,6 +6,7 @@ import {
   shopOwnHosts,
   storefrontUrl,
 } from '../common/storefront-url';
+import { CollectionRulesService } from '../collections/collection-rules.service';
 import { FeaturesService } from '../features/features.service';
 import { DatabaseService } from '../database/database.service';
 import { FulfilmentLimitsService } from '../fulfilment-limits/fulfilment-limits.service';
@@ -22,6 +23,7 @@ import { starterClaims } from '../themes/starter-claims';
 import type { ThemeConfig } from '../themes/theme-config.types';
 import { StorageService } from '../storage/storage.service';
 import { goesNowhere, themeLinks, type FoundLink } from './shop-links';
+import { canBeSized } from '../storage/photo-sizes';
 import { HEAVY_BYTES, WebLook } from './web-look';
 
 // stop: an order cannot be placed, or nobody would know about it.
@@ -46,7 +48,10 @@ export interface ShopSummary {
   address: string;
   open: boolean;
   suspended: boolean;
+  // Any order: from the website, entered by staff or from a marketplace.
   lastOrderAt: Date | null;
+  // One a shopper placed on the website themselves.
+  lastCheckoutAt: Date | null;
   lastLoginAt: Date | null;
 }
 
@@ -115,12 +120,14 @@ export class ReadyToSellService {
     private readonly storage: StorageService,
     private readonly web: WebLook,
     private readonly features: FeaturesService,
+    private readonly collectionRules: CollectionRulesService,
   ) {}
 
   async shops(): Promise<ShopSummary[]> {
     const rows = await this.db.query<Shop[]>(
       `SELECT s.*,
               (SELECT MAX(o.createdAt) FROM \`order\` o WHERE o.shopId = s.id) AS lastOrderAt,
+              (SELECT MAX(o.createdAt) FROM \`order\` o WHERE o.shopId = s.id AND o.source = 'website') AS lastCheckoutAt,
               (SELECT MAX(t.createdAt) FROM refreshtoken t JOIN user u ON u.id = t.userId
                 WHERE u.shopId = s.id) AS lastLoginAt
          FROM shop s ORDER BY s.id`,
@@ -135,6 +142,7 @@ export class ReadyToSellService {
     const [shop] = await this.db.query<Shop[]>(
       `SELECT s.*,
               (SELECT MAX(o.createdAt) FROM \`order\` o WHERE o.shopId = s.id) AS lastOrderAt,
+              (SELECT MAX(o.createdAt) FROM \`order\` o WHERE o.shopId = s.id AND o.source = 'website') AS lastCheckoutAt,
               (SELECT MAX(t.createdAt) FROM refreshtoken t JOIN user u ON u.id = t.userId
                 WHERE u.shopId = s.id) AS lastLoginAt
          FROM shop s WHERE s.id = ?`,
@@ -180,6 +188,7 @@ export class ReadyToSellService {
       open: Boolean(shop.published) && !shop.suspendedAt,
       suspended: Boolean(shop.suspendedAt),
       lastOrderAt: (shop as Row).lastOrderAt as Date | null,
+      lastCheckoutAt: (shop as Row).lastCheckoutAt as Date | null,
       lastLoginAt: (shop as Row).lastLoginAt as Date | null,
     };
   }
@@ -537,7 +546,10 @@ export class ReadyToSellService {
       }
       const size = await this.storage.publicImageSize(shop.id, url);
       if (size === null) missing.add(r.name as string);
-      else if (size > HEAVY_BYTES) heavy.add(r.name as string);
+      // Shoppers get a small copy of our own photos, a few KB, however large the
+      // original is. Only what is sent as it is can be heavy.
+      else if (size > HEAVY_BYTES && !canBeSized(url.slice('/uploads/'.length)))
+        heavy.add(r.name as string);
     }
     let unsure = Math.max(0, outside.length - OUTSIDE_PHOTOS);
     const queue = outside.slice(0, OUTSIDE_PHOTOS);
@@ -569,8 +581,9 @@ export class ReadyToSellService {
       out.push({
         key: 'photo_heavy',
         level: 'better',
-        title: `Very heavy photos on ${count(heavy.size, 'product')}`,
-        detail: 'Over 1 MB each, so the page is slow on a phone.',
+        title: `Heavy photos on ${count(heavy.size, 'product')}`,
+        detail:
+          'A shopper downloads over 1 MB for each. Moving pictures (GIF) and photos kept on another site are not made smaller, so upload a JPG or PNG here instead.',
         screen: '/products',
         examples: [...heavy].slice(0, 5),
       });
@@ -689,13 +702,13 @@ export class ReadyToSellService {
       banners,
     ] = await Promise.all([
       q(`SELECT slug FROM product WHERE shopId = ? AND ${publicProductSql()}`),
-      q(`SELECT c.id, c.slug, EXISTS (SELECT 1 FROM productcollection pc JOIN product p ON p.id = pc.productId
-                 WHERE pc.collectionId = c.id AND ${publicProductSql('p')}) AS filled
-           FROM collection c WHERE c.shopId = ?`),
+      q(`SELECT slug FROM collection WHERE shopId = ?`),
       q(`SELECT id FROM brand WHERE shopId = ?`),
       q(`SELECT type FROM policypage WHERE shopId = ?`),
       q(`SELECT fromPath FROM urlredirect WHERE shopId = ? AND active = 1`),
-      q(`SELECT label, type, collectionId FROM menuitem WHERE shopId = ?`),
+      q(`SELECT m.label, m.type, COALESCE(m.collectionId, mic.collectionId) AS collectionId
+           FROM menuitem m LEFT JOIN menuitemcollection mic ON mic.menuItemId = m.id AND m.type = 'DROPDOWN'
+          WHERE m.shopId = ? AND m.type IN ('LINK', 'DROPDOWN')`),
       q(`SELECT l.label, l.linkType, l.customUrl, l.collectionId, p.slug AS productSlug
            FROM menuitem m JOIN menucolumn mc ON mc.menuItemId = m.id
            JOIN menucolumnlink l ON l.menuColumnId = mc.id
@@ -717,12 +730,20 @@ export class ReadyToSellService {
       hosts: shopOwnHosts(shop),
       subdomain: shop.subdomain,
     };
+    // With "Hide links to empty collections" on, no shopper sees such a link.
     const empty = new Set(
-      collections.filter((c) => !Number(c.filled)).map((c) => c.id as number),
+      shop.hideEmptyMenuLinks
+        ? []
+        : await this.collectionRules.emptyCollectionIds(
+            shop.id,
+            [...items, ...typed].flatMap((r) =>
+              r.collectionId ? [r.collectionId as number] : [],
+            ),
+          ),
     );
     const dead: string[] = [];
     const bare: string[] = [];
-    for (const m of items.filter((i) => i.type === 'LINK')) {
+    for (const m of items) {
       const name = `Menu: ${m.label as string}`;
       if (!m.collectionId) dead.push(name);
       else if (empty.has(m.collectionId as number)) bare.push(name);
@@ -763,8 +784,9 @@ export class ReadyToSellService {
         key: 'empty_links',
         level: 'lose',
         title: `${count(new Set(bare).size, 'menu link opens', 'menu links open')} an empty collection`,
-        detail: 'Add products to it or take it out of the menu.',
-        screen: '/products/categories',
+        detail:
+          'Add products to it, take it out of the menu, or let the menu hide such links by itself.',
+        screen: '/theme/edit/advanced',
         examples: first(bare),
       });
     const claims = themes.flatMap((t) =>

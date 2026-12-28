@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { DatabaseService, type QueryParam } from '../database/database.service';
+import { publicProductSql } from '../public/public-visibility';
 import type { CollectionruleRow } from '../db/types';
 import {
   buildCollectionPredicate,
@@ -188,6 +189,33 @@ export class CollectionRulesService {
       [shopId, ...pred.params],
     );
     return rows.map((r) => r.id as number);
+  }
+
+  // Which of these collections (of this shop) a shopper would open and find nothing in.
+  async emptyCollectionIds(shopId: number, ids: number[]): Promise<number[]> {
+    if (!ids.length) return [];
+    const rows = await this.db.query<RowDataPacket[]>(
+      `SELECT c.id, c.collectionType,
+              EXISTS (SELECT 1 FROM productcollection pc JOIN product p ON p.id = pc.productId
+                       WHERE pc.collectionId = c.id AND p.shopId = c.shopId AND ${publicProductSql('p')}) AS picked
+         FROM collection c WHERE c.shopId = ? AND c.id IN (${ids.map(() => '?').join(', ')}) ORDER BY c.id`,
+      [shopId, ...ids],
+    );
+    const empty: number[] = [];
+    for (const c of rows) {
+      const id = c.id as number;
+      if (c.collectionType !== 'automated') {
+        if (!Number(c.picked)) empty.push(id);
+        continue;
+      }
+      const pred = await this.memberPredicate(shopId, id);
+      const found = await this.db.query<RowDataPacket[]>(
+        `SELECT 1 FROM product p WHERE p.shopId = ? AND ${publicProductSql('p')} AND ${pred.sql} LIMIT 1`,
+        [shopId, ...pred.params],
+      );
+      if (!found.length) empty.push(id);
+    }
+    return empty;
   }
 
   // productId -> the AUTOMATED collections it currently belongs to, for the given

@@ -13,7 +13,7 @@ Background: `docs/reference/storefront.md`. Token and animation checklist: `stor
 - Width comes from `StorefrontPageShell` or `.theme-container`.
 
 **Images and speed**
-- Uploads render through `components/StoreImage.tsx`. `priority` is for the one largest image only. A photo that fades in uses `fadeIn`; never put `opacity: 0` in the server HTML and wait for `onLoad`, a late or missing script then hides it for good.
+- Uploads render through `components/StoreImage.tsx`, as ready-made sizes under `/_photos/`. A list of products asks for a `limit` and `fields=card`, never the whole catalogue. `priority` is for the one largest image only. A photo that fades in uses `fadeIn`; never put `opacity: 0` in the server HTML and wait for `onLoad`, a late or missing script then hides it for good.
 - Provider scripts, floating buttons and the cookie banner wait for idle. Fonts are self-hosted; add a new family to `SELF_HOSTED_FONT_FAMILIES`.
 - No entrance animation above the fold.
 

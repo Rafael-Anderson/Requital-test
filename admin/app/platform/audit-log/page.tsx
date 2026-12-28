@@ -1,5 +1,6 @@
 "use client";
 
+import ShopName from "@/components/platform/ShopName";
 import RowCards from "@/components/ui/RowCards";
 import { useEffect, useState } from "react";
 import { listPlatformAuditLog, type PlatformAuditLogEntry } from "@/lib/platform-api";
@@ -35,7 +36,7 @@ export default function PlatformAuditLogPage() {
                 <td className="p-3 text-slate-400">{new Date(entry.createdAt).toLocaleString()}</td>
                 <td className="p-3 text-slate-300">#{entry.platformAdminId}</td>
                 <td className="p-3 font-mono text-slate-200">{entry.action}</td>
-                <td className="p-3 text-slate-300">{entry.shopId ?? "-"}</td>
+                <td className="p-3 text-slate-300"><ShopName id={entry.shopId} /></td>
               </tr>
             ))}
           </tbody>

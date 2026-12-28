@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronDown, CircleCheck, CircleMinus, CircleX, ExternalLink, RefreshCw, TriangleAlert } from "lucide-react";
+import ShopName from "@/components/platform/ShopName";
 import { startImpersonation } from "@/lib/impersonation";
 import {
   getReadyShop,
@@ -26,9 +27,48 @@ function ago(iso: string | null, never: string): string {
   const days = Math.floor((Date.now() - Date.parse(iso)) / DAY);
   return days < 1 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
 }
+const hostOf = (url: string) => new URL(url).host;
 const many = (report: ReadyShopReport, level: ProblemLevel) => report.problems.filter((p) => p.level === level).length;
 
 type State = ReadyShopReport | "failed" | undefined;
+
+// An order entered by staff or sent by a marketplace is an order too, but it does not go
+// through the shop's checkout, which is what Health looks at.
+function orders(shop: ReadyShop): string {
+  if (!shop.lastOrderAt) return "No order yet.";
+  const checkout = `Last checkout by a shopper ${ago(shop.lastCheckoutAt, "never")}.`;
+  return shop.lastOrderAt === shop.lastCheckoutAt
+    ? checkout
+    : `${checkout} Last order of any kind ${ago(shop.lastOrderAt, "never")}, entered by staff or from a marketplace.`;
+}
+
+// Old template promises a shop still shows, with the shop's name and address.
+function StarterPromises({ shops, reports }: { shops: ReadyShop[]; reports: Record<number, State> }) {
+  const found = shops.flatMap((s) => {
+    const r = reports[s.id];
+    const texts = typeof r === "object" ? r.problems.find((p) => p.key === "starter_claims")?.examples : undefined;
+    return texts?.length ? [{ shop: s, texts }] : [];
+  });
+  if (!found.length) return null;
+  return (
+    <section aria-labelledby="promises" className="rounded-2xl border border-slate-800 bg-platform-surface px-4 py-4 md:px-5">
+      <h2 id="promises" className="text-base font-bold text-slate-100">
+        Shops that still show promises from an old template
+      </h2>
+      <p className="mt-1 text-sm text-slate-400">
+        Nobody checked these with the owner. Each owner can edit or remove them with one tap on their Theme page.
+      </p>
+      <ul className="mt-3 divide-y divide-slate-800">
+        {found.map(({ shop, texts }) => (
+          <li key={shop.id} className="py-3 last:pb-0">
+            <ShopName id={shop.id} name={shop.name} address={hostOf(shop.address)} />
+            <p className="mt-1 text-sm text-slate-300 [overflow-wrap:anywhere]">{texts.map((t) => `"${t}"`).join(", ")}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 // The worst shop first; one that is still being looked at keeps its place at the end.
 function order(shops: ReadyShop[], reports: Record<number, State>): ReadyShop[] {
@@ -129,13 +169,14 @@ function ShopCard({ shop, report, busy, onAgain }: { shop: ReadyShop; report: St
           <span className="min-w-0 space-y-1.5">
             <span className="flex flex-wrap items-baseline gap-x-3">
               <span className="break-words text-base font-bold text-slate-100">{shop.name}</span>
+              <span className="break-all text-sm font-normal text-slate-300">{hostOf(shop.address)}</span>
               {!shop.open && <span className="text-sm text-slate-400">{shop.suspended ? "Suspended" : "Not open yet"}</span>}
             </span>
             <span className="block">
               <Counts report={report} />
             </span>
             <span className="block text-sm font-normal text-slate-400">
-              Last order {ago(shop.lastOrderAt, "never")}. Last sign-in {ago(shop.lastLoginAt, "never")}.
+              {orders(shop)} Last sign-in {ago(shop.lastLoginAt, "never")}.
             </span>
           </span>
           <ChevronDown
@@ -284,6 +325,7 @@ export default function ReadyToSellPage() {
                   ? "Some shops could not be looked at."
                   : "Nothing found that stops an open shop from taking an order."}
           </p>
+          <StarterPromises shops={shops} reports={reports} />
           <ul className="space-y-3">
             {order(shops, reports).map((s) => (
               <ShopCard key={s.id} shop={s} report={reports[s.id]} busy={busy.includes(s.id)} onAgain={() => void look(s.id, true)} />

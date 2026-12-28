@@ -198,7 +198,7 @@ function truncateDescription(description: string | null): string | null {
 // What a list of products carries: everything, only what a product card needs, or
 // (a collection's own title and description) no products at all.
 export type ProductsShape = 'card' | 'none';
-const CARD_TEXT_MAX = 400;
+const CARD_TEXT_MAX = 260;
 const NOT_ON_A_CARD = new Set([
   'longSummary',
   'additionalInfo',
@@ -970,7 +970,7 @@ export class PublicService {
   async getMenu(shopSlug: string, previewToken?: string) {
     const shop = await this.resolveShop(shopSlug);
     await this.assertPublishedOrPreview(shop, previewToken);
-    const menu = await this.menuService.listPublic(shop.id);
+    const menu = await this.menuService.listPublic(shop);
     return requestLanguage() === 'ar'
       ? menuInArabic(this.arabic, shop.id, menu)
       : menu;

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { CollectionsModule } from '../collections/collections.module';
 import { FulfilmentLimitsModule } from '../fulfilment-limits/fulfilment-limits.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { PlatformAuthModule } from '../platform-auth/platform-auth.module';
@@ -10,6 +11,7 @@ import { WebLook } from './web-look';
 
 @Module({
   imports: [
+    CollectionsModule,
     PublicModule,
     PaymentsModule,
     FulfilmentLimitsModule,

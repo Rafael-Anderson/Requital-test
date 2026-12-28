@@ -1,5 +1,6 @@
 "use client";
 
+import ShopName from "@/components/platform/ShopName";
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -87,8 +88,7 @@ function Shops() {
               {data.data.map((s) => (
                 <tr key={s.id} className="border-t border-slate-800">
                   <td className="p-3">
-                    <Link href={`/platform/shops/${s.id}`} className="font-semibold text-slate-100 hover:text-platform-accent">{s.name}</Link>
-                    <div className="text-xs text-slate-400">{s.subdomain}</div>
+                    <ShopName id={s.id} name={s.name} />
                   </td>
                   <td className="p-3"><StateTag state={s.state} /></td>
                   <td className="p-3 text-slate-300">{s.plan ?? "None"}</td>

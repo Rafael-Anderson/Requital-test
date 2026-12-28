@@ -26,7 +26,11 @@ import { ScanAiUsageService } from '../scan/scan-ai-usage.service';
     IntegrationsModule,
   ],
   controllers: [PlatformAdminController],
-  providers: [PlatformAdminService, PlatformAuditLogService, ScanAiUsageService],
+  providers: [
+    PlatformAdminService,
+    PlatformAuditLogService,
+    ScanAiUsageService,
+  ],
   // PlatformConfigModule reuses this instance (one audit writer per module graph).
   exports: [PlatformAuditLogService],
 })

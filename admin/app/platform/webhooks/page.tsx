@@ -1,5 +1,6 @@
 "use client";
 
+import ShopName, { ShopPicker } from "@/components/platform/ShopName";
 import RowCards from "@/components/ui/RowCards";
 import { useCallback, useEffect, useState } from "react";
 import { listPlatformWebhookLog, type PlatformWebhookEvent } from "@/lib/platform-api";
@@ -15,13 +16,13 @@ export default function PlatformWebhooksPage() {
   const [events, setEvents] = useState<PlatformWebhookEvent[] | null>(null);
   const [source, setSource] = useState("");
   const [result, setResult] = useState("");
-  const [shopId, setShopId] = useState("");
+  const [shopId, setShopId] = useState<number | null>(null);
 
   const refresh = useCallback(() => {
     listPlatformWebhookLog({
       source: source || undefined,
       result: result || undefined,
-      shopId: shopId ? Number(shopId) : undefined,
+      shopId: shopId ?? undefined,
     }).then(setEvents);
   }, [source, result, shopId]);
 
@@ -45,12 +46,7 @@ export default function PlatformWebhooksPage() {
           placeholder="Source (slider, stripe, ...)"
           className="rounded-lg border border-slate-700 bg-platform-surface px-3 py-1.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-platform-accent focus:outline-none"
         />
-        <input
-          value={shopId}
-          onChange={(e) => setShopId(e.target.value)}
-          placeholder="Shop id"
-          className="w-28 rounded-lg border border-slate-700 bg-platform-surface px-3 py-1.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-platform-accent focus:outline-none"
-        />
+        <ShopPicker value={shopId} onChange={setShopId} />
         <select
           value={result}
           onChange={(e) => setResult(e.target.value)}
@@ -79,7 +75,7 @@ export default function PlatformWebhooksPage() {
             {events?.map((e) => (
               <tr key={e.id} className="border-t border-slate-800">
                 <td className="p-3 text-slate-400">{new Date(e.createdAt).toLocaleString()}</td>
-                <td className="p-3 text-slate-300">{e.shopId}</td>
+                <td className="p-3 text-slate-300"><ShopName id={e.shopId} /></td>
                 <td className="p-3 text-slate-300">{e.source}</td>
                 <td className="p-3 text-slate-300">{e.eventType}</td>
                 <td className="p-3">

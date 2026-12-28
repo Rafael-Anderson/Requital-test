@@ -13,6 +13,7 @@ import {
   type ShopStatus,
 } from "@/lib/platform-api";
 import { confirmSuspend, startImpersonation } from "@/lib/impersonation";
+import ShopName from "@/components/platform/ShopName";
 import PendingChannelVerifications from "@/components/platform/PendingChannelVerifications";
 
 const STATUS_STYLES: Record<ShopStatus, string> = {
@@ -66,7 +67,7 @@ export default function PlatformShopsPage() {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   async function toggleSuspend(shop: PlatformShopListItem) {
-    if (shop.status === "active" && !(await confirmSuspend())) return;
+    if (shop.status === "active" && !(await confirmSuspend(shop.id))) return;
     setBusyId(shop.id);
     try {
       if (shop.status === "active") await suspendShop(shop.id);
@@ -100,7 +101,7 @@ export default function PlatformShopsPage() {
             aria-label="Search shops"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search name or subdomain..."
+            placeholder="Search name or web address..."
             className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-platform-surface px-3 py-1.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-platform-accent focus:outline-none sm:w-64 sm:flex-none"
           />
           <select
@@ -136,13 +137,7 @@ export default function PlatformShopsPage() {
                 className="border-t border-slate-800 hover:bg-slate-800/50"
               >
                 <td className="p-3">
-                  <Link
-                    href={`/platform/shops/${shop.id}`}
-                    className="font-semibold text-slate-100 hover:text-platform-accent"
-                  >
-                    {shop.name}
-                  </Link>
-                  <div className="text-xs text-slate-500">{shop.subdomain}</div>
+                  <ShopName id={shop.id} name={shop.name} />
                 </td>
                 <td className="p-3">
                   <span
