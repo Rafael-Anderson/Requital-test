@@ -65,9 +65,10 @@ const TABLES: [RegExp, string][] = [
 ];
 
 // Not a row of a shop: a provider or a day, a file (staff-files.e2e-spec.ts), or the
-// caller's own sign-ins.
+// caller's own sign-ins. A bill at the till goes by a key the till made, unique per shop
+// (pos-till.e2e-spec.ts).
 const NO_ROW =
-  /^\/(auth\/sessions|exports|rider|uploads)\/|:provider|:day\b|:orderNr|:code\b|policy-pages\/:type/;
+  /^\/(auth\/sessions|exports|pos\/(sales|tabs)|rider|uploads)\/|:provider|:day\b|:orderNr|:code\b|policy-pages\/:type/;
 
 // A write that a plain empty body would stop at validation.
 const BODIES: Record<string, object> = {

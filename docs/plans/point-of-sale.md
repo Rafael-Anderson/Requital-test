@@ -31,7 +31,7 @@ The till never sends "the bill now looks like this". It sends small steps: "add 
 
 In plain words:
 
-- The till shows a clear "No internet" bar. Everything already typed stays on the screen, also after the page is closed and opened again on the same device.
+- The till shows a clear "No internet" bar. Everything already typed stays on the screen and is kept on the device. Opening the page anew needs internet once; what was typed is still there then.
 - **You can go on** choosing products, changing quantities, writing notes and holding orders. They are sent by themselves when the internet is back.
 - **You cannot** take a payment, refund, send to the kitchen or close the till. The price, stock, discount and order number come from the server. Taking money without it could mean a wrong price, a sale recorded twice, or a till that does not add up.
 - If a customer cannot wait: write the sale on paper, and enter it when the internet is back.

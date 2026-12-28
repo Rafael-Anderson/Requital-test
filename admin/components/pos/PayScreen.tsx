@@ -136,7 +136,7 @@ export default function PayScreen({ till, bill, offline, onBack, onPaid }: { til
         <h1 className={`text-lg font-bold ${TITLE}`}>Payment</h1>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto grid w-full max-w-5xl gap-4 p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] md:gap-6 md:p-6">
+        <div className="mx-auto grid w-full grid-cols-1 max-w-5xl gap-4 p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] md:gap-6 md:p-6">
           <div className="space-y-4">
             <div className="rounded-[18px] bg-brand-ink p-5 text-white dark:border dark:border-white/10 dark:bg-black">
               <p className="text-base text-white/75">{bill.paid > 0 ? "Left to pay" : "To pay"}</p>
