@@ -18,6 +18,7 @@ import {
   toMinorUnits,
 } from '../common/currency-minor-units';
 import { isOutletPinned } from '../common/outlet-scope';
+import { languageFor, say } from '../common/shopper-text';
 import { storefrontUrl } from '../common/storefront-url';
 import type { TenantContext } from '../common/tenant-context';
 import { generateTrackingToken } from '../common/token-hash';
@@ -781,7 +782,20 @@ export class PosGuestsService {
     ]);
     const url = (page: string, token: string | null) =>
       token && storefrontUrl(shops[0], `/${page}?token=${token}`);
+    const settings = await this.access.settings(ctx.shopId);
+    const ordering =
+      settings.guestOrders === 'ask' || settings.guestOrders === 'direct';
+    // Under the printed code, in the languages of the shop.
+    const languages = [
+      ...new Set([languageFor(shops[0], 'en'), languageFor(shops[0], 'ar')]),
+    ];
     return {
+      says: languages.map((l) => {
+        const t = say(l);
+        return ordering
+          ? t('Scan to see the menu and order')
+          : t('Scan to see the menu');
+      }),
       tables: tables.map((t) => ({
         id: t.id,
         name: t.name,

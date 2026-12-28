@@ -44,6 +44,7 @@ import type {
   CustomOrderPay,
 } from "./types";
 import type { ThemeConfig } from "./theme-config-types";
+import type { BookingInfo, GuestMenuData, GuestOrderBody, GuestState, MyTable } from "./guest";
 import { resolveInternalApiOrigin } from "./api-origin";
 import { internalAuthHeaders } from "./internal-auth";
 import { readShopParam } from "./i18n/address";
@@ -615,6 +616,21 @@ export function withdrawSurveyConsent(token: string) {
 export function submitSurvey(token: string, data: { rating: number; comment?: string; publishConsent?: boolean }) {
   return post<{ success: boolean }>(`/public/surveys/submit?token=${encodeURIComponent(token)}`, data);
 }
+
+// --- Guests of a restaurant: the code on a table, the kiosk, booking a table ---
+const withToken = (path: string, token: string) => `${path}?token=${encodeURIComponent(token)}`;
+
+export const getTableMenu = (shopSlug: string, token: string) => get<GuestMenuData>(withToken(`/public/${shopSlug}/table`, token));
+export const getTableOrders = (shopSlug: string, token: string, keys: string[]) => get<GuestState[]>(`${withToken(`/public/${shopSlug}/table/orders`, token)}&keys=${keys.join(",")}`);
+export const orderAtTable = (shopSlug: string, token: string, order: GuestOrderBody) => post<GuestState>(withToken(`/public/${shopSlug}/table/orders`, token), order);
+export const callToTable = (shopSlug: string, token: string, key: string, kind: "bill" | "help") => post<GuestState>(withToken(`/public/${shopSlug}/table/call`, token), { key, kind });
+export const getKioskMenu = (shopSlug: string, token: string) => get<GuestMenuData>(withToken(`/public/${shopSlug}/kiosk`, token));
+export const orderAtKiosk = (shopSlug: string, token: string, order: GuestOrderBody & { takeAway: boolean; place?: string }) => post<{ number: number; total: string; currency: string; leftOut: number[] }>(withToken(`/public/${shopSlug}/kiosk/orders`, token), order);
+export const getBookingInfo = (shopSlug: string) => get<BookingInfo>(`/public/${shopSlug}/booking`);
+export const getBookingTimes = (shopSlug: string, outletId: number, day: string, guests: number) => get<{ times: string[] }>(`/public/${shopSlug}/booking/times?outletId=${outletId}&day=${day}&guests=${guests}`);
+export const bookTable = (shopSlug: string, data: { key: string; outletId: number; startsAt: string; guests: number; name: string; phone: string; note?: string }) => post<{ token: string }>(`/public/${shopSlug}/booking`, data);
+export const getMyTable = (shopSlug: string, token: string) => get<MyTable>(withToken(`/public/${shopSlug}/booking/mine`, token));
+export const cancelMyTable = (shopSlug: string, token: string) => post<MyTable>(withToken(`/public/${shopSlug}/booking/cancel`, token), {});
 
 // --- Customer accounts ---
 //

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { ADMIN_URL, API_URL } from '../urls';
+import { ADMIN_URL, API_URL, STOREFRONT_URL } from '../urls';
 import { api, seedShopOnce, type SeedState } from '../seed';
 import { localDb } from '../phone-seed';
 
@@ -40,7 +40,7 @@ test.beforeAll(async () => {
 // The other files that share this shop sell at a counter.
 test.afterAll(async () => {
   await api('/pos/stations', { method: 'PUT', body: JSON.stringify({ stations: [] }) }, shop.session);
-  await api('/pos/settings', { method: 'PUT', body: JSON.stringify({ mode: 'counter', serviceChargePercent: 0 }) }, shop.session);
+  await api('/pos/settings', { method: 'PUT', body: JSON.stringify({ mode: 'counter', serviceChargePercent: 0, guestOrders: 'off', kioskOn: false }) }, shop.session);
 });
 
 async function floor(page: Page) {
@@ -148,4 +148,65 @@ test('the kitchen gets what the waiter sends, marks it ready, and the waiter is 
   await expect(card).toContainText('Changed');
   await card.getByRole('button', { name: 'Seen' }).click();
   await expect(card).toHaveCount(0);
+});
+
+// What guests do on their own phone and at a tablet. The rules are in backend/test/pos-guests.
+const tokenOf = (url: string) => new URL(url).searchParams.get('token')!;
+
+test('guests at a table order from their phone, staff say yes, and it is on the bill', async ({ page, browser }) => {
+  const call = <T,>(path: string, method: string, body: unknown) => api<T>(path, { method, body: JSON.stringify(body) }, shop.session);
+  await call('/pos/settings', 'PUT', { guestOrders: 'ask', kioskOn: true });
+  const codes = await call<{ tables: { name: string; url: string }[]; kiosk: string }>('/pos/codes', 'POST', { outletId: shop.outletId });
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await floor(page);
+
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const guest = await phone.newPage();
+  const address = `${STOREFRONT_URL}/${shop.subdomain}/table?token=${tokenOf(codes.tables.find((t) => t.name === '1')!.url)}`;
+  await guest.goto(address);
+  await expect(guest.getByRole('heading', { name: 'Table 1' })).toBeVisible({ timeout: 60_000 });
+  await guest.getByTestId('guest-item').filter({ hasText: menu }).first().click();
+  const add = guest.getByRole('dialog').getByRole('button', { name: /^Add/ });
+  await expect(add).toBeDisabled();
+  await guest.getByRole('button', { name: /^Fish/ }).click();
+  await add.click();
+  await guest.getByTestId('guest-basket').click();
+  // No answer: said clearly, and the same order goes out again, once.
+  await phone.setOffline(true);
+  await guest.getByRole('button', { name: 'Send to the staff' }).click();
+  await guest.keyboard.press('Escape');
+  await expect(guest.getByRole('status')).toContainText('No answer');
+  await phone.setOffline(false);
+  await guest.reload();
+  await guest.getByTestId('guest-basket').click();
+  await guest.getByRole('button', { name: 'Send to the staff' }).click();
+  await expect(guest.getByTestId('guest-sent')).toContainText('Waiting for the staff to say yes');
+
+  await page.getByRole('button', { name: /^From the tables, 1/ }).click();
+  await page.getByTestId('guest-request').getByRole('button', { name: 'Accept' }).click();
+  await expect(page.getByTestId('guest-request')).toHaveCount(0);
+  await expect(guest.getByTestId('guest-sent')).toContainText('The kitchen has it', { timeout: 20_000 });
+  await page.keyboard.press('Escape');
+  await expect(table(page, '1')).toHaveAttribute('data-state', 'ordered');
+  await phone.close();
+});
+
+test('a kiosk order gets a number, and the kiosk forgets the guest', async ({ browser }) => {
+  const codes = await api<{ kiosk: string }>('/pos/codes', { method: 'POST', body: JSON.stringify({ outletId: shop.outletId }) }, shop.session);
+  const kiosk = await browser.newPage({ viewport: { width: 820, height: 1180 }, hasTouch: true });
+  await kiosk.goto(`${STOREFRONT_URL}/${shop.subdomain}/kiosk?token=${tokenOf(codes.kiosk)}`);
+  await kiosk.getByRole('button', { name: 'Take away' }).click({ timeout: 60_000 });
+  await kiosk.getByTestId('guest-item').filter({ hasText: soup }).first().click();
+  await kiosk.getByRole('dialog').getByRole('button', { name: /^Add/ }).click();
+  await kiosk.getByTestId('guest-basket').click();
+  await kiosk.getByRole('button', { name: 'Send the order' }).click();
+  await expect(kiosk.getByTestId('kiosk-done')).toContainText(/Your number\s*\d+/);
+  await kiosk.getByRole('button', { name: 'Done' }).click();
+  await kiosk.getByRole('button', { name: 'Take away' }).click();
+  await expect(kiosk.getByTestId('guest-basket')).toHaveCount(0);
+  await kiosk.close();
+});
+
+test('without a code, or with bookings off, there is no such page', async ({ request }) => {
+  for (const path of ['table', 'kiosk', 'book-a-table']) expect((await request.get(`${STOREFRONT_URL}/${shop.subdomain}/${path}`)).status(), path).toBe(404);
 });

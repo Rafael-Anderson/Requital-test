@@ -28,6 +28,7 @@ const PAGES: Record<string, UserRole[]> = {
   "/pos/day": AMBO,
   "/pos/kitchen": [...AMBO, "cashier"],
   "/pos/floor": AMB,
+  "/pos/codes": AMB,
   "/products": AMBOV,
   "/products/new": AM,
   "/products/templates": AM,

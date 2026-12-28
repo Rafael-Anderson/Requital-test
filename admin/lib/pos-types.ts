@@ -21,6 +21,67 @@ export interface PosSettings {
   // Orders from outside the till that also show in the kitchen.
   kitchenOrders: "none" | "apps" | "all";
   kitchenLateMinutes: number;
+  // What the QR code on a table does.
+  guestOrders: "off" | "menu" | "ask" | "direct";
+  kioskOn: boolean;
+  bookingOn: boolean;
+  bookingAuto: boolean;
+  bookingMinutes: number;
+  bookingMaxGuests: number;
+  bookingDays: number;
+  bookingNoticeMinutes: number;
+}
+
+// Something a guest sent from the table: an order to look at, or a call for somebody.
+export interface GuestRequest {
+  id: number;
+  kind: "order" | "bill" | "help";
+  table: { id: number; name: string };
+  at: string;
+  total: string | null;
+  items: { name: string; variantLabel: string | null; quantity: number; note: string | null; picks: { name: string; quantity: number }[] }[];
+}
+export interface SoonBooking {
+  id: number;
+  tableId: number | null;
+  at: string;
+  guests: number;
+  name: string | null;
+  sure: boolean;
+}
+export interface PosGuests {
+  requests: GuestRequest[];
+  bookings: { waiting: number; soon: SoonBooking[] };
+}
+export type BookingStatus = "waiting" | "confirmed" | "refused" | "cancelled" | "seated" | "no_show";
+export interface PosBooking {
+  id: number;
+  startsAt: string;
+  endsAt: string;
+  guests: number;
+  name: string | null;
+  phone: string | null;
+  note: string | null;
+  status: BookingStatus;
+  source: string;
+  table: { id: number; name: string } | null;
+  message: string | null;
+}
+export interface PosBookingDay {
+  day: string;
+  today: string;
+  timezone: string;
+  closed: boolean;
+  hours: boolean;
+  waiting: { count: number; firstDay: string | null };
+  bookings: PosBooking[];
+}
+export interface PosCodes {
+  // What is printed under a code, once per language.
+  says: string[];
+  tables: { id: number; name: string; url: string | null }[];
+  kiosk: string | null;
+  booking: string;
 }
 
 // A screen in the kitchen or at the bar, as the owner edits it.
@@ -91,6 +152,8 @@ export interface PosTable {
   y: number;
   w: number;
   h: number;
+  // Guests can book it on the website.
+  bookable?: boolean;
 }
 export interface PosFloor {
   id?: number;
@@ -145,7 +208,11 @@ export interface PosStart {
   outlets: { id: number; name: string }[];
   // Screens in the kitchen. None: nothing is sent.
   stations: { id: number; name: string }[];
+  // Guests order from their table; tables can be booked on the website.
+  guests: boolean;
+  bookings: boolean;
   can: {
+    bookings: boolean;
     orders: boolean;
     kitchen: boolean;
     pay: boolean;

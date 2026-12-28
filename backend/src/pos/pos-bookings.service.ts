@@ -101,7 +101,7 @@ export class PosBookingsService {
     if (!shop.published) throw off;
     await this.access.assertOn(shop.id);
     const settings = await this.access.settings(shop.id);
-    if (!settings.bookingOn) throw off;
+    if (!settings.bookingOn || settings.mode !== 'restaurant') throw off;
     return { shop, settings };
   }
 

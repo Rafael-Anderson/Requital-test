@@ -14,7 +14,10 @@ import type { FullnessAnswer, LimitProblem, LimitValues, OrderLimits, SpecialDay
 import type { RiderCash, RiderHistoryItem, RiderMe, RiderOffers, RiderOrder } from "./rider";
 import type { RiderBoard, LiveOffer, RiderOnTheWay, RiderSettings, RiderSettingsAnswer, RiderState, SendMode } from "./riders";
 import type { AlertChoices, AlertSettings, AlertTopic } from "./alerts";
-import type { KitchenBoard, KitchenTicket, PosStation, PosCatalogue, PosDay, PosMethod, PosMethodLine, PosPerson, PosPlan, PosQuestion, PosQuestionInput, PosSale, PosSaleRow, PosSettings, PosShiftReport, PosStart, PosStep, PosTab, PosTill } from "./pos-types";
+import type { KitchenBoard, KitchenTicket, PosStation, PosCatalogue,
+  PosCodes,
+  PosGuests,
+  PosBookingDay, PosDay, PosMethod, PosMethodLine, PosPerson, PosPlan, PosQuestion, PosQuestionInput, PosSale, PosSaleRow, PosSettings, PosShiftReport, PosStart, PosStep, PosTab, PosTill } from "./pos-types";
 import type { OrderListSort, OrderSource } from "./order-sources";
 import type {
   UdoraFilterShop,
@@ -4000,6 +4003,19 @@ export const pos = {
   kitchenSeen: (outletId: number, ids: number[]) => posPost<{ ok: true }>("kitchen/seen", { outletId, ids }),
   stations: () => posGet<PosStation[]>("stations"),
   saveStations: (stations: (Omit<PosStation, "id"> & { id?: number })[]) => posPut<PosStation[]>("stations", { stations }),
+  guests: (outletId: number) => posGet<PosGuests>(`guests?outletId=${outletId}`),
+  guestAnswer: (id: number, answer: "accept" | "refuse" | "done", reason?: string) => posPost<{ ok: true }>(`guests/${id}/${answer}`, reason ? { reason } : {}),
+  codes: (outletId: number) => posPost<PosCodes>("codes", { outletId }),
+  newTableCode: (id: number) => posPost<PosCodes>(`codes/table/${id}`),
+  newKioskCode: (outletId: number) => posPost<PosCodes>("codes/kiosk", { outletId }),
+  guestMenu: () => posGet<{ collectionIds: number[] }>("guest-menu"),
+  saveGuestMenu: (collectionIds: number[]) => posPut<{ collectionIds: number[] }>("guest-menu", { collectionIds }),
+  bookings: (outletId: number, day?: string) => posGet<PosBookingDay>(`bookings?outletId=${outletId}${day ? `&day=${day}` : ""}`),
+  addBooking: (data: { key: string; outletId: number; day: string; time: string; guests: number; name: string; phone?: string; note?: string; tableId?: number }) => posPost<PosBookingDay>("bookings", data),
+  bookingStatus: (id: number, status: "confirmed" | "refused" | "cancelled" | "no_show") => posPost<{ ok: true }>(`bookings/${id}/status`, { status }),
+  bookingTable: (id: number, tableId: number) => posPut<{ ok: true }>(`bookings/${id}/table`, { tableId }),
+  seatBooking: (id: number, key: string, tableId: number) => posPost<PosTab>(`bookings/${id}/seat`, { key, tableId }),
+  closeBookings: (outletId: number, day: string, closed: boolean) => posPut<PosBookingDay>("bookings/day", { outletId, day, closed }),
   settings: () => posGet<PosSettings>("settings"),
   saveSettings: (data: Partial<PosSettings>) => posPut<PosSettings>("settings", data),
 };

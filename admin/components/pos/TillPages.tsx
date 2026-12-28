@@ -17,13 +17,14 @@ import type { PosDay } from "@/lib/pos-types";
 import { printHtml } from "@/lib/print-html";
 import { useDrawer } from "@/lib/useDrawer";
 
-function Page({ title, back, children }: { title: string; back: { label: string; href: string }; children: ReactNode }) {
+export function Page({ title, back, action, children }: { title: string; back: { label: string; href: string }; action?: ReactNode; children: ReactNode }) {
   const router = useRouter();
   return (
     <div className="flex min-h-dvh flex-col bg-page dark:bg-zinc-950">
       <header className="sticky top-0 z-10 flex min-h-16 shrink-0 items-center gap-1 border-b border-border bg-white px-2 pt-[env(safe-area-inset-top)] dark:border-white/10 dark:bg-zinc-900">
         <RoundButton label={back.label} icon={ArrowLeft} onClick={() => router.push(back.href)} />
-        <h1 className={`text-lg font-bold ${TITLE}`}>{title}</h1>
+        <h1 className={`min-w-0 flex-1 truncate text-lg font-bold ${TITLE}`}>{title}</h1>
+        {action}
       </header>
       <main className="mx-auto w-full max-w-xl flex-1 px-4 pb-10 pt-4">{children}</main>
     </div>

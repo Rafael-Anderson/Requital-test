@@ -23,6 +23,11 @@ const OPEN_PAGES = [
   "/collections/[slug]",
   "/policies/[type]",
   "/products/[slug]",
+  "/book-a-table", // only where the shop takes bookings, else a 404
+  // Opened by the token of a QR code, noindex, and a 404 without one. No line in robots.txt:
+  // nearly every shop has no such page.
+  "/table",
+  "/kiosk",
   "/[...rest]", // an address no page has: a 404
 ];
 

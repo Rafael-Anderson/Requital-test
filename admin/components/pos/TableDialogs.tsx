@@ -1,17 +1,20 @@
 "use client";
 
 import { useState } from "react";
+import { CalendarClock } from "lucide-react";
+import { clock } from "@/components/pos/FloorView";
+import { CHOICE, chosen } from "@/components/pos/parts";
 import { GuestsSheet, JoinSheet, PickBillSheet, SplitSheet, TableSheet, TablesSheet, tableNames, type TableAct } from "@/components/pos/table-sheets";
 import { useToast } from "@/components/ui/Toast";
 import { pos } from "@/lib/api";
-import type { PosPlan, PosStart, PosTable } from "@/lib/pos-types";
+import type { PosPlan, PosStart, PosTable, SoonBooking } from "@/lib/pos-types";
 import { newKey, noAnswer, type Bill, type Till } from "@/lib/till";
 
 export type TableDialog = { is: "seat"; table: PosTable & { id: number } } | { is: "which"; table: string; bills: Bill[] } | { is: "menu" | Exclude<TableAct, "service" | "clear" | "customer"> } | null;
 
 // What can be done with a table. Each of these is decided by the server while it holds the
 // table, so it needs the internet; ordering at an open table does not.
-export default function TableDialogs({ till, plan, bill, tableBills, can, currency, dialog, onDialog, onOpened, onCleared, onCustomer }: { till: Till; plan: PosPlan | null; bill: Bill; tableBills: Bill[]; can: PosStart["can"]; currency: string; dialog: TableDialog; onDialog: (d: TableDialog) => void; onOpened: () => void; onCleared: (b: Bill) => void; onCustomer: () => void }) {
+export default function TableDialogs({ till, plan, soon, onSeated, bill, tableBills, can, currency, dialog, onDialog, onOpened, onCleared, onCustomer }: { till: Till; plan: PosPlan | null; soon: SoonBooking[]; onSeated: () => void; bill: Bill; tableBills: Bill[]; can: PosStart["can"]; currency: string; dialog: TableDialog; onDialog: (d: TableDialog) => void; onOpened: () => void; onCleared: (b: Bill) => void; onCustomer: () => void }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   // The new bill keeps its key while nobody knows whether it was made.
@@ -34,9 +37,40 @@ export default function TableDialogs({ till, plan, bill, tableBills, can, curren
     }
   }
 
-  if (dialog.is === "seat")
+  if (dialog.is === "seat") {
+    // Booked for this table first, then who has another table or none yet.
+    const arriving = [...soon].sort((a, b) => Number(b.tableId === dialog.table.id) - Number(a.tableId === dialog.table.id));
     return (
       <GuestsSheet
+        booked={
+          arriving.length > 0 && (
+            <div className="space-y-2">
+              {arriving.slice(0, 4).map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      const tab = await pos.seatBooking(b.id, newKey(), dialog.table.id);
+                      till.took(tab);
+                      till.open(tab.key);
+                      onSeated();
+                      onOpened();
+                    })
+                  }
+                  className={`${CHOICE} ${chosen(b.tableId === dialog.table.id)} flex w-full items-center gap-3 px-4 py-2 text-start`}
+                >
+                  <CalendarClock className="size-5 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate">
+                    {b.name || "Guest"}, {b.guests} {b.guests === 1 ? "guest" : "guests"}
+                  </span>
+                  <span className="shrink-0 tabular-nums">{clock(b.at)}</span>
+                </button>
+              ))}
+            </div>
+          )
+        }
         title={`Table ${dialog.table.name}`}
         start={Math.min(2, dialog.table.seats)}
         action="Open the table"
@@ -50,6 +84,7 @@ export default function TableDialogs({ till, plan, bill, tableBills, can, curren
         }
       />
     );
+  }
   if (dialog.is === "which")
     return (
       <PickBillSheet

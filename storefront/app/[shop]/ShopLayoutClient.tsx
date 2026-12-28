@@ -2,7 +2,7 @@
 
 import { useEffect, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
-import { useParams, usePathname } from "next/navigation";
+import { useParams, usePathname, useSelectedLayoutSegment } from "next/navigation";
 import { ShopProvider, useShop } from "@/lib/shop-context";
 import { CartProvider, useCart } from "@/lib/cart";
 import { AuthProvider, useAuth } from "@/lib/auth";
@@ -241,6 +241,7 @@ function Body({ children }: { children: React.ReactNode }) {
   const t = useT();
   const { shop, loading, previewMode, themeConfig } = useShop();
   const params = useParams();
+  const screen = useSelectedLayoutSegment();
   const serverDecidesStatus = SSR_STATUS_PARAMS.some((k) => k in params);
   // C2 — reserve space for the fixed bottom-bar mobile nav so it never
   // overlaps the last bit of page content/footer.
@@ -266,6 +267,18 @@ function Body({ children }: { children: React.ReactNode }) {
       </>
     );
   }
+
+  // A menu on a table and a kiosk are a screen of their own: no shop menu, cart or footer,
+  // and also there for a restaurant that sells nothing on its website.
+  if (screen === "table" || screen === "kiosk")
+    return (
+      <>
+        <CustomCss />
+        <main id="main" tabIndex={-1} className="flex-1 outline-none">
+          {children}
+        </main>
+      </>
+    );
 
   if (!loading && shop && !shop.published && !previewMode) {
     return (
