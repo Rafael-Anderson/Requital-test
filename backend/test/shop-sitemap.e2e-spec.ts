@@ -363,11 +363,21 @@ describe('Shop sitemap and robots.txt (e2e)', () => {
         '',
       ].join('\n');
 
-    it('API host: robots.txt disallows everything and there is no /sitemap.xml', async () => {
+    it('API host: robots.txt allows only the public photos and there is no /sitemap.xml', async () => {
       const r = await request(http()).get('/robots.txt').expect(200);
       expect(r.headers['content-type']).toMatch(/^text\/plain/);
-      expect(text(r)).toBe('User-agent: *\nDisallow: /\n');
       expect(API_ROBOTS_TXT).toBe(text(r));
+      const lines = text(r).trim().split('\n');
+      expect(lines[0]).toBe('User-agent: *');
+      expect(lines.at(-1)).toBe('Disallow: /');
+      // Google Merchant Center opens the product photos on this host.
+      expect(lines).toContain('Allow: /uploads/products/');
+      // Never the whole folder: not every upload is for the public.
+      for (const line of lines.slice(1, -1)) {
+        expect(line).toMatch(
+          /^Allow: \/uploads\/(products|collections|brands|shop|theme|templates|seo)\/$/,
+        );
+      }
       await request(http()).get('/sitemap.xml').expect(404);
       // The old platform-wide list of every shop is gone.
       await request(http()).get('/public/shops/sitemap').expect(404);
