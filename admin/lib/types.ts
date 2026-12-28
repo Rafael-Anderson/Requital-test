@@ -2647,6 +2647,8 @@ export interface SeoSettings {
   // backend PublicService.getShop.
   ogImage: string | null;
   keywords: string | null;
+  /** AI services are asked to stay out of the shop. */
+  aiReadersBlocked: boolean;
 }
 
 export interface DeliveryZone {

@@ -139,7 +139,7 @@ export default function SeoSettingsPage() {
         </Button>
       </ActionBar>
 
-      <SitemapCard />
+      <SitemapCard aiReadersBlocked={Boolean(seo.aiReadersBlocked)} />
       </div>
     </PageShell>
   );

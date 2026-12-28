@@ -6,6 +6,7 @@ import { PublicService } from '../public/public.service';
 import { publicProductSql } from '../public/public-visibility';
 import { resolveCanonicalOrigin } from '../common/storefront-url';
 import type { ShopRow } from '../db/types';
+import { CLOSED_ROBOTS, shopRobotsTxt } from './robots-txt';
 import {
   inBothLanguages,
   indexXml,
@@ -43,22 +44,6 @@ export const POLICY_URL_SLUGS: Record<string, string> = {
   PAYMENT: 'payment',
   SHIPPING: 'shipping',
 };
-
-// Paths crawlers are asked to stay out of: transactional, personal or
-// token-bearing pages (and the same-origin API proxy).
-export const ROBOTS_DISALLOW = [
-  '/cart',
-  '/checkout',
-  '/account',
-  '/search',
-  '/orders',
-  '/pay',
-  '/survey',
-  '/unsubscribe',
-  '/unsubscribe-notify',
-  '/newsletter',
-  '/api/',
-];
 
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const MAX_CACHED_SHOPS = 500;
@@ -122,24 +107,25 @@ export class SitemapService {
     return out;
   }
 
+  // Not published yet, or suspended: closed. A 404 would not do: search engines
+  // read a missing robots.txt as "everything is open".
   async robots(shopSlug: string): Promise<string> {
-    const shop = await this.publicService.resolvePublicShop(shopSlug);
-    // Not published yet ("coming soon"): nothing to index.
-    if (!shop.published) return 'User-agent: *\nDisallow: /\n';
-    const origin = resolveCanonicalOrigin(shop);
-    return [
-      'User-agent: *',
-      'Allow: /',
-      ...ROBOTS_DISALLOW.map((p) => `Disallow: ${p}`),
-      ...(shop.arabicEnabled
-        ? ROBOTS_DISALLOW.filter((p) => p !== '/api/').map(
-            (p) => `Disallow: /ar${p}`,
-          )
-        : []),
-      '',
-      `Sitemap: ${origin}/sitemap.xml`,
-      '',
-    ].join('\n');
+    const [shop] = await this.db.query<(ShopRow & RowDataPacket)[]>(
+      `SELECT shop.*, IFNULL(seo.aiReadersBlocked, 0) AS aiReadersBlocked
+         FROM shop LEFT JOIN shopseosettings seo ON seo.shopId = shop.id
+        WHERE shop.subdomain = ? LIMIT 1`,
+      [shopSlug],
+    );
+    if (!shop) throw new NotFoundException('Not found');
+    if (!shop.published || shop.suspendedAt) return CLOSED_ROBOTS;
+    return shopRobotsTxt({
+      origin: resolveCanonicalOrigin(shop),
+      slug: shop.subdomain,
+      arabic: Boolean(shop.arabicEnabled),
+      aiReadersBlocked: Boolean(
+        (shop as unknown as { aiReadersBlocked: number }).aiReadersBlocked,
+      ),
+    });
   }
 
   // Drops a shop's cached files (also happens by itself on the next request

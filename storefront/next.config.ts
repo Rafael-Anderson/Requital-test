@@ -187,6 +187,9 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
+      // robots.txt lets a search engine read what a page needs to draw itself; those
+      // answers are data and must never turn up as a search result.
+      { source: "/api/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex" }] },
       {
         // Not `/api/*` — a proxied backend response (e.g. the printable
         // invoice HTML) must not be wrapped in the storefront's own CSP.

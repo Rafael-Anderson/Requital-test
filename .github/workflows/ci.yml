@@ -419,6 +419,12 @@ jobs:
           node tools/check-list-pagination.js --self-test
           node tools/check-list-pagination.js
 
+      - name: Every shop page is closed in robots.txt or meant for search engines
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          node tools/check-robots-pages.js --self-test
+          node tools/check-robots-pages.js
+
       - name: CLAUDE.md size guardrail (root file under 200 lines and 20 KB, rules path-scoped)
         if: steps.scope.outputs.run == 'true'
         run: |

@@ -1375,6 +1375,7 @@ export interface ShopseosettingsRow {
   metaDescription: string | null;
   ogImage: string | null;
   keywords: string | null;
+  aiReadersBlocked: boolean;
 }
 
 export interface UserRow {

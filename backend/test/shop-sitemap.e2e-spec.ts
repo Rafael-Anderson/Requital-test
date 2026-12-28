@@ -9,6 +9,8 @@ import { DatabaseService } from '../src/database/database.service';
 import { verifySignupEmail } from './helpers/verify-signup-email';
 import { assertSitemapSchema } from './helpers/sitemap-schema';
 import { API_ROBOTS_TXT } from '../src/sitemap/api-robots.controller';
+import { shopRobotsTxt } from '../src/sitemap/robots-txt';
+import { mayOpen } from './helpers/robots-rules';
 
 // Per-shop sitemap and robots.txt (backend/src/sitemap). The storefront relays
 // these bytes on the shop's own hosts, so this is where visibility, the
@@ -269,7 +271,7 @@ describe('Shop sitemap and robots.txt (e2e)', () => {
   });
 
   it('robots.txt allows crawling, disallows private paths and names the sitemap', async () => {
-    const { slug } = await setupShop('smrob');
+    const { slug, token } = await setupShop('smrob');
     const res = await request(http()).get(`/public/${slug}/robots`).expect(200);
     expect(res.headers['content-type']).toMatch(/^text\/plain/);
     const lines = text(res).split('\n');
@@ -282,11 +284,46 @@ describe('Shop sitemap and robots.txt (e2e)', () => {
       '/search',
       '/orders',
       '/pay',
+      '/reminders',
       '/api/',
     ]) {
       expect(lines).toContain(`Disallow: ${p}`);
     }
     expect(lines).toContain(`Sitemap: https://${slug}.requital.io/sitemap.xml`);
+
+    // The Arabic pages are named only once the shop has them.
+    expect(lines).not.toContain('Disallow: /ar/cart');
+    // AI services read the shop until the owner says no; Google keeps its own rules.
+    const robots = text(res);
+    expect(mayOpen(robots, 'GPTBot', '/products/rose')).toBe(true);
+    await request(http())
+      .patch('/seo')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ aiReadersBlocked: true })
+      .expect(200);
+    await db.execute(`UPDATE shop SET arabicEnabled = 1 WHERE subdomain = ?`, [
+      slug,
+    ]);
+    const after = text(
+      await request(http()).get(`/public/${slug}/robots`).expect(200),
+    );
+    expect(mayOpen(after, 'GPTBot', '/products/rose')).toBe(false);
+    for (const lang of ['', '/ar']) {
+      for (const open of [
+        '/',
+        '/products/rose',
+        '/collections/a',
+        '/policies/b',
+      ])
+        expect(mayOpen(after, 'Googlebot', lang + open)).toBe(true);
+      for (const shut of ['/cart', '/reminders/tok', '/orders/tok'])
+        expect(mayOpen(after, 'Googlebot', lang + shut)).toBe(false);
+    }
+    expect(mayOpen(after, 'Googlebot', `/api/public/${slug}/menu`)).toBe(true);
+    expect(mayOpen(after, 'Googlebot', '/_next/image')).toBe(true);
+    expect(mayOpen(after, 'Googlebot', `/api/public/${slug}/orders/t`)).toBe(
+      false,
+    );
 
     // Not published yet: nothing to index, and no sitemap.
     await db.execute(`UPDATE shop SET published = 0 WHERE subdomain = ?`, [
@@ -308,7 +345,10 @@ describe('Shop sitemap and robots.txt (e2e)', () => {
       [slug],
     );
     await get(slug, 'index').expect(404);
-    await request(http()).get(`/public/${slug}/robots`).expect(404);
+    // Closed, not missing: a missing robots.txt means "read everything".
+    expect(
+      text(await request(http()).get(`/public/${slug}/robots`).expect(200)),
+    ).toBe('User-agent: *\nDisallow: /\n');
     await get(`no-such-shop-${runId}`, 'index').expect(404);
   });
 
@@ -343,25 +383,13 @@ describe('Shop sitemap and robots.txt (e2e)', () => {
   });
 
   describe('per host type', () => {
-    const shopRobots = (origin: string) =>
-      [
-        'User-agent: *',
-        'Allow: /',
-        'Disallow: /cart',
-        'Disallow: /checkout',
-        'Disallow: /account',
-        'Disallow: /search',
-        'Disallow: /orders',
-        'Disallow: /pay',
-        'Disallow: /survey',
-        'Disallow: /unsubscribe',
-        'Disallow: /unsubscribe-notify',
-        'Disallow: /newsletter',
-        'Disallow: /api/',
-        '',
-        `Sitemap: ${origin}/sitemap.xml`,
-        '',
-      ].join('\n');
+    const shopRobots = (origin: string, slug: string) =>
+      shopRobotsTxt({
+        origin,
+        slug,
+        arabic: false,
+        aiReadersBlocked: false,
+      });
 
     it('API host: robots.txt allows only the public photos and there is no /sitemap.xml', async () => {
       const r = await request(http()).get('/robots.txt').expect(200);
@@ -439,7 +467,7 @@ describe('Shop sitemap and robots.txt (e2e)', () => {
       // Subdomain host.
       const sub = `https://${a.slug}.requital.io`;
       let out = await collect();
-      expect(out[4]).toBe(shopRobots(sub));
+      expect(out[4]).toBe(shopRobots(sub, a.slug));
       expect(locsOf(out).every((l) => l.startsWith(`${sub}/`))).toBe(true);
       for (const o of others) expect(out.join('\n')).not.toContain(o);
 
@@ -453,7 +481,7 @@ describe('Shop sitemap and robots.txt (e2e)', () => {
         .get(`/domains/resolve?host=${encodeURIComponent(domain)}`)
         .expect(200);
       out = await collect();
-      expect(out[4]).toBe(shopRobots(`https://${domain}`));
+      expect(out[4]).toBe(shopRobots(`https://${domain}`, a.slug));
       expect(locsOf(out).every((l) => l.startsWith(`https://${domain}/`))).toBe(
         true,
       );
