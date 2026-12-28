@@ -204,7 +204,11 @@ export class PosPaymentsService {
             tabId: tab.id,
             createdByUserId: tab.closedByUserId,
             manualPaymentMethod:
-              methods.length === 1 ? methods[0] : methods.length ? 'split' : 'other',
+              methods.length === 1
+                ? methods[0]
+                : methods.length
+                  ? 'split'
+                  : 'other',
             currency: bill.currency,
             taxInclusive: bill.taxInclusive,
             total: bill.total,
@@ -454,7 +458,7 @@ export class PosPaymentsService {
       throw posProblem(
         'pos_stock',
         'The stock says there is not enough of something on this bill.',
-        { short },
+        { details: { short } },
       );
   }
 }

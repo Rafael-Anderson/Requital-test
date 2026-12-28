@@ -3,7 +3,7 @@
 import OtherCurrencies from "@/components/OtherCurrencies";
 import { useCallback, useEffect, useState, type ReactNode, useRef } from "react";
 import Link from "next/link";
-import { BarChart3, ChevronRight, Package, Plus, Tag, type LucideIcon } from "lucide-react";
+import { Calculator, BarChart3, ChevronRight, Package, Plus, Tag, type LucideIcon } from "lucide-react";
 import AlertNudge from "@/components/alerts/AlertNudge";
 import BranchBar from "@/components/BranchBar";
 import CurrencySymbol from "@/components/CurrencySymbol";
@@ -17,6 +17,7 @@ import Skeleton from "@/components/ui/Skeleton";
 import { canOpen } from "@/lib/access";
 import { getHome } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { useTillOn } from "@/lib/useTill";
 import { wholeMinutesLeft } from "@/lib/channels";
 import { formatAmount } from "@/lib/money";
 import { waited } from "@/lib/order-view";
@@ -26,6 +27,7 @@ import type { HomeAnswer } from "@/lib/types";
 const REFRESH_MS = 20_000;
 
 // `later`: left out while a new shop is still getting ready to open.
+const TILL = { href: "/pos", label: "Till", icon: Calculator };
 const QUICK: { href: string; page?: string; label: string; icon: LucideIcon; later?: boolean }[] = [
   { href: "/orders/draft-orders/new", label: "New order", icon: Plus },
   { href: "/products/new", label: "Product", icon: Package },
@@ -37,6 +39,7 @@ const QUICK: { href: string; page?: string; label: string; icon: LucideIcon; lat
 // people start most. Everything else is one tap away in the bar and under More.
 export default function PhoneHome({ greeting, published, gettingReady, onReady, onOpened }: { greeting: string; published: boolean; gettingReady: boolean; onReady: () => void; onOpened: () => void }) {
   const { user } = useAuth();
+  const tillOn = useTillOn();
   const { selectedOutletId } = useOutletFilter();
   const [home, setHome] = useState<HomeAnswer | null>(null);
   const [failed, setFailed] = useState(false);
@@ -60,7 +63,8 @@ export default function PhoneHome({ greeting, published, gettingReady, onReady, 
     return () => clearInterval(id);
   }, [refresh]);
 
-  const quick = QUICK.filter((q) => canOpen(user, q.href) && !(gettingReady && q.later));
+  const allowed = QUICK.filter((q) => canOpen(user, q.href) && !(gettingReady && q.later));
+  const quick = tillOn ? [TILL, ...allowed].slice(0, 4) : allowed;
   const { toAccept, ready, low, sales } = home ?? {};
   // No zeros for a shop that has not opened: its list is the thing to look at.
   const quiet = gettingReady && !toAccept?.count && !sales?.orders;

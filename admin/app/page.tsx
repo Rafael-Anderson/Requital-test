@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
-import { LayoutDashboard, ClipboardList, ShoppingBag, Package, Settings, Users, BarChart3, Palette, Share2, Link2, History, Plug, Mail, PlusCircle, FileText, Bike } from "lucide-react";
+import { LayoutDashboard, ClipboardList, ShoppingBag, Package, Settings, Users, BarChart3, Palette, Share2, Link2, History, Plug, Mail, PlusCircle, FileText, Bike, Calculator } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { canOpen } from "@/lib/access";
 import type { UserRole } from "@/lib/types";
@@ -34,11 +34,14 @@ interface SectionDef {
   // Leaves the tile off for roles that can open the page but do not work there.
   notFor?: UserRole[];
   onlyFor?: UserRole[];
+  // Only for a shop that has the till.
+  till?: boolean;
 }
 
 const ALL_SECTIONS: SectionDef[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, description: "Sales & performance overview", group: "Storefront", notFor: ["order_manager"] },
   { href: "/orders", label: "Orders", icon: ClipboardList, description: "Track, fulfill & manage orders", group: "Storefront" },
+  { href: "/pos", label: "Point of sale", icon: Calculator, description: "Sell in your shop", group: "Storefront", till: true },
   { href: "/orders/draft-orders/new", label: "New order", icon: PlusCircle, description: "Create an order for a customer", group: "Storefront", onlyFor: ["cashier", "order_manager"] },
   { href: "/orders/draft-orders", label: "Draft orders", icon: FileText, description: "Orders waiting for payment", group: "Storefront", onlyFor: ["cashier", "order_manager"] },
   { href: "/deliveries", label: "My deliveries", icon: Bike, description: "Orders you deliver yourself", group: "Storefront" },
@@ -83,7 +86,8 @@ export default function HomePage() {
     mode: "simple" | "advanced";
     published: boolean;
     gettingReady: boolean;
-  }>({ mode: "simple", published: false, gettingReady: false });
+    till: boolean;
+  }>({ mode: "simple", published: false, gettingReady: false, till: false });
   const [showAll, setShowAll] = useState(false);
   const opened = useCallback(() => setShopFlags((f) => ({ ...f, published: true })), []);
   const over = useCallback(() => setShopFlags((f) => ({ ...f, gettingReady: false })), []);
@@ -100,6 +104,7 @@ export default function HomePage() {
           mode: s.productEditorMode ?? "simple",
           published: s.published,
           gettingReady: !!s.gettingReady,
+          till: !!s.pointOfSale,
         }),
       )
       .catch(() => {});
@@ -107,7 +112,7 @@ export default function HomePage() {
 
   const gettingReady = shopFlags.gettingReady && user?.role === "admin";
   const allowed = ALL_SECTIONS.filter(
-    (s) => !!user && canOpen(user, s.href) && !s.notFor?.includes(user.role) && (!s.onlyFor || s.onlyFor.includes(user.role)),
+    (s) => !!user && canOpen(user, s.href) && (!s.till || shopFlags.till) && !s.notFor?.includes(user.role) && (!s.onlyFor || s.onlyFor.includes(user.role)),
   );
 
   const short = gettingReady && !showAll;

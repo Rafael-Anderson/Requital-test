@@ -131,6 +131,7 @@ export class PosTabsService {
       }
     }
     const shop = await this.shopTax(ctx.shopId);
+    let takenOff: string[] = [];
     const late = await retryOnLockConflict(() =>
       this.db.transaction(async (conn) => {
         await conn.query(
@@ -143,6 +144,7 @@ export class PosTabsService {
         if (tab.outletId !== outletId)
           throw new NotFoundException('Bill not found');
         const turnedAway: { key: string; message: string }[] = [];
+        takenOff = [];
         let changed = false;
         for (const item of ready) {
           const [seen] = await conn.query<RowDataPacket[]>(
@@ -160,7 +162,14 @@ export class PosTabsService {
             });
             continue;
           }
-          const problem = await this.applyOne(conn, ctx, tab, item, can);
+          const problem = await this.applyOne(
+            conn,
+            ctx,
+            tab,
+            item,
+            can,
+            takenOff,
+          );
           if (problem) {
             turnedAway.push({ key: item.step.key, message: problem });
             continue;
@@ -181,6 +190,13 @@ export class PosTabsService {
     );
     refused.push(...late);
     await this.logSteps(ctx, key, ready, refused);
+    if (takenOff.length)
+      await this.auditLog.logCtx(ctx, {
+        action: 'pos.item_removed',
+        entityType: 'pos_bill',
+        entityId: await this.idOf(ctx.shopId, key),
+        after: { items: takenOff },
+      });
     return { tab: await this.view(ctx, key), refused };
   }
 
@@ -190,6 +206,7 @@ export class PosTabsService {
     tab: Tab,
     item: { step: PosStepDto; priced?: Priced; customer?: PersonOnBill | null },
     can: { discountMaxPercent: number | null },
+    takenOff: string[],
   ): Promise<string | null> {
     const { step } = item;
     const lines = async () =>
@@ -241,16 +258,15 @@ export class PosTabsService {
       const quantity = line.quantity + (step.by ?? 0);
       if (quantity > MAX_LINE_QUANTITY)
         return `One line can have ${MAX_LINE_QUANTITY} items`;
-      if (
-        now.reduce((n, l) => n + l.quantity, step.by ?? 0) > MAX_ORDER_UNITS
-      )
+      if (now.reduce((n, l) => n + l.quantity, step.by ?? 0) > MAX_ORDER_UNITS)
         return `A bill can have ${MAX_ORDER_UNITS} items`;
-      if (quantity <= 0)
+      if (quantity <= 0) {
         await conn.query(
           `UPDATE postabline SET removedAt = NOW(3), removedByUserId = ? WHERE id = ?`,
           [ctx.userId, line.id],
         );
-      else
+        takenOff.push(`${line.quantity} x ${line.name}`);
+      } else
         await conn.query(`UPDATE postabline SET quantity = ? WHERE id = ?`, [
           quantity,
           line.id,
@@ -685,8 +701,7 @@ export class PosTabsService {
           method: p.method,
           amount: String(Number(p.amount)),
           tendered: p.tendered === null ? null : String(Number(p.tendered)),
-          change:
-            p.changeGiven === null ? null : String(Number(p.changeGiven)),
+          change: p.changeGiven === null ? null : String(Number(p.changeGiven)),
           reference: p.reference,
           by: p.by,
           at: p.createdAt,

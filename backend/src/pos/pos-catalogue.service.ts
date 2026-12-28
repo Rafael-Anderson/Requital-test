@@ -131,8 +131,7 @@ export class PosCatalogueService {
           categories: [...(inCategories.get(productId) ?? [])],
           price: plain?.price ?? null,
           wasPrice: plain?.wasPrice ?? null,
-          stock:
-            counted && !own ? (stockOf.get(id(productId)) ?? null) : null,
+          stock: counted && !own ? (stockOf.get(id(productId)) ?? null) : null,
           variants: (own ?? []).flatMap((v) => {
             const cost = price.get(id(productId, v.id as number));
             if (!cost) return [];

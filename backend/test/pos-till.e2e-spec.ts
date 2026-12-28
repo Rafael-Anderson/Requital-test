@@ -123,9 +123,7 @@ describe('The till (e2e)', () => {
   });
 
   it('turns a cash sale into one normal, delivered and paid order', async () => {
-    const { key, tab } = await newBill([
-      add(rose, 3, { text: 'No paper' }),
-    ]);
+    const { key, tab } = await newBill([add(rose, 3, { text: 'No paper' })]);
     expect(tab.total).toBe('30');
     expect(await ordersOf(key)).toHaveLength(0);
     const res = await pay(key, {
@@ -161,9 +159,9 @@ describe('The till (e2e)', () => {
   it('never takes a price from the till', async () => {
     const key = newKey('bill');
     await steps(key, [{ ...add(rose), price: 1 }]).expect(400);
-    const res = await steps(key, [
-      { ...add(rose), customPrice: 1 },
-    ]).expect(200);
+    const res = await steps(key, [{ ...add(rose), customPrice: 1 }]).expect(
+      200,
+    );
     expect(res.body.tab.total).toBe('10');
   });
 
@@ -316,10 +314,12 @@ describe('The till (e2e)', () => {
     const res = await pay(key, body).expect(409);
     expect(res.body).toMatchObject({
       code: 'pos_stock',
-      short: [{ name: 'Vase', wanted: 2, left: 0 }],
+      details: { short: [{ name: 'Vase', wanted: 2, left: 0 }] },
     });
     await pay(key, { ...body, sellAnyway: true }).expect(200);
-    expect(await getShadowStockQuantity(db, shop.outletId, { productId: vase })).toBe(-2);
+    expect(
+      await getShadowStockQuantity(db, shop.outletId, { productId: vase }),
+    ).toBe(-2);
     await call('patch', '/products/stock/bulk-adjust', {
       outletId: shop.outletId,
       adjustments: [{ productId: vase, delta: 12 }],
@@ -369,14 +369,27 @@ describe('The till (e2e)', () => {
     expect(log).toHaveLength(2);
   });
 
-  it('uses the shop discount codes and counts their use', async () => {
-    await call('post', '/discounts', {
-      code: `TILL${run}`,
-      type: 'percentage',
-      value: 20,
-      name: 'Till',
-      active: true,
+  it('writes down an item that was taken off a bill', async () => {
+    const { key, tab } = await newBill([add(rose, 2)]);
+    await call('post', `/pos/tabs/${key}/steps`, {
+      steps: [
+        { key: newKey(), type: 'change', line: tab.lines[0].key, by: -2 },
+      ],
     });
+    const [row] = await db.query<any[]>(
+      `SELECT * FROM auditlog WHERE shopId = ? AND action = 'pos.item_removed' ORDER BY id DESC LIMIT 1`,
+      [shop.shopId],
+    );
+    expect(JSON.stringify(row.after ?? row.afterJson)).toContain('2 x');
+  });
+
+  it('uses the shop discount codes and counts their use', async () => {
+    const made = await call('post', '/shop/discounts', {
+      code: `TILL${run}`,
+      type: 'PERCENTAGE',
+      value: 20,
+    });
+    expect(made.body).toMatchObject({ code: expect.any(String) });
     const [code] = await db.query<any[]>(
       `SELECT * FROM discount WHERE shopId = ?`,
       [shop.shopId],
@@ -471,7 +484,9 @@ describe('The till (e2e)', () => {
       amount: 127.5,
       expectedDue: 127.5,
     }).expect(200);
-    const before = await getShadowStockQuantity(db, shop.outletId, { productId: vase });
+    const before = await getShadowStockQuantity(db, shop.outletId, {
+      productId: vase,
+    });
     const sale = (await call('get', `/pos/sales/${key}`).expect(200)).body;
     expect(sale).toMatchObject({
       total: '127.5',
@@ -493,9 +508,9 @@ describe('The till (e2e)', () => {
       200,
     );
     expect(again.body.amount).toBe('42.5');
-    expect(await getShadowStockQuantity(db, shop.outletId, { productId: vase })).toBe(
-      (before ?? 0) + 1,
-    );
+    expect(
+      await getShadowStockQuantity(db, shop.outletId, { productId: vase }),
+    ).toBe((before ?? 0) + 1);
     const after = (await call('get', `/pos/sales/${key}`)).body;
     expect(after.refunds).toHaveLength(1);
     expect(after.lines[0].returned).toBe(1);
@@ -505,9 +520,9 @@ describe('The till (e2e)', () => {
       key: newKey('refund'),
       items: [{ orderItemId: sale.lines[0].id, quantity: 9 }],
     }).expect(400);
-    expect(
-      (await call('get', `/pos/sales/${key}`)).body.refunds,
-    ).toHaveLength(1);
+    expect((await call('get', `/pos/sales/${key}`)).body.refunds).toHaveLength(
+      1,
+    );
   });
 
   it('lists the finished sales and finds one by its number', async () => {

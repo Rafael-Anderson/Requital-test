@@ -34,6 +34,7 @@ import OrderSourceTag from "@/components/OrderSourceTag";
 import OrderSourceControls from "@/components/OrderSourceControls";
 import { parseSortParam, parseSourcesParam, parseUdoraShopsParam, withSourceParams } from "@/lib/order-sources";
 import { useUdoraFilterShops } from "@/lib/useUdoraFilterShops";
+import { useTillOn } from "@/lib/useTill";
 import Money from "@/components/Money";
 import PageTitle from "@/components/ui/PageTitle";
 
@@ -62,6 +63,7 @@ function OrderHistoryContent() {
   const udoraShops = useMemo(() => parseUdoraShopsParam(udoraShopsParam), [udoraShopsParam]);
   const udoraShopOptions = useUdoraFilterShops();
   const sort = parseSortParam(sortParam);
+  const tillOn = useTillOn();
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -228,7 +230,7 @@ function OrderHistoryContent() {
 
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <PhoneFilter active={sources.length > 0 || udoraShops.length > 0}>
-        <OrderSourceControls
+        <OrderSourceControls tillOn={tillOn}
           sources={sources}
           sort={sort}
           udoraShops={udoraShops}

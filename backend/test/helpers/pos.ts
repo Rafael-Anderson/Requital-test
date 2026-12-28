@@ -51,10 +51,10 @@ export async function signUpPosShop(
     `SELECT shopId FROM outlet WHERE id = ?`,
     [outletId],
   );
-  await db.query(
-    `UPDATE outlet SET active = 1 WHERE id = ? AND shopId = ?`,
-    [outletId, row.shopId],
-  );
+  await db.query(`UPDATE outlet SET active = 1 WHERE id = ? AND shopId = ?`, [
+    outletId,
+    row.shopId,
+  ]);
   await enablePos(db, row.shopId as number);
   return { token, shopId: row.shopId as number, outletId };
 }

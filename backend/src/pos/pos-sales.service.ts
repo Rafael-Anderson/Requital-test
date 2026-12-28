@@ -24,7 +24,8 @@ export class PosSalesService {
   async list(ctx: TenantContext, query: SalesQueryDto) {
     const outletId = await this.access.outlet(ctx, query.outletId);
     const search = query.search?.trim();
-    const number = search && /^#?\d+$/.test(search) ? search.replace('#', '') : null;
+    const number =
+      search && /^#?\d+$/.test(search) ? search.replace('#', '') : null;
     const where = !search
       ? ''
       : number

@@ -42,6 +42,7 @@ import SendToRiderSheet from "@/components/riders/SendToRiderSheet";
 import ManageDeliveryModal from "@/components/ManageDeliveryModal";
 import { canGoToRider } from "@/lib/riders";
 import { useLiveOffers, useRidersOn } from "@/lib/useRiders";
+import { useTillOn } from "@/lib/useTill";
 import PageTitle from "@/components/ui/PageTitle";
 import CreateButton from "@/components/phone/CreateButton";
 import PhoneFilter from "@/components/phone/PhoneFilter";
@@ -88,6 +89,7 @@ function OrdersPageContent() {
   const [sending, setSending] = useState<Order | null>(null);
   const [booking, setBooking] = useState<Order | null>(null);
   const ridersOn = useRidersOn();
+  const tillOn = useTillOn();
   const { offers, refresh: refreshOffers } = useLiveOffers(ridersOn);
   const offerOf = useMemo(() => new Map(offers.map((o) => [o.orderId, o])), [offers]);
   const toast = useToast();
@@ -234,7 +236,7 @@ function OrdersPageContent() {
 
       <PhoneFilter active={sources.length > 0 || udoraShops.length > 0}>
       <div className="mb-3">
-        <OrderSourceControls
+        <OrderSourceControls tillOn={tillOn}
           sources={sources}
           sort={sort}
           udoraShops={udoraShops}

@@ -17,6 +17,8 @@ export interface SettingsPage {
   external?: boolean;
   // Shown only when the shop has rider accounts on.
   riders?: boolean;
+  // Shown only when the shop has the till.
+  till?: boolean;
   // What a new shop needs before it opens. Until then the menus show these first.
   dayOne?: boolean;
 }
@@ -53,6 +55,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { href: "/settings/selling/products-stock", label: "Products and stock", description: "Auto-deduct ingredient stock and how the product editor opens" },
       { href: "/settings/selling/loyalty", label: "Loyalty", description: "Points customers earn on delivered orders" },
       { href: "/settings/selling/gifts", label: "Gifts", description: "Gift options at checkout, saved recipients and date reminders" },
+      { href: "/settings/selling/point-of-sale", label: "Point of sale", description: "How your till works, what a cashier may do and the receipt", till: true },
       { href: "/integrations/payments", label: "Payments", description: "Card processor and gateway credentials", external: true, dayOne: true },
     ],
   },
@@ -129,8 +132,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
 ];
 
 // Only the pages this account can open (a Store manager sees a few of them).
-export function settingsGroupsFor(user: AuthUser | null, ridersOn = false, dayOneOnly = false): SettingsGroup[] {
-  return SETTINGS_GROUPS.map((g) => ({ ...g, pages: g.pages.filter((p) => canOpen(user, p.href) && (ridersOn || !p.riders) && (!dayOneOnly || p.dayOne)) })).filter((g) => g.pages.length > 0);
+export function settingsGroupsFor(user: AuthUser | null, ridersOn = false, dayOneOnly = false, tillOn = false): SettingsGroup[] {
+  return SETTINGS_GROUPS.map((g) => ({ ...g, pages: g.pages.filter((p) => canOpen(user, p.href) && (ridersOn || !p.riders) && (tillOn || !p.till) && (!dayOneOnly || p.dayOne)) })).filter((g) => g.pages.length > 0);
 }
 
 // Individual settings, so a merchant can search for "VAT" or "prep time"
@@ -227,6 +230,9 @@ const SETTINGS: SettingEntry[] = [
   { label: "URL redirects", page: "/settings/storefront/redirects", keywords: "301 302 old url migration forward seo moved" },
   { label: "404 report", page: "/settings/storefront/redirects", keywords: "missing page not found broken link" },
   // Team
+  { label: "Cashier discount limit", page: "/settings/selling/point-of-sale", keywords: "pos till percent maximum" },
+  { label: "Cashier refunds", page: "/settings/selling/point-of-sale", keywords: "pos till return money back" },
+  { label: "Receipt text", page: "/settings/selling/point-of-sale", keywords: "pos till footer paper print 80 mm" },
   { label: "Staff accounts", page: "/settings/users", keywords: "invite user users roles permissions branch role cashier manager rider owner password switch off" },
   // Security
   { label: "Active sessions", page: "/settings/security", keywords: "devices sign out log out revoke" },

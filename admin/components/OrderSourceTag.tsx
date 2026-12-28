@@ -1,9 +1,9 @@
-import { Globe, PenLine, Store } from "lucide-react";
+import { Calculator, Globe, PenLine, Store } from "lucide-react";
 import { CHIP, ChannelSourceBadge } from "@/components/channels/ChannelBadges";
 import { isMarketplaceChannel } from "@/lib/channels";
 import { orderSourceEntry, showsSourceTag, udoraShopTag } from "@/lib/order-sources";
 
-const ICONS = { globe: Globe, pen: PenLine, store: Store } as const;
+const ICONS = { globe: Globe, pen: PenLine, store: Store, till: Calculator } as const;
 
 // The shared chip tones, except neutral: its faint text is meant for a quiet
 // status, and a source tag must stay readable at card size.
