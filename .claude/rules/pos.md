@@ -2,7 +2,7 @@
 paths:
   - "backend/src/pos/**"
   - "admin/{app,components}/pos/**"
-  - "admin/lib/{pos-types,pos-receipt,till,useTill}*"
+  - "admin/lib/{pos-types,pos-receipt,till,useTill,useDrawer,cash-count}*"
 ---
 # Point of sale
 
@@ -16,3 +16,5 @@ Plan, stages and limits: `docs/plans/point-of-sale.md`. Off per shop (`point_of_
 - What a person may do comes from `PosAccessService.can`, on the server. The screens only hide buttons.
 - A new route goes in `backend/test/helpers/role-routes.ts`.
 - Card payments are recorded by staff after the shop's own machine approves. Never ask for a card number.
+- Every payment and refund names the open till it belongs to (`shiftId`) and holds it with `PosShiftsService.hold`, so none can slip into a till being closed. One open shift per till: `posshift.openTillId` is unique.
+- A cashier never gets expected amounts before counting (`hidden` in the report). Keep it so in anything new that shows a till.

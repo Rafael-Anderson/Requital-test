@@ -2742,9 +2742,47 @@ export interface PospaymentRow {
   currency: string;
   reference: string | null;
   returnId: number | null;
+  shiftId: number | null;
   userId: number | null;
   createdAt: Date;
   removedAt: Date | null;
   removedByUserId: number | null;
   removedReason: string | null;
+}
+
+export interface PostillRow {
+  id: number;
+  shopId: number;
+  outletId: number;
+  name: string;
+  active: boolean;
+  createdAt: Date;
+}
+
+export interface PosshiftRow {
+  id: number;
+  shopId: number;
+  outletId: number;
+  tillId: number;
+  openTillId: number | null;
+  clientKey: string;
+  currency: string;
+  openingCash: string;
+  openedByUserId: number | null;
+  openedAt: Date;
+  closedByUserId: number | null;
+  closedAt: Date | null;
+  closeNote: string | null;
+}
+
+export interface PoscashmoveRow {
+  id: number;
+  shopId: number;
+  shiftId: number;
+  clientKey: string;
+  direction: string;
+  amount: string;
+  reason: string;
+  userId: number | null;
+  createdAt: Date;
 }

@@ -20,6 +20,7 @@ import { createLogger } from '../common/logging/logger';
 import type { TenantContext } from '../common/tenant-context';
 import { sumMinor, type Bill } from './pos-bill';
 import { PosAccessService } from './pos-access.service';
+import { PosShiftsService } from './pos-shifts.service';
 import { PosTabsService, posProblem, toBillLine } from './pos-tabs.service';
 import type { PosPaymentDto, PosRefundDto } from './pos.dto';
 
@@ -38,6 +39,7 @@ export class PosPaymentsService {
     private readonly db: DatabaseService,
     private readonly access: PosAccessService,
     private readonly tabs: PosTabsService,
+    private readonly shifts: PosShiftsService,
     private readonly orders: OrdersService,
     private readonly returns: ReturnsService,
     private readonly auditLog: AuditLogService,
@@ -91,11 +93,20 @@ export class PosPaymentsService {
               : null;
           if (tendered !== null && tendered < amount)
             throw new BadRequestException('The cash given is too little');
+          await this.shifts.hold(
+            conn,
+            {
+              shopId: ctx.shopId,
+              outletId: locked.outletId,
+              currency: bill.currency,
+            },
+            dto.shiftId,
+          );
           const money = (minor: number) =>
             roundMoney(minor / toMinorUnits(1, bill.currency), bill.currency);
           await conn.query(
-            `INSERT INTO pospayment (shopId, outletId, tabId, clientKey, method, amount, tendered, changeGiven, currency, reference, userId)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO pospayment (shopId, outletId, tabId, clientKey, method, amount, tendered, changeGiven, currency, reference, shiftId, userId)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               ctx.shopId,
               locked.outletId,
@@ -107,6 +118,7 @@ export class PosPaymentsService {
               tendered === null ? null : money(tendered - amount),
               bill.currency,
               dto.reference?.trim() || null,
+              dto.shiftId,
               ctx.userId,
             ],
           );
@@ -323,19 +335,31 @@ export class PosPaymentsService {
     }
     // The key is claimed first, so a double tap can never make two returns.
     try {
-      await this.db.execute(
-        `INSERT INTO pospayment (shopId, outletId, tabId, clientKey, kind, method, currency, userId)
-         VALUES (?, ?, ?, ?, 'refund', ?, ?, ?)`,
-        [
-          ctx.shopId,
-          tab.outletId,
-          tab.id,
-          dto.key,
-          dto.method,
-          tab.currency,
-          ctx.userId,
-        ],
-      );
+      await this.db.transaction(async (conn) => {
+        await this.shifts.hold(
+          conn,
+          {
+            shopId: ctx.shopId,
+            outletId: tab.outletId,
+            currency: tab.currency,
+          },
+          dto.shiftId,
+        );
+        await conn.query(
+          `INSERT INTO pospayment (shopId, outletId, tabId, clientKey, kind, method, currency, shiftId, userId)
+           VALUES (?, ?, ?, ?, 'refund', ?, ?, ?, ?)`,
+          [
+            ctx.shopId,
+            tab.outletId,
+            tab.id,
+            dto.key,
+            dto.method,
+            tab.currency,
+            dto.shiftId,
+            ctx.userId,
+          ],
+        );
+      });
     } catch (err) {
       if (isDuplicateKeyError(err))
         throw posProblem('pos_busy', 'This refund is being saved.');

@@ -97,3 +97,24 @@ export async function addProduct(
   if (res.status !== 201) throw new Error(JSON.stringify(res.body));
   return (res.body as { id: number }).id;
 }
+
+// Opens the first till of the branch and answers its shift.
+export async function openTill(
+  app: INestApplication<App>,
+  shop: PosShop,
+  cash = 0,
+): Promise<number> {
+  const call = (r: request.Test) =>
+    r.set('Authorization', `Bearer ${shop.token}`);
+  const tills = await call(
+    request(app.getHttpServer()).get(`/pos/tills?outletId=${shop.outletId}`),
+  ).expect(200);
+  const opened = await call(request(app.getHttpServer()).post('/pos/shifts'))
+    .send({
+      key: newKey('open'),
+      tillId: (tills.body as { id: number }[])[0].id,
+      openingCash: cash,
+    })
+    .expect(200);
+  return (opened.body as { shift: { id: number } }[])[0].shift.id;
+}

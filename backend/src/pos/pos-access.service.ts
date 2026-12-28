@@ -136,6 +136,8 @@ export class PosAccessService {
       customItems: !cashier || s.cashierCustomItems,
       refund: !cashier || s.cashierRefunds,
       settings: ['admin', 'manager'].includes(ctx.role),
+      tills: ['admin', 'manager', 'branch'].includes(ctx.role),
+      dayReport: !cashier,
     };
   }
 

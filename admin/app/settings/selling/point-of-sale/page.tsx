@@ -13,6 +13,7 @@ import Input from "@/components/ui/Input";
 import PageShell from "@/components/ui/PageShell";
 import Textarea from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
+import TillsCard from "@/components/pos/TillsCard";
 import SettingsContentSkeleton, { SettingsLoadFailed } from "@/components/SettingsContentSkeleton";
 
 const HEAD = "mb-2 text-[15px] font-bold text-text-primary dark:text-zinc-50";
@@ -77,6 +78,7 @@ export default function PointOfSalePage() {
             <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         </Card>
+        <TillsCard />
         <Card>
           <h3 className={HEAD}>What a cashier may do without a manager</h3>
           <div className="space-y-4">

@@ -24,7 +24,7 @@ type Problem = { kind: "said" | "unknown" | "finishing"; text: string } | null;
 
 // Taking the money. One payment has one key for as long as nobody knows what became of it,
 // so pressing again after a broken connection can never take it twice.
-export default function PayScreen({ till, bill, offline, onBack, onPaid }: { till: Till; bill: Bill; offline: boolean; onBack: () => void; onPaid: (tab: PosTab) => void }) {
+export default function PayScreen({ till, shiftId, onTillClosed, bill, offline, onBack, onPaid }: { till: Till; shiftId: number; onTillClosed: () => void; bill: Bill; offline: boolean; onBack: () => void; onPaid: (tab: PosTab) => void }) {
   const currency = till.currency;
   const [method, setMethod] = useState<PosMethod>("cash");
   const [part, setPart] = useState(false);
@@ -63,7 +63,7 @@ export default function PayScreen({ till, bill, offline, onBack, onPaid }: { til
   async function send(again: Attempt | null, sellAnyway = false): Promise<void> {
     setBusy(true);
     setProblem(null);
-    const a = again ?? { key: newKey(), method, amount: now!, expectedDue: due, ...(cash && handed !== null && { tendered: handed }), ...(reference.trim() && { reference: reference.trim() }) };
+    const a = again ?? { key: newKey(), shiftId, method, amount: now!, expectedDue: due, ...(cash && handed !== null && { tendered: handed }), ...(reference.trim() && { reference: reference.trim() }) };
     let asked = false;
     try {
       await till.settled();
@@ -95,6 +95,7 @@ export default function PayScreen({ till, bill, offline, onBack, onPaid }: { til
         setAttempt(null);
         setProblem({ kind: "said", text: (err as Error).message });
         void till.refresh();
+        if (code === "pos_till_closed" || code === "pos_till_currency") onTillClosed();
       }
     } finally {
       setBusy(false);

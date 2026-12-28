@@ -102,3 +102,4 @@ We do not claim that any tax or receipt rule is met.
 ## Status
 
 - Stage 1: done. Not in it: gift cards and store credit at the till, cash rounding, printing without the browser window.
+- Stage 2: done. A till is opened before the first payment, cash in and out needs a reason, closing compares expected with counted per way of paying, and there is a day report. Not in it: opening the cash drawer by itself (needs direct printing).

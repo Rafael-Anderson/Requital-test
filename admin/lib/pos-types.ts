@@ -24,7 +24,7 @@ export interface PosStart {
   taxInclusive: boolean;
   shopName: string;
   outlets: { id: number; name: string }[];
-  can: { discountMaxPercent: number | null; customItems: boolean; refund: boolean; settings: boolean };
+  can: { discountMaxPercent: number | null; customItems: boolean; refund: boolean; settings: boolean; tills: boolean; dayReport: boolean };
 }
 
 export interface PosVariant {
@@ -159,4 +159,59 @@ export interface PosSale {
   payments: PosPayment[];
   refunds: { method: string; amount: string; by: string | null; at: string }[];
   canRefund: boolean;
+}
+
+export interface PosTill {
+  id: number;
+  name: string;
+  active: boolean;
+  lastCash: string | null;
+  shift: { id: number; openedAt: string; by: string | null } | null;
+}
+export interface PosMethodLine {
+  method: PosMethod;
+  taken: string;
+  refunded: string;
+  expected: string;
+  counted: string | null;
+  difference: string | null;
+}
+interface PosTotals {
+  sales: { count: number; total: string };
+  discounts: string;
+  tax: string;
+  refunds: { count: number; total: string };
+  staff: { name: string | null; taken: string }[];
+}
+export interface PosShiftReport extends PosTotals {
+  id: number;
+  outletId: number;
+  till: string;
+  shop: string;
+  outlet: string;
+  timezone: string;
+  currency: string;
+  openedAt: string;
+  openedBy: string | null;
+  closedAt: string | null;
+  closedBy: string | null;
+  note: string | null;
+  openingCash: string;
+  moves: { direction: "in" | "out"; amount: string; reason: string; by: string | null; at: string }[];
+  // A cashier sees no sums until the drawer is counted.
+  hidden: boolean;
+  methods: PosMethodLine[];
+}
+export interface PosDaySum extends PosTotals {
+  currency: string;
+  methods: PosMethodLine[];
+  openingCash: string;
+  cashIn: string;
+  cashOut: string;
+}
+export interface PosDay {
+  date: string;
+  timezone: string;
+  sums: PosDaySum[];
+  shifts: { id: number; till: string; currency: string; openedAt: string; openedBy: string | null; closedAt: string | null; closedBy: string | null; expected: string; counted: string | null; difference: string | null }[];
 }
