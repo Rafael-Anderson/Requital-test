@@ -238,6 +238,8 @@ export const MANAGER_REFUSED = [
   'GET /theme',
   'PATCH /theme',
   'POST /theme/upload',
+  'GET /themes/starter-claims',
+  'POST /themes/:id/starter-claims',
   'GET /themes',
   'POST /themes',
   'DELETE /themes/:id',

@@ -18,6 +18,8 @@ import {
 } from '../public/public.service';
 import { publicProductSql } from '../public/public-visibility';
 import type { ShopRow } from '../db/types';
+import { starterClaims } from '../themes/starter-claims';
+import type { ThemeConfig } from '../themes/theme-config.types';
 import { StorageService } from '../storage/storage.service';
 import { goesNowhere, themeLinks, type FoundLink } from './shop-links';
 import { HEAVY_BYTES, WebLook } from './web-look';
@@ -764,6 +766,19 @@ export class ReadyToSellService {
         detail: 'Add products to it or take it out of the menu.',
         screen: '/products/categories',
         examples: first(bare),
+      });
+    const claims = themes.flatMap((t) =>
+      starterClaims(t.publishedConfig as ThemeConfig | null),
+    );
+    if (claims.length)
+      out.push({
+        key: 'starter_claims',
+        level: 'lose',
+        title: `${count(claims.length, 'promise')} from an old template that nobody checked`,
+        detail:
+          'The owner can change, keep or remove each one on the Theme page with one tap.',
+        screen: '/theme',
+        examples: [...new Set(claims.map((c) => c.text))],
       });
     if (!themes.length)
       out.push({
