@@ -21,11 +21,11 @@ import SegmentedToggle from "@/components/ui/SegmentedToggle";
 import Toggle from "@/components/ui/Toggle";
 import { useToast } from "@/components/ui/Toast";
 
-const ORDER: UserRole[] = ["cashier", "rider", "branch", "order_manager", "viewer", "manager", "admin"];
+const ORDER: UserRole[] = ["cashier", "waiter", "rider", "branch", "order_manager", "viewer", "manager", "admin"];
 // Only an admin may give these.
 const ADMIN_ONLY: UserRole[] = ["manager", "admin"];
-const ONE_BRANCH: UserRole[] = ["branch", "cashier"];
-const PHONE_ONLY: UserRole[] = ["rider", "cashier"];
+const ONE_BRANCH: UserRole[] = ["branch", "cashier", "waiter"];
+const PHONE_ONLY: UserRole[] = ["rider", "cashier", "waiter"];
 
 const ids = (list: string[]) => list.map(Number);
 
@@ -37,6 +37,7 @@ export default function TeamMemberModal({
   viewerIsAdmin,
   isSelf,
   ridersOn,
+  tillOn,
   onClose,
   onSaved,
   onLink,
@@ -46,6 +47,7 @@ export default function TeamMemberModal({
   viewerIsAdmin: boolean;
   isSelf: boolean;
   ridersOn: boolean;
+  tillOn: boolean;
   onClose: () => void;
   onSaved: () => void;
   // A single-use link the shop hands over itself.
@@ -74,7 +76,7 @@ export default function TeamMemberModal({
   const [error, setError] = useState<string | null>(null);
 
   const roles = ORDER.filter(
-    (r) => (viewerIsAdmin || !ADMIN_ONLY.includes(r)) && (r !== "rider" || ridersOn || member?.role === "rider"),
+    (r) => (viewerIsAdmin || !ADMIN_ONLY.includes(r)) && (r !== "rider" || ridersOn || member?.role === "rider") && (r !== "waiter" || tillOn || member?.role === "waiter"),
   );
   const delivers = role === "rider" || canDeliver;
   const needsBranch = ONE_BRANCH.includes(role);
@@ -220,7 +222,7 @@ export default function TeamMemberModal({
               value={role}
               onChange={(v) => {
                 setRole(v as UserRole);
-                if (v === "rider") setCanDeliver(false);
+                if (v === "rider" || v === "waiter") setCanDeliver(false);
               }}
               options={roles.map((r) => ({ value: r, label: STAFF_ROLE_LABELS[r] }))}
             />
@@ -237,7 +239,7 @@ export default function TeamMemberModal({
           />
         )}
 
-        {role !== "rider" && (ridersOn || canDeliver) && (
+        {role !== "rider" && role !== "waiter" && (ridersOn || canDeliver) && (
           <div className="flex items-start justify-between gap-4 rounded-xl border border-border p-3.5 dark:border-white/10">
             <div>
               <p className="text-sm font-semibold">Can also deliver</p>

@@ -103,3 +103,11 @@ We do not claim that any tax or receipt rule is met.
 
 - Stage 1: done. Not in it: gift cards and store credit at the till, cash rounding, printing without the browser window.
 - Stage 2: done. A till is opened before the first payment, cash in and out needs a reason, closing compares expected with counted per way of paying, and there is a day report. Not in it: opening the cash drawer by itself (needs direct printing).
+- Stage 3: done. Restaurant mode: a floor plan per branch, seat, move and join tables, courses, set menus and extras with their own stock, split by item, by person or by amount, a service charge that is off until the owner sets it, and a waiter role. Not in it: reservations on the plan (stage 5), service charge per person or by table, courses with other names.
+
+### Tables, in plain words
+
+- Seating, moving, joining and splitting need the internet, because the server holds the table while it decides. Ordering at an open table does not.
+- One table has one bill until it is split. Two waiters who open the same table get the same bill.
+- The service charge is its own line on the order, after the discount, with the shop's normal tax. A manager can take it off one bill, and that is in the activity log.
+- What is chosen in a set menu is a line under it. It uses the stock and the tax of its own product, at the price of the choice.

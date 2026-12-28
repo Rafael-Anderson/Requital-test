@@ -4,13 +4,13 @@
 // always come from the server; what is shown before it answers is an estimate.
 import { ApiError, pos } from "./api";
 import { currencyDecimals } from "./money";
-import type { PosCatalogue, PosLine, PosPerson, PosProduct, PosStep, PosTab, PosVariant } from "./pos-types";
+import type { PosCatalogue, PosLine, PosPerson, PosPick, PosProduct, PosStep, PosTab, PosVariant } from "./pos-types";
 
 interface Waiting {
   tab: string;
   step: PosStep;
   // What to show until the server has priced it.
-  show?: { name: string; variantLabel: string | null; price: string; person?: PosPerson };
+  show?: { name: string; variantLabel: string | null; price: string; person?: PosPerson; chosen?: { name: string; price: string; each: number }[] };
 }
 
 export interface TillState {
@@ -30,8 +30,13 @@ export interface Bill {
   customer: PosPerson | null;
   staff: string | null;
   createdAt: string | null;
+  tables: PosTab["tables"];
+  atTable: boolean;
+  guests: number | null;
+  serviceOff: boolean;
   lines: PosLine[];
   subtotal: number;
+  service: PosTab["service"];
   discount: PosTab["discount"];
   tax: number;
   total: number;
@@ -50,14 +55,16 @@ export const noAnswer = (err: unknown) => !(err instanceof ApiError) || err.stat
 const round = (n: number, currency: string) => Number(n.toFixed(currencyDecimals(currency)));
 
 /** The bill as this till sees it: what the server said, plus what was not sent yet. */
-export function billOf(key: string, tab: PosTab | undefined, waiting: Waiting[], currency: string): Bill {
+export function billOf(key: string, tab: PosTab | undefined, waiting: Waiting[], currency: string, servicePercent = 0): Bill {
   const mine = waiting.filter((w) => w.tab === key);
   let lines = tab?.lines.map((l) => ({ ...l })) ?? [];
   let customer = tab?.customer ?? null;
   let label = tab?.label ?? null;
   let discount = tab?.discount ?? null;
+  let guests = tab?.guests ?? null;
+  let serviceOff = tab?.serviceOff ?? false;
   for (const { step, show } of mine) {
-    if (step.type === "add" && !lines.some((l) => l.key === step.line))
+    if (step.type === "add" && !lines.some((l) => l.key === step.line)) {
       lines.push({
         key: step.line!,
         productId: step.productId ?? 0,
@@ -70,8 +77,20 @@ export function billOf(key: string, tab: PosTab | undefined, waiting: Waiting[],
         wasPrice: null,
         lineTotal: "0",
         note: step.text ?? null,
+        course: step.course ?? null,
+        parent: null,
       });
-    else if (step.type === "change") lines = lines.map((l) => (l.key === step.line ? { ...l, quantity: l.quantity + (step.by ?? 0) } : l)).filter((l) => l.quantity > 0);
+      show?.chosen?.forEach((c, i) =>
+        lines.push({ key: `${step.line}:${i}`, productId: 0, variantId: null, custom: false, name: c.name, variantLabel: null, quantity: c.each * (step.quantity ?? 1), unitPrice: c.price, wasPrice: null, lineTotal: "0", note: null, course: step.course ?? null, parent: step.line! }),
+      );
+    } else if (step.type === "change") {
+      const was = lines.find((l) => l.key === step.line)?.quantity ?? 0;
+      const now = was + (step.by ?? 0);
+      // What was chosen for it goes up and down with it.
+      lines = lines.map((l) => (l.key === step.line ? { ...l, quantity: now } : l.parent === step.line && was ? { ...l, quantity: (l.quantity / was) * now } : l)).filter((l) => l.quantity > 0);
+    } else if (step.type === "course") lines = lines.map((l) => (l.key === step.line || l.parent === step.line ? { ...l, course: step.course ?? null } : l));
+    else if (step.type === "guests") guests = step.guests ?? null;
+    else if (step.type === "service") serviceOff = !step.on;
     else if (step.type === "note") lines = lines.map((l) => (l.key === step.line ? { ...l, note: step.text || null } : l));
     else if (step.type === "label") label = step.text || null;
     else if (step.type === "customer") customer = show?.person ?? null;
@@ -83,12 +102,16 @@ export function billOf(key: string, tab: PosTab | undefined, waiting: Waiting[],
     label,
     customer,
     staff: tab?.staff ?? null,
+    tables: tab?.tables ?? [],
+    atTable: tab?.atTable ?? false,
+    guests,
+    serviceOff,
     createdAt: tab?.createdAt ?? null,
     payments: tab?.payments ?? [],
     order: tab?.order ?? null,
   };
   if (!mine.length)
-    return { ...base, lines, discount, subtotal: Number(tab?.subtotal ?? 0), tax: Number(tab?.tax ?? 0), total: Number(tab?.total ?? 0), paid: Number(tab?.paid ?? 0), due: Number(tab?.due ?? 0), pending: false };
+    return { ...base, lines, discount, subtotal: Number(tab?.subtotal ?? 0), service: tab?.service ?? null, tax: Number(tab?.tax ?? 0), total: Number(tab?.total ?? 0), paid: Number(tab?.paid ?? 0), due: Number(tab?.due ?? 0), pending: false };
   lines = lines.map((l) => ({ ...l, lineTotal: String(round(l.quantity * Number(l.unitPrice), currency)) }));
   const subtotal = round(lines.reduce((n, l) => n + Number(l.lineTotal), 0), currency);
   const off = !discount ? 0 : discount.kind === "percent" ? round((subtotal * Number(discount.value)) / 100, currency) : discount.kind === "fixed" ? Math.min(subtotal, Number(discount.value)) : Math.min(subtotal, Number(discount.amount));
@@ -96,9 +119,12 @@ export function billOf(key: string, tab: PosTab | undefined, waiting: Waiting[],
   // Tax on top moves with the goods until the server has worked it out.
   const before = Number(tab?.subtotal ?? 0) - Number(tab?.discount?.amount ?? 0);
   const tax = tab && before > 0 ? round((Number(tab.tax) * (subtotal - off)) / before, currency) : 0;
-  const total = round(subtotal - off + (tab && !tab.taxInclusive ? tax : 0), currency);
+  const percent = tab?.service?.percent ?? servicePercent;
+  const extra = base.atTable && !serviceOff && percent > 0 ? round(((subtotal - off) * percent) / 100, currency) : 0;
+  const service = extra > 0 ? { percent, amount: String(extra) } : null;
+  const total = round(subtotal - off + extra + (tab && !tab.taxInclusive ? tax : 0), currency);
   const paid = Number(tab?.paid ?? 0);
-  return { ...base, lines, discount, subtotal, tax, total, paid, due: Math.max(0, round(total - paid, currency)), pending: true };
+  return { ...base, lines, discount, subtotal, service, tax, total, paid, due: Math.max(0, round(total - paid, currency)), pending: true };
 }
 
 const QUEUE = "requital-till-queue:";
@@ -157,6 +183,7 @@ export class Till {
     readonly outletId: number,
     readonly userId: number,
     readonly currency: string,
+    readonly servicePercent = 0,
   ) {
     this.place = `${userId}:${outletId}`;
     this.queueKey = `${QUEUE}${this.place}:${newKey().slice(0, 8)}`;
@@ -291,21 +318,39 @@ export class Till {
   }
 
   bill(key = this.state.current): Bill {
-    return billOf(key, this.state.tabs[key], this.state.waiting, this.currency);
+    return billOf(key, this.state.tabs[key], this.state.waiting, this.currency, this.servicePercent);
   }
 
-  add(product: PosProduct, variant: PosVariant | null, quantity = 1, note = "") {
-    const same = !note && [...this.bill().lines].reverse().find((l) => l.productId === product.id && l.variantId === (variant?.id ?? null) && !l.custom && !l.note);
+  add(product: PosProduct, variant: PosVariant | null, { quantity = 1, note = "", course = null, picks = [] }: { quantity?: number; note?: string; course?: number | null; picks?: PosPick[] } = {}) {
+    const { lines } = this.bill();
+    const same =
+      !note &&
+      !picks.length &&
+      [...lines].reverse().find((l) => l.productId === product.id && l.variantId === (variant?.id ?? null) && !l.custom && !l.note && (l.course ?? null) === course && !l.parent && !lines.some((c) => c.parent === l.key));
     if (same) {
       this.push({ type: "change", line: same.key, by: quantity });
       return same.key;
     }
     const line = newKey();
+    const known = this.state.catalogue?.choices?.flatMap((g) => g.choices) ?? [];
+    const chosen = picks.flatMap((p) => {
+      const c = known.find((k) => k.id === p.id);
+      return c ? [{ name: c.name, price: c.price, each: p.quantity }] : [];
+    });
     this.push(
-      { type: "add", line, productId: product.id, ...(variant && { variantId: variant.id }), quantity, ...(note && { text: note }) },
-      { name: product.name, variantLabel: variant?.label ?? null, price: variant?.price ?? product.price ?? "0" },
+      { type: "add", line, productId: product.id, ...(variant && { variantId: variant.id }), quantity, ...(note && { text: note }), ...(course && { course }), ...(picks.length && { picks }) },
+      { name: product.name, variantLabel: variant?.label ?? null, price: variant?.price ?? product.price ?? "0", ...(chosen.length && { chosen }) },
     );
     return line;
+  }
+  course(line: string, course: number | null) {
+    this.push({ type: "course", line, course });
+  }
+  guests(guests: number) {
+    this.push({ type: "guests", guests });
+  }
+  service(on: boolean) {
+    this.push({ type: "service", on });
   }
   addCustom(name: string, price: number) {
     const line = newKey();
@@ -339,10 +384,17 @@ export class Till {
     const known = tabs[current];
     this.set({ current: newKey() });
     // An empty bill is no bill: it would only fill the list.
-    if (known?.status === "open" && !bill.lines.length && !bill.payments.length) void this.cancel(current).catch(() => {});
+    // (At a table it says that somebody sits there.)
+    if (known?.status === "open" && !known.atTable && !bill.lines.length && !bill.payments.length) void this.cancel(current).catch(() => {});
   }
-  took(tab: PosTab) {
-    this.set({ tabs: { ...this.state.tabs, [tab.key]: tab }, offline: false });
+  took(...tabs: PosTab[]) {
+    this.set({ tabs: { ...this.state.tabs, ...Object.fromEntries(tabs.map((t) => [t.key, t])) }, offline: false });
+  }
+  /** Seats people. If somebody else just did, this is their bill. */
+  async openTable(tableId: number, guests: number) {
+    const tab = await pos.openTable(tableId, newKey(), guests);
+    this.took(tab);
+    this.open(tab.key);
   }
   forget(key: string) {
     const tabs = { ...this.state.tabs };

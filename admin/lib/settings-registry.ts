@@ -232,6 +232,10 @@ const SETTINGS: SettingEntry[] = [
   // Team
   { label: "Cashier discount limit", page: "/settings/selling/point-of-sale", keywords: "pos till percent maximum" },
   { label: "Cashier refunds", page: "/settings/selling/point-of-sale", keywords: "pos till return money back" },
+  { label: "Till mode", page: "/settings/selling/point-of-sale", keywords: "pos restaurant counter tables floor plan" },
+  { label: "Service charge", page: "/settings/selling/point-of-sale", keywords: "pos restaurant percent tip" },
+  { label: "Set menus and questions", page: "/settings/selling/point-of-sale", keywords: "pos menu choices extras sides cooked" },
+  { label: "Waiter payments", page: "/settings/selling/point-of-sale", keywords: "pos restaurant staff" },
   { label: "Receipt text", page: "/settings/selling/point-of-sale", keywords: "pos till footer paper print 80 mm" },
   { label: "Staff accounts", page: "/settings/users", keywords: "invite user users roles permissions branch role cashier manager rider owner password switch off" },
   // Security

@@ -3,17 +3,20 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ChevronDown, CloudOff, LayoutGrid, Moon, Printer, ReceiptText, RefreshCw, Search, Sun, Tags, X, Check, TicketCheck, Banknote } from "lucide-react";
+import { ArrowLeft, ChevronDown, CloudOff, LayoutGrid, Moon, Printer, ReceiptText, RefreshCw, Search, Sun, Tags, X, Check, TicketCheck, Banknote, LogOut, UserRound } from "lucide-react";
 import AppLoading from "@/components/AppLoading";
 import ScanButton from "@/components/BarcodeCamera";
 import Money from "@/components/Money";
 import RequitalLogo from "@/components/brand/RequitalLogo";
 import BillPanel from "@/components/pos/BillPanel";
 import { OpenTill } from "@/components/pos/Drawer";
+import FloorView from "@/components/pos/FloorView";
 import PayScreen from "@/components/pos/PayScreen";
 import ProductGrid from "@/components/pos/ProductGrid";
 import { CustomerSheet, CustomItemSheet, DiscountSheet, NoteSheet, OptionsSheet } from "@/components/pos/sheets";
 import { CHOICE, FIELD, RoundButton, chosen } from "@/components/pos/parts";
+import TableDialogs, { type TableDialog } from "@/components/pos/TableDialogs";
+import { tableNames } from "@/components/pos/table-sheets";
 import { useScanner } from "@/components/pos/useScanner";
 import { MAIN, PLAIN, SOFT, TITLE } from "@/components/phone/look";
 import Sheet from "@/components/ui/Sheet";
@@ -25,7 +28,7 @@ import { confirmDialog, promptDialog } from "@/lib/dialogs";
 import { useOutletFilter } from "@/lib/outlet-context";
 import { printHtml } from "@/lib/print-html";
 import { receiptHtml } from "@/lib/pos-receipt";
-import type { PosCatalogue, PosProduct, PosStart, PosTab } from "@/lib/pos-types";
+import type { PosCatalogue, PosPlan, PosProduct, PosStart, PosTab } from "@/lib/pos-types";
 import { useTheme } from "@/lib/theme";
 import { billOf, findCode, noAnswer, searchProducts, Till, type Bill } from "@/lib/till";
 import { useDrawer } from "@/lib/useDrawer";
@@ -133,20 +136,22 @@ export default function TillApp() {
     );
   if (drawer.failed) return <PosNotReady problem="failed" onRetry={() => void drawer.reload()} />;
   if (!drawer.tills) return <AppLoading />;
-  if (!drawer.shiftId) return <OpenTill start={start} drawer={drawer} outletId={outletId} onLeave={() => router.push("/")} />;
-  return <Counter key={outletId} start={start} outletId={outletId} shiftId={drawer.shiftId} userId={user.id} onBranch={choose} onTillClosed={() => void drawer.reload()} />;
+  // A waiter has no cash drawer: a payment they take counts on the till that is open.
+  const shiftId = drawer.shiftId ?? (start.can.till ? null : (drawer.tills.find((t) => t.shift)?.shift?.id ?? null));
+  if (!shiftId && start.can.till) return <OpenTill start={start} drawer={drawer} outletId={outletId} onLeave={() => router.push("/")} />;
+  return <Counter key={outletId} start={start} outletId={outletId} shiftId={shiftId} userId={user.id} onBranch={choose} onTillClosed={() => void drawer.reload()} />;
 }
 
 type Open =
   | { is: "options"; product: PosProduct }
-  | { is: "customer" | "discount" | "custom" | "bills" | "branch" | "categories" }
+  | { is: "customer" | "discount" | "custom" | "bills" | "branch" | "categories" | "me" }
   | { is: "note"; line: string }
   | null;
 
 const NO_PRODUCTS: PosCatalogue["products"] = [];
 
-function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: { start: PosStart; outletId: number; shiftId: number; userId: number; onBranch: (id: number) => void; onTillClosed: () => void }) {
-  const [till] = useState(() => new Till(outletId, userId, start.currency));
+function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: { start: PosStart; outletId: number; shiftId: number | null; userId: number; onBranch: (id: number) => void; onTillClosed: () => void }) {
+  const [till] = useState(() => new Till(outletId, userId, start.currency, start.serviceChargePercent));
   const state = useSyncExternalStore(till.subscribe, till.read, till.read);
   const toast = useToast();
   const router = useRouter();
@@ -161,29 +166,41 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
   const [failed, setFailed] = useState(false);
   const searchBox = useRef<HTMLInputElement>(null);
   const currency = start.currency;
+  const { user, logout } = useAuth();
+  const restaurant = start.mode === "restaurant";
+  const [onFloor, setOnFloor] = useState(restaurant);
+  const [dialog, setDialog] = useState<TableDialog>(null);
+  const [course, setCourse] = useState<number | null>(null);
+  const { plan, planFailed, loadPlan } = usePlan(outletId, restaurant);
 
   useEffect(() => {
     till.start({
       refused: (m) => toast(m, "error"),
       closedElsewhere: (t) => {
         setPaying(false);
+        setOnFloor(restaurant);
         toast(t.status === "paid" ? `This bill was paid on another till${t.order ? `, order #${t.order.number}` : ""}.` : "This bill was cleared on another till.");
       },
     });
     return () => till.stop();
-  }, [till, toast]);
+  }, [till, toast, restaurant]);
 
-  const bill = billOf(state.current, state.tabs[state.current], state.waiting, currency);
   const catalogue = state.catalogue;
+  const bill = billOf(state.current, state.tabs[state.current], state.waiting, currency, start.serviceChargePercent);
   const products = catalogue?.products ?? NO_PRODUCTS;
   const wanted = useDeferredValue(query);
   const list = useMemo(() => searchProducts(products, wanted, category), [products, wanted, category]);
   const counts = new Map<number, number>();
-  bill.lines.forEach((l) => !l.custom && counts.set(l.productId, (counts.get(l.productId) ?? 0) + l.quantity));
-  const others = [...new Set([...Object.keys(state.tabs), ...state.waiting.map((w) => w.tab)])]
-    .filter((k) => k !== state.current)
-    .map((k) => billOf(k, state.tabs[k], state.waiting, currency))
-    .filter((b) => (b.status === "open" || b.status === "closing") && (b.lines.length > 0 || b.payments.length > 0));
+  bill.lines.forEach((l) => !l.custom && !l.parent && counts.set(l.productId, (counts.get(l.productId) ?? 0) + l.quantity));
+  const openBills = [...new Set([...Object.keys(state.tabs), ...state.waiting.map((w) => w.tab)])]
+    .map((k) => billOf(k, state.tabs[k], state.waiting, currency, start.serviceChargePercent))
+    .filter((b) => b.status === "open" || b.status === "closing");
+  const tableBills = openBills.filter((b) => b.atTable);
+  const others = openBills.filter((b) => (b.key !== state.current || onFloor) && !b.atTable && (b.lines.length > 0 || b.payments.length > 0));
+  const questions = catalogue?.choices;
+  const groupsOf = (p: PosProduct) => (p.choices ?? []).flatMap((id) => questions?.find((g) => g.id === id) ?? []);
+  // At a table the kitchen makes one course after the other.
+  const nextCourse = bill.atTable ? course : null;
 
   const locked = bill.payments.length > 0 || bill.status !== "open";
   const refuseLocked = useCallback(() => toast("Part of this bill is already paid. Finish it, or take that payment off first.", "error"), [toast]);
@@ -191,10 +208,10 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
   const pick = useCallback(
     (p: PosProduct) => {
       if (locked) return refuseLocked();
-      if (p.variants.length) return setOpen({ is: "options", product: p });
-      till.add(p, null);
+      if (p.variants.length || p.choices?.length) return setOpen({ is: "options", product: p });
+      till.add(p, null, { course: nextCourse });
     },
-    [till, locked, refuseLocked],
+    [till, locked, refuseLocked, nextCourse],
   );
 
   const scan = useCallback(
@@ -202,20 +219,20 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
       const hit = findCode(products, code, sameCode);
       if (!hit) return { good: false, text: `No product has the code ${code}` };
       if (locked) return { good: false, text: "Part of this bill is already paid" };
-      if (hit.product.variants.length > 1 && !hit.variant) {
+      if ((hit.product.variants.length > 1 && !hit.variant) || hit.product.choices?.length) {
         setOpen({ is: "options", product: hit.product });
         return { good: true, text: hit.product.name };
       }
-      till.add(hit.product, hit.variant ?? hit.product.variants[0] ?? null);
+      till.add(hit.product, hit.variant ?? hit.product.variants[0] ?? null, { course: nextCourse });
       return { good: true, text: [hit.product.name, hit.variant?.label].filter(Boolean).join(", ") };
     },
-    [products, till, locked],
+    [products, till, locked, nextCourse],
   );
   const scanned = (code: string) => {
     const a = scan(code);
     if (!a.good) toast(a.text, "error");
   };
-  useScanner(scanned, !open && !paying && !done);
+  useScanner(scanned, !open && !paying && !done && !dialog && !onFloor);
 
   function onSearchKey(e: React.KeyboardEvent) {
     if (e.key === "Escape") setQuery("");
@@ -234,19 +251,38 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
     }
   }
 
+  function toFloor() {
+    till.fresh();
+    setShowBill(false);
+    setCourse(null);
+    setQuery("");
+    setOnFloor(true);
+  }
+  function takeOrder(key?: string) {
+    till.fresh();
+    if (key) till.open(key);
+    setCourse(null);
+    setOnFloor(false);
+  }
   async function hold() {
+    if (bill.atTable) return toFloor();
     const label = await promptDialog({ title: "Hold this bill", message: "A name to find it again, if you like", defaultValue: bill.label ?? "", confirmLabel: "Hold", placeholder: "For example: Sara, blue car" });
     if (label === null) return;
     if (label.trim() !== (bill.label ?? "")) till.label(label.trim());
     till.fresh();
     setShowBill(false);
+    if (restaurant) setOnFloor(true);
     toast("On hold. Find it under Bills.");
   }
   async function throwAway(b: Bill = bill) {
-    if (!(await confirmDialog({ title: "Clear this bill?", message: `${b.lines.length === 1 ? "1 line" : `${b.lines.length} lines`} will be taken off. Nothing is sold.`, confirmLabel: "Clear", destructive: true }))) return;
+    const lines = b.lines.filter((l) => !l.parent).length;
+    if ((lines || !b.atTable) && !(await confirmDialog({ title: "Clear this bill?", message: `${lines === 1 ? "1 line" : `${lines} lines`} will be taken off. Nothing is sold.${b.atTable ? ` ${tableNames(b)} is free again.` : ""}`, confirmLabel: "Clear", destructive: true }))) return;
     try {
       await till.cancel(b.key);
-      if (b.key === bill.key) setShowBill(false);
+      if (b.key === bill.key) {
+        setShowBill(false);
+        if (b.atTable) setOnFloor(true);
+      }
     } catch (err) {
       toast(noAnswer(err) ? "No answer. Try again when the internet is back." : (err as Error).message, "error");
     }
@@ -273,12 +309,15 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
       onCustom={() => setOpen({ is: "custom" })}
       onHold={() => void hold()}
       onThrowAway={() => void throwAway()}
-      onPay={() => setPaying(true)}
+      onPay={() => (shiftId ? setPaying(true) : toast("Ask the cashier to open the till first.", "error"))}
+      course={course}
+      onCourse={bill.atTable ? setCourse : undefined}
+      onTable={() => setDialog({ is: "menu" })}
     />
   );
 
   const categories = catalogue?.categories ?? [];
-  const units = bill.lines.reduce((n, l) => n + l.quantity, 0);
+  const units = bill.lines.reduce((n, l) => n + (l.parent ? 0 : l.quantity), 0);
   const close = () => setOpen(null);
   const branch = start.outlets.find((o) => o.id === outletId)?.name ?? "";
   const noteLine = open?.is === "note" ? bill.lines.find((l) => l.key === open.line) : null;
@@ -286,19 +325,25 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-page text-text-primary dark:bg-zinc-950 dark:text-zinc-50" data-testid="till">
       <header className="flex min-h-16 shrink-0 items-center gap-1 border-b border-border bg-white px-2 pt-[env(safe-area-inset-top)] dark:border-white/10 dark:bg-zinc-900">
-        <RoundButton label="Leave the till" icon={ArrowLeft} onClick={() => router.push("/")} />
+        {restaurant && !onFloor ? (
+          <RoundButton label="Back to the tables" icon={ArrowLeft} onClick={toFloor} />
+        ) : start.can.till ? (
+          <RoundButton label="Leave the till" icon={ArrowLeft} onClick={() => router.push("/")} />
+        ) : (
+          <RoundButton label="My account" icon={UserRound} onClick={() => setOpen({ is: "me" })} />
+        )}
         <button type="button" disabled={start.outlets.length < 2} onClick={() => setOpen({ is: "branch" })} className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-1.5 px-1 text-start disabled:cursor-default md:flex-none">
-          <span className={`truncate text-lg font-bold ${TITLE}`}>{start.outlets.length > 1 ? branch : start.shopName}</span>
+          <span className={`truncate text-lg font-bold ${TITLE}`}>{!onFloor && bill.atTable ? tableNames(bill) : start.outlets.length > 1 ? branch : start.shopName}</span>
           {start.outlets.length > 1 && <ChevronDown className="size-5 shrink-0 text-text-muted" aria-hidden="true" />}
         </button>
         <div className="mx-auto hidden w-full max-w-xl px-3 md:block">
-          <SearchBox ref={searchBox} value={query} onChange={setQuery} onKeyDown={onSearchKey} />
+          {!onFloor && <SearchBox ref={searchBox} value={query} onChange={setQuery} onKeyDown={onSearchKey} />}
         </div>
         <div className="ms-auto flex shrink-0">
-          <ScanButton label="Scan with the camera" title="Scan products" keep onCode={scan} className="hidden size-12 cursor-pointer items-center justify-center rounded-[14px] md:flex" />
+          {!onFloor && <ScanButton label="Scan with the camera" title="Scan products" keep onCode={scan} className="hidden size-12 cursor-pointer items-center justify-center rounded-[14px] md:flex" />}
           <RoundButton label="Bills on hold" icon={ReceiptText} badge={others.length} onClick={() => setOpen({ is: "bills" })} />
-          <RoundButton label="The till: cash and closing" icon={Banknote} onClick={() => router.push("/pos/till")} />
-          <RoundButton label="Finished sales" icon={TicketCheck} onClick={() => router.push("/pos/sales")} />
+          {start.can.till && <RoundButton label="The till: cash and closing" icon={Banknote} onClick={() => router.push("/pos/till")} />}
+          {start.can.sales && <RoundButton label="Finished sales" icon={TicketCheck} onClick={() => router.push("/pos/sales")} />}
           <RoundButton label={isDark ? "Light colours" : "Dark colours"} icon={isDark ? Sun : Moon} onClick={() => setTheme(!isDark)} className="max-md:hidden" />
         </div>
       </header>
@@ -313,7 +358,22 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1">
+      {onFloor ? (
+        <FloorView
+          plan={plan}
+          failed={planFailed}
+          bills={tableBills}
+          canPlan={start.can.floor}
+          currency={currency}
+          onRetry={loadPlan}
+          onTakeaway={() => takeOrder()}
+          onTable={(table, bills) => {
+            if (!bills.length) setDialog({ is: "seat", table });
+            else if (bills.length === 1) takeOrder(bills[0].key);
+            else setDialog({ is: "which", table: table.name, bills });
+          }}
+        />
+      ) : <div className="flex min-h-0 flex-1">
         {categories.length > 0 && (
           <nav aria-label="Categories" className="hidden w-[132px] shrink-0 overflow-y-auto border-e border-border bg-white p-2 lg:block dark:border-white/10 dark:bg-zinc-900">
             {[{ id: null, name: "All" }, ...categories].map((c) => {
@@ -390,9 +450,9 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
             {panel(bill.label ? <p className={`truncate px-5 pt-3 text-base font-bold ${TITLE}`}>{bill.label}</p> : undefined)}
           </aside>
         )}
-      </div>
+      </div>}
 
-      {phone && showBill && (
+      {phone && showBill && !onFloor && (
         <div role="dialog" aria-modal="true" aria-label="Bill" className="fixed inset-0 z-30 flex flex-col bg-white pb-[env(safe-area-inset-bottom)] dark:bg-zinc-900">
           {panel(
             <div className="flex min-h-16 shrink-0 items-center gap-1 border-b border-border px-2 pt-[env(safe-area-inset-top)] dark:border-white/10">
@@ -406,13 +466,16 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
         </div>
       )}
 
-      {paying && <PayScreen till={till} shiftId={shiftId} onTillClosed={onTillClosed} bill={bill} offline={state.offline} onBack={() => setPaying(false)} onPaid={paid} />}
+      {paying && shiftId && <PayScreen till={till} shiftId={shiftId} onTillClosed={onTillClosed} bill={bill} offline={state.offline} onBack={() => setPaying(false)} onPaid={paid} />}
       {done && (
         <DoneScreen
           tab={done}
+          next={restaurant ? "Back to the tables" : "New sale"}
+          canPrint={start.can.sales}
           onNext={() => {
             setDone(null);
             till.forget(done.key);
+            setOnFloor(restaurant);
           }}
         />
       )}
@@ -420,10 +483,11 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
       {open?.is === "options" && (
         <OptionsSheet
           product={open.product}
+          groups={groupsOf(open.product)}
           currency={currency}
           onClose={close}
-          onAdd={(variant, quantity, note) => {
-            till.add(open.product, variant, quantity, note);
+          onAdd={(variant, quantity, note, picks) => {
+            till.add(open.product, variant, { quantity, note, picks, course: nextCourse });
             close();
           }}
         />
@@ -432,12 +496,29 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
         <NoteSheet
           name={[noteLine.name, noteLine.variantLabel].filter(Boolean).join(", ")}
           note={noteLine.note ?? ""}
+          course={bill.atTable ? (noteLine.course ?? null) : undefined}
           onClose={close}
-          onSave={(text) => {
-            till.note(noteLine.key, text);
+          onSave={(text, when) => {
+            if (text !== (noteLine.note ?? "")) till.note(noteLine.key, text);
+            if (when !== undefined && when !== (noteLine.course ?? null)) till.course(noteLine.key, when);
             close();
           }}
         />
+      )}
+      <TableDialogs till={till} plan={plan} bill={bill} tableBills={tableBills} can={start.can} currency={currency} dialog={dialog} onDialog={setDialog} onOpened={() => { setCourse(null); setOnFloor(false); }} onCleared={(b) => void throwAway(b)} onCustomer={() => setOpen({ is: "customer" })} />
+      {open?.is === "me" && (
+        <Sheet title={user?.name ?? "My account"} subtitle="Waiter" onClose={close}>
+          <div className="space-y-2 px-1 pb-4">
+            <button type="button" onClick={() => setTheme(!isDark)} className={PLAIN}>
+              {isDark ? <Sun className="size-5" aria-hidden="true" /> : <Moon className="size-5" aria-hidden="true" />}
+              {isDark ? "Light colours" : "Dark colours"}
+            </button>
+            <button type="button" onClick={() => void logout()} className={PLAIN}>
+              <LogOut className="size-5" aria-hidden="true" />
+              Sign out
+            </button>
+          </div>
+        </Sheet>
       )}
       {open?.is === "customer" && (
         <CustomerSheet
@@ -500,7 +581,7 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
           title="Bills on hold"
           onClose={close}
           footer={
-            bill.lines.length > 0 ? (
+            bill.lines.length > 0 && !onFloor ? (
               <button type="button" onClick={() => { till.fresh(); setShowBill(false); close(); }} className={PLAIN}>
                 Leave this bill and start a new one
               </button>
@@ -514,8 +595,7 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
                 <button
                   type="button"
                   onClick={() => {
-                    till.fresh();
-                    till.open(b.key);
+                    takeOrder(b.key);
                     close();
                     if (phone) setShowBill(true);
                   }}
@@ -529,7 +609,7 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
                   </span>
                   <span className={`mt-0.5 block text-[15px] ${SOFT}`}>
                     {[
-                      `${b.lines.reduce((n, l) => n + l.quantity, 0)} items`,
+                      `${b.lines.reduce((n, l) => n + (l.parent ? 0 : l.quantity), 0)} items`,
                       b.createdAt ? new Date(b.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "not sent yet",
                       b.staff,
                       b.paid > 0 ? "part paid" : null,
@@ -546,6 +626,37 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
       )}
     </div>
   );
+}
+
+/** The tables of this branch, kept on the device for when the internet is away. */
+function usePlan(outletId: number, on: boolean) {
+  const key = `requital-till-plan:${outletId}`;
+  const [plan, setPlan] = useState<PosPlan | null>(() => {
+    try {
+      return on ? (JSON.parse(localStorage.getItem(key) ?? "null") as PosPlan | null) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [planFailed, setFailed] = useState(false);
+  const loadPlan = useCallback(() => {
+    pos
+      .plan(outletId)
+      .then((p) => {
+        setPlan(p);
+        setFailed(false);
+        try {
+          localStorage.setItem(key, JSON.stringify(p));
+        } catch {
+          // Loaded again next time.
+        }
+      })
+      .catch(() => setFailed(true));
+  }, [outletId, key]);
+  useEffect(() => {
+    if (on) loadPlan();
+  }, [on, loadPlan]);
+  return { plan, planFailed, loadPlan };
 }
 
 function SearchBox({ ref, value, onChange, onKeyDown }: { ref?: React.Ref<HTMLInputElement>; value: string; onChange: (v: string) => void; onKeyDown: (e: React.KeyboardEvent) => void }) {
@@ -580,7 +691,7 @@ export function usePrintReceipt() {
   };
 }
 
-function DoneScreen({ tab, onNext }: { tab: PosTab; onNext: () => void }) {
+function DoneScreen({ tab, next: nextLabel, canPrint, onNext }: { tab: PosTab; next: string; canPrint: boolean; onNext: () => void }) {
   const { print, printing } = usePrintReceipt();
   const change = tab.payments.reduce((n, p) => n + Number(p.change ?? 0), 0);
   const next = useRef<HTMLButtonElement>(null);
@@ -606,12 +717,12 @@ function DoneScreen({ tab, onNext }: { tab: PosTab; onNext: () => void }) {
       )}
       <div className="w-full max-w-sm space-y-2.5">
         <button ref={next} type="button" onClick={onNext} className={MAIN}>
-          New sale
+          {nextLabel}
         </button>
-        <button type="button" disabled={printing} onClick={() => void print(tab.key)} className="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-[18px] border border-white/25 px-4 text-lg font-semibold text-white transition-colors active:bg-white/10 disabled:opacity-50">
+        {canPrint && <button type="button" disabled={printing} onClick={() => void print(tab.key)} className="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-[18px] border border-white/25 px-4 text-lg font-semibold text-white transition-colors active:bg-white/10 disabled:opacity-50">
           <Printer className="size-5" aria-hidden="true" />
           Print the receipt
-        </button>
+        </button>}
       </div>
     </div>
   );

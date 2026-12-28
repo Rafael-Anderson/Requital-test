@@ -14,7 +14,7 @@ import type { FullnessAnswer, LimitProblem, LimitValues, OrderLimits, SpecialDay
 import type { RiderCash, RiderHistoryItem, RiderMe, RiderOffers, RiderOrder } from "./rider";
 import type { RiderBoard, LiveOffer, RiderOnTheWay, RiderSettings, RiderSettingsAnswer, RiderState, SendMode } from "./riders";
 import type { AlertChoices, AlertSettings, AlertTopic } from "./alerts";
-import type { PosCatalogue, PosDay, PosMethod, PosMethodLine, PosPerson, PosSale, PosSaleRow, PosSettings, PosShiftReport, PosStart, PosStep, PosTab, PosTill } from "./pos-types";
+import type { PosCatalogue, PosDay, PosMethod, PosMethodLine, PosPerson, PosPlan, PosQuestion, PosQuestionInput, PosSale, PosSaleRow, PosSettings, PosShiftReport, PosStart, PosStep, PosTab, PosTill } from "./pos-types";
 import type { OrderListSort, OrderSource } from "./order-sources";
 import type {
   UdoraFilterShop,
@@ -3957,6 +3957,7 @@ export async function downloadTranslations(): Promise<void> {
 // server counts it once.
 const POS_WAIT_MS = 20_000;
 const posPost = <T>(path: string, body: object = {}) => apiFetch<T>(`/pos/${path}`, { method: "POST", body: JSON.stringify(body), signal: within(POS_WAIT_MS) });
+const posPut = <T>(path: string, body: object) => apiFetch<T>(`/pos/${path}`, { method: "PUT", body: JSON.stringify(body), signal: within(POS_WAIT_MS) });
 const posGet = <T>(path: string) => apiFetch<T>(`/pos/${path}`, { signal: within(POS_WAIT_MS) });
 export const pos = {
   start: () => posGet<PosStart>("start"),
@@ -3974,13 +3975,22 @@ export const pos = {
   refund: (key: string, data: { key: string; shiftId: number; items: { orderItemId: number; quantity: number }[]; reason: string; method: PosMethod; restock: boolean }) => posPost<{ amount: string; currency: string }>(`sales/${key}/refund`, data),
   tills: (outletId: number) => posGet<PosTill[]>(`tills?outletId=${outletId}`),
   addTill: (outletId: number, name: string) => posPost<PosTill[]>("tills", { outletId, name }),
-  changeTill: (id: number, data: { name?: string; active?: boolean }) => apiFetch<PosTill[]>(`/pos/tills/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  changeTill: (id: number, data: { name?: string; active?: boolean }) => posPut<PosTill[]>(`tills/${id}`, data),
   openTill: (data: { key: string; tillId: number; openingCash: number }) => posPost<PosTill[]>("shifts", data),
   shift: (id: number) => posGet<PosShiftReport>(`shifts/${id}`),
   cashMove: (id: number, data: { key: string; direction: "in" | "out"; amount: number; reason: string }) => posPost<PosShiftReport>(`shifts/${id}/moves`, data),
   checkCount: (id: number, counts: { method: PosMethod; counted: number }[]) => posPost<{ currency: string; methods: PosMethodLine[] }>(`shifts/${id}/check`, { counts }),
   closeTill: (id: number, counts: { method: PosMethod; counted: number }[], note: string) => posPost<PosShiftReport>(`shifts/${id}/close`, { counts, ...(note && { note }) }),
   day: (outletId: number, date?: string) => posGet<PosDay>(`day?outletId=${outletId}${date ? `&date=${date}` : ""}`),
+  plan: (outletId: number) => posGet<PosPlan>(`plan?outletId=${outletId}`),
+  savePlan: (plan: PosPlan) => posPut<PosPlan>("plan", plan),
+  openTable: (id: number, key: string, guests: number) => posPost<PosTab>(`tables/${id}/open`, { key, guests }),
+  setTables: (key: string, tableIds: number[]) => posPut<PosTab>(`tabs/${key}/tables`, { tableIds }),
+  split: (key: string, newBill: string, lines: { line: string; quantity: number }[]) => posPost<PosTab[]>(`tabs/${key}/split`, { key: newBill, lines }),
+  join: (key: string, from: string) => posPost<PosTab>(`tabs/${key}/join`, { from }),
+  choices: () => posGet<PosQuestion[]>("choices"),
+  saveChoices: (data: PosQuestionInput, id?: number) => (id ? posPut<PosQuestion[]>(`choices/${id}`, data) : posPost<PosQuestion[]>("choices", data)),
+  removeChoices: (id: number) => apiFetch<PosQuestion[]>(`/pos/choices/${id}`, { method: "DELETE" }),
   settings: () => posGet<PosSettings>("settings"),
-  saveSettings: (data: Partial<PosSettings>) => apiFetch<PosSettings>("/pos/settings", { method: "PUT", body: JSON.stringify(data) }),
+  saveSettings: (data: Partial<PosSettings>) => posPut<PosSettings>("settings", data),
 };
