@@ -12,6 +12,8 @@
 //   category 53 (Gift Cards & Certificates).
 // Pure: no I/O. The service feeds it rows and streams the strings.
 
+import { crawlersMayOpen } from '../sitemap/crawlable-photo';
+
 export const GOOGLE_NS = 'http://base.google.com/ns/1.0';
 export const GIFT_CARD_CATEGORY = '53';
 
@@ -197,6 +199,8 @@ export function validateItem(i: FeedItem): string[] {
     problems.push('link is not an absolute https URL');
   if (!isAbsoluteHttps(i.imageLink))
     problems.push('image_link is not an absolute https URL');
+  else if (!crawlersMayOpen(i.imageLink))
+    problems.push('Google is not allowed to open the photo');
   if (
     !/^\d+(\.\d+)? [A-Z]{3}$/.test(i.price) ||
     Number(i.price.split(' ')[0]) <= 0

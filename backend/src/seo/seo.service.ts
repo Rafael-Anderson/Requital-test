@@ -24,6 +24,7 @@ export class SeoService {
         metaDescription: null,
         ogImage: null,
         keywords: null,
+        aiReadersBlocked: false,
       }
     );
   }
@@ -46,6 +47,7 @@ export class SeoService {
         metaDescription: dto.metaDescription ?? null,
         ogImage: dto.ogImage ?? null,
         keywords: dto.keywords ?? null,
+        aiReadersBlocked: dto.aiReadersBlocked ?? false,
       },
       updateColumns.length > 0 ? updateColumns : ['shopId'],
     );

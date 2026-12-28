@@ -1,5 +1,6 @@
 "use client";
 
+import ShopName from "@/components/platform/ShopName";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { listPendingChannelVerifications, type PendingChannelVerification } from "@/lib/platform-api";
@@ -54,9 +55,7 @@ export default function PendingChannelVerifications() {
         <ul className="divide-y divide-slate-800">
           {rows.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5 text-sm">
-              <Link href={`/platform/shops/${r.shopId}`} className="min-w-0 font-semibold text-slate-100 hover:text-platform-accent">
-                {r.shopName ?? `Shop ${r.shopId}`}
-              </Link>
+              <ShopName id={r.shopId} name={r.shopName} />
               <span className="text-slate-400">
                 {r.providerDisplayName}
                 {r.outletName ? ` at ${r.outletName}` : ""}

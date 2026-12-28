@@ -225,8 +225,9 @@ export const config = {
     // shop host they are that shop's own files (favicon.ico was skipped once,
     // and then 404ed on every shop host without an app-level icon). /store-not-found itself is also excluded
     // so the rewrite above doesn't get intercepted again on its own way in.
+    // `_photos/` is the same: photos, forwarded to the backend.
     // `api/` is the same-origin backend proxy (next.config rewrites) — it must
     // reach the rewrite untouched, not be prefixed with a shop slug.
-    "/((?!_next/static|_next/image|store-not-found|api/).*)",
+    "/((?!_next/static|_next/image|_photos/|store-not-found|api/).*)",
   ],
 };

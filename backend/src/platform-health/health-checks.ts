@@ -155,7 +155,7 @@ export async function checkOutcomes(
       ok: true,
       text: last.length
         ? `Working. Last used ${ago(last[0].createdAt as Date, now)}.`
-        : 'No problems. Nobody checked out in the last day.',
+        : 'No problems. No shopper checked out on a website in the last day. Orders entered by staff or sent by a marketplace do not go through here.',
     };
   });
 }

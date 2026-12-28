@@ -1,6 +1,6 @@
 import { getRatingSummary, getThemeConfig, listCollections, listFeaturedReviews, listOutlets, listProducts } from "./api";
 import type { HomeSeed } from "./home-seed";
-import type { FeaturedReview, Product, RatingSummary } from "./types";
+import type { CardProduct, FeaturedReview, RatingSummary } from "./types";
 import type { ThemeConfig } from "./theme-config-types";
 import { productGridKey, productGridQuery, resolveReviewQuery, reviewKey, visibleSections } from "./home-section-queries";
 
@@ -16,7 +16,7 @@ export async function buildHomeSeed(shopSlug: string): Promise<HomeSeed | null> 
   if (!themeConfig || !outlets) return null;
   return fetchHomeSeed(shopSlug, themeConfig, outlets[0]?.id, {
     listCollections: (s) => listCollections(s),
-    listProducts: (s, o, c) => listProducts(s, o, c),
+    listProducts: (s, o, c, limit) => listProducts(s, o, c, undefined, undefined, undefined, limit),
     listFeaturedReviews: (s, q) => listFeaturedReviews(s, q),
     getRatingSummary: (s) => getRatingSummary(s),
   });
@@ -24,7 +24,7 @@ export async function buildHomeSeed(shopSlug: string): Promise<HomeSeed | null> 
 
 export interface HomeSeedFetchers {
   listCollections: (shopSlug: string) => Promise<HomeSeed["collections"]>;
-  listProducts: (shopSlug: string, outletId: number | undefined, collectionId: number | undefined) => Promise<Product[]>;
+  listProducts: (shopSlug: string, outletId: number | undefined, collectionId: number | undefined, limit: number) => Promise<CardProduct[]>;
   listFeaturedReviews: (shopSlug: string, q: { limit: number; minRating?: number }) => Promise<FeaturedReview[]>;
   getRatingSummary?: (shopSlug: string) => Promise<{ summary: RatingSummary | null }>;
 }
@@ -61,7 +61,7 @@ export async function fetchHomeSeed(
     needsCollections ? api.listCollections(shopSlug).catch(() => undefined) : Promise.resolve(undefined),
     Promise.all(
       [...grids].map(async ([key, q]) => {
-        const list = await api.listProducts(shopSlug, outletId, q.collectionId).catch(() => null);
+        const list = await api.listProducts(shopSlug, outletId, q.collectionId, q.limit).catch(() => null);
         return list ? ([key, list.slice(0, q.limit)] as const) : null;
       }),
     ),

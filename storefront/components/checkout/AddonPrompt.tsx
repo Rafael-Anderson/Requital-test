@@ -8,7 +8,7 @@ import { listProducts } from "@/lib/api";
 import { storeButtonClassName } from "@/lib/button-style";
 import { formatPriceAmount } from "@/lib/currency";
 import { useDialogBehavior } from "@/lib/use-dialog-behavior";
-import type { Product } from "@/lib/types";
+import type { CardProduct } from "@/lib/types";
 import StoreImage from "@/components/StoreImage";
 import { useT } from "@/lib/i18n";
 
@@ -31,7 +31,7 @@ export default function AddonPrompt({
   const t = useT();
   const { shop } = useShop();
   const { addItem } = useCart();
-  const [addons, setAddons] = useState<Product[] | null>(null);
+  const [addons, setAddons] = useState<CardProduct[] | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const panelRef = useRef<HTMLDivElement>(null);
   // Escape skips, Tab stays inside, focus moves in and back out.

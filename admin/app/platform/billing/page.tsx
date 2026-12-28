@@ -1,5 +1,6 @@
 "use client";
 
+import ShopName from "@/components/platform/ShopName";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Money from "@/components/Money";
@@ -153,7 +154,7 @@ export default function PlatformBillingPage() {
                   <ul className="mt-2 space-y-1 text-slate-300 [overflow-wrap:anywhere]">
                     {c.differences.map((d, i) => (
                       <li key={i}>
-                        {d.shopId && <Link href={`/platform/shops/${d.shopId}`} className="font-semibold text-platform-accent">Shop {d.shopId}: </Link>}
+                        {d.shopId && <ShopName id={d.shopId} />}
                         {d.what} {d.fixed ? "Fixed." : "Needs a person."}
                       </li>
                     ))}

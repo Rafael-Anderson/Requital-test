@@ -16,6 +16,10 @@ import { PlatformAuditLogService } from './platform-audit-log.service';
 import { JobsService } from '../jobs/jobs.service';
 import { MfaStore } from '../two-factor/mfa-store';
 import { escapeHtml } from '../common/email';
+import {
+  resolveCanonicalOrigin,
+  type ShopUrlFields,
+} from '../common/storefront-url';
 import { FeaturesService } from '../features/features.service';
 import { isFeatureKey } from '../features/feature-keys';
 import type { ShopRow, OutletRow } from '../db/types';
@@ -122,21 +126,22 @@ export class PlatformAdminService {
 
       // A rider or cashier may have only a phone.
       if (user.email) {
-      await this.jobs.enqueue(
-        shopId,
-        'send_email',
-        {
-          to: user.email as string,
-          subject: 'Two-factor authentication was reset on your Requital account',
-          bodyText:
-            'Requital support reset two-factor authentication on your account at your request. ' +
-            'You have been signed out everywhere. Sign in with your password and set up two-factor again. ' +
-            'If you did not ask for this, contact Requital support immediately and change your password.',
-          html: `${requitalEmailLogoBlock()}<p>Hi ${escapeHtml(user.name as string)},</p><p>Requital support reset two-factor authentication on your account at your request. You have been signed out everywhere. Sign in with your password and set up two-factor again.</p><p>If you did not ask for this, contact Requital support immediately and change your password.</p>`,
-        },
-        `platform-2fa-reset-email:${userId}:${randomUUID()}`,
-        { tx: conn },
-      );
+        await this.jobs.enqueue(
+          shopId,
+          'send_email',
+          {
+            to: user.email as string,
+            subject:
+              'Two-factor authentication was reset on your Requital account',
+            bodyText:
+              'Requital support reset two-factor authentication on your account at your request. ' +
+              'You have been signed out everywhere. Sign in with your password and set up two-factor again. ' +
+              'If you did not ask for this, contact Requital support immediately and change your password.',
+            html: `${requitalEmailLogoBlock()}<p>Hi ${escapeHtml(user.name as string)},</p><p>Requital support reset two-factor authentication on your account at your request. You have been signed out everywhere. Sign in with your password and set up two-factor again.</p><p>If you did not ask for this, contact Requital support immediately and change your password.</p>`,
+          },
+          `platform-2fa-reset-email:${userId}:${randomUUID()}`,
+          { tx: conn },
+        );
       }
 
       await this.platformAuditLogService.log(
@@ -183,6 +188,27 @@ export class PlatformAdminService {
     };
   }
 
+  // Two shops can have the same name, so a platform screen shows a shop's name with
+  // its web address: the one a customer sees (a connected domain, else the subdomain).
+  async shopNames(query: { ids?: string; q?: string }) {
+    const ids = [...new Set((query.ids ?? '').split(',').filter(Boolean))];
+    const q = query.q?.trim();
+    if (!ids.length && !q) return [];
+    const rows = await this.db.query<
+      (ShopUrlFields & { id: number; name: string } & RowDataPacket)[]
+    >(
+      `SELECT id, name, subdomain, domainType, customDomain, customDomainStatus FROM shop
+        WHERE ${ids.length ? `id IN (${ids.map(() => '?').join(', ')})` : '(name LIKE ? OR subdomain LIKE ? OR customDomain LIKE ?)'}
+        ORDER BY id LIMIT ${ids.length ? 100 : 10}`,
+      ids.length ? ids.map(Number) : [`%${q}%`, `%${q}%`, `%${q}%`],
+    );
+    return rows.map((s) => ({
+      id: s.id,
+      name: s.name,
+      address: new URL(resolveCanonicalOrigin(s)).host,
+    }));
+  }
+
   // Paginated because this is the one platform list that was genuinely
   // unbounded, and a dev database with 26k leftover shops (repeated e2e runs)
   // has crashed a verification script trying to enumerate it. Returns the
@@ -200,8 +226,10 @@ export class PlatformAdminService {
     const conditions: string[] = [];
     const params: QueryParam[] = [];
     if (query.q) {
-      conditions.push('(s.name LIKE ? OR s.subdomain LIKE ?)');
-      params.push(`%${query.q}%`, `%${query.q}%`);
+      conditions.push(
+        '(s.name LIKE ? OR s.subdomain LIKE ? OR s.customDomain LIKE ?)',
+      );
+      params.push(`%${query.q}%`, `%${query.q}%`, `%${query.q}%`);
     }
     if (query.status === 'suspended') {
       conditions.push('s.suspendedAt IS NOT NULL');

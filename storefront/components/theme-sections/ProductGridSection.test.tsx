@@ -89,7 +89,7 @@ describe("ProductGridSection", () => {
 
     const links = await findAllByRole("link");
     expect(links).toHaveLength(3);
-    expect(listProducts).toHaveBeenCalledWith("test-shop", 7, 42, undefined, undefined);
+    expect(listProducts).toHaveBeenCalledWith("test-shop", 7, 42, undefined, undefined, undefined, 3);
   });
 
   it("passes no collection filter and falls back to the default 8-product limit when unset", async () => {
@@ -102,7 +102,7 @@ describe("ProductGridSection", () => {
 
     const links = await findAllByRole("link");
     expect(links).toHaveLength(8);
-    expect(listProducts).toHaveBeenCalledWith("test-shop", 7, undefined, undefined, undefined);
+    expect(listProducts).toHaveBeenCalledWith("test-shop", 7, undefined, undefined, undefined, undefined, 8);
     // No collectionId at all -> no listCollections call, since there's no
     // "browse all products" page a View all link could ever point to.
     expect(listCollections).not.toHaveBeenCalled();

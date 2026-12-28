@@ -1,4 +1,4 @@
-import { impersonateShop } from "./platform-api";
+import { getShopNames, impersonateShop } from "./platform-api";
 import { confirmDialog } from "./dialogs";
 
 // Tracks "the merchant session currently in this tab is an impersonation of
@@ -23,6 +23,12 @@ export function getRememberedImpersonatingShopId(): string | null {
   return localStorage.getItem(IMPERSONATION_SHOP_KEY);
 }
 
+// "Rosie (rosie.com)": two shops can have the same name.
+async function shopInWords(shopId: number): Promise<string> {
+  const [shop] = await getShopNames({ ids: [shopId] }).catch(() => []);
+  return shop ? `${shop.name} (${shop.address})` : `shop ${shopId}`;
+}
+
 // Shared by the shops list and shop detail page so the confirm copy and the
 // synchronous-navigation requirement live in exactly one place. Deliberately
 // same-tab (not window.open) — window.open after an `await` is silently
@@ -37,9 +43,10 @@ export function getRememberedImpersonatingShopId(): string | null {
 // moment this response arrives — no separate token handoff into local
 // storage needed anymore.
 export async function startImpersonation(shopId: number, screen = "/"): Promise<boolean> {
+  const which = await shopInWords(shopId);
   const confirmed = await confirmDialog({
     message:
-      "Log in as this shop's admin?\n\n" +
+      `Log in as the admin of ${which}?\n\n` +
       "This opens the merchant admin as this shop's owner. Your session is logged and expires in 1 hour.",
     confirmLabel: "Log in as shop",
   });
@@ -50,10 +57,11 @@ export async function startImpersonation(shopId: number, screen = "/"): Promise<
   return true;
 }
 
-export function confirmSuspend(): Promise<boolean> {
+export async function confirmSuspend(shopId: number): Promise<boolean> {
+  const which = await shopInWords(shopId);
   return confirmDialog({
     message:
-      "Suspend this shop?\n\n" +
+      `Suspend ${which}?\n\n` +
       "This blocks merchant login and takes the storefront offline. It's reversible, you can unsuspend at any time.",
     confirmLabel: "Suspend shop",
     destructive: true,

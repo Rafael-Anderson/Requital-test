@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { permanentRedirect } from "next/navigation";
-import { getCollectionBySlug, getShop, HttpError, listOutlets } from "@/lib/api";
+import { getCollectionBySlug, getCollectionTexts, getShop, HttpError, listOutlets } from "@/lib/api";
 import { isLocalHost } from "@/lib/is-local-host";
 import { CollectionSeedProvider, type CollectionSeed } from "./collection-seed";
 import { buildCollectionMetadata, canonicalUrlFor } from "@/lib/seo";
@@ -25,7 +25,7 @@ export async function generateMetadata({
   const { shop: shopSlug, slug } = await params;
   try {
     const [collection, shop] = await Promise.all([
-      getCollectionBySlug(shopSlug, slug),
+      getCollectionTexts(shopSlug, slug),
       getShop(shopSlug),
     ]);
     return buildCollectionMetadata(shop, collection);
@@ -48,7 +48,7 @@ export default async function CollectionLayout({
   // Requital that page is the shop home. Only when the shop has no collection
   // of its own called "all": a real one always wins. One permanent redirect.
   if (slug === "all") {
-    const missing = await getCollectionBySlug(shopSlug, slug).then(
+    const missing = await getCollectionTexts(shopSlug, slug).then(
       () => false,
       (e: unknown) => e instanceof HttpError && e.status === 404,
     );
@@ -60,7 +60,7 @@ export default async function CollectionLayout({
   }
   // A missing collection is a real 404 (see lib/not-found-gate.ts); the probe
   // is the same fetch collectionBreadcrumb makes below, deduped by Next.
-  await notFoundIfMissing(shopSlug, () => getCollectionBySlug(shopSlug, slug));
+  await notFoundIfMissing(shopSlug, () => getCollectionTexts(shopSlug, slug));
   const [breadcrumb, seed] = await Promise.all([collectionBreadcrumb(shopSlug, slug), collectionSeed(shopSlug, slug)]);
   return (
     <>
@@ -90,7 +90,7 @@ async function collectionSeed(shopSlug: string, slug: string): Promise<Collectio
 async function collectionBreadcrumb(shopSlug: string, slug: string) {
   try {
     const [collection, shop] = await Promise.all([
-      getCollectionBySlug(shopSlug, slug),
+      getCollectionTexts(shopSlug, slug),
       getShop(shopSlug),
     ]);
     const home = canonicalUrlFor(shop, "/");

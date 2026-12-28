@@ -15,6 +15,7 @@ vi.mock("@/lib/api", () => ({
   createTheme: vi.fn(),
   deleteTheme: vi.fn(),
   resolveImageUrl: vi.fn(() => null),
+  getStarterClaims: vi.fn(async () => ({ themeId: null, claims: [] })),
 }));
 
 vi.mock("@/lib/dialogs", () => ({ confirmDialog: vi.fn() }));

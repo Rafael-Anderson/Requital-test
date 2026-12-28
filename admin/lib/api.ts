@@ -1119,20 +1119,6 @@ export function updateShop(
 
 // F9: Google Maps errors reported by this shop's own storefront visitors (a
 // referrer or billing problem on a custom domain never shows in the admin).
-export interface MapsHealth {
-  errors: { code: string; host: string; hitCount: number; lastSeenAt: string }[];
-}
-export function getMapsHealth() {
-  return apiFetch<MapsHealth>("/shop/maps-health");
-}
-// "Mark resolved": from now on only visitor reports AFTER this count.
-export function resolveMapsHealth(code: string, host: string) {
-  return apiFetch<{ resolved: boolean }>("/shop/maps-health/resolve", {
-    method: "POST",
-    body: JSON.stringify({ code, host }),
-  });
-}
-
 export function getBillingSubscription() {
   return apiFetch<BillingSubscription>("/billing/subscription");
 }
@@ -1228,6 +1214,21 @@ export function uploadThemeImage(file: File) {
 // see backend/src/themes/themes.controller.ts's own header comment for why
 // this doesn't reuse the legacy `/theme` singular routes above). ---
 
+// Promises an earlier template put in the live theme that nobody checked.
+export interface StarterClaims {
+  themeId: number | null;
+  claims: { id: string; text: string; where: string }[];
+}
+export function getStarterClaims() {
+  return apiFetch<StarterClaims>("/themes/starter-claims");
+}
+export function answerStarterClaim(themeId: number, part: string, answer: "remove" | "keep") {
+  return apiFetch<StarterClaims>(`/themes/${themeId}/starter-claims`, {
+    method: "POST",
+    body: JSON.stringify({ part, answer }),
+  });
+}
+
 export function listThemes() {
   return apiFetch<ThemeListItem[]>("/themes");
 }
@@ -1307,6 +1308,18 @@ export interface MenuColumnInput {
   title: string;
   sortOrder: number;
   links: MenuColumnLinkInput[];
+}
+
+// "Hide links to empty collections", and which collections in the menu are empty now.
+export interface MenuSettings {
+  hideEmptyMenuLinks: boolean;
+  emptyCollectionIds: number[];
+}
+export function getMenuSettings() {
+  return apiFetch<MenuSettings>("/menu-items/settings");
+}
+export function updateMenuSettings(hideEmptyMenuLinks: boolean) {
+  return apiFetch<MenuSettings>("/menu-items/settings", { method: "PATCH", body: JSON.stringify({ hideEmptyMenuLinks }) });
 }
 
 export interface MenuItemInput {

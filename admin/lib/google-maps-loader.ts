@@ -24,8 +24,8 @@ let loaderPromise: Promise<typeof google> | null = null;
 // routes through the same `gm_authFailure` callback every consumer already
 // wires up, instead of requiring each new error class to be special-cased.
 //
-// The parsed error code is also published to subscribers (F9) so the app chrome
-// can tell the MERCHANT that Maps is broken for their store (MapsHealthBanner).
+// The parsed error code is also published to subscribers (F9) so a map that
+// mounts later knows at once that Maps does not work.
 // Shoppers never see it; the storefront has its own loader and a separate beacon.
 export const MAPS_ERROR_CODES = [
   "RefererNotAllowedMapError",

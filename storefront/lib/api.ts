@@ -5,6 +5,7 @@ import type {
   BioLink,
   BioPageConfig,
   Brand,
+  CardProduct,
   Collection,
   CollectionDetail,
   HomepageTemplateSection,
@@ -211,9 +212,15 @@ export async function getCollectionBySlug(shopSlug: string, slug: string, outlet
   const params = new URLSearchParams();
   if (outletId !== undefined) params.set("outletId", String(outletId));
   if (previewToken) params.set("previewToken", previewToken);
-  const qs = params.size > 0 ? `?${params.toString()}` : "";
-  const collection = await get<CollectionDetail>(`/public/${shopSlug}/collections/${slug}${qs}`);
+  params.set("fields", "card");
+  const collection = await get<CollectionDetail>(`/public/${shopSlug}/collections/${slug}?${params.toString()}`);
   return { ...collection, products: collection.products.map(resolveProductImage) };
+}
+
+// The collection itself (name, texts, search listing) without its products: for the page's
+// title and breadcrumb, which would otherwise read the whole list a second time.
+export function getCollectionTexts(shopSlug: string, slug: string) {
+  return get<CollectionDetail>(`/public/${shopSlug}/collections/${slug}?fields=none`);
 }
 
 export function listTemplates(shopSlug: string) {
@@ -285,7 +292,7 @@ export function bioLinkClickUrl(id: number): string {
 // thumbnail it's given into localStorage via addItem) just uses
 // product.thumbnail directly rather than each needing its own
 // resolveImageUrl call.
-function resolveProductImage(p: Product): Product {
+function resolveProductImage<P extends CardProduct>(p: P): P {
   return {
     ...p,
     thumbnail: resolveImageUrl(p.thumbnail) ?? p.thumbnail,
@@ -301,6 +308,9 @@ export async function listProducts(
   isCheckoutAddon?: boolean,
   previewToken?: string,
   brandId?: number,
+  // The first so many only. A big shop has over a thousand products and most sections
+  // show a handful, so say how many whenever that is known.
+  limit?: number,
 ) {
   const params = new URLSearchParams();
   if (outletId !== undefined) params.set("outletId", String(outletId));
@@ -308,8 +318,9 @@ export async function listProducts(
   if (isCheckoutAddon !== undefined) params.set("isCheckoutAddon", String(isCheckoutAddon));
   if (previewToken) params.set("previewToken", previewToken);
   if (brandId !== undefined) params.set("brandId", String(brandId));
-  const qs = params.toString();
-  const products = await get<Product[]>(`/public/${shopSlug}/products${qs ? `?${qs}` : ""}`);
+  if (limit !== undefined) params.set("limit", String(limit));
+  params.set("fields", "card");
+  const products = await get<CardProduct[]>(`/public/${shopSlug}/products?${params.toString()}`);
   return products.map(resolveProductImage);
 }
 

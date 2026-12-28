@@ -101,7 +101,7 @@ export default function DeliveryZoneMap({
     <div>
       {failed ? (
         <div className="w-full h-64 rounded-lg border border-border dark:border-white/15 flex items-center justify-center text-sm text-text-faint text-center px-6">
-          Map unavailable. You can still set the radius above; try again shortly for the map preview.
+          The map is not working right now. You can still set the radius above. Requital looks after the map, so there is nothing for you to do.
         </div>
       ) : (
         <div
@@ -109,7 +109,7 @@ export default function DeliveryZoneMap({
           className={`w-full h-64 rounded-lg overflow-hidden border border-border dark:border-white/15 ${ready ? "" : "animate-pulse bg-zinc-100 dark:bg-zinc-800"}`}
         />
       )}
-      <p className="text-xs text-text-faint mt-1.5">Click the map or drag the pin to set the delivery area center.</p>
+      {!failed && <p className="text-xs text-text-faint mt-1.5">Click the map or drag the pin to set the delivery area center.</p>}
     </div>
   );
 }

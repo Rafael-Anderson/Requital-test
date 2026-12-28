@@ -7,6 +7,7 @@ import { Loader2, Palette, Plus, Trash2 } from "lucide-react";
 import { getTheme, resolveImageUrl, listThemes, listThemeTemplates, createTheme, deleteTheme } from "@/lib/api";
 import type { ThemeSettings, ThemeListItem, ThemeTemplateMeta } from "@/lib/types";
 import { TemplateDrawing } from "@/components/theme-builder/TemplateCard";
+import StarterClaimsCard from "@/components/StarterClaimsCard";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import BackButton from "@/components/ui/BackButton";
@@ -138,6 +139,8 @@ export default function ThemeLibraryPage() {
           </div>
         </Card>
       )}
+
+      {!!live && <StarterClaimsCard key={live.id} onChanged={load} />}
 
       {templates.length > 0 && (
         <section className="mb-8">

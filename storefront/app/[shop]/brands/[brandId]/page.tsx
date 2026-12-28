@@ -9,7 +9,7 @@ import ProductCard from "@/components/ProductCard";
 import StorefrontPageShell from "@/components/StorefrontPageShell";
 import StorefrontLoadingSkeleton from "@/components/StorefrontLoadingSkeleton";
 import StorefrontErrorState from "@/components/StorefrontErrorState";
-import type { Brand, Product } from "@/lib/types";
+import type { Brand, CardProduct } from "@/lib/types";
 import StoreImage from "@/components/StoreImage";
 import { useT, msg, tn } from "@/lib/i18n";
 
@@ -22,7 +22,7 @@ const SORTS: { value: SortOption; label: string }[] = [
   { value: "name", label: msg("Name A–Z") },
 ];
 
-function sortProducts(products: Product[], sort: SortOption): Product[] {
+function sortProducts(products: CardProduct[], sort: SortOption): CardProduct[] {
   const copy = [...products];
   switch (sort) {
     case "price-asc":
@@ -51,7 +51,7 @@ export default function BrandPage() {
   const outletId = outlets[0]?.id;
 
   const [brand, setBrand] = useState<Brand | null | undefined>(undefined);
-  const [products, setProducts] = useState<Product[] | null>(null);
+  const [products, setProducts] = useState<CardProduct[] | null>(null);
   const [error, setError] = useState(false);
   const [sort, setSort] = useState<SortOption>("newest");
 

@@ -21,7 +21,7 @@ export const SETTINGS_ABOUT: Record<string, string> = {
   "/settings/storefront/display": "How products are laid out in your shop. Colours, pictures and sections are under Theme.",
   "/settings/storefront/arabic": "Sell in English and Arabic. You write or paste the Arabic texts, and customers choose their language.",
   "/settings/business/online-presence": "Links to your social media pages, shown at the bottom of your shop.",
-  "/settings/business/seo": "The title, text and picture people see when your shop turns up in Google or is shared in a chat.",
+  "/settings/business/seo": "The title, text and picture people see when your shop turns up in Google or is shared in a chat, and who may read your pages.",
   "/settings/business/policy-pages": "Your terms, privacy and refund rules. Customers look for them before they pay, and card providers ask for them.",
   "/settings/storefront/redirects": "Send an old web address to the right page, for example after moving from another website. The 404 report lists addresses visitors asked for that do not exist.",
   "/settings/users": "Who can sign in to this shop and what each person can see and do. Give everyone their own login.",

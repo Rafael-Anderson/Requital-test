@@ -107,7 +107,7 @@ export default function MapPicker({ latitude, longitude, onPick, className = "" 
       />
       {failed ? (
         <div className="w-full h-64 rounded-lg border border-border dark:border-white/15 flex items-center justify-center text-sm text-text-faint text-center px-6">
-          Map unavailable. Verify the address above, or try again shortly.
+          The map is not working right now. You can type the address above. Requital looks after the map, so there is nothing for you to do.
         </div>
       ) : (
         <div

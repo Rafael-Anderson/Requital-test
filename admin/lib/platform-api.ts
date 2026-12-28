@@ -190,6 +190,7 @@ export interface ReadyShop {
   open: boolean;
   suspended: boolean;
   lastOrderAt: string | null;
+  lastCheckoutAt: string | null;
   lastLoginAt: string | null;
 }
 export interface ReadyShopReport extends ReadyShop {
@@ -266,6 +267,17 @@ export function platformLogout() {
   return platformFetch<{ success: boolean }>("/platform-auth/logout", {
     method: "POST",
   });
+}
+
+export interface ShopAddress {
+  id: number;
+  name: string;
+  // The web address a customer sees, without https://.
+  address: string;
+}
+export function getShopNames(query: { ids: number[] } | { q: string }) {
+  const by = "ids" in query ? `ids=${query.ids.join(",")}` : `q=${encodeURIComponent(query.q)}`;
+  return platformFetch<ShopAddress[]>(`/platform-admin/shops/names?${by}`);
 }
 
 export type ShopStatus = "active" | "suspended";

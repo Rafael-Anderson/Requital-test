@@ -10,6 +10,8 @@ import type { TenantContext } from '../common/tenant-context';
 import type { ThemeRow, ThemeversionRow } from '../db/types';
 import { CreateThemeDto } from './dto/create-theme.dto';
 import { PreviewTemplateDto } from './dto/preview-template.dto';
+import { StarterClaimDto } from './dto/starter-claim.dto';
+import { answerClaim, starterClaims } from './starter-claims';
 import { UpdateThemeDraftDto } from './dto/update-theme-draft.dto';
 import { DEFAULT_THEME_CONFIG } from './constants';
 import { TEMPLATE_KEYS, TEMPLATE_META, THEME_TEMPLATES, isTemplateKey } from './templates';
@@ -308,6 +310,41 @@ export class ThemesService {
     });
     this.cache.invalidate(ctx.shopId);
     return this.getOwnedTheme(ctx, id);
+  }
+
+  // Old template promises the live theme still shows, for the owner to answer.
+  async starterClaims(ctx: TenantContext) {
+    const rows = await this.db.query<(ThemeRow & RowDataPacket)[]>(
+      `SELECT id, publishedConfig FROM theme
+        WHERE shopId = ? AND isPublished = 1 AND deletedAt IS NULL LIMIT 1`,
+      [ctx.shopId],
+    );
+    const claims = starterClaims((rows[0]?.publishedConfig ?? null) as ThemeConfig | null);
+    return { themeId: rows[0]?.id ?? null, claims };
+  }
+
+  // The owner's answer goes to the live theme and to the draft, and nothing else in the
+  // draft is published with it. The version before it is kept, so it can be brought back.
+  async answerStarterClaim(ctx: TenantContext, id: number, dto: StarterClaimDto) {
+    await this.db.transaction(async (conn) => {
+      const [found] = await conn.query<(ThemeRow & RowDataPacket)[]>(
+        `SELECT * FROM theme WHERE id = ? AND shopId = ? AND isPublished = 1 AND deletedAt IS NULL FOR UPDATE`,
+        [id, ctx.shopId],
+      );
+      const before = found[0];
+      const live =
+        before?.publishedConfig && answerClaim(before.publishedConfig as ThemeConfig, dto.part, dto.answer);
+      if (!live) throw new NotFoundException('That text is no longer in your theme');
+      const draft = answerClaim(before.config as ThemeConfig, dto.part, dto.answer) ?? before.config;
+      await conn.query(
+        `UPDATE theme SET config = ?, publishedConfig = ?, publishedAt = NOW(3), revision = revision + 1
+          WHERE id = ? AND shopId = ?`,
+        [JSON.stringify(draft), JSON.stringify(live), id, ctx.shopId],
+      );
+      await this.recordVersion(conn, ctx, id, before);
+    });
+    this.cache.invalidate(ctx.shopId);
+    return this.starterClaims(ctx);
   }
 
   // Soft delete. If the deleted theme was the published one, resets

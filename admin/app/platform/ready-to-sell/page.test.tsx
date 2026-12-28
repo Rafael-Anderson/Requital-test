@@ -4,7 +4,7 @@ import ReadyToSellPage from "./page";
 import { getReadyShop, listReadyShops, type ReadyShop, type ShopProblem } from "@/lib/platform-api";
 import { startImpersonation } from "@/lib/impersonation";
 
-vi.mock("@/lib/platform-api", () => ({ getReadyShop: vi.fn(), listReadyShops: vi.fn() }));
+vi.mock("@/lib/platform-api", () => ({ getReadyShop: vi.fn(), listReadyShops: vi.fn(), getShopNames: vi.fn(async () => []) }));
 vi.mock("@/lib/impersonation", () => ({ startImpersonation: vi.fn() }));
 
 const shop = (id: number, name: string, open = true): ReadyShop => ({
@@ -13,7 +13,7 @@ const shop = (id: number, name: string, open = true): ReadyShop => ({
   address: `https://${id}.example.com/`,
   open,
   suspended: false,
-  lastOrderAt: null,
+  lastOrderAt: null, lastCheckoutAt: null,
   lastLoginAt: new Date().toISOString(),
 });
 const problem = (key: string, level: ShopProblem["level"], over: Partial<ShopProblem> = {}): ShopProblem => ({
@@ -67,6 +67,27 @@ describe("Ready to sell page", () => {
     expect(vi.mocked(getReadyShop).mock.calls.every(([, again]) => !again)).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Look again" }));
     await waitFor(() => expect(getReadyShop).toHaveBeenCalledWith(2, true));
+  });
+
+  it("lists the shops that still show old template promises, and tells orders and checkouts apart", async () => {
+    const now = Date.now();
+    vi.mocked(listReadyShops).mockResolvedValue([
+      { ...shop(1, "Twin"), lastOrderAt: new Date(now).toISOString(), lastCheckoutAt: new Date(now - 5 * 86_400_000).toISOString() },
+      shop(2, "Twin"),
+    ]);
+    vi.mocked(getReadyShop).mockImplementation(async (id) => ({
+      ...shop(id, "Twin"),
+      checkedAt: new Date().toISOString(),
+      problems: id === 2 ? [problem("starter_claims", "lose", { examples: ["Next-day delivery"] })] : [],
+      notChecked: [],
+    }));
+    render(<ReadyToSellPage />);
+    const list = (await screen.findByRole("heading", { name: /promises from an old template/ })).closest("section")!;
+    expect(within(list).getByText("2.example.com")).toBeTruthy();
+    expect(within(list).getByText('"Next-day delivery"')).toBeTruthy();
+    expect(within(list).queryByText("1.example.com")).toBeNull();
+    expect(screen.getByText(/Last checkout by a shopper 5 days ago\. Last order of any kind today, entered by staff or from a marketplace\./)).toBeTruthy();
+    expect(screen.getByText(/No order yet\./)).toBeTruthy();
   });
 
   it("does not call a shop fine when it could not be looked at", async () => {

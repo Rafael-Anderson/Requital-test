@@ -2,17 +2,20 @@
 
 import TouchGrip from "@/components/phone/TouchGrip";
 import { useEffect, useState } from "react";
-import { GripVertical, Pencil, Plus, Trash2, X } from "lucide-react";
+import { GripVertical, Pencil, Plus, Trash2, TriangleAlert, X } from "lucide-react";
 import {
   createMenuItem,
   deleteMenuItem,
   listCollections,
+  getMenuSettings,
   listMenuItems,
   listProducts,
   reorderMenuItems,
   updateMenuItem,
+  updateMenuSettings,
   type MenuColumnInput,
   type MenuColumnLinkInput,
+  type MenuSettings,
 } from "@/lib/api";
 import {
   MENU_ITEM_TYPES,
@@ -27,6 +30,7 @@ import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import Combobox from "@/components/ui/Combobox";
 import Checkbox from "@/components/ui/Checkbox";
+import Toggle from "@/components/ui/Toggle";
 import Select from "@/components/ui/Select";
 import ColorPicker from "@/components/ui/ColorPicker";
 import SegmentedToggle from "@/components/ui/SegmentedToggle";
@@ -268,7 +272,12 @@ export default function MenuBuilder({ variant = "inline", onClose }: { variant?:
   const [draftStyle, setDraftStyle] = useState<MenuItemStyle>({});
   const [saving, setSaving] = useState(false);
 
-  const refresh = () => listMenuItems().then(setItems).catch(() => setItems([]));
+  const [settings, setSettings] = useState<MenuSettings | null>(null);
+  const [savingSwitch, setSavingSwitch] = useState(false);
+  const refresh = () => {
+    getMenuSettings().then(setSettings).catch(() => undefined);
+    return listMenuItems().then(setItems).catch(() => setItems([]));
+  };
 
   useEffect(() => {
     refresh();
@@ -495,6 +504,63 @@ export default function MenuBuilder({ variant = "inline", onClose }: { variant?:
 
   const isModal = variant === "modal";
 
+  // Names of the empty collections an item opens.
+  function emptyIn(item: MenuItem): string[] {
+    const opened = [
+      ...(item.collection ? [item.collection] : []),
+      ...(item.collections ?? []).flatMap((c) => (c.collection ? [c.collection] : [])),
+      ...(item.columns ?? []).flatMap((c) => c.links.flatMap((l) => (l.collection ? [l.collection] : []))),
+    ];
+    return [...new Set(opened.filter((c) => settings?.emptyCollectionIds.includes(c.id)).map((c) => c.name))];
+  }
+
+  function emptyNote(item: MenuItem) {
+    const names = emptyIn(item);
+    if (!names.length) return null;
+    return (
+      <span className="mt-0.5 flex items-start gap-1.5 text-xs text-warning-text dark:text-amber-300 max-md:text-sm">
+        <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">
+          {names.length === 1 ? `${names[0]} has no products.` : `No products in ${names.join(", ")}.`}{" "}
+          {settings?.hideEmptyMenuLinks ? "Shoppers do not see this link." : "Shoppers who tap it find nothing."}
+        </span>
+      </span>
+    );
+  }
+
+  async function changeHideEmpty(hide: boolean) {
+    const before = settings;
+    setSettings((s) => s && { ...s, hideEmptyMenuLinks: hide });
+    setSavingSwitch(true);
+    try {
+      setSettings(await updateMenuSettings(hide));
+      toast(hide ? "Links to empty collections are hidden." : "All menu links show.");
+    } catch {
+      setSettings(before);
+      toast("That did not save. Try again.", "error");
+    } finally {
+      setSavingSwitch(false);
+    }
+  }
+
+  const hideEmptySwitch = settings && (
+    <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3 dark:border-white/10">
+      <div className="min-w-0">
+        <p className="text-sm font-medium">Hide links to empty collections</p>
+        <p id="hide-empty-help" className="text-xs text-text-muted max-md:text-sm">
+          A link comes back by itself when its collection has a product again.
+        </p>
+      </div>
+      <Toggle
+        checked={settings.hideEmptyMenuLinks}
+        onChange={(v) => void changeHideEmpty(v)}
+        disabled={savingSwitch}
+        label="Hide links to empty collections"
+        describedBy="hide-empty-help"
+      />
+    </div>
+  );
+
   const styleFields = (
     <div className="space-y-3 rounded-lg border border-border dark:border-white/10 p-3">
       <p className="text-xs font-semibold uppercase tracking-wide text-zinc-400">Style</p>
@@ -662,11 +728,13 @@ export default function MenuBuilder({ variant = "inline", onClose }: { variant?:
             >
               <span className="block truncate text-sm font-medium">{item.label}</span>
               <span className="block truncate text-xs text-text-faint">{itemSummary(item)}</span>
+              {emptyNote(item)}
             </button>
           ) : (
             <div className="min-w-0 flex-1">
               <span className="text-sm font-medium">{item.label}</span>
               <span className="text-text-faint ms-2 text-xs">{itemSummary(item)}</span>
+              {emptyNote(item)}
             </div>
           )}
           <div className="flex gap-1 shrink-0">
@@ -739,6 +807,7 @@ export default function MenuBuilder({ variant = "inline", onClose }: { variant?:
                 <Plus className="size-4" aria-hidden />
                 Add item
               </button>
+              {items.length > 0 && hideEmptySwitch}
             </div>
             <div className="min-w-0">
               {editingId === null ? (
@@ -771,6 +840,8 @@ export default function MenuBuilder({ variant = "inline", onClose }: { variant?:
           {itemRows(items)}
         </div>
       )}
+
+      {items.length > 0 && hideEmptySwitch}
 
       {editingId !== null ? (
         <div className="rounded-lg border border-border dark:border-white/10 p-3 space-y-3">

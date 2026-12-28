@@ -651,6 +651,8 @@ export interface ProductvariantRow {
 
 export interface ShopRow {
   id: number;
+  // Leave links to empty collections out of the menu (off until the owner asks).
+  hideEmptyMenuLinks: boolean;
   name: string;
   subdomain: string;
   currency: string;
@@ -1375,6 +1377,7 @@ export interface ShopseosettingsRow {
   metaDescription: string | null;
   ogImage: string | null;
   keywords: string | null;
+  aiReadersBlocked: boolean;
 }
 
 export interface UserRow {

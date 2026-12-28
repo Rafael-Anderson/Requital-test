@@ -205,6 +205,49 @@ describe('Platform admin (e2e)', () => {
       expect(JSON.stringify(res.body)).not.toMatch(/password/i);
     });
 
+    it('tells two shops with the same name apart by their web address', async () => {
+      const marker = `twin${runId}`;
+      const db = app.get(DatabaseService);
+      const ids: number[] = [];
+      for (const n of [1, 2])
+        ids.push(
+          (
+            await db.execute(
+              `INSERT INTO shop (name, subdomain, domainType, customDomain, customDomainStatus) VALUES (?, ?, ?, ?, ?)`,
+              n === 1
+                ? [marker, `${marker}-1`, 'subdomain', null, null]
+                : [
+                    marker,
+                    `${marker}-2`,
+                    'custom',
+                    `${marker}.example.com`,
+                    'verified',
+                  ],
+            )
+          ).insertId,
+        );
+      const get = (query: string) =>
+        request(app.getHttpServer())
+          .get(`/platform-admin/shops/names?${query}`)
+          .set('Cookie', platformCookie);
+      const both = await get(`ids=${ids.join(',')}`).expect(200);
+      const addresses = body<{ id: number; name: string; address: string }[]>(
+        both,
+      ).map((x) => x.address);
+      expect(addresses[0]).toContain(`${marker}-1.`);
+      expect(addresses[1]).toBe(`${marker}.example.com`);
+      expect(
+        body<unknown[]>(await get(`q=${marker}.example`).expect(200)),
+      ).toEqual([
+        { id: ids[1], name: marker, address: `${marker}.example.com` },
+      ]);
+      expect(body<unknown[]>(await get('').expect(200))).toEqual([]);
+      await get('ids=1;2').expect(400);
+      await request(app.getHttpServer())
+        .get(`/platform-admin/shops/names?ids=${ids[0]}`)
+        .expect(404);
+    });
+
     // The endpoint used to return every shop row. Against a database with a
     // real shop count that is a crash, not a slow page, so the cap is asserted
     // rather than assumed: pageSize is honoured, total counts past the page,

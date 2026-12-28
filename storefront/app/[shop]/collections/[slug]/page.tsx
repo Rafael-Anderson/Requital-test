@@ -11,7 +11,7 @@ import NotFoundContent from "@/components/NotFoundContent";
 import { sanitizeDescriptionHtml } from "@/lib/sanitize-html";
 import { resolveEarliestDeliveryLabel } from "@/lib/earliest-delivery";
 import CurrencySymbol from "@/components/CurrencySymbol";
-import type { Brand, CollectionDetail, Collection, Product } from "@/lib/types";
+import type { Brand, CollectionDetail, Collection, CardProduct } from "@/lib/types";
 import ProductCard from "@/components/ProductCard";
 import { track } from "@/lib/analytics";
 import PriceRangeSlider from "@/components/PriceRangeSlider";
@@ -136,7 +136,7 @@ function SortDropdown({ value, onChange }: { value: SortOption; onChange: (v: So
   );
 }
 
-function sortProducts(products: Product[], sort: SortOption): Product[] {
+function sortProducts(products: CardProduct[], sort: SortOption): CardProduct[] {
   const arr = [...products];
   switch (sort) {
     case "best_selling":

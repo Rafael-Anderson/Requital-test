@@ -5,7 +5,6 @@ import { RIDER_HOME } from "@/lib/access";
 import TopBar from "@/components/TopBar";
 import BillingBanner from "@/components/billing/BillingBanner";
 import CountryBanner from "@/components/CountryBanner";
-import MapsHealthBanner from "@/components/MapsHealthBanner";
 import EmailVerificationBanner from "@/components/EmailVerificationBanner";
 import ImpersonationBanner from "@/components/ImpersonationBanner";
 import NewOrderBanner from "@/components/NewOrderBanner";
@@ -52,7 +51,6 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
       <EmailVerificationBanner />
       <BillingBanner />
       <CountryBanner />
-      <MapsHealthBanner />
       <NewOrderBanner />
       <RiderAlerts />
       <CommandPalette />

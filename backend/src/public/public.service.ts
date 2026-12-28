@@ -195,6 +195,50 @@ function truncateDescription(description: string | null): string | null {
   return `${cut.slice(0, lastSpace > 0 ? lastSpace : META_DESCRIPTION_MAX)}…`;
 }
 
+// What a list of products carries: everything, only what a product card needs, or
+// (a collection's own title and description) no products at all.
+export type ProductsShape = 'card' | 'none';
+const CARD_TEXT_MAX = 260;
+const NOT_ON_A_CARD = new Set([
+  'longSummary',
+  'additionalInfo',
+  'attributes',
+  'faqs',
+  'metafields',
+  'metaTitle',
+  'metaDescription',
+  'barcode',
+]);
+
+// A shop with 1,600 products sent megabytes of descriptions, questions and search
+// texts for cards that show a photo, a name and a price. A card shows at most two
+// lines of plain text, so a description is stripped (as the storefront's
+// stripHtmlToText does) and cut well past that.
+export function forCard(p: PublicProductResponse): PublicProductResponse {
+  const card = Object.fromEntries(
+    Object.entries(p).filter(([field]) => !NOT_ON_A_CARD.has(field)),
+  );
+  const text = p.shortSummary
+    ? ''
+    : String((p.description as string | null) ?? '')
+        .replace(/<\/(p|div|li|h[1-6])>/gi, ' ')
+        .replace(/<br\s*\/?>/gi, ' ')
+        .replace(/<[^>]+>/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+  return {
+    ...card,
+    description:
+      text.length > CARD_TEXT_MAX
+        ? text.slice(0, text.lastIndexOf(' ', CARD_TEXT_MAX) + 1 || CARD_TEXT_MAX)
+        : text || null,
+    collections: (p.collections as { id: number; name: string }[]).map((c) => ({
+      id: c.id,
+      name: c.name,
+    })),
+  };
+}
+
 const DELIVERY_PAYMENT_FLAGS = {
   card_online: 'deliveryPaymentCardOnline',
   cash_on_delivery: 'deliveryPaymentCashOnDelivery',
@@ -791,6 +835,7 @@ export class PublicService {
     slug: string,
     outletId?: number,
     previewToken?: string,
+    shape?: ProductsShape,
   ) {
     const shop = await this.resolveShop(shopSlug);
     await this.assertPublishedOrPreview(shop, previewToken);
@@ -810,7 +855,9 @@ export class PublicService {
     // Automated collections evaluate their conditions at read time; manual ones
     // read the hand-picked links, exactly as before.
     const productIds =
-      collection.collectionType === 'automated'
+      shape === 'none'
+        ? []
+        : collection.collectionType === 'automated'
         ? await this.collectionRules.availableProductIds(
             shop.id,
             collection.id,
@@ -845,7 +892,7 @@ export class PublicService {
         .map((id) => products.get(id))
         .filter((p): p is NonNullable<typeof p> => !!p)
         .map((p) => ({
-          ...p,
+          ...(shape === 'card' ? forCard(p) : p),
           salesCount: salesCounts.get(p.id as number) ?? 0,
         })),
     };
@@ -923,7 +970,7 @@ export class PublicService {
   async getMenu(shopSlug: string, previewToken?: string) {
     const shop = await this.resolveShop(shopSlug);
     await this.assertPublishedOrPreview(shop, previewToken);
-    const menu = await this.menuService.listPublic(shop.id);
+    const menu = await this.menuService.listPublic(shop);
     return requestLanguage() === 'ar'
       ? menuInArabic(this.arabic, shop.id, menu)
       : menu;
@@ -1022,6 +1069,7 @@ export class PublicService {
     isCheckoutAddon?: boolean,
     previewToken?: string,
     brandId?: number,
+    opts: { limit?: number; shape?: ProductsShape } = {},
   ) {
     const shop = await this.resolveShop(shopSlug);
     await this.assertPublishedOrPreview(shop, previewToken);
@@ -1058,8 +1106,8 @@ export class PublicService {
       params.push(brandId);
     }
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT id FROM product WHERE ${conditions.join(' AND ')} ORDER BY id ASC`,
-      params,
+      `SELECT id FROM product WHERE ${conditions.join(' AND ')} ORDER BY id ASC${opts.limit ? ' LIMIT ?' : ''}`,
+      opts.limit ? [...params, opts.limit] : params,
     );
     const productIds = rows.map((r) => r.id as number);
     const products = await this.loadPublicProductsWithRelations(
@@ -1069,7 +1117,8 @@ export class PublicService {
     );
     return productIds
       .map((id) => products.get(id))
-      .filter((p): p is NonNullable<typeof p> => !!p);
+      .filter((p): p is NonNullable<typeof p> => !!p)
+      .map((p) => (opts.shape === 'card' ? forCard(p) : p));
   }
 
   async getProduct(shopSlug: string, id: number, outletId?: number) {
@@ -1277,7 +1326,8 @@ export class PublicService {
         [...productIds, shopId],
       ),
       this.db.query<RowDataPacket[]>(
-        `SELECT pc.productId, c.* FROM productcollection pc JOIN collection c ON c.id = pc.collectionId WHERE pc.productId IN (${idList})`,
+        `SELECT pc.productId, c.id, c.name, c.slug, c.image, c.displayOrder, c.isFeatured, c.parentCollectionId
+         FROM productcollection pc JOIN collection c ON c.id = pc.collectionId WHERE pc.productId IN (${idList})`,
         productIds,
       ),
       this.db.query<RowDataPacket[]>(

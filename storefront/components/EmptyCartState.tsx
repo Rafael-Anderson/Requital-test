@@ -7,7 +7,7 @@ import { useShop } from "@/lib/shop-context";
 import { listCollections, listProducts } from "@/lib/api";
 import { storeButtonClassName } from "@/lib/button-style";
 import { iconStyleProps } from "@/lib/icon-style";
-import type { Collection, Product } from "@/lib/types";
+import type { Collection, CardProduct } from "@/lib/types";
 import ProductCard from "@/components/ProductCard";
 import { useT } from "@/lib/i18n";
 
@@ -30,13 +30,13 @@ const skeletonBlock = { background: "color-mix(in srgb, var(--color-header-fg, #
 function EmptyCartSuggestions() {
   const t = useT();
   const { shopSlug, shopBasePath } = useShop();
-  const [data, setData] = useState<{ collections: Collection[]; products: Product[] } | null>(null);
+  const [data, setData] = useState<{ collections: Collection[]; products: CardProduct[] } | null>(null);
 
   useEffect(() => {
     let live = true;
     Promise.all([
       listCollections(shopSlug).catch(() => [] as Collection[]),
-      listProducts(shopSlug).catch(() => [] as Product[]),
+      listProducts(shopSlug, undefined, undefined, undefined, undefined, undefined, MAX_PRODUCTS).catch(() => [] as CardProduct[]),
     ]).then(([collections, products]) => {
       if (live) setData({ collections: pickSuggestedCollections(collections), products: products.slice(0, MAX_PRODUCTS) });
     });

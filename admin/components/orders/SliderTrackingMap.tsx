@@ -106,7 +106,7 @@ export default function SliderTrackingMap({
   if (failed) {
     return (
       <div className="flex h-48 w-full items-center justify-center rounded-lg border border-border px-6 text-center text-sm text-text-faint dark:border-white/15">
-        Map unavailable right now.
+        The map is not working right now. The delivery itself goes on as normal.
       </div>
     );
   }

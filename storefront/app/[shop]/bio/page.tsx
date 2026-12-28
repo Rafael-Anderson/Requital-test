@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useShop } from "@/lib/shop-context";
 import { bioLinkClickUrl, getBioLinks, getBioPageConfig, resolveImageUrl } from "@/lib/api";
+import { backgroundImageUrl } from "@/lib/image-url";
 import { collectionTileImage } from "@/lib/collection-thumb";
 import { resolveBioPageDisplay } from "@/lib/bio-page";
 import { SOCIAL_ICONS } from "@/lib/social-icons";
@@ -58,7 +59,7 @@ export default function BioPage() {
       className="sm:rounded-2xl"
       style={
         backgroundImage
-          ? { backgroundImage: `url(${backgroundImage})`, backgroundSize: "cover", backgroundPosition: "center" }
+          ? { backgroundImage: `url(${backgroundImageUrl(backgroundImage)})`, backgroundSize: "cover", backgroundPosition: "center" }
           : undefined
       }
     >

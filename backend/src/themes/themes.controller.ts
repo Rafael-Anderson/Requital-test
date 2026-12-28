@@ -3,6 +3,7 @@ import { ThemesService } from './themes.service';
 import { CreateThemeDto } from './dto/create-theme.dto';
 import { PreviewTemplateDto } from './dto/preview-template.dto';
 import { PublishThemeDto } from './dto/publish-theme.dto';
+import { StarterClaimDto } from './dto/starter-claim.dto';
 import { UpdateThemeDraftDto } from './dto/update-theme-draft.dto';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -31,6 +32,20 @@ export class ThemesController {
   @Get('templates')
   listTemplates() {
     return this.themesService.listTemplates();
+  }
+
+  @Get('starter-claims')
+  starterClaims(@CurrentUser() ctx: TenantContext) {
+    return this.themesService.starterClaims(ctx);
+  }
+
+  @Post(':id/starter-claims')
+  answerStarterClaim(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: StarterClaimDto,
+  ) {
+    return this.themesService.answerStarterClaim(ctx, id, dto);
   }
 
   @Get(':id')

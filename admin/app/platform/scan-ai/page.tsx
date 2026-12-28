@@ -1,5 +1,6 @@
 "use client";
 
+import ShopName from "@/components/platform/ShopName";
 import RowCards from "@/components/ui/RowCards";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -114,10 +115,7 @@ export default function PlatformScanAiPage() {
                   data.shops.map((s) => (
                     <tr key={s.shopId} className="border-t border-slate-800 text-slate-200">
                       <td className="px-4 py-2">
-                        <Link href={`/platform/shops/${s.shopId}`} className="hover:underline">
-                          {s.shopName}
-                        </Link>
-                        <span className="ms-2 text-xs text-slate-500">#{s.shopId}</span>
+                        <ShopName id={s.shopId} name={s.shopName} />
                       </td>
                       <td className="px-4 py-2 text-end">{s.scans}</td>
                       <td className="px-4 py-2 text-end">{s.succeeded}</td>

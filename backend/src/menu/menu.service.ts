@@ -14,6 +14,8 @@ import {
 } from './dto/create-menu-item.dto';
 import { UpdateMenuItemDto } from './dto/update-menu-item.dto';
 import { ReorderMenuItemsDto } from './dto/reorder-menu-items.dto';
+import { menuCollectionIds, withoutEmpty } from './hide-empty';
+import { CollectionRulesService } from '../collections/collection-rules.service';
 import type { MenuItemType } from './menu-constants';
 
 export interface CollectionSummary {
@@ -71,6 +73,7 @@ export class MenuService {
   constructor(
     private readonly db: DatabaseService,
     private readonly auditLogService: AuditLogService,
+    private readonly collectionRules: CollectionRulesService,
   ) {}
 
   async findAll(ctx: TenantContext) {
@@ -232,7 +235,49 @@ export class MenuService {
 
   // ---------- Public (storefront) ----------
 
-  async listPublic(shopId: number) {
+  async listPublic(shop: { id: number; hideEmptyMenuLinks: boolean }) {
+    const menu = await this.listAll(shop.id);
+    if (!shop.hideEmptyMenuLinks) return menu;
+    const empty = await this.collectionRules.emptyCollectionIds(
+      shop.id,
+      menuCollectionIds(menu),
+    );
+    return withoutEmpty(menu, new Set(empty));
+  }
+
+  // The switch, and which collections in the menu a shopper would find empty today.
+  async settings(ctx: TenantContext) {
+    const [[shop], menu] = await Promise.all([
+      this.db.query<RowDataPacket[]>(
+        `SELECT hideEmptyMenuLinks FROM shop WHERE id = ?`,
+        [ctx.shopId],
+      ),
+      this.listAll(ctx.shopId),
+    ]);
+    return {
+      hideEmptyMenuLinks: Boolean(shop.hideEmptyMenuLinks),
+      emptyCollectionIds: await this.collectionRules.emptyCollectionIds(
+        ctx.shopId,
+        menuCollectionIds(menu),
+      ),
+    };
+  }
+
+  async updateSettings(ctx: TenantContext, hide: boolean) {
+    const done = await this.db.execute(
+      `UPDATE shop SET hideEmptyMenuLinks = ? WHERE id = ? AND hideEmptyMenuLinks <> ?`,
+      [hide, ctx.shopId, hide],
+    );
+    if (done.affectedRows)
+      await this.auditLogService.logCtx(ctx, {
+        action: 'menuitem.hide_empty_changed',
+        entityType: 'menuitem',
+        after: { hideEmptyMenuLinks: hide },
+      });
+    return this.settings(ctx);
+  }
+
+  private async listAll(shopId: number) {
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT id FROM menuitem WHERE shopId = ? ORDER BY displayOrder ASC`,
       [shopId],

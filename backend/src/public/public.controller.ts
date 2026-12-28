@@ -76,12 +76,14 @@ export class PublicController {
     @Param('slug') slug: string,
     @Query('outletId') outletId?: string,
     @Query('previewToken') previewToken?: string,
+    @Query('fields') fields?: string,
   ) {
     return this.publicService.getCollectionBySlug(
       shopSlug,
       slug,
       outletId ? Number(outletId) : undefined,
       previewToken,
+      fields === 'card' || fields === 'none' ? fields : undefined,
     );
   }
 
@@ -181,6 +183,8 @@ export class PublicController {
     @Query('isCheckoutAddon') isCheckoutAddon?: string,
     @Query('previewToken') previewToken?: string,
     @Query('brandId') brandId?: string,
+    @Query('limit') limit?: string,
+    @Query('fields') fields?: string,
   ) {
     return this.publicService.listProducts(
       shopSlug,
@@ -189,6 +193,10 @@ export class PublicController {
       isCheckoutAddon !== undefined ? isCheckoutAddon === 'true' : undefined,
       previewToken,
       brandId ? Number(brandId) : undefined,
+      {
+        limit: /^[1-9]\d{0,4}$/.test(limit ?? '') ? Number(limit) : undefined,
+        shape: fields === 'card' ? 'card' : undefined,
+      },
     );
   }
 
