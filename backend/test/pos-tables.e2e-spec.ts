@@ -158,9 +158,11 @@ describe('Tables, set menus and splitting (e2e)', () => {
     await call('put', '/pos/plan', plan([table('A', 9, { w: 4 })])).expect(400);
     await call('put', '/pos/plan', plan([table('A', 0)]), waiter).expect(403);
     // A table of somebody else's plan.
-    await call('put', '/pos/plan', plan([table('A', 0, { id: 1 })])).expect(
-      409,
-    );
+    await call(
+      'put',
+      '/pos/plan',
+      plan([table('A', 0, { id: 2_000_000_000 })]),
+    ).expect(409);
     const now = await call('get', `/pos/plan?outletId=${shop.outletId}`).expect(
       200,
     );

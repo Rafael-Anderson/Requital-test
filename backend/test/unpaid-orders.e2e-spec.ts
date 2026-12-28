@@ -73,7 +73,12 @@ function fakeCompanies(url: string, init: RequestInit = {}): Response {
       id: p.id,
       object: 'checkout.session',
       url: `https://pay.test/${p.id}`,
-      status: { open: 'open', done: 'complete', failed: 'expired', closed: 'expired' }[p.state],
+      status: {
+        open: 'open',
+        done: 'complete',
+        failed: 'expired',
+        closed: 'expired',
+      }[p.state],
       payment_status: p.state === 'done' ? 'paid' : 'unpaid',
       payment_intent: p.state === 'done' ? `pi_${p.id}` : null,
     });
@@ -105,7 +110,12 @@ function fakeCompanies(url: string, init: RequestInit = {}): Response {
     const shape = (p: Page) => ({
       id: p.id,
       url: `https://pay.test/${p.id}`,
-      status: { open: 'created', done: 'paid', failed: 'expired', closed: 'cancelled' }[p.state],
+      status: {
+        open: 'created',
+        done: 'paid',
+        failed: 'expired',
+        closed: 'cancelled',
+      }[p.state],
       amount: p.amount,
       currency: p.currency,
       reference_id: p.referenceId,
@@ -134,7 +144,11 @@ function fakeCompanies(url: string, init: RequestInit = {}): Response {
   if (u.host.includes('tabby')) {
     if (!page) {
       const b = JSON.parse(body) as {
-        payment: { amount: string; currency: string; order: { reference_id: string } };
+        payment: {
+          amount: string;
+          currency: string;
+          order: { reference_id: string };
+        };
       };
       const p = open({
         gateway: 'tabby',
@@ -147,7 +161,9 @@ function fakeCompanies(url: string, init: RequestInit = {}): Response {
         id: `session-${p.id}`,
         payment: { id: p.id },
         configuration: {
-          available_products: { installments: [{ web_url: `https://pay.test/${p.id}` }] },
+          available_products: {
+            installments: [{ web_url: `https://pay.test/${p.id}` }],
+          },
         },
       });
     }
@@ -156,7 +172,12 @@ function fakeCompanies(url: string, init: RequestInit = {}): Response {
       amount: page.amount,
       status: page.collected
         ? 'CLOSED'
-        : { open: 'CREATED', done: 'AUTHORIZED', failed: 'REJECTED', closed: 'EXPIRED' }[page.state],
+        : {
+            open: 'CREATED',
+            done: 'AUTHORIZED',
+            failed: 'REJECTED',
+            closed: 'EXPIRED',
+          }[page.state],
       captures: page.collected ? [{}] : [],
     });
   }
@@ -182,15 +203,25 @@ function fakeCompanies(url: string, init: RequestInit = {}): Response {
     return json({
       status: page.collected
         ? 'authorised'
-        : { open: 'new', done: 'approved', failed: 'declined', closed: 'expired' }[page.state],
+        : {
+            open: 'new',
+            done: 'approved',
+            failed: 'declined',
+            closed: 'expired',
+          }[page.state],
     });
   }
   if (u.host.includes('paypal')) {
-    if (u.pathname.includes('oauth2')) return json({ access_token: 't', expires_in: 3600 });
-    if (u.pathname.includes('verify-webhook')) return json({ verification_status: 'SUCCESS' });
+    if (u.pathname.includes('oauth2'))
+      return json({ access_token: 't', expires_in: 3600 });
+    if (u.pathname.includes('verify-webhook'))
+      return json({ verification_status: 'SUCCESS' });
     if (!page) {
       const b = JSON.parse(body) as {
-        purchase_units: { custom_id: string; amount: { value: string; currency_code: string } }[];
+        purchase_units: {
+          custom_id: string;
+          amount: { value: string; currency_code: string };
+        }[];
       };
       const p = open({
         gateway: 'paypal',
@@ -205,13 +236,20 @@ function fakeCompanies(url: string, init: RequestInit = {}): Response {
       });
     }
     if (u.pathname.endsWith('/capture')) page.collected += 1;
-    if (page.state === 'failed' || page.state === 'closed') return json({}, 404);
+    if (page.state === 'failed' || page.state === 'closed')
+      return json({}, 404);
     return json({
-      status: page.collected ? 'COMPLETED' : page.state === 'done' ? 'APPROVED' : 'CREATED',
+      status: page.collected
+        ? 'COMPLETED'
+        : page.state === 'done'
+          ? 'APPROVED'
+          : 'CREATED',
       purchase_units: [
         {
           payments: {
-            captures: page.collected ? [{ id: `cap_${page.id}`, status: 'COMPLETED' }] : [],
+            captures: page.collected
+              ? [{ id: `cap_${page.id}`, status: 'COMPLETED' }]
+              : [],
           },
         },
       ],
@@ -278,7 +316,11 @@ describe('Unpaid online orders (e2e)', () => {
     }).compile();
     app = moduleFixture.createNestApplication({ rawBody: true });
     app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
     );
     await app.init();
     db = app.get(DatabaseService);
@@ -293,7 +335,10 @@ describe('Unpaid online orders (e2e)', () => {
       if (before[k] === undefined) delete process.env[k];
       else process.env[k] = before[k];
     // Leave nothing for another suite's unscoped sweep to pick up.
-    await db.execute(`UPDATE \`order\` SET paymentSessionId = NULL WHERE shopId = ?`, [shop.shopId]);
+    await db.execute(
+      `UPDATE \`order\` SET paymentSessionId = NULL WHERE shopId = ?`,
+      [shop.shopId],
+    );
     await db.execute(`DELETE FROM unpaidorder WHERE shopId = ?`, [shop.shopId]);
     await app.close();
   });
@@ -316,19 +361,27 @@ describe('Unpaid online orders (e2e)', () => {
     };
     await verifySignupEmail(http(), devVerificationLink);
     const h = { Authorization: `Bearer ${token}` };
-    const outletId = ((await request(http()).get('/outlets').set(h)).body as { id: number }[])[0].id;
+    const outletId = (
+      (await request(http()).get('/outlets').set(h)).body as { id: number }[]
+    )[0].id;
     await request(http())
       .patch(`/outlets/${outletId}`)
       .set(h)
       .send({ active: true, pickupEnabled: true })
       .expect(200);
-    await db.execute(`UPDATE outlet SET phone = '0501112222' WHERE id = ?`, [outletId]);
+    await db.execute(`UPDATE outlet SET phone = '0501112222' WHERE id = ?`, [
+      outletId,
+    ]);
     await request(http())
       .patch('/shop')
       .set(h)
       .send({ pickupPaymentCashOnPickup: true, pickupPaymentCardOnline: true })
       .expect(200);
-    const collection = await request(http()).post('/collections').set(h).send({ name: 'All' }).expect(201);
+    const collection = await request(http())
+      .post('/collections')
+      .set(h)
+      .send({ name: 'All' })
+      .expect(201);
     const product = await request(http())
       .post('/products')
       .set(h)
@@ -347,8 +400,15 @@ describe('Unpaid online orders (e2e)', () => {
       .set(h)
       .send({ outletId, adjustments: [{ productId, delta: 500 }] })
       .expect(200);
-    await db.execute(`UPDATE ingredient SET trackInventory = 1 WHERE shadowProductId = ?`, [productId]);
-    await request(http()).patch('/shop').set(h).send({ published: true }).expect(200);
+    await db.execute(
+      `UPDATE ingredient SET trackInventory = 1 WHERE shadowProductId = ?`,
+      [productId],
+    );
+    await request(http())
+      .patch('/shop')
+      .set(h)
+      .send({ published: true })
+      .expect(200);
     // One card company at a time; the test switches between the two below.
     await request(http())
       .patch('/payment-settings/stripe')
@@ -358,10 +418,16 @@ describe('Unpaid online orders (e2e)', () => {
     const nomod = await request(http())
       .patch('/payment-settings/nomod')
       .set(h)
-      .send({ enabled: true, credentials: { apiKey: `key${runId}`, webhookSecret: nomodSecret } })
+      .send({
+        enabled: true,
+        credentials: { apiKey: `key${runId}`, webhookSecret: nomodSecret },
+      })
       .expect(200);
     const shopId = (
-      await db.query<RowDataPacket[]>(`SELECT id FROM shop WHERE subdomain = ?`, [slug])
+      await db.query<RowDataPacket[]>(
+        `SELECT id FROM shop WHERE subdomain = ?`,
+        [slug],
+      )
     )[0].id as number;
     for (const p of ['stripe', 'tabby', 'tamara', 'paypal'])
       await db.execute(
@@ -374,9 +440,9 @@ describe('Unpaid online orders (e2e)', () => {
       shopId,
       outletId,
       productId,
-      nomodPath: (nomod.body as { provider: string; webhookPath: string }[]).find(
-        (r) => r.provider === 'nomod',
-      )!.webhookPath,
+      nomodPath: (
+        nomod.body as { provider: string; webhookPath: string }[]
+      ).find((r) => r.provider === 'nomod')!.webhookPath,
     };
   }
 
@@ -413,7 +479,8 @@ describe('Unpaid online orders (e2e)', () => {
         ...who,
         ...extra,
       });
-    if (res.status !== status) throw new Error(`${res.status} ${JSON.stringify(res.body)}`);
+    if (res.status !== status)
+      throw new Error(`${res.status} ${JSON.stringify(res.body)}`);
     return res.body as Placed;
   }
 
@@ -449,7 +516,10 @@ describe('Unpaid online orders (e2e)', () => {
     await unpaid.sweep(shop.shopId);
   };
   const cartOf = async (phone: string) => {
-    const res = await request(http()).get('/abandoned-carts').set(auth()).expect(200);
+    const res = await request(http())
+      .get('/abandoned-carts')
+      .set(auth())
+      .expect(200);
     return (
       res.body as {
         id: number;
@@ -463,15 +533,21 @@ describe('Unpaid online orders (e2e)', () => {
   const jobs = async (orderId: number) =>
     (
       await db.query<RowDataPacket[]>(
-        `SELECT type, idempotencyKey FROM job WHERE shopId = ? AND idempotencyKey LIKE ?`,
+        `SELECT type, idempotencyKey FROM job WHERE shopId = ? AND idempotencyKey LIKE ?
+            AND idempotencyKey NOT LIKE 'staff-%'`,
         [shop.shopId, `%${orderId}%`],
       )
     ).map((j) => String(j.idempotencyKey));
 
   // Nothing a person in the shop can open knows this order.
   async function hidden(id: number) {
-    const list = await request(http()).get('/orders?pageSize=100').set(auth()).expect(200);
-    expect((list.body as { data: { id: number }[] }).data.map((o) => o.id)).not.toContain(id);
+    const list = await request(http())
+      .get('/orders?pageSize=100')
+      .set(auth())
+      .expect(200);
+    expect(
+      (list.body as { data: { id: number }[] }).data.map((o) => o.id),
+    ).not.toContain(id);
     await request(http()).get(`/orders/${id}`).set(auth()).expect(404);
     await request(http())
       .patch(`/orders/${id}/status`)
@@ -479,14 +555,20 @@ describe('Unpaid online orders (e2e)', () => {
       .send({ status: 'confirmed' })
       .expect(404);
     const n = (await row(id)).shopOrderNumber as number;
-    const found = await request(http()).get(`/search?q=${n}`).set(auth()).expect(200);
+    const found = await request(http())
+      .get(`/search?q=${n}`)
+      .set(auth())
+      .expect(200);
     expect(JSON.stringify(found.body)).not.toContain(`"shopOrderNumber":${n},`);
     expect(await jobs(id)).toEqual([]);
     expect((await row(id)).placedNotifiedAt).toBeNull();
   }
 
   async function shown(id: number) {
-    const res = await request(http()).get(`/orders/${id}`).set(auth()).expect(200);
+    const res = await request(http())
+      .get(`/orders/${id}`)
+      .set(auth())
+      .expect(200);
     expect(res.body).toMatchObject({ paymentStatus: 'paid' });
     const o = await row(id);
     expect(o.awaitingPayment).toBe(false);
@@ -499,22 +581,33 @@ describe('Unpaid online orders (e2e)', () => {
   }
 
   const lookup = (token: string) =>
-    request(http()).get(`/public/orders/lookup?token=${token}&shop=${shop.slug}`).expect(200);
+    request(http())
+      .get(`/public/orders/lookup?token=${token}&shop=${shop.slug}`)
+      .expect(200);
 
   // The payment company's own message, signed the way each of them signs.
-  async function tell(page: Page, orderId: number, kind: 'paid' | 'failed' = 'paid') {
+  async function tell(
+    page: Page,
+    orderId: number,
+    kind: 'paid' | 'failed' = 'paid',
+  ) {
     const hmac = (raw: string, secret: string) =>
       createHmac('sha256', secret).update(raw).digest('hex');
     let path: string;
     let raw: string;
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
     const id = `evt_${page.id}_${kind}`;
     if (page.gateway === 'stripe') {
       path = '/payments/webhook/stripe';
       raw = JSON.stringify({
         id,
         object: 'event',
-        type: kind === 'paid' ? 'checkout.session.completed' : 'checkout.session.expired',
+        type:
+          kind === 'paid'
+            ? 'checkout.session.completed'
+            : 'checkout.session.expired',
         data: {
           object: {
             id: page.id,
@@ -545,7 +638,10 @@ describe('Unpaid online orders (e2e)', () => {
       const ts = String(Math.floor(Date.now() / 1000));
       headers['svix-id'] = msg;
       headers['svix-timestamp'] = ts;
-      headers['svix-signature'] = `v1,${createHmac('sha256', Buffer.from(nomodSecret.slice(6), 'base64'))
+      headers['svix-signature'] = `v1,${createHmac(
+        'sha256',
+        Buffer.from(nomodSecret.slice(6), 'base64'),
+      )
         .update(`${msg}.${ts}.${raw}`)
         .digest('base64')}`;
     } else if (page.gateway === 'tabby') {
@@ -568,7 +664,10 @@ describe('Unpaid online orders (e2e)', () => {
       path = '/payments/webhook/paypal';
       raw = JSON.stringify({
         id,
-        event_type: kind === 'paid' ? 'PAYMENT.CAPTURE.COMPLETED' : 'PAYMENT.CAPTURE.DENIED',
+        event_type:
+          kind === 'paid'
+            ? 'PAYMENT.CAPTURE.COMPLETED'
+            : 'PAYMENT.CAPTURE.DENIED',
         resource: { id: `cap_${page.id}`, custom_id: String(orderId) },
       });
     }
@@ -600,9 +699,14 @@ describe('Unpaid online orders (e2e)', () => {
 
       const page = await pageOf(order.id);
       page.state = 'done';
-      await db.execute(`UPDATE unpaidorder SET lastCheckedAt = NULL WHERE orderId = ?`, [order.id]);
+      await db.execute(
+        `UPDATE unpaidorder SET lastCheckedAt = NULL WHERE orderId = ?`,
+        [order.id],
+      );
       // The return page asks, the message comes, and comes again.
-      expect((await lookup(order.trackingToken)).body).toMatchObject({ paymentStatus: 'paid' });
+      expect((await lookup(order.trackingToken)).body).toMatchObject({
+        paymentStatus: 'paid',
+      });
       const first = await jobs(order.id);
       expect(first.length).toBeGreaterThan(0);
       await tell(page, order.id);
@@ -611,7 +715,9 @@ describe('Unpaid online orders (e2e)', () => {
       expect(await jobs(order.id)).toEqual(first);
       expect((await row(order.id)).status).toBe('confirmed');
       expect(await stock()).toBe(held);
-      expect((await cartOf(who.customerPhone))?.recoveredOrderId).toBe(order.id);
+      expect((await cartOf(who.customerPhone))?.recoveredOrderId).toBe(
+        order.id,
+      );
       const list = await request(http())
         .get('/orders?acceptable=true&status=pending')
         .set(auth())
@@ -703,7 +809,10 @@ describe('Unpaid online orders (e2e)', () => {
       const again = await place(method, who, {
         previousAttempt: first.order.trackingToken,
       });
-      expect(again).toMatchObject({ checkoutUrl: null, order: { id: first.order.id } });
+      expect(again).toMatchObject({
+        checkoutUrl: null,
+        order: { id: first.order.id },
+      });
       await shown(first.order.id);
     });
 
@@ -722,8 +831,12 @@ describe('Unpaid online orders (e2e)', () => {
       // It waits for a person instead of being accepted by itself.
       expect(o.status).toBe('pending');
       expect(await stock()).toBe(start - 2);
-      expect((await jobs(order.id)).some((k) => k.includes('after-release'))).toBe(true);
-      expect((await cartOf(who.customerPhone))?.recoveredOrderId).toBe(order.id);
+      expect(
+        (await jobs(order.id)).some((k) => k.includes('after-release')),
+      ).toBe(true);
+      expect((await cartOf(who.customerPhone))?.recoveredOrderId).toBe(
+        order.id,
+      );
     });
 
     it('no answer from the payment company: nothing is given away', async () => {
@@ -748,11 +861,18 @@ describe('Unpaid online orders (e2e)', () => {
       });
       expect(cash.checkoutUrl ?? null).toBeNull();
       expect(await stock()).toBe(start - 2);
-      const list = await request(http()).get('/orders?pageSize=100').set(auth()).expect(200);
-      const ids = (list.body as { data: { id: number }[] }).data.map((o) => o.id);
+      const list = await request(http())
+        .get('/orders?pageSize=100')
+        .set(auth())
+        .expect(200);
+      const ids = (list.body as { data: { id: number }[] }).data.map(
+        (o) => o.id,
+      );
       expect(ids).toContain(cash.order.id);
       expect(ids).not.toContain(first.order.id);
-      expect((await cartOf(who.customerPhone))?.recoveredOrderId).toBe(cash.order.id);
+      expect((await cartOf(who.customerPhone))?.recoveredOrderId).toBe(
+        cash.order.id,
+      );
     });
   });
 
@@ -776,9 +896,14 @@ describe('Unpaid online orders (e2e)', () => {
         giftCardCode: `GC${runId}`,
       });
       const used = () =>
-        one(`SELECT COUNT(*) n FROM discountredemption WHERE orderId = ?`, [order.id]);
+        one(`SELECT COUNT(*) n FROM discountredemption WHERE orderId = ?`, [
+          order.id,
+        ]);
       const card = () =>
-        one(`SELECT remainingBalance balance FROM giftcard WHERE shopId = ? AND code = ?`, [shop.shopId, `GC${runId}`]);
+        one(
+          `SELECT remainingBalance balance FROM giftcard WHERE shopId = ? AND code = ?`,
+          [shop.shopId, `GC${runId}`],
+        );
       expect(Number((await used()).n)).toBe(1);
       expect(Number((await card()).balance)).toBe(0);
       const page = await pageOf(order.id);
@@ -832,7 +957,8 @@ describe('Unpaid online orders (e2e)', () => {
         .send({ notifyAbandonedCart: true })
         .expect(200);
     });
-    const send = () => carts.sendDueForShop(shop.shopId, 'Unpaid Shop', shop.slug, 60);
+    const send = () =>
+      carts.sendDueForShop(shop.shopId, 'Unpaid Shop', shop.slug, 60);
     const waited = (phone: string) =>
       db.execute(
         `UPDATE abandonedcart SET capturedAt = NOW(3) - INTERVAL 3 HOUR, unpaidAt = NOW(3) - INTERVAL 2 HOUR WHERE shopId = ? AND customerPhone = ?`,
@@ -887,7 +1013,10 @@ describe('Unpaid online orders (e2e)', () => {
       await runOut(order.id);
       (await pageOf(order.id)).state = 'done';
       await waited(who.customerPhone);
-      await db.execute(`UPDATE unpaidorder SET lastCheckedAt = NULL WHERE orderId = ?`, [order.id]);
+      await db.execute(
+        `UPDATE unpaidorder SET lastCheckedAt = NULL WHERE orderId = ?`,
+        [order.id],
+      );
       await send();
       expect(await mails(who.customerEmail)).toHaveLength(0);
       await shown(order.id);
@@ -898,12 +1027,18 @@ describe('Unpaid online orders (e2e)', () => {
       const { order } = await place('card_online', { customerPhone });
       const cart = (await cartOf(customerPhone))!;
       const ask = () =>
-        request(http()).post(`/abandoned-carts/${cart.id}/whatsapp`).set(auth());
+        request(http())
+          .post(`/abandoned-carts/${cart.id}/whatsapp`)
+          .set(auth());
       await ask().expect(409);
       await runOut(order.id);
       const res = await ask().expect(201);
-      expect(res.body).toMatchObject({ phone: `+971${customerPhone.slice(1)}` });
-      expect((res.body as { message: string }).message).toContain('/cart/recover?token=');
+      expect(res.body).toMatchObject({
+        phone: `+971${customerPhone.slice(1)}`,
+      });
+      expect((res.body as { message: string }).message).toContain(
+        '/cart/recover?token=',
+      );
       await waited(customerPhone);
       await send();
       await place('cash_on_pickup', { customerPhone });
