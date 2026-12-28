@@ -62,6 +62,8 @@ const TABLES: [RegExp, string][] = [
   [/^\/udora\/connections/, 'udoraconnection'],
   [/^\/udora\/links/, 'udorashoplink'],
   [/^\/payment-settings\/nomod/, 'nomodcheckout'],
+  [/^\/pos\/tills/, 'postill'],
+  [/^\/pos\/shifts/, 'posshift'],
 ];
 
 // Not a row of a shop: a provider or a day, a file (staff-files.e2e-spec.ts), or the
@@ -108,6 +110,15 @@ const BODIES: Record<string, object> = {
   'PUT /delivery-runs/by-order/:orderId/photo-visibility': { hidden: true },
   'PATCH /reviews/:id/featured': { featured: true },
   'PATCH /affiliates/orders/:id/status': { status: 'approved' },
+  'PUT /pos/tills/:id': { name: 'x' },
+  'POST /pos/shifts/:id/moves': {
+    key: 'cross-shop-move-1',
+    direction: 'in',
+    amount: 1,
+    reason: 'test',
+  },
+  'POST /pos/shifts/:id/check': { counts: [{ method: 'cash', counted: 1 }] },
+  'POST /pos/shifts/:id/close': { counts: [{ method: 'cash', counted: 1 }] },
 };
 
 const MISSING = 999999999;

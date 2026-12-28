@@ -51,6 +51,10 @@ const ALLOWLIST = [
   "outlets/outlets.service.ts:validateDelivery",
   // Private read; findAll resolved the outlet with resolveOutletFilter, and it matches shopId too.
   "orders/orders.service.ts:justPaid",
+  // Private read after PosAccessService.outlet, and it matches shopId too.
+  "pos/pos-shifts.service.ts:tillsOf",
+  // The outlet comes from the locked bill or order, never from the request; it is the check.
+  "pos/pos-shifts.service.ts:hold",
   // Order limits. overview goes through assertOutlet (which calls assertOwnOutlet); the
   // others get the outlet their caller already resolved for this shop, or only touch rows
   // that also match the shopId.

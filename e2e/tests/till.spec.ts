@@ -19,6 +19,9 @@ test.beforeAll(async () => {
   const db = await localDb();
   const [[row]] = await db.query('SELECT shopId FROM outlet WHERE id = ?', [shop.outletId]);
   await db.query("INSERT INTO shopfeatureoverride (shopId, featureKey, enabled) VALUES (?, 'point_of_sale', 1) ON DUPLICATE KEY UPDATE enabled = 1", [row.shopId]);
+  // A retried run starts clean: no bill of the run before, no till opened before.
+  await db.query("UPDATE postab SET status = 'cancelled' WHERE outletId = ? AND status = 'open'", [shop.outletId]);
+  await db.query('DELETE FROM posshift WHERE outletId = ?', [shop.outletId]);
   await db.end();
 });
 
@@ -30,6 +33,13 @@ async function till(page: Page) {
     }),
   );
   await page.goto(`${ADMIN_URL}/pos`);
+  // The first look at a closed till asks how much cash is in it.
+  const search = page.getByPlaceholder('Search or barcode').filter({ visible: true });
+  await expect(page.getByTestId('open-till').or(search).first()).toBeVisible({ timeout: 60_000 });
+  if (await page.getByTestId('open-till').count()) {
+    for (const digit of ['2', '0', '0']) await page.getByRole('button', { name: digit, exact: true }).click();
+    await page.getByTestId('open-till-go').click();
+  }
   await page.getByPlaceholder('Search or barcode').filter({ visible: true }).fill(item);
   return page.getByTestId('till-products').getByRole('button', { name: new RegExp(`^${item}`) });
 }
@@ -67,4 +77,26 @@ test('keeps the bill without internet, takes no payment, and sends everything on
     .toEqual([[3, 135]]);
   await page.reload();
   await expect(page.getByTestId('till-pay')).toContainText('135');
+});
+
+test('counts the drawer, says what is missing, and closes the till', async ({ page }) => {
+  await till(page);
+  // The bill left open by the test before is not part paid, so it does not stop the closing.
+  await page.getByRole('button', { name: 'The till: cash and closing' }).click();
+  await expect(page.getByTestId('shift')).toContainText('290');
+  await page.getByRole('button', { name: 'Take cash out' }).click();
+  await page.getByLabel('How much', { exact: false }).fill('40');
+  await page.getByRole('button', { name: 'To the safe' }).click();
+  await page.getByRole('button', { name: /^Take out/ }).click();
+  await expect(page.getByTestId('shift')).toContainText('250');
+  await page.getByTestId('close-till').click();
+  await page.getByLabel('How many of 100', { exact: true }).fill('2');
+  await page.getByLabel('How many of 20', { exact: true }).fill('2');
+  await page.getByTestId('count-next').click();
+  await expect(page.getByTestId('difference-cash')).toContainText('Missing');
+  await expect(page.getByTestId('difference-cash')).toContainText('10');
+  await page.getByTestId('close-till-go').click();
+  await expect(page.getByTestId('shift')).toContainText('Closed');
+  await page.goto(`${ADMIN_URL}/pos/day`);
+  await expect(page.getByLabel('Tills of this day')).toContainText('Missing');
 });

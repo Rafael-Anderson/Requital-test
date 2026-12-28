@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { receiptHtml } from "./pos-receipt";
-import type { PosSale } from "./pos-types";
+import { addNotes } from "./cash-count";
+import { receiptHtml, shiftHtml } from "./pos-receipt";
+import type { PosSale, PosShiftReport } from "./pos-types";
 
 const sale: PosSale = {
   key: "k", orderId: 1, number: 41, at: "2026-12-28T13:04:00.000Z", timezone: "Asia/Dubai", staff: "Sara",
@@ -31,5 +32,24 @@ describe("the paper receipt", () => {
     expect(html).toContain("4.290");
     expect(html).toContain("-5.250");
     expect(html).toContain("TRN 100200");
+  });
+});
+
+describe("the paper report of a till", () => {
+  const report: PosShiftReport = {
+    id: 1, till: "Garden <1>", outletId: 1, outlet: "Jumeirah", shop: "Bloom & Co", timezone: "Asia/Dubai", currency: "AED",
+    openedAt: "2026-12-28T05:00:00.000Z", openedBy: "Sara", closedAt: "2026-12-28T18:00:00.000Z", closedBy: "Omar", openingCash: "200", note: null, hidden: false,
+    moves: [{ direction: "out", amount: "50", reason: "To the safe", by: "Sara", at: "2026-12-28T12:00:00.000Z" }],
+    methods: [{ method: "cash", taken: "300", refunded: "20", expected: "430", counted: "425", difference: "-5" }],
+    sales: { count: 3, total: "300" }, discounts: "0", tax: "14.29", refunds: { count: 1, total: "20" }, staff: [],
+  };
+  it("shows expected, counted and the difference in the shop's own time", () => {
+    const html = shiftHtml(report);
+    const text = html.replace(/<style>[^<]*<\/style>/, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    for (const part of ["Opened with 200.00", "Out: To the safe -50.00", "Given back -20.00", "Expected 430.00", "Counted 425.00", "Difference -5.00", "09:00", "22:00"]) expect(text).toContain(part);
+    expect(html).toContain("Garden &lt;1&gt;");
+  });
+  it("adds coins without losing a fils", () => {
+    expect(addNotes({ "0.1": "1", "0.2": "1", "0.005": "3", "100": "", "50": "2" })).toBe(100.315);
   });
 });
