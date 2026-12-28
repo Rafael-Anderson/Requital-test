@@ -25,5 +25,6 @@ import { LoyaltyModule } from '../loyalty/loyalty.module';
   ],
   controllers: [ReturnsController, MoneyBackController],
   providers: [ReturnsService, MoneyBackService],
+  exports: [ReturnsService],
 })
 export class ReturnsModule {}

@@ -150,6 +150,32 @@ export interface DraftConversionOptions {
   paymentLinkExpiresAt?: Date;
 }
 
+// A till bill that has been paid in full (pos/pos-payments.service.ts). Its lines,
+// prices, tax and discount were fixed when the first payment was taken, so nothing is
+// priced again here: the order must come to exactly what was paid.
+export interface PosSaleOptions {
+  tabId: number;
+  createdByUserId: number | null;
+  manualPaymentMethod: string;
+  currency: string;
+  taxInclusive: boolean;
+  total: string;
+  customer: { id: number; name: string; phone: string } | null;
+  discount: { id: number | null; code: string | null; amount: number } | null;
+  lines: {
+    name: string;
+    unitPrice: string;
+    autoDiscountAmount: string | null;
+    taxClassId: number | null;
+    taxRate: number;
+    note: string | null;
+  }[];
+  // Inside the order's transaction: lock the bill and check it is still waiting, then
+  // tie it to its order.
+  before: (conn: PoolConnection) => Promise<void>;
+  after: (conn: PoolConnection, orderId: number) => Promise<void>;
+}
+
 // The JSON object the order loaders select as udoraShopJson (mysql2 returns a
 // JSON value already parsed; a string is parsed defensively).
 function udoraShopOf(
@@ -491,9 +517,12 @@ export class OrdersService {
       // An admin custom order (draft orders). Everything here is optional and
       // only ever set by DraftOrdersService; a plain POST /orders never sets it.
       draft?: DraftConversionOptions;
+      // A sale at the till. Only ever set by PosPaymentsService.
+      pos?: PosSaleOptions;
     } = {},
   ) {
     const draft = options.draft;
+    const pos = options.pos;
     if (draft?.manualDiscountAmount !== undefined && dto.discountCode) {
       throw new BadRequestException(
         'Use either a discount code or a manual discount, not both',
@@ -518,22 +547,27 @@ export class OrdersService {
       );
     }
     const outletRows = await this.db.query<RowDataPacket[]>(
-      `SELECT id FROM outlet WHERE id = ? AND shopId = ?`,
+      `SELECT id, regionId FROM outlet WHERE id = ? AND shopId = ?`,
       [outletId, ctx.shopId],
     );
     if (outletRows.length === 0) {
       throw new BadRequestException('outletId is invalid for this shop');
     }
-    await this.branchRolesService.assertPermission(
-      ctx,
-      outletId,
-      'orders.manage',
-    );
+    // The till checked its own permission before it took the money.
+    if (!pos)
+      await this.branchRolesService.assertPermission(
+        ctx,
+        outletId,
+        'orders.manage',
+      );
     // Required. The region's validity is a
     // function of this shop's country, so it is checked here, not in the DTO.
-    const region = await this.regionsService.resolveForShop(ctx.shopId, dto, {
-      required: true,
-    });
+    // A sale at the till happened where the outlet is, if that is known.
+    const region = pos
+      ? { regionId: (outletRows[0].regionId as number | null) ?? null }
+      : await this.regionsService.resolveForShop(ctx.shopId, dto, {
+          required: true,
+        });
 
     const resolvedItems = await this.productsService.resolveOrderItems(
       ctx.shopId,
@@ -544,7 +578,7 @@ export class OrdersService {
         priceOverride: item.priceOverride,
       })),
     );
-    assertOrderWithinLimits(resolvedItems, options.sizeBaseline);
+    if (!pos) assertOrderWithinLimits(resolvedItems, options.sizeBaseline);
 
     const itemsData = resolvedItems.map(
       (
@@ -574,12 +608,23 @@ export class OrdersService {
           unitCost,
           taxClassId,
           taxRate,
+          note: null as string | null,
           // Filled once computeOrderTotals has apportioned the order-level
           // discount across the lines.
           taxAmount: null as string | null,
         };
       },
     );
+    pos?.lines.forEach((line, i) => {
+      Object.assign(itemsData[i], {
+        productName: line.name,
+        priceAtPurchase: line.unitPrice,
+        autoDiscountAmount: line.autoDiscountAmount,
+        taxClassId: line.taxClassId,
+        taxRate: line.taxRate,
+        note: line.note,
+      });
+    });
 
     // One read for both the default delivery fee and the tax settings. Tax is
     // now always needed (see the computeOrderTotals call below), so this is no
@@ -589,7 +634,13 @@ export class OrdersService {
          FROM shop WHERE id = ?`,
       [ctx.shopId],
     );
-    const shopSettings = shopRows[0];
+    const shopSettings = pos
+      ? {
+          ...shopRows[0],
+          currency: pos.currency,
+          taxInclusive: pos.taxInclusive,
+        }
+      : shopRows[0];
 
     // A caller-supplied fee (e.g. 0 for pickup) wins outright; otherwise
     // resolve and snapshot the shop's current default at creation time, same
@@ -611,7 +662,10 @@ export class OrdersService {
     } | null = null;
     let discountAmount = 0;
     let discountCodeSnapshot: string | undefined;
-    if (draft?.manualDiscountAmount !== undefined) {
+    if (pos) {
+      discountAmount = pos.discount?.amount ?? 0;
+      discountCodeSnapshot = pos.discount?.code ?? undefined;
+    } else if (draft?.manualDiscountAmount !== undefined) {
       // A staff discount on a custom order: a fixed amount (a percent is turned
       // into an amount by the draft pricer, on the same lines), capped at the
       // goods subtotal. It goes through computeOrderTotals below exactly like a
@@ -694,9 +748,14 @@ export class OrdersService {
       );
     });
 
+    if (pos && total !== roundMoney(Number(pos.total), orderCurrency)) {
+      throw new Error('A till bill does not match its order');
+    }
+
     // The shop's own limits: staff are warned, and may go over. A customer paying the
     // shop's link is never stopped here (the shop is told, see afterPayment).
-    const byCustomer = draft?.adminSource === 'payment_link';
+    // They are about deliveries and pickups on a day; a sale at the till is neither.
+    const byCustomer = Boolean(pos) || draft?.adminSource === 'payment_link';
     const overLimit = byCustomer
       ? []
       : await this.fulfilmentLimits.assertStaffMay(
@@ -724,16 +783,15 @@ export class OrdersService {
           dto.deliveryTimeSlot,
         );
 
-    const customer = await this.customersService.findOrCreateForOrder(
-      ctx.shopId,
-      {
-        name: dto.customerName,
-        phone: dto.customerPhone,
-        email: dto.customerEmail,
-      },
-    );
+    const customer: { id: number } | null = pos
+      ? pos.customer
+      : await this.customersService.findOrCreateForOrder(ctx.shopId, {
+          name: dto.customerName,
+          phone: dto.customerPhone,
+          email: dto.customerEmail,
+        });
 
-    const person = discount
+    const person = discount && customer
       ? await this.discountsService.customersWithSamePhone(
           ctx.shopId,
           discount,
@@ -747,7 +805,11 @@ export class OrdersService {
       total,
     );
 
+    const queueLoyaltyEarn =
+      Boolean(pos && customer) && (await this.loyaltyService.isLive(ctx.shopId));
+
     const orderId = await this.db.transaction(async (conn) => {
+      await pos?.before(conn);
       // Locks first, counts after (see PublicService.placeOrder).
       if (place) {
         await this.fulfilmentLimits.lockDay(conn, place);
@@ -804,7 +866,8 @@ export class OrdersService {
             })),
           -1,
           {
-            throwOnInsufficientStock: true,
+            // At the till the goods have already been handed over and paid for.
+            throwOnInsufficientStock: !pos,
             actorUserId: ctx.userId,
             collect: consumedRows,
           },
@@ -838,7 +901,7 @@ export class OrdersService {
                 // consumed anything: a deferred admin order consumes at confirm, and
                 // "nothing consumed" must read as a fact, not as LEGACY.
                 new Date(),
-                customer.id,
+                customer?.id ?? null,
                 dto.customerName,
                 dto.customerPhone,
                 dto.customerEmail ?? null,
@@ -854,12 +917,12 @@ export class OrdersService {
                 dto.channel ?? null,
                 // Only staff reach create() (POST /orders and draft conversion), so
                 // every order it writes is admin-made (orders/order-sources.ts).
-                'custom' satisfies OrderSource,
+                (pos ? 'pos' : 'custom') satisfies OrderSource,
                 dto.orderType ?? null,
                 deliveryFee,
-                discount?.id ?? null,
+                discount?.id ?? pos?.discount?.id ?? null,
                 discountCodeSnapshot ?? null,
-                discount ? discountAmount : null,
+                discount || pos?.discount ? discountAmount : null,
                 roundedTaxAmount,
                 total,
                 trackingToken,
@@ -885,13 +948,14 @@ export class OrdersService {
 
       if (itemsData.length > 0) {
         const placeholders = itemsData
-          .map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
           .join(', ');
         await conn.query(
-          `INSERT INTO orderitem (orderId, productId, productName, variantId, variantLabel, quantity, priceAtPurchase, autoDiscountAmount, unitCost, taxClassId, taxRate, taxAmount)
+          `INSERT INTO orderitem (orderId, note, productId, productName, variantId, variantLabel, quantity, priceAtPurchase, autoDiscountAmount, unitCost, taxClassId, taxRate, taxAmount)
            VALUES ${placeholders}`,
           itemsData.flatMap((d) => [
             newOrderId,
+            d.note,
             d.productId,
             d.productName,
             d.variantId,
@@ -919,6 +983,24 @@ export class OrdersService {
           `UPDATE \`order\` SET overLimit = 'staff' WHERE id = ? AND shopId = ?`,
           [newOrderId, ctx.shopId],
         );
+      }
+      if (pos) {
+        await conn.query(
+          `UPDATE \`order\` SET status = 'delivered', paymentStatus = 'paid', posTabId = ?,
+                  createdByUserId = ?, adminSource = 'pos', manualPaymentMethod = ?
+            WHERE id = ? AND shopId = ?`,
+          [
+            pos.tabId,
+            pos.createdByUserId,
+            pos.manualPaymentMethod,
+            newOrderId,
+            ctx.shopId,
+          ],
+        );
+        await this.redeemForTill(conn, pos, newOrderId);
+        if (queueLoyaltyEarn)
+          await this.loyaltyService.enqueueEarn(conn, ctx.shopId, newOrderId);
+        await pos.after(conn, newOrderId);
       }
       if (draft) {
         await conn.query(
@@ -950,7 +1032,7 @@ export class OrdersService {
           conn,
           discount,
           newOrderId,
-          customer.id,
+          customer?.id ?? null,
         );
       }
 
@@ -972,6 +1054,8 @@ export class OrdersService {
     // A card-link custom order is announced only once its payment session
     // exists, exactly like a storefront card checkout (DraftPayService).
     if (draft?.deferNotifications) return order;
+    // The customer is standing in the shop, with a receipt.
+    if (pos) return order;
 
     // Not awaited, deliberately — see the matching comment on the storefront
     // checkout path (PublicService.createOrder) for why: a slow or down
@@ -988,6 +1072,22 @@ export class OrdersService {
       });
 
     return order;
+  }
+
+  // The code was good when the bill was locked and the money has been taken. If its last
+  // use went to somebody else in between, the sale stands and only the count is over.
+  private async redeemForTill(
+    conn: PoolConnection,
+    pos: PosSaleOptions,
+    orderId: number,
+  ) {
+    if (!pos.discount?.id) return;
+    await this.discountsService.redeem(
+      conn,
+      { id: pos.discount.id, usageLimit: null },
+      orderId,
+      pos.customer?.id ?? null,
+    );
   }
 
   // Editable up to the point fulfillment is effectively done — matches the

@@ -212,6 +212,14 @@ export const FEATURE_KEYS = {
     default: false,
     description: 'Rider accounts and order offers for the shop’s own riders',
   },
+  // The till, tables and kitchen screens (pos/*). Off until the platform turns it on
+  // for a shop; the shop then chooses its mode. Selling already done stays readable
+  // as normal orders when it is switched off again.
+  point_of_sale: {
+    source: 'table',
+    default: false,
+    description: 'Point of sale: sell in the shop, tables and kitchen screens',
+  },
   // Lets one shop turn Arabic on while the platform switch "arabic_texts_approved" is
   // still off, for a test. Consumer: translations/arabic-access.service.ts.
   arabic_early_access: {

@@ -11,6 +11,7 @@ export const ORDER_SOURCES = [
   { key: "shopify", label: "Shopify", tag: "Shopify", tone: "accent", icon: "store", channel: "shopify" },
   { key: "udora", label: "Udora", tag: "Udora", tone: "accent", icon: "store", channel: "udora" },
   { key: "noon", label: "noon", tag: "noon", tone: "accent", icon: "store", channel: "noon" },
+  { key: "pos", label: "Point of sale", tag: "Till", tone: "neutral", icon: "till", channel: null },
 ] as const;
 
 export type OrderSource = (typeof ORDER_SOURCES)[number]["key"];

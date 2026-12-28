@@ -66,6 +66,14 @@ export const ORDER_SOURCES = [
     icon: 'store',
     channel: 'noon',
   },
+  {
+    key: 'pos',
+    label: 'Point of sale',
+    tag: 'Till',
+    tone: 'neutral',
+    icon: 'till',
+    channel: null,
+  },
 ] as const;
 
 export type OrderSource = (typeof ORDER_SOURCES)[number]['key'];

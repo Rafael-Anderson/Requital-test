@@ -1,0 +1,104 @@
+# Point of sale
+
+A screen to sell in the shop. Off for every shop: the platform turns on the `point_of_sale` feature, one shop at a time. Two modes, chosen by the shop: **Counter** (no tables, for flower and gift shops) and **Restaurant** (tables and a kitchen).
+
+Status is at the end of this file.
+
+## The one idea
+
+While staff are still adding things, it is a **bill**. When it is paid in full, the bill becomes **one normal order** with the source "Point of sale". There is no second copy of products, prices, tax, discounts, stock, recipes, customers, branches, staff or reports.
+
+| Bill (new) | Order (existing) |
+|---|---|
+| open, on hold, on a table | does not exist yet |
+| the last payment is recorded | created once, already delivered and paid |
+| never counted in sales | counted like any other sale, returned with the normal return |
+
+Stock leaves when the bill is paid. If the shelf says zero but the item is in the cashier's hand, the till warns and staff may sell anyway. That choice is in the activity log.
+
+## Prices and money
+
+- The till sends products and quantities, never a price. The server prices each line when it is added, with the same function as every other order.
+- The first payment locks the bill: lines, discount, tax and total are saved with it. The order is made from that saved copy, so it always equals what was paid.
+- Every payment has its own key from the till. Sending it twice records it once. The order carries the bill's id under a unique key, so one bill can never make two orders.
+- Amounts are in the shop's own currency and are never added across currencies.
+
+## Two people on one bill
+
+The till never sends "the bill now looks like this". It sends small steps: "add this", "one more of that", each with its own key. The server applies each step once, in order, under a lock on the bill. Two waiters adding at the same moment both get their items, and a step sent twice counts once.
+
+## When the internet drops
+
+In plain words:
+
+- The till shows a clear "No internet" bar. Everything already typed stays on the screen, also after the page is closed and opened again on the same device.
+- **You can go on** choosing products, changing quantities, writing notes and holding orders. They are sent by themselves when the internet is back.
+- **You cannot** take a payment, refund, send to the kitchen or close the till. The price, stock, discount and order number come from the server. Taking money without it could mean a wrong price, a sale recorded twice, or a till that does not add up.
+- If a customer cannot wait: write the sale on paper, and enter it when the internet is back.
+
+Selling fully offline is possible later, but it needs a program on the tablet, prices kept on the device, and rules for what happens when two tills sell the last item.
+
+## Who can do what
+
+| | Sell | Discount | Refund | Till report | Floor plan, settings |
+|---|---|---|---|---|---|
+| Owner, admin, manager | yes | any | yes | all | yes |
+| Branch manager, order manager | yes | any | yes | own branch (order manager: all) | no |
+| Cashier | yes | up to the limit the owner sets (0 until then) | only if the owner allows it | own shift | no |
+| Waiter (stage 3) | takes orders; payments only if the owner allows it | no | no | no | no |
+| Kitchen (stage 4) | sees only the kitchen screen | | | | |
+
+Every payment, removed payment, discount, refund, cash movement, removed item and cancelled bill is in the activity log.
+
+## Stages
+
+1. **The till.** Product tiles, search, categories, barcode, options, notes, customer, discount, hold and reopen, cash with change, card, split payment, receipt, refund.
+2. **Opening and closing.** Tills per branch, opening cash, cash in and out with a reason, counting, difference per payment method, day report.
+3. **Restaurant.** Floor plan, tables, move and join, courses, set menus and extras, split the bill, service charge.
+4. **Kitchen and bar.** Screens per station, new items ring, ready, changes and cancellations, waiting time, orders from delivery apps if wanted.
+5. **Guests.** QR code per table, table booking on the website, kiosk. English and Arabic.
+6. **Price lists**, such as VIP.
+
+## Card machines
+
+The first version is "paid on the shop's own card machine": staff take the payment on the machine and record it, with the slip number if they like. Requital does not talk to the machine.
+
+Machines and banks used in the UAE that could be connected later. "Public" means we found public documents for programmers.
+
+| Company | What its own pages say | Public | Next step |
+|---|---|---|---|
+| Network International (N-Genius) | Tills can connect to its machines through a cloud connection or a cable ([source](https://www.network.ae/en/merchant-solutions/in-person-payments/integrated-payments)) | no | ask their integration team |
+| Mashreq (NEOPAY) | A "Retail Integration Solution" that puts the payment inside the till software ([source](https://www.mashreq.com/en/uae/neobiz/banking-solution/daily-banking-solutions/merchant-solutions/retail-integration-solution/)) | no | ask through a Mashreq account |
+| Magnati, Geidea | Both sell machines in the UAE; Geidea works with Magnati there ([source](https://zawya.com/en/press-release/companies-news/leading-saudi-fintech-geidea-announces-strategic-expansion-into-uae-with-magnati-partnership-p9dlt8j6)). We found no till documents | no | ask both |
+| Adyen | Public Terminal API ([source](https://docs.adyen.com/point-of-sale/design-your-integration/terminal-api/)); its pages list the UAE ([source](https://docs.adyen.com/point-of-sale/what-we-support/supported-languages)) | yes | confirm UAE terms for small shops |
+| Tabby | Pay later at the counter with a QR code on the screen ([source](https://docs.tabby.ai/offline-payment-methods/pos-integration)) | yes | easiest first step: Requital already works with Tabby |
+| Nomod | Tap to Pay inside its own app ([source](https://nomod.com/docs/payment-methods/tap-to-pay)); no way found to start it from another till | no | ask Nomod |
+| Stripe Terminal | We did not find the UAE in its list of countries ([source](https://docs.stripe.com/terminal/payments/regional)) | yes | check again later |
+
+Suggested order: Tabby at the counter, then Network International, because it is a big UAE provider that says tills can connect.
+
+## Printing
+
+Receipts and kitchen tickets print from the browser on 80 mm paper, with any printer the device knows. The browser shows its print window each time. Desktop Chrome can skip that window when it is started in kiosk printing mode.
+
+Printing straight to the printer, and opening the cash drawer by itself, would need:
+
+- a network receipt printer with its own web connection, for example an Epson TM model with ePOS ([source](https://download4.epson.biz/sec_pubs/pos/reference_en/epos_js/index.html)), on the same Wi-Fi as the tablet;
+- a certificate on the printer, because a secure page may not talk to an insecure one, or a small helper (our phone app, or a box in the shop);
+- a printer setup page per branch, and a test on the real printer.
+
+## What an accountant must confirm
+
+We do not claim that any tax or receipt rule is met.
+
+- whether the 80 mm receipt is enough as a tax document, what it must be called and what it must show;
+- how a service charge is taxed, and whether the shop may add one;
+- whether cash totals may be rounded, and how (the till does not round);
+- the paper a customer must get for a refund;
+- how long receipts and closing reports must be kept;
+- set menus that mix items with different tax;
+- what e-invoicing will ask of tills.
+
+## Status
+
+- Stage 1: in this change.

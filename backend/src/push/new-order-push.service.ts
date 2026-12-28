@@ -23,7 +23,7 @@ const STAFF = `'admin', 'manager', 'branch', 'order_manager', 'cashier'`;
 // Sold on somebody else's platform, with their deadline. Shopify is the shop's own.
 const MARKETPLACES: ReadonlyMap<string, string> = new Map(
   ORDER_SOURCES.filter(
-    (s) => !['website', 'custom', 'shopify'].includes(s.key),
+    (s) => !['website', 'custom', 'shopify', 'pos'].includes(s.key),
   ).map((s) => [s.key, s.label]),
 );
 

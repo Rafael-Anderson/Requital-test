@@ -129,6 +129,8 @@ export interface OrderRow {
   // 1 = sent to pay online and not paid: not an order yet (payments.md).
   awaitingPayment: boolean;
   onlinePaidAt: Date | null;
+  // The till bill this order was made from.
+  posTabId: number | null;
 }
 
 export interface MapsErrorLogRow {
@@ -2668,4 +2670,81 @@ export interface HealthoutcomeRow {
   shopId: number;
   ok: boolean;
   createdAt: Date;
+}
+
+export interface PossettingRow {
+  shopId: number;
+  mode: string;
+  cashierMaxDiscountPercent: number;
+  cashierCustomItems: boolean;
+  cashierRefunds: boolean;
+  receiptFooter: string | null;
+  updatedAt: Date;
+}
+
+export interface PostabRow {
+  id: number;
+  shopId: number;
+  outletId: number;
+  clientKey: string;
+  status: string;
+  label: string | null;
+  customerId: number | null;
+  discountKind: string | null;
+  discountValue: string | null;
+  discountCode: string | null;
+  discountReason: string | null;
+  discountCapPercent: number | null;
+  currency: string;
+  billJson: unknown;
+  version: number;
+  createdByUserId: number | null;
+  closedByUserId: number | null;
+  closedAt: Date | null;
+  cancelReason: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface PostablineRow {
+  id: number;
+  tabId: number;
+  clientKey: string;
+  productId: number;
+  variantId: number | null;
+  customName: string | null;
+  name: string;
+  variantLabel: string | null;
+  quantity: number;
+  unitPrice: string;
+  autoDiscountAmount: string | null;
+  autoCombinable: boolean | null;
+  taxClassId: number | null;
+  taxRate: number;
+  note: string | null;
+  createdByUserId: number | null;
+  createdAt: Date;
+  removedAt: Date | null;
+  removedByUserId: number | null;
+}
+
+export interface PospaymentRow {
+  id: number;
+  shopId: number;
+  outletId: number;
+  tabId: number;
+  clientKey: string;
+  kind: string;
+  method: string;
+  amount: string | null;
+  tendered: string | null;
+  changeGiven: string | null;
+  currency: string;
+  reference: string | null;
+  returnId: number | null;
+  userId: number | null;
+  createdAt: Date;
+  removedAt: Date | null;
+  removedByUserId: number | null;
+  removedReason: string | null;
 }
