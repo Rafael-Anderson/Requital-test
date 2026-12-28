@@ -290,8 +290,8 @@ export default function TeamSection({
               An admin nobody else can remove or change. One per shop. Only the Owner can hand it to another admin.
             </dd>
           </div>
-          {(["admin", "manager", "branch", "order_manager", "cashier", "waiter", "viewer", "rider"] as UserRole[])
-            .filter((r) => (r !== "rider" || ridersOn) && (r !== "waiter" || tillOn))
+          {(["admin", "manager", "branch", "order_manager", "cashier", "waiter", "kitchen", "viewer", "rider"] as UserRole[])
+            .filter((r) => (r !== "rider" || ridersOn) && (!["waiter", "kitchen"].includes(r) || tillOn))
             .map((r) => (
               <div key={r}>
                 <dt className="text-sm font-semibold">{STAFF_ROLE_LABELS[r]}</dt>

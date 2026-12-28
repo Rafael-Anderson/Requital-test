@@ -235,6 +235,7 @@ const SETTINGS: SettingEntry[] = [
   { label: "Till mode", page: "/settings/selling/point-of-sale", keywords: "pos restaurant counter tables floor plan" },
   { label: "Service charge", page: "/settings/selling/point-of-sale", keywords: "pos restaurant percent tip" },
   { label: "Set menus and questions", page: "/settings/selling/point-of-sale", keywords: "pos menu choices extras sides cooked" },
+  { label: "Kitchen and bar screens", page: "/settings/selling/point-of-sale", keywords: "pos restaurant kds display station ticket late minutes delivery apps" },
   { label: "Waiter payments", page: "/settings/selling/point-of-sale", keywords: "pos restaurant staff" },
   { label: "Receipt text", page: "/settings/selling/point-of-sale", keywords: "pos till footer paper print 80 mm" },
   { label: "Staff accounts", page: "/settings/users", keywords: "invite user users roles permissions branch role cashier manager rider owner password switch off" },

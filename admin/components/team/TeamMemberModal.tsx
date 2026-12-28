@@ -21,11 +21,13 @@ import SegmentedToggle from "@/components/ui/SegmentedToggle";
 import Toggle from "@/components/ui/Toggle";
 import { useToast } from "@/components/ui/Toast";
 
-const ORDER: UserRole[] = ["cashier", "waiter", "rider", "branch", "order_manager", "viewer", "manager", "admin"];
+const ORDER: UserRole[] = ["cashier", "waiter", "kitchen", "rider", "branch", "order_manager", "viewer", "manager", "admin"];
 // Only an admin may give these.
 const ADMIN_ONLY: UserRole[] = ["manager", "admin"];
-const ONE_BRANCH: UserRole[] = ["branch", "cashier", "waiter"];
-const PHONE_ONLY: UserRole[] = ["rider", "cashier", "waiter"];
+const ONE_BRANCH: UserRole[] = ["branch", "cashier", "waiter", "kitchen"];
+const PHONE_ONLY: UserRole[] = ["rider", "cashier", "waiter", "kitchen"];
+// They work at the point of sale only.
+const TILL_ONLY: UserRole[] = ["waiter", "kitchen"];
 
 const ids = (list: string[]) => list.map(Number);
 
@@ -76,7 +78,7 @@ export default function TeamMemberModal({
   const [error, setError] = useState<string | null>(null);
 
   const roles = ORDER.filter(
-    (r) => (viewerIsAdmin || !ADMIN_ONLY.includes(r)) && (r !== "rider" || ridersOn || member?.role === "rider") && (r !== "waiter" || tillOn || member?.role === "waiter"),
+    (r) => (viewerIsAdmin || !ADMIN_ONLY.includes(r)) && (r !== "rider" || ridersOn || member?.role === "rider") && (!TILL_ONLY.includes(r) || tillOn || member?.role === r),
   );
   const delivers = role === "rider" || canDeliver;
   const needsBranch = ONE_BRANCH.includes(role);
@@ -222,7 +224,7 @@ export default function TeamMemberModal({
               value={role}
               onChange={(v) => {
                 setRole(v as UserRole);
-                if (v === "rider" || v === "waiter") setCanDeliver(false);
+                if (v === "rider" || TILL_ONLY.includes(v as UserRole)) setCanDeliver(false);
               }}
               options={roles.map((r) => ({ value: r, label: STAFF_ROLE_LABELS[r] }))}
             />
@@ -239,7 +241,7 @@ export default function TeamMemberModal({
           />
         )}
 
-        {role !== "rider" && role !== "waiter" && (ridersOn || canDeliver) && (
+        {role !== "rider" && !TILL_ONLY.includes(role) && (ridersOn || canDeliver) && (
           <div className="flex items-start justify-between gap-4 rounded-xl border border-border p-3.5 dark:border-white/10">
             <div>
               <p className="text-sm font-semibold">Can also deliver</p>

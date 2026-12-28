@@ -38,7 +38,10 @@ test.beforeAll(async () => {
 });
 
 // The other files that share this shop sell at a counter.
-test.afterAll(() => api('/pos/settings', { method: 'PUT', body: JSON.stringify({ mode: 'counter', serviceChargePercent: 0 }) }, shop.session));
+test.afterAll(async () => {
+  await api('/pos/stations', { method: 'PUT', body: JSON.stringify({ stations: [] }) }, shop.session);
+  await api('/pos/settings', { method: 'PUT', body: JSON.stringify({ mode: 'counter', serviceChargePercent: 0 }) }, shop.session);
+});
 
 async function floor(page: Page) {
   await page.context().addCookies(
@@ -103,4 +106,46 @@ test('moves a table and takes an order on a phone', async ({ page }) => {
   await page.getByRole('button', { name: 'Tables', exact: true }).click();
   await expect(table(page, '2')).toHaveAttribute('data-state', 'ordered');
   await expect(table(page, '1')).toHaveAttribute('data-state', 'free');
+});
+
+test('the kitchen gets what the waiter sends, marks it ready, and the waiter is told', async ({ page }) => {
+  await api('/pos/stations', { method: 'PUT', body: JSON.stringify({ stations: [{ name: 'Kitchen', takesRest: true, collectionIds: [] }] }) }, shop.session);
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await floor(page);
+  const kitchen = await page.context().newPage();
+  await kitchen.setViewportSize({ width: 390, height: 844 });
+  await kitchen.goto(`${ADMIN_URL}/pos/kitchen`);
+  await expect(kitchen.getByText('Nothing to make')).toBeVisible({ timeout: 60_000 });
+
+  await table(page, '2').click();
+  await page.getByTestId('till-products').getByRole('button', { name: new RegExp(`^${soup}`) }).click();
+  await page.getByTestId('till-send').click();
+  await expect(page.getByTestId('floor')).toBeVisible();
+  const card = kitchen.getByTestId('ticket');
+  await expect(card).toContainText('Table 2');
+  await expect(card.getByRole('button', { name: new RegExp(soup) })).toBeVisible();
+
+  // Marked without internet: it shows at once and goes out later.
+  await kitchen.context().setOffline(true);
+  await card.getByRole('button', { name: 'All ready' }).click();
+  await expect(card).toHaveCount(0);
+  await expect(kitchen.getByRole('status')).toContainText('No internet');
+  await kitchen.context().setOffline(false);
+  await page.getByRole('button', { name: /^Ready to bring, 1/ }).click();
+  await expect(page.getByTestId('ready-ticket')).toContainText('Table 2');
+  await page.getByRole('button', { name: 'Brought to the table' }).click();
+  await expect(page.getByTestId('ready-ticket')).toHaveCount(0);
+
+  // Taking off what was sent asks first, and the cook sees it.
+  await page.keyboard.press('Escape');
+  await table(page, '2').click();
+  await page.getByTestId('till-products').getByRole('button', { name: new RegExp(`^${soup}`) }).click();
+  await page.getByTestId('till-send').click();
+  await expect(card).toContainText('Table 2');
+  await table(page, '2').click();
+  await page.getByRole('button', { name: new RegExp(`^One less ${soup}`) }).click();
+  await page.getByRole('button', { name: 'Take off', exact: true }).click();
+  await expect(card).toContainText('Changed');
+  await card.getByRole('button', { name: 'Seen' }).click();
+  await expect(card).toHaveCount(0);
 });

@@ -1331,7 +1331,7 @@ export interface ScanCommitResult {
   total: number;
 }
 
-export type UserRole = "admin" | "manager" | "branch" | "order_manager" | "viewer" | "cashier" | "waiter" | "rider";
+export type UserRole = "admin" | "manager" | "branch" | "order_manager" | "viewer" | "cashier" | "waiter" | "kitchen" | "rider";
 
 export const STAFF_ROLE_LABELS: Record<UserRole, string> = {
   admin: "Admin",
@@ -1341,6 +1341,7 @@ export const STAFF_ROLE_LABELS: Record<UserRole, string> = {
   viewer: "Viewer",
   cashier: "Cashier",
   waiter: "Waiter",
+  kitchen: "Kitchen",
   rider: "Rider",
 };
 
@@ -1356,6 +1357,8 @@ export const STAFF_ROLE_DESCRIPTIONS: Record<UserRole, string> = {
     "One branch only: sees and moves its orders, creates orders at your prices and takes payment. No price changes, reports, refunds or settings.",
   waiter:
     "One branch only, and only the tables at the point of sale: takes orders, moves and splits tables. Takes payment only if you allow it. No prices, discounts, customers or reports.",
+  kitchen:
+    "One branch only, and only the kitchen and bar screen: sees what to make and marks it ready. No prices, customers, payments or reports.",
   rider: "Delivers orders. Sees only the delivery screens on their phone, never the shop panel.",
 };
 

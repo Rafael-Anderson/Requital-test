@@ -3,7 +3,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ChevronDown, CloudOff, LayoutGrid, Moon, Printer, ReceiptText, RefreshCw, Search, Sun, Tags, X, Check, TicketCheck, Banknote, LogOut, UserRound } from "lucide-react";
+import { ArrowLeft, ChevronDown, CloudOff, LayoutGrid, Moon, Printer, ReceiptText, RefreshCw, Search, Sun, Tags, X, Check, TicketCheck, Banknote, BellRing, ChefHat, Ellipsis, LogOut, UserRound } from "lucide-react";
 import AppLoading from "@/components/AppLoading";
 import ScanButton from "@/components/BarcodeCamera";
 import Money from "@/components/Money";
@@ -12,6 +12,7 @@ import BillPanel from "@/components/pos/BillPanel";
 import { OpenTill } from "@/components/pos/Drawer";
 import FloorView from "@/components/pos/FloorView";
 import PayScreen from "@/components/pos/PayScreen";
+import ReadySheet from "@/components/pos/ReadySheet";
 import ProductGrid from "@/components/pos/ProductGrid";
 import { CustomerSheet, CustomItemSheet, DiscountSheet, NoteSheet, OptionsSheet } from "@/components/pos/sheets";
 import { CHOICE, FIELD, RoundButton, chosen } from "@/components/pos/parts";
@@ -25,13 +26,16 @@ import { ApiError, pos } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { sameCode } from "@/lib/barcode";
 import { confirmDialog, promptDialog } from "@/lib/dialogs";
+import { ticketTitle } from "@/lib/kitchen";
+import { playOrderSound } from "@/lib/notification-sound";
 import { useOutletFilter } from "@/lib/outlet-context";
 import { printHtml } from "@/lib/print-html";
 import { receiptHtml } from "@/lib/pos-receipt";
-import type { PosCatalogue, PosPlan, PosProduct, PosStart, PosTab } from "@/lib/pos-types";
+import { courseName, type PosCatalogue, type PosPlan, type PosProduct, type PosStart, type PosTab } from "@/lib/pos-types";
 import { useTheme } from "@/lib/theme";
-import { billOf, findCode, noAnswer, searchProducts, Till, type Bill } from "@/lib/till";
+import { billOf, findCode, hasUnsent, noAnswer, searchProducts, Till, type Bill } from "@/lib/till";
 import { useDrawer } from "@/lib/useDrawer";
+import { useReady } from "@/lib/useReady";
 import { usePhone } from "@/lib/usePhone";
 
 const PLACE = "requital_till_branch";
@@ -144,7 +148,7 @@ export default function TillApp() {
 
 type Open =
   | { is: "options"; product: PosProduct }
-  | { is: "customer" | "discount" | "custom" | "bills" | "branch" | "categories" | "me" }
+  | { is: "customer" | "discount" | "custom" | "bills" | "branch" | "categories" | "me" | "ready" }
   | { is: "note"; line: string }
   | null;
 
@@ -172,6 +176,15 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
   const [dialog, setDialog] = useState<TableDialog>(null);
   const [course, setCourse] = useState<number | null>(null);
   const { plan, planFailed, loadPlan } = usePlan(outletId, restaurant);
+
+  // Screens in the kitchen: without one nothing is sent and nothing below shows.
+  const cooks = start.stations.length > 0 && start.can.orders;
+  const [asking, setAsking] = useState(false);
+  const ready = useReady(outletId, cooks, (tickets) => {
+    playOrderSound();
+    toast(`Ready to bring: ${tickets.map(ticketTitle).join(", ")}`);
+    void till.refresh();
+  });
 
   useEffect(() => {
     till.start({
@@ -251,6 +264,24 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
     }
   }
 
+  async function askKitchen(work: () => Promise<void>, said: string) {
+    setAsking(true);
+    try {
+      await work();
+      toast(said);
+    } catch (err) {
+      toast(noAnswer(err) ? "No answer. Try again when the internet is back." : (err as Error).message, "error");
+    } finally {
+      setAsking(false);
+    }
+  }
+  const sendToKitchen = () =>
+    askKitchen(async () => {
+      await till.toKitchen(bill.key);
+      if (!bill.atTable) return;
+      toFloor();
+    }, "Sent to the kitchen");
+
   function toFloor() {
     till.fresh();
     setShowBill(false);
@@ -264,8 +295,12 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
     setCourse(null);
     setOnFloor(false);
   }
+  function leaveTable() {
+    if (cooks && bill.atTable && hasUnsent(bill)) toast(`${tableNames(bill)}: not everything is sent to the kitchen yet.`);
+    toFloor();
+  }
   async function hold() {
-    if (bill.atTable) return toFloor();
+    if (bill.atTable) return leaveTable();
     const label = await promptDialog({ title: "Hold this bill", message: "A name to find it again, if you like", defaultValue: bill.label ?? "", confirmLabel: "Hold", placeholder: "For example: Sara, blue car" });
     if (label === null) return;
     if (label.trim() !== (bill.label ?? "")) till.label(label.trim());
@@ -295,6 +330,12 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
     void till.loadCatalogue();
   }
 
+  async function change(line: string, by: number) {
+    const now = bill.lines.find((l) => l.key === line);
+    if (cooks && now && by < 0 && now.quantity + by < now.sent && !(await confirmDialog({ title: `Take off ${now.name}?`, message: now.served > 0 ? "It was already brought to the guest." : "The kitchen already has it. They see that it is taken off.", confirmLabel: "Take off", destructive: true }))) return;
+    till.change(line, by);
+  }
+
   const panel = (top?: React.ReactNode) => (
     <BillPanel
       bill={bill}
@@ -302,7 +343,7 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
       currency={currency}
       offline={state.offline}
       top={top}
-      onChange={(line, by) => till.change(line, by)}
+      onChange={(line, by) => void change(line, by)}
       onNote={(line) => setOpen({ is: "note", line })}
       onCustomer={() => setOpen({ is: "customer" })}
       onDiscount={() => setOpen({ is: "discount" })}
@@ -313,9 +354,15 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
       course={course}
       onCourse={bill.atTable ? setCourse : undefined}
       onTable={() => setDialog({ is: "menu" })}
+      kitchen={cooks ? { busy: asking, onSend: () => void sendToKitchen(), onCall: (c) => void askKitchen(() => till.callCourse(c, bill.key), `The kitchen starts the ${courseName(c).toLowerCase()}`) } : undefined}
     />
   );
 
+  const places = [
+    ...(start.can.till ? [{ label: "The till: cash and closing", icon: Banknote, href: "/pos/till" }] : []),
+    ...(start.can.sales ? [{ label: "Finished sales", icon: TicketCheck, href: "/pos/sales" }] : []),
+    ...(start.can.kitchen && start.stations.length ? [{ label: "Kitchen screen", icon: ChefHat, href: "/pos/kitchen" }] : []),
+  ];
   const categories = catalogue?.categories ?? [];
   const units = bill.lines.reduce((n, l) => n + (l.parent ? 0 : l.quantity), 0);
   const close = () => setOpen(null);
@@ -326,7 +373,7 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
     <div className="flex h-dvh flex-col overflow-hidden bg-page text-text-primary dark:bg-zinc-950 dark:text-zinc-50" data-testid="till">
       <header className="flex min-h-16 shrink-0 items-center gap-1 border-b border-border bg-white px-2 pt-[env(safe-area-inset-top)] dark:border-white/10 dark:bg-zinc-900">
         {restaurant && !onFloor ? (
-          <RoundButton label="Back to the tables" icon={ArrowLeft} onClick={toFloor} />
+          <RoundButton label="Back to the tables" icon={ArrowLeft} onClick={leaveTable} />
         ) : start.can.till ? (
           <RoundButton label="Leave the till" icon={ArrowLeft} onClick={() => router.push("/")} />
         ) : (
@@ -341,9 +388,13 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
         </div>
         <div className="ms-auto flex shrink-0">
           {!onFloor && <ScanButton label="Scan with the camera" title="Scan products" keep onCode={scan} className="hidden size-12 cursor-pointer items-center justify-center rounded-[14px] md:flex" />}
+          {cooks && <RoundButton label="Ready to bring" icon={BellRing} badge={ready.list.length} tone={ready.list.length ? "tint" : "plain"} onClick={() => setOpen({ is: "ready" })} />}
           <RoundButton label="Bills on hold" icon={ReceiptText} badge={others.length} onClick={() => setOpen({ is: "bills" })} />
-          {start.can.till && <RoundButton label="The till: cash and closing" icon={Banknote} onClick={() => router.push("/pos/till")} />}
-          {start.can.sales && <RoundButton label="Finished sales" icon={TicketCheck} onClick={() => router.push("/pos/sales")} />}
+          {phone && places.length > 1 ? (
+            <RoundButton label="More" icon={Ellipsis} onClick={() => setOpen({ is: "me" })} />
+          ) : (
+            places.map((p) => <RoundButton key={p.href} label={p.label} icon={p.icon} onClick={() => router.push(p.href)} />)
+          )}
           <RoundButton label={isDark ? "Light colours" : "Dark colours"} icon={isDark ? Sun : Moon} onClick={() => setTheme(!isDark)} className="max-md:hidden" />
         </div>
       </header>
@@ -364,6 +415,7 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
           failed={planFailed}
           bills={tableBills}
           canPlan={start.can.floor}
+          kitchen={cooks}
           currency={currency}
           onRetry={loadPlan}
           onTakeaway={() => takeOrder()}
@@ -507,18 +559,37 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
       )}
       <TableDialogs till={till} plan={plan} bill={bill} tableBills={tableBills} can={start.can} currency={currency} dialog={dialog} onDialog={setDialog} onOpened={() => { setCourse(null); setOnFloor(false); }} onCleared={(b) => void throwAway(b)} onCustomer={() => setOpen({ is: "customer" })} />
       {open?.is === "me" && (
-        <Sheet title={user?.name ?? "My account"} subtitle="Waiter" onClose={close}>
+        <Sheet title={start.can.till ? "Point of sale" : (user?.name ?? "My account")} subtitle={start.can.till ? undefined : "Waiter"} onClose={close}>
           <div className="space-y-2 px-1 pb-4">
+            {places.map((p) => (
+              <button key={p.href} type="button" onClick={() => router.push(p.href)} className={PLAIN}>
+                <p.icon className="size-5" aria-hidden="true" />
+                {p.label}
+              </button>
+            ))}
             <button type="button" onClick={() => setTheme(!isDark)} className={PLAIN}>
               {isDark ? <Sun className="size-5" aria-hidden="true" /> : <Moon className="size-5" aria-hidden="true" />}
               {isDark ? "Light colours" : "Dark colours"}
             </button>
-            <button type="button" onClick={() => void logout()} className={PLAIN}>
-              <LogOut className="size-5" aria-hidden="true" />
-              Sign out
-            </button>
+            {!start.can.till && (
+              <button type="button" onClick={() => void logout()} className={PLAIN}>
+                <LogOut className="size-5" aria-hidden="true" />
+                Sign out
+              </button>
+            )}
           </div>
         </Sheet>
+      )}
+      {open?.is === "ready" && (
+        <ReadySheet
+          list={ready.list}
+          stations={start.stations}
+          onServed={async (t) => {
+            await ready.served(t);
+            void till.refresh();
+          }}
+          onClose={close}
+        />
       )}
       {open?.is === "customer" && (
         <CustomerSheet

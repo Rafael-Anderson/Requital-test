@@ -20,6 +20,7 @@ import { createLogger } from '../common/logging/logger';
 import type { TenantContext } from '../common/tenant-context';
 import { sumMinor, type Bill } from './pos-bill';
 import { PosAccessService } from './pos-access.service';
+import { PosKitchenService } from './pos-kitchen.service';
 import { PosShiftsService } from './pos-shifts.service';
 import { PosTabsService, posProblem, toBillLine } from './pos-tabs.service';
 import type { PosPaymentDto, PosRefundDto } from './pos.dto';
@@ -40,6 +41,7 @@ export class PosPaymentsService {
     private readonly access: PosAccessService,
     private readonly tabs: PosTabsService,
     private readonly shifts: PosShiftsService,
+    private readonly kitchen: PosKitchenService,
     private readonly orders: OrdersService,
     private readonly returns: ReturnsService,
     private readonly auditLog: AuditLogService,
@@ -198,6 +200,10 @@ export class PosPaymentsService {
         }
       : null;
     const methods = [...new Set(payments.map((p) => p.method))];
+    const routes = await this.kitchen.routes(
+      ctx.shopId,
+      bill.lines.map((l) => l.productId),
+    );
     try {
       await this.orders.create(
         ctx,
@@ -255,6 +261,8 @@ export class PosPaymentsService {
                 `UPDATE postab SET status = 'paid' WHERE id = ? AND shopId = ? AND status = 'closing'`,
                 [tab.id, ctx.shopId],
               );
+              // Paid at the counter: whatever the kitchen does not know yet goes now.
+              await this.kitchen.sendIn(conn, tab, routes, ctx.userId, true);
             },
           },
         },

@@ -54,6 +54,8 @@ export const newKey = () =>
 export const noAnswer = (err: unknown) => !(err instanceof ApiError) || err.status >= 500 || [401, 408, 429].includes(err.status);
 const round = (n: number, currency: string) => Number(n.toFixed(currencyDecimals(currency)));
 
+const UNSENT = { sent: 0, ready: 0, served: 0, later: false };
+
 /** The bill as this till sees it: what the server said, plus what was not sent yet. */
 export function billOf(key: string, tab: PosTab | undefined, waiting: Waiting[], currency: string, servicePercent = 0): Bill {
   const mine = waiting.filter((w) => w.tab === key);
@@ -79,9 +81,10 @@ export function billOf(key: string, tab: PosTab | undefined, waiting: Waiting[],
         note: step.text ?? null,
         course: step.course ?? null,
         parent: null,
+        ...UNSENT,
       });
       show?.chosen?.forEach((c, i) =>
-        lines.push({ key: `${step.line}:${i}`, productId: 0, variantId: null, custom: false, name: c.name, variantLabel: null, quantity: c.each * (step.quantity ?? 1), unitPrice: c.price, wasPrice: null, lineTotal: "0", note: null, course: step.course ?? null, parent: step.line! }),
+        lines.push({ key: `${step.line}:${i}`, productId: 0, variantId: null, custom: false, name: c.name, variantLabel: null, quantity: c.each * (step.quantity ?? 1), unitPrice: c.price, wasPrice: null, lineTotal: "0", note: null, course: step.course ?? null, parent: step.line!, ...UNSENT }),
       );
     } else if (step.type === "change") {
       const was = lines.find((l) => l.key === step.line)?.quantity ?? 0;
@@ -126,6 +129,11 @@ export function billOf(key: string, tab: PosTab | undefined, waiting: Waiting[],
   const paid = Number(tab?.paid ?? 0);
   return { ...base, lines, discount, subtotal, service, tax, total, paid, due: Math.max(0, round(total - paid, currency)), pending: true };
 }
+
+/** What the kitchen does not know about yet. */
+export const unsent = (bill: Pick<Bill, "lines">) => bill.lines.reduce((n, l) => n + (l.parent ? 0 : Math.max(0, l.quantity - (l.sent ?? 0))), 0);
+/** Something still has to go to the kitchen, a chosen part of a menu included. */
+export const hasUnsent = (bill: Pick<Bill, "lines">) => bill.lines.some((l) => l.quantity > (l.sent ?? 0));
 
 const QUEUE = "requital-till-queue:";
 const store = {
@@ -395,6 +403,15 @@ export class Till {
     const tab = await pos.openTable(tableId, newKey(), guests);
     this.took(tab);
     this.open(tab.key);
+  }
+  /** Sends what is new on this bill to the kitchen. The server decides which screen. */
+  async toKitchen(key = this.state.current) {
+    await this.settled();
+    this.took(await pos.send(key));
+  }
+  async callCourse(course: number, key = this.state.current) {
+    await this.settled();
+    this.took(await pos.callCourse(key, course));
   }
   forget(key: string) {
     const tabs = { ...this.state.tabs };

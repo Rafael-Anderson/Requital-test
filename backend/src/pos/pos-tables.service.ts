@@ -441,6 +441,10 @@ export class PosTablesService {
           [to.id, from.id],
         );
         await conn.query(
+          `UPDATE posticket SET tabId = ? WHERE tabId = ? AND shopId = ?`,
+          [to.id, from.id, ctx.shopId],
+        );
+        await conn.query(
           `INSERT IGNORE INTO postabtable (tabId, tableId) SELECT ?, tableId FROM postabtable WHERE tabId = ?`,
           [to.id, from.id],
         );
@@ -452,8 +456,15 @@ export class PosTablesService {
               ? (to.guests ?? 0) + (from.guests ?? 0)
               : null;
         await conn.query(
-          `UPDATE postab SET guests = ?, atTable = GREATEST(atTable, ?), customerId = COALESCE(customerId, ?) WHERE id = ? AND shopId = ?`,
-          [guests, from.atTable, from.customerId, to.id, ctx.shopId],
+          `UPDATE postab SET guests = ?, calledCourse = GREATEST(calledCourse, ?), atTable = GREATEST(atTable, ?), customerId = COALESCE(customerId, ?) WHERE id = ? AND shopId = ?`,
+          [
+            guests,
+            from.calledCourse,
+            from.atTable,
+            from.customerId,
+            to.id,
+            ctx.shopId,
+          ],
         );
         await conn.query(
           `UPDATE postab SET status = 'cancelled', closedAt = NOW(3), closedByUserId = ?, cancelReason = ? WHERE id = ? AND shopId = ? AND status = 'open'`,
@@ -544,11 +555,16 @@ export class PosTablesService {
   ): Promise<number> {
     const [res] = await conn.query<ResultSetHeader>(
       `INSERT INTO postabline (tabId, clientKey, productId, variantId, customName, name, variantLabel, quantity, unitPrice,
-              autoDiscountAmount, autoCombinable, taxClassId, taxRate, note, course, parentId, perParent, createdByUserId, createdAt)
+              autoDiscountAmount, autoCombinable, taxClassId, taxRate, note, course, parentId, perParent, sentQuantity, rootId, createdByUserId, createdAt)
        SELECT ?, ?, productId, variantId, customName, name, variantLabel, ?, unitPrice,
-              autoDiscountAmount, autoCombinable, taxClassId, taxRate, note, course, ?, perParent, createdByUserId, createdAt
+              autoDiscountAmount, autoCombinable, taxClassId, taxRate, note, course, ?, perParent, LEAST(sentQuantity, ?), COALESCE(rootId, id), createdByUserId, createdAt
          FROM postabline WHERE id = ?`,
-      [tabId, randomUUID(), quantity, parentId, line.id],
+      [tabId, randomUUID(), quantity, parentId, quantity, line.id],
+    );
+    // What was sent goes with the new line first; the kitchen has nothing to do.
+    await conn.query(
+      `UPDATE postabline SET rootId = COALESCE(rootId, id), sentQuantity = GREATEST(0, sentQuantity - ?) WHERE id = ?`,
+      [quantity, line.id],
     );
     return res.insertId;
   }

@@ -43,7 +43,7 @@ export class HideCostsInterceptor implements NestInterceptor {
     const req = context
       .switchToHttp()
       .getRequest<Request & { user?: TenantContext }>();
-    return ['cashier', 'waiter'].includes(req.user?.role ?? '')
+    return ['cashier', 'waiter', 'kitchen'].includes(req.user?.role ?? '')
       ? next.handle().pipe(map(withoutCosts))
       : next.handle();
   }

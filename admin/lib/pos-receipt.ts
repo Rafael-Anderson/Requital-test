@@ -1,7 +1,8 @@
 // The paper receipt, 80 mm wide, printed by the browser. Black on white only, no pictures:
 // a thermal printer has nothing else.
 import { formatAmount, formatMoney } from "./money";
-import { METHOD_LABEL, type PosDay, type PosMethodLine, type PosSale, type PosShiftReport } from "./pos-types";
+import { ticketAbout, ticketTitle } from "./kitchen";
+import { courseName, METHOD_LABEL, type KitchenTicket, type PosDay, type PosMethodLine, type PosSale, type PosShiftReport } from "./pos-types";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
@@ -109,4 +110,22 @@ ${d.sums
   })
   .join("<hr>")}`,
   );
+}
+
+/** What a cook needs on paper: big, no prices. One ticket after the other, cut between them. */
+export function kitchenHtml(tickets: KitchenTicket[], screen: string, now = new Date()): string {
+  const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(now);
+  const css = `.t{break-after:page}.t:last-child{break-after:auto}h1{font-size:24px;text-align:start}.i{font-size:17px;font-weight:700;margin-top:6px}.n{font-size:14px;font-weight:700;margin-inline-start:26px}.o{font-size:14px;margin-inline-start:26px}`;
+  const line = (i: KitchenTicket["items"][number], under: boolean) =>
+    `<p class="${under ? "o" : "i"}">${i.quantity > 0 ? `${under && i.quantity === 1 ? "" : `${i.quantity} x `}${esc([i.name, i.variantLabel].filter(Boolean).join(", "))}` : `TAKEN OFF: <s>${i.cancelled} x ${esc(i.name)}</s>`}</p>${i.quantity > 0 && i.cancelled > 0 && i.changed ? `<p class="n">${i.cancelled} taken off</p>` : ""}${i.note ? `<p class="n">${esc(i.note)}</p>` : ""}${i.with ? `<p class="o">with ${esc(i.with)}</p>` : ""}`;
+  const body = tickets
+    .map((t) => {
+      const top = t.items.filter((i) => !t.items.some((x) => x.id === i.parent));
+      const courses = [...new Set(top.map((i) => i.course))].sort((a, b) => (a ?? 0) - (b ?? 0));
+      return `<div class="t"><p>${esc(screen)}, ${esc(time)}</p><h1>${esc(ticketTitle(t))}</h1><p>${esc(ticketAbout(t))}</p>${t.items.some((i) => i.changed) ? '<p class="b">CHANGE</p>' : ""}<hr>${courses
+        .map((c) => `${c === null ? "" : `<p class="b">${esc(courseName(c))}</p>`}${top.filter((i) => i.course === c).map((i) => line(i, false) + t.items.filter((x) => x.parent === i.id).map((x) => line(x, true)).join("")).join("")}`)
+        .join("<hr>")}${t.note ? `<hr><p class="b">${esc(t.note)}</p>` : ""}<br><br></div>`;
+    })
+    .join("");
+  return paper("Kitchen ticket", body).replace("</style>", `${css}</style>`);
 }

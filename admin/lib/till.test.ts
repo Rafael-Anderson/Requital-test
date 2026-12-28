@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, pos } from "./api";
-import { billOf, cashGuesses, findCode, forgetTill, searchProducts, Till } from "./till";
+import { billOf, cashGuesses, findCode, forgetTill, hasUnsent, searchProducts, Till, unsent, type Bill } from "./till";
 import { sameCode } from "./barcode";
 import type { PosProduct, PosStep, PosTab } from "./pos-types";
 
@@ -17,7 +17,7 @@ function fakeServer() {
     for (const s of steps) {
       if (seen.has(s.key)) continue;
       seen.add(s.key);
-      if (s.type === "add") tab.lines = [...tab.lines, { key: s.line!, productId: s.productId!, variantId: null, custom: false, name: "Rose", variantLabel: null, quantity: s.quantity!, unitPrice: "10", wasPrice: null, lineTotal: "10", note: null, course: null, parent: null }];
+      if (s.type === "add") tab.lines = [...tab.lines, { key: s.line!, productId: s.productId!, variantId: null, custom: false, name: "Rose", variantLabel: null, quantity: s.quantity!, unitPrice: "10", wasPrice: null, lineTotal: "10", note: null, course: null, parent: null, sent: 0, ready: 0, served: 0, later: false }];
       if (s.type === "change") tab.lines = tab.lines.map((l) => (l.key === s.line ? { ...l, quantity: l.quantity + s.by! } : l)).filter((l) => l.quantity > 0);
     }
     tab.version++;
@@ -188,5 +188,14 @@ describe("till helpers", () => {
     expect(billOf("k", tab, more, "AED", 10)).toMatchObject({ service: { percent: 10, amount: "5" }, total: 55 });
     expect(billOf("k", tab, [...more, { tab: "k", step: { key: "s", type: "service", on: false } }], "AED", 10)).toMatchObject({ service: null, total: 50 });
     expect(billOf("k", { ...tab, atTable: false }, more, "AED", 10)).toMatchObject({ service: null, total: 50 });
+  });
+});
+
+describe("what the kitchen knows", () => {
+  const line = (over: Partial<Bill["lines"][number]>) => ({ key: "a", quantity: 1, sent: 0, parent: null, ...over }) as Bill["lines"][number];
+  it("counts items that were not sent, and sees a chosen dish that was not", () => {
+    expect(unsent({ lines: [line({ quantity: 3, sent: 1 }), line({ sent: 1 }), line({ parent: "a", sent: 1 })] })).toBe(2);
+    expect(hasUnsent({ lines: [line({ sent: 1 }), line({ parent: "a" })] })).toBe(true);
+    expect(hasUnsent({ lines: [line({ sent: 2 })] })).toBe(false);
   });
 });

@@ -2681,6 +2681,8 @@ export interface PossettingRow {
   receiptFooter: string | null;
   serviceChargePercent: number;
   waiterPayments: boolean;
+  kitchenOrders: string;
+  kitchenLateMinutes: number;
   updatedAt: Date;
 }
 
@@ -2708,6 +2710,7 @@ export interface PostabRow {
   guests: number | null;
   serviceOff: number;
   splitFromId: number | null;
+  calledCourse: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -2731,6 +2734,8 @@ export interface PostablineRow {
   course: number | null;
   parentId: number | null;
   perParent: number | null;
+  sentQuantity: number;
+  rootId: number | null;
   createdByUserId: number | null;
   createdAt: Date;
   removedAt: Date | null;
@@ -2819,5 +2824,30 @@ export interface PostableRow {
   w: number;
   h: number;
   removedAt: Date | null;
+  createdAt: Date;
+}
+
+export interface PosticketitemRow {
+  id: number;
+  ticketId: number;
+  shopId: number;
+  outletId: number;
+  stationId: number;
+  lineRootId: number | null;
+  orderItemId: number | null;
+  parentItemId: number | null;
+  withName: string | null;
+  name: string;
+  variantLabel: string | null;
+  note: string | null;
+  course: number | null;
+  quantity: number;
+  cancelled: number;
+  calledAt: Date | null;
+  readyAt: Date | null;
+  readyByUserId: number | null;
+  servedAt: Date | null;
+  noticeAt: Date | null;
+  open: number;
   createdAt: Date;
 }

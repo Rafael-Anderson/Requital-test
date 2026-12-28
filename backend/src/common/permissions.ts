@@ -103,6 +103,8 @@ const BASE_PERMISSIONS_BY_ROLE: Record<UserRole, Set<Permission>> = {
   cashier: CASHIER_PERMISSIONS,
   // Tables and their bills; what else a waiter may do is in PosAccessService.
   waiter: new Set<Permission>(['orders.create']),
+  // The point of sale asks for this on every request; the kitchen screen is all it opens.
+  kitchen: new Set<Permission>(['orders.create']),
   rider: new Set<Permission>(),
 };
 
