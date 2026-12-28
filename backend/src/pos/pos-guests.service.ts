@@ -185,7 +185,7 @@ export class PosGuestsService {
   private async newFromTable(shop: ShopRow, table: Table, dto: GuestOrderDto) {
     const { lines, total } = await this.check(shop, table.outletId, dto);
     await this.insert(shop, table, dto.key, 'order', lines, total);
-    return (await this.byKey(shop.id, dto.key))!;
+    return await this.byKey(shop.id, dto.key);
   }
 
   private async insert(
@@ -303,10 +303,10 @@ export class PosGuestsService {
       this.tabs.view(this.asGuest(shop.id, 'kiosk'), dto.key),
     ]);
     return {
-      number: now!.number,
+      number: now.number,
       total: bill.total,
       currency: bill.currency,
-      leftOut: (now!.leftOutJson as number[] | null) ?? [],
+      leftOut: (now.leftOutJson as number[] | null) ?? [],
     };
   }
 
@@ -374,6 +374,7 @@ export class PosGuestsService {
         )
       : [];
     const about = new Map(texts.map((t) => [t.id as number, t]));
+    const none = new Map<number, Record<string, string>>();
     const [inArabic, categoriesInArabic] = phrase
       ? await Promise.all([
           this.arabic.entities(shop.id, 'product', ids),
@@ -383,7 +384,7 @@ export class PosGuestsService {
             all.categories.map((c) => c.id),
           ),
         ])
-      : [new Map(), new Map()];
+      : [none, none];
     const said = (text: string) => (phrase ? phrase(text) : text);
     const usedGroups = new Set(products.flatMap((p) => p.choices));
     const used = new Set(products.flatMap((p) => p.categories));
@@ -750,7 +751,7 @@ export class PosGuestsService {
   }
 
   private async stateOf(shopId: number, key: string) {
-    const o = (await this.byKey(shopId, key))!;
+    const o = await this.byKey(shopId, key);
     return {
       key: o.clientKey,
       kind: o.kind,

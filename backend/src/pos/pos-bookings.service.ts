@@ -193,8 +193,7 @@ export class PosBookingsService {
     if (!o) throw new NotFoundException('Branch not found');
     // "Closed today" on the branch counts for that day only.
     const shutToday =
-      Boolean(o.closedOverride) &&
-      o.closedOverrideSetAt &&
+      Boolean(o.closedOverride && o.closedOverrideSetAt) &&
       dateKeyInTimezone(o.closedOverrideSetAt as Date, shop.timezone) === today;
     if (Number(o.closed) || (shutToday && day === today)) return [];
     return bookingTimes(

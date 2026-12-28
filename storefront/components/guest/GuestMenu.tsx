@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Check, ChevronDown, Trash2, Utensils } from "lucide-react";
+import { Check, ChevronDown, ShoppingBag, Trash2, Utensils } from "lucide-react";
 import StoreImage from "@/components/StoreImage";
 import { addLine, fromPrice, totalOf, type GuestLine, type GuestMenuData, type GuestProduct } from "@/lib/guest";
 import { tn, useT } from "@/lib/i18n";
@@ -10,13 +10,13 @@ import { BIG, Count, FAINT, Panel, Price, TINT } from "./parts";
 
 const NO_CATEGORY = 0;
 
-function Photo({ src, className, sizes, eager }: { src: string | null; className: string; sizes: string; eager: boolean }) {
+function Photo({ src, food, className, sizes, eager }: { src: string | null; food: boolean; className: string; sizes: string; eager: boolean }) {
   const [broken, setBroken] = useState(false);
   return src && !broken ? (
     <StoreImage src={src} alt="" sizes={sizes} maxWidth={360} eager={eager} onError={() => setBroken(true)} className={`${className} object-cover`} />
   ) : (
     <span className={`flex items-center justify-center ${className} ${TINT}`} aria-hidden="true">
-      <Utensils className="size-8 opacity-40" strokeWidth={1.5} />
+      {food ? <Utensils className="size-8 opacity-40" strokeWidth={1.5} /> : <ShoppingBag className="size-8 opacity-40" strokeWidth={1.5} />}
     </span>
   );
 }
@@ -67,7 +67,7 @@ export default function GuestMenu({ menu, kiosk = false, ordering, header, lines
       </span>
     );
   };
-  const picture = (p: GuestProduct, box: string, sizes: string, eager: boolean) => <Photo src={p.image} className={`${box} ${p.soldOut ? "opacity-45" : ""}`} sizes={sizes} eager={eager} />;
+  const picture = (p: GuestProduct, box: string, sizes: string, eager: boolean) => <Photo src={p.image} food={!kiosk || !!menu.eatHere} className={`${box} ${p.soldOut ? "opacity-45" : ""}`} sizes={sizes} eager={eager} />;
   const inBasket = (p: GuestProduct) => lines.filter((l) => l.productId === p.id).reduce((n, l) => n + l.quantity, 0);
   const badge = (p: GuestProduct) =>
     inBasket(p) > 0 && <span className="absolute end-2 top-2 flex h-8 min-w-8 items-center justify-center rounded-full bg-button px-2 text-base font-bold tabular-nums text-button-foreground">{inBasket(p)}</span>;
