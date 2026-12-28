@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronRight, Armchair, ListPlus, Minus, PauseCircle, Percent, Plus, ShoppingBasket, SquarePen, Trash2, UserRound } from "lucide-react";
+import { ChevronRight, Armchair, BellRing, ChefHat, ListPlus, Minus, PauseCircle, Percent, Plus, ShoppingBasket, SquarePen, Trash2, UserRound } from "lucide-react";
 import Money from "@/components/Money";
 import { SOFT, TITLE } from "@/components/phone/look";
 import { Row } from "@/components/pos/parts";
 import { CourseChips } from "@/components/pos/sheets";
 import { tableNames } from "@/components/pos/table-sheets";
-import type { Bill } from "@/lib/till";
+import { hasUnsent, unsent, type Bill } from "@/lib/till";
 import { COURSES, type PosStart } from "@/lib/pos-types";
 
 const LINK = "flex min-h-[52px] min-w-0 cursor-pointer items-center gap-2.5 rounded-[14px] px-3 text-start text-[15px] font-semibold transition-colors active:bg-border-light disabled:opacity-40 dark:active:bg-white/10";
@@ -34,6 +34,22 @@ export function ServiceRow({ bill, currency }: { bill: Pick<Bill, "service">; cu
   );
 }
 
+// Where an item is: only shown when the shop has a kitchen screen.
+function KitchenState({ line, chosen }: { line: Bill["lines"][number]; chosen: Bill["lines"] }) {
+  const all = [line, ...chosen];
+  const ready = all.reduce((n, l) => n + l.ready, 0);
+  const [text, look] = all.some((l) => l.quantity > l.sent)
+    ? [line.sent > 0 && line.quantity > line.sent ? `${line.quantity - line.sent} not sent yet` : "Not sent yet", "text-warning-text dark:text-amber-300"]
+    : ready > 0
+      ? ["Ready to bring", "text-accent-text dark:text-brand-mint"]
+      : all.some((l) => l.served > 0)
+        ? ["Brought", SOFT]
+        : all.some((l) => l.later)
+          ? ["Kitchen waits for your call", SOFT]
+          : ["Sent", SOFT];
+  return <span className={`block text-sm font-semibold ${look}`}>{text}</span>;
+}
+
 // The bill: what is on it, who it is for, and the one ink block with what there is to pay.
 export default function BillPanel({
   bill,
@@ -52,6 +68,7 @@ export default function BillPanel({
   course,
   onCourse,
   onTable,
+  kitchen,
 }: {
   bill: Bill;
   can: PosStart["can"];
@@ -70,6 +87,8 @@ export default function BillPanel({
   course?: number | null;
   onCourse?: (id: number | null) => void;
   onTable: () => void;
+  // Shops with a kitchen screen.
+  kitchen?: { busy: boolean; onSend: () => void; onCall: (course: number) => void };
 }) {
   const main = bill.lines.filter((l) => !l.parent);
   const chosenFor = (key: string) => bill.lines.filter((l) => l.parent === key);
@@ -130,7 +149,15 @@ export default function BillPanel({
           {parts.map((part) => [
             titled ? (
               <li key={`c${part.id}`} className={`px-2.5 pb-1 pt-3 text-sm font-bold ${SOFT}`}>
-                {part.name}
+                <span className="flex min-h-8 items-center justify-between gap-2">
+                  {part.name}
+                  {kitchen && part.id !== null && part.lines.some((l) => l.later || chosenFor(l.key).some((c) => c.later)) && (
+                    <button type="button" disabled={kitchen.busy || offline} onClick={() => kitchen.onCall(part.id!)} className="-my-1 flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl bg-accent-tint px-3 text-[15px] font-bold text-accent-text disabled:opacity-50 dark:bg-accent/25 dark:text-brand-mint">
+                      <BellRing className="size-[18px]" aria-hidden="true" />
+                      Call {part.name.toLowerCase()}
+                    </button>
+                  )}
+                </span>
               </li>
             ) : null,
             ...part.lines.map((l) => {
@@ -157,6 +184,7 @@ export default function BillPanel({
                       </span>
                     ))}
                     {l.note && <span className="block text-[15px] font-medium text-accent-text dark:text-brand-mint">{l.note}</span>}
+                    {kitchen && <KitchenState line={l} chosen={chosenFor(l.key)} />}
                     {l.quantity > 1 && (
                       <span className={`block text-sm tabular-nums ${SOFT}`}>
                         <Money amount={l.unitPrice} currency={currency} /> each
@@ -218,6 +246,14 @@ export default function BillPanel({
         </button>
       )}
 
+      {kitchen && hasUnsent(bill) && bill.status === "open" && (
+        <div className="px-2 pt-1">
+          <button type="button" disabled={kitchen.busy || offline} onClick={kitchen.onSend} data-testid="till-send" className="flex min-h-[54px] w-full cursor-pointer items-center justify-center gap-2 rounded-[14px] border-2 border-accent bg-white px-4 text-lg font-bold text-accent-text transition-transform active:scale-[0.985] disabled:opacity-50 dark:border-brand-mint dark:bg-zinc-900 dark:text-brand-mint">
+            <ChefHat className="size-6" aria-hidden="true" />
+            {offline ? "Send when the internet is back" : `Send to the kitchen${unsent(bill) ? `, ${unsent(bill)}` : ""}`}
+          </button>
+        </div>
+      )}
       <div className="m-2 rounded-[18px] bg-brand-ink p-3 text-white dark:border dark:border-white/10 dark:bg-black">
         {count > 0 && (bill.discount || bill.service || bill.tax > 0 || bill.paid > 0) && (
           <div className="mb-2 space-y-1 px-1 [&_*]:text-white/75">

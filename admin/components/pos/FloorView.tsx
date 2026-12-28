@@ -2,13 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Clock, Map as MapIcon, ShoppingBag, UsersRound } from "lucide-react";
+import { BellRing, ChefHat, Clock, Map as MapIcon, ShoppingBag, UsersRound } from "lucide-react";
 import Money from "@/components/Money";
 import { MAIN, SOFT, TITLE } from "@/components/phone/look";
 import { CHOICE, chosen } from "@/components/pos/parts";
 import { PlanMap, placeOf, planRows } from "@/components/pos/PlanMap";
 import { PLAN_WIDTH, type PosPlan, type PosTable } from "@/lib/pos-types";
-import type { Bill } from "@/lib/till";
+import { hasUnsent, type Bill } from "@/lib/till";
 
 export type TableState = "free" | "seated" | "ordered" | "part";
 const STATE: Record<TableState, { label: string; look: string }> = {
@@ -42,7 +42,7 @@ export function useNow(every = 20_000) {
 
 // The room as it is now: which tables are free, who has been sitting how long, and what
 // each table owes.
-export default function FloorView({ plan, failed, bills, canPlan, currency, onTable, onTakeaway, onRetry }: { plan: PosPlan | null; failed: boolean; bills: Bill[]; canPlan: boolean; currency: string; onTable: (t: PosTable & { id: number }, bills: Bill[]) => void; onTakeaway: () => void; onRetry: () => void }) {
+export default function FloorView({ plan, failed, bills, canPlan, kitchen, currency, onTable, onTakeaway, onRetry }: { plan: PosPlan | null; failed: boolean; bills: Bill[]; canPlan: boolean; kitchen: boolean; currency: string; onTable: (t: PosTable & { id: number }, bills: Bill[]) => void; onTakeaway: () => void; onRetry: () => void }) {
   const [picked, setPicked] = useState(0);
   const now = useNow();
   const at = useMemo(() => {
@@ -118,13 +118,15 @@ export default function FloorView({ plan, failed, bills, canPlan, currency, onTa
             const state = tableState(mine);
             const owed = mine.reduce((n, b) => n + (b.paid > 0 ? b.due : b.total), 0);
             const guests = mine.reduce((n, b) => n + (b.guests ?? 0), 0);
+            // The most urgent thing about it: food that gets cold, then an order nobody sent.
+            const mark = !kitchen ? null : mine.some((b) => b.lines.some((l) => l.ready > 0)) ? "ready to bring" : mine.some(hasUnsent) ? "not sent yet" : null;
             const since = minutesSince(mine.map((b) => b.createdAt).filter(Boolean).sort()[0] ?? null, now);
             return (
               <div key={t.id} className="absolute p-[3px] md:p-1.5" style={placeOf(t, rows)}>
                 <button
                   type="button"
                   data-state={state}
-                  aria-label={`Table ${t.name}, ${STATE[state].label.toLowerCase()}, ${guests ? `${guests} guests` : `${t.seats} seats`}${since ? `, ${since}` : ""}`}
+                  aria-label={`Table ${t.name}, ${STATE[state].label.toLowerCase()}, ${guests ? `${guests} guests` : `${t.seats} seats`}${since ? `, ${since}` : ""}${mark ? `, ${mark}` : ""}`}
                   onClick={() => onTable(t as PosTable & { id: number }, mine)}
                   className={`flex size-full cursor-pointer flex-col items-center justify-center overflow-hidden border-2 text-center transition-transform duration-100 active:scale-[0.97] ${t.shape === "round" ? "rounded-full" : "rounded-[14px] md:rounded-[18px]"} ${STATE[state].look}`}
                 >
@@ -146,6 +148,11 @@ export default function FloorView({ plan, failed, bills, canPlan, currency, onTa
                     </span>
                   )}
                 </button>
+                {mark && (
+                  <span aria-hidden="true" className={`pointer-events-none absolute -end-1 -top-1.5 flex size-6 items-center justify-center rounded-full border-2 border-white md:end-0 md:top-0 md:size-9 dark:border-zinc-950 ${mark === "ready to bring" ? "bg-brand-mint text-brand-ink" : "bg-amber-400 text-brand-ink"}`}>
+                    {mark === "ready to bring" ? <BellRing className="size-3.5 md:size-5" /> : <ChefHat className="size-3.5 md:size-5" />}
+                  </span>
+                )}
               </div>
             );
           })}
@@ -158,6 +165,18 @@ export default function FloorView({ plan, failed, bills, canPlan, currency, onTa
             {STATE[k].label}
           </li>
         ))}
+        {kitchen && (
+          <>
+            <li className={`flex items-center gap-1.5 text-sm ${SOFT}`}>
+              <BellRing className="size-4" aria-hidden="true" />
+              Ready to bring
+            </li>
+            <li className={`flex items-center gap-1.5 text-sm ${SOFT}`}>
+              <ChefHat className="size-4" aria-hidden="true" />
+              Not sent yet
+            </li>
+          </>
+        )}
       </ul>
     </div>
   );

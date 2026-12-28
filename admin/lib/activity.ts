@@ -145,6 +145,8 @@ const LABELS: Record<string, string> = {
   "order.rider_removed": "Took order from rider",
   "order.status_changed": "Changed order status",
   "pos.bill_cancelled": "Cleared a bill on the till",
+  "pos.stations_changed": "Changed the kitchen screens",
+  "pos.sent_item_removed": "Took off an item the kitchen already had",
   "pos.bill_split": "Split a bill on the till",
   "pos.bills_joined": "Joined two bills on the till",
   "pos.cash_in": "Put cash in the till",

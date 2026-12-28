@@ -18,6 +18,57 @@ export interface PosSettings {
   receiptFooter: string | null;
   serviceChargePercent: number;
   waiterPayments: boolean;
+  // Orders from outside the till that also show in the kitchen.
+  kitchenOrders: "none" | "apps" | "all";
+  kitchenLateMinutes: number;
+}
+
+// A screen in the kitchen or at the bar, as the owner edits it.
+export interface PosStation {
+  id: number;
+  name: string;
+  takesRest: boolean;
+  collectionIds: number[];
+}
+export interface KitchenItem {
+  id: number;
+  stationId: number;
+  parent: number | null;
+  // Chosen with something another screen makes.
+  with: string | null;
+  name: string;
+  variantLabel: string | null;
+  note: string | null;
+  course: number | null;
+  quantity: number;
+  cancelled: number;
+  calledAt: string | null;
+  readyAt: string | null;
+  servedAt: string | null;
+  changed: boolean;
+  open: boolean;
+}
+export interface KitchenTicket {
+  id: number;
+  at: string;
+  tables: { id: number; name: string }[];
+  atTable: boolean;
+  label: string | null;
+  guests: number | null;
+  staff: string | null;
+  number: number | null;
+  source: string | null;
+  slot: string | null;
+  orderType: string | null;
+  note: string | null;
+  items: KitchenItem[];
+}
+export interface KitchenBoard {
+  now: string;
+  lateMinutes: number;
+  stations: { id: number; name: string }[];
+  tickets: KitchenTicket[];
+  recent: KitchenTicket[];
 }
 
 export const COURSES = [
@@ -92,7 +143,11 @@ export interface PosStart {
   taxInclusive: boolean;
   shopName: string;
   outlets: { id: number; name: string }[];
+  // Screens in the kitchen. None: nothing is sent.
+  stations: { id: number; name: string }[];
   can: {
+    orders: boolean;
+    kitchen: boolean;
     pay: boolean;
     discount: boolean;
     discountMaxPercent: number | null;
@@ -161,6 +216,12 @@ export interface PosLine {
   course: number | null;
   // The line it was chosen for: part of a set menu.
   parent: string | null;
+  // How many the kitchen knows, how many wait to be brought, how many were brought.
+  sent: number;
+  ready: number;
+  served: number;
+  // Its course was not called yet.
+  later: boolean;
 }
 export interface PosPayment {
   key: string;

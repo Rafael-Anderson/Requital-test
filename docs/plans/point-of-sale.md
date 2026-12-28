@@ -104,6 +104,7 @@ We do not claim that any tax or receipt rule is met.
 - Stage 1: done. Not in it: gift cards and store credit at the till, cash rounding, printing without the browser window.
 - Stage 2: done. A till is opened before the first payment, cash in and out needs a reason, closing compares expected with counted per way of paying, and there is a day report. Not in it: opening the cash drawer by itself (needs direct printing).
 - Stage 3: done. Restaurant mode: a floor plan per branch, seat, move and join tables, courses, set menus and extras with their own stock, split by item, by person or by amount, a service charge that is off until the owner sets it, and a waiter role. Not in it: reservations on the plan (stage 5), service charge per person or by table, courses with other names.
+- Stage 4: done. Screens for the kitchen and the bar, each with its own categories; new items ring; ready items are told to the till; changes and cancellations stay marked until the cook has seen them; time waiting in amber and red; tickets on 80 mm paper; a kitchen role. Not in it: a push to a locked phone, printing without the browser window, making times per product.
 
 ### Tables, in plain words
 
@@ -111,3 +112,14 @@ We do not claim that any tax or receipt rule is met.
 - One table has one bill until it is split. Two waiters who open the same table get the same bill.
 - The service charge is its own line on the order, after the discount, with the shop's normal tax. A manager can take it off one bill, and that is in the activity log.
 - What is chosen in a set menu is a line under it. It uses the stock and the tax of its own product, at the price of the choice.
+
+### The kitchen, in plain words
+
+- There are no screens until the owner adds one. Until then nothing at the till changes.
+- An item goes to the first screen, in the owner's order, that has its category. Otherwise to the screen that takes "everything else". Otherwise nowhere.
+- Items go to the kitchen when somebody presses "Send to the kitchen". What is paid before that is sent by itself.
+- The first course that is sent starts at once. Later courses are shown but wait until the waiter calls them.
+- Taking off an item the kitchen already has asks first, is shown on the screen until the cook presses "Seen", and is in the activity log.
+- Without internet the screen says so, keeps the last orders and keeps what the cook marks. New orders do not arrive until it is back.
+- Orders from delivery apps, or all online orders, show there only if the owner chooses that. Only accepted orders for today. Ready in the kitchen changes nothing in Orders or in the app.
+- No prices and no phone numbers on the screen or on the kitchen ticket.

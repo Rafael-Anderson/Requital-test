@@ -26,6 +26,7 @@ const PAGES: Record<string, UserRole[]> = {
   "/orders/drivers": AMB,
   "/pos": [...AMBO, "cashier"],
   "/pos/day": AMBO,
+  "/pos/kitchen": [...AMBO, "cashier"],
   "/pos/floor": AMB,
   "/products": AMBOV,
   "/products/new": AM,
@@ -65,11 +66,13 @@ const EXACT: Record<string, UserRole[]> = { "/": STAFF, "/settings": AM, "/more"
 export const RIDER_HOME = "/deliveries";
 // A waiter works on one screen: the tables.
 const WAITER_HOME = "/pos";
+// The kitchen works on one too: what to make.
+const KITCHEN_HOME = "/pos/kitchen";
 
 type Viewer = Pick<AuthUser, "role" | "canDeliver">;
 
 export function homeFor(user: Viewer): string {
-  return user.role === "rider" ? RIDER_HOME : user.role === "waiter" ? WAITER_HOME : "/";
+  return user.role === "rider" ? RIDER_HOME : user.role === "waiter" ? WAITER_HOME : user.role === "kitchen" ? KITCHEN_HOME : "/";
 }
 
 export function delivers(user: Viewer): boolean {
@@ -82,6 +85,7 @@ export function canOpen(user: Viewer | null | undefined, path: string): boolean 
   if (clean === RIDER_HOME || clean.startsWith(`${RIDER_HOME}/`)) return delivers(user);
   if (user.role === "rider") return false;
   if (user.role === "waiter") return clean === WAITER_HOME;
+  if (user.role === "kitchen") return clean === KITCHEN_HOME;
   const exact = EXACT[clean];
   if (exact) return exact.includes(user.role);
   for (let prefix = clean; prefix; prefix = prefix.slice(0, prefix.lastIndexOf("/"))) {
@@ -95,8 +99,8 @@ export function canOpen(user: Viewer | null | undefined, path: string): boolean 
 export const canWorkOrders = (user: Viewer | null | undefined) => !!user && [...AMBO, "cashier"].includes(user.role);
 // Changes what an order is worth: items, delivery fee, returns, credit notes.
 export const canChangeOrders = (user: Viewer | null | undefined) => !!user && AMBO.includes(user.role);
-export const isOnePlace = (user: Viewer | null | undefined) => user?.role === "branch" || user?.role === "cashier" || user?.role === "waiter";
-// Riders and waiters have screens of their own, without the panel and what it loads.
-export const usesPanel = (user: Viewer | null | undefined) => !!user && user.role !== "rider" && user.role !== "waiter";
+export const isOnePlace = (user: Viewer | null | undefined) => user?.role === "branch" || user?.role === "cashier" || user?.role === "waiter" || user?.role === "kitchen";
+// Riders, waiters and the kitchen have screens of their own, without the panel and what it loads.
+export const usesPanel = (user: Viewer | null | undefined) => !!user && !["rider", "waiter", "kitchen"].includes(user.role);
 
 export const isAdminOrManager = (user: Viewer | null | undefined) => user?.role === "admin" || user?.role === "manager";

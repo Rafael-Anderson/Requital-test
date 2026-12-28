@@ -15,6 +15,7 @@ import SegmentedToggle from "@/components/ui/SegmentedToggle";
 import Textarea from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
 import QuestionsCard from "@/components/pos/QuestionsCard";
+import StationsCard from "@/components/pos/StationsCard";
 import TillsCard from "@/components/pos/TillsCard";
 import SettingsContentSkeleton, { SettingsLoadFailed } from "@/components/SettingsContentSkeleton";
 
@@ -22,20 +23,21 @@ const HEAD = "mb-2 text-[15px] font-bold text-text-primary dark:text-zinc-50";
 const HINT = "mt-1.5 text-xs text-text-faint max-md:text-sm";
 
 export default function PointOfSalePage() {
-  const [form, setForm] = useState<(Omit<PosSettings, "cashierMaxDiscountPercent" | "serviceChargePercent"> & { percent: string; service: string }) | null>(null);
+  const [form, setForm] = useState<(Omit<PosSettings, "cashierMaxDiscountPercent" | "serviceChargePercent" | "kitchenLateMinutes"> & { percent: string; service: string; late: string }) | null>(null);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<"off" | "failed" | null>(null);
   const [turn, setTurn] = useState(0);
+  const [screens, setScreens] = useState(0);
   const toast = useToast();
 
   useEffect(() => {
     let live = true;
     pos
       .settings()
-      .then(({ cashierMaxDiscountPercent, serviceChargePercent, ...s }) => {
+      .then(({ cashierMaxDiscountPercent, serviceChargePercent, kitchenLateMinutes, ...s }) => {
         if (!live) return;
         setProblem(null);
-        setForm({ ...s, percent: String(cashierMaxDiscountPercent), service: String(serviceChargePercent) });
+        setForm({ ...s, percent: String(cashierMaxDiscountPercent), service: String(serviceChargePercent), late: String(kitchenLateMinutes) });
       })
       .catch((err) => live && setProblem(err instanceof ApiError && err.status === 404 ? "off" : "failed"));
     return () => {
@@ -57,11 +59,12 @@ export default function PointOfSalePage() {
   const bad = (text: string, most: number) => text.trim() === "" || !(Number(text) >= 0 && Number(text) <= most);
   const wrong = bad(form.percent, 100);
   const wrongService = bad(form.service, 50);
+  const wrongLate = !(Number.isInteger(Number(form.late)) && Number(form.late) >= 1 && Number(form.late) <= 240);
 
   async function save() {
     setSaving(true);
     try {
-      await pos.saveSettings({ mode: form!.mode, serviceChargePercent: Number(form!.service), waiterPayments: form!.waiterPayments, cashierMaxDiscountPercent: Number(form!.percent), cashierCustomItems: form!.cashierCustomItems, cashierRefunds: form!.cashierRefunds, receiptFooter: form!.receiptFooter ?? "" });
+      await pos.saveSettings({ mode: form!.mode, serviceChargePercent: Number(form!.service), waiterPayments: form!.waiterPayments, kitchenOrders: form!.kitchenOrders, kitchenLateMinutes: Number(form!.late), cashierMaxDiscountPercent: Number(form!.percent), cashierCustomItems: form!.cashierCustomItems, cashierRefunds: form!.cashierRefunds, receiptFooter: form!.receiptFooter ?? "" });
       toast("Point of sale settings saved");
     } catch (err) {
       toast(err instanceof Error ? err.message : "Could not save the settings", "error");
@@ -101,6 +104,23 @@ export default function PointOfSalePage() {
           )}
         </Card>
         <TillsCard />
+        <StationsCard onCount={setScreens} />
+        {screens > 0 && (
+          <Card>
+            <h3 className={HEAD}>What the kitchen screens show</h3>
+            <div className="space-y-4">
+              <fieldset>
+                <legend className="mb-2 text-sm font-medium">Orders that do not come from the till</legend>
+                <SegmentedToggle value={form.kitchenOrders} onChange={(kitchenOrders) => setForm({ ...form, kitchenOrders })} options={[{ value: "none", label: "None" }, { value: "apps", label: "Delivery apps" }, { value: "all", label: "All" }]} />
+                <p className={HINT}>{form.kitchenOrders === "none" ? "Only what is sent from the till." : `${form.kitchenOrders === "apps" ? "Deliveroo, Talabat, noon and Udora orders" : "Your website, custom orders and delivery apps"}, once they are accepted and due today. Marking them ready here does not change them in Orders or in the app.`}</p>
+              </fieldset>
+              <div className="max-w-xs">
+                <Input label="Late after, in minutes" inputMode="numeric" value={form.late} onChange={(e) => setForm({ ...form, late: e.target.value })} error={wrongLate ? "Enter a whole number from 1 to 240" : undefined} />
+                <p className={HINT}>The ticket turns amber then, and red after twice as long.</p>
+              </div>
+            </div>
+          </Card>
+        )}
         <QuestionsCard />
         <Card>
           <h3 className={HEAD}>What a cashier may do without a manager</h3>
@@ -120,7 +140,7 @@ export default function PointOfSalePage() {
           <p className={HINT}>Printed on 80 mm paper by the browser. Your shop name, branch, phone and TRN come from your settings.</p>
         </Card>
         <ActionBar>
-          <Button variant="primary" onClick={() => void save()} disabled={saving || wrong || wrongService} loading={saving} className="w-fit">
+          <Button variant="primary" onClick={() => void save()} disabled={saving || wrong || wrongService || (screens > 0 && wrongLate)} loading={saving} className="w-fit">
             <Check className="-mt-0.5 me-1 inline size-4" />
             Save changes
           </Button>

@@ -14,7 +14,7 @@ import type { FullnessAnswer, LimitProblem, LimitValues, OrderLimits, SpecialDay
 import type { RiderCash, RiderHistoryItem, RiderMe, RiderOffers, RiderOrder } from "./rider";
 import type { RiderBoard, LiveOffer, RiderOnTheWay, RiderSettings, RiderSettingsAnswer, RiderState, SendMode } from "./riders";
 import type { AlertChoices, AlertSettings, AlertTopic } from "./alerts";
-import type { PosCatalogue, PosDay, PosMethod, PosMethodLine, PosPerson, PosPlan, PosQuestion, PosQuestionInput, PosSale, PosSaleRow, PosSettings, PosShiftReport, PosStart, PosStep, PosTab, PosTill } from "./pos-types";
+import type { KitchenBoard, KitchenTicket, PosStation, PosCatalogue, PosDay, PosMethod, PosMethodLine, PosPerson, PosPlan, PosQuestion, PosQuestionInput, PosSale, PosSaleRow, PosSettings, PosShiftReport, PosStart, PosStep, PosTab, PosTill } from "./pos-types";
 import type { OrderListSort, OrderSource } from "./order-sources";
 import type {
   UdoraFilterShop,
@@ -3991,6 +3991,15 @@ export const pos = {
   choices: () => posGet<PosQuestion[]>("choices"),
   saveChoices: (data: PosQuestionInput, id?: number) => (id ? posPut<PosQuestion[]>(`choices/${id}`, data) : posPost<PosQuestion[]>("choices", data)),
   removeChoices: (id: number) => apiFetch<PosQuestion[]>(`/pos/choices/${id}`, { method: "DELETE" }),
+  send: (key: string) => posPost<PosTab>(`tabs/${key}/send`),
+  callCourse: (key: string, course: number) => posPost<PosTab>(`tabs/${key}/course`, { course }),
+  ready: (outletId: number) => posGet<KitchenTicket[]>(`ready?outletId=${outletId}`),
+  served: (outletId: number, ids: number[]) => posPost<{ ok: true }>("ready/served", { outletId, ids }),
+  kitchen: (outletId: number, stationId: number | null) => posGet<KitchenBoard>(`kitchen?outletId=${outletId}${stationId ? `&stationId=${stationId}` : ""}`),
+  kitchenReady: (outletId: number, ids: number[], ready: boolean) => posPost<{ ok: true }>("kitchen/ready", { outletId, ids, ready }),
+  kitchenSeen: (outletId: number, ids: number[]) => posPost<{ ok: true }>("kitchen/seen", { outletId, ids }),
+  stations: () => posGet<PosStation[]>("stations"),
+  saveStations: (stations: (Omit<PosStation, "id"> & { id?: number })[]) => posPut<PosStation[]>("stations", { stations }),
   settings: () => posGet<PosSettings>("settings"),
   saveSettings: (data: Partial<PosSettings>) => posPut<PosSettings>("settings", data),
 };

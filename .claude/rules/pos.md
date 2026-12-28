@@ -2,7 +2,7 @@
 paths:
   - "backend/src/pos/**"
   - "admin/{app,components}/pos/**"
-  - "admin/lib/{pos-types,pos-receipt,till,useTill,useDrawer,cash-count,floor-plan}*"
+  - "admin/lib/{pos-types,pos-receipt,till,useTill,useDrawer,useReady,kitchen,cash-count,floor-plan}*"
 ---
 # Point of sale
 
@@ -23,3 +23,7 @@ Plan, stages and limits: `docs/plans/point-of-sale.md`. Off per shop (`point_of_
 - The pool counts found rows, so `affectedRows` is 1 for a duplicate too: look for the line key inside the lock before inserting.
 - The service charge is worked out by the server for bills at a table only, and becomes one order line without a product.
 - A waiter sees the tables and nothing else. A new screen or amount for them is a decision, not a default.
+- Kitchen: `postabline.sentQuantity` says what the kitchen knows; `rootId` keeps a line's identity through a split. Whatever takes quantity off a sent line calls `PosKitchenService.trimIn` or `cancelIn` with the same `conn`.
+- Which screen an item goes to is `PosKitchenService.routes`, read before the transaction. A ticket for an online order is unique per order (`posticket.orderId`).
+- Kitchen answers carry no price, phone or address. Keep it so.
+- The kitchen screen (`admin/lib/kitchen.ts`) sends its marks first and reads the list after, so a mark never flickers back.
