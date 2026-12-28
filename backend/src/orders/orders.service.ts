@@ -791,13 +791,14 @@ export class OrdersService {
           email: dto.customerEmail,
         });
 
-    const person = discount && customer
-      ? await this.discountsService.customersWithSamePhone(
-          ctx.shopId,
-          discount,
-          customer.id,
-        )
-      : [];
+    const person =
+      discount && customer
+        ? await this.discountsService.customersWithSamePhone(
+            ctx.shopId,
+            discount,
+            customer.id,
+          )
+        : [];
 
     const attribution = await this.affiliateService.resolveAttribution(
       ctx.shopId,
@@ -806,7 +807,8 @@ export class OrdersService {
     );
 
     const queueLoyaltyEarn =
-      Boolean(pos && customer) && (await this.loyaltyService.isLive(ctx.shopId));
+      Boolean(pos && customer) &&
+      (await this.loyaltyService.isLive(ctx.shopId));
 
     const orderId = await this.db.transaction(async (conn) => {
       await pos?.before(conn);
@@ -2570,10 +2572,15 @@ export class OrdersService {
         await conn.query(
           `INSERT INTO discountredemption (discountId, customerId, orderId) VALUES (?, ?, ?)
            ON DUPLICATE KEY UPDATE orderId = VALUES(orderId)`,
-          [o.discountId as number, (o.customerId as number | null) ?? null, orderId],
+          [
+            o.discountId as number,
+            (o.customerId as number | null) ?? null,
+            orderId,
+          ],
         );
     }
-    let missing = decimalToMinor(String(o.storeCreditAmount ?? 0), currency) ?? 0;
+    let missing =
+      decimalToMinor(String(o.storeCreditAmount ?? 0), currency) ?? 0;
     const card = decimalToMinor(String(o.giftCardAmount ?? 0), currency) ?? 0;
     const cardTaken =
       card > 0 &&

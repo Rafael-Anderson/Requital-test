@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import type { RowDataPacket } from 'mysql2/promise';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { verifySignupEmail } from './verify-signup-email';
@@ -47,7 +48,7 @@ export async function signUpPosShop(
     .set('Authorization', `Bearer ${token}`)
     .expect(200);
   const outletId = (outlets.body as { id: number }[])[0].id;
-  const [row] = await db.query<any[]>(
+  const [row] = await db.query<RowDataPacket[]>(
     `SELECT shopId FROM outlet WHERE id = ?`,
     [outletId],
   );

@@ -101,4 +101,4 @@ We do not claim that any tax or receipt rule is met.
 
 ## Status
 
-- Stage 1: in this change.
+- Stage 1: done. Not in it: gift cards and store credit at the till, cash rounding, printing without the browser window.

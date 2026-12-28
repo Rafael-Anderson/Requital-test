@@ -96,7 +96,7 @@ export default function SalesList() {
                         <span className={`block text-base font-bold tabular-nums ${TITLE}`}>
                           <Money amount={s.total} currency={s.currency} />
                         </span>
-                        {Number(s.refunded) > 0 && <span className="block text-sm font-medium text-warning-text dark:text-amber-300">Refunded</span>}
+                        {Number(s.refunded) > 0 && <span className="block text-sm font-medium text-warning-text dark:text-amber-300">{Number(s.refunded) < Number(s.total) ? "Part refunded" : "Refunded"}</span>}
                       </span>
                       <ChevronRight className="size-5 shrink-0 text-text-faint" aria-hidden="true" />
                     </button>

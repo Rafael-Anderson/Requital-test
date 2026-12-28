@@ -15,7 +15,7 @@ const sale: PosSale = {
 
 describe("the paper receipt", () => {
   it("shows the bill, the change and the tax inside the price, at the shop's own time", () => {
-    const text = receiptHtml(sale).replace(/<style>.*?<\/style>/s, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    const text = receiptHtml(sale).replace(/<style>[^<]*<\/style>/, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
     for (const part of ["Receipt 41", "17:04", "2 x Roses Red no thorns", "Discount, code EID -10.00", "Includes tax 5% on 85.71 4.29", "Cash given 100.00", "Change 10.00"]) expect(text).toContain(part);
     expect(text).not.toContain("TRN");
     expect(text).not.toContain("0501234567");

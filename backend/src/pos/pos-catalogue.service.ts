@@ -120,7 +120,7 @@ export class PosCatalogueService {
       const plain = price.get(id(productId));
       if (!own && !plain) return [];
       // Counted, and not allowed below zero: the only stock worth showing.
-      const counted = p.trackInventory && !p.continueSellingOutOfStock;
+      const counted = Boolean(p.trackInventory) && !p.continueSellingOutOfStock;
       return [
         {
           id: productId,

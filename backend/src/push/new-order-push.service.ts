@@ -240,7 +240,9 @@ export class NewOrderPushService {
             ? `${name} order #${c.shopOrderNumber} is still waiting`
             : `${name} order still needs you`,
           body: [
-            matched ? 'Nobody has accepted it yet' : 'Match its items to accept it',
+            matched
+              ? 'Nobody has accepted it yet'
+              : 'Match its items to accept it',
             minutesLeft(c.acceptBy as Date | null),
           ]
             .filter(Boolean)
@@ -249,9 +251,7 @@ export class NewOrderPushService {
             ? `/orders?orderId=${c.orderId}`
             : `/orders/marketplace?order=${c.id}`,
           // The same tag: it takes the place of the first one and rings again.
-          tag: matched
-            ? orderTag(c.orderId as number)
-            : `marketplace-${c.id}`,
+          tag: matched ? orderTag(c.orderId as number) : `marketplace-${c.id}`,
           ttlSeconds: 600,
         },
       );
