@@ -316,7 +316,8 @@ describe('Gift cards and store credit at the till (e2e)', () => {
     });
     await pay(key, own(5, 30)).expect(400);
     await steps(key, [onCustomer()]).expect(200);
-    await pay(key, own(had + 1, 30)).expect(409);
+    const low = await pay(key, own(had + 1, 30)).expect(409);
+    expect(low.body.code).toBe('pos_credit_low');
     expect(await credit()).toBe(had);
     await pay(key, own(5, 30)).expect(200);
     await pay(key, {

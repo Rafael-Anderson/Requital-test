@@ -11,8 +11,8 @@
 // - catalog paths (/products, /collections, /brands, /policies) in lower case;
 // - no Shopify-only query parameters (?variant=, ?view=, ...); every other
 //   parameter (utm_*, gclid, ...) is kept, attribution reads them.
-// Token-bearing paths (/orders/<token>, /pay/<token>, /cart/recover) are never
-// touched: their tokens are case-sensitive.
+// Token-bearing paths (/orders/<token>, /pay/<token>, /quote/<token>,
+// /company-invoice/<token>, /cart/recover) are never touched: their tokens are case-sensitive.
 
 export type LegacyDecision =
   | { kind: "redirect"; path: string; search: string }

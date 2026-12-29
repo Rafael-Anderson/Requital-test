@@ -56,6 +56,12 @@ export class PosAccessService {
       throw new NotFoundException('Point of sale is not available');
   }
 
+  // Price lists serve the till and company sales. One of the two is enough.
+  async assertLists(shopId: number) {
+    if (!(await this.features.isEnabled(shopId, 'company_sales')))
+      await this.assertOn(shopId);
+  }
+
   // The branch this request works at. Somebody tied to one branch may name it or leave
   // it out; naming another one is the same 404 as a branch that does not exist.
   async outlet(ctx: TenantContext, requested?: number): Promise<number> {

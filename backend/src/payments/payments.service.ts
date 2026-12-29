@@ -16,6 +16,7 @@ import { PaymentProviderRegistry } from './payment-provider.registry';
 import { PaymentSettingsService } from './payment-settings.service';
 import { AffiliateService } from '../affiliate/affiliate.service';
 import { BranchRolesService } from '../branch-roles/branch-roles.service';
+import { isCompanyOrder } from '../company-sales/company-order-guard';
 import { OrdersService } from '../orders/orders.service';
 import { OrderNotificationsService } from '../orders/order-notifications.service';
 import { GiftCardsService } from '../gift-cards/gift-cards.service';
@@ -70,6 +71,21 @@ export class PaymentsService {
     private readonly abandonedCarts: AbandonedCartsService,
   ) {}
 
+  // What happens when a company pays (company-sales registers it at start; asking for it
+  // here would make the two modules need each other).
+  private companyPaid:
+    | ((
+        chargeId: number,
+        gateway: string,
+        result: WebhookResult,
+        shopId?: number,
+      ) => Promise<void>)
+    | null = null;
+
+  onCompanyPaid(handler: NonNullable<PaymentsService['companyPaid']>) {
+    this.companyPaid = handler;
+  }
+
   // Pre-flight for a caller that is about to CREATE an order and then mint a
   // link on it (draft-order "send invoice"): the order would be charged in the
   // shop's current currency, so refuse before any order or stock hold exists.
@@ -118,6 +134,19 @@ export class PaymentsService {
     if (!order) {
       throw new NotFoundException(`Order ${orderId} not found`);
     }
+    if (
+      await isCompanyOrder(
+        (sql, p) => this.db.query<RowDataPacket[]>(sql, p),
+        ctx.shopId,
+        orderId,
+      )
+    )
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'company_order',
+        message:
+          'This is an order of a company. It is paid through its invoice, under Company sales.',
+      });
     // The order's own outletId, not the pre-fetch filter variable above —
     // for an admin, `outletId` here is undefined (no filter applied to the
     // query), but the order itself always belongs to a real, single
@@ -424,6 +453,11 @@ export class PaymentsService {
     result: WebhookResult,
     shopId?: number,
   ): Promise<{ received: boolean }> {
+    if (result.companyChargeId) {
+      if (!this.companyPaid) throw new Error('no handler for company payments');
+      await this.companyPaid(result.companyChargeId, gateway, result, shopId);
+      return { received: true };
+    }
     const orderRows = await this.db.query<RowDataPacket[]>(
       `SELECT * FROM \`order\` WHERE id = ?`,
       [result.orderId],

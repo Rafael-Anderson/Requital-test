@@ -6,6 +6,7 @@ import { marketplaceDeskVisible, useChannelAvailability } from "@/lib/useChannel
 import { useRidersOn } from "@/lib/useRiders";
 import { useOrderLimitsOn } from "@/lib/order-limits";
 import { canOpen } from "@/lib/access";
+import { useCompanyOn } from "@/lib/useCompany";
 
 export const ALL_TABS: TabItem[] = [
   { href: "/orders", label: "Live Orders" },
@@ -36,17 +37,22 @@ export const MARKETPLACE_TAB: TabItem = { href: "/orders/marketplace", label: "M
 // How full each day is. Only for a shop that has set an order limit or a special date.
 export const FULLNESS_TAB: TabItem = { href: "/orders/schedule", label: "How full" };
 
+// Quotes, companies and their invoices. Only for a shop that has it.
+export const COMPANY_TAB: TabItem = { href: "/orders/company", label: "Company sales", exact: false };
+
 export default function OrdersTabs() {
   const { user } = useAuth();
   const canDesk = canOpen(user, MARKETPLACE_TAB.href);
   const { data: availability } = useChannelAvailability(canDesk);
   const ridersOn = useRidersOn();
   const limitsOn = useOrderLimitsOn();
+  const companyOn = useCompanyOn();
   const tabs = ALL_TABS.filter((tab) => canOpen(user, tab.href));
   if (canDesk && marketplaceDeskVisible(availability)) tabs.splice(2, 0, MARKETPLACE_TAB);
 
   if (limitsOn && canOpen(user, FULLNESS_TAB.href)) tabs.splice(1, 0, FULLNESS_TAB);
   if (ridersOn && canOpen(user, RIDERS_TAB.href)) tabs.push(RIDERS_TAB);
+  if (companyOn) tabs.splice(2, 0, COMPANY_TAB);
 
   return <Tabs tabs={tabs} />;
 }

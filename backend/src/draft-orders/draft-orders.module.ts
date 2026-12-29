@@ -42,6 +42,6 @@ import { FulfilmentLimitsModule } from '../fulfilment-limits/fulfilment-limits.m
     DraftPayController,
   ],
   providers: [DraftOrdersService, DraftPricingService, DraftPayService],
-  exports: [DraftPricingService],
+  exports: [DraftOrdersService, DraftPricingService],
 })
 export class DraftOrdersModule {}

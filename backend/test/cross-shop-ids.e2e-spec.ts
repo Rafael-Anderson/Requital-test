@@ -82,6 +82,15 @@ const TABLES: [RegExp, string][] = [
   [/^\/buying\/bill-files/, 'supplierbillfile'],
   [/^\/buying\/bills/, 'supplierbill'],
   [/^\/buying\/payments/, 'supplierpayment'],
+  [/^\/company-sales\/companies/, 'company'],
+  [/^\/company-sales\/quotes/, 'quote'],
+  [/^\/company-sales\/quote-templates/, 'quotetemplate'],
+  [/^\/company-sales\/invoices/, 'companyinvoice'],
+  [/^\/company-sales\/payments/, 'companypayment'],
+  [/^\/company-sales\/standing-orders/, 'standingorder'],
+  [/^\/company-sales\/standing-runs/, 'standingrun'],
+  [/^\/company-sales\/reminder-steps/, 'duereminderstep'],
+  [/^\/company-sales\/salespeople/, 'user'],
 ];
 
 // Not a row of a shop: a provider or a day, a file (staff-files.e2e-spec.ts), or the
@@ -91,6 +100,9 @@ const NO_ROW =
   /^\/(auth\/sessions|exports|pos\/(sales|tabs)|rider|uploads)\/|:provider|:day\b|:orderNr|:code\b|policy-pages\/:type/;
 
 // A write that a plain empty body would stop at validation.
+const QUOTE = {
+  v: 1, lines: [], showDiscounts: true, photos: [], orderType: 'pickup',
+};
 const BODIES: Record<string, object> = {
   'PATCH /orders/:id/status': { status: 'confirmed' },
   'POST /orders/:id/notes': { note: 'x' },
@@ -196,6 +208,35 @@ const BODIES: Record<string, object> = {
   },
   'POST /buying/bills/:id/void': { reason: 'x' },
   'POST /buying/payments/:id/void': { reason: 'x' },
+  'PUT /company-sales/companies/:id': { kind: 'company', name: 'X' },
+  'POST /company-sales/companies/:id/archive': { archived: true },
+  'POST /company-sales/companies/:id/people': { name: 'X' },
+  'PUT /company-sales/companies/:id/people/:personId': { name: 'X' },
+  'POST /company-sales/companies/:id/addresses': { label: 'X', address: 'X' },
+  'PUT /company-sales/companies/:id/addresses/:addressId': { label: 'X', address: 'X' },
+  'POST /company-sales/companies/:id/statement/send': {
+    email: 'x@example.com', from: '2026-01-01', to: '2026-01-31',
+  },
+  'POST /company-sales/companies/:id/payments': {
+    direction: 'in', paidOn: '2026-01-01', method: 'bank', amount: 1, currency: 'AED', clientKey: 'cross-shop-1',
+  },
+  'POST /company-sales/companies/:id/use-credit': { currency: 'AED' },
+  'POST /company-sales/payments/:id/take-back': { reason: 'x' },
+  'POST /company-sales/invoices/:id/send': { email: 'x@example.com' },
+  'POST /company-sales/invoices/:id/credit': { reason: 'x', billAgain: false, clientKey: 'cross-shop-2' },
+  'PUT /company-sales/standing-orders/:id': {
+    companyId: 1, outletId: 1, name: 'X', every: 'week', everyCount: 1, weekdays: [], startsOn: '2026-01-01', leadDays: 1, content: QUOTE,
+  },
+  'POST /company-sales/standing-orders/:id/pause': { paused: true },
+  'PUT /company-sales/reminder-steps/:id': { days: 1, subject: 'X', body: 'X', isOn: false },
+  'PUT /company-sales/quotes/:id': {
+    updatedAt: '2026-01-01T00:00:00.000Z', validUntil: '2027-01-01', outletId: 1, content: QUOTE,
+  },
+  'POST /company-sales/quotes/:id/answer': { text: 'x' },
+  'POST /company-sales/quotes/:id/accept': { extras: [], name: 'X' },
+  'PUT /company-sales/quotes/:id/delivery': { address: 'X' },
+  'PUT /company-sales/salespeople/:userId': { commissionPercent: 1 },
+  'PUT /company-sales/salespeople/:userId/target': { month: '2026-01', amount: 1 },
 };
 
 const MISSING = 999999999;
@@ -215,8 +256,8 @@ describe("Another shop's ids", () => {
     // Off, every till route answers 404 before it looks at the id.
     await enablePos(fx.db, a.shopId);
     await fx.db.execute(
-      `INSERT INTO shopfeatureoverride (shopId, featureKey, enabled) VALUES (?, 'buying_plus', 1)`,
-      [a.shopId],
+      `INSERT INTO shopfeatureoverride (shopId, featureKey, enabled) VALUES (?, 'buying_plus', 1), (?, 'company_sales', 1)`,
+      [a.shopId, a.shopId],
     );
     await fx.db.transaction(async (conn) => {
       await conn.query('SET FOREIGN_KEY_CHECKS = 0');

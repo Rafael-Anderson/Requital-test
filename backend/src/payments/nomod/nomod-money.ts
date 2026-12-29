@@ -234,6 +234,20 @@ function extraItem(
   };
 }
 
+// A company's payment is one figure, for an invoice or a deposit.
+export function singleNomodAmount(
+  amountMinor: number,
+  currency: string,
+  label: string,
+): NomodAmounts {
+  return {
+    currency,
+    items: [extraItem('payment', label.slice(0, ITEM_NAME_MAX), amountMinor, currency)],
+    amount: minorToDecimal(amountMinor, currency),
+    amountMinor,
+  };
+}
+
 // Our reference_id: "<orderId>" for the first checkout of an order, then
 // "<orderId>-<attempt>". Unique per order and attempt, stable, and well under 100
 // characters. The webhook never parses it (the (shopId, referenceId) row decides).

@@ -46,6 +46,8 @@ export const ROUTE_SEGMENTS: ReadonlySet<string> = new Set([
   "table",
   "kiosk",
   "book-a-table",
+  "quote",
+  "company-invoice",
 ]);
 
 // Same shape the backend accepts: lower-case letters (any script) and digits,

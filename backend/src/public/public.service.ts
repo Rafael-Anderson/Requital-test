@@ -670,6 +670,8 @@ export class PublicService {
       allowSameDayOrders: shop.allowSameDayOrders,
       allowNextDayOrders: shop.allowNextDayOrders,
       giftOptions: Boolean(shop.giftOptionsEnabled),
+      // Only there when it is on: the account page then asks for the shopper's companies.
+      ...(flags.company_sales ? { companySales: true } : {}),
       defaultDeliveryFee: trimDecimal(shop.defaultDeliveryFee),
       deliveryTimeSlotGapMinutes: shop.deliveryTimeSlotGapMinutes,
       pickupTimeSlotGapMinutes: shop.pickupTimeSlotGapMinutes,

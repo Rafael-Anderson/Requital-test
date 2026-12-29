@@ -287,7 +287,7 @@ describe("proxy canonical host and old-platform URLs", () => {
   it("never touches case-sensitive token paths", async () => {
     const proxy = await load();
     const token = "A1B2C3D4E5F60718293A4B5C6D7E8F90";
-    for (const path of [`/orders/${token}`, `/pay/${token}`, `/cart/recover?token=AbC`]) {
+    for (const path of [`/orders/${token}`, `/pay/${token}`, `/quote/${token}`, `/company-invoice/${token}`, `/cart/recover?token=AbC`]) {
       const res = await proxy(req(path, CUSTOM));
       expect(res.status).not.toBe(301);
       expect(rewriteOf(res)).toContain(`/dff${path.split("?")[0]}`);

@@ -103,7 +103,7 @@ export class PosPriceListsService {
   // --------------------------------------------------------------- settings
 
   async list(ctx: TenantContext) {
-    await this.access.assertOn(ctx.shopId);
+    await this.access.assertLists(ctx.shopId);
     const [{ lists, prices }, people] = await Promise.all([
       this.read(ctx.shopId),
       this.db.query<RowDataPacket[]>(
@@ -129,7 +129,7 @@ export class PosPriceListsService {
   }
 
   async save(ctx: TenantContext, dto: PriceListDto, id?: number) {
-    await this.access.assertOn(ctx.shopId);
+    await this.access.assertLists(ctx.shopId);
     const name = dto.name.trim();
     if (!name) throw new BadRequestException('Give the price list a name');
     if (!dto.percentOff && !dto.prices.length)
@@ -215,7 +215,7 @@ export class PosPriceListsService {
   }
 
   async remove(ctx: TenantContext, id: number) {
-    await this.access.assertOn(ctx.shopId);
+    await this.access.assertLists(ctx.shopId);
     const res = await this.db.execute(
       `DELETE FROM pospricelist WHERE id = ? AND shopId = ?`,
       [id, ctx.shopId],

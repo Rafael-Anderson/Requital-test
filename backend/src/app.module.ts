@@ -42,6 +42,7 @@ import { TaxClassesModule } from './tax-classes/tax-classes.module';
 import { SuppliersModule } from './suppliers/suppliers.module';
 import { PurchaseOrdersModule } from './purchase-orders/purchase-orders.module';
 import { BuyingModule } from './buying/buying.module';
+import { CompanySalesModule } from './company-sales/company-sales.module';
 import { DriversModule } from './drivers/drivers.module';
 import { RidersModule } from './riders/riders.module';
 import { MetafieldsModule } from './metafields/metafields.module';
@@ -181,6 +182,7 @@ function isSignupRequest(context: ExecutionContext): boolean {
     SuppliersModule,
     PurchaseOrdersModule,
     BuyingModule,
+    CompanySalesModule,
     ChannelsModule,
     ShopifyModule,
     UdoraModule,

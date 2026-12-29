@@ -199,7 +199,9 @@ export class StripePaymentProvider implements PaymentProvider {
           {
             price_data: {
               currency: params.currency.toLowerCase(),
-              product_data: { name: `Order #${params.orderNumber}` },
+              product_data: {
+                name: params.company?.label ?? `Order #${params.orderNumber}`,
+              },
               // Minor units, per the currency's own exponent - NOT a fixed
               // x100. KWD/BHD/OMR are three-decimal, so a hardcoded 100
               // understates them by 10x. Unreachable today (shop.currency is
@@ -210,7 +212,9 @@ export class StripePaymentProvider implements PaymentProvider {
             quantity: 1,
           },
         ],
-        metadata: { orderId: String(params.orderId) },
+        metadata: params.company
+          ? { companyChargeId: String(params.company.chargeId) }
+          : { orderId: String(params.orderId) },
         success_url: params.successUrl,
         cancel_url: params.cancelUrl,
       },
@@ -305,8 +309,10 @@ export class StripePaymentProvider implements PaymentProvider {
       const session = event.data.object;
       // The page is finished but the bank has not moved the money yet.
       if (session.payment_status === 'unpaid') return null;
-      const orderId = Number(session.metadata?.orderId);
-      if (!orderId) return null;
+      const orderId = Number(session.metadata?.orderId) || 0;
+      const companyChargeId =
+        Number(session.metadata?.companyChargeId) || undefined;
+      if (!orderId && !companyChargeId) return null;
       const chargeReference =
         typeof session.payment_intent === 'string'
           ? session.payment_intent
@@ -314,6 +320,7 @@ export class StripePaymentProvider implements PaymentProvider {
       return {
         providerReference: event.id,
         orderId,
+        companyChargeId,
         status: 'paid',
         chargeReference,
         // Advances the order the same way Tabby/Tamara already do on their own
@@ -332,9 +339,16 @@ export class StripePaymentProvider implements PaymentProvider {
     }
     if (event.type === 'checkout.session.async_payment_failed') {
       const session = event.data.object;
-      const orderId = Number(session.metadata?.orderId);
-      if (!orderId) return null;
-      return { providerReference: event.id, orderId, status: 'failed' };
+      const orderId = Number(session.metadata?.orderId) || 0;
+      const companyChargeId =
+        Number(session.metadata?.companyChargeId) || undefined;
+      if (!orderId && !companyChargeId) return null;
+      return {
+        providerReference: event.id,
+        orderId,
+        companyChargeId,
+        status: 'failed',
+      };
     }
     return null;
   }

@@ -238,6 +238,10 @@ The list grows with each stage.
 - a supplier bill whose printed tax differs by a few fils from our sum, and which of the two counts;
 - reverse charge on goods and services from abroad: we work it out and keep it apart from what is paid;
 - sharing freight and customs over the items, and when their bill comes later than the goods;
+- a deposit from a company: whether its invoice must be a tax invoice, and which tax it carries when the order mixes rates;
+- the wording and fields of company invoices, credit notes and pro formas;
+- a credit note that lowers a price after payment;
+- commission counted on the amount without tax of orders that are paid in full;
 - exchange rates and the day they are taken from;
 - straight-line loss of value and the years to use;
 - how long everything must be kept.

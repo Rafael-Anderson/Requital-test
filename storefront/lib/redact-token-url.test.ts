@@ -17,6 +17,14 @@ describe("redactTokenUrl", () => {
     }
   });
 
+  it("redacts the links a shop sends to a company", () => {
+    expect(redactTokenUrl(`/rose/quote/${T32}?paid=1`)).toBe("/rose/quote/[redacted]?paid=1");
+    expect(redactTokenUrl(`https://rose.ae/ar/company-invoice/${T32}`)).toBe("https://rose.ae/ar/company-invoice/[redacted]");
+    expect(carriesToken(`/quote/${T32}`)).toBe(true);
+    // A word that only looks like it.
+    expect(redactTokenUrl("/products/quote-card")).toBe("/products/quote-card");
+  });
+
   it("redacts a custom order's /pay/<token> segment but not /pay/success", () => {
     expect(redactTokenUrl(`/rose/pay/${T32.toLowerCase()}`)).toBe("/rose/pay/[redacted]");
     expect(redactTokenUrl(`https://rose.requital.io/pay/${T32}?x=1`)).toBe("https://rose.requital.io/pay/[redacted]?x=1");

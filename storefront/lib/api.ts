@@ -45,6 +45,7 @@ import type {
 } from "./types";
 import type { ThemeConfig } from "./theme-config-types";
 import type { BookingInfo, GuestMenuData, GuestOrderBody, GuestState, MyTable } from "./guest";
+import type { Checked, CompanyInvoicePage, MyCompany, PayStart, QuoteBill, QuotePage, Strokes } from "./company-sales";
 import { resolveInternalApiOrigin } from "./api-origin";
 import { internalAuthHeaders } from "./internal-auth";
 import { readShopParam } from "./i18n/address";
@@ -1009,6 +1010,33 @@ export function deleteMyRecipient(shopSlug: string, id: number) {
 export function getLastGiftOrder(shopSlug: string, id: number) {
   return authedFetch<LastGiftOrder>(shopSlug, `/public/${shopSlug}/account/recipients/${id}/last-order`);
 }
+
+// --- Companies: a quote and an invoice by the link the shop sent, and the company of a
+// signed-in shopper ---
+const quotePath = (shopSlug: string, token: string) => `/public/${shopSlug}/quotes/${encodeURIComponent(token)}`;
+const companyInvoicePath = (shopSlug: string, token: string) => `/public/${shopSlug}/company-invoices/${encodeURIComponent(token)}`;
+const myCompanyPath = (shopSlug: string, id: number) => `/public/${shopSlug}/account/companies/${id}`;
+
+export const getQuote = (shopSlug: string, token: string) => get<QuotePage>(quotePath(shopSlug, token), { cache: "no-store" });
+export const markQuoteSeen = (shopSlug: string, token: string, version: number) => post<unknown>(`${quotePath(shopSlug, token)}/seen`, { version });
+export const priceQuote = (shopSlug: string, token: string, data: { version: number; extras: string[] }, signal?: AbortSignal) => post<QuoteBill>(`${quotePath(shopSlug, token)}/price`, data, signal);
+export const acceptQuote = (shopSlug: string, token: string, data: { version: number; extras: string[]; total: number; name: string; typed?: string; drawn?: Strokes }) => post<QuotePage>(`${quotePath(shopSlug, token)}/accept`, data);
+export const declineQuote = (shopSlug: string, token: string, data: { version: number; name?: string; reason?: string }) => post<QuotePage>(`${quotePath(shopSlug, token)}/decline`, data);
+export const askAboutQuote = (shopSlug: string, token: string, data: { name: string; text: string }) => post<QuotePage>(`${quotePath(shopSlug, token)}/question`, data);
+export const payQuote = (shopSlug: string, token: string, what: "deposit" | "all") => post<PayStart>(`${quotePath(shopSlug, token)}/pay`, { what });
+export const checkQuotePayment = (shopSlug: string, token: string) => post<Checked<QuotePage>>(`${quotePath(shopSlug, token)}/check`, {});
+export const quotePdfUrl = (shopSlug: string, token: string) => api(`${quotePath(shopSlug, token)}/pdf`);
+
+export const getCompanyInvoice = (shopSlug: string, token: string) => get<CompanyInvoicePage>(companyInvoicePath(shopSlug, token), { cache: "no-store" });
+export const payCompanyInvoice = (shopSlug: string, token: string) => post<PayStart>(`${companyInvoicePath(shopSlug, token)}/pay`, {});
+export const checkCompanyInvoice = (shopSlug: string, token: string) => post<Checked<CompanyInvoicePage>>(`${companyInvoicePath(shopSlug, token)}/check`, {});
+export const companyInvoicePdfUrl = (shopSlug: string, token: string) => api(`${companyInvoicePath(shopSlug, token)}/pdf`);
+
+export const getMyCompanies = (shopSlug: string) => authedFetch<{ id: number; name: string }[]>(shopSlug, `/public/${shopSlug}/account/companies`);
+export const getMyCompany = (shopSlug: string, id: number) => authedFetch<MyCompany>(shopSlug, myCompanyPath(shopSlug, id));
+export const payMyInvoices = (shopSlug: string, id: number, invoiceIds: number[]) => authedFetch<PayStart>(shopSlug, `${myCompanyPath(shopSlug, id)}/pay`, { method: "POST", body: JSON.stringify({ invoiceIds }) });
+export const checkMyCompany = (shopSlug: string, id: number) => authedFetch<Checked<MyCompany>>(shopSlug, `${myCompanyPath(shopSlug, id)}/check`, { method: "POST" });
+export const statementPdfUrl = (shopSlug: string, id: number, from: string, to: string) => api(`${myCompanyPath(shopSlug, id)}/statement?from=${from}&to=${to}`);
 
 // The payment-link pages. getPaymentLinkSummary is safe to call on mount;
 // startPaymentLinkCheckout is NOT - it mints a gateway session server-side, so

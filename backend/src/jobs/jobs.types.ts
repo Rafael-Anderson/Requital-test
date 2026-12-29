@@ -13,7 +13,8 @@ export type JobType =
   | 'loyalty_earn'
   | 'send_campaign_batch'
   | 'send_whatsapp_order_confirmation'
-  | 'send_buying_paper';
+  | 'send_buying_paper'
+  | 'send_company_paper';
 
 export interface SendEmailJobPayload {
   to: string;
@@ -164,7 +165,23 @@ export interface SendBuyingPaperJobPayload {
   message: string | null;
 }
 
+// A paper for a company (quote, invoice, statement) by email. Ids only: the handler reads
+// everything again, and leaves a reminder out when it is not needed any more.
+export interface SendCompanyPaperJobPayload {
+  paper: 'quote' | 'invoice' | 'statement';
+  // For a statement: the company.
+  id: number;
+  email: string;
+  message: string | null;
+  subject?: string;
+  why: 'sent' | 'reminder' | 'paid' | 'answer';
+  from?: string;
+  to?: string;
+  currency?: string;
+}
+
 export type JobPayload =
+  | SendCompanyPaperJobPayload
   | SendBuyingPaperJobPayload
   | SendWhatsAppOrderConfirmationJobPayload
   | LoyaltyEarnJobPayload

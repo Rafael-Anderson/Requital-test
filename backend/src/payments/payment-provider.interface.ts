@@ -8,6 +8,14 @@ export interface CreateCheckoutSessionParams {
   // the machine identity every gateway round-trips; this is only for text the
   // customer reads on the gateway's own page or receipt.
   orderNumber: number;
+  // A company paying an invoice or a deposit (company-sales): no order is behind it, so
+  // orderId is 0 and this says what it is for. Only Stripe and Nomod take it.
+  company?: {
+    chargeId: number;
+    label: string;
+    customerName: string;
+    customerEmail: string | null;
+  };
   amount: number;
   currency: string;
   successUrl: string;
@@ -44,6 +52,8 @@ export interface CheckoutSession {
 export interface WebhookResult {
   providerReference: string;
   orderId: number;
+  // Set instead of an order (0) for a payment of a company.
+  companyChargeId?: number;
   status: 'paid' | 'failed';
   // The charge/payment-intent id — distinct from providerReference (which is
   // the webhook *event* id, used for delivery-idempotency, e.g. Stripe's

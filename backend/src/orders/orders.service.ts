@@ -97,6 +97,7 @@ import {
 import { FREEZE_PAID_AMOUNT_SQL } from '../common/paid-amount';
 import { decimalToMinor, minorToDecimal } from '../drivers/cash';
 import { GiftCardsService } from '../gift-cards/gift-cards.service';
+import { assertNotInvoiced } from '../company-sales/company-order-guard';
 import { BranchRolesService } from '../branch-roles/branch-roles.service';
 import { NotifySubscriptionsService } from '../notify-subscriptions/notify-subscriptions.service';
 import {
@@ -140,7 +141,7 @@ interface AssembledOrderDetail extends AssembledOrder {
 export interface DraftConversionOptions {
   draftOrderId: number;
   createdByUserId: number | null;
-  adminSource: 'payment_link' | 'cod' | 'marked_paid';
+  adminSource: 'payment_link' | 'cod' | 'marked_paid' | 'company';
   paymentMethod: string | null;
   manualPaymentMethod?: string | null;
   manualPaymentReference?: string | null;
@@ -156,6 +157,8 @@ export interface DraftConversionOptions {
   // Card link: the order-level link token the existing pay path charges.
   paymentLinkToken?: string;
   paymentLinkExpiresAt?: Date;
+  // An order of a company: written in the same transaction as the order itself.
+  after?: (conn: PoolConnection, orderId: number) => Promise<void>;
 }
 
 // A till bill that has been paid in full (pos/pos-payments.service.ts). Its lines,
@@ -570,8 +573,11 @@ export class OrdersService {
       );
     // Required. The region's validity is a
     // function of this shop's country, so it is checked here, not in the DTO.
-    // A sale at the till happened where the outlet is, if that is known.
-    const region = pos
+    // A sale at the till, or a company order that is picked up, happens where the outlet
+    // is, if that is known.
+    const atOutlet =
+      pos || (draft?.adminSource === 'company' && dto.orderType === 'pickup');
+    const region = atOutlet
       ? { regionId: (outletRows[0].regionId as number | null) ?? null }
       : await this.regionsService.resolveForShop(ctx.shopId, dto, {
           required: true,
@@ -1036,6 +1042,7 @@ export class OrdersService {
               ctx.shopId,
             ],
           );
+          await draft.after?.(conn, newOrderId);
         }
 
         if (discount) {
@@ -1200,6 +1207,7 @@ export class OrdersService {
           'Order status changed before this edit could be applied - refresh and retry',
         );
       }
+      await assertNotInvoiced(conn, ctx.shopId, id);
       const lockedCustomerId = await this.lockCustomerForTenderEdit(
         conn,
         ctx.shopId,
@@ -1829,6 +1837,7 @@ export class OrdersService {
           'Order status changed before this edit could be applied - refresh and retry',
         );
       }
+      await assertNotInvoiced(conn, ctx.shopId, orderId);
       // Order row first, THEN the customer row (see releaseOverpaidTenders for why
       // that direction): only when this order spent store credit.
       const lockedCustomerId = await this.lockCustomerForTenderEdit(
@@ -2436,6 +2445,7 @@ export class OrdersService {
       ],
     );
     if ((fromPending as { affectedRows: number }).affectedRows === 1) {
+      await assertNotInvoiced(conn, actor.shopId, id);
       // A cancelled order is no longer described by any invoice issued for it
       // (C2). Marked in each successful CAS branch rather than after the
       // transaction, so it commits with the cancellation or not at all.
@@ -2482,6 +2492,7 @@ export class OrdersService {
       [id, actor.shopId, outletId],
     );
     if ((fromStockDecremented as { affectedRows: number }).affectedRows === 1) {
+      await assertNotInvoiced(conn, actor.shopId, id);
       await markInvoicesSuperseded(conn, id);
       await this.storeCreditService.reverseSpendForOrder(
         conn,

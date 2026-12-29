@@ -43,6 +43,10 @@ const ALLOWLIST = new Set([
   // writeDriverProfile checks every id against the shop's country itself, on the
   // caller's transaction connection (RegionsService reads through the pool).
   "drivers/driver-profile.ts:if",
+  // The order it makes resolves the region of the quote again; its own UPDATE only sets orderProblem.
+  "company-sales/quotes.service.ts:toOrder",
+  // Writes NULL: a template has no address.
+  "company-sales/quotes.service.ts:saveTemplate",
   // Hands regionIds to writeDriverProfile; writes none itself.
   "auth/staff-accounts.service.ts:update",
 ]);
