@@ -2,6 +2,7 @@ import {
   listPrice,
   listSaved,
   makeBill,
+  percentOf,
   withPriceList,
   type BillLineInput,
   type PriceList,
@@ -98,4 +99,14 @@ describe('a bill on a price list', () => {
       autoCombinable: null,
     });
   });
+});
+
+it('takes a percentage to the coin, and half a coin always goes up', () => {
+  expect(percentOf(10.05, 10, 'AED')).toBe(1.01);
+  expect(percentOf(1.45, 10, 'AED')).toBe(0.15);
+  expect(percentOf(193.2, 12.5, 'AED')).toBe(24.15);
+  expect(percentOf(1.0005, 10, 'KWD')).toBe(0.1);
+  expect(percentOf(1.005, 50, 'KWD')).toBe(0.503);
+  for (let n = 5; n < 60000; n += 10)
+    expect(percentOf(n / 100, 10, 'AED')).toBe(Math.round(n / 10) / 100);
 });

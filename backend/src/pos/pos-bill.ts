@@ -1,4 +1,8 @@
-import { roundMoney, toMinorUnits } from '../common/currency-minor-units';
+import {
+  minorUnitFactor,
+  roundMoney,
+  toMinorUnits,
+} from '../common/currency-minor-units';
 import { computeOrderTotals } from '../public/order-pricing';
 
 export interface BillLineInput {
@@ -66,6 +70,19 @@ export interface Bill {
   total: string;
 }
 
+// A percentage of an amount, counted in the smallest coin: 10 percent of 10.05 is 1.01.
+// With decimals it would be 1.00, because 1.005 is a little less inside a computer.
+// Mirrored by hand in admin/lib/till.ts.
+export function percentOf(
+  amount: number,
+  percent: number,
+  currency: string,
+): number {
+  const share =
+    (toMinorUnits(amount, currency) * Math.round(percent * 100)) / 10_000;
+  return roundMoney(Math.round(share) / minorUnitFactor(currency), currency);
+}
+
 // A staff discount as money on these lines, never more than they cost.
 export function staffDiscount(
   kind: 'percent' | 'fixed',
@@ -74,7 +91,9 @@ export function staffDiscount(
   currency: string,
 ): number {
   const raw =
-    kind === 'percent' ? (subtotal * Math.min(value, 100)) / 100 : value;
+    kind === 'percent'
+      ? percentOf(subtotal, Math.min(value, 100), currency)
+      : value;
   return roundMoney(Math.max(0, Math.min(raw, subtotal)), currency);
 }
 
@@ -107,7 +126,7 @@ export function listPrice(
     own.find((p) => p.variantId === null);
   const wanted = fixed
     ? fixed.price
-    : roundMoney((full * (100 - list.percentOff)) / 100, currency);
+    : percentOf(full, 100 - list.percentOff, currency);
   return Math.min(wanted, today);
 }
 
@@ -206,5 +225,4 @@ export const serviceAmount = (
   goods: number,
   discount: number,
   currency: string,
-): number =>
-  roundMoney((Math.max(0, goods - discount) * percent) / 100, currency);
+): number => percentOf(Math.max(0, goods - discount), percent, currency);

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, pos } from "./api";
-import { atList, billOf, cashGuesses, findCode, forgetTill, hasUnsent, searchProducts, Till, unsent, type Bill } from "./till";
+import { atList, billOf, cashGuesses, findCode, forgetTill, hasUnsent, percentOf, searchProducts, Till, unsent, type Bill } from "./till";
 import { sameCode } from "./barcode";
 import type { PosPriceList, PosProduct, PosStep, PosTab } from "./pos-types";
 
@@ -218,4 +218,10 @@ describe("special prices", () => {
     expect(billOf("k", undefined, steps, "AED", 0, [vip])).toMatchObject({ total: 190, priceList: { name: "VIP", saved: "20" } });
     expect(billOf("k", undefined, [...steps, { tab: "k", step: { key: "d", type: "prices", priceListId: null } }], "AED", 0, [vip])).toMatchObject({ total: 210, priceList: null });
   });
+});
+
+it("takes a percentage to the coin, like the server", () => {
+  expect(percentOf(10.05, 10, "AED")).toBe(1.01);
+  expect(percentOf(1.45, 10, "AED")).toBe(0.15);
+  expect(percentOf(1.005, 50, "KWD")).toBe(0.503);
 });

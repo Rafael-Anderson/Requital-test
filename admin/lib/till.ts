@@ -59,12 +59,17 @@ const round = (n: number, currency: string) => {
   const factor = 10 ** currencyDecimals(currency);
   return Math.round(n * factor) / factor;
 };
+// Counted in the smallest coin, so half a coin always goes up. Mirrors percentOf in backend/src/pos/pos-bill.ts.
+export const percentOf = (n: number, percent: number, currency: string) => {
+  const factor = 10 ** currencyDecimals(currency);
+  return Math.round((Math.round(n * factor) * Math.round(percent * 100)) / 10_000) / factor;
+};
 
 /** What a list asks: never more than today's price, never on top of a sale. Mirrors backend/src/pos/pos-bill.ts (listPrice). */
 export function listPrice(list: Pick<PosPriceList, "percentOff" | "prices">, item: { productId: number; variantId: number | null }, full: number, today: number, currency: string): number {
   const own = list.prices.filter((p) => p.productId === item.productId);
   const fixed = own.find((p) => p.variantId === item.variantId) ?? own.find((p) => p.variantId === null);
-  return Math.min(fixed ? fixed.price : round((full * (100 - list.percentOff)) / 100, currency), today);
+  return Math.min(fixed ? fixed.price : percentOf(full, 100 - list.percentOff, currency), today);
 }
 
 /** The products as the tiles show them on a list, with the price for everybody beside it. */
@@ -158,13 +163,13 @@ export function billOf(key: string, tab: PosTab | undefined, waiting: Waiting[],
   const priceList = list ? { id: list.id, name: list.name, saved: String(round(saved, currency)) } : null;
   lines = lines.map((l) => ({ ...l, lineTotal: String(round(l.quantity * Number(l.unitPrice), currency)) }));
   const subtotal = round(lines.reduce((n, l) => n + Number(l.lineTotal), 0), currency);
-  const off = !discount ? 0 : discount.kind === "percent" ? round((subtotal * Number(discount.value)) / 100, currency) : discount.kind === "fixed" ? Math.min(subtotal, Number(discount.value)) : Math.min(subtotal, Number(discount.amount));
+  const off = !discount ? 0 : discount.kind === "percent" ? percentOf(subtotal, Number(discount.value), currency) : discount.kind === "fixed" ? Math.min(subtotal, Number(discount.value)) : Math.min(subtotal, Number(discount.amount));
   if (discount) discount = { ...discount, amount: String(off) };
   // Tax on top moves with the goods until the server has worked it out.
   const before = Number(tab?.subtotal ?? 0) - Number(tab?.discount?.amount ?? 0);
   const tax = tab && before > 0 ? round((Number(tab.tax) * (subtotal - off)) / before, currency) : 0;
   const percent = tab?.service?.percent ?? servicePercent;
-  const extra = base.atTable && !serviceOff && percent > 0 ? round(((subtotal - off) * percent) / 100, currency) : 0;
+  const extra = base.atTable && !serviceOff && percent > 0 ? percentOf(subtotal - off, percent, currency) : 0;
   const service = extra > 0 ? { percent, amount: String(extra) } : null;
   const total = round(subtotal - off + extra + (tab && !tab.taxInclusive ? tax : 0), currency);
   const paid = Number(tab?.paid ?? 0);

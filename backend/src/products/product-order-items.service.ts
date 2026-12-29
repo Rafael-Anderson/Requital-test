@@ -168,7 +168,9 @@ export class ProductOrderItemsService {
       const overrides =
         variantId === null ? [] : rows.filter((r) => r.variantId === variantId);
       return (
-        overrides.length > 0 ? overrides : rows.filter((r) => r.variantId === null)
+        overrides.length > 0
+          ? overrides
+          : rows.filter((r) => r.variantId === null)
       ).map((r) => ({
         ingredientId: r.ingredientId as number,
         quantityPerUnit: Number(r.quantityPerUnit),
@@ -293,7 +295,8 @@ export class ProductOrderItemsService {
         // overselling, never blocks (or is blocked by) a stricter sibling
         // item in the same cart — see consumeForOrderItems's own comment on
         // why this has to be per-item, not one flag for the whole call.
-        allowNegative: !product.trackInventory || product.continueSellingOutOfStock,
+        allowNegative:
+          !product.trackInventory || product.continueSellingOutOfStock,
       };
     });
   }
@@ -396,7 +399,13 @@ export class ProductOrderItemsService {
     if (direction === -1) {
       // Read on the caller's own connection: this runs inside the order's
       // transaction and must not take a second pool connection.
-      if (!(await this.features.isEnabled(shopId, 'auto_deduct_ingredient_stock', conn))) {
+      if (
+        !(await this.features.isEnabled(
+          shopId,
+          'auto_deduct_ingredient_stock',
+          conn,
+        ))
+      ) {
         if (options.legacyOrder) return false;
         plainOnly = true;
       }
@@ -424,6 +433,7 @@ export class ProductOrderItemsService {
     const movementType = options.movementType ?? 'CONSUMED';
 
     let consumedAnything = false;
+    const takes: { item: (typeof items)[number]; row: RowDataPacket }[] = [];
     for (const item of items) {
       const rowsForProduct = rowsByProduct.get(item.productId);
       if (!rowsForProduct) continue;
@@ -447,73 +457,84 @@ export class ProductOrderItemsService {
         )
       )
         continue;
-      for (const row of effectiveRows) {
-        if (!Boolean(row.ingredientTrackInventory)) continue;
-        const totalQty = (row.quantityPerUnit as number) * item.quantity;
-        const delta = direction * totalQty;
-        consumedAnything = true;
+      for (const row of effectiveRows)
+        if (row.ingredientTrackInventory) takes.push({ item, row });
+    }
+    // Every order takes its stock rows in the same order. Two orders that share products
+    // wait for each other then, instead of each holding what the other one needs.
+    takes.sort(
+      (a, b) => (a.row.ingredientId as number) - (b.row.ingredientId as number),
+    );
+    for (const { item, row } of takes) {
+      const totalQty = (row.quantityPerUnit as number) * item.quantity;
+      const delta = direction * totalQty;
+      consumedAnything = true;
 
-        if (
-          direction === -1 &&
-          options.throwOnInsufficientStock &&
-          !item.allowNegative
-        ) {
-          const result = await conn.query(
-            `UPDATE outletingredientstock SET stockQuantity = stockQuantity - ?
+      if (
+        direction === -1 &&
+        options.throwOnInsufficientStock &&
+        !item.allowNegative
+      ) {
+        const result = await conn.query(
+          `UPDATE outletingredientstock SET stockQuantity = stockQuantity - ?
              WHERE outletId = ? AND ingredientId = ? AND stockQuantity >= ?`,
-            [totalQty, outletId, row.ingredientId, totalQty],
-          );
-          if ((result[0] as { affectedRows: number }).affectedRows === 0) {
-            throw new ConflictException(
-              `Not enough ${row.ingredientName as string} in stock to fulfill this order`,
-            );
-          }
-        } else {
-          // Matches product stock's own adjustStockForOrder behavior at
-          // this exact point (the confirm-transition decrement and every
-          // restock): an atomic increment, no floor guard — deliberately
-          // not stricter for ingredients than the codebase already is for
-          // product stock at this same trigger point.
-          await conn.query(
-            `INSERT INTO outletingredientstock (outletId, ingredientId, stockQuantity)
-             VALUES (?, ?, ?)
-             ON DUPLICATE KEY UPDATE stockQuantity = stockQuantity + VALUES(stockQuantity)`,
-            [outletId, row.ingredientId, delta],
+          [totalQty, outletId, row.ingredientId, totalQty],
+        );
+        if ((result[0] as { affectedRows: number }).affectedRows === 0) {
+          throw new ConflictException(
+            `Not enough ${row.ingredientName as string} in stock to fulfill this order`,
           );
         }
-
-        // Shadow-resolved (Phase A): set productId/variantId alongside
-        // ingredientId so Movement History's existing productId filter
-        // keeps working for a usesIngredients:false product/variant — see
-        // stockmovement's own schema comment on this exception. A REAL
-        // ingredient consumed by a multi-ingredient recipe keeps the
-        // original ingredientId-only shape.
-        const isShadow =
-          row.ingredientShadowProductId !== null ||
-          row.ingredientShadowVariantId !== null;
-        await this.insertConsumptionMovement(conn, {
-          shopId,
-          outletId,
-          ingredientId: row.ingredientId as number,
-          productId: isShadow ? item.productId : null,
-          variantId: isShadow ? (row.variantId as number | null) : null,
-          type: movementType,
-          reason: options.reason ?? null,
-          delta,
-          note: options.note ?? null,
-          actorUserId: options.actorUserId,
-        });
-        if (direction === -1)
-          recorded.push({
-            productId: item.productId,
-            variantId: item.variantId,
-            ingredientId: row.ingredientId as number,
-            quantity: totalQty,
-          });
+      } else {
+        // Matches product stock's own adjustStockForOrder behavior at
+        // this exact point (the confirm-transition decrement and every
+        // restock): an atomic increment, no floor guard — deliberately
+        // not stricter for ingredients than the codebase already is for
+        // product stock at this same trigger point.
+        await conn.query(
+          `INSERT INTO outletingredientstock (outletId, ingredientId, stockQuantity)
+             VALUES (?, ?, ?)
+             ON DUPLICATE KEY UPDATE stockQuantity = stockQuantity + VALUES(stockQuantity)`,
+          [outletId, row.ingredientId, delta],
+        );
       }
+
+      // Shadow-resolved (Phase A): set productId/variantId alongside
+      // ingredientId so Movement History's existing productId filter
+      // keeps working for a usesIngredients:false product/variant — see
+      // stockmovement's own schema comment on this exception. A REAL
+      // ingredient consumed by a multi-ingredient recipe keeps the
+      // original ingredientId-only shape.
+      const isShadow =
+        row.ingredientShadowProductId !== null ||
+        row.ingredientShadowVariantId !== null;
+      await this.insertConsumptionMovement(conn, {
+        shopId,
+        outletId,
+        ingredientId: row.ingredientId as number,
+        productId: isShadow ? item.productId : null,
+        variantId: isShadow ? (row.variantId as number | null) : null,
+        type: movementType,
+        reason: options.reason ?? null,
+        delta,
+        note: options.note ?? null,
+        actorUserId: options.actorUserId,
+      });
+      if (direction === -1)
+        recorded.push({
+          productId: item.productId,
+          variantId: item.variantId,
+          ingredientId: row.ingredientId as number,
+          quantity: totalQty,
+        });
     }
     if (options.orderId !== undefined)
-      await this.recordOrderConsumption(conn, shopId, options.orderId, recorded);
+      await this.recordOrderConsumption(
+        conn,
+        shopId,
+        options.orderId,
+        recorded,
+      );
     options.collect?.push(...recorded);
     return consumedAnything;
   }
@@ -613,7 +634,7 @@ export class ProductOrderItemsService {
       `SELECT id, productId, variantId, ingredientId, quantity
          FROM orderstockconsumption
         WHERE orderId = ? AND shopId = ? AND quantity > 0
-        ORDER BY id FOR UPDATE`,
+        ORDER BY ingredientId, id FOR UPDATE`,
       [p.orderId, p.shopId],
     );
     const released: ConsumedRow[] = [];
@@ -660,14 +681,15 @@ export class ProductOrderItemsService {
       // consumeForOrderItems).
       const ing = ingById.get(h.ingredientId as number);
       const isShadow =
-        !!ing &&
-        (ing.shadowProductId !== null || ing.shadowVariantId !== null);
+        !!ing && (ing.shadowProductId !== null || ing.shadowVariantId !== null);
       await this.insertConsumptionMovement(conn, {
         shopId: p.shopId,
         outletId: p.outletId,
         ingredientId: h.ingredientId as number,
         productId: isShadow ? (h.productId as number) : null,
-        variantId: isShadow ? ((ing!.shadowVariantId as number | null) ?? null) : null,
+        variantId: isShadow
+          ? ((ing!.shadowVariantId as number | null) ?? null)
+          : null,
         type: p.movementType,
         reason: p.reason ?? null,
         delta: amount,
@@ -699,10 +721,7 @@ export class ProductOrderItemsService {
     return rows.filter((r) => r.variantId === null);
   }
 
-  private assertValidGiftCardAmount(
-    product: RowDataPacket,
-    amount: number,
-  ) {
+  private assertValidGiftCardAmount(product: RowDataPacket, amount: number) {
     if (amount <= 0) {
       throw new BadRequestException(
         'Gift card amount must be greater than zero',

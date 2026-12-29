@@ -13,6 +13,7 @@ import type {
 import { DatabaseService } from '../database/database.service';
 import {
   isDuplicateKeyError,
+  isLockConflict,
   retryOnLockConflict,
 } from '../database/mysql-errors';
 import type { PospaymentRow, PostabRow } from '../db/types';
@@ -328,32 +329,34 @@ export class PosPaymentsService {
   ) {
     await this.assertMayPay(ctx);
     const tab = await this.access.tab(ctx, key);
-    const removed = await this.db.transaction(async (conn) => {
-      const locked = await this.tabs.lock(conn, ctx.shopId, key);
-      const [taken] = await conn.query<Payment[]>(
-        `SELECT * FROM pospayment WHERE tabId = ? AND kind = 'payment'`,
-        [locked.id],
-      );
-      const payment = taken.find((p) => p.clientKey === paymentKey);
-      if (!payment) throw new NotFoundException('Payment not found');
-      if (payment.removedAt) return null;
-      if (locked.status !== 'open')
-        throw posProblem(
-          'pos_closed',
-          'This sale is finished. Refund it instead.',
+    const removed = await retryOnLockConflict(() =>
+      this.db.transaction(async (conn) => {
+        const locked = await this.tabs.lock(conn, ctx.shopId, key);
+        const [taken] = await conn.query<Payment[]>(
+          `SELECT * FROM pospayment WHERE tabId = ? AND kind = 'payment'`,
+          [locked.id],
         );
-      await conn.query(
-        `UPDATE pospayment SET removedAt = NOW(3), removedByUserId = ?, removedReason = ? WHERE id = ?`,
-        [ctx.userId, reason?.trim() || null, payment.id],
-      );
-      await this.credit.putBack(conn, ctx, payment);
-      const left = taken.some((p) => p.id !== payment.id && !p.removedAt);
-      await conn.query(
-        `UPDATE postab SET version = version + 1, billJson = IF(?, billJson, NULL) WHERE id = ? AND shopId = ?`,
-        [left ? 1 : 0, locked.id, ctx.shopId],
-      );
-      return payment;
-    });
+        const payment = taken.find((p) => p.clientKey === paymentKey);
+        if (!payment) throw new NotFoundException('Payment not found');
+        if (payment.removedAt) return null;
+        if (locked.status !== 'open')
+          throw posProblem(
+            'pos_closed',
+            'This sale is finished. Refund it instead.',
+          );
+        await conn.query(
+          `UPDATE pospayment SET removedAt = NOW(3), removedByUserId = ?, removedReason = ? WHERE id = ?`,
+          [ctx.userId, reason?.trim() || null, payment.id],
+        );
+        await this.credit.putBack(conn, ctx, payment);
+        const left = taken.some((p) => p.id !== payment.id && !p.removedAt);
+        await conn.query(
+          `UPDATE postab SET version = version + 1, billJson = IF(?, billJson, NULL) WHERE id = ? AND shopId = ?`,
+          [left ? 1 : 0, locked.id, ctx.shopId],
+        );
+        return payment;
+      }),
+    );
     if (removed)
       await this.auditLog.logCtx(ctx, {
         action: 'pos.payment_removed',
@@ -430,8 +433,9 @@ export class PosPaymentsService {
         }),
       });
     } catch (err) {
-      // Refused by a rule: nothing was returned, so the key is free again.
-      if (err instanceof HttpException)
+      // Refused by a rule, or undone by the database: nothing was returned, so the key
+      // is free again.
+      if (err instanceof HttpException || isLockConflict(err))
         await this.db.execute(
           `DELETE FROM pospayment WHERE shopId = ? AND clientKey = ? AND kind = 'refund' AND amount IS NULL`,
           [ctx.shopId, dto.key],

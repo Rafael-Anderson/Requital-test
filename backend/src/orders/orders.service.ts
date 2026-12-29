@@ -16,6 +16,7 @@ import {
   type OrderSize,
 } from '../common/order-limits';
 import { DatabaseService } from '../database/database.service';
+import { retryOnLockConflict } from '../database/mysql-errors';
 import type { QueryParam } from '../database/database.service';
 import { buildSetClause } from '../database/update.util';
 import { trimDecimal } from '../database/decimal.util';
@@ -817,236 +818,238 @@ export class OrdersService {
       Boolean(pos && customer) &&
       (await this.loyaltyService.isLive(ctx.shopId));
 
-    const orderId = await this.db.transaction(async (conn) => {
-      await pos?.before(conn);
-      // Locks first, counts after (see PublicService.placeOrder).
-      if (place) {
-        await this.fulfilmentLimits.lockDay(conn, place);
-        if (discount)
-          await this.discountsService.lockPerson(
+    const orderId = await retryOnLockConflict(() =>
+      this.db.transaction(async (conn) => {
+        await pos?.before(conn);
+        // Locks first, counts after (see PublicService.placeOrder).
+        if (place) {
+          await this.fulfilmentLimits.lockDay(conn, place);
+          if (discount)
+            await this.discountsService.lockPerson(
+              conn,
+              ctx.shopId,
+              discount,
+              person,
+            );
+          // Free when staff looked, taken by a shopper since.
+          if (!overLimit.length)
+            await this.fulfilmentLimits.assertPlaceLeft(conn, place);
+        }
+        // Must come before any other plain read: see assertPerCustomerLimit.
+        if (discount) {
+          await this.discountsService.assertPerCustomerLimit(
             conn,
             ctx.shopId,
             discount,
             person,
           );
-        // Free when staff looked, taken by a shopper since.
-        if (!overLimit.length)
-          await this.fulfilmentLimits.assertPlaceLeft(conn, place);
-      }
-      // Must come before any other plain read: see assertPerCustomerLimit.
-      if (discount) {
-        await this.discountsService.assertPerCustomerLimit(
+        }
+        // Read on the transaction's own connection so a platform admin editing a
+        // rate cannot land between this read and the insert below.
+        const capturedRate = await this.currencyRatesService.resolveForCapture(
+          orderCurrency,
           conn,
-          ctx.shopId,
-          discount,
-          person,
         );
-      }
-      // Read on the transaction's own connection so a platform admin editing a
-      // rate cannot land between this read and the insert below.
-      const capturedRate = await this.currencyRatesService.resolveForCapture(
-        orderCurrency,
-        conn,
-      );
-      // Stock reservation only fires alongside an immediate reservation
-      // (reserveStock) — a deferred (non-reserveStock) admin order hasn't
-      // committed stock yet either; that case is instead covered at the
-      // pending->confirmed transition (see OrdersService.adjustStockForOrder).
-      // Every product/variant resolves through consumeForOrderItems now
-      // (Phase A) — a usesIngredients:false product's own shadow ingredient
-      // mirrors its trackInventory flag, so the per-row skip inside
-      // consumeForOrderItems already reproduces the old
-      // `if (!product.trackInventory) continue` behavior without a
-      // redundant filter here.
-      let ingredientsConsumed = false;
-      const consumedRows: ConsumedRow[] = [];
-      if (options.reserveStock) {
-        ingredientsConsumed = await this.productsService.consumeForOrderItems(
-          conn,
-          ctx.shopId,
-          outletId,
-          resolvedItems
-            .filter(({ product }) => !product.isGiftCard)
-            .map(({ product, variant, quantity, allowNegative }) => ({
-              productId: product.id as number,
-              variantId: variant?.id ?? null,
-              quantity,
-              allowNegative,
-            })),
-          -1,
-          {
-            // At the till the goods have already been handed over and paid for.
-            throwOnInsufficientStock: !pos,
-            actorUserId: ctx.userId,
-            collect: consumedRows,
-          },
-        );
-      }
+        // Stock reservation only fires alongside an immediate reservation
+        // (reserveStock) — a deferred (non-reserveStock) admin order hasn't
+        // committed stock yet either; that case is instead covered at the
+        // pending->confirmed transition (see OrdersService.adjustStockForOrder).
+        // Every product/variant resolves through consumeForOrderItems now
+        // (Phase A) — a usesIngredients:false product's own shadow ingredient
+        // mirrors its trackInventory flag, so the per-row skip inside
+        // consumeForOrderItems already reproduces the old
+        // `if (!product.trackInventory) continue` behavior without a
+        // redundant filter here.
+        let ingredientsConsumed = false;
+        const consumedRows: ConsumedRow[] = [];
+        if (options.reserveStock) {
+          ingredientsConsumed = await this.productsService.consumeForOrderItems(
+            conn,
+            ctx.shopId,
+            outletId,
+            resolvedItems
+              .filter(({ product }) => !product.isGiftCard)
+              .map(({ product, variant, quantity, allowNegative }) => ({
+                productId: product.id as number,
+                variantId: variant?.id ?? null,
+                quantity,
+                allowNegative,
+              })),
+            -1,
+            {
+              // At the till the goods have already been handed over and paid for.
+              throwOnInsufficientStock: !pos,
+              actorUserId: ctx.userId,
+              collect: consumedRows,
+            },
+          );
+        }
 
-      // The insert lives INSIDE withShopOrderNumber on purpose - see that
-      // function's own comment. The number must be claimed and read back before
-      // this AUTO_INCREMENT insert overwrites LAST_INSERT_ID() on this
-      // connection, and nesting it here is what makes that ordering impossible
-      // to reverse by accident.
-      const result = await withShopOrderNumber(
-        conn,
-        ctx.shopId,
-        async (shopOrderNumber) => {
-          const [res] = await withTrackingToken((trackingToken) =>
-            conn.query(
-              `INSERT INTO \`order\` (
+        // The insert lives INSIDE withShopOrderNumber on purpose - see that
+        // function's own comment. The number must be claimed and read back before
+        // this AUTO_INCREMENT insert overwrites LAST_INSERT_ID() on this
+        // connection, and nesting it here is what makes that ordering impossible
+        // to reverse by accident.
+        const result = await withShopOrderNumber(
+          conn,
+          ctx.shopId,
+          async (shopOrderNumber) => {
+            const [res] = await withTrackingToken((trackingToken) =>
+              conn.query(
+                `INSERT INTO \`order\` (
           shopId, outletId, ingredientsConsumedAt, consumptionRecordedAt, customerId, customerName, customerPhone, customerEmail,
           customerAddress, regionId, area, deliveryDate, deliveryTimeSlot, deliveryNotes, receiverMessage,
           receiverName, receiverPhone,
           channel, source, orderType, deliveryFee, discountId, discountCode, discountAmount, taxAmount, total, trackingToken,
           shopOrderNumber, currency, rateBaseCurrency, exchangeRate
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-              [
-                ctx.shopId,
-                outletId,
-                ingredientsConsumed ? new Date() : null,
-                // Marks this order's stock record as authoritative from the start
-                // (see orderstockconsumption's migration). NOT conditional on having
-                // consumed anything: a deferred admin order consumes at confirm, and
-                // "nothing consumed" must read as a fact, not as LEGACY.
-                new Date(),
-                customer?.id ?? null,
-                dto.customerName,
-                dto.customerPhone,
-                dto.customerEmail ?? null,
-                dto.customerAddress,
-                region.regionId,
-                dto.area ?? null,
-                dto.deliveryDate ? new Date(dto.deliveryDate) : null,
-                dto.deliveryTimeSlot ?? null,
-                dto.deliveryNotes ?? null,
-                dto.receiverMessage ?? null,
-                receiver?.name ?? null,
-                receiver?.phone ?? null,
-                dto.channel ?? null,
-                // Only staff reach create() (POST /orders and draft conversion), so
-                // every order it writes is admin-made (orders/order-sources.ts).
-                (pos ? 'pos' : 'custom') satisfies OrderSource,
-                dto.orderType ?? null,
-                deliveryFee,
-                discount?.id ?? pos?.discount?.id ?? null,
-                discountCodeSnapshot ?? null,
-                discount || pos?.discount ? discountAmount : null,
-                roundedTaxAmount,
-                total,
-                trackingToken,
-                shopOrderNumber,
-                // The currency this order is priced and charged in, frozen here.
-                // Previously re-read live from shop.currency on every display and
-                // every gateway call, so changing the shop setting silently
-                // re-denominated every past order.
-                orderCurrency,
-                // Frozen at creation and never recomputed, exactly like
-                // priceAtPurchase and orderitem.unitCost. Null when the platform has
-                // no rate stored for this currency — an honest "not captured" rather
-                // than a 1 that would later read as parity with the base.
-                capturedRate?.rateBaseCurrency ?? null,
-                capturedRate?.exchangeRate ?? null,
-              ],
-            ),
-          );
-          return res;
-        },
-      );
-      const newOrderId = (result as { insertId: number }).insertId;
+                [
+                  ctx.shopId,
+                  outletId,
+                  ingredientsConsumed ? new Date() : null,
+                  // Marks this order's stock record as authoritative from the start
+                  // (see orderstockconsumption's migration). NOT conditional on having
+                  // consumed anything: a deferred admin order consumes at confirm, and
+                  // "nothing consumed" must read as a fact, not as LEGACY.
+                  new Date(),
+                  customer?.id ?? null,
+                  dto.customerName,
+                  dto.customerPhone,
+                  dto.customerEmail ?? null,
+                  dto.customerAddress,
+                  region.regionId,
+                  dto.area ?? null,
+                  dto.deliveryDate ? new Date(dto.deliveryDate) : null,
+                  dto.deliveryTimeSlot ?? null,
+                  dto.deliveryNotes ?? null,
+                  dto.receiverMessage ?? null,
+                  receiver?.name ?? null,
+                  receiver?.phone ?? null,
+                  dto.channel ?? null,
+                  // Only staff reach create() (POST /orders and draft conversion), so
+                  // every order it writes is admin-made (orders/order-sources.ts).
+                  (pos ? 'pos' : 'custom') satisfies OrderSource,
+                  dto.orderType ?? null,
+                  deliveryFee,
+                  discount?.id ?? pos?.discount?.id ?? null,
+                  discountCodeSnapshot ?? null,
+                  discount || pos?.discount ? discountAmount : null,
+                  roundedTaxAmount,
+                  total,
+                  trackingToken,
+                  shopOrderNumber,
+                  // The currency this order is priced and charged in, frozen here.
+                  // Previously re-read live from shop.currency on every display and
+                  // every gateway call, so changing the shop setting silently
+                  // re-denominated every past order.
+                  orderCurrency,
+                  // Frozen at creation and never recomputed, exactly like
+                  // priceAtPurchase and orderitem.unitCost. Null when the platform has
+                  // no rate stored for this currency — an honest "not captured" rather
+                  // than a 1 that would later read as parity with the base.
+                  capturedRate?.rateBaseCurrency ?? null,
+                  capturedRate?.exchangeRate ?? null,
+                ],
+              ),
+            );
+            return res;
+          },
+        );
+        const newOrderId = (result as { insertId: number }).insertId;
 
-      if (itemsData.length > 0) {
-        const placeholders = itemsData
-          .map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-          .join(', ');
-        await conn.query(
-          `INSERT INTO orderitem (orderId, note, productId, productName, variantId, variantLabel, quantity, priceAtPurchase, autoDiscountAmount, unitCost, taxClassId, taxRate, taxAmount)
+        if (itemsData.length > 0) {
+          const placeholders = itemsData
+            .map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            .join(', ');
+          await conn.query(
+            `INSERT INTO orderitem (orderId, note, productId, productName, variantId, variantLabel, quantity, priceAtPurchase, autoDiscountAmount, unitCost, taxClassId, taxRate, taxAmount)
            VALUES ${placeholders}`,
-          itemsData.flatMap((d) => [
-            newOrderId,
-            d.note,
-            d.productId,
-            d.productName,
-            d.variantId,
-            d.variantLabel,
-            d.quantity,
-            d.priceAtPurchase,
-            d.autoDiscountAmount,
-            d.unitCost,
-            d.taxClassId,
-            d.taxRate,
-            d.taxAmount,
-          ]),
-        );
-      }
+            itemsData.flatMap((d) => [
+              newOrderId,
+              d.note,
+              d.productId,
+              d.productName,
+              d.variantId,
+              d.variantLabel,
+              d.quantity,
+              d.priceAtPurchase,
+              d.autoDiscountAmount,
+              d.unitCost,
+              d.taxClassId,
+              d.taxRate,
+              d.taxAmount,
+            ]),
+          );
+        }
 
-      await this.productsService.recordOrderConsumption(
-        conn,
-        ctx.shopId,
-        newOrderId,
-        consumedRows,
-      );
-
-      if (overLimit.length) {
-        await conn.query(
-          `UPDATE \`order\` SET overLimit = 'staff' WHERE id = ? AND shopId = ?`,
-          [newOrderId, ctx.shopId],
+        await this.productsService.recordOrderConsumption(
+          conn,
+          ctx.shopId,
+          newOrderId,
+          consumedRows,
         );
-      }
-      if (pos) {
-        await conn.query(
-          `UPDATE \`order\` SET status = 'delivered', paymentStatus = 'paid', posTabId = ?,
+
+        if (overLimit.length) {
+          await conn.query(
+            `UPDATE \`order\` SET overLimit = 'staff' WHERE id = ? AND shopId = ?`,
+            [newOrderId, ctx.shopId],
+          );
+        }
+        if (pos) {
+          await conn.query(
+            `UPDATE \`order\` SET status = 'delivered', paymentStatus = 'paid', posTabId = ?,
                   createdByUserId = ?, adminSource = 'pos', manualPaymentMethod = ?
             WHERE id = ? AND shopId = ?`,
-          [
-            pos.tabId,
-            pos.createdByUserId,
-            pos.manualPaymentMethod,
-            newOrderId,
-            ctx.shopId,
-          ],
-        );
-        await this.redeemForTill(conn, pos, newOrderId);
-        if (queueLoyaltyEarn)
-          await this.loyaltyService.enqueueEarn(conn, ctx.shopId, newOrderId);
-        await pos.after(conn, newOrderId);
-      }
-      if (draft) {
-        await conn.query(
-          `UPDATE \`order\` SET draftOrderId = ?, createdByUserId = ?, adminSource = ?,
+            [
+              pos.tabId,
+              pos.createdByUserId,
+              pos.manualPaymentMethod,
+              newOrderId,
+              ctx.shopId,
+            ],
+          );
+          await this.redeemForTill(conn, pos, newOrderId);
+          if (queueLoyaltyEarn)
+            await this.loyaltyService.enqueueEarn(conn, ctx.shopId, newOrderId);
+          await pos.after(conn, newOrderId);
+        }
+        if (draft) {
+          await conn.query(
+            `UPDATE \`order\` SET draftOrderId = ?, createdByUserId = ?, adminSource = ?,
                   paymentMethod = ?, manualPaymentMethod = ?, manualPaymentReference = ?,
                   paymentStatus = IF(?, 'paid', paymentStatus),
                   paymentLinkToken = ?, paymentLinkExpiresAt = ?,
                   isGift = ?, giftHidePrices = ?, giftHideSender = ?
             WHERE id = ? AND shopId = ?`,
-          [
-            draft.draftOrderId,
-            draft.createdByUserId,
-            draft.adminSource,
-            draft.paymentMethod,
-            draft.manualPaymentMethod ?? null,
-            draft.manualPaymentReference ?? null,
-            draft.markPaid ? 1 : 0,
-            draft.paymentLinkToken ?? null,
-            draft.paymentLinkExpiresAt ?? null,
-            ...giftColumns(draft.gift ?? {}),
+            [
+              draft.draftOrderId,
+              draft.createdByUserId,
+              draft.adminSource,
+              draft.paymentMethod,
+              draft.manualPaymentMethod ?? null,
+              draft.manualPaymentReference ?? null,
+              draft.markPaid ? 1 : 0,
+              draft.paymentLinkToken ?? null,
+              draft.paymentLinkExpiresAt ?? null,
+              ...giftColumns(draft.gift ?? {}),
+              newOrderId,
+              ctx.shopId,
+            ],
+          );
+        }
+
+        if (discount) {
+          await this.discountsService.redeem(
+            conn,
+            discount,
             newOrderId,
-            ctx.shopId,
-          ],
-        );
-      }
+            customer?.id ?? null,
+          );
+        }
 
-      if (discount) {
-        await this.discountsService.redeem(
-          conn,
-          discount,
-          newOrderId,
-          customer?.id ?? null,
-        );
-      }
-
-      return newOrderId;
-    });
+        return newOrderId;
+      }),
+    );
 
     if (attribution) {
       await this.affiliateService.recordAttribution(

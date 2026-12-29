@@ -611,22 +611,24 @@ export class PosKitchenService {
     ready: boolean,
   ) {
     const outletId = await this.access.outlet(ctx, outletIdAsked);
-    await this.db.query(
-      `UPDATE posticketitem
+    await retryOnLockConflict(() =>
+      this.db.query(
+        `UPDATE posticketitem
           SET readyAt = IF(?, COALESCE(readyAt, NOW(3)), NULL), readyByUserId = IF(?, ?, NULL),
               calledAt = COALESCE(calledAt, NOW(3)), noticeAt = NULL, open = ?
         WHERE shopId = ? AND outletId = ? AND servedAt IS NULL AND cancelled < quantity
           AND (id IN (${ids.map(() => '?').join(', ')}) OR parentItemId IN (${ids.map(() => '?').join(', ')}))`,
-      [
-        ready,
-        ready,
-        ctx.userId,
-        ready ? 0 : 1,
-        ctx.shopId,
-        outletId,
-        ...ids,
-        ...ids,
-      ],
+        [
+          ready,
+          ready,
+          ctx.userId,
+          ready ? 0 : 1,
+          ctx.shopId,
+          outletId,
+          ...ids,
+          ...ids,
+        ],
+      ),
     );
     return { ok: true };
   }
@@ -638,10 +640,12 @@ export class PosKitchenService {
     ids: number[],
   ) {
     const outletId = await this.access.outlet(ctx, outletIdAsked);
-    await this.db.query(
-      `UPDATE posticketitem SET noticeAt = NULL, open = IF(cancelled >= quantity OR readyAt IS NOT NULL, 0, 1)
+    await retryOnLockConflict(() =>
+      this.db.query(
+        `UPDATE posticketitem SET noticeAt = NULL, open = IF(cancelled >= quantity OR readyAt IS NOT NULL, 0, 1)
         WHERE shopId = ? AND outletId = ? AND noticeAt IS NOT NULL AND id IN (${ids.map(() => '?').join(', ')})`,
-      [ctx.shopId, outletId, ...ids],
+        [ctx.shopId, outletId, ...ids],
+      ),
     );
     return { ok: true };
   }
@@ -671,10 +675,12 @@ export class PosKitchenService {
     ids: number[],
   ) {
     const outletId = await this.access.outlet(ctx, outletIdAsked);
-    await this.db.query(
-      `UPDATE posticketitem SET servedAt = NOW(3), open = 0, noticeAt = NULL
+    await retryOnLockConflict(() =>
+      this.db.query(
+        `UPDATE posticketitem SET servedAt = NOW(3), open = 0, noticeAt = NULL
         WHERE shopId = ? AND outletId = ? AND readyAt IS NOT NULL AND servedAt IS NULL AND id IN (${ids.map(() => '?').join(', ')})`,
-      [ctx.shopId, outletId, ...ids],
+        [ctx.shopId, outletId, ...ids],
+      ),
     );
     return { ok: true };
   }
