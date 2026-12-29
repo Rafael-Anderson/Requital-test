@@ -3,12 +3,14 @@
 import PhoneFilter from "@/components/phone/PhoneFilter";
 import CreateButton from "@/components/phone/CreateButton";
 import { useCallback, useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { Archive, ArchiveRestore, Pencil, Plus, Trash2 } from "lucide-react";
 import { deleteSupplier, listSuppliers, updateSupplier } from "@/lib/api";
 import type { Supplier, SupplierListItem } from "@/lib/types";
 import { useAuth } from "@/lib/auth-context";
 import { isAdminOrManager } from "@/lib/access";
+import { useMovedToBuying } from "@/lib/useBuying";
 import { useUndoableDelete } from "@/lib/useUndoableDelete";
 import BackButton from "@/components/ui/BackButton";
 import Button from "@/components/ui/Button";
@@ -22,6 +24,7 @@ import { CardList, CardListItem, CardRowMenu } from "@/components/ui/CardList";
 import { Table, THead, TBody, TH, TR, TD } from "@/components/ui/Table";
 import Tooltip from "@/components/ui/Tooltip";
 import { useToast } from "@/components/ui/Toast";
+import BuyingTabs from "@/components/buying/BuyingTabs";
 import InventoryTabs from "@/components/InventoryTabs";
 import StatusBadge from "@/components/StatusBadge";
 import SupplierFormModal from "@/components/SupplierFormModal";
@@ -34,6 +37,10 @@ const DANGER_BTN =
   "p-1.5 rounded text-zinc-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950 transition-colors cursor-pointer";
 
 export default function SuppliersPage() {
+  // The same list is the Suppliers tab of the fuller buying (app/buying/suppliers).
+  const inBuying = usePathname().startsWith("/buying");
+  const base = inBuying ? "/buying/suppliers" : "/inventory/suppliers";
+  useMovedToBuying("/buying/suppliers");
   const { user } = useAuth();
   const toast = useToast();
   const isAdmin = isAdminOrManager(user);
@@ -87,8 +94,14 @@ export default function SuppliersPage() {
 
   return (
     <PageShell variant="wide">
-      <BackButton href="/inventory" />
-      <InventoryTabs />
+      {inBuying ? (
+        <BuyingTabs />
+      ) : (
+        <>
+          <BackButton href="/inventory" />
+          <InventoryTabs />
+        </>
+      )}
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <PageTitle className="text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50">Suppliers</PageTitle>
@@ -129,7 +142,7 @@ export default function SuppliersPage() {
           {suppliers.map((s) => (
             <CardListItem
               key={s.id}
-              href={`/inventory/suppliers/${s.id}`}
+              href={`${base}/${s.id}`}
               openLabel={`Open ${s.name}`}
               actions={
                 isAdmin ? (
@@ -177,7 +190,7 @@ export default function SuppliersPage() {
             {suppliers.map((s) => (
               <TR key={s.id}>
                 <TD>
-                  <Link href={`/inventory/suppliers/${s.id}`} className="font-semibold text-text-primary hover:text-accent-text dark:text-zinc-100">
+                  <Link href={`${base}/${s.id}`} className="font-semibold text-text-primary hover:text-accent-text dark:text-zinc-100">
                     {s.name}
                   </Link>
                   {s.minimumOrderAmount && s.currency && (

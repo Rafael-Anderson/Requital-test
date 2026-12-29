@@ -10,10 +10,16 @@ export function outstanding(line: PurchaseOrderLine): number {
   return Math.max(0, line.quantityOrdered - line.quantityReceived);
 }
 
+// How many may still come in, with the extra the shop accepts (a percent of what was
+// ordered on the whole line, as the server counts it).
+export function receivable(line: PurchaseOrderLine, overPercent: number | null = null): number {
+  return Math.max(0, line.quantityOrdered + Math.floor((line.quantityOrdered * (overPercent ?? 0)) / 100) - line.quantityReceived);
+}
+
 // Defaults to receiving everything still outstanding at the ordered price.
-export function initialReceiveDrafts(lines: PurchaseOrderLine[]): ReceiveDraft[] {
+export function initialReceiveDrafts(lines: PurchaseOrderLine[], overPercent: number | null = null): ReceiveDraft[] {
   return lines
-    .filter((l) => outstanding(l) > 0 && l.ingredientId !== null)
+    .filter((l) => receivable(l, overPercent) > 0 && l.ingredientId !== null)
     .map((l) => ({ lineId: l.id, quantity: String(outstanding(l)), unitCost: l.unitCost }));
 }
 
@@ -23,6 +29,7 @@ export function initialReceiveDrafts(lines: PurchaseOrderLine[]): ReceiveDraft[]
 export function toReceiveInput(
   drafts: ReceiveDraft[],
   lines: PurchaseOrderLine[],
+  overPercent: number | null = null,
 ): { input: Pick<ReceivePurchaseOrderInput, "lines"> } | { error: string } {
   const out: ReceivePurchaseOrderInput["lines"] = [];
   for (const d of drafts) {
@@ -31,7 +38,8 @@ export function toReceiveInput(
     const quantity = d.quantity.trim() === "" ? 0 : Number(d.quantity);
     if (!Number.isInteger(quantity) || quantity < 0) return { error: `${line.description}: quantity must be a whole number.` };
     if (quantity === 0) continue;
-    if (quantity > outstanding(line)) return { error: `${line.description}: only ${outstanding(line)} still outstanding.` };
+    const most = receivable(line, overPercent);
+    if (quantity > most) return { error: overPercent ? `${line.description}: at most ${most} can be received.` : `${line.description}: only ${most} still outstanding.` };
     const entry: ReceivePurchaseOrderInput["lines"][number] = { lineId: d.lineId, quantity };
     if (d.unitCost.trim() !== "" && Number(d.unitCost) !== Number(line.unitCost)) {
       const cost = Number(d.unitCost);

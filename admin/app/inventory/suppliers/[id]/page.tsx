@@ -7,6 +7,7 @@ import { deleteSupplierContact, deleteSupplierItem, getSupplier } from "@/lib/ap
 import type { SupplierContact, SupplierDetail, SupplierItem } from "@/lib/types";
 import { useAuth } from "@/lib/auth-context";
 import { isAdminOrManager } from "@/lib/access";
+import { useMovedToBuying } from "@/lib/useBuying";
 import BackButton from "@/components/ui/BackButton";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
@@ -34,6 +35,7 @@ const DANGER_BTN =
 export default function SupplierDetailPage() {
   const params = useParams<{ id: string }>();
   const id = Number(params.id);
+  useMovedToBuying(`/buying/suppliers/${id}`);
   const { user } = useAuth();
   const toast = useToast();
   const isAdmin = isAdminOrManager(user);

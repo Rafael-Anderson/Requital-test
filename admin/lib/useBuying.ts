@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { getShopBasics, listSuppliers } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { canOpen } from "@/lib/access";
 import { buying, type BuyingItem } from "@/lib/buying";
+import { useOutletFilter } from "@/lib/outlet-context";
+import { useToast } from "@/components/ui/Toast";
 import type { ShopBasics, SupplierListItem } from "@/lib/types";
 
 // Does this shop have the fuller buying, and may this person see it? False until the shop
@@ -31,10 +33,11 @@ export function useBuyingOn(): boolean {
 // still arrives.
 export function useMovedToBuying(href: string) {
   const router = useRouter();
+  const path = usePathname();
   const on = useBuyingOn();
   useEffect(() => {
-    if (on) router.replace(href);
-  }, [on, href, router]);
+    if (on && !path.startsWith("/buying")) router.replace(href);
+  }, [on, path, href, router]);
 }
 
 // One request with its answer, its error and a way to ask again. A late answer to an old
@@ -81,4 +84,33 @@ export function useSuppliers() {
 
 export function useBasics() {
   return useLoad<ShopBasics>(getShopBasics, "basics").data;
+}
+
+// Runs one action: the button waits, a success is said, a failure is said and answers undefined.
+export function useAct() {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const act = useCallback(
+    async <T,>(action: () => Promise<T>, done?: string): Promise<T | undefined> => {
+      setBusy(true);
+      try {
+        const answer = await action();
+        if (done) toast(done);
+        return answer;
+      } catch (e) {
+        toast(e instanceof Error ? e.message : "That did not work. Try again.", "error");
+        return undefined;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [toast],
+  );
+  return { busy, act, toast };
+}
+
+// The one branch there is, or the one picked in the branch bar.
+export function useStartOutlet() {
+  const { outlets, selectedOutletId } = useOutletFilter();
+  return selectedOutletId ?? (outlets.length === 1 ? outlets[0].id : null);
 }

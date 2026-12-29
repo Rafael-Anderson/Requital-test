@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { receivePurchaseOrder } from "@/lib/api";
 import type { PurchaseOrderDetail } from "@/lib/types";
-import { initialReceiveDrafts, outstanding, toReceiveInput, type ReceiveDraft } from "@/lib/receive-lines";
+import { initialReceiveDrafts, outstanding, receivable, toReceiveInput, type ReceiveDraft } from "@/lib/receive-lines";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import Modal from "@/components/ui/Modal";
@@ -19,13 +19,18 @@ export default function ReceivePurchaseOrderModal({
   po,
   onClose,
   onReceived,
+  overPercent = null,
+  lineHint,
 }: {
   po: PurchaseOrderDetail;
   onClose: () => void;
   onReceived: () => void;
+  // Only with the fuller buying: how much more than ordered may come in, and the box size.
+  overPercent?: number | null;
+  lineHint?: (lineId: number) => string | null;
 }) {
   const toast = useToast();
-  const [drafts, setDrafts] = useState<ReceiveDraft[]>(() => initialReceiveDrafts(po.lines));
+  const [drafts, setDrafts] = useState<ReceiveDraft[]>(() => initialReceiveDrafts(po.lines, overPercent));
   const [deliveryNoteRef, setDeliveryNoteRef] = useState("");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
@@ -38,7 +43,7 @@ export default function ReceivePurchaseOrderModal({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    const parsed = toReceiveInput(drafts, po.lines);
+    const parsed = toReceiveInput(drafts, po.lines, overPercent);
     if ("error" in parsed) {
       setError(parsed.error);
       return;
@@ -86,13 +91,14 @@ export default function ReceivePurchaseOrderModal({
                     <div className="text-xs text-text-muted">
                       {outstanding(line)} outstanding of {line.quantityOrdered}
                     </div>
+                    {lineHint?.(d.lineId) && <div className="text-xs text-text-muted">{lineHint(d.lineId)}</div>}
                   </div>
                   <div className="sm:col-span-3">
                     <Input
                       label="Received"
                       type="number"
                       min={0}
-                      max={outstanding(line)}
+                      max={receivable(line, overPercent)}
                       step={1}
                       value={d.quantity}
                       onChange={(e) => patch(d.lineId, { quantity: e.target.value })}

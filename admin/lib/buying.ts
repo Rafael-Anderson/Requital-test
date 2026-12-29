@@ -350,6 +350,7 @@ export interface PurchaseLine extends PurchaseOrderLine {
   discountPercent: string | null;
   taxRate: string | null;
   taxAmount: string | null;
+  agreementLineId?: number | null;
   quantityBilled: number;
   sharedCost: string | null;
   fullUnitCost: string | null;
@@ -771,3 +772,7 @@ export function nextStep(p: Pick<Purchase, "status" | "steps" | "bills" | "appro
       return { action: null, text: "Everything is done." };
   }
 }
+
+export const costText = (c: Pick<PurchaseCost, "kind" | "label">) => c.label || COST_LABELS[c.kind];
+export const currencyDecimalsOf = (currency: string) => currencyDecimals(currency);
+export const BILL_SHOW = { open: "To pay", look: "Needs a look", draft: "Not confirmed", done: "Done" };

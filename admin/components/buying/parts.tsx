@@ -139,6 +139,7 @@ export function Fact({ label, children }: { label: string; children: ReactNode }
     </div>
   );
 }
+export const smallText = "text-sm text-text-muted dark:text-zinc-400";
 export const NotSet = () => <span className="text-text-muted dark:text-zinc-400">Not set</span>;
 
 // Ordered, received and billed next to each other. A number that does not agree with the
