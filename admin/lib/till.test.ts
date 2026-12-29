@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, pos } from "./api";
+import { roundCash } from "./cash-count";
 import { atList, billOf, cashGuesses, findCode, forgetTill, hasUnsent, percentOf, searchProducts, Till, unsent, type Bill } from "./till";
 import { sameCode } from "./barcode";
 import type { PosPriceList, PosProduct, PosStep, PosTab } from "./pos-types";
@@ -235,4 +236,17 @@ it("takes a percentage to the coin, like the server", () => {
   expect(percentOf(10.05, 10, "AED")).toBe(1.01);
   expect(percentOf(1.45, 10, "AED")).toBe(0.15);
   expect(percentOf(1.005, 50, "KWD")).toBe(0.503);
+});
+
+describe("rounding cash", () => {
+  it.each([
+    [4.95, 0.25, "AED", 5],
+    [5.12, 0.25, "AED", 5],
+    [5.13, 0.25, "AED", 5.25],
+    [4.5, 1, "AED", 5],
+    [1.252, 0.005, "KWD", 1.25],
+    [1.253, 0.005, "KWD", 1.255],
+    [4.95, null, "AED", 4.95],
+    [1.252, 0.25, "KWD", 1.252],
+  ])("%s with a coin of %s %s", (amount, coin, currency, take) => expect(roundCash(amount, coin, currency)).toBe(take));
 });

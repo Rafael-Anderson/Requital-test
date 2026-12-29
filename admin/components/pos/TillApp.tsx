@@ -540,7 +540,7 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
         </div>
       )}
 
-      {paying && shiftId && <PayScreen till={till} shiftId={shiftId} onTillClosed={onTillClosed} bill={bill} offline={state.offline} onBack={() => setPaying(false)} onPaid={paid} />}
+      {paying && shiftId && <PayScreen till={till} coin={start.cashRounding} shiftId={shiftId} onTillClosed={onTillClosed} bill={bill} offline={state.offline} onBack={() => setPaying(false)} onPaid={paid} />}
       {done && (
         <DoneScreen
           tab={done}

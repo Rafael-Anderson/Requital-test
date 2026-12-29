@@ -8,7 +8,7 @@ import AppLoading from "@/components/AppLoading";
 import Money from "@/components/Money";
 import { CARD, MAIN, PLAIN, SOFT, TITLE } from "@/components/phone/look";
 import { MethodLines, OpenTill, ShiftView, Totals, diffWord, moment } from "@/components/pos/Drawer";
-import { FIELD, Row, RoundButton } from "@/components/pos/parts";
+import { FIELD, RoundingRow, Row, RoundButton } from "@/components/pos/parts";
 import { BranchSheet, PosNotReady, usePosStart } from "@/components/pos/TillApp";
 import { useToast } from "@/components/ui/Toast";
 import { pos } from "@/lib/api";
@@ -129,6 +129,7 @@ export function DayPage() {
                   <Row label="Cash taken out">
                     <Money amount={s.cashOut} currency={s.currency} />
                   </Row>
+                  <RoundingRow amount={s.rounding} currency={s.currency} />
                 </section>
                 <Totals of={s} currency={s.currency} />
               </div>

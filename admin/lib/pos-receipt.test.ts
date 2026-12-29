@@ -38,7 +38,7 @@ describe("the paper receipt", () => {
 describe("the paper report of a till", () => {
   const report: PosShiftReport = {
     id: 1, till: "Garden <1>", outletId: 1, outlet: "Jumeirah", shop: "Bloom & Co", timezone: "Asia/Dubai", currency: "AED",
-    openedAt: "2026-12-28T05:00:00.000Z", openedBy: "Sara", closedAt: "2026-12-28T18:00:00.000Z", closedBy: "Omar", openingCash: "200", note: null, hidden: false,
+    openedAt: "2026-12-28T05:00:00.000Z", openedBy: "Sara", closedAt: "2026-12-28T18:00:00.000Z", closedBy: "Omar", openingCash: "200", rounding: "0", note: null, hidden: false,
     moves: [{ direction: "out", amount: "50", reason: "To the safe", by: "Sara", at: "2026-12-28T12:00:00.000Z" }],
     methods: [{ method: "cash", taken: "300", refunded: "20", expected: "430", counted: "425", difference: "-5" }],
     sales: { count: 3, total: "300" }, discounts: "0", tax: "14.29", refunds: { count: 1, total: "20" }, staff: [],
@@ -48,6 +48,13 @@ describe("the paper report of a till", () => {
     const text = html.replace(/<style>[^<]*<\/style>/, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
     for (const part of ["Opened with 200.00", "Out: To the safe -50.00", "Given back -20.00", "Expected 430.00", "Counted 425.00", "Difference -5.00", "09:00", "22:00"]) expect(text).toContain(part);
     expect(html).toContain("Garden &lt;1&gt;");
+  });
+  it("says how much rounding added, only when there was any", () => {
+    expect(shiftHtml(report)).not.toContain("rounding");
+    expect(shiftHtml({ ...report, rounding: "0.35" })).toContain("<td>Cash rounding, included above</td><td>0.35</td>");
+    const html = receiptHtml({ ...sale, payments: [{ ...sale.payments[0], amount: "4.95", rounding: "0.05", tendered: "20", change: "15" }] });
+    expect(html).toContain("<td>Cash rounding</td><td>0.05</td>");
+    expect(html).toContain("<td>Cash to pay</td><td>5.00</td>");
   });
   it("adds coins without losing a fils", () => {
     expect(addNotes({ "0.1": "1", "0.2": "1", "0.005": "3", "100": "", "50": "2" })).toBe(100.315);

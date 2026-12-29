@@ -10,6 +10,7 @@ import { ApiError, pos } from "@/lib/api";
 import { confirmDialog, promptDialog } from "@/lib/dialogs";
 import { currencyDecimals, formatAmount } from "@/lib/money";
 import { METHOD_LABEL, type PosGiftCard, type PosTab, type PosWay, type PosWays } from "@/lib/pos-types";
+import { roundCash } from "@/lib/cash-count";
 import { cashGuesses, newKey, noAnswer, type Bill, type Till } from "@/lib/till";
 
 const METHODS: { key: PosWay; icon: LucideIcon }[] = [
@@ -24,7 +25,7 @@ type Problem = { kind: "said" | "unknown" | "finishing"; text: string } | null;
 
 // Taking the money. One payment has one key for as long as nobody knows what became of it,
 // so pressing again after a broken connection can never take it twice.
-export default function PayScreen({ till, shiftId, onTillClosed, bill, offline, onBack, onPaid }: { till: Till; shiftId: number; onTillClosed: () => void; bill: Bill; offline: boolean; onBack: () => void; onPaid: (tab: PosTab) => void }) {
+export default function PayScreen({ till, coin, shiftId, onTillClosed, bill, offline, onBack, onPaid }: { till: Till; coin?: number | null; shiftId: number; onTillClosed: () => void; bill: Bill; offline: boolean; onBack: () => void; onPaid: (tab: PosTab) => void }) {
   const currency = till.currency;
   const [method, setMethod] = useState<PosWay>("cash");
   const [part, setPart] = useState(false);
@@ -67,8 +68,11 @@ export default function PayScreen({ till, shiftId, onTillClosed, bill, offline, 
   const now = credit ? (balance === null || asked === null ? null : Math.min(balance, asked)) : asked;
   const cash = method === "cash";
   const handed = given ? typedNumber(given) : null;
-  const change = cash && handed !== null && now !== null ? Math.max(0, handed - now) : 0;
-  const short = cash && handed !== null && now !== null && handed < now;
+  // What changes hands: only cash is rounded, the bill stays as it is.
+  const coins = now !== null && cash ? roundCash(now, coin, currency) : now;
+  const rounding = now !== null && coins !== null ? coins - now : 0;
+  const change = cash && handed !== null && coins !== null ? Math.max(0, handed - coins) : 0;
+  const short = cash && handed !== null && coins !== null && handed < coins;
   const free = due === 0 && bill.status === "open";
   const ready = now !== null && (now > 0 || free) && now <= due && !short && !offline && !busy;
   const plain = (n: number) => n.toFixed(currencyDecimals(currency));
@@ -269,19 +273,30 @@ export default function PayScreen({ till, shiftId, onTillClosed, bill, offline, 
                     <AmountBox label="This payment" value={amount} currency={currency} on={field === "amount"} onFocus={() => setField("amount")} />
                   </div>
                 )}
+                {cash && Math.abs(rounding) > 1e-9 && (
+                  <div className="space-y-1 rounded-[18px] border border-border bg-white p-4 dark:border-white/10 dark:bg-zinc-900" data-testid="till-rounding">
+                    <Row label="Cash rounding">
+                      {rounding < 0 && "-"}
+                      <Money amount={Math.abs(rounding)} currency={currency} />
+                    </Row>
+                    <Row label="Cash to take" strong>
+                      <Money amount={coins!} currency={currency} />
+                    </Row>
+                  </div>
+                )}
                 {cash && (
                   <div className="space-y-2">
                     <div className="flex flex-wrap gap-2">
-                      <button type="button" onClick={() => setGiven(now !== null ? plain(now) : "")} className={`${CHOICE} ${chosen(handed !== null && handed === now)} flex-1`}>
+                      <button type="button" onClick={() => setGiven(coins !== null ? plain(coins) : "")} className={`${CHOICE} ${chosen(handed !== null && handed === coins)} flex-1`}>
                         Exact
                       </button>
-                      {cashGuesses(now ?? due, currency).map((n) => (
+                      {cashGuesses(coins ?? due, currency).map((n) => (
                         <button key={n} type="button" onClick={() => setGiven(plain(n))} className={`${CHOICE} ${chosen(handed === n)} flex-1 tabular-nums`}>
                           {Number.isInteger(n) ? n : formatAmount(n, currency)}
                         </button>
                       ))}
                     </div>
-                    <AmountBox label="Cash given" value={given} currency={currency} on={field === "given"} onFocus={() => setField("given")} hint={now !== null ? formatAmount(now, currency) : ""} />
+                    <AmountBox label="Cash given" value={given} currency={currency} on={field === "given"} onFocus={() => setField("given")} hint={coins !== null ? formatAmount(coins, currency) : ""} />
                   </div>
                 )}
                 {method === "gift_card" && !card && (
@@ -335,7 +350,7 @@ export default function PayScreen({ till, shiftId, onTillClosed, bill, offline, 
                     <div className="mb-2 flex items-baseline justify-between px-1" aria-live="polite">
                       <span className={`text-lg font-semibold ${short ? "text-danger-text dark:text-red-300" : TITLE}`}>{short ? "Still missing" : "Change"}</span>
                       <span className={`text-3xl font-extrabold tabular-nums ${short ? "text-danger-text dark:text-red-300" : "text-accent-text dark:text-brand-mint"}`}>
-                        <Money amount={short ? now! - handed! : change} currency={currency} />
+                        <Money amount={short ? coins! - handed! : change} currency={currency} />
                       </span>
                     </div>
                   )}

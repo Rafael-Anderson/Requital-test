@@ -1,0 +1,23 @@
+---
+paths:
+  - "backend/src/{suppliers,purchase-orders,buying,companies,quotes,books,bank,tax-returns,einvoices}/**"
+  - "admin/{app,components}/{buying,suppliers,purchase-orders,companies,quotes,money}/**"
+---
+# Buying, company sales and the books
+
+Plan, tables, posting rules, open questions: `docs/plans/buying-sales-books.md`. Off per shop: `buying_plus`, `company_sales`, `books`. With a flag off, a shop's screens, answers and data stay exactly as before.
+
+- Extend, never copy: one supplier list, one purchase order, one receipt path (`receipt-stock.ts`), one order through `DraftOrdersService.convert`, the till's price lists.
+- The books never block a sale. The source's transaction writes one `bookevent` on its own `conn`; a job posts it. No flag lookup, no pool and no shared row lock inside the source's transaction.
+- One event per (shop, source, source id, event): the unique key counts it once. Do not look first.
+- Post captured amounts. Never recalculate a price, tax or rounding, and never add currencies. Unknown goes to "Needs a look", never to zero.
+- Debit equals credit in the smallest unit, checked inside the transaction. A posted entry is never updated or deleted: reverse it.
+- Posting rules ask for an account's role, never its code.
+- An unpaid order that was delivered is money owed. Only `paymentStatus = 'paid'` is money received.
+- Selling a gift card is money owed to the customer. Using it, or store credit, settles the bill.
+- Practice shops never reach events, bills, tax, reminders, reports or exports: `practiceOfShopId IS NULL`.
+- Stock rows in ingredient id order, inside `retryOnLockConflict`, for receipts, reversals and bills too. Lock the purchase order, its lines, the bill, then stock.
+- Stock stays in whole stock units. A buying unit is converted with the factor saved on the line.
+- We record payments. Nothing here moves money or calls a bank.
+- Bills, receipts and complaint photos are private files (`storage/private-uploads.ts`). Tokens in links never reach a log or analytics.
+- Screens use plain words and explain each accountant word once. Never write that a tax or accounting rule is met; add the question to the plan's list.

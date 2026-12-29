@@ -2,6 +2,7 @@
 
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { Delete, type LucideIcon } from "lucide-react";
+import Money from "@/components/Money";
 import { SOFT, TITLE } from "@/components/phone/look";
 import { currencyDecimals } from "@/lib/money";
 
@@ -41,6 +42,18 @@ export function Row({ label, children, strong }: { label: ReactNode; children: R
       <span className="min-w-0 truncate">{label}</span>
       <span className="shrink-0 tabular-nums">{children}</span>
     </div>
+  );
+}
+
+/** What rounding added to the cash of a till or a day. Nothing while it is not used. */
+export function RoundingRow({ amount, currency }: { amount?: string; currency: string }) {
+  const n = Number(amount ?? 0);
+  if (!n) return null;
+  return (
+    <Row label="Cash rounding, included in cash">
+      {n < 0 && "-"}
+      <Money amount={Math.abs(n)} currency={currency} />
+    </Row>
   );
 }
 

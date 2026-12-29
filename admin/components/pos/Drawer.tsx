@@ -6,7 +6,7 @@ import { ArrowDownToLine, ArrowUpFromLine, CalendarDays, Check, ChevronRight, Gr
 import Money from "@/components/Money";
 import RequitalLogo from "@/components/brand/RequitalLogo";
 import { CARD, MAIN, PLAIN, SOFT, TITLE } from "@/components/phone/look";
-import { CHOICE, FIELD, Keypad, Row, chosen, typedNumber } from "@/components/pos/parts";
+import { CHOICE, FIELD, Keypad, RoundingRow, Row, chosen, typedNumber } from "@/components/pos/parts";
 import { usePractising } from "@/components/pos/Practice";
 import Sheet from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/Toast";
@@ -466,6 +466,7 @@ export function ShiftView({ id, start, onClosed }: { id: number; start: PosStart
         <Row label="Opened with">
           <Money amount={shift.openingCash} currency={currency} />
         </Row>
+        <RoundingRow amount={shift.rounding} currency={currency} />
         {shift.moves.map((m, i) => (
           <div key={i} className="mt-2 flex items-start justify-between gap-3">
             <span className="min-w-0">

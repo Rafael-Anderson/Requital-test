@@ -1957,11 +1957,7 @@ export interface OrderofferRow {
 }
 
 export type DeliveryRunStatus =
-  | 'draft'
-  | 'dispatched'
-  | 'in_progress'
-  | 'completed'
-  | 'cancelled';
+  'draft' | 'dispatched' | 'in_progress' | 'completed' | 'cancelled';
 
 export interface DeliveryrunRow {
   id: number;
@@ -2694,6 +2690,7 @@ export interface PossettingRow {
   bookingMaxGuests: number;
   bookingDays: number;
   bookingNoticeMinutes: number;
+  cashRounding: number | string | null;
   updatedAt: Date;
 }
 
@@ -2766,6 +2763,7 @@ export interface PospaymentRow {
   amount: string | null;
   tendered: string | null;
   changeGiven: string | null;
+  roundingAmount: string | null;
   currency: string;
   reference: string | null;
   returnId: number | null;

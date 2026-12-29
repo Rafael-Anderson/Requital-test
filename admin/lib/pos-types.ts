@@ -59,6 +59,8 @@ export interface PosSettings {
   bookingMaxGuests: number;
   bookingDays: number;
   bookingNoticeMinutes: number;
+  // The smallest coin the shop gives and takes. Null: cash is not rounded.
+  cashRounding: number | null;
 }
 
 // Something a guest sent from the table: an order to look at, or a call for somebody.
@@ -233,6 +235,7 @@ export interface PosStart {
   practice?: string | null;
   mode: "counter" | "restaurant";
   serviceChargePercent: number;
+  cashRounding?: number | null;
   currency: string;
   taxInclusive: boolean;
   shopName: string;
@@ -353,6 +356,8 @@ export interface PosPayment {
   amount: string;
   tendered: string | null;
   change: string | null;
+  // What rounding to the smallest coin added to the cash of `amount`.
+  rounding?: string | null;
   reference: string | null;
   by: string | null;
   at: string;
@@ -444,7 +449,7 @@ export interface PosSale {
   taxes: { rate: number; taxable: string; tax: string }[];
   total: string;
   payments: PosPayment[];
-  refunds: { method: string; amount: string; by: string | null; at: string }[];
+  refunds: { method: string; amount: string; rounding?: string | null; by: string | null; at: string }[];
   canRefund: boolean;
   canCredit: boolean;
 }
@@ -485,6 +490,8 @@ export interface PosShiftReport extends PosTotals {
   closedBy: string | null;
   note: string | null;
   openingCash: string;
+  // Already inside the cash taken and given back.
+  rounding: string;
   moves: { direction: "in" | "out"; amount: string; reason: string; by: string | null; at: string }[];
   // A cashier sees no sums until the drawer is counted.
   hidden: boolean;
@@ -496,6 +503,7 @@ export interface PosDaySum extends PosTotals {
   openingCash: string;
   cashIn: string;
   cashOut: string;
+  rounding: string;
 }
 export interface PosDay {
   date: string;

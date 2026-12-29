@@ -1085,6 +1085,8 @@ export class PosTabsService {
           amount: String(Number(p.amount)),
           tendered: p.tendered === null ? null : String(Number(p.tendered)),
           change: p.changeGiven === null ? null : String(Number(p.changeGiven)),
+          rounding:
+            p.roundingAmount === null ? null : String(Number(p.roundingAmount)),
           reference: p.reference,
           by: p.by,
           at: p.createdAt,
@@ -1154,6 +1156,8 @@ export interface PosTabView {
     amount: string;
     tendered: string | null;
     change: string | null;
+    // What rounding to the smallest coin added to the cash of `amount`.
+    rounding: string | null;
     reference: string | null;
     by: string | null;
     at: Date;
