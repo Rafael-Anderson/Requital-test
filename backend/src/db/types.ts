@@ -1558,6 +1558,8 @@ export interface DraftorderRow {
   deliveryDate: string | null;
   deliveryTimeSlot: string | null;
   createdByUserId: number | null;
+  // What a quote or a repeating order prices with.
+  forCompany: boolean;
 }
 
 export interface DraftorderitemRow {
@@ -2355,7 +2357,9 @@ export interface EmailsuppressionRow {
 export interface NomodcheckoutRow {
   id: number;
   shopId: number;
-  orderId: number;
+  // NULL when a company pays an invoice or a deposit.
+  orderId: number | null;
+  companyChargeId?: number | null;
   attempt: number;
   referenceId: string;
   checkoutId: string | null;

@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'crypto';
 import { findCustomerByPhone } from '../customers/customer-by-phone';
-import type { RowDataPacket } from 'mysql2/promise';
+import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
 import {
   assertOrderWithinLimits,
   loadStoredOrderSize,
@@ -100,7 +100,14 @@ type ConversionMode =
       reference: string | null;
       allowOverLimit?: boolean;
     }
-  | { kind: 'card'; paymentLinkToken: string; expiresAt: Date };
+  | { kind: 'card'; paymentLinkToken: string; expiresAt: Date }
+  // An order of a company, paid through its invoices. Stock is held when staff confirm it.
+  | {
+      kind: 'account';
+      expectedTotal: string;
+      allowOverLimit?: boolean;
+      after: (conn: PoolConnection, orderId: number) => Promise<void>;
+    };
 
 interface AssembledDraftItem extends DraftorderitemRow {
   thumbnail: string;
@@ -141,7 +148,7 @@ export class DraftOrdersService {
     await this.syncStatuses(ctx.shopId);
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? 20;
-    const where = ['d.shopId = ?'];
+    const where = ['d.shopId = ?', 'd.forCompany = 0'];
     const params: (string | number)[] = [ctx.shopId];
     const outletId = resolveOutletFilter(ctx);
     if (outletId !== undefined) {
@@ -205,6 +212,15 @@ export class DraftOrdersService {
   // ---------------------------------------------------------------- writes
 
   async create(ctx: TenantContext, dto: DraftOrderFieldsDto) {
+    return this.findOne(ctx, (await this.insert(ctx, dto)).id);
+  }
+
+  // `forCompany`: priced for a quote or a repeating order (company-sales).
+  async insert(
+    ctx: TenantContext,
+    dto: DraftOrderFieldsDto,
+    forCompany = false,
+  ): Promise<{ id: number; bill: Bill }> {
     this.assertMaySetPrices(ctx, dto);
     if (!dto.outletId) throw new BadRequestException('outletId is required');
     if (!dto.customerName?.trim())
@@ -244,8 +260,8 @@ export class DraftOrdersService {
            customerAddress, regionId, area, orderType, discountId, notes, customerNote,
            receiverName, receiverPhone, receiverMessage, isGift, giftHidePrices, giftHideSender, deliveryDate, deliveryTimeSlot,
            deliveryFeeOverride, deliveryFeeOverrideReason, orderDiscountType, orderDiscountValue,
-           orderDiscountReason, createdByUserId, updatedAt, currency)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+           orderDiscountReason, createdByUserId, updatedAt, forCompany, currency)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
            (SELECT currency FROM shop WHERE id = ?))`,
         [
           ctx.shopId,
@@ -276,6 +292,7 @@ export class DraftOrdersService {
           dto.orderDiscountType ? dto.orderDiscountReason!.trim() : null,
           ctx.userId || null,
           new Date(),
+          forCompany ? 1 : 0,
           ctx.shopId,
         ],
       );
@@ -283,6 +300,7 @@ export class DraftOrdersService {
       await this.insertItems(conn, draftId, items, bill);
       return draftId;
     });
+    if (forCompany) return { id: newId, bill };
     await this.auditLog.logCtx(ctx, {
       action: 'draft_order.created',
       entityType: 'draft_order',
@@ -293,7 +311,7 @@ export class DraftOrdersService {
         lines: items.length,
       },
     });
-    return this.findOne(ctx, newId);
+    return { id: newId, bill };
   }
 
   // Allowed while OPEN or after the link is sent. After a link: the snapshot is
@@ -302,9 +320,19 @@ export class DraftOrdersService {
   // first, which ends its gateway session: a payment that still lands on it is
   // recorded and flagged for a refund, never applied (F8).
   async update(ctx: TenantContext, id: number, dto: DraftOrderFieldsDto) {
+    await this.rewrite(ctx, id, dto);
+    return this.findOne(ctx, id);
+  }
+
+  async rewrite(
+    ctx: TenantContext,
+    id: number,
+    dto: DraftOrderFieldsDto,
+    forCompany = false,
+  ): Promise<Bill> {
     this.assertMaySetPrices(ctx, dto);
     await this.syncStatuses(ctx.shopId, id);
-    const draft = await this.loadFor(ctx, id);
+    const draft = await this.loadFor(ctx, id, forCompany);
     if (draft.status === 'COMPLETED' || draft.status === 'CANCELLED') {
       throw new BadRequestException(
         `Cannot edit a draft order that is already '${draft.status}'`,
@@ -459,13 +487,14 @@ export class DraftOrdersService {
         [...params, id, ctx.shopId],
       );
     });
+    if (forCompany) return bill;
     await this.auditLog.logCtx(ctx, {
       action: 'draft_order.edited',
       entityType: 'draft_order',
       entityId: id,
       after: { total: bill.total, linkRelocked: linkLive },
     });
-    return this.findOne(ctx, id);
+    return bill;
   }
 
   async cancel(ctx: TenantContext, id: number) {
@@ -716,6 +745,17 @@ export class DraftOrdersService {
     return this.findOne(ctx, id);
   }
 
+  // A quote or a repeating order becomes one normal order, to be paid through invoices. The
+  // caller's own row is written in the same transaction, so it happens once.
+  async convertForCompany(
+    ctx: TenantContext,
+    id: number,
+    options: Omit<Extract<ConversionMode, { kind: 'account' }>, 'kind'>,
+  ) {
+    const draft = await this.prepareStaffConversion(ctx, id, true);
+    return this.convert(ctx, draft, { kind: 'account', ...options });
+  }
+
   // ------------------------------------------------- public pay (DraftPayService)
 
   // The draft behind /pay/<token> for THIS shop, or null (any mismatch is the
@@ -890,9 +930,13 @@ export class DraftOrdersService {
     );
   }
 
-  private async prepareStaffConversion(ctx: TenantContext, id: number) {
+  private async prepareStaffConversion(
+    ctx: TenantContext,
+    id: number,
+    forCompany = false,
+  ) {
     await this.syncStatuses(ctx.shopId, id);
-    const draft = await this.loadFor(ctx, id);
+    const draft = await this.loadFor(ctx, id, forCompany);
     if (draft.status === 'AWAITING_PAYMENT') {
       throw new ConflictException(
         'The customer is paying by card right now. Cancel the payment link first.',
@@ -904,7 +948,7 @@ export class DraftOrdersService {
     if (!draft.items.length) {
       throw new BadRequestException('Add at least one item first');
     }
-    this.assertConvertible(draft);
+    if (!forCompany) this.assertConvertible(draft);
     return draft;
   }
 
@@ -978,6 +1022,13 @@ export class DraftOrdersService {
           discountCode = draft.discountCode;
         }
         expectedTotal = bill.total;
+        if (
+          mode.kind === 'account' &&
+          !sameMoney(bill.total ?? 0, mode.expectedTotal, draft.currency)
+        )
+          throw new ConflictException(
+            'The price changed since this was agreed, for example by a new tax rate. Check it and agree it again.',
+          );
       }
       const pickup = draft.orderType === 'pickup';
       // Re-checked against the shop's own country (it may have changed since the
@@ -999,7 +1050,12 @@ export class DraftOrdersService {
           customerPhone: draft.customerPhone,
           customerEmail: draft.customerEmail ?? undefined,
           customerAddress:
-            draft.customerAddress || (pickup ? 'Pickup at outlet' : ''),
+            draft.customerAddress ||
+            (pickup
+              ? 'Pickup at outlet'
+              : mode.kind === 'account'
+                ? 'Address to be confirmed'
+                : ''),
           regionId:
             (pickup
               ? (region.regionId ??
@@ -1013,7 +1069,9 @@ export class DraftOrdersService {
           receiverMessage: draft.receiverMessage ?? undefined,
           receiverName: draft.receiverName ?? undefined,
           receiverPhone: draft.receiverPhone ?? undefined,
-          channel: 'draft_order',
+          // This channel holds the stock from now on. An order of a company can be for
+          // a day months away, so it holds stock when staff confirm it.
+          channel: mode.kind === 'account' ? undefined : 'draft_order',
           allowOverLimit:
             mode.kind === 'card' ? undefined : mode.allowOverLimit,
           discountCode,
@@ -1026,7 +1084,7 @@ export class DraftOrdersService {
           })),
         },
         {
-          reserveStock: true,
+          reserveStock: mode.kind !== 'account',
           sizeBaseline: await loadStoredOrderSize(
             this.db,
             { table: 'draftorderitem', fk: 'draftOrderId' },
@@ -1040,11 +1098,16 @@ export class DraftOrdersService {
                 ? 'payment_link'
                 : mode.kind === 'cod'
                   ? 'cod'
-                  : 'marked_paid',
+                  : mode.kind === 'account'
+                    ? 'company'
+                    : 'marked_paid',
+            after: mode.kind === 'account' ? mode.after : undefined,
             paymentMethod:
               mode.kind === 'card'
                 ? 'card_online'
-                : mode.kind === 'cod'
+                : mode.kind === 'account'
+                  ? 'on_account'
+                  : mode.kind === 'cod'
                   ? pickup
                     ? 'cash_on_pickup'
                     : 'cash_on_delivery'
@@ -1209,7 +1272,8 @@ export class DraftOrdersService {
     return discount.id;
   }
 
-  private async systemContext(
+  // For something the customer does by a link: the order is made in the shop's name.
+  async systemContext(
     shopId: number,
     userId: number | null,
   ): Promise<TenantContext> {
@@ -1438,9 +1502,14 @@ export class DraftOrdersService {
   private async loadFor(
     ctx: TenantContext,
     id: number,
+    forCompany = false,
   ): Promise<AssembledDraft> {
     const draft = await this.loadOne(ctx.shopId, id);
-    if (isOutletPinned(ctx) && draft.outletId !== ctx.outletId) {
+    // What a quote prices with is changed through the quote only.
+    if (
+      Boolean(draft.forCompany) !== forCompany ||
+      (isOutletPinned(ctx) && draft.outletId !== ctx.outletId)
+    ) {
       throw new NotFoundException(`Draft order ${id} not found`);
     }
     return draft;

@@ -42,6 +42,8 @@ export interface Shop {
   taxDisplayText: string | null;
   // The shop offers gift options at checkout and keeps saved recipients.
   giftOptions?: boolean;
+  // The shop sells to companies: a shopper may belong to one.
+  companySales?: boolean;
   allowSameDayOrders: boolean;
   allowNextDayOrders: boolean;
   defaultDeliveryFee: string;

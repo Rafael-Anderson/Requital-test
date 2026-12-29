@@ -254,6 +254,7 @@ const METHOD_LABELS: Record<string, string> = {
   card_on_delivery: msg('Card on delivery'),
   cash_on_pickup: msg('Cash on pickup'),
   card_on_pickup: msg('Card on pickup'),
+  on_account: msg('On account, by invoice'),
   paypal: 'PayPal',
   tabby: 'Tabby',
   tamara: 'Tamara',

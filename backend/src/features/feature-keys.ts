@@ -229,6 +229,15 @@ export const FEATURE_KEYS = {
     description:
       'Buying: price requests, supplier prices, approval, supplier bills and payments',
   },
+  // Companies, quotes, invoices and what is owed (company-sales/*). Off until the platform
+  // turns it on for a shop. Switched off again it hides the screens and closes the
+  // customer's links; orders and invoices stay as they are.
+  company_sales: {
+    source: 'table',
+    default: false,
+    description:
+      'Company sales: companies, quotes, company invoices, repeating orders and money owed',
+  },
   // Lets one shop turn Arabic on while the platform switch "arabic_texts_approved" is
   // still off, for a test. Consumer: translations/arabic-access.service.ts.
   arabic_early_access: {

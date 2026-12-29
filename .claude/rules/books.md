@@ -1,12 +1,14 @@
 ---
 paths:
-  - "backend/src/{suppliers,purchase-orders,buying,companies,quotes,books,bank,tax-returns,einvoices}/**"
-  - "admin/{app,components}/{buying,suppliers,purchase-orders,companies,quotes,money}/**"
+  - "backend/src/{suppliers,purchase-orders,buying,company-sales,books,bank,tax-returns,einvoices}/**"
+  - "admin/{app,components}/{buying,suppliers,purchase-orders,company,money}/**"
+  - "admin/app/orders/company/**"
+  - "storefront/{app/*,components}/{company,company-invoice,quote}/**"
   - "admin/app/inventory/{suppliers,purchase-orders}/**"
 ---
 # Buying, company sales and the books
 
-Plan, tables, posting rules, open questions: `docs/plans/buying-sales-books.md`. How buying works: `docs/reference/buying.md`. Off per shop: `buying_plus`, `company_sales`, `books`. With a flag off, a shop's screens, answers and data stay exactly as before.
+Plan, tables, posting rules, open questions: `docs/plans/buying-sales-books.md`. How they work: `docs/reference/buying.md`, `docs/reference/company-sales.md`. Off per shop: `buying_plus`, `company_sales`, `books`. With a flag off, a shop's screens, answers and data stay exactly as before.
 
 - Extend, never copy: one supplier list, one purchase order, one receipt path (`receipt-stock.ts`), one order through `DraftOrdersService.convert`, the till's price lists.
 - The books never block a sale. The source's transaction writes one `bookevent` on its own `conn`; a job posts it. No flag lookup, no pool and no shared row lock inside the source's transaction.
@@ -19,6 +21,8 @@ Plan, tables, posting rules, open questions: `docs/plans/buying-sales-books.md`.
 - Practice shops never reach events, bills, tax, reminders, reports or exports: `practiceOfShopId IS NULL`.
 - Stock rows in ingredient id order, inside `retryOnLockConflict`, for receipts, reversals and bills too. Lock the purchase order, its lines, the bill, then stock.
 - Stock stays in whole stock units. A buying unit is converted with the factor saved on the line.
+- A company's invoice is never changed: a credit note puts it right. Lock the company's row first, then orders, invoices, payments.
+- Only Company sales marks an `on_account` order paid.
 - We record payments. Nothing here moves money or calls a bank.
 - Bills, receipts and complaint photos are private files (`storage/private-uploads.ts`). Tokens in links never reach a log or analytics.
 - Screens use plain words and explain each accountant word once. Never write that a tax or accounting rule is met; add the question to the plan's list.

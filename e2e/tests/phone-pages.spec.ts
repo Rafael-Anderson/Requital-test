@@ -255,7 +255,8 @@ async function checkBuilder(browser: Browser, found: Found[]) {
 // The Arabic of our own texts, to find a button by its name on an Arabic page.
 const TEXTS = Object.assign({}, ...Object.values((JSON.parse(readFileSync(join(__dirname, '../../i18n/shopper-arabic.json'), 'utf8')) as { sections: Record<string, Record<string, string>> }).sections)) as Record<string, string>;
 
-// English left on an Arabic page. Names, codes and addresses people typed stay as they were typed.
+// English left on an Arabic page. Names, codes and addresses people typed stay as they were typed:
+// what is in <bdi> or dir="auto" is always somebody's own words, never a text of ours.
 const TYPED = /@|https?:|\.com|^(AED|English|EN|WhatsApp|Apple|Google|Tabby|Tamara|Visa|TRN|cm)$|PHONE-|Villa 12|Jumeirah|Corniche|Lovely|Happy birthday|No card please|Please call|Mansoori|Hassan|Suwaidi|Rashid|Featherston|Noura|Playwright|\(SMS\)|\(Nomod\)|^Birthday of|^[0-9A-F]{32}$/i;
 const englishLeft = (page: Page) =>
   page.evaluate((typed) => {
@@ -263,9 +264,9 @@ const englishLeft = (page: Page) =>
     const left: string[] = [];
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-      const text = (node.textContent ?? '').replace(/\s+/g, ' ').trim();
+      const text = (node.textContent ?? '').replace(/\b(PDF|(INV|PO|CN|Q)-\d+)\b/g, '').replace(/\s+/g, ' ').trim();
       const holder = node.parentElement;
-      if (!/[A-Za-z]{2}/.test(text) || skip.test(text) || !holder || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(holder.tagName) || !holder.checkVisibility()) continue;
+      if (!/[A-Za-z]{2}/.test(text) || skip.test(text) || !holder || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(holder.tagName) || holder.closest('bdi, [dir="auto"]') || !holder.checkVisibility()) continue;
       left.push(text.slice(0, 80));
     }
     for (const e of document.querySelectorAll('[aria-label], [placeholder], [title], img[alt]'))

@@ -32,6 +32,7 @@ import {
   type NomodAmounts,
   buildNomodAmounts,
   nomodReferenceId,
+  singleNomodAmount,
   type NomodOrderSnapshot,
 } from './nomod-money';
 import { exactMinor } from './nomod-events';
@@ -131,6 +132,8 @@ export class NomodPaymentService {
       throw new PaymentProviderNotConfiguredException('Nomod');
     }
 
+    if (params.company) return this.createCompanyCheckout(shopId, creds, params);
+
     const { snapshot, customer } = await this.loadSnapshot(
       shopId,
       params.orderId,
@@ -172,7 +175,56 @@ export class NomodPaymentService {
       amounts.amountMinor,
       amounts.currency,
     );
+    return this.open(creds, params, row, amounts, customer, {
+      orderid: String(params.orderId),
+      ordernumber: String(params.orderNumber),
+    });
+  }
 
+  // One figure for an invoice or a deposit. The row carries the charge instead of an
+  // order; a new try is always a new charge, so its reference is used once.
+  private async createCompanyCheckout(
+    shopId: number,
+    creds: NomodCredentials,
+    params: CreateCheckoutSessionParams,
+  ): Promise<CheckoutSession> {
+    const company = params.company!;
+    const currency = params.currency.toUpperCase();
+    const amounts = singleNomodAmount(
+      toMinorUnits(params.amount, currency),
+      currency,
+      company.label,
+    );
+    const referenceId = `company-${company.chargeId}`;
+    const res = await this.db.execute(
+      `INSERT INTO nomodcheckout (shopId, companyChargeId, attempt, referenceId, amountMinor, currency, status)
+       VALUES (?, ?, 1, ?, ?, ?, 'creating')`,
+      [shopId, company.chargeId, referenceId, amounts.amountMinor, currency],
+    );
+    const { first, last } = splitName(company.customerName);
+    return this.open(
+      creds,
+      params,
+      { id: res.insertId, shopId, referenceId },
+      amounts,
+      {
+        first_name: first,
+        last_name: last,
+        ...(company.customerEmail && { email: company.customerEmail }),
+      },
+      { companycharge: String(company.chargeId) },
+    );
+  }
+
+  private async open(
+    creds: NomodCredentials,
+    params: CreateCheckoutSessionParams,
+    row: Pick<NomodcheckoutRow, 'id' | 'shopId' | 'referenceId'>,
+    amounts: NomodAmounts,
+    customer: Record<string, string>,
+    metadata: Record<string, string>,
+  ): Promise<CheckoutSession> {
+    const { shopId } = row;
     try {
       const res = await this.client.createCheckout(
         creds,
@@ -183,10 +235,7 @@ export class NomodPaymentService {
           successUrl: params.successUrl,
           failureUrl: withQuery(params.cancelUrl, 'payment', 'failed'),
           cancelledUrl: withQuery(params.cancelUrl, 'payment', 'cancelled'),
-          metadata: {
-            orderid: String(params.orderId),
-            ordernumber: String(params.orderNumber),
-          },
+          metadata,
         },
         params.signal,
       );
@@ -344,13 +393,20 @@ export class NomodPaymentService {
   }
 
   async loadOrderForVerification(
-    shopId: number,
-    orderId: number,
+    row: Pick<NomodcheckoutRow, 'shopId' | 'orderId' | 'companyChargeId'>,
   ): Promise<RowDataPacket | null> {
+    // What a company pays never changes after it was started.
+    if (row.companyChargeId) {
+      const charges = await this.db.query<RowDataPacket[]>(
+        `SELECT currency, amount AS total FROM companycharge WHERE id = ? AND shopId = ?`,
+        [row.companyChargeId, row.shopId],
+      );
+      return charges[0] ?? null;
+    }
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT id, shopId, status, paymentStatus, currency, total, giftCardAmount, storeCreditAmount
          FROM \`order\` WHERE id = ? AND shopId = ?`,
-      [orderId, shopId],
+      [row.orderId, row.shopId],
     );
     return rows[0] ?? null;
   }
@@ -367,6 +423,13 @@ export class NomodPaymentService {
       shopId: row.shopId,
       reason,
     });
+    if (row.orderId === null) {
+      await this.db.execute(
+        `UPDATE companycharge SET status = 'review', problem = ? WHERE id = ? AND shopId = ? AND status <> 'paid'`,
+        [reason.slice(0, 255), row.companyChargeId ?? 0, row.shopId],
+      );
+      return;
+    }
     await this.notifications
       .alertPaymentNeedsReview(row.shopId, row.orderId, reason)
       .catch(() => undefined);
@@ -406,10 +469,7 @@ export class NomodPaymentService {
       .catch(() => undefined);
     const status = (res.status ?? '').toLowerCase();
     if (status === 'paid') {
-      const order = await this.loadOrderForVerification(
-        row.shopId,
-        row.orderId,
-      );
+      const order = await this.loadOrderForVerification(row);
       if (!order) return { kind: 'unpaid' };
       const currency = res.currency ? res.currency.toUpperCase() : null;
       const verdict = verifyObservedPayment(row, order, {

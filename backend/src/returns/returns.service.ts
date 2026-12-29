@@ -11,6 +11,7 @@ import { retryOnLockConflict } from '../database/mysql-errors';
 import { trimDecimal } from '../database/decimal.util';
 import type { OrderreturnRow } from '../db/types';
 import type { TenantContext } from '../common/tenant-context';
+import { isCompanyOrder } from '../company-sales/company-order-guard';
 import { OrdersService } from '../orders/orders.service';
 import { BranchRolesService } from '../branch-roles/branch-roles.service';
 import {
@@ -178,8 +179,25 @@ export class ReturnsService {
           const alreadyMinor = Math.round(alreadyRefunded * factor);
           const totalMinor = Math.round(Number(locked.total) * factor);
 
+          // A company gets a credit note for what came back, not money from here.
+          const company = await isCompanyOrder(
+            async (sql, params) =>
+              (await conn.query<RowDataPacket[]>(sql, params))[0],
+            order.shopId,
+            orderId,
+          );
+          if (company && dto.refundAmount)
+            throw new ConflictException({
+              statusCode: 409,
+              code: 'company_order',
+              message:
+                'This is an order of a company. Take the items back without a refund, then make a credit note under Company sales.',
+            });
+
           let refundMinor: number;
-          if (dto.refundAmount != null) {
+          if (company) {
+            refundMinor = 0;
+          } else if (dto.refundAmount != null) {
             // Staff typed it: still rounded to the currency and capped below.
             refundMinor = Math.round(
               roundMoney(dto.refundAmount, order.currency) * factor,

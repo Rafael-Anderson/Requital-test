@@ -1448,6 +1448,8 @@ export interface ShopBasics {
   pointOfSale?: boolean;
   // The fuller buying (requests, bills, payments) is on for this shop.
   buyingPlus?: boolean;
+  // Quotes, companies and their invoices are on for this shop.
+  companySales?: boolean;
   // The owner has set an order limit or a special date.
   orderLimits?: boolean;
   // Gift options are on for the shop.

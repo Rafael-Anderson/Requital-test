@@ -1,10 +1,15 @@
 import { amountDueDecimal } from '../common/amount-due';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { DatabaseService } from '../database/database.service';
 import { isDuplicateKeyError, isLockConflict } from '../database/mysql-errors';
 import type { InvoiceRow } from '../db/types';
 import type { TenantContext } from '../common/tenant-context';
+import { isCompanyOrder } from '../company-sales/company-order-guard';
 import { OrdersService } from '../orders/orders.service';
 import { CreateInvoiceDto } from './dto/create-invoice.dto';
 import type { InvoiceType } from './invoices.constants';
@@ -125,6 +130,20 @@ export class InvoicesService {
       [order.id, dto.type],
     );
     if (existingRows[0]) return existingRows[0];
+    if (
+      dto.type === 'INVOICE' &&
+      (await isCompanyOrder(
+        (sql, params) => this.db.query<RowDataPacket[]>(sql, params),
+        ctx.shopId,
+        order.id,
+      ))
+    )
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'company_order',
+        message:
+          'This is an order of a company. Make its invoice under Company sales.',
+      });
 
     const subtotal = order.orderitem.reduce(
       (sum: number, item: { priceAtPurchase: string; quantity: number }) =>

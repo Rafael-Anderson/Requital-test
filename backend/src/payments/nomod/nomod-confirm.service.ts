@@ -43,7 +43,8 @@ export class NomodConfirmService {
       'nomod',
       {
         providerReference: `nomod:${row.shopId}:paid:${row.checkoutId ?? row.referenceId}`,
-        orderId: row.orderId,
+        orderId: row.orderId ?? 0,
+        companyChargeId: row.companyChargeId ?? undefined,
         status: 'paid',
         chargeReference,
         // As Stripe: a paid card order is confirmed (and so reserves stock) without
@@ -70,7 +71,8 @@ export class NomodConfirmService {
       'nomod',
       {
         providerReference: `nomod:${row.shopId}:${status}:${eventId}`,
-        orderId: row.orderId,
+        orderId: row.orderId ?? 0,
+        companyChargeId: row.companyChargeId ?? undefined,
         status: 'failed',
       },
       row.shopId,

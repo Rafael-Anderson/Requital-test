@@ -26,3 +26,22 @@ describe("Buying in the menu", () => {
     for (const role of ["cashier", "waiter", "kitchen", "rider", "order_manager"]) expect(canOpen(as(role), "/buying")).toBe(false);
   });
 });
+
+describe("Company sales in the menu", () => {
+  const hrefs = (role: string, on: boolean) => menuFor(as(role), false, false, on).flat().map((r) => r.href);
+  it("is not there, by list or by search, for a shop without it", () => {
+    expect(hrefs("admin", false).some((h) => h.startsWith("/orders/company"))).toBe(false);
+    expect(searchMenu("quotes", as("admin")).some((h) => h.href.startsWith("/orders/company"))).toBe(false);
+    expect(hrefs("admin", true)).toContain("/orders/company");
+    expect(searchMenu("quotes", as("admin"), false, false, true).map((h) => h.href)).toContain("/orders/company/quotes");
+  });
+  it("keeps the money pages for admins and managers", () => {
+    const money = ["/orders/company/invoices", "/orders/company/owed", "/orders/company/payments", "/orders/company/team"];
+    expect(money.every((p) => canOpen(as("manager"), p))).toBe(true);
+    for (const role of ["branch", "order_manager"]) {
+      expect(canOpen(as(role), "/orders/company/quotes/12")).toBe(true);
+      expect(money.some((p) => canOpen(as(role), p))).toBe(false);
+    }
+    for (const role of ["cashier", "waiter", "kitchen", "rider", "viewer"]) expect(canOpen(as(role), "/orders/company")).toBe(false);
+  });
+});

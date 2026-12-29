@@ -176,10 +176,7 @@ export class NomodWebhookService {
       await this.webhookLog.log(shopId, 'nomod', event.type, 'rejected');
       return { outcome: 'unknown_reference', orderId: null };
     }
-    const order = await this.payments.loadOrderForVerification(
-      shopId,
-      row.orderId,
-    );
+    const order = await this.payments.loadOrderForVerification(row);
     if (!order) return { outcome: 'unknown_order', orderId: null };
 
     if (event.totalMinor === null || !event.currency) {
@@ -348,9 +345,10 @@ export class NomodWebhookService {
     } catch {
       // never fail the webhook over error tracking
     }
-    await this.notifications
-      .alertPaymentDispute(shopId, row.orderId)
-      .catch(() => undefined);
+    if (row.orderId !== null)
+      await this.notifications
+        .alertPaymentDispute(shopId, row.orderId)
+        .catch(() => undefined);
     await this.webhookLog.log(shopId, 'nomod', event.type, 'success');
     return { outcome: 'dispute_flagged', orderId: row.orderId };
   }

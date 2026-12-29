@@ -77,5 +77,6 @@ import { PosPracticeService } from './practice/pos-practice.service';
     PosTablesService,
     PosTabsService,
   ],
+  exports: [PosPriceListsService],
 })
 export class PosModule {}

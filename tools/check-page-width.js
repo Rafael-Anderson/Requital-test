@@ -50,6 +50,9 @@ const ALLOWLIST = [
   // is meant to look like a stacked mobile card even on desktop, the same
   // convention every bio-link tool uses. Not a page-content-width bug.
   "storefront/app/[shop]/bio/page.tsx",
+  // A quote and an invoice opened from a link: a sheet of paper on the page, as wide as one.
+  "storefront/app/[shop]/quote/[token]/page.tsx",
+  "storefront/app/[shop]/company-invoice/[token]/page.tsx",
 ];
 
 function walk(dir, out = []) {
@@ -69,8 +72,8 @@ const flagged = [];
 for (const file of files) {
   const src = fs.readFileSync(file, "utf8");
   if (!/max-w-/.test(src)) continue;
-  // buying/Frame is the shell of every buying page: PageShell with its title and tabs.
-  if (/from ["']@\/components\/buying\/Frame["']/.test(src)) continue;
+  // buying/Frame is the shell of every buying page, company/Frame of company sales: PageShell with its title and tabs.
+  if (/from ["']@\/components\/(buying|company)\/Frame["']/.test(src)) continue;
   if (/from ["']@\/components\/(ui\/)?(PageShell|StorefrontPageShell)["']/.test(src)) continue;
 
   const rel = path.relative(ROOT, file).replace(/\\/g, "/");

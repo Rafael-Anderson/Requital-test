@@ -17,6 +17,8 @@ export const PUBLIC_UPLOAD_FOLDERS = [
   'seo',
   'bio-links',
   'channels',
+  // Photos on a quote: its customer opens them without signing in.
+  'quotes',
 ] as const;
 
 // Only for staff of the shop, with these roles: the same roles that may read the

@@ -118,6 +118,9 @@ export class ShopService {
       buyingPlus:
         !shop.practiceOfShopId &&
         (await this.features.isEnabled(ctx.shopId, 'buying_plus')),
+      companySales:
+        !shop.practiceOfShopId &&
+        (await this.features.isEnabled(ctx.shopId, 'company_sales')),
       orderLimits: await this.usesOrderLimits(ctx.shopId),
       giftOptions: Boolean(shop.giftOptionsEnabled),
       // A new shop still working through its "Get ready to open" list.

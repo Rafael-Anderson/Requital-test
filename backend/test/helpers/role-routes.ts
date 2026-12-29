@@ -191,6 +191,12 @@ export const KITCHEN_ROUTES = [
 // settings, admins.
 export const MANAGER_REFUSED = [
   'PATCH /buying/settings',
+  'PATCH /company-sales/settings',
+  'POST /company-sales/reminder-steps',
+  'PUT /company-sales/reminder-steps/:id',
+  'DELETE /company-sales/reminder-steps/:id',
+  'PUT /company-sales/salespeople/:userId',
+  'PUT /company-sales/salespeople/:userId/target',
   'PUT /auth/2fa/shop-policy',
   'POST /auth/2fa/users/:id/reset',
   'POST /auth/ownership',

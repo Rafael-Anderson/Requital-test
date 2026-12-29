@@ -10,9 +10,10 @@ import Combobox from "@/components/ui/Combobox";
 import Input from "@/components/ui/Input";
 import Modal from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
-import { pos } from "@/lib/api";
+import { getShopBasics, listProductsPage, pos } from "@/lib/api";
 import { confirmDialog } from "@/lib/dialogs";
-import type { PosPerson, PosPriceListFull, PosProduct } from "@/lib/pos-types";
+import type { PosPerson, PosPriceListFull } from "@/lib/pos-types";
+import type { Product } from "@/lib/types";
 
 // "12" a product with all its options, "12:34" one option of it.
 interface Row {
@@ -20,22 +21,41 @@ interface Row {
   price: string;
 }
 interface Shop {
-  products: PosProduct[];
+  products: { id: number; name: string; price: string | null; variants: { id: number; label: string; price: string | null }[] }[];
   currency: string;
 }
 
 const people = (n: number) => n ? `${n} ${n === 1 ? "customer" : "customers"}` : null;
 const says = (l: PosPriceListFull) => [l.percentOff > 0 ? `${l.percentOff}% off` : null, l.prices.length ? `${l.prices.length} special ${l.prices.length === 1 ? "price" : "prices"}` : null, people(l.customers.length)].filter(Boolean).join(", ");
 
-/** Special prices at the till, such as VIP. */
-export default function PriceListsCard() {
+const tillProducts = async (): Promise<Shop> => {
+  const { outlets, currency } = await pos.start();
+  return { currency, products: outlets.length ? (await pos.catalogue(outlets[0].id)).products : [] };
+};
+// The same choice for a shop that has no till.
+const shopProducts = async (): Promise<Shop> => {
+  const { currency } = await getShopBasics();
+  const all: Product[] = [];
+  for (let page = 1, more = true; more && page <= 50; page++) {
+    const { data, total } = await listProductsPage({ page, pageSize: 100 });
+    all.push(...data);
+    more = data.length > 0 && all.length < total;
+  }
+  const products = all
+    .filter((p) => !p.isGiftCard)
+    .map((p) => ({ id: p.id, name: p.name, price: p.hasVariants ? null : p.price, variants: p.hasVariants ? p.variants.map((v) => ({ id: v.id, label: v.label ?? p.name, price: v.price ?? p.price })) : [] }));
+  return { currency, products };
+};
+
+/** Special prices such as VIP: the same lists for the till, for quotes and for company orders. */
+export default function PriceListsCard({ company = false }: { company?: boolean }) {
   const [list, setList] = useState<PosPriceListFull[] | null>(null);
   const [shop, setShop] = useState<Shop>({ products: [], currency: "AED" });
   const [failed, setFailed] = useState(false);
   const [edit, setEdit] = useState<PosPriceListFull | "new" | null>(null);
   useEffect(() => {
     let live = true;
-    Promise.all([pos.priceLists(), pos.start().then(async ({ outlets, currency }) => ({ currency, products: outlets.length ? (await pos.catalogue(outlets[0].id)).products : [] }))])
+    Promise.all([pos.priceLists(), company ? shopProducts() : tillProducts()])
       .then(([l, s]) => {
         if (!live) return;
         setList(l);
@@ -45,11 +65,15 @@ export default function PriceListsCard() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [company]);
   return (
     <Card>
       <h3 className="mb-2 text-[15px] font-bold text-text-primary dark:text-zinc-50">Special price lists</h3>
-      <p className="text-sm text-text-muted">Other prices at the till, for example VIP or staff. A customer on a list gets its prices as soon as they are on the bill. Your website keeps the normal prices.</p>
+      <p className="text-sm text-text-muted">
+        {company
+          ? "Other prices for a company, for example a hotel. Choose the list on the page of the company, and its quotes and orders start with these prices. The till uses the same lists. Your website keeps the normal prices."
+          : "Other prices at the till, for example VIP or staff. A customer on a list gets its prices as soon as they are on the bill. Your website keeps the normal prices."}
+      </p>
       {failed && <p className="mt-3 text-sm text-text-muted">The price lists could not be loaded. Open this page again to retry.</p>}
       {!list && !failed && <div className="mt-3 h-14 animate-pulse rounded-lg bg-border-light motion-reduce:animate-none dark:bg-white/5" role="status" aria-label="Loading the price lists" />}
       {list && (
@@ -77,6 +101,7 @@ export default function PriceListsCard() {
           list={edit === "new" ? null : edit}
           others={list?.filter((l) => l !== edit) ?? []}
           shop={shop}
+          company={company}
           onClose={() => setEdit(null)}
           onSaved={(next) => {
             setList(next);
@@ -90,7 +115,7 @@ export default function PriceListsCard() {
 
 const number = (s: string) => (s.trim() === "" ? NaN : Number(s));
 
-function PriceListModal({ list, others, shop, onClose, onSaved }: { list: PosPriceListFull | null; others: PosPriceListFull[]; shop: Shop; onClose: () => void; onSaved: (list: PosPriceListFull[]) => void }) {
+function PriceListModal({ list, others, shop, company, onClose, onSaved }: { list: PosPriceListFull | null; others: PosPriceListFull[]; shop: Shop; company: boolean; onClose: () => void; onSaved: (list: PosPriceListFull[]) => void }) {
   const toast = useToast();
   const [name, setName] = useState(list?.name ?? "");
   const [percent, setPercent] = useState(String(list?.percentOff ?? 10));
@@ -176,7 +201,7 @@ function PriceListModal({ list, others, shop, onClose, onSaved }: { list: PosPri
           }}
         >
           <div className="space-y-5">
-            <Input label="Name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="For example: VIP" />
+            <Input label="Name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder={company ? "For example: Hotels" : "For example: VIP"} />
             <div>
               <Input label="Percent off the normal price" inputMode="decimal" value={percent} onChange={(e) => setPercent(e.target.value)} className="max-w-xs" />
               <p className="mt-1.5 text-xs text-text-muted max-md:text-sm">For every product without a special price below. 0 means none. Nobody pays more with a list than without it, and it does not add to a sale: the lower price counts.</p>
@@ -206,11 +231,16 @@ function PriceListModal({ list, others, shop, onClose, onSaved }: { list: PosPri
                 Add a special price
               </Button>
             </fieldset>
-            <Customers list={customers} others={others} onChange={setCustomers} />
-            <div>
-              <Checkbox label="Cashiers may choose this list by hand" checked={cashiers} onChange={(e) => setCashiers(e.target.checked)} />
-              <p className="mt-1.5 text-xs text-text-muted max-md:text-sm">Managers always may. Every choice is in the activity log.</p>
-            </div>
+            {/* Who gets it at the till is a matter of the till. A company has its own choice. */}
+            {!company && (
+              <>
+                <Customers list={customers} others={others} onChange={setCustomers} />
+                <div>
+                  <Checkbox label="Cashiers may choose this list by hand" checked={cashiers} onChange={(e) => setCashiers(e.target.checked)} />
+                  <p className="mt-1.5 text-xs text-text-muted max-md:text-sm">Managers always may. Every choice is in the activity log.</p>
+                </div>
+              </>
+            )}
           </div>
           <div className="sticky -bottom-6 -mb-6 mt-5 flex flex-wrap items-center gap-2 border-t border-border bg-white py-4 dark:border-white/10 dark:bg-zinc-900">
             {list && (

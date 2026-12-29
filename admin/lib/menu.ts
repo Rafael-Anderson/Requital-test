@@ -1,4 +1,4 @@
-import { BarChart3, Calculator, FileText, Gift, History, LayoutDashboard, Link2, Mail, Motorbike, Palette, Plug, Settings, Share2, ShoppingBasket, ShoppingCart, Tag, UserRound, Users, Warehouse, type LucideIcon } from "lucide-react";
+import { BarChart3, Building2, Calculator, FileText, Gift, History, LayoutDashboard, Link2, Mail, Motorbike, Palette, Plug, Settings, Share2, ShoppingBasket, ShoppingCart, Tag, UserRound, Users, Warehouse, type LucideIcon } from "lucide-react";
 import { canOpen } from "@/lib/access";
 import type { AuthUser } from "@/lib/types";
 import { searchSettings } from "@/lib/settings-registry";
@@ -6,6 +6,7 @@ import { ALL_TABS as ORDER_TABS, FULLNESS_TAB, MARKETPLACE_TAB, RIDERS_TAB } fro
 import { TABS as PRODUCT_TABS } from "@/components/ProductsTabs";
 import { MOVED_TO_BUYING, TABS as INVENTORY_TABS } from "@/components/InventoryTabs";
 import { TABS as BUYING_TABS } from "@/components/buying/BuyingTabs";
+import { TABS as COMPANY_TABS } from "@/components/company/CompanyTabs";
 import { TABS as REPORT_TABS } from "@/components/ReportsTabs";
 import { TABS as AFFILIATE_TABS } from "@/components/AffiliateTabs";
 import { TABS as INTEGRATION_TABS } from "@/components/IntegrationsTabs";
@@ -23,6 +24,8 @@ export interface MenuRow {
   till?: boolean;
   // Only for a shop that has the fuller buying.
   buying?: boolean;
+  // Only for a shop that has company sales.
+  company?: boolean;
 }
 
 const GROUPS: MenuRow[][] = [
@@ -31,6 +34,7 @@ const GROUPS: MenuRow[][] = [
     { href: "/deliveries", label: "My deliveries", description: "Orders you deliver yourself", icon: Motorbike },
     { href: "/dashboard", label: "Dashboard", description: "Sales and performance", icon: LayoutDashboard },
     { href: "/orders/draft-orders", label: "Draft orders", description: "Orders waiting for payment", icon: FileText },
+    { href: "/orders/company", label: "Company sales", description: "Quotes, companies, invoices and money owed", icon: Building2, company: true },
     { href: "/orders/abandoned-carts", label: "Abandoned carts", description: "Shoppers who did not finish", icon: ShoppingCart },
     { href: "/inventory", label: "Inventory", description: "Stock, suppliers and purchase orders", icon: Warehouse },
     { href: "/buying", label: "Buying", description: "Orders to suppliers, bills and payments", icon: ShoppingBasket, buying: true },
@@ -55,10 +59,10 @@ const GROUPS: MenuRow[][] = [
   ],
 ];
 
-export function menuFor(user: AuthUser | null | undefined, tillOn = false, buyingOn = false): MenuRow[][] {
+export function menuFor(user: AuthUser | null | undefined, tillOn = false, buyingOn = false, companyOn = false): MenuRow[][] {
   return GROUPS.map((g) =>
     g
-      .filter((r) => canOpen(user, r.href) && (tillOn || !r.till) && (buyingOn || !r.buying))
+      .filter((r) => canOpen(user, r.href) && (tillOn || !r.till) && (buyingOn || !r.buying) && (companyOn || !r.company))
       .map((r) => (buyingOn && r.href === "/inventory" ? { ...r, description: "Stock, categories and movements" } : r)),
   ).filter((g) => g.length > 0);
 }
@@ -89,6 +93,10 @@ const PAGES: MenuPage[] = [
   ...from("Products", PRODUCT_TABS),
   ...from("Inventory", INVENTORY_TABS),
   ...from("Buying", BUYING_TABS),
+  ...from("Company sales", COMPANY_TABS),
+  { href: "/orders/company/quotes/new", label: "New quote", where: "Company sales" },
+  { href: "/orders/company/companies/new", label: "Add a company", where: "Company sales" },
+  { href: "/orders/company/invoices/new", label: "New invoice for a company", where: "Company sales" },
   { href: "/buying/orders/new", label: "New order to a supplier", where: "Buying" },
   { href: "/buying/bills/new", label: "Add a supplier bill", where: "Buying" },
   ...from("Customers", [...CUSTOMER_TABS, SEGMENTS_TAB, REVIEWS_TAB]),
@@ -104,7 +112,7 @@ export interface MenuHit {
   where: string;
 }
 
-export function searchMenu(query: string, user: AuthUser | null | undefined, tillOn = false, buyingOn = false): MenuHit[] {
+export function searchMenu(query: string, user: AuthUser | null | undefined, tillOn = false, buyingOn = false, companyOn = false): MenuHit[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   const seen = new Set<string>();
@@ -112,6 +120,7 @@ export function searchMenu(query: string, user: AuthUser | null | undefined, til
   const add = (hit: MenuHit) => {
     const key = `${hit.href}|${hit.label.toLowerCase()}`;
     if (buyingOn ? MOVED_TO_BUYING.includes(hit.href) : hit.href.startsWith("/buying")) return;
+    if (!companyOn && hit.href.startsWith("/orders/company")) return;
     if (seen.has(key) || !canOpen(user, hit.href) || (!tillOn && TILL_PAGES.includes(hit.href))) return;
     seen.add(key);
     hits.push(hit);

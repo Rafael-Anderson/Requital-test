@@ -29,6 +29,12 @@ const ADMIN_IDS: Record<string, (s: PhoneSeed) => string> = {
   '/buying/requests/[id]/edit': (s) => s.ids.priceRequest,
   '/buying/bills/[id]': (s) => s.ids.supplierBill,
   '/buying/bills/[id]/edit': (s) => s.ids.supplierBill,
+  '/orders/company/quotes/[id]': (s) => s.ids.quote,
+  '/orders/company/quotes/[id]/edit': (s) => s.ids.quoteDraft,
+  '/orders/company/companies/[id]': (s) => s.ids.company,
+  '/orders/company/companies/[id]/edit': (s) => s.ids.company,
+  '/orders/company/invoices/[id]': (s) => s.ids.companyInvoice,
+  '/orders/company/repeating/[id]': (s) => s.ids.standingOrder,
   '/inventory/purchase-orders/[id]': (s) => s.ids.purchaseOrder,
   '/inventory/suppliers/[id]': (s) => s.ids.supplier,
   '/marketing/campaigns/[id]': (s) => s.ids.campaign,
@@ -66,6 +72,9 @@ const STORE_IDS: Record<string, (s: PhoneSeed) => string> = {
   '/policies/[type]': () => 'refund',
   '/products/[slug]': (s) => s.ids.productSlug,
   '/account/orders/[id]': (s) => s.ids.order,
+  '/quote/[token]': (s) => s.ids.quoteToken,
+  '/company-invoice/[token]': (s) => s.ids.companyInvoiceToken,
+  '/account/companies/[id]': (s) => s.ids.company,
   '/[...rest]': () => 'a-page-that-was-never-here',
 };
 const STORE_VIEWS: Record<string, (s: PhoneSeed) => string[]> = {

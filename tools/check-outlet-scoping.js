@@ -64,6 +64,15 @@ const ALLOWLIST = [
   "buying/supplier-bills.service.ts:openLines",
   // The checker reads a call in save() as a method; save() finds the outlet by its id and the shop's id.
   "buying/supplier-bills.service.ts:isOutletPinned",
+  // Who is told about a quote: the outlet comes from the quote itself, read with its shopId.
+  "company-sales/company-alerts.service.ts:staff",
+  "company-sales/company-alerts.service.ts:tell",
+  // Works out figures only. preview() and save() check the branch with assertOutlet first; the
+  // others hand in the outlet of a quote or a repeating order that was read with its shopId.
+  "company-sales/quotes.service.ts:price",
+  "company-sales/quotes.service.ts:preview",
+  // The checker reads a call in assembleOwn() as a method; it compares the draft's own outlet.
+  "draft-orders/draft-orders.service.ts:Boolean",
   // The outlet comes from the locked bill or order, never from the request; it is the check.
   "pos/pos-shifts.service.ts:hold",
   // Locks the tables of an outlet its callers already resolved (the bill's or the table's own), and matches shopId too.

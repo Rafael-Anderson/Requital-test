@@ -12,6 +12,7 @@ import { FIELD_CLASS, BUTTON_PRIMARY_CLASS, BUTTON_OUTLINE_CLASS } from "@/lib/f
 import StorefrontPageShell from "@/components/StorefrontPageShell";
 import DeleteAccountModal from "@/components/DeleteAccountModal";
 import MarketingConsentCard from "@/components/MarketingConsentCard";
+import MyCompanies from "@/components/company/MyCompanies";
 import LoyaltyCard from "@/components/LoyaltyCard";
 import { useT } from "@/lib/i18n";
 
@@ -264,6 +265,7 @@ export default function AccountDashboardPage() {
             <p className="text-sm text-zinc-500">{t("Products you have saved")}</p>
           </Link>
         )}
+        <MyCompanies />
       </div>
 
       <LoyaltyCard />

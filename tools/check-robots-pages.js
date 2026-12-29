@@ -28,6 +28,9 @@ const OPEN_PAGES = [
   // nearly every shop has no such page.
   "/table",
   "/kiosk",
+  // Opened by the link in an email, noindex, and a 404 without one, like the two above.
+  "/quote/[token]",
+  "/company-invoice/[token]",
   "/[...rest]", // an address no page has: a 404
 ];
 
