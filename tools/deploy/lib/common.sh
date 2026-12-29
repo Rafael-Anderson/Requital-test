@@ -945,6 +945,8 @@ payments_report() {
   _pay_q "abandoned cart reminders, shops that are open to the public [shopId on waitMinutes]:" \
     "SELECT s.id, COALESCE(o.enabled, COALESCE(pf.entitled, 1) AND s.notifyAbandonedCart), s.abandonedCartWindowMinutes FROM shop s LEFT JOIN shopfeatureoverride o ON o.shopId = s.id AND o.featureKey = 'abandoned_cart_recovery' LEFT JOIN shopsubscription ss ON ss.shopId = s.id LEFT JOIN planfeature pf ON pf.planId = ss.planId AND pf.featureKey = 'abandoned_cart_recovery' WHERE s.published = 1 AND s.suspendedAt IS NULL ORDER BY s.id"
   gateway_failure_log_summary
+  echo "  how online payments ended at shop 11 (counts and fixed words only):"
+  timeout 90 node "$SELF_DIR/lib/card-report.js" "$APP_DIR" 11 2>/dev/null | sed 's/^/  /' || echo "    (skipped)"
   return 0
 }
 
