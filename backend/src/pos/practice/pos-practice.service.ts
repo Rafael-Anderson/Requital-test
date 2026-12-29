@@ -102,7 +102,6 @@ export class PosPracticeService {
               'taxInclusive',
               'taxOnDelivery',
               'taxDisplayText',
-              'autoDeductIngredientStock',
             ]),
             deliveryPaymentCardOnline: 0,
             pickupPaymentCardOnline: 0,

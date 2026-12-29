@@ -466,7 +466,7 @@ describe('Billing: the life of a subscription (e2e)', () => {
         planPriceId: null,
       });
       const left = await db.query<RowDataPacket[]>(
-        `SELECT COUNT(*) AS n FROM shop s LEFT JOIN shopsubscription ss ON ss.shopId = s.id WHERE ss.shopId IS NULL AND s.id <= ?`,
+        `SELECT COUNT(*) AS n FROM shop s LEFT JOIN shopsubscription ss ON ss.shopId = s.id WHERE ss.shopId IS NULL AND s.practiceOfShopId IS NULL AND s.id <= ?`,
         [s.id],
       );
       expect(Number(left[0].n)).toBe(0);
