@@ -944,6 +944,8 @@ payments_report() {
     "SELECT shopId, paymentMethod, status, COUNT(*), DATE_FORMAT(MIN(createdAt), '%Y-%m-%d'), DATE_FORMAT(MAX(createdAt), '%Y-%m-%d') FROM \`order\` WHERE paymentMethod IN ('card_online', 'tabby', 'tamara', 'paypal') AND paymentStatus = 'unpaid' AND channel = 'storefront' GROUP BY shopId, paymentMethod, status ORDER BY shopId, paymentMethod, status"
   _pay_q "abandoned cart reminders, shops that are open to the public [shopId on waitMinutes]:" \
     "SELECT s.id, COALESCE(o.enabled, COALESCE(pf.entitled, 1) AND s.notifyAbandonedCart), s.abandonedCartWindowMinutes FROM shop s LEFT JOIN shopfeatureoverride o ON o.shopId = s.id AND o.featureKey = 'abandoned_cart_recovery' LEFT JOIN shopsubscription ss ON ss.shopId = s.id LEFT JOIN planfeature pf ON pf.planId = ss.planId AND pf.featureKey = 'abandoned_cart_recovery' WHERE s.published = 1 AND s.suspendedAt IS NULL ORDER BY s.id"
+  echo "  the story of one order at shop 11 (fixed words and minutes only):"
+  timeout 60 node "$SELF_DIR/lib/order-story.js" "$APP_DIR" 11 40 2>/dev/null || echo "    (skipped)"
   gateway_failure_log_summary
   return 0
 }
