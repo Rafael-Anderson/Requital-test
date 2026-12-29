@@ -18,6 +18,7 @@ import { PracticeGuard } from './practice/practice.guard';
 import { PosAccessService } from './pos-access.service';
 import { PosCatalogueService } from './pos-catalogue.service';
 import { PosChoicesService } from './pos-choices.service';
+import { PosCreditService } from './pos-credit.service';
 import { PosKitchenService } from './pos-kitchen.service';
 import { PosPriceListsService } from './pos-price-lists.service';
 import { PosPaymentsService } from './pos-payments.service';
@@ -32,6 +33,7 @@ import {
   CloseTillDto,
   CountsDto,
   DayQueryDto,
+  GiftCodeDto,
   JoinTabDto,
   KitchenItemsDto,
   KitchenQueryDto,
@@ -82,6 +84,7 @@ export class PosController {
     private readonly catalogue: PosCatalogueService,
     private readonly tabs: PosTabsService,
     private readonly payments: PosPaymentsService,
+    private readonly credit: PosCreditService,
     private readonly sales: PosSalesService,
     private readonly shifts: PosShiftsService,
     private readonly tables: PosTablesService,
@@ -165,6 +168,20 @@ export class PosController {
     @Body() dto: PosReasonDto,
   ) {
     return this.payments.remove(ctx, key, paymentKey, dto.reason);
+  }
+
+  // Gift card and store credit, when this shop and this customer have them.
+  @Roles(...WITH_WAITER)
+  @Get('tabs/:key/ways')
+  ways(@CurrentUser() ctx: TenantContext, @Param('key') key: string) {
+    return this.credit.ways(ctx, key);
+  }
+
+  @Roles(...WITH_WAITER)
+  @HttpCode(200)
+  @Post('gift-card')
+  giftCard(@CurrentUser() ctx: TenantContext, @Body() dto: GiftCodeDto) {
+    return this.credit.giftCard(ctx, dto.code);
   }
 
   // Paid, but the sale was not finished (the connection broke in between).

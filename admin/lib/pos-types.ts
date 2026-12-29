@@ -1,12 +1,34 @@
 // What the till talks about with the server (backend/src/pos). Mirrored by hand.
 export const POS_METHODS = ["cash", "card_terminal", "bank_transfer", "other"] as const;
 export type PosMethod = (typeof POS_METHODS)[number];
+// Paid with a balance the shop already gave: shown on the report, never counted.
+export type PosWay = PosMethod | "gift_card" | "store_credit";
+export interface PosWays {
+  giftCard: boolean;
+  // A code to try, in practice mode only.
+  example: string | null;
+  storeCredit: string | null;
+}
+export interface PosGiftCard {
+  last4: string;
+  balance: string;
+  currency: string;
+  expiresAt: string | null;
+}
+export interface PosRefunded {
+  amount: string;
+  currency: string;
+  // What went back to a gift card or store credit by itself.
+  also: { method: string; amount: string }[];
+}
 
 export const METHOD_LABEL: Record<string, string> = {
   cash: "Cash",
   card_terminal: "Card machine",
   bank_transfer: "Bank transfer",
   other: "Other",
+  gift_card: "Gift card",
+  store_credit: "Store credit",
   split: "Split payment",
 };
 
@@ -424,6 +446,7 @@ export interface PosSale {
   payments: PosPayment[];
   refunds: { method: string; amount: string; by: string | null; at: string }[];
   canRefund: boolean;
+  canCredit: boolean;
 }
 
 export interface PosTill {

@@ -59,7 +59,7 @@ function PlatformChrome({ children }: { children: React.ReactNode }) {
                     key={item.href}
                     href={item.href}
                     aria-current={active ? "page" : undefined}
-                    className={`whitespace-nowrap text-sm font-semibold transition-colors max-md:flex max-md:items-center max-md:justify-center max-md:rounded-xl ${
+                    className={`whitespace-nowrap text-sm font-semibold transition-colors max-md:flex max-md:items-center max-md:justify-center max-md:whitespace-normal max-md:rounded-xl max-md:text-center ${
                       active ? "text-platform-accent" : "text-slate-400 hover:text-slate-100"
                     }`}
                   >

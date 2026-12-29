@@ -2769,6 +2769,7 @@ export interface PospaymentRow {
   currency: string;
   reference: string | null;
   returnId: number | null;
+  giftCardId: number | null;
   shiftId: number | null;
   userId: number | null;
   createdAt: Date;

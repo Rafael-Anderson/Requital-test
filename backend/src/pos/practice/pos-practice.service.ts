@@ -124,6 +124,7 @@ export class PosPracticeService {
         const taxes = await this.copy(conn, read, 'taxclass', from, to);
         if (sample) await this.fill(conn, sample, to, shop.currency as string);
         else await this.copyShop(conn, read, from, to, taxes, categories);
+        await this.giveCredit(conn, practiceId, shop.currency as string);
       });
     } catch (err) {
       if (isDuplicateKeyError(err))
@@ -141,6 +142,30 @@ export class PosPracticeService {
       after: { kind },
     });
     return this.state(ctx);
+  }
+
+  // A gift card and a customer with store credit, so both can be tried as payment.
+  private async giveCredit(
+    conn: PoolConnection,
+    shopId: number,
+    currency: string,
+  ) {
+    await insert(conn, 'giftcard', [
+      {
+        shopId,
+        code: `TRY-${randomBytes(6).toString('hex').toUpperCase()}`,
+        initialValue: 200,
+        remainingBalance: 200,
+        currency,
+        updatedAt: new Date(),
+      },
+    ]);
+    const [customerId] = await insert(conn, 'customer', [
+      { shopId, name: 'Practice Customer', phone: '0500000000' },
+    ]);
+    await insert(conn, 'storecreditentry', [
+      { shopId, customerId, currency, amount: 50, entryType: 'grant' },
+    ]);
   }
 
   // Everything of the practice goes, and only of the practice: the id is looked up by the

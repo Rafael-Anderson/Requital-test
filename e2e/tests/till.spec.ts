@@ -119,5 +119,6 @@ test('shows and charges the prices of a special list, and goes back to the norma
   await page.getByTestId('till-prices').click();
   await page.getByRole('button', { name: 'Normal prices' }).click();
   await expect(page.getByTestId('till-pay')).toContainText('45');
-  await expect(tile).not.toContainText('36');
+  // With the decimals: the name of the product is a number that can contain 36.
+  await expect(tile).not.toContainText('36.00');
 });

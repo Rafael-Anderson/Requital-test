@@ -19,12 +19,12 @@ import { zonedTimeToUtc } from '../riders/slot-time';
 import { PosAccessService } from './pos-access.service';
 import { posProblem } from './pos-tabs.service';
 import {
-  POS_METHODS,
+  POS_WAYS,
   type CashMoveDto,
   type CloseTillDto,
   type CountsDto,
   type OpenTillDto,
-  type PosMethod,
+  type PosWay,
   type TillChangeDto,
   type TillDto,
 } from './pos.dto';
@@ -563,7 +563,7 @@ export class PosShiftsService {
     counts: Map<string, number>,
   ): MethodLine[] {
     const { currency } = shift;
-    return POS_METHODS.filter(
+    return POS_WAYS.filter(
       (m) =>
         m === 'cash' || f.taken.has(m) || f.refunded.has(m) || counts.get(m),
     ).map((method) => {
@@ -628,7 +628,7 @@ export class PosShiftsService {
         [...ids, shopId],
       ),
       this.db.query<RowDataPacket[]>(
-        `SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0) AS total FROM pospayment
+        `SELECT COUNT(DISTINCT COALESCE(returnId, -id)) AS n, COALESCE(SUM(amount), 0) AS total FROM pospayment
           WHERE shopId = ? AND shiftId IN (${marks}) AND kind = 'refund' AND amount IS NOT NULL`,
         [shopId, ...ids],
       ),
@@ -674,7 +674,7 @@ const NOTHING = {
   staff: [] as { name: string | null; taken: string }[],
 };
 
-const order = (method: string) => POS_METHODS.indexOf(method as PosMethod);
+const order = (method: string) => POS_WAYS.indexOf(method as PosWay);
 const minor = (amount: string | number, currency: string) =>
   toMinorUnits(Number(amount), currency);
 const text = (amount: number, currency: string) =>
@@ -699,7 +699,7 @@ const line = (
 });
 
 function addUp(lists: MethodLine[][], currency: string): MethodLine[] {
-  return POS_METHODS.flatMap((method) => {
+  return POS_WAYS.flatMap((method) => {
     const all = lists.flat().filter((m) => m.method === method);
     if (!all.length) return [];
     const sum = (pick: (m: MethodLine) => string | null) =>

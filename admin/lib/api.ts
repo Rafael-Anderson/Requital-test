@@ -18,7 +18,7 @@ import type { AlertChoices, AlertSettings, AlertTopic } from "./alerts";
 import type { KitchenBoard, KitchenTicket, PosStation, PosCatalogue,
   PosCodes,
   PosGuests,
-  PosBookingDay, PosDay, PosMethod, PosMethodLine, PosPerson, PosPlan, PosQuestion, PosQuestionInput,
+  PosBookingDay, PosDay, PosMethod, PosWay, PosWays, PosGiftCard, PosRefunded, PosMethodLine, PosPerson, PosPlan, PosQuestion, PosQuestionInput,
   PosPriceListFull,
   PosPriceListInput, PosSale, PosSaleRow, PosSettings, PosShiftReport, PosStart, PosStep, PosTab, PosTill, PracticeKind, PracticeState } from "./pos-types";
 import { practising } from "./practice";
@@ -4018,12 +4018,15 @@ export const pos = {
   tab: (key: string) => posGet<PosTab>(`tabs/${key}`),
   steps: (key: string, outletId: number, steps: PosStep[]) => posPost<{ tab: PosTab; refused: { key: string; message: string }[] }>(`tabs/${key}/steps`, { outletId, steps }),
   cancel: (key: string, reason?: string) => posPost<PosTab>(`tabs/${key}/cancel`, { reason }),
-  pay: (key: string, data: { key: string; shiftId: number; method: PosMethod; amount: number; tendered?: number; reference?: string; expectedDue: number; sellAnyway?: boolean }) => posPost<PosTab>(`tabs/${key}/payments`, data),
+  pay: (key: string, data: { key: string; shiftId: number; method: PosWay; amount: number; tendered?: number; reference?: string; giftCode?: string; expectedDue: number; sellAnyway?: boolean }) => posPost<PosTab>(`tabs/${key}/payments`, data),
+  ways: (key: string) => posGet<PosWays>(`tabs/${key}/ways`),
+  // In the body, never in the address: the code is worth money.
+  giftCard: (code: string) => posPost<PosGiftCard>("gift-card", { code }),
   removePayment: (key: string, payment: string, reason: string) => posPost<PosTab>(`tabs/${key}/payments/${payment}/remove`, { reason }),
   finish: (key: string) => posPost<PosTab>(`tabs/${key}/finish`),
   sales: (outletId: number, page: number, search: string) => posGet<{ sales: PosSaleRow[]; more: boolean }>(`sales?${new URLSearchParams({ outletId: String(outletId), page: String(page), ...(search ? { search } : {}) })}`),
   sale: (key: string) => posGet<PosSale>(`sales/${key}`),
-  refund: (key: string, data: { key: string; shiftId: number; items: { orderItemId: number; quantity: number }[]; reason: string; method: PosMethod; restock: boolean }) => posPost<{ amount: string; currency: string }>(`sales/${key}/refund`, data),
+  refund: (key: string, data: { key: string; shiftId: number; items: { orderItemId: number; quantity: number }[]; reason: string; method: PosWay; restock: boolean }) => posPost<PosRefunded>(`sales/${key}/refund`, data),
   tills: (outletId: number) => posGet<PosTill[]>(`tills?outletId=${outletId}`),
   addTill: (outletId: number, name: string) => posPost<PosTill[]>("tills", { outletId, name }),
   changeTill: (id: number, data: { name?: string; active?: boolean }) => posPut<PosTill[]>(`tills/${id}`, data),

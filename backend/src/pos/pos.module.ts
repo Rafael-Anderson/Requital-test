@@ -8,6 +8,8 @@ import { DraftOrdersModule } from '../draft-orders/draft-orders.module';
 import { OrdersModule } from '../orders/orders.module';
 import { ProductsModule } from '../products/products.module';
 import { ReturnsModule } from '../returns/returns.module';
+import { GiftCardsModule } from '../gift-cards/gift-cards.module';
+import { StoreCreditModule } from '../store-credit/store-credit.module';
 import { JobsModule } from '../jobs/jobs.module';
 import { PublicModule } from '../public/public.module';
 import { PushModule } from '../push/push.module';
@@ -16,6 +18,7 @@ import { PosAccessService } from './pos-access.service';
 import { PosBookingsService } from './pos-bookings.service';
 import { PosCatalogueService } from './pos-catalogue.service';
 import { PosChoicesService } from './pos-choices.service';
+import { PosCreditService } from './pos-credit.service';
 import { PosController } from './pos.controller';
 import { PosFinishService } from './pos-finish.service';
 import {
@@ -44,6 +47,8 @@ import { PosPracticeService } from './practice/pos-practice.service';
     OrdersModule,
     ProductsModule,
     ReturnsModule,
+    GiftCardsModule,
+    StoreCreditModule,
     JobsModule,
     PublicModule,
     PushModule,
@@ -60,6 +65,7 @@ import { PosPracticeService } from './practice/pos-practice.service';
     PosBookingsService,
     PosCatalogueService,
     PosChoicesService,
+    PosCreditService,
     PosFinishService,
     PosGuestsService,
     PosKitchenService,

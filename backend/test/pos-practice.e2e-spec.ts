@@ -59,7 +59,8 @@ describe('Practice mode at the till (e2e)', () => {
     for (const table of tables) {
       if (table === 'auditlog') continue;
       const rows = await db.query<RowDataPacket[]>(
-        `SELECT * FROM \`${table}\` WHERE shopId = ?`,
+        // The server sends its own waiting emails meanwhile, so for those only which there are.
+        `SELECT ${table === 'job' ? 'id' : '*'} FROM \`${table}\` WHERE shopId = ?`,
         [shopId],
       );
       if (rows.length) out[table] = JSON.stringify(rows);

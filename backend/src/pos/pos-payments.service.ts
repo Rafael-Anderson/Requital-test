@@ -5,7 +5,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
+import type {
+  PoolConnection,
+  ResultSetHeader,
+  RowDataPacket,
+} from 'mysql2/promise';
 import { DatabaseService } from '../database/database.service';
 import {
   isDuplicateKeyError,
@@ -20,10 +24,11 @@ import { createLogger } from '../common/logging/logger';
 import type { TenantContext } from '../common/tenant-context';
 import { sumMinor, type Bill } from './pos-bill';
 import { PosAccessService } from './pos-access.service';
+import { PosCreditService } from './pos-credit.service';
 import { PosKitchenService } from './pos-kitchen.service';
 import { PosShiftsService } from './pos-shifts.service';
 import { PosTabsService, posProblem, toBillLine } from './pos-tabs.service';
-import type { PosPaymentDto, PosRefundDto } from './pos.dto';
+import { POS_CREDITS, type PosPaymentDto, type PosRefundDto } from './pos.dto';
 
 const logger = createLogger('PosPayments');
 type Tab = PostabRow & RowDataPacket;
@@ -42,6 +47,7 @@ export class PosPaymentsService {
     private readonly tabs: PosTabsService,
     private readonly shifts: PosShiftsService,
     private readonly kitchen: PosKitchenService,
+    private readonly credit: PosCreditService,
     private readonly orders: OrdersService,
     private readonly returns: ReturnsService,
     private readonly auditLog: AuditLogService,
@@ -68,6 +74,12 @@ export class PosPaymentsService {
         if (!tab.billJson) await this.assertStillSold(ctx.shopId, bill);
         if (!dto.sellAnyway) await this.assertInStock(tab, bill);
       }
+      const card = known
+        ? null
+        : await this.credit.cardFor(ctx.shopId, dto.method, dto.giftCode);
+      const reference = card
+        ? `ends in ${card.code.slice(-4)}`
+        : dto.reference?.trim() || null;
       const outcome = await retryOnLockConflict(() =>
         this.db.transaction(async (conn) => {
           const locked = await this.tabs.lock(conn, ctx.shopId, key);
@@ -95,6 +107,16 @@ export class PosPaymentsService {
             throw new BadRequestException('That is more than what is left');
           if (amount <= 0 && due > 0)
             throw new BadRequestException('Enter an amount');
+          // The order has room for one gift card and one draw on the customer's credit.
+          if (
+            isCredit(dto.method) &&
+            taken.some((p) => !p.removedAt && p.method === dto.method)
+          )
+            throw new BadRequestException(
+              dto.method === 'gift_card'
+                ? 'One gift card can be used for each bill'
+                : 'Store credit is already used on this bill. Take it off to change the amount.',
+            );
           const tendered =
             dto.method === 'cash'
               ? toMinorUnits(dto.tendered ?? dto.amount, bill.currency)
@@ -112,9 +134,11 @@ export class PosPaymentsService {
           );
           const money = (minor: number) =>
             roundMoney(minor / toMinorUnits(1, bill.currency), bill.currency);
-          await conn.query(
-            `INSERT INTO pospayment (shopId, outletId, tabId, clientKey, method, amount, tendered, changeGiven, currency, reference, shiftId, userId)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          if (card)
+            await this.credit.takeCard(conn, ctx, card, amount, bill.currency);
+          const [made] = await conn.query<ResultSetHeader>(
+            `INSERT INTO pospayment (shopId, outletId, tabId, clientKey, method, amount, tendered, changeGiven, currency, reference, giftCardId, shiftId, userId)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               ctx.shopId,
               locked.outletId,
@@ -125,11 +149,21 @@ export class PosPaymentsService {
               tendered === null ? null : money(tendered),
               tendered === null ? null : money(tendered - amount),
               bill.currency,
-              dto.reference?.trim() || null,
+              reference,
+              card?.id ?? null,
               dto.shiftId,
               ctx.userId,
             ],
           );
+          if (dto.method === 'store_credit')
+            await this.credit.takeCredit(
+              conn,
+              ctx,
+              locked,
+              made.insertId,
+              amount,
+              bill.currency,
+            );
           const last = amount === due;
           await conn.query(
             `UPDATE postab SET billJson = COALESCE(billJson, CAST(? AS JSON)), version = version + 1,
@@ -168,7 +202,7 @@ export class PosPaymentsService {
             method: dto.method,
             amount: String(roundMoney(dto.amount, bill.currency)),
             currency: bill.currency,
-            reference: dto.reference?.trim() || null,
+            reference,
             ...(dto.sellAnyway ? { soldWithoutStock: true } : {}),
           },
         });
@@ -188,7 +222,7 @@ export class PosPaymentsService {
         [tab.customerId ?? 0, ctx.shopId],
       ),
       this.db.query<Payment[]>(
-        `SELECT method FROM pospayment WHERE tabId = ? AND kind = 'payment' AND removedAt IS NULL`,
+        `SELECT * FROM pospayment WHERE tabId = ? AND kind = 'payment' AND removedAt IS NULL`,
         [tab.id],
       ),
     ]);
@@ -199,7 +233,10 @@ export class PosPaymentsService {
           phone: people[0].phone as string,
         }
       : null;
-    const methods = [...new Set(payments.map((p) => p.method))];
+    // How the money came in. The gift card and store credit parts are on the order itself.
+    const all = [...new Set(payments.map((p) => p.method))];
+    const money = all.filter((m) => !isCredit(m));
+    const methods = money.length ? money : all;
     const routes = await this.kitchen.routes(
       ctx.shopId,
       bill.lines.map((l) => l.productId),
@@ -256,7 +293,8 @@ export class PosPaymentsService {
               const locked = await this.tabs.lock(conn, ctx.shopId, key);
               if (locked.status !== 'closing') throw new AlreadyFinished();
             },
-            after: async (conn: PoolConnection) => {
+            after: async (conn: PoolConnection, orderId: number) => {
+              await this.credit.toOrder(conn, ctx.shopId, orderId, payments);
               await conn.query(
                 `UPDATE postab SET status = 'paid' WHERE id = ? AND shopId = ? AND status = 'closing'`,
                 [tab.id, ctx.shopId],
@@ -308,6 +346,7 @@ export class PosPaymentsService {
         `UPDATE pospayment SET removedAt = NOW(3), removedByUserId = ?, removedReason = ? WHERE id = ?`,
         [ctx.userId, reason?.trim() || null, payment.id],
       );
+      await this.credit.putBack(conn, ctx, payment);
       const left = taken.some((p) => p.id !== payment.id && !p.removedAt);
       await conn.query(
         `UPDATE postab SET version = version + 1, billJson = IF(?, billJson, NULL) WHERE id = ? AND shopId = ?`,
@@ -346,7 +385,7 @@ export class PosPaymentsService {
           'pos_refund_unknown',
           'We do not know if this refund was saved. Open the sale and check before you give money back.',
         );
-      return { amount: String(Number(known.amount)), currency: known.currency };
+      return this.givenBack(known, ctx.shopId);
     }
     // The key is claimed first, so a double tap can never make two returns.
     try {
@@ -386,6 +425,9 @@ export class PosPaymentsService {
         items: dto.items,
         reason: dto.reason,
         restock: dto.restock ?? true,
+        ...(dto.method === 'store_credit' && {
+          refundTo: 'store_credit' as const,
+        }),
       });
     } catch (err) {
       // Refused by a rule: nothing was returned, so the key is free again.
@@ -396,11 +438,44 @@ export class PosPaymentsService {
         );
       throw err;
     }
-    const amount = roundMoney(Number(made.refundAmount), tab.currency);
-    await this.db.execute(
-      `UPDATE pospayment SET amount = ?, returnId = ? WHERE shopId = ? AND clientKey = ? AND amount IS NULL`,
-      [amount, made.id, ctx.shopId, dto.key],
-    );
+    // The return gave a gift card and store credit their own part back. Only the rest
+    // leaves the till.
+    const minor = (v: unknown) => toMinorUnits(Number(v ?? 0), tab.currency);
+    const money = (n: number) =>
+      roundMoney(n / toMinorUnits(1, tab.currency), tab.currency);
+    const gift = minor(made.giftCardRefundAmount);
+    const credit = minor(made.storeCreditRefundAmount);
+    const rest = minor(made.refundAmount) - gift - credit;
+    const main = dto.method === 'store_credit' ? rest + credit : rest;
+    await this.db.transaction(async (conn) => {
+      await conn.query(
+        `UPDATE pospayment SET amount = ?, returnId = ? WHERE shopId = ? AND clientKey = ? AND amount IS NULL`,
+        [money(main), made.id, ctx.shopId, dto.key],
+      );
+      const parts: [string, number][] = [
+        ['gift_card', gift],
+        ['store_credit', dto.method === 'store_credit' ? 0 : credit],
+      ];
+      for (const [method, part] of parts)
+        if (part > 0)
+          await conn.query(
+            `INSERT INTO pospayment (shopId, outletId, tabId, clientKey, kind, method, amount, currency, returnId, shiftId, userId)
+             VALUES (?, ?, ?, ?, 'refund', ?, ?, ?, ?, ?, ?)`,
+            [
+              ctx.shopId,
+              tab.outletId,
+              tab.id,
+              `refund-${made.id}-${method}`,
+              method,
+              money(part),
+              tab.currency,
+              made.id,
+              dto.shiftId,
+              ctx.userId,
+            ],
+          );
+    });
+    const amount = money(main);
     await this.auditLog.logCtx(ctx, {
       action: 'pos.refund_given',
       entityType: 'order',
@@ -410,9 +485,31 @@ export class PosPaymentsService {
         amount: String(amount),
         currency: tab.currency,
         reason: dto.reason,
+        ...(gift > 0 && { toGiftCard: String(money(gift)) }),
+        ...(credit > 0 &&
+          dto.method !== 'store_credit' && {
+            toStoreCredit: String(money(credit)),
+          }),
       },
     });
-    return { amount: String(amount), currency: tab.currency };
+    const row = await this.paymentByKey(ctx.shopId, dto.key);
+    return this.givenBack(row, ctx.shopId);
+  }
+
+  // What the cashier gives by hand, and what went back by itself.
+  private async givenBack(row: Payment, shopId: number) {
+    const parts = await this.db.query<Payment[]>(
+      `SELECT method, amount FROM pospayment WHERE shopId = ? AND returnId = ? AND id <> ? ORDER BY id`,
+      [shopId, row.returnId ?? 0, row.id],
+    );
+    return {
+      amount: String(Number(row.amount)),
+      currency: row.currency,
+      also: parts.map((p) => ({
+        method: p.method,
+        amount: String(Number(p.amount)),
+      })),
+    };
   }
 
   async orderOf(shopId: number, tabId: number): Promise<number> {
@@ -470,13 +567,14 @@ export class PosPaymentsService {
     if (!wanted.size) return;
     const ids = [...new Set(bill.lines.map((l) => l.productId))];
     const rows = await this.db.query<RowDataPacket[]>(
-      `SELECT ing.shadowProductId AS productId, ing.shadowVariantId AS variantId, COALESCE(s.stockQuantity, 0) AS stock
+      `SELECT p.id AS productId, ing.shadowVariantId AS variantId, COALESCE(s.stockQuantity, 0) AS stock
          FROM ingredient ing
-         JOIN product p ON p.id = ing.shadowProductId
+         LEFT JOIN productvariant v ON v.id = ing.shadowVariantId
+         JOIN product p ON p.id = COALESCE(ing.shadowProductId, v.productId)
          LEFT JOIN outletingredientstock s ON s.ingredientId = ing.id AND s.outletId = ?
         WHERE ing.shopId = ? AND ing.trackInventory = 1 AND p.trackInventory = 1
           AND p.continueSellingOutOfStock = 0 AND p.usesIngredients = 0
-          AND ing.shadowProductId IN (${ids.map(() => '?').join(', ')})`,
+          AND p.id IN (${ids.map(() => '?').join(', ')})`,
       [tab.outletId, tab.shopId, ...ids],
     );
     const short = rows.flatMap((r) => {
@@ -503,3 +601,6 @@ export class PosPaymentsService {
 }
 
 class AlreadyFinished extends Error {}
+
+const isCredit = (method: string) =>
+  (POS_CREDITS as readonly string[]).includes(method);

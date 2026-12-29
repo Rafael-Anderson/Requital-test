@@ -337,6 +337,27 @@ describe('The till (e2e)', () => {
     }).expect(200);
   });
 
+  it('warns about one size of a product too', async () => {
+    const shirt = await addProduct(app, shop.token, 'Shirt', 90, {
+      trackInventory: true,
+    });
+    await call('put', `/products/${shirt}/options`, {
+      options: [{ name: 'Size', values: ['S', 'M'] }],
+    }).expect(200);
+    const detail = await call('get', `/products/${shirt}`).expect(200);
+    const small = detail.body.variants.find((v: any) => v.label === 'S').id;
+    const { key, tab } = await newBill([add(shirt, 1, { variantId: small })]);
+    const res = await pay(key, {
+      key: newKey('pay'),
+      method: 'cash',
+      amount: Number(tab.total),
+      expectedDue: Number(tab.total),
+    }).expect(409);
+    expect(res.body.details.short).toEqual([
+      { name: 'Shirt (S)', wanted: 1, left: 0 },
+    ]);
+  });
+
   it('gives a cashier the discount the owner allows, and no more', async () => {
     const line = newKey('line');
     const discount = (kind: string, value: number) => ({

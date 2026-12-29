@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowLeft, Banknote, CircleCheck, CreditCard, Ellipsis, Landmark, LoaderCircle, Split, X, type LucideIcon } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowLeft, Banknote, CircleCheck, CreditCard, Ellipsis, Gift, Landmark, LoaderCircle, Split, Wallet, X, type LucideIcon } from "lucide-react";
 import Money from "@/components/Money";
 import { MAIN, PLAIN, SOFT, TITLE } from "@/components/phone/look";
 import { CHOICE, FIELD, Keypad, Row, RoundButton, chosen, typedNumber } from "@/components/pos/parts";
@@ -9,10 +9,10 @@ import { DiscountRow, ServiceRow } from "@/components/pos/BillPanel";
 import { ApiError, pos } from "@/lib/api";
 import { confirmDialog, promptDialog } from "@/lib/dialogs";
 import { currencyDecimals, formatAmount } from "@/lib/money";
-import { METHOD_LABEL, type PosMethod, type PosTab } from "@/lib/pos-types";
+import { METHOD_LABEL, type PosGiftCard, type PosTab, type PosWay, type PosWays } from "@/lib/pos-types";
 import { cashGuesses, newKey, noAnswer, type Bill, type Till } from "@/lib/till";
 
-const METHODS: { key: PosMethod; icon: LucideIcon }[] = [
+const METHODS: { key: PosWay; icon: LucideIcon }[] = [
   { key: "cash", icon: Banknote },
   { key: "card_terminal", icon: CreditCard },
   { key: "bank_transfer", icon: Landmark },
@@ -26,7 +26,7 @@ type Problem = { kind: "said" | "unknown" | "finishing"; text: string } | null;
 // so pressing again after a broken connection can never take it twice.
 export default function PayScreen({ till, shiftId, onTillClosed, bill, offline, onBack, onPaid }: { till: Till; shiftId: number; onTillClosed: () => void; bill: Bill; offline: boolean; onBack: () => void; onPaid: (tab: PosTab) => void }) {
   const currency = till.currency;
-  const [method, setMethod] = useState<PosMethod>("cash");
+  const [method, setMethod] = useState<PosWay>("cash");
   const [part, setPart] = useState(false);
   const [amount, setAmount] = useState("");
   const [given, setGiven] = useState("");
@@ -36,8 +36,35 @@ export default function PayScreen({ till, shiftId, onTillClosed, bill, offline, 
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem>(bill.status === "closing" ? { kind: "finishing", text: "The payment is recorded, but the sale is not finished yet. Do not take the money again." } : null);
 
+  const [ways, setWays] = useState<PosWays | null>(null);
+  const [code, setCode] = useState("");
+  const [card, setCard] = useState<PosGiftCard | null>(null);
+  const [cardProblem, setCardProblem] = useState("");
+  const taken = bill.payments.length;
+  // Extra ways to pay for this bill. Without an answer the normal ones are still there.
+  useEffect(() => {
+    let on = true;
+    pos.ways(bill.key).then(
+      (w) => on && setWays(w),
+      () => undefined,
+    );
+    return () => {
+      on = false;
+    };
+  }, [bill.key, taken]);
+
   const due = bill.due;
-  const now = part ? typedNumber(amount) : due;
+  const used = (m: PosWay) => bill.payments.some((p) => p.method === m);
+  const methods = [
+    ...METHODS,
+    ...(ways?.giftCard && !used("gift_card") ? [{ key: "gift_card" as const, icon: Gift }] : []),
+    ...(ways?.storeCredit && !used("store_credit") ? [{ key: "store_credit" as const, icon: Wallet }] : []),
+  ];
+  // A balance pays as much as there is on it; the rest is the next payment.
+  const balance = method === "gift_card" ? (card ? Number(card.balance) : null) : method === "store_credit" ? Number(ways?.storeCredit ?? 0) : null;
+  const credit = method === "gift_card" || method === "store_credit";
+  const asked = part ? typedNumber(amount) : due;
+  const now = credit ? (balance === null || asked === null ? null : Math.min(balance, asked)) : asked;
   const cash = method === "cash";
   const handed = given ? typedNumber(given) : null;
   const change = cash && handed !== null && now !== null ? Math.max(0, handed - now) : 0;
@@ -52,6 +79,9 @@ export default function PayScreen({ till, shiftId, onTillClosed, bill, offline, 
     setGiven("");
     setAmount("");
     setReference("");
+    setCode("");
+    setCard(null);
+    setMethod("cash");
     if (tab.status === "paid") return onPaid(tab);
     if (tab.status === "closing") return setProblem({ kind: "finishing", text: "The payment is recorded, but the sale is not finished yet. Do not take the money again." });
     // Part of it is paid: the rest is next.
@@ -63,7 +93,7 @@ export default function PayScreen({ till, shiftId, onTillClosed, bill, offline, 
   async function send(again: Attempt | null, sellAnyway = false): Promise<void> {
     setBusy(true);
     setProblem(null);
-    const a = again ?? { key: newKey(), shiftId, method, amount: now!, expectedDue: due, ...(cash && handed !== null && { tendered: handed }), ...(reference.trim() && { reference: reference.trim() }) };
+    const a = again ?? { key: newKey(), shiftId, method, amount: now!, expectedDue: due, ...(cash && handed !== null && { tendered: handed }), ...(method === "gift_card" && { giftCode: code.trim() }), ...(!credit && reference.trim() && { reference: reference.trim() }) };
     let asked = false;
     try {
       await till.settled();
@@ -97,6 +127,21 @@ export default function PayScreen({ till, shiftId, onTillClosed, bill, offline, 
         void till.refresh();
         if (code === "pos_till_closed" || code === "pos_till_currency") onTillClosed();
       }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function lookUp(typed = code) {
+    if (!typed.trim() || busy) return;
+    setBusy(true);
+    setCardProblem("");
+    try {
+      const found = await pos.giftCard(typed.trim());
+      if (found.currency !== currency) setCardProblem(`This gift card is in ${found.currency}.`);
+      else setCard(found);
+    } catch (err) {
+      setCardProblem(noAnswer(err) ? "There was no answer. Try again." : (err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -177,7 +222,7 @@ export default function PayScreen({ till, shiftId, onTillClosed, bill, offline, 
             {!stuck && !free && (
               <>
                 <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="How it is paid">
-                  {METHODS.map(({ key, icon: Icon }) => (
+                  {methods.map(({ key, icon: Icon }) => (
                     <button key={key} type="button" role="radio" aria-checked={method === key} onClick={() => { setMethod(key); if (key !== "cash") setField("amount"); else setField(part ? "amount" : "given"); }} className={`${CHOICE} ${chosen(method === key)} flex min-h-[64px] items-center gap-2.5 px-4 text-start`}>
                       <Icon className="size-6 shrink-0" strokeWidth={1.8} aria-hidden="true" />
                       <span className="leading-tight">{METHOD_LABEL[key]}</span>
@@ -239,7 +284,41 @@ export default function PayScreen({ till, shiftId, onTillClosed, bill, offline, 
                     <AmountBox label="Cash given" value={given} currency={currency} on={field === "given"} onFocus={() => setField("given")} hint={now !== null ? formatAmount(now, currency) : ""} />
                   </div>
                 )}
-                {!cash && (
+                {method === "gift_card" && !card && (
+                  <form
+                    className="space-y-3"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void lookUp();
+                    }}
+                  >
+                    <input aria-label="Gift card code" autoFocus value={code} maxLength={60} autoComplete="off" autoCapitalize="characters" spellCheck={false} onChange={(e) => { setCode(e.target.value); setCardProblem(""); }} placeholder="Type or scan the gift card code" className={`${FIELD} uppercase placeholder:normal-case`} />
+                    {cardProblem && <p role="alert" className="text-base font-medium text-danger-text dark:text-red-300">{cardProblem}</p>}
+                    {ways?.example && (
+                      <button type="button" disabled={busy} onClick={() => { setCode(ways.example!); void lookUp(ways.example!); }} className={PLAIN}>
+                        Try it with {ways.example}
+                      </button>
+                    )}
+                    <button type="submit" disabled={busy || offline || code.trim().length < 4} className={MAIN}>
+                      {busy && <LoaderCircle className="size-5 animate-spin" aria-hidden="true" />}
+                      Check the card
+                    </button>
+                  </form>
+                )}
+                {credit && balance !== null && (
+                  <div className="rounded-[18px] border border-border bg-white p-4 dark:border-white/10 dark:bg-zinc-900">
+                    <Row label={card && method === "gift_card" ? `Gift card ending in ${card.last4}` : `Store credit of ${bill.customer?.name ?? "the customer"}`} strong>
+                      <Money amount={balance} currency={currency} />
+                    </Row>
+                    {now !== null && now < (asked ?? 0) && <p className={`mt-1 text-base ${SOFT}`}>This does not cover everything. The rest is the next payment.</p>}
+                    {method === "gift_card" && (
+                      <button type="button" disabled={busy} onClick={() => { setCard(null); setCode(""); }} className={`${PLAIN} mt-3`}>
+                        Use another card
+                      </button>
+                    )}
+                  </div>
+                )}
+                {!cash && !credit && (
                   <>
                     {method === "card_terminal" && (
                       <p className={`text-base ${SOFT}`}>
@@ -251,7 +330,7 @@ export default function PayScreen({ till, shiftId, onTillClosed, bill, offline, 
                   </>
                 )}
                 {(cash || part) && <Keypad value={field === "amount" ? amount : given} onChange={field === "amount" ? setAmount : setGiven} currency={currency} />}
-                <div className="sticky bottom-0 -mx-4 bg-page px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 md:static md:mx-0 md:p-0 dark:bg-zinc-950">
+                {(!credit || balance !== null) && <div className="sticky bottom-0 -mx-4 bg-page px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 md:static md:mx-0 md:p-0 dark:bg-zinc-950">
                   {cash && (short || change > 0) && (
                     <div className="mb-2 flex items-baseline justify-between px-1" aria-live="polite">
                       <span className={`text-lg font-semibold ${short ? "text-danger-text dark:text-red-300" : TITLE}`}>{short ? "Still missing" : "Change"}</span>
@@ -262,14 +341,14 @@ export default function PayScreen({ till, shiftId, onTillClosed, bill, offline, 
                   )}
                   <button type="button" disabled={!ready} onClick={() => void send(null)} className={MAIN} data-testid="till-take">
                     {busy && <LoaderCircle className="size-5 animate-spin" aria-hidden="true" />}
-                    {cash ? "Cash received" : method === "card_terminal" ? "Approved, card paid" : "Payment received"}
-                    {now !== null && now > 0 && part && (
+                    {credit ? "Use" : cash ? "Cash received" : method === "card_terminal" ? "Approved, card paid" : "Payment received"}
+                    {now !== null && now > 0 && (part || credit) && (
                       <span className="tabular-nums">
                         <Money amount={now} currency={currency} />
                       </span>
                     )}
                   </button>
-                </div>
+                </div>}
               </>
             )}
           </div>
