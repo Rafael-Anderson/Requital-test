@@ -44,7 +44,7 @@ const rows = (
     name: String(from + i),
     seats: seats(i),
     shape: seats(i) === 2 ? 'round' : 'square',
-    x: (i % perRow) * 4,
+    x: (i % perRow) * 3,
     y: Math.floor(i / perRow) * 3,
     w: seats(i) > 4 ? 3 : 2,
     h: 2,
