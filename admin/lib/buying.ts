@@ -38,6 +38,7 @@ export interface SupplierChoice {
   unitName: string | null;
   unitFactor: number;
   minOrderQty: number | null;
+  sellsFrom: number;
   leadTimeDays: number | null;
 }
 export interface BuyingItemDetail extends Omit<BuyingItem, "product"> {

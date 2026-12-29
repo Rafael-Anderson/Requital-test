@@ -52,10 +52,12 @@ export default function ItemModal({ item, onClose, onChanged }: { item: BuyingIt
             <section>
               <div className="mb-2 flex items-center justify-between gap-2">
                 <h3 className={HEADING}>Notes</h3>
-                <Button size="sm" className="max-md:min-h-11" onClick={() => setNote(true)}>
-                  <Plus className="size-3.5" />
-                  Add note
-                </Button>
+                {manages && (
+                  <Button size="sm" className="max-md:min-h-11" onClick={() => setNote(true)}>
+                    <Plus className="size-3.5" />
+                    Add note
+                  </Button>
+                )}
               </div>
               {d.notes.length ? (
                 <NoteList

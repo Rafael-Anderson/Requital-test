@@ -143,6 +143,21 @@ export function pickPrice(
   )[0];
 }
 
+// Twenty stems from a supplier who sells boxes of 25: the price is the one of the smallest
+// quantity they do sell.
+export function priceOrSmallest(
+  rows: PriceRow[],
+  stockQuantity: number,
+  day: string,
+): PriceRow | null {
+  const at = (n: number) => pickPrice(rows, { stockQuantity: n, day });
+  const from = rows
+    .map((r) => r.minQuantity * r.unitFactor)
+    .sort((a, b) => a - b)
+    .find((n) => at(n));
+  return at(stockQuantity) ?? (from === undefined ? null : at(from));
+}
+
 export function addDays(day: string, days: number): string {
   const d = new Date(`${day}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);

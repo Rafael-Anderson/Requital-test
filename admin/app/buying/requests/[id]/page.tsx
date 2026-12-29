@@ -438,7 +438,7 @@ function ChooseModal({ r, choices, onClose, onDone }: { r: PriceRequest; choices
                 <span className="block truncate font-semibold text-text-primary dark:text-zinc-100">{a.supplierName}</span>
                 <span className="text-text-muted dark:text-zinc-400">{plural(lines.length, "item")}</span>
               </span>
-              <span className="font-bold">{formatMoney(sumMoney(lines.map((l) => Number(priceOf(a, l.lineId)!.total)), a.currency!), a.currency!)}</span>
+              <span className="font-bold"><Money amount={sumMoney(lines.map((l) => Number(priceOf(a, l.lineId)!.total)), a.currency!)} currency={a.currency!} /></span>
             </li>
           );
         })}

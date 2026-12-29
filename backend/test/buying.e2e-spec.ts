@@ -1324,6 +1324,38 @@ describe('Buying (e2e)', () => {
       const po = await get(`/buying/orders/${made.orders[0]}`);
       expect(po).toMatchObject({ status: 'draft', total: '120' });
       expect(await find()).toMatchObject({ onOrder: 60, quantity: 0 });
+
+      // Fewer needed than the supplier sells: it is priced at the least they do sell.
+      const big = await supplier();
+      await post(
+        `/buying/suppliers/${big}/prices`,
+        { ingredientId: ing, unitId: box.id, minQuantity: 10, price: 12 },
+        201,
+      );
+      const more = (
+        await get(`/buying/suggestions?${q.replace('cover=4', 'cover=5')}`)
+      ).items.find((i: any) => i.ingredientId === ing);
+      expect(more.quantity).toBe(15);
+      expect(
+        more.suppliers.find((x: any) => x.supplierId === big),
+      ).toMatchObject({
+        cost: '1',
+        currency: 'AED',
+        units: 10,
+        sellsFrom: 120,
+      });
+      const buy = (quantity: number, status: number) =>
+        post(
+          '/buying/suggestions/orders',
+          {
+            outletId: a.outletId,
+            lines: [{ ingredientId: ing, supplierId: big, quantity }],
+          },
+          status,
+        );
+      expect((await buy(15, 400)).message).toContain('from 120');
+      const { orders } = await buy(120, 201);
+      expect((await get(`/buying/orders/${orders[0]}`)).total).toBe('120');
     });
   });
 

@@ -83,6 +83,12 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 - Salla and Zid import columns were inferred from public docs, never from a real export.
 - Provider wire formats never checked live: TikTok, Snap, Resend domains, Tabby/Tamara/PayPal failure paths, and what Tabby, Tamara and PayPal answer about an unfinished payment.
 
+## Buying
+
+- Shared freight and customs show the real cost of an item but do not change its saved cost price. That belongs to the average cost in the books (`docs/plans/buying-sales-books.md`).
+- Reading a photographed bill was tested with made-up answers only, never with a real paper and the live reader.
+- The papers for suppliers (price request, purchase order) are in English only.
+
 ## Arabic
 
 - Stripe's own payment page opens in English for a shopper reading Arabic. Stripe added Arabic in a later API version, so it needs the Stripe package and API version upgraded for the shops' payments, with a full payment test.

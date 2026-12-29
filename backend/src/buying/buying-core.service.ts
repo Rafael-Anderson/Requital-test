@@ -12,6 +12,7 @@ import {
   lineMoney,
   netPrice,
   pickPrice,
+  priceOrSmallest,
   shopDay,
   taxOn,
   toUnits,
@@ -466,14 +467,12 @@ export class BuyingCoreService {
       const options: SupplierChoice[] = links
         .filter((l) => l.ingredientId === need.ingredientId)
         .map((l) => {
-          const p = pickPrice(
-            prices.filter(
-              (x) =>
-                x.ingredientId === need.ingredientId &&
-                x.supplierId === l.supplierId,
-            ),
-            { stockQuantity: Math.max(1, need.quantity), day },
+          const own = prices.filter(
+            (x) =>
+              x.ingredientId === need.ingredientId &&
+              x.supplierId === l.supplierId,
           );
+          const p = priceOrSmallest(own, Math.max(1, need.quantity), day);
           return {
             supplierId: l.supplierId as number,
             supplierName: l.name as string,
@@ -489,6 +488,7 @@ export class BuyingCoreService {
             unitName: p?.unitName ?? null,
             unitFactor: p?.unitFactor ?? 1,
             minOrderQty: (l.minOrderQty as number | null) ?? null,
+            sellsFrom: p ? p.minQuantity * p.unitFactor : 1,
             leadTimeDays:
               p?.leadTimeDays ??
               (l.leadTimeDays as number | null) ??
@@ -525,6 +525,8 @@ export interface SupplierChoice {
   unitName: string | null;
   unitFactor: number;
   minOrderQty: number | null;
+  // The fewest stock units this price is for.
+  sellsFrom: number;
   leadTimeDays: number | null;
 }
 

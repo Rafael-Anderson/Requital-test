@@ -106,7 +106,7 @@ export class BuyingInsightsService {
           ...s,
           cost: s.cost === null ? null : String(s.cost),
           units: toUnits(
-            Math.max(n.quantity, n.quantity ? (s.minOrderQty ?? 0) : 0),
+            n.quantity && Math.max(n.quantity, s.minOrderQty ?? 0, s.sellsFrom),
             s.unitFactor,
           ),
         })),
@@ -158,6 +158,11 @@ export class BuyingInsightsService {
         throw new BadRequestException(
           'A price is needed for one of the items first',
         );
+      const quantity = toUnits(l.quantity, s.unitFactor);
+      if (quantity * s.unitFactor < s.sellsFrom)
+        throw new BadRequestException(
+          `${s.supplierName} sells one of the items from ${s.sellsFrom} only`,
+        );
       const key = `${s.supplierId}|${s.currency}`;
       const g = groups.get(key) ?? {
         supplierId: s.supplierId,
@@ -166,7 +171,7 @@ export class BuyingInsightsService {
       };
       g.lines.push({
         ingredientId: l.ingredientId,
-        quantity: toUnits(l.quantity, s.unitFactor),
+        quantity,
         unit: { name: s.unitName, factor: s.unitFactor },
       });
       groups.set(key, g);

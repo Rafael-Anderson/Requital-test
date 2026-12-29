@@ -91,7 +91,7 @@ export function PriceModal({ supplierId, currency: usual, price, start, items, o
             </option>
           ))}
         </Select>
-        <Input label={`From how many ${unit}`} type="number" min={1} step={1} value={min} onChange={(e) => setMin(e.target.value)} />
+        <Input label={`From quantity (${unit})`} type="number" min={1} step={1} value={min} onChange={(e) => setMin(e.target.value)} />
         <Input label={`Price for one ${unit}`} type="number" min={0} step="any" value={amount} onChange={(e) => setAmount(e.target.value)} />
         <Select label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
           <option value="">Choose</option>

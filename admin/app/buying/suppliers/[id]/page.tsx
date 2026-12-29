@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Download, FileUp, Mail, MessageCircleQuestion, Pencil, Phone, Plus, Trash2 } from "lucide-react";
+import { Download, FileUp, Mail, MessageCircleQuestion, StickyNote, Pencil, Phone, Plus, Trash2 } from "lucide-react";
 import { deleteSupplierContact, getSupplier } from "@/lib/api";
 import { buying, countText, dayText, paperUrl, plural, type SupplierPrice, type SupplierScore, unitText } from "@/lib/buying";
 import { useAct, useBuyingItems, useLoad } from "@/lib/useBuying";
@@ -77,7 +77,7 @@ export default function BuyingSupplierPage() {
             label="More actions"
             items={[
               ...(manages ? [{ label: "Edit supplier", icon: <Pencil className="size-3.5" />, onClick: () => setOpen("edit") }] : []),
-              { label: "Add a note", icon: <MessageCircleQuestion className="size-3.5" />, onClick: () => setOpen("note") },
+              ...(manages ? [{ label: "Add a note", icon: <StickyNote className="size-3.5" />, onClick: () => setOpen("note") }] : []),
               { label: "Write down a complaint", icon: <MessageCircleQuestion className="size-3.5" />, onClick: () => setOpen("complaint") },
             ]}
           />

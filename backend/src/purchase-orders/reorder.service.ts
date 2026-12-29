@@ -393,7 +393,7 @@ export class ReorderService {
       const first = choices?.get(c.ingredientId)?.find((o) => o.cost !== null && o.currency !== null);
       if (first) {
         const quantity =
-          toUnits(applyMinOrderQty(base.quantity, first.minOrderQty), first.unitFactor) *
+          toUnits(applyMinOrderQty(Math.max(base.quantity, first.sellsFrom), first.minOrderQty), first.unitFactor) *
           first.unitFactor;
         entries.push({
           outletId: c.outletId,

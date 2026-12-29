@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Money from "@/components/Money";
 import { buying, countText, localDay, plural, plusDays, suggestionText, sumMoney, type Suggestion, type Suggestions } from "@/lib/buying";
 import { useAct, useLoad, useStartOutlet } from "@/lib/useBuying";
 import { useAuth } from "@/lib/auth-context";
@@ -113,7 +114,7 @@ function List({ data }: { data: Suggestions }) {
           const x = supplierOf(s);
           const c = cost(s);
           return (
-            <li key={s.ingredientId} className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 border-t border-border-light px-4 py-4 first:border-0 md:grid-cols-[auto_minmax(0,1fr)_14rem_8rem_8rem] md:items-center dark:border-white/10">
+            <li key={s.ingredientId} className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 border-t border-border-light px-4 py-4 first:border-0 lg:grid-cols-[auto_minmax(0,1fr)_14rem_8rem_8rem] lg:items-center dark:border-white/10">
               <span className="max-md:-m-2.5 max-md:p-2.5">
                 <Checkbox checked={p.on} onChange={() => patch(s.ingredientId, { on: !p.on })} aria-label={`Order ${s.name}`} />
               </span>
@@ -121,9 +122,12 @@ function List({ data }: { data: Suggestions }) {
                 <p className="text-[15px] font-semibold text-text-primary dark:text-zinc-100">{s.name}</p>
                 <p className={smallText}>{suggestionText(s)}</p>
               </div>
-              <div className="max-md:col-start-2">
+              <div className="max-lg:col-start-2">
                 {s.suppliers.some((y) => y.currency) ? (
-                  <Select label="Supplier" value={p.supplierId} onChange={(e) => patch(s.ingredientId, { supplierId: e.target.value })}>
+                  <Select label="Supplier" value={p.supplierId} onChange={(e) => {
+                    const to = s.suppliers.find((y) => String(y.supplierId) === e.target.value);
+                    patch(s.ingredientId, { supplierId: e.target.value, ...(to && { quantity: String(to.units * to.unitFactor) }) });
+                  }}>
                     {s.suppliers.map((y) => (
                       <option key={y.supplierId} value={y.supplierId} disabled={!y.currency}>
                         {y.supplierName}
@@ -135,16 +139,16 @@ function List({ data }: { data: Suggestions }) {
                   <p className="text-sm font-medium text-warning-text dark:text-amber-300">No supplier with a price yet.</p>
                 )}
               </div>
-              <div className="max-md:col-start-2">
+              <div className="max-lg:col-start-2">
                 <Input label={`Order (${s.unit})`} type="number" min={0} step={1} value={p.quantity} onChange={(e) => patch(s.ingredientId, { quantity: e.target.value })} />
               </div>
-              <div className="text-sm max-md:col-start-2 md:text-end">
+              <div className="text-sm max-lg:col-start-2 lg:text-end">
                 {x?.unitName && Number(p.quantity) > 0 && (
                   <span className="block text-text-muted dark:text-zinc-400">
                     {countText(Math.ceil(Number(p.quantity) / x.unitFactor))} × {x.unitName}
                   </span>
                 )}
-                {c && <span className="font-semibold tabular-nums">{formatMoney(sumMoney([c.amount], c.currency), c.currency)}</span>}
+                {c && <span className="font-semibold tabular-nums"><Money amount={c.amount} currency={c.currency} /></span>}
                 {x?.cost != null && x.currency && (
                   <span className="block text-xs text-text-muted dark:text-zinc-400">
                     <Rate amount={x.cost} currency={x.currency} /> each
