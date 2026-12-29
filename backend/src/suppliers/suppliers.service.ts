@@ -176,8 +176,13 @@ export class SuppliersService {
   async remove(ctx: TenantContext, id: number) {
     const supplier = await this.getOwned(ctx.shopId, id);
     const used = await this.db.query<RowDataPacket[]>(
-      `SELECT 1 FROM purchaseorder WHERE supplierId = ? AND shopId = ? LIMIT 1`,
-      [id, ctx.shopId],
+      `SELECT 1 FROM purchaseorder WHERE supplierId = ? AND shopId = ?
+       UNION ALL SELECT 1 FROM supplierbill WHERE supplierId = ? AND shopId = ?
+       UNION ALL SELECT 1 FROM supplieragreement WHERE supplierId = ? AND shopId = ?
+       UNION ALL SELECT 1 FROM pricerequestsupplier WHERE supplierId = ? AND shopId = ?
+       UNION ALL SELECT 1 FROM suppliercomplaint WHERE supplierId = ? AND shopId = ?
+       LIMIT 1`,
+      [1, 2, 3, 4, 5].flatMap(() => [id, ctx.shopId]),
     );
     if (used.length > 0) {
       await this.db.execute(
@@ -189,7 +194,7 @@ export class SuppliersService {
         entityType: 'supplier',
         entityId: id,
         before: { name: supplier.name, status: supplier.status },
-        metadata: { reason: 'referenced by a purchase order' },
+        metadata: { reason: 'used in buying' },
       });
       return { id, deleted: false, archived: true };
     }

@@ -70,6 +70,15 @@ export class ResendEmailProvider implements EmailProvider {
         ...(safeHeaders(params.headers)
           ? { headers: safeHeaders(params.headers) }
           : {}),
+        // Resend takes the bytes as base64 under `content`.
+        ...(params.attachments?.length
+          ? {
+              attachments: params.attachments.map((a) => ({
+                filename: a.filename,
+                content: a.content.toString('base64'),
+              })),
+            }
+          : {}),
       }),
     });
 

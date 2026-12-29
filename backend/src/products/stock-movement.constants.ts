@@ -20,5 +20,7 @@ export const STOCK_MOVEMENT_TYPES = [
   // Goods received against a purchase order (INV-2). Distinct from 'RECEIVED'
   // (scan-to-stock) so the two intake routes stay separable in Movement History.
   'PURCHASE_RECEIPT',
+  // A receipt taken back out of stock (buying/purchases.service.ts).
+  'PURCHASE_REVERSAL',
 ] as const;
 export type StockMovementType = (typeof STOCK_MOVEMENT_TYPES)[number];

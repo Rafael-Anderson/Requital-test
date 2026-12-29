@@ -12,7 +12,8 @@ export type JobType =
   | 'delete_proof_photo'
   | 'loyalty_earn'
   | 'send_campaign_batch'
-  | 'send_whatsapp_order_confirmation';
+  | 'send_whatsapp_order_confirmation'
+  | 'send_buying_paper';
 
 export interface SendEmailJobPayload {
   to: string;
@@ -153,7 +154,18 @@ export interface SendWhatsAppOrderConfirmationJobPayload {
   orderId: number;
 }
 
+// A paper for a supplier (an order or a price request) as a PDF by email. Ids only: the
+// handler reads it again and makes the file.
+export interface SendBuyingPaperJobPayload {
+  paper: 'order' | 'request';
+  id: number;
+  supplierId: number;
+  email: string;
+  message: string | null;
+}
+
 export type JobPayload =
+  | SendBuyingPaperJobPayload
   | SendWhatsAppOrderConfirmationJobPayload
   | LoyaltyEarnJobPayload
   | SendCampaignBatchJobPayload

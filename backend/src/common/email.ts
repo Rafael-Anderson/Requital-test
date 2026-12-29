@@ -1,4 +1,5 @@
 import { ResendEmailProvider } from '../email/providers/resend-email.provider';
+import type { EmailAttachment } from '../email/email-provider.interface';
 import { createLogger } from './logging/logger';
 import { platformEnv } from '../platform-config/platform-config.store';
 
@@ -104,6 +105,7 @@ interface SendEmailOptions {
   // fall back to the platform address (that would send marketing as Requital).
   // With this set and no verified identity (or a failed first send) the call throws.
   requireShopIdentity?: boolean;
+  attachments?: EmailAttachment[];
 }
 
 // Same real-vs-stub resolution as sendEmail() below, but lets a real
@@ -144,6 +146,7 @@ export async function sendEmailOrThrow(
     // "<shop> via Requital"; platform mail keeps plain "Requital".
     viaPlatform: options.fromName !== undefined,
     headers: options.headers,
+    attachments: options.attachments,
     credentials: { apiKey },
   };
   let identity: SendingIdentity | null = null;

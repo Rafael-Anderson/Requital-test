@@ -12,6 +12,6 @@ import { ProductsModule } from '../products/products.module';
   imports: [StorageModule, NotifySubscriptionsModule, ProductsModule],
   controllers: [ScanController],
   providers: [ScanService, ScanSettingsService, OcrService, ScanAiUsageService],
-  exports: [ScanAiUsageService],
+  exports: [ScanAiUsageService, ScanService, ScanSettingsService],
 })
 export class ScanModule {}

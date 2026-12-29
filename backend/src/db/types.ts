@@ -1840,6 +1840,8 @@ export interface SupplieritemRow {
   leadTimeDays: number | null;
   createdAt: Date;
   updatedAt: Date;
+  // 1 is the first choice. NULL: not decided.
+  position: number | null;
 }
 
 // INV-2. Money is DECIMAL(65,30) (string from mysql2, trimmed at the API
@@ -1864,6 +1866,18 @@ export interface PurchaseorderRow {
   receivedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+  // Buying (buying_plus). NULL on an order made without it.
+  taxTotal: string | null;
+  // 'needed' | 'approved' | 'refused'
+  approval: string | null;
+  approvalAskedByUserId: number | null;
+  approvalByUserId: number | null;
+  approvalAt: Date | null;
+  approvalNote: string | null;
+  requestId: number | null;
+  closedShortAt: Date | null;
+  closedShortNote: string | null;
+  emailedAt: Date | null;
 }
 
 export interface PurchaseorderlineRow {
@@ -1882,6 +1896,16 @@ export interface PurchaseorderlineRow {
   lineTotal: string;
   createdAt: Date;
   updatedAt: Date;
+  // Buying: what the supplier reads. The line total comes from these.
+  unitName: string | null;
+  unitFactor: number | null;
+  unitQuantity: number | null;
+  unitPrice: string | null;
+  discountPercent: string | null;
+  taxRate: string | null;
+  taxAmount: string | null;
+  billPolicy: string | null;
+  agreementLineId: number | null;
 }
 
 export interface PurchaseorderreceiptRow {
@@ -1896,6 +1920,8 @@ export interface PurchaseorderreceiptRow {
   currency: string;
   total: string;
   receivedAt: Date;
+  // Set on goods taken out of stock again; the quantities are below zero.
+  reversesReceiptId: number | null;
 }
 
 export interface PurchaseorderreceiptlineRow {
@@ -1911,6 +1937,8 @@ export interface PurchaseorderreceiptlineRow {
   lineTotal: string;
   stockMovementId: number | null;
   createdAt: Date;
+  reversesLineId: number | null;
+  overQuantity: number | null;
 }
 
 export interface DriverRow {
@@ -2951,4 +2979,337 @@ export interface OrderunpaidokRow {
   reason: string;
   userId: number | null;
   createdAt: Date;
+}
+
+// Buying (docs/plans/buying-sales-books.md, stage 1).
+export interface BuyingsettingRow {
+  shopId: number;
+  // Orders above this need somebody else's yes. NULL: no approval.
+  approvalLimit: string | null;
+  approvalCurrency: string | null;
+  // How much more than ordered may be received, in percent. NULL: nothing more.
+  overReceivePercent: string | null;
+  // ordered | received: what a supplier may bill.
+  billPolicy: string;
+  // A bill price this many percent away from the order still counts as the same.
+  priceTolerancePercent: string;
+  updatedAt: Date;
+}
+
+export interface BuyingcounterRow {
+  shopId: number;
+  // request | agreement | bill | payment
+  kind: string;
+  lastNumber: number;
+}
+
+export interface SupplierdetailRow {
+  shopId: number;
+  // What buying needs to know about a supplier. No row: not told yet.
+  supplierId: number;
+  taxNumber: string | null;
+  countryCode: string | null;
+  address: string | null;
+  // Days from the bill date. NULL: not agreed.
+  paymentDays: number | null;
+  bankName: string | null;
+  accountName: string | null;
+  iban: string | null;
+  swift: string | null;
+  updatedAt: Date;
+}
+
+export interface BuyingunitRow {
+  id: number;
+  shopId: number;
+  ingredientId: number;
+  name: string;
+  // How many stock units are in one. Copied to every line that uses it.
+  factor: number;
+  createdAt: Date;
+}
+
+export interface BuyingitemRow {
+  shopId: number;
+  ingredientId: number;
+  // NULL: the shop's own choice (buyingsetting.billPolicy).
+  billPolicy: string | null;
+  updatedAt: Date;
+}
+
+export interface SupplierpriceRow {
+  id: number;
+  shopId: number;
+  supplierId: number;
+  ingredientId: number;
+  // NULL unit: the price is for one stock unit.
+  unitName: string | null;
+  unitFactor: number;
+  // From this many units on.
+  minQuantity: number;
+  price: string;
+  discountPercent: string;
+  currency: string;
+  leadTimeDays: number | null;
+  validFrom: string | null;
+  validTo: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface BuyingnoteRow {
+  id: number;
+  shopId: number;
+  supplierId: number | null;
+  ingredientId: number | null;
+  // warn | block
+  kind: string;
+  text: string;
+  createdByUserId: number | null;
+  createdAt: Date;
+}
+
+export interface PricerequestRow {
+  id: number;
+  shopId: number;
+  outletId: number;
+  number: string;
+  // draft | sent | ordered | cancelled
+  status: string;
+  answerBy: string | null;
+  note: string | null;
+  createdByUserId: number | null;
+  sentAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface PricerequestlineRow {
+  id: number;
+  shopId: number;
+  requestId: number;
+  ingredientId: number | null;
+  description: string;
+  unitName: string | null;
+  unitFactor: number;
+  quantity: number;
+}
+
+export interface PricerequestsupplierRow {
+  id: number;
+  shopId: number;
+  requestId: number;
+  supplierId: number;
+  // asked | answered | declined | closed
+  status: string;
+  currency: string | null;
+  leadTimeDays: number | null;
+  freight: string | null;
+  note: string | null;
+  // email | print. NULL: not sent yet.
+  sentHow: string | null;
+  sentAt: Date | null;
+  answeredAt: Date | null;
+}
+
+export interface PricerequestquoteRow {
+  id: number;
+  shopId: number;
+  lineId: number;
+  askedId: number;
+  price: string;
+  discountPercent: string;
+}
+
+export interface SupplieragreementRow {
+  id: number;
+  shopId: number;
+  supplierId: number;
+  number: string;
+  title: string | null;
+  currency: string;
+  startsOn: string;
+  endsOn: string;
+  // active | ended
+  status: string;
+  note: string | null;
+  createdByUserId: number | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface SupplieragreementlineRow {
+  id: number;
+  shopId: number;
+  agreementId: number;
+  ingredientId: number | null;
+  description: string;
+  unitName: string | null;
+  unitFactor: number;
+  quantity: number;
+  price: string;
+}
+
+export interface OrdertemplateRow {
+  id: number;
+  shopId: number;
+  supplierId: number;
+  name: string;
+  note: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface OrdertemplatelineRow {
+  id: number;
+  shopId: number;
+  templateId: number;
+  ingredientId: number;
+  unitName: string | null;
+  unitFactor: number;
+  quantity: number;
+}
+
+export interface PurchaseordercostRow {
+  id: number;
+  shopId: number;
+  poId: number;
+  // freight | customs | other
+  kind: string;
+  label: string | null;
+  amount: string;
+  currency: string;
+  // value | quantity
+  splitBy: string;
+  createdByUserId: number | null;
+  createdAt: Date;
+  voidedAt: Date | null;
+}
+
+export interface PurchaseordercostshareRow {
+  shopId: number;
+  costId: number;
+  poLineId: number;
+  amount: string;
+}
+
+export interface SupplierbillRow {
+  id: number;
+  shopId: number;
+  supplierId: number;
+  // The branch the bill is for. NULL: the whole shop.
+  outletId: number | null;
+  // bill | credit
+  kind: string;
+  number: string;
+  // The number the supplier printed.
+  supplierNumber: string | null;
+  // draft | confirmed | void
+  status: string;
+  billDate: string;
+  dueDate: string | null;
+  currency: string;
+  subtotal: string;
+  taxTotal: string;
+  total: string;
+  // Paid, or taken off by a credit note. On a credit note: how much of it is used.
+  settled: string;
+  note: string | null;
+  // A person looked at the differences and said it is fine. Kept with what they saw.
+  lookedByUserId: number | null;
+  lookedAt: Date | null;
+  lookedNote: string | null;
+  lookedAtProblems: string | null;
+  createdByUserId: number | null;
+  confirmedByUserId: number | null;
+  confirmedAt: Date | null;
+  voidedAt: Date | null;
+  voidReason: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface SupplierbilllineRow {
+  id: number;
+  shopId: number;
+  billId: number;
+  // Both NULL: something without an order (rent, fuel, electricity).
+  poId: number | null;
+  poLineId: number | null;
+  ingredientId: number | null;
+  // For a line without goods: rent, power, fuel and so on.
+  category: string | null;
+  description: string;
+  quantity: string;
+  unitName: string | null;
+  // The same quantity in whole stock units, for a line of an order.
+  stockQuantity: number | null;
+  unitPrice: string;
+  // Without tax.
+  lineTotal: string;
+  // standard | zero | exempt | reverse | none
+  taxKind: string;
+  taxRate: string;
+  taxAmount: string;
+}
+
+export interface SupplierbillfileRow {
+  id: number;
+  shopId: number;
+  // NULL until the bill is saved.
+  billId: number | null;
+  fileKey: string;
+  name: string;
+  uploadedByUserId: number | null;
+  createdAt: Date;
+}
+
+export interface SupplierpaymentRow {
+  id: number;
+  shopId: number;
+  supplierId: number;
+  outletId: number | null;
+  number: string;
+  // One payment run over several suppliers.
+  batchKey: string;
+  // out: we paid. in: the supplier paid us back.
+  direction: string;
+  // bank | cash | card | credit
+  method: string;
+  // The credit note used, when method is credit.
+  creditBillId: number | null;
+  paidOn: string;
+  amount: string;
+  currency: string;
+  reference: string | null;
+  note: string | null;
+  createdByUserId: number | null;
+  createdAt: Date;
+  voidedAt: Date | null;
+  voidedByUserId: number | null;
+  voidReason: string | null;
+}
+
+export interface SupplierpaymentpartRow {
+  id: number;
+  shopId: number;
+  paymentId: number;
+  billId: number;
+  amount: string;
+}
+
+export interface SuppliercomplaintRow {
+  id: number;
+  shopId: number;
+  supplierId: number;
+  poId: number | null;
+  ingredientId: number | null;
+  text: string;
+  photoKey: string | null;
+  // open | solved
+  status: string;
+  result: string | null;
+  createdByUserId: number | null;
+  createdAt: Date;
+  solvedAt: Date | null;
 }

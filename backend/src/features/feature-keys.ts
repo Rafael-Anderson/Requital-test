@@ -220,6 +220,15 @@ export const FEATURE_KEYS = {
     default: false,
     description: 'Point of sale: sell in the shop, tables and kitchen screens',
   },
+  // The fuller buying: price requests, units, approval, bills and payments to suppliers
+  // (buying/*). Off until the platform turns it on for a shop. Switched off again it hides
+  // the screens and stops new work; orders, stock and bills stay as they are.
+  buying_plus: {
+    source: 'table',
+    default: false,
+    description:
+      'Buying: price requests, supplier prices, approval, supplier bills and payments',
+  },
   // Lets one shop turn Arabic on while the platform switch "arabic_texts_approved" is
   // still off, for a test. Consumer: translations/arabic-access.service.ts.
   arabic_early_access: {

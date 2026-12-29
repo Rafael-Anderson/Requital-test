@@ -27,7 +27,8 @@ export const STAFF_UPLOAD_ROLES = {
 } as const satisfies Record<string, readonly UserRole[]>;
 
 // Delivery photos (delivery-proof/) are never opened by address: staff and the
-// buyer read them through their own endpoints (StorageService.readProof).
+// buyer read them through their own endpoints (StorageService.readProof). The same for
+// supplier-bills/ and complaints/ (StorageService.readPrivate).
 
 export type PublicUploadFolder = (typeof PUBLIC_UPLOAD_FOLDERS)[number];
 export type StaffUploadFolder = keyof typeof STAFF_UPLOAD_ROLES;

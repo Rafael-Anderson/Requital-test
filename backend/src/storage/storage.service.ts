@@ -288,6 +288,40 @@ export class StorageService {
     return { key: saved.key };
   }
 
+  // A supplier's bill, or a photo of what was wrong with a delivery. Private like a
+  // delivery photo: never opened by address, only read back through its own endpoint.
+  // The bytes come from normaliseScanUpload (a decoded JPEG or a checked PDF).
+  async savePrivate(
+    shopId: number,
+    folder: PrivateFolder,
+    buffer: Buffer,
+    kind: 'image' | 'pdf',
+  ): Promise<string> {
+    if (buffer.length > getMaxUploadBytes())
+      throw new BadRequestException('File exceeds the upload limit');
+    const saved = await this.provider.save({
+      key: `${folder}/${shopId}/${randomBytes(32).toString('hex')}.${kind === 'pdf' ? 'pdf' : 'jpg'}`,
+      buffer,
+      contentType: kind === 'pdf' ? 'application/pdf' : 'image/jpeg',
+    });
+    return saved.key;
+  }
+
+  async readPrivate(
+    shopId: number,
+    folder: PrivateFolder,
+    key: string,
+  ): Promise<{ bytes: Buffer; type: string }> {
+    const own =
+      extractShopIdFromKey(key) === shopId && key.startsWith(`${folder}/`);
+    const bytes = own ? await this.provider.read(key) : null;
+    if (!bytes) throw new NotFoundException('File not found');
+    return {
+      bytes,
+      type: key.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg',
+    };
+  }
+
   private assertProofKey(shopId: number, key: string): void {
     const owner = extractShopIdFromKey(key);
     if (
@@ -313,6 +347,8 @@ export class StorageService {
     return bytes;
   }
 }
+
+export type PrivateFolder = 'supplier-bills' | 'complaints';
 
 export const PROOF_MAX_BYTES = 5 * 1024 * 1024;
 

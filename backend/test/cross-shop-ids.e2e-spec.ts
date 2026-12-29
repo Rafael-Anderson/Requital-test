@@ -71,6 +71,17 @@ const TABLES: [RegExp, string][] = [
   [/^\/pos\/codes\/table/, 'postable'],
   [/^\/pos\/guests/, 'posguestorder'],
   [/^\/pos\/bookings/, 'posbooking'],
+  [/^\/buying\/suppliers/, 'supplier'],
+  [/^\/buying\/items/, 'ingredient'],
+  [/^\/buying\/notes/, 'buyingnote'],
+  [/^\/buying\/requests/, 'pricerequest'],
+  [/^\/buying\/orders/, 'purchaseorder'],
+  [/^\/buying\/agreements/, 'supplieragreement'],
+  [/^\/buying\/templates/, 'ordertemplate'],
+  [/^\/buying\/complaints/, 'suppliercomplaint'],
+  [/^\/buying\/bill-files/, 'supplierbillfile'],
+  [/^\/buying\/bills/, 'supplierbill'],
+  [/^\/buying\/payments/, 'supplierpayment'],
 ];
 
 // Not a row of a shop: a provider or a day, a file (staff-files.e2e-spec.ts), or the
@@ -144,6 +155,47 @@ const BODIES: Record<string, object> = {
   'POST /pos/bookings/:id/seat': { key: 'cross-shop-seat-1', tableId: 1 },
   'POST /pos/shifts/:id/check': { counts: [{ method: 'cash', counted: 1 }] },
   'POST /pos/shifts/:id/close': { counts: [{ method: 'cash', counted: 1 }] },
+  'PATCH /buying/suppliers/:id': { paymentDays: 5 },
+  'POST /buying/suppliers/:id/prices': { ingredientId: 1, minQuantity: 1, price: 1 },
+  'PUT /buying/suppliers/:id/prices/:priceId': { ingredientId: 1, minQuantity: 1, price: 1 },
+  'POST /buying/items/:id/units': { name: 'Box', factor: 2 },
+  'PUT /buying/items/:id/bill-policy': { billPolicy: 'ordered' },
+  'PUT /buying/items/:id/suppliers': { supplierIds: [1] },
+  'PUT /buying/requests/:id': {
+    outletId: 1,
+    supplierIds: [1],
+    lines: [{ ingredientId: 1, quantity: 1 }],
+  },
+  'POST /buying/requests/:id/choose': {
+    choices: [{ lineId: 1, supplierId: 1 }],
+    closeOthers: true,
+  },
+  'POST /buying/requests/:id/suppliers/:supplierId/send': { how: 'print' },
+  'PUT /buying/requests/:id/suppliers/:supplierId/answer': { declined: true, prices: [] },
+  'POST /buying/orders/:id/send': { how: 'print' },
+  'POST /buying/orders/:id/close-short': { reason: 'x' },
+  'POST /buying/orders/:id/receipts/:receiptId/reverse': {
+    reason: 'x',
+    clientKey: 'cross-shop-reverse-1',
+  },
+  'POST /buying/orders/:id/costs': { kind: 'freight', amount: 1, splitBy: 'value' },
+  'POST /buying/agreements/:id/order': { outletId: 1, lines: [{ lineId: 1, quantity: 1 }] },
+  'PUT /buying/templates/:id': {
+    supplierId: 1,
+    name: 'x',
+    lines: [{ ingredientId: 1, quantity: 1 }],
+  },
+  'POST /buying/templates/:id/order': { outletId: 1 },
+  'POST /buying/complaints/:id/solve': { reason: 'x' },
+  'PUT /buying/bills/:id': {
+    supplierId: 1,
+    kind: 'bill',
+    billDate: '2026-01-01',
+    currency: 'AED',
+    lines: [{ description: 'x', quantity: 1, unitPrice: 1, taxKind: 'none', taxRate: 0 }],
+  },
+  'POST /buying/bills/:id/void': { reason: 'x' },
+  'POST /buying/payments/:id/void': { reason: 'x' },
 };
 
 const MISSING = 999999999;
@@ -162,6 +214,10 @@ describe("Another shop's ids", () => {
     await enableRiders(fx.db, a.shopId);
     // Off, every till route answers 404 before it looks at the id.
     await enablePos(fx.db, a.shopId);
+    await fx.db.execute(
+      `INSERT INTO shopfeatureoverride (shopId, featureKey, enabled) VALUES (?, 'buying_plus', 1)`,
+      [a.shopId],
+    );
     await fx.db.transaction(async (conn) => {
       await conn.query('SET FOREIGN_KEY_CHECKS = 0');
       try {
