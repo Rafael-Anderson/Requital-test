@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
 } from '@nestjs/common';
@@ -115,15 +116,25 @@ export class PosCreditService {
       throw new ForbiddenException('Ask the till to use store credit');
     if (!tab.customerId)
       throw new BadRequestException('Add the customer to the bill first');
-    await this.storeCredit.spend(
-      conn,
-      ctx.shopId,
-      tab.customerId,
-      null,
-      currency,
-      minor,
-      spendKey(paymentId),
-    );
+    try {
+      await this.storeCredit.spend(
+        conn,
+        ctx.shopId,
+        tab.customerId,
+        null,
+        currency,
+        minor,
+        spendKey(paymentId),
+      );
+    } catch (err) {
+      // Used on another bill a moment ago. That message is written for the customer.
+      if (err instanceof ConflictException)
+        throw posProblem(
+          'pos_credit_low',
+          'There is not enough store credit left. It may have just been used on another bill.',
+        );
+      throw err;
+    }
   }
 
   // The payment is taken off the bill: the balance is there again.

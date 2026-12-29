@@ -753,9 +753,12 @@ describe('A busy evening (e2e)', () => {
           sellAnyway = true;
           note('stock warnings answered with "sell anyway"');
         } else if (
-          !['pos_total_changed', 'pos_card_low', 'pos_card_wrong'].includes(
-            code,
-          )
+          ![
+            'pos_total_changed',
+            'pos_card_low',
+            'pos_card_wrong',
+            'pos_credit_low',
+          ].includes(code)
         )
           throw new Error(
             `pay: ${answers[0].status} ${JSON.stringify(answers[0].body)} ${JSON.stringify(body)}`,
