@@ -70,6 +70,9 @@ const WAITER_HOME = "/pos";
 // The kitchen works on one too: what to make.
 const KITCHEN_HOME = "/pos/kitchen";
 
+// How each role works: for everybody at the till.
+const GUIDE = "/pos/guide";
+
 type Viewer = Pick<AuthUser, "role" | "canDeliver">;
 
 export function homeFor(user: Viewer): string {
@@ -85,8 +88,8 @@ export function canOpen(user: Viewer | null | undefined, path: string): boolean 
   const clean = path.split(/[?#]/)[0].replace(/\/+$/, "") || "/";
   if (clean === RIDER_HOME || clean.startsWith(`${RIDER_HOME}/`)) return delivers(user);
   if (user.role === "rider") return false;
-  if (user.role === "waiter") return clean === WAITER_HOME;
-  if (user.role === "kitchen") return clean === KITCHEN_HOME;
+  if (user.role === "waiter") return clean === WAITER_HOME || clean === GUIDE;
+  if (user.role === "kitchen") return clean === KITCHEN_HOME || clean === GUIDE;
   const exact = EXACT[clean];
   if (exact) return exact.includes(user.role);
   for (let prefix = clean; prefix; prefix = prefix.slice(0, prefix.lastIndexOf("/"))) {

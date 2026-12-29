@@ -146,6 +146,17 @@ describe("the till's memory", () => {
     forgetTill();
     expect(Object.keys(localStorage)).toEqual([]);
   });
+
+  it("writes nothing down again when it closes after signing out", async () => {
+    vi.spyOn(pos, "steps").mockImplementation(async (key, _o, steps) => server.answer(key, steps));
+    till = make();
+    till.add(rose, null);
+    await vi.advanceTimersByTimeAsync(10);
+    forgetTill();
+    till.stop();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(Object.keys(localStorage)).toEqual([]);
+  });
 });
 
 describe("till helpers", () => {

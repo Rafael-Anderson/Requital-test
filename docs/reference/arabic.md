@@ -11,6 +11,7 @@ Every text a shopper reads is in one file, `i18n/shopper-arabic.json`, with its 
 - `node tools/arabic-texts.js --missing` lists texts without Arabic. A unit test in both apps fails when there is one, when a `{placeholder}` differs, or when a copy is out of date.
 - `storefront/lib/i18n/untranslated.test.ts` fails when a text is written straight into a page instead of going through `t()`.
 - `node tools/arabic-texts.js --from-csv FILE` takes a corrected csv back.
+- Texts added since the list was last given to a reader are named under `new` in the json. They stand on top of the csv, marked NEW. Name new texts there; empty it after a review.
 - A value put into an Arabic text is wrapped in Unicode isolates, so a price, a phone number or an English name keeps its own order. Digits are always 0 to 9.
 
 ## The owner's texts

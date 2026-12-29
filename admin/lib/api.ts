@@ -303,6 +303,15 @@ export function resolveImageUrl(path: string | null | undefined): string | null 
   return path.startsWith("/") ? `${API_URL}${path}` : path;
 }
 
+// The smaller copy of a shop photo the API keeps next to it (backend/src/storage/photo-sizes.ts,
+// which also knows the widths: any other is a 404). Null: there is none, use the photo itself.
+export type SmallPhotoWidth = 128 | 256 | 384;
+export function smallPhotoUrl(path: string | null | undefined, width: SmallPhotoWidth): string | null {
+  const url = resolveImageUrl(path);
+  if (!url?.startsWith(`${API_URL}/uploads/`) || !/^[^?#]+\.(jpe?g|png|webp)$/i.test(url)) return null;
+  return `${url}.w${width}.webp`;
+}
+
 // Photos only staff may open (backend storage/private-uploads.ts). The browser sends
 // the sign-in with them; after 15 quiet minutes it has run out and the photo fails.
 // Any call to the API renews it, one call however many photos are waiting.

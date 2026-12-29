@@ -3,7 +3,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ChevronDown, CloudOff, LayoutGrid, Moon, Printer, ReceiptText, RefreshCw, Search, Sun, Tags, X, Check, TicketCheck, Banknote, BellRing, CalendarClock, ChefHat, ConciergeBell, Ellipsis, GraduationCap, LogOut, UserRound } from "lucide-react";
+import { ArrowLeft, ChevronDown, CloudOff, LayoutGrid, Moon, Printer, ReceiptText, RefreshCw, Search, Sun, Tags, X, Check, TicketCheck, Banknote, BellRing, BookOpen, CalendarClock, ChefHat, ConciergeBell, Ellipsis, GraduationCap, LogOut, UserRound } from "lucide-react";
 import AppLoading from "@/components/AppLoading";
 import ScanButton from "@/components/BarcodeCamera";
 import Money from "@/components/Money";
@@ -593,6 +593,10 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
             <button type="button" onClick={() => setTheme(!isDark)} className={PLAIN}>
               {isDark ? <Sun className="size-5" aria-hidden="true" /> : <Moon className="size-5" aria-hidden="true" />}
               {isDark ? "Light colours" : "Dark colours"}
+            </button>
+            <button type="button" onClick={() => router.push("/pos/guide")} className={PLAIN}>
+              <BookOpen className="size-5" aria-hidden="true" />
+              How it works
             </button>
             {!practice && (
               <button type="button" onClick={() => goPractise(true)} className={PLAIN}>

@@ -89,6 +89,14 @@ export default function PointOfSalePage() {
         </Card>
         <PracticeCard />
         <Card>
+          <h3 className={HEAD}>Guides for your staff</h3>
+          <p className="text-sm text-text-muted">One page each for the owner, the cashier, the waiter and the kitchen. Print them and hang them up.</p>
+          <Link href="/pos/guide" className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-accent-text hover:underline max-md:text-base dark:text-accent">
+            Open the guides
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </Link>
+        </Card>
+        <Card>
           <h3 className={HEAD}>How you sell</h3>
           <SegmentedToggle value={form.mode} onChange={(mode) => setForm({ ...form, mode })} options={[{ value: "counter", label: "At a counter" }, { value: "restaurant", label: "At tables" }]} />
           <p className={HINT}>{form.mode === "counter" ? "For a flower or gift shop: products, bill, payment." : "For a restaurant or cafe: the till opens on your tables. Selling without a table still works."}</p>

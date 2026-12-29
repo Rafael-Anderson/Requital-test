@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, CheckCheck, ChefHat, CloudOff, GraduationCap, History, LogOut, Moon, Printer, SlidersHorizontal, Sun, Undo2, UserRound, VolumeX } from "lucide-react";
+import { BookOpen, ArrowLeft, Check, CheckCheck, ChefHat, CloudOff, GraduationCap, History, LogOut, Moon, Printer, SlidersHorizontal, Sun, Undo2, UserRound, VolumeX } from "lucide-react";
 import AppLoading from "@/components/AppLoading";
 import { MAIN, PLAIN, SOFT, TITLE } from "@/components/phone/look";
 import { CHOICE, RoundButton, chosen } from "@/components/pos/parts";
@@ -193,7 +193,7 @@ function Board({ start, outletId, userId, choices, onChange, onBranch }: { start
                 <li key={t.id} className="flex items-center gap-3 rounded-[18px] border border-border bg-white p-3 ps-4 dark:border-white/10 dark:bg-zinc-900">
                   <span className="min-w-0 flex-1">
                     <span className={`block truncate text-base font-bold ${TITLE}`}>{ticketTitle(t)}</span>
-                    <span className={`line-clamp-2 text-[15px] ${SOFT}`}>{t.items.filter((i) => i.parent === null).map((i) => `${i.quantity} x ${i.name}`).join(", ")}</span>
+                    <span className={`line-clamp-2 text-[15px] ${SOFT}`}>{t.items.filter((i) => i.parent === null && i.quantity > 0).map((i) => `${i.quantity} x ${i.name}`).join(", ")}</span>
                   </span>
                   {back.length ? (
                     <button type="button" onClick={() => { kitchen.mark("back", back.map((i) => i.id)); setOpen(null); }} className={`${CHOICE} ${chosen(false)} flex shrink-0 items-center gap-2`}>
@@ -223,6 +223,10 @@ function Board({ start, outletId, userId, choices, onChange, onBranch }: { start
                 Another branch
               </button>
             )}
+            <button type="button" onClick={() => router.push("/pos/guide")} className={PLAIN}>
+              <BookOpen className="size-5" aria-hidden="true" />
+              How it works
+            </button>
             {!practice && (
               <button type="button" onClick={() => goPractise(true, "/pos/kitchen")} className={PLAIN}>
                 <GraduationCap className="size-5" aria-hidden="true" />

@@ -215,13 +215,17 @@ const store = {
  * Signing out: no names, phones or bills stay on this device. "practice": only what was
  * kept in practice mode, a real bill that still has to be sent stays.
  */
+let forgotten = 0;
 export function forgetTill(what: "all" | "practice" = "all") {
+  // A till that is still open must not write its bills down again after this.
+  forgotten++;
   if (what === "all") setPractice(false);
   store.keys(what === "all" ? "requital-till" : PRACTICE_KEYS).forEach((k) => store.write(k, null));
 }
 
 const BATCH = 100;
 const POLL_MS = 8_000;
+const KEEP_MS = 400;
 const CATALOGUE_MS = 5 * 60_000;
 const WAITS = [1_000, 2_000, 4_000, 8_000];
 
@@ -237,6 +241,8 @@ export class Till {
   private tries = 0;
   private timers: ReturnType<typeof setTimeout>[] = [];
   private retry: ReturnType<typeof setTimeout> | null = null;
+  private readonly since = forgotten;
+  private keeping: ReturnType<typeof setTimeout> | null = null;
   private live = false;
   private idle: (() => void)[] = [];
   private tell: { refused: (message: string) => void; closedElsewhere: (tab: PosTab) => void } = { refused: () => {}, closedElsewhere: () => {} };
@@ -280,15 +286,25 @@ export class Till {
   read = () => this.state;
 
   private set(next: Partial<TillState>) {
-    this.state = { ...this.state, ...next };
-    this.save();
+    const was = this.state;
+    this.state = { ...was, ...next };
+    this.save(was);
     this.listeners.forEach((l) => l());
   }
-  private save() {
+  // What was typed is written down before anything else happens. The bills themselves can
+  // wait a moment: the server has them, and writing thirty of them on every tap is slow.
+  private save(was: TillState) {
     const { tabs, waiting, current } = this.state;
-    store.write(this.queueKey, waiting.length ? waiting : null);
-    store.write(this.keptKey, { tabs: Object.values(tabs), current });
+    if (waiting !== was.waiting) store.write(this.queueKey, waiting.length ? waiting : null);
+    if (current !== was.current) this.keep();
+    else if (tabs !== was.tabs) this.keeping ??= setTimeout(this.keep, KEEP_MS);
   }
+  private keep = () => {
+    if (this.keeping) clearTimeout(this.keeping);
+    this.keeping = null;
+    if (this.since !== forgotten) return;
+    store.write(this.keptKey, { tabs: Object.values(this.state.tabs), current: this.state.current });
+  };
 
   start(tell?: Partial<Till["tell"]>) {
     this.tell = { ...this.tell, ...tell };
@@ -314,9 +330,13 @@ export class Till {
     this.timers.forEach(clearInterval);
     this.timers = [];
     if (this.retry) clearTimeout(this.retry);
+    if (this.keeping) this.keep();
   }
   private wake = () => {
-    if (document.visibilityState !== "visible") return;
+    if (document.visibilityState !== "visible") {
+      if (this.keeping) this.keep();
+      return;
+    }
     this.tries = 0;
     void this.send();
     void this.refresh();

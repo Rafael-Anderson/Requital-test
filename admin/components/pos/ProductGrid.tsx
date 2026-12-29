@@ -25,7 +25,7 @@ const Tile = memo(function Tile({ product, count, currency, onPick }: { product:
         count ? "border-accent dark:border-brand-mint" : "border-border dark:border-white/10"
       }`}
     >
-      <PhotoTile icon={Package} src={product.image} className="aspect-[4/3] w-full" />
+      <PhotoTile width={384} icon={Package} src={product.image} className="aspect-[4/3] w-full" />
       <span className="flex w-full flex-1 flex-col justify-between gap-1 p-2.5">
         <span className={`line-clamp-2 text-[15px] font-semibold leading-[1.25] ${TITLE}`}>{product.name}</span>
         <span className={`text-[15px] font-bold tabular-nums ${TITLE}`}>

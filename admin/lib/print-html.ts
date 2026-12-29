@@ -3,7 +3,7 @@ import { PRACTICE_PAPER, practising } from "./practice";
 // Prints a page the server made, from a hidden frame. The frame is sandboxed
 // without scripts, so whatever a customer typed into an address or a note can
 // only ever be text on the paper.
-export function printHtml(html: string): Promise<void> {
+export function printHtml(html: string, about: "sale" | "guide" = "sale"): Promise<void> {
   return new Promise((resolve, reject) => {
     const frame = document.createElement("iframe");
     frame.setAttribute("sandbox", "allow-same-origin allow-modals");
@@ -25,7 +25,7 @@ export function printHtml(html: string): Promise<void> {
       resolve();
     };
     // Paper from practice mode must never pass for a real one.
-    frame.srcdoc = practising() ? html.replace("<body>", `<body><p style="margin:0 0 6px;border:2px solid #000;padding:4px;text-align:center;font-weight:700">${PRACTICE_PAPER}</p>`) : html;
+    frame.srcdoc = about === "sale" && practising() ? html.replace("<body>", `<body><p style="margin:0 0 6px;border:2px solid #000;padding:4px;text-align:center;font-weight:700">${PRACTICE_PAPER}</p>`) : html;
     document.body.appendChild(frame);
   });
 }
