@@ -144,14 +144,14 @@ export class BillingService {
         `SELECT s.id, s.name, s.subdomain, s.createdAt
            FROM shop s
            LEFT JOIN shopsubscription ss ON ss.shopId = s.id
-          WHERE ss.shopId IS NULL
+          WHERE ss.shopId IS NULL AND s.practiceOfShopId IS NULL
           ORDER BY s.id DESC
           LIMIT 100`,
       ),
       this.db.query<RowDataPacket[]>(
         `SELECT COUNT(*) AS n FROM shop s
            LEFT JOIN shopsubscription ss ON ss.shopId = s.id
-          WHERE ss.shopId IS NULL`,
+          WHERE ss.shopId IS NULL AND s.practiceOfShopId IS NULL`,
       ),
     ]);
     return { total: Number(total[0].n), data: rows };

@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowDownToLine, ArrowUpFromLine, CalendarDays, Check, ChevronRight, LoaderCircle, LockKeyhole, Plus, Printer } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, CalendarDays, Check, ChevronRight, GraduationCap, LoaderCircle, LockKeyhole, Plus, Printer } from "lucide-react";
 import Money from "@/components/Money";
 import RequitalLogo from "@/components/brand/RequitalLogo";
 import { CARD, MAIN, PLAIN, SOFT, TITLE } from "@/components/phone/look";
 import { CHOICE, FIELD, Keypad, Row, chosen, typedNumber } from "@/components/pos/parts";
+import { usePractising } from "@/components/pos/Practice";
 import Sheet from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/Toast";
 import { ApiError, pos } from "@/lib/api";
@@ -15,6 +16,7 @@ import { promptDialog } from "@/lib/dialogs";
 import { currencyDecimals } from "@/lib/money";
 import { shiftHtml } from "@/lib/pos-receipt";
 import { METHOD_LABEL, type PosMethod, type PosMethodLine, type PosShiftReport, type PosStart, type PosTill } from "@/lib/pos-types";
+import { goPractise } from "@/lib/practice";
 import { printHtml } from "@/lib/print-html";
 import { newKey, noAnswer } from "@/lib/till";
 import type { Drawer } from "@/lib/useDrawer";
@@ -30,6 +32,7 @@ export function OpenTill({ start, drawer, outletId, onLeave }: { start: PosStart
   const [key] = useState(newKey);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
+  const practice = usePractising();
   const { currency } = start;
   const amount = typedNumber(cash);
   const plain = (n: string) => Number(n).toFixed(currencyDecimals(currency));
@@ -114,6 +117,12 @@ export function OpenTill({ start, drawer, outletId, onLeave }: { start: PosStart
             <button type="button" onClick={() => void add()} className="flex min-h-12 cursor-pointer items-center gap-1.5 text-base font-semibold text-accent-text dark:text-brand-mint">
               <Plus className="size-5" aria-hidden="true" />
               Add a till
+            </button>
+          )}
+          {!practice && (
+            <button type="button" onClick={() => goPractise(true)} className="flex min-h-12 cursor-pointer items-center gap-1.5 text-base font-semibold text-accent-text dark:text-brand-mint">
+              <GraduationCap className="size-5" aria-hidden="true" />
+              Practice
             </button>
           )}
           <button type="button" onClick={onLeave} className={`min-h-12 cursor-pointer text-base font-semibold ${SOFT}`}>

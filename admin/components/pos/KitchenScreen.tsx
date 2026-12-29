@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, CheckCheck, ChefHat, CloudOff, History, LogOut, Moon, Printer, SlidersHorizontal, Sun, Undo2, UserRound, VolumeX } from "lucide-react";
+import { ArrowLeft, Check, CheckCheck, ChefHat, CloudOff, GraduationCap, History, LogOut, Moon, Printer, SlidersHorizontal, Sun, Undo2, UserRound, VolumeX } from "lucide-react";
 import AppLoading from "@/components/AppLoading";
 import { MAIN, PLAIN, SOFT, TITLE } from "@/components/phone/look";
 import { CHOICE, RoundButton, chosen } from "@/components/pos/parts";
 import { BranchSheet, PosNotReady, usePosStart } from "@/components/pos/TillApp";
+import { usePractising } from "@/components/pos/Practice";
 import Sheet from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/Toast";
 import Toggle from "@/components/ui/Toggle";
@@ -15,11 +16,12 @@ import { useAuth } from "@/lib/auth-context";
 import { inOrder, Kitchen, lateness, minutesFrom, ticketAbout, ticketTitle, toMake, waitingSince, withMarks, type Lateness } from "@/lib/kitchen";
 import { kitchenHtml } from "@/lib/pos-receipt";
 import { courseName, type KitchenItem, type KitchenTicket, type PosStart } from "@/lib/pos-types";
+import { goPractise, practising } from "@/lib/practice";
 import { printHtml } from "@/lib/print-html";
 import { useTheme } from "@/lib/theme";
 
 // This screen's own choices: they belong to the device on the wall, not to the shop.
-const CHOICES = "requital_kitchen_screen";
+const CHOICES = () => (practising() ? "requital-till-practice-screen" : "requital_kitchen_screen");
 interface Choices {
   station: number | null;
   sound: boolean;
@@ -28,7 +30,7 @@ interface Choices {
 const readChoices = (): Choices => {
   const start = { station: null, sound: true, print: false };
   try {
-    return { ...start, ...(JSON.parse(localStorage.getItem(CHOICES) ?? "{}") as Partial<Choices>) };
+    return { ...start, ...(JSON.parse(localStorage.getItem(CHOICES()) ?? "{}") as Partial<Choices>) };
   } catch {
     return start;
   }
@@ -42,7 +44,7 @@ export default function KitchenScreen() {
     const all = { ...choices, ...next };
     setChoices(all);
     try {
-      localStorage.setItem(CHOICES, JSON.stringify(all));
+      localStorage.setItem(CHOICES(), JSON.stringify(all));
     } catch {
       // Chosen again next time.
     }
@@ -71,6 +73,7 @@ function Board({ start, outletId, userId, choices, onChange, onBranch }: { start
   const { ring, silent, unlock } = useBell(choices.sound);
   const screen = start.stations.find((s) => s.id === choices.station)?.name ?? "Kitchen";
   const { print } = choices;
+  const practice = usePractising();
   useAwake();
 
   const news = useCallback(
@@ -218,6 +221,12 @@ function Board({ start, outletId, userId, choices, onChange, onBranch }: { start
             {start.outlets.length > 1 && (
               <button type="button" onClick={() => setOpen("branch")} className={PLAIN}>
                 Another branch
+              </button>
+            )}
+            {!practice && (
+              <button type="button" onClick={() => goPractise(true, "/pos/kitchen")} className={PLAIN}>
+                <GraduationCap className="size-5" aria-hidden="true" />
+                Practice mode
               </button>
             )}
             {alone && (

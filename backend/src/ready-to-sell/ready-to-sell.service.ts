@@ -131,7 +131,7 @@ export class ReadyToSellService {
               (SELECT MAX(o.createdAt) FROM \`order\` o WHERE o.awaitingPayment = 0 AND o.shopId = s.id AND o.source = 'website') AS lastCheckoutAt,
               (SELECT MAX(t.createdAt) FROM refreshtoken t JOIN user u ON u.id = t.userId
                 WHERE u.shopId = s.id) AS lastLoginAt
-         FROM shop s ORDER BY s.id`,
+         FROM shop s WHERE s.practiceOfShopId IS NULL ORDER BY s.id`,
     );
     return rows.map((s) => this.summary(s));
   }

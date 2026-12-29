@@ -42,7 +42,7 @@ export class UnpaidOrdersService {
          FROM \`order\` o
          JOIN shop s ON s.id = o.shopId
          LEFT JOIN orderunpaidok k ON k.orderId = o.id
-        WHERE o.awaitingPayment = 0 AND o.status IN (${NEEDS_PAYMENT.map(() => '?').join(', ')})
+        WHERE s.practiceOfShopId IS NULL AND o.awaitingPayment = 0 AND o.status IN (${NEEDS_PAYMENT.map(() => '?').join(', ')})
           AND (${online}
                OR (o.paymentStatus = 'unpaid' AND o.paymentMethod IS NULL AND o.cashCollectedAt IS NULL
                    AND o.total - COALESCE(o.giftCardAmount, 0) - COALESCE(o.storeCreditAmount, 0) > 0

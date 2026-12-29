@@ -74,10 +74,14 @@ export class ShopService {
       suspensionReason,
       getReadySince,
       getReadyDoneAt,
+      practiceOfShopId,
+      practiceKind,
       ...safeShop
     } = shop;
     void getReadySince;
     void getReadyDoneAt;
+    void practiceOfShopId;
+    void practiceKind;
     void whatsappCredentials;
     void suspensionReason;
     return {

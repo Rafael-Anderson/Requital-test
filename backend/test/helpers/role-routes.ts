@@ -141,6 +141,7 @@ export const CASHIER_ROUTES = [
   'GET /udora/filter-shops',
   'GET /udora/orders/:orderId',
   'POST /udora/orders/:orderId/photo',
+  'GET /pos/practice',
 ];
 
 // A waiter: the tables and their bills, nothing else. Payments also need the owner's
@@ -170,6 +171,7 @@ export const WAITER_ROUTES = [
   'POST /pos/tabs/:key/steps',
   'PUT /pos/tabs/:key/tables',
   'GET /pos/tills',
+  'GET /pos/practice',
 ];
 
 // The kitchen: its screen, nothing else.
@@ -178,6 +180,7 @@ export const KITCHEN_ROUTES = [
   'POST /pos/kitchen/ready',
   'POST /pos/kitchen/seen',
   'GET /pos/start',
+  'GET /pos/practice',
 ];
 
 // What a Store manager is refused: billing, keys, domain, design, money

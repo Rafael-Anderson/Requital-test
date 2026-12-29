@@ -208,7 +208,7 @@ export class FeaturesService {
          LEFT JOIN shopfeatureoverride o ON o.shopId = s.id AND o.featureKey = ?
          LEFT JOIN shopsubscription ss ON ss.shopId = s.id
          LEFT JOIN planfeature pf ON pf.planId = ss.planId AND pf.featureKey = ?
-        WHERE COALESCE(o.enabled, COALESCE(pf.entitled, 1) AND ${base}) = 1
+        WHERE s.practiceOfShopId IS NULL AND COALESCE(o.enabled, COALESCE(pf.entitled, 1) AND ${base}) = 1
         ORDER BY s.id`,
       [key, key],
     );

@@ -76,11 +76,13 @@ export class PosCatalogueService {
           ids,
         ),
         this.db.query<RowDataPacket[]>(
-          `SELECT ing.shadowProductId AS productId, ing.shadowVariantId AS variantId, COALESCE(s.stockQuantity, 0) AS stock
+          `SELECT COALESCE(ing.shadowProductId, v.productId) AS productId, ing.shadowVariantId AS variantId, COALESCE(s.stockQuantity, 0) AS stock
              FROM ingredient ing
+             LEFT JOIN productvariant v ON v.id = ing.shadowVariantId
              LEFT JOIN outletingredientstock s ON s.ingredientId = ing.id AND s.outletId = ?
-            WHERE ing.shopId = ? AND ing.trackInventory = 1 AND ing.shadowProductId IN (${marks})`,
-          [outletId, shopId, ...ids],
+            WHERE ing.shopId = ? AND ing.trackInventory = 1
+              AND (ing.shadowProductId IN (${marks}) OR v.productId IN (${marks}))`,
+          [outletId, shopId, ...ids, ...ids],
         ),
         this.db.query<RowDataPacket[]>(
           `SELECT productId, collectionId FROM productcollection WHERE productId IN (${marks})`,

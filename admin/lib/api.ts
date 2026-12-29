@@ -20,7 +20,8 @@ import type { KitchenBoard, KitchenTicket, PosStation, PosCatalogue,
   PosGuests,
   PosBookingDay, PosDay, PosMethod, PosMethodLine, PosPerson, PosPlan, PosQuestion, PosQuestionInput,
   PosPriceListFull,
-  PosPriceListInput, PosSale, PosSaleRow, PosSettings, PosShiftReport, PosStart, PosStep, PosTab, PosTill } from "./pos-types";
+  PosPriceListInput, PosSale, PosSaleRow, PosSettings, PosShiftReport, PosStart, PosStep, PosTab, PosTill, PracticeKind, PracticeState } from "./pos-types";
+import { practising } from "./practice";
 import type { OrderListSort, OrderSource } from "./order-sources";
 import type {
   UdoraFilterShop,
@@ -3997,10 +3998,19 @@ export async function downloadTranslations(): Promise<void> {
 // The till. A step or a payment that got no answer is sent again with the same key: the
 // server counts it once.
 const POS_WAIT_MS = 20_000;
-const posPost = <T>(path: string, body: object = {}) => apiFetch<T>(`/pos/${path}`, { method: "POST", body: JSON.stringify(body), signal: within(POS_WAIT_MS) });
-const posPut = <T>(path: string, body: object) => apiFetch<T>(`/pos/${path}`, { method: "PUT", body: JSON.stringify(body), signal: within(POS_WAIT_MS) });
-const posGet = <T>(path: string) => apiFetch<T>(`/pos/${path}`, { signal: within(POS_WAIT_MS) });
+// Practice mode: the server answers from the practice of this shop (lib/practice.ts).
+const practiceHeader = (): Record<string, string> => (practising() ? { "X-Practice": "1" } : {});
+const posPost = <T>(path: string, body: object = {}) => apiFetch<T>(`/pos/${path}`, { method: "POST", body: JSON.stringify(body), signal: within(POS_WAIT_MS), headers: practiceHeader() });
+const posPut = <T>(path: string, body: object) => apiFetch<T>(`/pos/${path}`, { method: "PUT", body: JSON.stringify(body), signal: within(POS_WAIT_MS), headers: practiceHeader() });
+const posGet = <T>(path: string) => apiFetch<T>(`/pos/${path}`, { signal: within(POS_WAIT_MS), headers: practiceHeader() });
 export const pos = {
+  // Setting practice up and clearing it. Always the real shop, so never with the header.
+  practice: {
+    state: () => apiFetch<PracticeState>("/pos/practice", { signal: within(POS_WAIT_MS) }),
+    real: () => apiFetch<PosStart>("/pos/start", { signal: within(POS_WAIT_MS) }),
+    start: (kind: PracticeKind, outletId: number) => apiFetch<PracticeState>("/pos/practice", { method: "POST", body: JSON.stringify({ kind, outletId }) }),
+    clear: () => apiFetch<PracticeState>("/pos/practice", { method: "DELETE" }),
+  },
   start: () => posGet<PosStart>("start"),
   catalogue: (outletId: number) => posGet<PosCatalogue>(`catalogue?outletId=${outletId}`),
   customers: (search: string) => posGet<PosPerson[]>(`customers?search=${encodeURIComponent(search)}`),

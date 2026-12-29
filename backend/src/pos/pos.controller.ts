@@ -9,10 +9,12 @@ import {
   Post,
   Put,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import type { TenantContext } from '../common/tenant-context';
+import { PracticeGuard } from './practice/practice.guard';
 import { PosAccessService } from './pos-access.service';
 import { PosCatalogueService } from './pos-catalogue.service';
 import { PosChoicesService } from './pos-choices.service';
@@ -72,6 +74,7 @@ const KITCHEN = [
 ] as const;
 
 @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
+@UseGuards(PracticeGuard)
 @Controller('pos')
 export class PosController {
   constructor(

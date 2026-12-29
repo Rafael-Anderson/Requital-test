@@ -8,12 +8,14 @@ import {
   Post,
   Put,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import type { TenantContext } from '../common/tenant-context';
+import { PracticeGuard } from './practice/practice.guard';
 import { PosBookingsService } from './pos-bookings.service';
 import { PosGuestsService } from './pos-guests.service';
 import { OutletQueryDto } from './pos.dto';
@@ -152,6 +154,7 @@ const SELLERS = [
 
 // The staff's side of the same.
 @Roles(...SELLERS)
+@UseGuards(PracticeGuard)
 @Controller('pos')
 export class PosGuestsController {
   constructor(

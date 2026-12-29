@@ -10,6 +10,13 @@ export const METHOD_LABEL: Record<string, string> = {
   split: "Split payment",
 };
 
+export type PracticeKind = "own" | "restaurant" | "counter";
+export interface PracticeState {
+  kind: PracticeKind | null;
+  since: string | null;
+  mayManage: boolean;
+}
+
 export interface PosSettings {
   mode: "counter" | "restaurant";
   cashierMaxDiscountPercent: number;
@@ -200,6 +207,8 @@ export interface PosPick {
 }
 
 export interface PosStart {
+  // Not null: practice mode, and what is in it.
+  practice?: string | null;
   mode: "counter" | "restaurant";
   serviceChargePercent: number;
   currency: string;

@@ -15,6 +15,7 @@ import SegmentedToggle from "@/components/ui/SegmentedToggle";
 import Textarea from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
 import GuestsCard from "@/components/pos/GuestsCard";
+import PracticeCard from "@/components/pos/PracticeCard";
 import QuestionsCard from "@/components/pos/QuestionsCard";
 import PriceListsCard from "@/components/pos/PriceListsCard";
 import StationsCard from "@/components/pos/StationsCard";
@@ -86,6 +87,7 @@ export default function PointOfSalePage() {
             <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         </Card>
+        <PracticeCard />
         <Card>
           <h3 className={HEAD}>How you sell</h3>
           <SegmentedToggle value={form.mode} onChange={(mode) => setForm({ ...form, mode })} options={[{ value: "counter", label: "At a counter" }, { value: "restaurant", label: "At tables" }]} />

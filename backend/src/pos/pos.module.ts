@@ -30,6 +30,8 @@ import { PosSalesService } from './pos-sales.service';
 import { PosShiftsService } from './pos-shifts.service';
 import { PosTablesService } from './pos-tables.service';
 import { PosTabsService } from './pos-tabs.service';
+import { PosPracticeController } from './practice/pos-practice.controller';
+import { PosPracticeService } from './practice/pos-practice.service';
 
 @Module({
   imports: [
@@ -47,7 +49,12 @@ import { PosTabsService } from './pos-tabs.service';
     PushModule,
     TranslationsModule,
   ],
-  controllers: [PosController, PosGuestsController, PosPublicController],
+  controllers: [
+    PosPracticeController,
+    PosController,
+    PosGuestsController,
+    PosPublicController,
+  ],
   providers: [
     PosAccessService,
     PosBookingsService,
@@ -57,6 +64,7 @@ import { PosTabsService } from './pos-tabs.service';
     PosGuestsService,
     PosKitchenService,
     PosPaymentsService,
+    PosPracticeService,
     PosPriceListsService,
     PosSalesService,
     PosShiftsService,

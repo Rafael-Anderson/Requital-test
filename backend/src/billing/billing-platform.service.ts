@@ -82,7 +82,8 @@ export class BillingPlatformService {
         this.switches.isOn('merchant_billing'),
         this.db.query<RowDataPacket[]>(
           `SELECT ${STATE_SQL} AS state, COUNT(*) AS n
-             FROM shop s LEFT JOIN shopsubscription ss ON ss.shopId = s.id GROUP BY state`,
+             FROM shop s LEFT JOIN shopsubscription ss ON ss.shopId = s.id
+            WHERE s.practiceOfShopId IS NULL GROUP BY state`,
         ),
         // One line per currency, always: amounts in different money are never added.
         this.db.query<RowDataPacket[]>(
@@ -172,7 +173,7 @@ export class BillingPlatformService {
         const [res] = await conn.query<ResultSetHeader>(
           `INSERT INTO shopsubscription (shopId, planId, status, source)
            SELECT s.id, p.id, 'active', 'legacy' FROM shop s JOIN plan p ON p.code = 'legacy_free'
-            WHERE NOT EXISTS (SELECT 1 FROM shopsubscription ss WHERE ss.shopId = s.id)`,
+            WHERE s.practiceOfShopId IS NULL AND NOT EXISTS (SELECT 1 FROM shopsubscription ss WHERE ss.shopId = s.id)`,
         );
         if (res.affectedRows)
           await conn.query(
@@ -216,7 +217,7 @@ export class BillingPlatformService {
   // ---- shops ----
 
   async shops(q: ListBillingShopsDto) {
-    const where: string[] = [];
+    const where: string[] = ['s.practiceOfShopId IS NULL'];
     const params: (string | number)[] = [];
     if (q.state) where.push(STATES[q.state]);
     if (q.search?.trim()) {
@@ -224,7 +225,7 @@ export class BillingPlatformService {
       const like = `%${q.search.trim().replace(/[%_\\]/g, '\\$&')}%`;
       params.push(like, like);
     }
-    const sql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const sql = `WHERE ${where.join(' AND ')}`;
     const page = q.page ?? 1;
     const from = `FROM shop s LEFT JOIN shopsubscription ss ON ss.shopId = s.id
                   LEFT JOIN plan p ON p.id = ss.planId LEFT JOIN planprice pp ON pp.id = ss.planPriceId ${sql}`;
