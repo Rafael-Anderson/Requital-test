@@ -461,7 +461,7 @@ async function refreshAccessToken(): Promise<void> {
   return refreshPromise;
 }
 
-async function apiFetch<T>(path: string, init?: RequestInit, isRetry = false): Promise<T> {
+export async function apiFetch<T>(path: string, init?: RequestInit, isRetry = false): Promise<T> {
   // FormData sets its own multipart boundary in the Content-Type header —
   // forcing application/json here would break the upload endpoint.
   const isFormData = init?.body instanceof FormData;
@@ -528,7 +528,7 @@ async function apiFetch<T>(path: string, init?: RequestInit, isRetry = false): P
 // than JSON (the invoice HTML preview) — same cookie/401-refresh-retry
 // contract, just without the JSON parse apiFetch always does on its
 // response body.
-async function apiFetchRaw(path: string, isRetry = false): Promise<Response> {
+export async function apiFetchRaw(path: string, isRetry = false): Promise<Response> {
   const res = await send(`${API_URL}${path}`, { credentials: "include" });
   if (!res.ok) {
     if (res.status === 401 && !isRetry) {

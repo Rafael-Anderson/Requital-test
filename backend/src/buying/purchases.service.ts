@@ -159,7 +159,8 @@ export class PurchasesService {
           order.createdByUserId !== ctx.userId,
       },
       overReceivePercent: settings.overReceivePercent,
-      notes: await this.core.notes(
+      // Apart from the order's own note.
+      warnings: await this.core.notes(
         ctx.shopId,
         order.supplierId,
         order.lines.flatMap((l) => (l.ingredientId ? [l.ingredientId] : [])),

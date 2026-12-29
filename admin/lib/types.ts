@@ -1446,6 +1446,8 @@ export interface ShopBasics {
   riderAccounts: boolean;
   // The till is on for this shop.
   pointOfSale?: boolean;
+  // The fuller buying (requests, bills, payments) is on for this shop.
+  buyingPlus?: boolean;
   // The owner has set an order limit or a special date.
   orderLimits?: boolean;
   // Gift options are on for the shop.
