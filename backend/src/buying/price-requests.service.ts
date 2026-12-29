@@ -53,14 +53,23 @@ export class PriceRequestsService {
     );
     if (!r || (isOutletPinned(ctx) && r.outletId !== ctx.outletId))
       throw new NotFoundException('Request not found');
-    await this.branchRoles.assertPermission(ctx, r.outletId as number, permission);
+    await this.branchRoles.assertPermission(
+      ctx,
+      r.outletId as number,
+      permission,
+    );
     return r;
   }
 
   async list(ctx: TenantContext, q: ListByOutletQueryDto) {
     await this.core.assertOn(ctx.shopId);
     const outletId = resolveOutletFilter(ctx, q.outletId);
-    if (outletId) await this.branchRoles.assertPermission(ctx, outletId, 'purchase_orders.view');
+    if (outletId)
+      await this.branchRoles.assertPermission(
+        ctx,
+        outletId,
+        'purchase_orders.view',
+      );
     const rows = await this.db.query<Row[]>(
       `SELECT r.id, r.number, r.status, r.outletId, DATE_FORMAT(r.answerBy, '%Y-%m-%d') AS answerBy, r.createdAt,
               (SELECT COUNT(*) FROM pricerequestline l WHERE l.requestId = r.id) AS items,
@@ -70,9 +79,20 @@ export class PriceRequestsService {
        FROM pricerequest r WHERE r.shopId = ? ${outletId ? 'AND r.outletId = ?' : ''}
        ${q.supplierId ? 'AND EXISTS (SELECT 1 FROM pricerequestsupplier a WHERE a.requestId = r.id AND a.supplierId = ?)' : ''}
        ORDER BY FIELD(r.status, 'draft', 'sent') = 0, r.id DESC LIMIT 200`,
-      [ctx.shopId, ...(outletId ? [outletId] : []), ...(q.supplierId ? [q.supplierId] : [])],
+      [
+        ctx.shopId,
+        ...(outletId ? [outletId] : []),
+        ...(q.supplierId ? [q.supplierId] : []),
+      ],
     );
-    return { requests: rows.map((r) => ({ ...r, items: Number(r.items), asked: Number(r.asked), answered: Number(r.answered) })) };
+    return {
+      requests: rows.map((r) => ({
+        ...r,
+        items: Number(r.items),
+        asked: Number(r.asked),
+        answered: Number(r.answered),
+      })),
+    };
   }
 
   async save(ctx: TenantContext, dto: PriceRequestDto, id?: number) {
@@ -86,7 +106,11 @@ export class PriceRequestsService {
       [outletId, ctx.shopId],
     );
     if (!o) throw new NotFoundException('Branch not found');
-    await this.branchRoles.assertPermission(ctx, outletId, 'purchase_orders.manage');
+    await this.branchRoles.assertPermission(
+      ctx,
+      outletId,
+      'purchase_orders.manage',
+    );
     const supplierIds = [...new Set(dto.supplierIds)];
     const suppliers = await this.db.query<Row[]>(
       `SELECT id, status, name FROM supplier WHERE shopId = ? AND id IN (${inList(supplierIds)})`,
@@ -104,7 +128,12 @@ export class PriceRequestsService {
     const lines = await this.core.withUnits(ctx.shopId, dto.lines);
     if (new Set(lines.map((l) => l.ingredientId)).size !== lines.length)
       throw new BadRequestException('An item is on the list twice');
-    const values = [outletId, dto.answerBy ?? null, dto.note?.trim() || null, new Date()];
+    const values = [
+      outletId,
+      dto.answerBy ?? null,
+      dto.note?.trim() || null,
+      new Date(),
+    ];
     const requestId = await this.db.transaction(async (conn) => {
       let rid = id;
       if (rid) {
@@ -113,13 +142,26 @@ export class PriceRequestsService {
           [...values, rid, ctx.shopId],
         );
         if (!(r as { affectedRows: number }).affectedRows)
-          throw new ConflictException('Only a request that was not sent can be changed');
-        await conn.query(`DELETE FROM pricerequestline WHERE requestId = ? AND shopId = ?`, [rid, ctx.shopId]);
-        await conn.query(`DELETE FROM pricerequestsupplier WHERE requestId = ? AND shopId = ?`, [rid, ctx.shopId]);
+          throw new ConflictException(
+            'Only a request that was not sent can be changed',
+          );
+        await conn.query(
+          `DELETE FROM pricerequestline WHERE requestId = ? AND shopId = ?`,
+          [rid, ctx.shopId],
+        );
+        await conn.query(
+          `DELETE FROM pricerequestsupplier WHERE requestId = ? AND shopId = ?`,
+          [rid, ctx.shopId],
+        );
       } else {
         const [r] = await conn.query(
           `INSERT INTO pricerequest (outletId, answerBy, note, updatedAt, shopId, number, createdByUserId) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          [...values, ctx.shopId, await this.core.nextNumber(conn, ctx.shopId, 'request'), ctx.userId],
+          [
+            ...values,
+            ctx.shopId,
+            await this.core.nextNumber(conn, ctx.shopId, 'request'),
+            ctx.userId,
+          ],
         );
         rid = (r as { insertId: number }).insertId;
       }
@@ -143,10 +185,15 @@ export class PriceRequestsService {
         );
       return rid;
     });
-    await this.log(ctx, requestId, id ? 'price_request.changed' : 'price_request.created', {
-      suppliers: supplierIds.length,
-      items: lines.length,
-    });
+    await this.log(
+      ctx,
+      requestId,
+      id ? 'price_request.changed' : 'price_request.created',
+      {
+        suppliers: supplierIds.length,
+        items: lines.length,
+      },
+    );
     return this.detail(ctx, requestId);
   }
 
@@ -183,10 +230,15 @@ export class PriceRequestsService {
         return [
           {
             lineId: l.id as number,
-            price: trimDecimal(q.price as string)!,
-            discountPercent: trimDecimal(q.discountPercent as string)!,
+            price: trimDecimal(q.price as string),
+            discountPercent: trimDecimal(q.discountPercent as string),
             total: String(
-              lineMoney(l.quantity as number, Number(q.price), Number(q.discountPercent), currency),
+              lineMoney(
+                l.quantity as number,
+                Number(q.price),
+                Number(q.discountPercent),
+                currency,
+              ),
             ),
           },
         ];
@@ -194,7 +246,10 @@ export class PriceRequestsService {
       const complete = lines.length > 0 && prices.length === lines.length;
       const goods =
         currency && prices.length
-          ? addMoney(prices.map((p) => Number(p.total)), currency)
+          ? addMoney(
+              prices.map((p) => Number(p.total)),
+              currency,
+            )
           : null;
       return {
         supplierId: a.supplierId as number,
@@ -219,16 +274,23 @@ export class PriceRequestsService {
     });
     // The lowest price of a line, only among answers in one currency.
     const oneCurrency =
-      new Set(answers.filter((a) => a.prices.length).map((a) => a.currency)).size === 1;
+      new Set(answers.filter((a) => a.prices.length).map((a) => a.currency))
+        .size === 1;
     const best = oneCurrency
       ? lines.map((l) => {
           const all = answers.flatMap((a) =>
             a.prices
               .filter((p) => p.lineId === l.id)
-              .map((p) => ({ supplierId: a.supplierId, total: Number(p.total) })),
+              .map((p) => ({
+                supplierId: a.supplierId,
+                total: Number(p.total),
+              })),
           );
           all.sort((x, y) => x.total - y.total);
-          return { lineId: l.id as number, supplierId: all[0]?.supplierId ?? null };
+          return {
+            lineId: l.id as number,
+            supplierId: all[0]?.supplierId ?? null,
+          };
         })
       : [];
     return {
@@ -260,7 +322,12 @@ export class PriceRequestsService {
 
   // One supplier's copy goes out by email or is printed. The request counts as sent from
   // the first one.
-  async send(ctx: TenantContext, id: number, supplierId: number, dto: SendPaperDto) {
+  async send(
+    ctx: TenantContext,
+    id: number,
+    supplierId: number,
+    dto: SendPaperDto,
+  ) {
     const r = await this.own(ctx, id, 'purchase_orders.manage');
     if (r.status !== 'draft' && r.status !== 'sent')
       throw new ConflictException('This request is finished');
@@ -279,7 +346,7 @@ export class PriceRequestsService {
       });
     await this.db.execute(
       `UPDATE pricerequestsupplier SET sentHow = ?, sentAt = ? WHERE id = ? AND shopId = ?`,
-      [dto.how, new Date(), asked.id, ctx.shopId],
+      [dto.how, new Date(), asked.id as number, ctx.shopId],
     );
     await this.db.execute(
       `UPDATE pricerequest SET status = 'sent', sentAt = ?, updatedAt = ? WHERE id = ? AND shopId = ? AND status = 'draft'`,
@@ -295,7 +362,12 @@ export class PriceRequestsService {
   }
 
   // What the supplier said, typed by staff.
-  async answer(ctx: TenantContext, id: number, supplierId: number, dto: SupplierAnswerDto) {
+  async answer(
+    ctx: TenantContext,
+    id: number,
+    supplierId: number,
+    dto: SupplierAnswerDto,
+  ) {
     await this.own(ctx, id, 'purchase_orders.manage');
     if (!dto.declined && !dto.prices.length)
       throw new BadRequestException('Enter at least one price');
@@ -325,7 +397,10 @@ export class PriceRequestsService {
           ctx.shopId,
         ],
       );
-      await conn.query(`DELETE FROM pricerequestquote WHERE askedId = ? AND shopId = ?`, [asked, ctx.shopId]);
+      await conn.query(
+        `DELETE FROM pricerequestquote WHERE askedId = ? AND shopId = ?`,
+        [asked, ctx.shopId],
+      );
       if (!dto.declined)
         for (const p of dto.prices)
           await conn.query(
@@ -338,13 +413,21 @@ export class PriceRequestsService {
         [new Date(), new Date(), id, ctx.shopId],
       );
     });
-    await this.log(ctx, id, 'price_request.answered', { supplierId, declined: dto.declined });
+    await this.log(ctx, id, 'price_request.answered', {
+      supplierId,
+      declined: dto.declined,
+    });
     return this.detail(ctx, id);
   }
 
   // The request row first, then the supplier's: an answer cannot slip in while the order is
   // being made from the old one.
-  private async lockAsked(conn: PoolConnection, shopId: number, id: number, supplierId: number) {
+  private async lockAsked(
+    conn: PoolConnection,
+    shopId: number,
+    id: number,
+    supplierId: number,
+  ) {
     const [rows] = await conn.query<Row[]>(
       `SELECT status FROM pricerequest WHERE id = ? AND shopId = ? FOR UPDATE`,
       [id, shopId],
@@ -368,7 +451,10 @@ export class PriceRequestsService {
     const today = await this.core.today(ctx.shopId);
     const bySupplier = new Map<number, number[]>();
     for (const c of dto.choices)
-      bySupplier.set(c.supplierId, [...(bySupplier.get(c.supplierId) ?? []), c.lineId]);
+      bySupplier.set(c.supplierId, [
+        ...(bySupplier.get(c.supplierId) ?? []),
+        c.lineId,
+      ]);
     for (const [supplierId, lineIds] of bySupplier)
       await this.core.assertNotBlocked(
         ctx.shopId,
@@ -400,9 +486,13 @@ export class PriceRequestsService {
           [asked[0].id, ctx.shopId, ...lineIds],
         );
         if (quotes.length !== lineIds.length)
-          throw new BadRequestException('This supplier gave no price for one of the items');
+          throw new BadRequestException(
+            'This supplier gave no price for one of the items',
+          );
         if (quotes.some((q) => q.ingredientId === null))
-          throw new ConflictException('An item was deleted since the request was made');
+          throw new ConflictException(
+            'An item was deleted since the request was made',
+          );
         const lines = await this.core.priceLines(
           ctx.shopId,
           supplierId,
@@ -410,7 +500,10 @@ export class PriceRequestsService {
           quotes.map((q) => ({
             ingredientId: q.ingredientId as number,
             quantity: q.quantity as number,
-            unit: { name: q.unitName as string | null, factor: q.unitFactor as number },
+            unit: {
+              name: q.unitName as string | null,
+              factor: q.unitFactor as number,
+            },
             price: Number(q.price),
             discountPercent: Number(q.discountPercent),
           })),
@@ -434,7 +527,8 @@ export class PriceRequestsService {
             requestId: id,
           }),
         });
-        if (dto.keepPrices) await this.keep(conn, ctx.shopId, supplierId, currency, lead, quotes);
+        if (dto.keepPrices)
+          await this.keep(conn, ctx.shopId, supplierId, currency, lead, quotes);
       }
       if (dto.closeOthers)
         await conn.query(
@@ -443,7 +537,10 @@ export class PriceRequestsService {
         );
       return out;
     });
-    await this.log(ctx, id, 'price_request.ordered', { orders: made, closeOthers: dto.closeOthers });
+    await this.log(ctx, id, 'price_request.ordered', {
+      orders: made,
+      closeOthers: dto.closeOthers,
+    });
     return { orders: made, request: await this.detail(ctx, id) };
   }
 
@@ -456,17 +553,37 @@ export class PriceRequestsService {
     quotes: Row[],
   ) {
     for (const q of quotes) {
-      const key = [shopId, supplierId, q.ingredientId, q.unitFactor, currency];
+      const key = [
+        shopId,
+        supplierId,
+        q.ingredientId as number,
+        q.unitFactor as number,
+        currency,
+      ];
       const [r] = await conn.query(
         `UPDATE supplierprice SET price = ?, discountPercent = ?, leadTimeDays = COALESCE(?, leadTimeDays), unitName = ?, updatedAt = ?
          WHERE shopId = ? AND supplierId = ? AND ingredientId = ? AND unitFactor = ? AND currency = ? AND minQuantity = 1 AND validFrom IS NULL AND validTo IS NULL`,
-        [q.price, q.discountPercent, lead, q.unitName, new Date(), ...key],
+        [
+          q.price as string,
+          q.discountPercent as string,
+          lead,
+          q.unitName as string | null,
+          new Date(),
+          ...key,
+        ],
       );
       if (!(r as { affectedRows: number }).affectedRows)
         await conn.query(
           `INSERT INTO supplierprice (shopId, supplierId, ingredientId, unitFactor, currency, unitName, minQuantity, price, discountPercent, leadTimeDays, updatedAt)
            VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
-          [...key, q.unitName, q.price, q.discountPercent, lead, new Date()],
+          [
+            ...key,
+            q.unitName as string | null,
+            q.price as string,
+            q.discountPercent as string,
+            lead,
+            new Date(),
+          ],
         );
       await conn.query(
         `INSERT IGNORE INTO supplieritem (shopId, supplierId, ingredientId, updatedAt) VALUES (?, ?, ?, ?)`,
@@ -481,7 +598,8 @@ export class PriceRequestsService {
       `UPDATE pricerequest SET status = 'cancelled', updatedAt = ? WHERE id = ? AND shopId = ? AND status IN ('draft', 'sent')`,
       [new Date(), id, ctx.shopId],
     );
-    if (!r.affectedRows) throw new ConflictException('This request is already finished');
+    if (!r.affectedRows)
+      throw new ConflictException('This request is already finished');
     await this.log(ctx, id, 'price_request.cancelled', {});
     return this.detail(ctx, id);
   }

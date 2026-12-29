@@ -150,14 +150,20 @@ export class BuyingPapersService implements OnModuleInit {
         {
           text: l.description as string,
           ...(Number(l.unitFactor ?? 1) > 1
-            ? { sub: `${l.unitFactor as number} ${(l.stockUnit as string) ?? 'pieces'} in one ${l.unitName as string}` }
+            ? {
+                sub: `${l.unitFactor as number} ${(l.stockUnit as string) ?? 'pieces'} in one ${l.unitName as string}`,
+              }
             : {}),
         },
         (l.supplierSku as string | null) ?? '',
         `${(l.unitQuantity ?? l.quantityOrdered) as number} ${((l.unitName ?? l.stockUnit) as string | null) ?? ''}`.trim(),
         rate(l.unitPrice ?? l.unitCost, currency),
         ...(discounted
-          ? [Number(l.discountPercent ?? 0) ? `${Number(l.discountPercent)}%` : '']
+          ? [
+              Number(l.discountPercent ?? 0)
+                ? `${Number(l.discountPercent)}%`
+                : '',
+            ]
           : []),
         money(l.lineTotal, currency).slice(4),
       ]),
@@ -227,7 +233,9 @@ export class BuyingPapersService implements OnModuleInit {
         {
           text: l.description as string,
           ...(Number(l.unitFactor) > 1
-            ? { sub: `${l.unitFactor as number} ${(l.stockUnit as string) ?? 'pieces'} in one ${l.unitName as string}` }
+            ? {
+                sub: `${l.unitFactor as number} ${(l.stockUnit as string) ?? 'pieces'} in one ${l.unitName as string}`,
+              }
             : {}),
         },
         `${l.quantity as number} ${((l.unitName ?? l.stockUnit) as string | null) ?? ''}`.trim(),
@@ -253,7 +261,14 @@ export class BuyingPapersService implements OnModuleInit {
     if (!p.email) throw new BadRequestException('An email address is needed');
     const key = createHash('sha256')
       .update(
-        [p.paper, p.id, p.supplierId, p.email, p.message ?? '', Math.floor(Date.now() / 60_000)].join('|'),
+        [
+          p.paper,
+          p.id,
+          p.supplierId,
+          p.email,
+          p.message ?? '',
+          Math.floor(Date.now() / 60_000),
+        ].join('|'),
       )
       .digest('hex')
       .slice(0, 40);

@@ -184,7 +184,9 @@ export class BuyingCatalogueService {
     const bank = ['iban', 'accountName', 'bankName', 'swift'] as const;
     await this.audit.logCtx(ctx, {
       action: bank.some(
-        (k) => clean[k] !== undefined && clean[k] !== ((before?.[k] as string | null) ?? null),
+        (k) =>
+          clean[k] !== undefined &&
+          clean[k] !== ((before?.[k] as string | null) ?? null),
       )
         ? 'supplier.bank_changed'
         : 'supplier.details_changed',
@@ -265,7 +267,13 @@ export class BuyingCatalogueService {
           Object.values(cols),
         );
       }
-      await this.link(conn, ctx.shopId, supplierId, dto.ingredientId, dto.supplierSku);
+      await this.link(
+        conn,
+        ctx.shopId,
+        supplierId,
+        dto.ingredientId,
+        dto.supplierSku,
+      );
     });
     await this.audit.logCtx(ctx, {
       action: 'supplier_price.saved',
@@ -354,7 +362,9 @@ export class BuyingCatalogueService {
     if (table.rows.length > 5000)
       throw new BadRequestException('A file may have 5,000 rows at most');
     const [items, units] = await Promise.all([
-      this.core.pool(`SELECT id, name FROM ingredient WHERE shopId = ?`, [ctx.shopId]),
+      this.core.pool(`SELECT id, name FROM ingredient WHERE shopId = ?`, [
+        ctx.shopId,
+      ]),
       this.core.pool(
         `SELECT ingredientId, name, factor FROM buyingunit WHERE shopId = ?`,
         [ctx.shopId],
@@ -369,7 +379,10 @@ export class BuyingCatalogueService {
     const problems: { row: number; text: string }[] = [];
     const good: (string | number | null)[][] = [];
     const skus = new Map<number, string | null>();
-    const newUnits = new Map<string, { ingredientId: number; name: string; factor: number }>();
+    const newUnits = new Map<
+      string,
+      { ingredientId: number; name: string; factor: number }
+    >();
     table.rows.forEach((r, i) => {
       const row = i + 2;
       const bad = (text: string) => problems.push({ row, text });
@@ -387,28 +400,50 @@ export class BuyingCatalogueService {
         const n = Number(v.replace(/,(?=\d{3}\b)/g, ''));
         return Number.isFinite(n) && n >= 0 && n <= max ? n : NaN;
       };
-      const price = (r['Price'] ?? '').trim() === '' ? NaN : num('Price', NaN, 100_000_000);
-      if (Number.isNaN(price)) return bad('The price is missing or not a number.');
+      const price =
+        (r['Price'] ?? '').trim() === '' ? NaN : num('Price', NaN, 100_000_000);
+      if (Number.isNaN(price))
+        return bad('The price is missing or not a number.');
       const unitName = (r['Unit'] ?? '').replace(/^'/, '').trim() || null;
       let factor = num('Pieces in unit', 1, 100_000);
       const min = num('From quantity', 1, 1_000_000);
       const discount = num('Discount %', 0, 100);
-      const lead = (r['Delivery days'] ?? '').trim() === '' ? null : num('Delivery days', 0, 365);
-      if (!Number.isInteger(factor) || factor < 1) return bad('"Pieces in unit" must be a whole number.');
-      if (!Number.isInteger(min) || min < 1) return bad('"From quantity" must be a whole number.');
-      if (Number.isNaN(discount)) return bad('The discount must be between 0 and 100.');
-      if (lead !== null && !Number.isInteger(lead)) return bad('"Delivery days" must be a whole number.');
+      const lead =
+        (r['Delivery days'] ?? '').trim() === ''
+          ? null
+          : num('Delivery days', 0, 365);
+      if (!Number.isInteger(factor) || factor < 1)
+        return bad('"Pieces in unit" must be a whole number.');
+      if (!Number.isInteger(min) || min < 1)
+        return bad('"From quantity" must be a whole number.');
+      if (Number.isNaN(discount))
+        return bad('The discount must be between 0 and 100.');
+      if (lead !== null && !Number.isInteger(lead))
+        return bad('"Delivery days" must be a whole number.');
       if (unitName) {
         const known = units.find(
-          (u) => u.ingredientId === ingredientId && key(u.name as string) === key(unitName),
+          (u) =>
+            u.ingredientId === ingredientId &&
+            key(u.name as string) === key(unitName),
         );
-        if (known && (r['Pieces in unit'] ?? '') === '') factor = known.factor as number;
+        if (known && (r['Pieces in unit'] ?? '') === '')
+          factor = known.factor as number;
         if (known && known.factor !== factor)
-          return bad(`"${unitName}" of this item holds ${known.factor as number}, not ${factor}.`);
-        if (!known) newUnits.set(`${ingredientId}|${key(unitName)}`, { ingredientId, name: unitName, factor });
-      } else if (factor !== 1) return bad('Give the unit a name, for example "box".');
-      const currency = (r['Currency'] ?? '').trim().toUpperCase() || supplier.currency;
-      if (!currency || !/^[A-Z]{3}$/.test(currency)) return bad('The currency is missing.');
+          return bad(
+            `"${unitName}" of this item holds ${known.factor as number}, not ${factor}.`,
+          );
+        if (!known)
+          newUnits.set(`${ingredientId}|${key(unitName)}`, {
+            ingredientId,
+            name: unitName,
+            factor,
+          });
+      } else if (factor !== 1)
+        return bad('Give the unit a name, for example "box".');
+      const currency =
+        (r['Currency'] ?? '').trim().toUpperCase() || supplier.currency;
+      if (!currency || !/^[A-Z]{3}$/.test(currency))
+        return bad('The currency is missing.');
       const day = (name: string) => (r[name] ?? '').trim() || null;
       const from = day('Valid from');
       const to = day('Valid to');
@@ -416,7 +451,10 @@ export class BuyingCatalogueService {
         if (d && !(/^\d{4}-\d{2}-\d{2}$/.test(d) && isRealDateKey(d)))
           return bad(`Write dates like 2026-12-31, not "${d}".`);
       if (r['Supplier code'] !== undefined)
-        skus.set(ingredientId, r['Supplier code'].replace(/^'/, '').slice(0, 191) || null);
+        skus.set(
+          ingredientId,
+          r['Supplier code'].replace(/^'/, '').slice(0, 191) || null,
+        );
       good.push([
         ctx.shopId,
         supplierId,
@@ -433,9 +471,15 @@ export class BuyingCatalogueService {
       ]);
     });
     if (!save || problems.length || !good.length)
-      return { rows: good.length, problems: problems.slice(0, 100), saved: false };
+      return {
+        rows: good.length,
+        problems: problems.slice(0, 100),
+        saved: false,
+      };
     await this.db.transaction(async (conn) => {
-      const ids = [...new Set(good.map((g) => g[2] as number))].sort((a, b) => a - b);
+      const ids = [...new Set(good.map((g) => g[2] as number))].sort(
+        (a, b) => a - b,
+      );
       await conn.query(
         `DELETE FROM supplierprice WHERE shopId = ? AND supplierId = ? AND ingredientId IN (${inList(ids)})`,
         [ctx.shopId, supplierId, ...ids],
@@ -467,7 +511,9 @@ export class BuyingCatalogueService {
 
   async item(ctx: TenantContext, ingredientId: number) {
     await this.core.assertOn(ctx.shopId);
-    const item = (await this.core.items(ctx.shopId, [ingredientId])).get(ingredientId)!;
+    const item = (await this.core.items(ctx.shopId, [ingredientId])).get(
+      ingredientId,
+    )!;
     const [units, choices, notes] = await Promise.all([
       this.core.pool(
         `SELECT id, name, factor FROM buyingunit WHERE shopId = ? AND ingredientId = ? ORDER BY factor`,
@@ -487,13 +533,43 @@ export class BuyingCatalogueService {
     };
   }
 
-  // Every unit of the shop, for the forms.
-  async units(ctx: TenantContext) {
+  // Everything the shop can buy, with its units, for the forms: ingredients and the stock
+  // of plain products.
+  async items(ctx: TenantContext) {
     await this.core.assertOn(ctx.shopId);
-    return this.core.pool(
-      `SELECT id, ingredientId, name, factor FROM buyingunit WHERE shopId = ? ORDER BY ingredientId, factor`,
-      [ctx.shopId],
-    );
+    const [items, units] = await Promise.all([
+      this.core.pool(
+        `SELECT i.id, i.name, i.unit, (i.shadowProductId IS NOT NULL OR i.shadowVariantId IS NOT NULL) AS product
+         FROM ingredient i
+         WHERE i.shopId = ? AND i.trackInventory = 1
+         ORDER BY i.name, i.id LIMIT 20000`,
+        [ctx.shopId],
+      ),
+      this.core.pool(
+        `SELECT id, ingredientId, name, factor FROM buyingunit WHERE shopId = ? ORDER BY factor`,
+        [ctx.shopId],
+      ),
+    ]);
+    const of = new Map<
+      number,
+      { id: number; name: string; factor: number }[]
+    >();
+    for (const u of units) {
+      const mine = of.get(u.ingredientId as number) ?? [];
+      mine.push({
+        id: u.id as number,
+        name: u.name as string,
+        factor: u.factor as number,
+      });
+      of.set(u.ingredientId as number, mine);
+    }
+    return items.map((i) => ({
+      id: i.id as number,
+      name: i.name as string,
+      unit: i.unit as string,
+      product: Boolean(i.product),
+      units: of.get(i.id as number) ?? [],
+    }));
   }
 
   async addUnit(ctx: TenantContext, ingredientId: number, dto: UnitDto) {
@@ -506,7 +582,9 @@ export class BuyingCatalogueService {
       );
     } catch (e) {
       if (isDuplicateKeyError(e))
-        throw new ConflictException('This item already has a unit with that name');
+        throw new ConflictException(
+          'This item already has a unit with that name',
+        );
       throw e;
     }
     await this.audit.logCtx(ctx, {
@@ -535,7 +613,11 @@ export class BuyingCatalogueService {
     return this.item(ctx, ingredientId);
   }
 
-  async savePolicy(ctx: TenantContext, ingredientId: number, dto: ItemPolicyDto) {
+  async savePolicy(
+    ctx: TenantContext,
+    ingredientId: number,
+    dto: ItemPolicyDto,
+  ) {
     await this.core.assertOn(ctx.shopId);
     await this.core.items(ctx.shopId, [ingredientId]);
     await this.db.execute(
@@ -553,7 +635,11 @@ export class BuyingCatalogueService {
   }
 
   // First choice first. The first one with a price is the default everywhere.
-  async orderSuppliers(ctx: TenantContext, ingredientId: number, ids: number[]) {
+  async orderSuppliers(
+    ctx: TenantContext,
+    ingredientId: number,
+    ids: number[],
+  ) {
     await this.core.assertOn(ctx.shopId);
     await this.core.items(ctx.shopId, [ingredientId]);
     const wanted = [...new Set(ids)];
@@ -583,7 +669,11 @@ export class BuyingCatalogueService {
 
   // ---- notes ----
 
-  async listNotes(ctx: TenantContext, supplierId?: number, items: number[] = []) {
+  async listNotes(
+    ctx: TenantContext,
+    supplierId?: number,
+    items: number[] = [],
+  ) {
     await this.core.assertOn(ctx.shopId);
     return this.core.notes(ctx.shopId, supplierId ?? null, items);
   }
@@ -591,8 +681,11 @@ export class BuyingCatalogueService {
   async addNote(ctx: TenantContext, dto: NoteDto) {
     await this.core.assertOn(ctx.shopId);
     if ((dto.supplierId === undefined) === (dto.ingredientId === undefined))
-      throw new BadRequestException('A note is about a supplier or about an item');
-    if (dto.supplierId) await this.suppliers.getOwned(ctx.shopId, dto.supplierId);
+      throw new BadRequestException(
+        'A note is about a supplier or about an item',
+      );
+    if (dto.supplierId)
+      await this.suppliers.getOwned(ctx.shopId, dto.supplierId);
     if (dto.ingredientId) await this.core.items(ctx.shopId, [dto.ingredientId]);
     await this.db.execute(
       `INSERT INTO buyingnote (shopId, supplierId, ingredientId, kind, text, createdByUserId) VALUES (?, ?, ?, ?, ?, ?)`,
@@ -625,10 +718,10 @@ export class BuyingCatalogueService {
       [id, ctx.shopId],
     );
     if (!note) throw new NotFoundException('Note not found');
-    await this.db.execute(`DELETE FROM buyingnote WHERE id = ? AND shopId = ?`, [
-      id,
-      ctx.shopId,
-    ]);
+    await this.db.execute(
+      `DELETE FROM buyingnote WHERE id = ? AND shopId = ?`,
+      [id, ctx.shopId],
+    );
     await this.audit.logCtx(ctx, {
       action: 'buying.note_removed',
       entityType: note.supplierId ? 'supplier' : 'ingredient',

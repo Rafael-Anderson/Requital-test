@@ -40,7 +40,9 @@ export class SupplierPaymentsService {
   private async assertPays(ctx: TenantContext) {
     await this.core.assertOn(ctx.shopId);
     if (ctx.role !== 'admin' && ctx.role !== 'manager')
-      throw new ForbiddenException('Only an admin or a manager records payments');
+      throw new ForbiddenException(
+        'Only an admin or a manager records payments',
+      );
   }
 
   async record(ctx: TenantContext, dto: PaymentDto) {
@@ -71,7 +73,12 @@ export class SupplierPaymentsService {
         )
       ).map((r) => r.id as number);
     }
-    const payments = await this.load(ctx.shopId, `p.id IN (${inList(made)})`, made, '');
+    const payments = await this.load(
+      ctx.shopId,
+      `p.id IN (${inList(made)})`,
+      made,
+      '',
+    );
     if (fresh)
       for (const p of payments)
         await this.audit.logCtx(ctx, {
@@ -90,7 +97,11 @@ export class SupplierPaymentsService {
   }
 
   // Empty: this key was used before.
-  private async write(conn: PoolConnection, ctx: TenantContext, dto: PaymentDto) {
+  private async write(
+    conn: PoolConnection,
+    ctx: TenantContext,
+    dto: PaymentDto,
+  ) {
     const wanted = dto.parts.map((p) => p.billId);
     if (dto.method === 'credit') wanted.push(dto.creditBillId!);
     const [bills] = await conn.query<Row[]>(
@@ -112,15 +123,21 @@ export class SupplierPaymentsService {
     // Paying bills, or a supplier paying back what a credit note says. Not both at once.
     const kinds = new Set(rows.map((r) => r.bill.kind as string));
     if (kinds.size > 1)
-      throw new BadRequestException('Record what you paid and what came back separately');
+      throw new BadRequestException(
+        'Record what you paid and what came back separately',
+      );
     const direction = kinds.has('credit') ? 'in' : 'out';
 
     for (const { bill, amount } of rows) {
       const no = bill.number as string;
       if (bill.status !== 'confirmed')
         throw new ConflictException(`${no} is not a confirmed bill`);
-      if (amount <= 0) throw new BadRequestException(`${no}: the amount is too small`);
-      const left = addMoney([Number(bill.total), -Number(bill.settled)], bill.currency as string);
+      if (amount <= 0)
+        throw new BadRequestException(`${no}: the amount is too small`);
+      const left = addMoney(
+        [Number(bill.total), -Number(bill.settled)],
+        bill.currency as string,
+      );
       if (amount > left)
         throw new ConflictException({
           statusCode: 409,
@@ -128,7 +145,8 @@ export class SupplierPaymentsService {
           message: `${no}: only ${left} ${bill.currency as string} is left to pay`,
         });
     }
-    if (direction === 'out') await this.assertChecked(conn, ctx, rows, dto.anyway);
+    if (direction === 'out')
+      await this.assertChecked(conn, ctx, rows, dto.anyway);
 
     let credit: Row | undefined;
     if (dto.method === 'credit') {
@@ -136,16 +154,23 @@ export class SupplierPaymentsService {
       if (!credit || credit.kind !== 'credit' || credit.status !== 'confirmed')
         throw new NotFoundException('Credit note not found');
       if (direction === 'in')
-        throw new BadRequestException('A credit note pays bills, not credit notes');
+        throw new BadRequestException(
+          'A credit note pays bills, not credit notes',
+        );
       if (
         rows.some(
-          (r) => r.bill.supplierId !== credit!.supplierId || r.bill.currency !== credit!.currency,
+          (r) =>
+            r.bill.supplierId !== credit!.supplierId ||
+            r.bill.currency !== credit!.currency,
         )
       )
         throw new BadRequestException(
           'A credit note can only pay bills of the same supplier in the same currency',
         );
-      const total = addMoney(rows.map((r) => r.amount), credit.currency as string);
+      const total = addMoney(
+        rows.map((r) => r.amount),
+        credit.currency as string,
+      );
       const left = addMoney(
         [Number(credit.total), -Number(credit.settled)],
         credit.currency as string,
@@ -164,7 +189,9 @@ export class SupplierPaymentsService {
     const out: number[] = [];
     for (const group of groups.values()) {
       const { supplierId, currency } = group[0].bill;
-      const outlets = new Set(group.map((r) => r.bill.outletId as number | null));
+      const outlets = new Set(
+        group.map((r) => r.bill.outletId as number | null),
+      );
       const [r] = await conn.query(
         `INSERT INTO supplierpayment (shopId, supplierId, outletId, number, batchKey, direction, method, creditBillId, paidOn, amount, currency, reference, note, createdByUserId)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -178,7 +205,10 @@ export class SupplierPaymentsService {
           dto.method,
           credit?.id ?? null,
           dto.paidOn,
-          addMoney(group.map((x) => x.amount), currency as string),
+          addMoney(
+            group.map((x) => x.amount),
+            currency as string,
+          ),
           currency,
           dto.reference?.trim() || null,
           dto.note?.trim() || null,
@@ -198,14 +228,21 @@ export class SupplierPaymentsService {
     return out;
   }
 
-  private async settle(conn: PoolConnection, shopId: number, billId: number, amount: number) {
+  private async settle(
+    conn: PoolConnection,
+    shopId: number,
+    billId: number,
+    amount: number,
+  ) {
     const [r] = await conn.query(
       `UPDATE supplierbill SET settled = settled + ?, updatedAt = ?
        WHERE id = ? AND shopId = ? AND settled + ? BETWEEN 0 AND total`,
       [amount, new Date(), billId, shopId, amount],
     );
     if (!(r as { affectedRows: number }).affectedRows)
-      throw new ConflictException('This bill was paid by somebody else in the meantime');
+      throw new ConflictException(
+        'This bill was paid by somebody else in the meantime',
+      );
   }
 
   // A bill that says Wait or Look is paid only when the person said so, and the difference
@@ -257,7 +294,8 @@ export class SupplierPaymentsService {
         );
         if (!parts.length) throw new NotFoundException('Payment not found');
         const billIds = parts.map((p) => p.billId as number);
-        if (parts[0].creditBillId) billIds.push(parts[0].creditBillId as number);
+        if (parts[0].creditBillId)
+          billIds.push(parts[0].creditBillId as number);
         await conn.query(
           `SELECT id FROM supplierbill WHERE shopId = ? AND id IN (${inList(billIds)}) ORDER BY id FOR UPDATE`,
           [ctx.shopId, ...billIds],
@@ -269,7 +307,12 @@ export class SupplierPaymentsService {
         if (!(r as { affectedRows: number }).affectedRows)
           throw new ConflictException('This payment is already void');
         for (const p of parts)
-          await this.settle(conn, ctx.shopId, p.billId as number, -Number(p.amount));
+          await this.settle(
+            conn,
+            ctx.shopId,
+            p.billId as number,
+            -Number(p.amount),
+          );
         if (parts[0].creditBillId)
           await this.settle(
             conn,
@@ -301,7 +344,12 @@ export class SupplierPaymentsService {
     return { payments: rows.slice(0, PAGE), more: rows.length > PAGE };
   }
 
-  private async load(shopId: number, where: string, params: unknown[], limit: string) {
+  private async load(
+    shopId: number,
+    where: string,
+    params: unknown[],
+    limit: string,
+  ) {
     const rows = await this.db.query<Row[]>(
       `SELECT p.*, DATE_FORMAT(p.paidOn, '%Y-%m-%d') AS day, s.name AS supplierName, u.name AS byName, c.number AS creditNumber
        FROM supplierpayment p JOIN supplier s ON s.id = p.supplierId
@@ -327,7 +375,7 @@ export class SupplierPaymentsService {
       method: p.method as string,
       creditNumber: (p.creditNumber as string | null) ?? null,
       paidOn: p.day as string,
-      amount: trimDecimal(p.amount as string)!,
+      amount: trimDecimal(p.amount as string),
       currency: p.currency as string,
       reference: (p.reference as string | null) ?? null,
       note: (p.note as string | null) ?? null,
@@ -340,7 +388,7 @@ export class SupplierPaymentsService {
           billId: x.billId as number,
           billNumber: x.number as string,
           supplierNumber: (x.supplierNumber as string | null) ?? null,
-          amount: trimDecimal(x.amount as string)!,
+          amount: trimDecimal(x.amount as string),
         })),
     }));
   }
@@ -358,7 +406,8 @@ export class SupplierPaymentsService {
        ORDER BY s.name, b.id`,
       [ctx.shopId, ...billIds],
     );
-    if (!rows.length) throw new BadRequestException('Nothing is left to pay on these bills');
+    if (!rows.length)
+      throw new BadRequestException('Nothing is left to pay on these bills');
     const groups = new Map<string, Row[]>();
     for (const r of rows) {
       const k = `${r.supplierId as number}|${r.currency as string}`;
@@ -371,7 +420,16 @@ export class SupplierPaymentsService {
     });
     return (
       UTF8_BOM +
-      toCsvLine(['Supplier', 'Account name', 'IBAN', 'SWIFT', 'Bank', 'Amount', 'Currency', 'Reference']) +
+      toCsvLine([
+        'Supplier',
+        'Account name',
+        'IBAN',
+        'SWIFT',
+        'Bank',
+        'Amount',
+        'Currency',
+        'Reference',
+      ]) +
       [...groups.values()]
         .map((g) =>
           toCsvLine([
@@ -386,7 +444,10 @@ export class SupplierPaymentsService {
             ),
             g[0].currency as string,
             safeCell(
-              g.map((r) => (r.supplierNumber ?? r.number) as string).join(' ').slice(0, 140),
+              g
+                .map((r) => (r.supplierNumber ?? r.number) as string)
+                .join(' ')
+                .slice(0, 140),
             ),
           ]),
         )

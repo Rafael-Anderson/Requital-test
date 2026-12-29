@@ -19,15 +19,12 @@ import {
   type PriceRow,
 } from './buying-rules';
 
-export type Exec = (
-  sql: string,
-  params: unknown[],
-) => Promise<RowDataPacket[]>;
+export type Exec = (sql: string, params: unknown[]) => Promise<RowDataPacket[]>;
 
 export const execOn =
   (conn: PoolConnection): Exec =>
   async (sql, params) => {
-    const [rows] = await conn.query<RowDataPacket[]>(sql, params as never[]);
+    const [rows] = await conn.query<RowDataPacket[]>(sql, params);
     return rows;
   };
 
@@ -164,9 +161,12 @@ export class BuyingCoreService {
     const [rows] = await conn.query<RowDataPacket[]>(
       `SELECT LAST_INSERT_ID() AS seq`,
     );
-    const prefix = { request: 'PR', agreement: 'AG', bill: 'BILL', payment: 'PAY' }[
-      kind
-    ];
+    const prefix = {
+      request: 'PR',
+      agreement: 'AG',
+      bill: 'BILL',
+      payment: 'PAY',
+    }[kind];
     return `${prefix}-${String(rows[0].seq).padStart(4, '0')}`;
   }
 
@@ -187,7 +187,11 @@ export class BuyingCoreService {
   }
 
   // Notes somebody wrote on a supplier or an item. A blocking one stops new orders.
-  async notes(shopId: number, supplierId: number | null, ingredientIds: number[]) {
+  async notes(
+    shopId: number,
+    supplierId: number | null,
+    ingredientIds: number[],
+  ) {
     const rows = await this.pool(
       `SELECT n.id, n.kind, n.text, n.supplierId, n.ingredientId, COALESCE(i.name, s.name) AS about
        FROM buyingnote n
@@ -237,19 +241,24 @@ export class BuyingCoreService {
        WHERE i.shopId = ? AND i.id IN (${inList(ids)})`,
       [shopId, ...ids],
     );
-    if (rows.length !== ids.length) throw new NotFoundException('Item not found');
+    if (rows.length !== ids.length)
+      throw new NotFoundException('Item not found');
     return new Map(rows.map((r) => [r.id as number, r]));
   }
 
   async unitsById(shopId: number, unitIds: number[], exec = this.pool) {
     const ids = [...new Set(unitIds)];
     if (!ids.length)
-      return new Map<number, { ingredientId: number; name: string; factor: number }>();
+      return new Map<
+        number,
+        { ingredientId: number; name: string; factor: number }
+      >();
     const rows = await exec(
       `SELECT id, ingredientId, name, factor FROM buyingunit WHERE shopId = ? AND id IN (${inList(ids)})`,
       [shopId, ...ids],
     );
-    if (rows.length !== ids.length) throw new NotFoundException('Unit not found');
+    if (rows.length !== ids.length)
+      throw new NotFoundException('Unit not found');
     return new Map(
       rows.map((r) => [
         r.id as number,
@@ -287,7 +296,14 @@ export class BuyingCoreService {
         )
       ).map((r) => [r.ingredientId as number, r]),
     );
-    const agreed = await this.agreedPrices(shopId, supplierId, currency, wanted, day, exec);
+    const agreed = await this.agreedPrices(
+      shopId,
+      supplierId,
+      currency,
+      wanted,
+      day,
+      exec,
+    );
 
     return wanted.map((w, i) => {
       const item = items.get(w.ingredientId)!;
@@ -317,8 +333,14 @@ export class BuyingCoreService {
         );
       const unitPrice = Math.round(price * 10_000) / 10_000;
       const discountPercent =
-        w.discountPercent ?? (w.price === undefined ? (list?.discountPercent ?? 0) : 0);
-      const lineTotal = lineMoney(w.quantity, unitPrice, discountPercent, currency);
+        w.discountPercent ??
+        (w.price === undefined ? (list?.discountPercent ?? 0) : 0);
+      const lineTotal = lineMoney(
+        w.quantity,
+        unitPrice,
+        discountPercent,
+        currency,
+      );
       const taxRate = w.taxRate ?? null;
       return {
         ingredientId: w.ingredientId,
@@ -327,7 +349,8 @@ export class BuyingCoreService {
           (item.variantProductId as number | null) ??
           null,
         variantId: (item.shadowVariantId as number | null) ?? null,
-        supplierSku: w.supplierSku ?? (known?.supplierSku as string | null) ?? null,
+        supplierSku:
+          w.supplierSku ?? (known?.supplierSku as string | null) ?? null,
         description: (w.description ?? (item.name as string)).slice(0, 255),
         quantity: stockQuantity,
         unitCost: netPrice(unitPrice / unit.factor, discountPercent),
@@ -338,7 +361,8 @@ export class BuyingCoreService {
         unitPrice,
         discountPercent,
         taxRate,
-        taxAmount: taxRate === null ? null : taxOn(lineTotal, taxRate, currency),
+        taxAmount:
+          taxRate === null ? null : taxOn(lineTotal, taxRate, currency),
         billPolicy:
           (item.billPolicy as BillPolicy | null) ?? settings.billPolicy,
         agreementLineId: deal?.id ?? null,
@@ -347,7 +371,9 @@ export class BuyingCoreService {
   }
 
   // Every line with its unit filled in: the one picked, the one copied, or the stock unit.
-  async withUnits<T extends Pick<WantedLine, 'ingredientId' | 'unitId' | 'unit'>>(
+  async withUnits<
+    T extends Pick<WantedLine, 'ingredientId' | 'unitId' | 'unit'>,
+  >(
     shopId: number,
     lines: T[],
     exec = this.pool,
@@ -407,7 +433,8 @@ export class BuyingCoreService {
       const { factor } = w.unit;
       out.set(i, {
         id: row.id as number,
-        price: w.price ?? (Number(row.price) / (row.unitFactor as number)) * factor,
+        price:
+          w.price ?? (Number(row.price) / (row.unitFactor as number)) * factor,
       });
     });
     return out;
@@ -441,7 +468,9 @@ export class BuyingCoreService {
         .map((l) => {
           const p = pickPrice(
             prices.filter(
-              (x) => x.ingredientId === need.ingredientId && x.supplierId === l.supplierId,
+              (x) =>
+                x.ingredientId === need.ingredientId &&
+                x.supplierId === l.supplierId,
             ),
             { stockQuantity: Math.max(1, need.quantity), day },
           );
@@ -454,7 +483,9 @@ export class BuyingCoreService {
               : l.unitCost === null
                 ? null
                 : Number(l.unitCost),
-            currency: p?.currency ?? (l.unitCost === null ? null : (l.currency as string | null)),
+            currency:
+              p?.currency ??
+              (l.unitCost === null ? null : (l.currency as string | null)),
             unitName: p?.unitName ?? null,
             unitFactor: p?.unitFactor ?? 1,
             minOrderQty: (l.minOrderQty as number | null) ?? null,
@@ -472,7 +503,9 @@ export class BuyingCoreService {
         (a, b) =>
           (a.position ?? far) - (b.position ?? far) ||
           Number(a.cost === null) - Number(b.cost === null) ||
-          (oneCurrency && a.cost !== null && b.cost !== null ? a.cost - b.cost : 0) ||
+          (oneCurrency && a.cost !== null && b.cost !== null
+            ? a.cost - b.cost
+            : 0) ||
           (a.leadTimeDays ?? far) - (b.leadTimeDays ?? far) ||
           a.supplierId - b.supplierId,
       );
@@ -500,7 +533,9 @@ export function orderTotals(lines: ResolvedLine[], currency: string) {
     lines.map((l) => l.lineTotal),
     currency,
   );
-  const known = lines.filter((l) => l.taxAmount !== null && l.taxAmount !== undefined);
+  const known = lines.filter(
+    (l) => l.taxAmount !== null && l.taxAmount !== undefined,
+  );
   // Tax on some lines only: the rest is not known, so there is no total tax.
   const taxTotal =
     known.length === lines.length && lines.length > 0

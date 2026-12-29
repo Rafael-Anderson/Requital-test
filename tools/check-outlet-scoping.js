@@ -57,6 +57,13 @@ const ALLOWLIST = [
   "orders/orders.service.ts:justPaid",
   // Private read after PosAccessService.outlet, and it matches shopId too.
   "pos/pos-shifts.service.ts:tillsOf",
+  // The branch check itself, and private reads with the outlet its callers took from the signed-in
+  // person or from a paper of this shop. All of them match shopId too.
+  "buying/buying-papers.service.ts:shopHead",
+  "buying/supplier-bills.service.ts:assertBranch",
+  "buying/supplier-bills.service.ts:openLines",
+  // The checker reads a call in save() as a method; save() finds the outlet by its id and the shop's id.
+  "buying/supplier-bills.service.ts:isOutletPinned",
   // The outlet comes from the locked bill or order, never from the request; it is the check.
   "pos/pos-shifts.service.ts:hold",
   // Locks the tables of an outlet its callers already resolved (the bill's or the table's own), and matches shopId too.

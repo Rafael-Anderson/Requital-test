@@ -9,7 +9,7 @@ import { BranchRolesService } from '../branch-roles/branch-roles.service';
 import { ProductsService } from '../products/products.service';
 import { PurchaseOrdersService } from './purchase-orders.service';
 import type { ResolvedLine } from './purchase-orders.service';
-import { lineAmount, sumAmounts } from './purchase-order-rules';
+import { lineAmount } from './purchase-order-rules';
 import {
   applyMinOrderQty,
   baseOrderQuantity,

@@ -76,7 +76,10 @@ export class BuyingController {
   ) {}
 
   @Get('overview')
-  overview(@CurrentUser() ctx: TenantContext, @Query() q: ListByOutletQueryDto) {
+  overview(
+    @CurrentUser() ctx: TenantContext,
+    @Query() q: ListByOutletQueryDto,
+  ) {
     return this.insights.overview(ctx, q.outletId);
   }
 
@@ -88,14 +91,20 @@ export class BuyingController {
   // The amount above which an order needs a yes is the owner's to set.
   @Roles('admin')
   @Patch('settings')
-  saveSettings(@CurrentUser() ctx: TenantContext, @Body() dto: BuyingSettingsDto) {
+  saveSettings(
+    @CurrentUser() ctx: TenantContext,
+    @Body() dto: BuyingSettingsDto,
+  ) {
     return this.catalogue.saveSettings(ctx, dto);
   }
 
   // ---- suppliers ----
 
   @Get('suppliers/:id')
-  supplier(@CurrentUser() ctx: TenantContext, @Param('id', ParseIntPipe) id: number) {
+  supplier(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
     return this.catalogue.supplier(ctx, id);
   }
 
@@ -110,7 +119,10 @@ export class BuyingController {
   }
 
   @Get('suppliers/:id/score')
-  score(@CurrentUser() ctx: TenantContext, @Param('id', ParseIntPipe) id: number) {
+  score(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
     return this.insights.score(ctx, id);
   }
 
@@ -154,7 +166,10 @@ export class BuyingController {
   ) {
     const csv = await this.catalogue.exportPrices(ctx, id);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="supplier-prices.csv"');
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="supplier-prices.csv"',
+    );
     return csv;
   }
 
@@ -175,13 +190,16 @@ export class BuyingController {
 
   // ---- items ----
 
-  @Get('units')
-  units(@CurrentUser() ctx: TenantContext) {
-    return this.catalogue.units(ctx);
+  @Get('items')
+  items(@CurrentUser() ctx: TenantContext) {
+    return this.catalogue.items(ctx);
   }
 
   @Get('items/:id')
-  item(@CurrentUser() ctx: TenantContext, @Param('id', ParseIntPipe) id: number) {
+  item(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
     return this.catalogue.item(ctx, id);
   }
 
@@ -229,7 +247,11 @@ export class BuyingController {
 
   @Get('notes')
   notes(@CurrentUser() ctx: TenantContext, @Query() q: NotesQueryDto) {
-    return this.catalogue.listNotes(ctx, q.supplierId, q.items?.split(',').map(Number));
+    return this.catalogue.listNotes(
+      ctx,
+      q.supplierId,
+      q.items?.split(',').map(Number),
+    );
   }
 
   @Roles('admin', 'manager')
@@ -240,24 +262,36 @@ export class BuyingController {
 
   @Roles('admin', 'manager')
   @Delete('notes/:id')
-  removeNote(@CurrentUser() ctx: TenantContext, @Param('id', ParseIntPipe) id: number) {
+  removeNote(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
     return this.catalogue.removeNote(ctx, id);
   }
 
   // ---- asking for prices ----
 
   @Get('requests')
-  listRequests(@CurrentUser() ctx: TenantContext, @Query() q: ListByOutletQueryDto) {
+  listRequests(
+    @CurrentUser() ctx: TenantContext,
+    @Query() q: ListByOutletQueryDto,
+  ) {
     return this.requests.list(ctx, q);
   }
 
   @Post('requests')
-  createRequest(@CurrentUser() ctx: TenantContext, @Body() dto: PriceRequestDto) {
+  createRequest(
+    @CurrentUser() ctx: TenantContext,
+    @Body() dto: PriceRequestDto,
+  ) {
     return this.requests.save(ctx, dto);
   }
 
   @Get('requests/:id')
-  request(@CurrentUser() ctx: TenantContext, @Param('id', ParseIntPipe) id: number) {
+  request(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
     return this.requests.detail(ctx, id);
   }
 
@@ -272,7 +306,10 @@ export class BuyingController {
 
   @HttpCode(200)
   @Post('requests/:id/cancel')
-  cancelRequest(@CurrentUser() ctx: TenantContext, @Param('id', ParseIntPipe) id: number) {
+  cancelRequest(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
     return this.requests.cancel(ctx, id);
   }
 
@@ -320,7 +357,10 @@ export class BuyingController {
   // ---- one purchase ----
 
   @Get('orders/:id')
-  purchase(@CurrentUser() ctx: TenantContext, @Param('id', ParseIntPipe) id: number) {
+  purchase(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
     return this.purchases.detail(ctx, id);
   }
 
@@ -368,7 +408,10 @@ export class BuyingController {
 
   @Get('orders/:id/pdf')
   @Header('Cache-Control', 'no-store')
-  async orderPdf(@CurrentUser() ctx: TenantContext, @Param('id', ParseIntPipe) id: number) {
+  async orderPdf(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
     return paper(await this.purchases.pdf(ctx, id));
   }
 
@@ -415,20 +458,29 @@ export class BuyingController {
   // ---- agreements and templates ----
 
   @Get('agreements')
-  agreements(@CurrentUser() ctx: TenantContext, @Query() q: ListByOutletQueryDto) {
+  agreements(
+    @CurrentUser() ctx: TenantContext,
+    @Query() q: ListByOutletQueryDto,
+  ) {
     return this.plans.agreements(ctx, q.supplierId);
   }
 
   @Roles('admin', 'manager')
   @Post('agreements')
-  createAgreement(@CurrentUser() ctx: TenantContext, @Body() dto: AgreementDto) {
+  createAgreement(
+    @CurrentUser() ctx: TenantContext,
+    @Body() dto: AgreementDto,
+  ) {
     return this.plans.createAgreement(ctx, dto);
   }
 
   @Roles('admin', 'manager')
   @HttpCode(200)
   @Post('agreements/:id/end')
-  endAgreement(@CurrentUser() ctx: TenantContext, @Param('id', ParseIntPipe) id: number) {
+  endAgreement(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
     return this.plans.endAgreement(ctx, id);
   }
 
@@ -464,7 +516,10 @@ export class BuyingController {
 
   @Roles('admin', 'manager')
   @Delete('templates/:id')
-  removeTemplate(@CurrentUser() ctx: TenantContext, @Param('id', ParseIntPipe) id: number) {
+  removeTemplate(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
     return this.plans.removeTemplate(ctx, id);
   }
 
@@ -485,14 +540,20 @@ export class BuyingController {
   }
 
   @Post('suggestions/orders')
-  orderSuggested(@CurrentUser() ctx: TenantContext, @Body() dto: SuggestedOrdersDto) {
+  orderSuggested(
+    @CurrentUser() ctx: TenantContext,
+    @Body() dto: SuggestedOrdersDto,
+  ) {
     return this.insights.order(ctx, dto);
   }
 
   // ---- complaints ----
 
   @Get('complaints')
-  complaints(@CurrentUser() ctx: TenantContext, @Query() q: ListByOutletQueryDto) {
+  complaints(
+    @CurrentUser() ctx: TenantContext,
+    @Query() q: ListByOutletQueryDto,
+  ) {
     return this.insights.complaints(ctx, q.supplierId);
   }
 
@@ -521,7 +582,10 @@ export class BuyingController {
   @Header('X-Content-Type-Options', 'nosniff')
   @Header('Content-Security-Policy', "default-src 'none'; sandbox")
   @Header('Cross-Origin-Resource-Policy', 'same-site')
-  async photo(@CurrentUser() ctx: TenantContext, @Param('id', ParseIntPipe) id: number) {
+  async photo(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
     const f = await this.insights.photo(ctx, id);
     return new StreamableFile(f.bytes, { type: f.type });
   }

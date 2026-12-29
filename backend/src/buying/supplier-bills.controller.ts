@@ -74,7 +74,10 @@ export class SupplierBillsController {
   @Header('X-Content-Type-Options', 'nosniff')
   @Header('Content-Security-Policy', "default-src 'none'; sandbox")
   @Header('Cross-Origin-Resource-Policy', 'same-site')
-  async file(@CurrentUser() ctx: TenantContext, @Param('id', ParseIntPipe) id: number) {
+  async file(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
     const f = await this.bills.file(ctx, id);
     return new StreamableFile(f.bytes, { type: f.type });
   }
@@ -85,7 +88,10 @@ export class SupplierBillsController {
   }
 
   @Get('bills/:id')
-  detail(@CurrentUser() ctx: TenantContext, @Param('id', ParseIntPipe) id: number) {
+  detail(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
     return this.bills.detail(ctx, id);
   }
 
@@ -133,7 +139,10 @@ export class SupplierBillsController {
 
   @Roles('admin', 'manager')
   @Get('payments')
-  listPayments(@CurrentUser() ctx: TenantContext, @Query() q: ListPaymentsQueryDto) {
+  listPayments(
+    @CurrentUser() ctx: TenantContext,
+    @Query() q: ListPaymentsQueryDto,
+  ) {
     return this.payments.list(ctx, q);
   }
 
@@ -150,9 +159,15 @@ export class SupplierBillsController {
     @Query() q: BankListQueryDto,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const csv = await this.payments.bankList(ctx, q.bills.split(',').map(Number));
+    const csv = await this.payments.bankList(
+      ctx,
+      q.bills.split(',').map(Number),
+    );
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="supplier-payments.csv"');
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="supplier-payments.csv"',
+    );
     res.setHeader('Cache-Control', 'no-store');
     return csv;
   }

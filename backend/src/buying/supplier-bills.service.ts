@@ -21,7 +21,12 @@ import { normaliseScanUpload } from '../scan/scan-document';
 import { ScanService } from '../scan/scan.service';
 import { ScanSettingsService } from '../scan/scan-settings.service';
 import { findBestMatches } from '../scan/fuzzy-match';
-import { BuyingCoreService, execOn, inList, type Exec } from './buying-core.service';
+import {
+  BuyingCoreService,
+  execOn,
+  inList,
+  type Exec,
+} from './buying-core.service';
 import { assertDays } from './buying-catalogue.service';
 import {
   addDays,
@@ -40,13 +45,7 @@ import type { BillDto, ListBillsQueryDto } from './buying.dto';
 
 type Row = RowDataPacket;
 export type BillState =
-  | 'draft'
-  | 'void'
-  | 'pay'
-  | 'wait'
-  | 'look'
-  | 'paid'
-  | 'credit';
+  'draft' | 'void' | 'pay' | 'wait' | 'look' | 'paid' | 'credit';
 
 export interface BillCheck {
   state: BillState;
@@ -58,7 +57,8 @@ export interface BillCheck {
 export const hashOf = (problems: Problem[]) =>
   createHash('sha256').update(problemsKey(problems)).digest('hex');
 
-const pays = (ctx: TenantContext) => ctx.role === 'admin' || ctx.role === 'manager';
+const pays = (ctx: TenantContext) =>
+  ctx.role === 'admin' || ctx.role === 'manager';
 const DATES = `DATE_FORMAT(b.billDate, '%Y-%m-%d') AS billDay, DATE_FORMAT(b.dueDate, '%Y-%m-%d') AS dueDay`;
 const PAGE = 50;
 
@@ -116,7 +116,9 @@ export class SupplierBillsService {
     exec: Exec = this.core.pool,
   ): Promise<Map<number, BillCheck>> {
     const out = new Map<number, BillCheck>();
-    const ids = bills.filter((b) => b.kind === 'bill').map((b) => b.id as number);
+    const ids = bills
+      .filter((b) => b.kind === 'bill')
+      .map((b) => b.id as number);
     const lines = ids.length
       ? await exec(
           `SELECT bl.billId, bl.poLineId, bl.stockQuantity, bl.unitPrice, bl.quantity,
@@ -143,12 +145,21 @@ export class SupplierBillsService {
     for (const b of bills) {
       const total = Number(b.total);
       if (b.status !== 'confirmed' && b.status !== 'draft') {
-        out.set(b.id as number, { state: 'void', needsLook: false, problems: [] });
+        out.set(b.id as number, {
+          state: 'void',
+          needsLook: false,
+          problems: [],
+        });
         continue;
       }
       if (b.kind === 'credit') {
         out.set(b.id as number, {
-          state: b.status === 'draft' ? 'draft' : Number(b.settled) >= total ? 'paid' : 'credit',
+          state:
+            b.status === 'draft'
+              ? 'draft'
+              : Number(b.settled) >= total
+                ? 'paid'
+                : 'credit',
           needsLook: false,
           problems: [],
         });
@@ -166,10 +177,12 @@ export class SupplierBillsService {
             (x) =>
               x.kind === 'credit' ||
               at(x.confirmedAt) < at(b.confirmedAt) ||
-              (at(x.confirmedAt) === at(b.confirmedAt) && (x.billId as number) < (b.id as number)),
+              (at(x.confirmedAt) === at(b.confirmedAt) &&
+                (x.billId as number) < (b.id as number)),
           )
           .reduce(
-            (s, x) => s + (x.kind === 'credit' ? -1 : 1) * (x.stockQuantity as number),
+            (s, x) =>
+              s + (x.kind === 'credit' ? -1 : 1) * (x.stockQuantity as number),
             0,
           );
         group.forEach((l, i) => {
@@ -186,8 +199,10 @@ export class SupplierBillsService {
               orderPrice:
                 l.orderUnitPrice === null
                   ? Number(l.unitCost)
-                  : netPrice(Number(l.orderUnitPrice), Number(l.discountPercent ?? 0)) /
-                    ((l.unitFactor as number | null) ?? 1),
+                  : netPrice(
+                      Number(l.orderUnitPrice),
+                      Number(l.discountPercent ?? 0),
+                    ) / ((l.unitFactor as number | null) ?? 1),
               billPrice: Number(l.unitPrice) / factor,
             },
             settings.priceTolerancePercent,
@@ -228,10 +243,10 @@ export class SupplierBillsService {
       billDate: b.billDay as string,
       dueDate: (b.dueDay as string | null) ?? null,
       currency: b.currency as string,
-      subtotal: trimDecimal(b.subtotal as string)!,
-      taxTotal: trimDecimal(b.taxTotal as string)!,
-      total: trimDecimal(b.total as string)!,
-      settled: trimDecimal(b.settled as string)!,
+      subtotal: trimDecimal(b.subtotal as string),
+      taxTotal: trimDecimal(b.taxTotal as string),
+      total: trimDecimal(b.total as string),
+      settled: trimDecimal(b.settled as string),
       left: String(addMoney([total, -Number(b.settled)], b.currency as string)),
       ...c,
     };
@@ -247,7 +262,11 @@ export class SupplierBillsService {
     const outletId = isOutletPinned(ctx) ? ctx.outletId! : q.outletId;
     if (outletId) {
       if (isOutletPinned(ctx))
-        await this.branchRoles.assertPermission(ctx, outletId, 'purchase_orders.view');
+        await this.branchRoles.assertPermission(
+          ctx,
+          outletId,
+          'purchase_orders.view',
+        );
       where.push('b.outletId = ?');
       params.push(outletId);
     }
@@ -257,14 +276,18 @@ export class SupplierBillsService {
     }
     if (q.q?.trim()) {
       const like = `%${q.q.trim().replace(/[\\%_]/g, '\\$&')}%`;
-      where.push('(b.number LIKE ? OR b.supplierNumber LIKE ? OR s.name LIKE ?)');
+      where.push(
+        '(b.number LIKE ? OR b.supplierNumber LIKE ? OR s.name LIKE ?)',
+      );
       params.push(like, like, like);
     }
     if (show === 'draft') where.push(`b.status = 'draft'`);
     if (show === 'open')
       where.push(`b.status = 'confirmed' AND b.settled < b.total`);
     if (show === 'done')
-      where.push(`(b.status = 'void' OR (b.status = 'confirmed' AND b.settled >= b.total))`);
+      where.push(
+        `(b.status = 'void' OR (b.status = 'confirmed' AND b.settled >= b.total))`,
+      );
     // The check is not in the database, so the list to look at is narrowed first: bills
     // for an order, open ones and those of the last half year.
     if (show === 'look')
@@ -295,13 +318,14 @@ export class SupplierBillsService {
 
   async detail(ctx: TenantContext, id: number) {
     const b = await this.own(ctx, id, 'purchase_orders.view');
-    const [supplier, lines, files, payments, users, checks] = await Promise.all([
-      this.db.query<Row[]>(
-        `SELECT s.name, s.status, d.paymentDays FROM supplier s LEFT JOIN supplierdetail d ON d.supplierId = s.id WHERE s.id = ? AND s.shopId = ?`,
-        [b.supplierId, ctx.shopId],
-      ),
-      this.db.query<Row[]>(
-        `SELECT bl.*, po.poNumber, l.quantityOrdered, l.quantityReceived, l.unitFactor AS orderFactor,
+    const [supplier, lines, files, payments, users, checks] = await Promise.all(
+      [
+        this.db.query<Row[]>(
+          `SELECT s.name, s.status, d.paymentDays FROM supplier s LEFT JOIN supplierdetail d ON d.supplierId = s.id WHERE s.id = ? AND s.shopId = ?`,
+          [b.supplierId, ctx.shopId],
+        ),
+        this.db.query<Row[]>(
+          `SELECT bl.*, po.poNumber, l.quantityOrdered, l.quantityReceived, l.unitFactor AS orderFactor,
                 l.unitCost AS orderUnitCost, l.unitPrice AS orderUnitPrice, l.discountPercent AS orderDiscount, l.lineTotal AS orderLineTotal,
                 (SELECT COALESCE(SUM(IF(x.kind = 'credit', -1, 1) * xl.stockQuantity), 0) FROM supplierbillline xl JOIN supplierbill x ON x.id = xl.billId
                   WHERE xl.poLineId = bl.poLineId AND x.status = 'confirmed') AS billedAll,
@@ -311,36 +335,47 @@ export class SupplierBillsService {
          LEFT JOIN purchaseorder po ON po.id = bl.poId
          LEFT JOIN ingredient i ON i.id = bl.ingredientId
          WHERE bl.billId = ? AND bl.shopId = ? ORDER BY bl.id`,
-        [id, ctx.shopId],
-      ),
-      this.db.query<Row[]>(
-        `SELECT id, name, createdAt, fileKey LIKE '%.pdf' AS isPdf FROM supplierbillfile WHERE billId = ? AND shopId = ? ORDER BY id`,
-        [id, ctx.shopId],
-      ),
-      this.db.query<Row[]>(
-        `SELECT p.id, p.number, p.method, p.direction, DATE_FORMAT(p.paidOn, '%Y-%m-%d') AS paidOn, p.reference, pp.amount
+          [id, ctx.shopId],
+        ),
+        this.db.query<Row[]>(
+          `SELECT id, name, createdAt, fileKey LIKE '%.pdf' AS isPdf FROM supplierbillfile WHERE billId = ? AND shopId = ? ORDER BY id`,
+          [id, ctx.shopId],
+        ),
+        this.db.query<Row[]>(
+          `SELECT p.id, p.number, p.method, p.direction, DATE_FORMAT(p.paidOn, '%Y-%m-%d') AS paidOn, p.reference, pp.amount
          FROM supplierpaymentpart pp JOIN supplierpayment p ON p.id = pp.paymentId
          WHERE (pp.billId = ? OR p.creditBillId = ?) AND pp.shopId = ? AND p.voidedAt IS NULL ORDER BY p.id`,
-        [id, id, ctx.shopId],
-      ),
-      this.db.query<Row[]>(`SELECT id, name FROM user WHERE shopId = ? AND id IN (?, ?, ?)`, [
-        ctx.shopId,
-        b.createdByUserId,
-        b.confirmedByUserId,
-        b.lookedByUserId,
-      ]),
-      this.checks(ctx.shopId, [b]),
-    ]);
+          [id, id, ctx.shopId],
+        ),
+        this.db.query<Row[]>(
+          `SELECT id, name FROM user WHERE shopId = ? AND id IN (?, ?, ?)`,
+          [
+            ctx.shopId,
+            b.createdByUserId,
+            b.confirmedByUserId,
+            b.lookedByUserId,
+          ],
+        ),
+        this.checks(ctx.shopId, [b]),
+      ],
+    );
     const name = (u: unknown) =>
       (users.find((x) => x.id === u)?.name as string | undefined) ?? null;
     return {
-      ...this.shape({ ...b, supplierName: supplier[0]?.name } as Row, checks.get(id)!),
+      ...this.shape(
+        { ...b, supplierName: supplier[0]?.name as string },
+        checks.get(id)!,
+      ),
       note: (b.note as string | null) ?? null,
       createdBy: name(b.createdByUserId),
       confirmedBy: name(b.confirmedByUserId),
       confirmedAt: b.confirmedAt as Date | null,
       looked: b.lookedAt
-        ? { by: name(b.lookedByUserId), at: b.lookedAt as Date, note: b.lookedNote as string | null }
+        ? {
+            by: name(b.lookedByUserId),
+            at: b.lookedAt as Date,
+            note: b.lookedNote as string | null,
+          }
         : null,
       voidReason: (b.voidReason as string | null) ?? null,
       lines: lines.map((l) => ({
@@ -351,15 +386,15 @@ export class SupplierBillsService {
         ingredientId: (l.ingredientId as number | null) ?? null,
         category: (l.category as string | null) ?? null,
         description: l.description as string,
-        quantity: trimDecimal(l.quantity as string)!,
+        quantity: trimDecimal(l.quantity as string),
         unitName: (l.unitName as string | null) ?? null,
         stockUnit: (l.stockUnit as string | null) ?? null,
         stockQuantity: (l.stockQuantity as number | null) ?? null,
-        unitPrice: trimDecimal(l.unitPrice as string)!,
-        lineTotal: trimDecimal(l.lineTotal as string)!,
+        unitPrice: trimDecimal(l.unitPrice as string),
+        lineTotal: trimDecimal(l.lineTotal as string),
         taxKind: l.taxKind as string,
-        taxRate: trimDecimal(l.taxRate as string)!,
-        taxAmount: trimDecimal(l.taxAmount as string)!,
+        taxRate: trimDecimal(l.taxRate as string),
+        taxAmount: trimDecimal(l.taxAmount as string),
         // The three numbers next to each other, in stock units.
         ...(l.poLineId === null
           ? {}
@@ -369,9 +404,14 @@ export class SupplierBillsService {
                 received: l.quantityReceived as number,
                 billed:
                   Number(l.billedAll) +
-                  (b.status === 'draft' && b.kind === 'bill' ? (l.stockQuantity as number) : 0),
+                  (b.status === 'draft' && b.kind === 'bill'
+                    ? (l.stockQuantity as number)
+                    : 0),
                 orderPrice: String(
-                  orderPriceFor(l, Number(l.stockQuantity) / Number(l.quantity)),
+                  orderPriceFor(
+                    l,
+                    Number(l.stockQuantity) / Number(l.quantity),
+                  ),
                 ),
               },
             }),
@@ -382,7 +422,10 @@ export class SupplierBillsService {
         isPdf: Boolean(f.isPdf),
         createdAt: f.createdAt as Date,
       })),
-      payments: payments.map((p) => ({ ...p, amount: trimDecimal(p.amount as string) })),
+      payments: payments.map((p) => ({
+        ...p,
+        amount: trimDecimal(p.amount as string),
+      })),
       mayPay: pays(ctx),
     };
   }
@@ -404,7 +447,10 @@ export class SupplierBillsService {
     return {
       bills: rows.map((b) => this.shape(b, checks.get(b.id as number)!)),
       lines: new Map(
-        lines.map((l) => [l.poLineId as number, { quantity: Number(l.quantity) }]),
+        lines.map((l) => [
+          l.poLineId as number,
+          { quantity: Number(l.quantity) },
+        ]),
       ),
     };
   }
@@ -415,7 +461,11 @@ export class SupplierBillsService {
     await this.suppliers.getOwned(ctx.shopId, supplierId);
     const pinned = isOutletPinned(ctx) ? ctx.outletId! : null;
     if (pinned)
-      await this.branchRoles.assertPermission(ctx, pinned, 'purchase_orders.view');
+      await this.branchRoles.assertPermission(
+        ctx,
+        pinned,
+        'purchase_orders.view',
+      );
     const rows = await this.openLines(ctx.shopId, supplierId, pinned, poId);
     return rows.filter((r) => r.toBill > 0 || poId);
   }
@@ -435,7 +485,12 @@ export class SupplierBillsService {
        WHERE po.shopId = ? AND po.supplierId = ? AND po.status IN ('sent', 'partially_received', 'received')
          ${outletId ? 'AND po.outletId = ?' : ''} ${poId ? 'AND po.id = ?' : 'AND po.createdAt > NOW() - INTERVAL 365 DAY'}
        ORDER BY po.id DESC, l.id LIMIT 500`,
-      [shopId, supplierId, ...(outletId ? [outletId] : []), ...(poId ? [poId] : [])],
+      [
+        shopId,
+        supplierId,
+        ...(outletId ? [outletId] : []),
+        ...(poId ? [poId] : []),
+      ],
     );
     const settings = await this.core.settings(shopId);
     return rows.map((l) => {
@@ -464,7 +519,11 @@ export class SupplierBillsService {
         received: l.quantityReceived as number,
         billed: Number(l.billed),
         toBill,
-        quantity: String(whole ? toBill / factor : Math.round((toBill / factor) * 10_000) / 10_000),
+        quantity: String(
+          whole
+            ? toBill / factor
+            : Math.round((toBill / factor) * 10_000) / 10_000,
+        ),
         unitPrice: String(orderPriceFor(l, factor)),
         taxRate: trimDecimal(l.taxRate as string | null),
       };
@@ -475,10 +534,18 @@ export class SupplierBillsService {
 
   // Keeps the file and says what the reader makes of it. Nothing is a bill until a person
   // saved and confirmed it.
-  async read(ctx: TenantContext, file: Express.Multer.File, supplierId?: number) {
+  async read(
+    ctx: TenantContext,
+    file: Express.Multer.File,
+    supplierId?: number,
+  ) {
     await this.core.assertOn(ctx.shopId);
     if (isOutletPinned(ctx))
-      await this.branchRoles.assertPermission(ctx, ctx.outletId!, 'purchase_orders.manage');
+      await this.branchRoles.assertPermission(
+        ctx,
+        ctx.outletId!,
+        'purchase_orders.manage',
+      );
     const input = await normaliseScanUpload(file.buffer);
     const key = await this.storage.savePrivate(
       ctx.shopId,
@@ -486,13 +553,19 @@ export class SupplierBillsService {
       input.buffer,
       input.kind,
     );
-    const name = (file.originalname || 'bill').replace(/[\r\n"\\/]/g, ' ').slice(0, 191);
+    const name = (file.originalname || 'bill')
+      .replace(/[\r\n"\\/]/g, ' ')
+      .slice(0, 191);
     const saved = await this.db.execute(
       `INSERT INTO supplierbillfile (shopId, fileKey, name, uploadedByUserId) VALUES (?, ?, ?, ?)`,
       [ctx.shopId, key, name, ctx.userId],
     );
     const settings = await this.scanSettings.findOne(ctx);
-    const read = await this.scan.readDocument(ctx, input, settings.aiScanningEnabled);
+    const read = await this.scan.readDocument(
+      ctx,
+      input,
+      settings.aiScanningEnabled,
+    );
     const doc = read.extraction.document;
     const suppliers = await this.db.query<Row[]>(
       `SELECT id, name, currency FROM supplier WHERE shopId = ? AND status = 'active'`,
@@ -505,7 +578,11 @@ export class SupplierBillsService {
           s.id ===
           findBestMatches(
             doc?.supplierName ?? '',
-            suppliers.map((x) => ({ id: x.id as number, type: 'ingredient', name: x.name as string })),
+            suppliers.map((x) => ({
+              id: x.id as number,
+              type: 'ingredient',
+              name: x.name as string,
+            })),
             1,
             0.6,
           )[0]?.id,
@@ -519,12 +596,17 @@ export class SupplierBillsService {
       : [];
     const used = new Set<number>();
     const day = await this.core.today(ctx.shopId);
-    const date = doc?.invoiceDate && /^\d{4}-\d{2}-\d{2}$/.test(doc.invoiceDate) ? doc.invoiceDate : null;
+    const date =
+      doc?.invoiceDate && /^\d{4}-\d{2}-\d{2}$/.test(doc.invoiceDate)
+        ? doc.invoiceDate
+        : null;
     return {
       file: { id: saved.insertId, name, isPdf: input.kind === 'pdf' },
       read: read.aiSkippedReason === null,
       message: read.aiSkippedMessage ?? read.basicScannerMessage,
-      supplier: guess ? { id: guess.id as number, name: guess.name as string } : null,
+      supplier: guess
+        ? { id: guess.id as number, name: guess.name as string }
+        : null,
       supplierNameOnPaper: doc?.supplierName ?? null,
       supplierNumber: doc?.invoiceNumber ?? null,
       billDate: date && date <= addDays(day, 1) ? date : null,
@@ -533,14 +615,22 @@ export class SupplierBillsService {
       tax: doc?.tax ?? null,
       sameNumber:
         guess && doc?.invoiceNumber
-          ? await this.duplicate(ctx.shopId, guess.id as number, doc.invoiceNumber)
+          ? await this.duplicate(
+              ctx.shopId,
+              guess.id as number,
+              doc.invoiceNumber,
+            )
           : null,
       lines: read.extraction.lines.map((l) => {
         const best = findBestMatches(
           l.name,
           open
             .filter((o) => !used.has(o.poLineId) && o.toBill > 0)
-            .map((o) => ({ id: o.poLineId, type: 'ingredient' as const, name: o.description })),
+            .map((o) => ({
+              id: o.poLineId,
+              type: 'ingredient' as const,
+              name: o.description,
+            })),
           1,
           0.6,
         )[0];
@@ -567,7 +657,8 @@ export class SupplierBillsService {
       [fileId, ctx.shopId],
     );
     if (!f) throw new NotFoundException('File not found');
-    if (f.billId) await this.own(ctx, f.billId as number, 'purchase_orders.view');
+    if (f.billId)
+      await this.own(ctx, f.billId as number, 'purchase_orders.view');
     else if (!pays(ctx) && f.uploadedByUserId !== ctx.userId)
       throw new NotFoundException('File not found');
     const { bytes, type } = await this.storage.readPrivate(
@@ -592,7 +683,9 @@ export class SupplierBillsService {
        WHERE shopId = ? AND supplierId = ? AND status <> 'void' AND supplierNumber IS NOT NULL AND id <> ?`,
       [shopId, supplierId, except],
     );
-    const hit = rows.find((r) => sameNumber(r.supplierNumber as string) === key);
+    const hit = rows.find(
+      (r) => sameNumber(r.supplierNumber as string) === key,
+    );
     return hit ? { id: hit.id as number, number: hit.number as string } : null;
   }
 
@@ -613,7 +706,9 @@ export class SupplierBillsService {
     await this.suppliers.getOwned(ctx.shopId, dto.supplierId);
 
     const lines = await this.resolve(ctx, dto);
-    const outlets = new Set(lines.flatMap((l) => (l.outletId ? [l.outletId] : [])));
+    const outlets = new Set(
+      lines.flatMap((l) => (l.outletId ? [l.outletId] : [])),
+    );
     // Without a choice: the branch its orders are for, when there is only one.
     const outletId = isOutletPinned(ctx)
       ? ctx.outletId!
@@ -635,7 +730,10 @@ export class SupplierBillsService {
     }
     await this.assertBranch(ctx, outletId, 'purchase_orders.manage');
 
-    const subtotal = addMoney(lines.map((l) => l.lineTotal), dto.currency);
+    const subtotal = addMoney(
+      lines.map((l) => l.lineTotal),
+      dto.currency,
+    );
     let taxTotal = addMoney(
       lines.filter((l) => l.taxKind === 'standard').map((l) => l.taxAmount),
       dto.currency,
@@ -688,10 +786,10 @@ export class SupplierBillsService {
         );
         if (!(r as { affectedRows: number }).affectedRows)
           throw new ConflictException('Only a draft can be changed');
-        await conn.query(`DELETE FROM supplierbillline WHERE billId = ? AND shopId = ?`, [
-          bill,
-          ctx.shopId,
-        ]);
+        await conn.query(
+          `DELETE FROM supplierbillline WHERE billId = ? AND shopId = ?`,
+          [bill, ctx.shopId],
+        );
       } else {
         const all = {
           ...values,
@@ -743,12 +841,17 @@ export class SupplierBillsService {
       }
       return bill;
     });
-    await this.log(ctx, billId, id ? 'supplier_bill.changed' : 'supplier_bill.created', {
-      supplierId: dto.supplierId,
-      kind: dto.kind,
-      total: values.total,
-      currency: dto.currency,
-    });
+    await this.log(
+      ctx,
+      billId,
+      id ? 'supplier_bill.changed' : 'supplier_bill.created',
+      {
+        supplierId: dto.supplierId,
+        kind: dto.kind,
+        total: values.total,
+        currency: dto.currency,
+      },
+    );
     return this.detail(ctx, billId);
   }
 
@@ -756,13 +859,17 @@ export class SupplierBillsService {
   private async assertNumberIsNew(
     conn: PoolConnection,
     shopId: number,
-    dto: { supplierId: number; supplierNumber?: string | null; sameNumberIsFine?: boolean },
+    dto: {
+      supplierId: number;
+      supplierNumber?: string | null;
+      sameNumberIsFine?: boolean;
+    },
     id?: number,
   ) {
-    await conn.query(`SELECT id FROM supplier WHERE id = ? AND shopId = ? FOR UPDATE`, [
-      dto.supplierId,
-      shopId,
-    ]);
+    await conn.query(
+      `SELECT id FROM supplier WHERE id = ? AND shopId = ? FOR UPDATE`,
+      [dto.supplierId, shopId],
+    );
     if (!dto.supplierNumber?.trim() || dto.sameNumberIsFine) return;
     const other = await this.duplicate(
       shopId,
@@ -781,7 +888,9 @@ export class SupplierBillsService {
   }
 
   private async resolve(ctx: TenantContext, dto: BillDto) {
-    const poLineIds = [...new Set(dto.lines.flatMap((l) => (l.poLineId ? [l.poLineId] : [])))];
+    const poLineIds = [
+      ...new Set(dto.lines.flatMap((l) => (l.poLineId ? [l.poLineId] : []))),
+    ];
     const poLines = poLineIds.length
       ? await this.db.query<Row[]>(
           `SELECT l.*, po.supplierId, po.outletId, po.status AS poStatus, po.poNumber FROM purchaseorderline l JOIN purchaseorder po ON po.id = l.poId
@@ -791,7 +900,9 @@ export class SupplierBillsService {
       : [];
     await this.core.items(
       ctx.shopId,
-      dto.lines.flatMap((l) => (l.ingredientId && !l.poLineId ? [l.ingredientId] : [])),
+      dto.lines.flatMap((l) =>
+        l.ingredientId && !l.poLineId ? [l.ingredientId] : [],
+      ),
     );
     return dto.lines.map((l, i) => {
       const where = `Line ${i + 1}`;
@@ -801,7 +912,9 @@ export class SupplierBillsService {
         if (!po || (isOutletPinned(ctx) && po.outletId !== ctx.outletId))
           throw new NotFoundException('Order line not found');
         if (po.supplierId !== dto.supplierId)
-          throw new BadRequestException(`${where} is from another supplier's order`);
+          throw new BadRequestException(
+            `${where} is from another supplier's order`,
+          );
         if (po.currency !== dto.currency)
           throw new BadRequestException(
             `${where}: the order ${po.poNumber as string} is in ${po.currency as string}`,
@@ -818,16 +931,26 @@ export class SupplierBillsService {
             `${where}: the quantity does not make whole pieces`,
           );
       }
-      if (l.taxKind !== 'standard' && l.taxKind !== 'reverse' && l.taxRate !== 0)
-        throw new BadRequestException(`${where}: there is no tax rate for this kind of tax`);
+      if (
+        l.taxKind !== 'standard' &&
+        l.taxKind !== 'reverse' &&
+        l.taxRate !== 0
+      )
+        throw new BadRequestException(
+          `${where}: there is no tax rate for this kind of tax`,
+        );
       if (l.taxKind === 'standard' && l.taxRate === 0)
-        throw new BadRequestException(`${where}: enter the tax rate, or choose zero-rated`);
+        throw new BadRequestException(
+          `${where}: enter the tax rate, or choose zero-rated`,
+        );
       const lineTotal = lineMoney(l.quantity, l.unitPrice, 0, dto.currency);
       return {
         poId: (po?.poId as number | undefined) ?? null,
         poLineId: l.poLineId ?? null,
         outletId: (po?.outletId as number | undefined) ?? null,
-        ingredientId: po ? (po.ingredientId as number | null) : (l.ingredientId ?? null),
+        ingredientId: po
+          ? (po.ingredientId as number | null)
+          : (l.ingredientId ?? null),
         category: po || l.ingredientId ? null : (l.category ?? 'other'),
         description: l.description.trim(),
         quantity: l.quantity,
@@ -863,7 +986,9 @@ export class SupplierBillsService {
         [new Date(), ctx.userId, new Date(), id, ctx.shopId, b.updatedAt],
       );
       if (!(r as { affectedRows: number }).affectedRows)
-        throw new ConflictException('This bill was changed or confirmed by somebody else. Open it again.');
+        throw new ConflictException(
+          'This bill was changed or confirmed by somebody else. Open it again.',
+        );
     });
     await this.log(ctx, id, 'supplier_bill.confirmed', {
       total: trimDecimal(b.total as string),
@@ -875,7 +1000,9 @@ export class SupplierBillsService {
   async void(ctx: TenantContext, id: number, reason: string) {
     const b = await this.own(ctx, id, 'purchase_orders.manage');
     if (b.status === 'confirmed' && !pays(ctx))
-      throw new ForbiddenException('Ask an admin or a manager to void a confirmed bill');
+      throw new ForbiddenException(
+        'Ask an admin or a manager to void a confirmed bill',
+      );
     const r = await this.db.execute(
       `UPDATE supplierbill SET status = 'void', voidedAt = ?, voidReason = ?, updatedAt = ?
        WHERE id = ? AND shopId = ? AND status IN ('draft', 'confirmed') AND settled = 0`,
@@ -896,12 +1023,21 @@ export class SupplierBillsService {
   async looked(ctx: TenantContext, id: number, note?: string) {
     const b = await this.own(ctx, id, 'purchase_orders.manage');
     if (!pays(ctx))
-      throw new ForbiddenException('Ask an admin or a manager to accept a difference');
+      throw new ForbiddenException(
+        'Ask an admin or a manager to accept a difference',
+      );
     const check = (await this.checks(ctx.shopId, [b])).get(id)!;
     if (!check.needsLook) return this.detail(ctx, id);
     await this.db.execute(
       `UPDATE supplierbill SET lookedByUserId = ?, lookedAt = ?, lookedNote = ?, lookedAtProblems = ? WHERE id = ? AND shopId = ?`,
-      [ctx.userId, new Date(), note?.trim() || null, hashOf(check.problems), id, ctx.shopId],
+      [
+        ctx.userId,
+        new Date(),
+        note?.trim() || null,
+        hashOf(check.problems),
+        id,
+        ctx.shopId,
+      ],
     );
     await this.log(ctx, id, 'supplier_bill.difference_accepted', {
       problems: check.problems.map((p) => `${p.line}: ${p.text}`),
@@ -925,7 +1061,9 @@ function orderPriceFor(l: Row, factor: number): number {
   const unitPrice = (l.orderUnitPrice ?? l.unitPrice) as string | null;
   const isBillLine = 'orderUnitPrice' in l;
   const orderFactor = Number((isBillLine ? l.orderFactor : l.unitFactor) ?? 1);
-  const discount = Number((isBillLine ? l.orderDiscount : l.discountPercent) ?? 0);
+  const discount = Number(
+    (isBillLine ? l.orderDiscount : l.discountPercent) ?? 0,
+  );
   const cost = Number(isBillLine ? l.orderUnitCost : l.unitCost);
   const price =
     (isBillLine ? l.orderUnitPrice : unitPrice) === null

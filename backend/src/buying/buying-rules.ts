@@ -23,8 +23,12 @@ export function lineMoney(
   const d = Math.round((100 - discountPercent) * 100);
   const q = Math.round(quantity * 10_000);
   return (
-    Number(roundDivide(BigInt(q) * BigInt(p) * BigInt(d) * BigInt(factor), 10n ** 12n)) /
-    factor
+    Number(
+      roundDivide(
+        BigInt(q) * BigInt(p) * BigInt(d) * BigInt(factor),
+        10n ** 12n,
+      ),
+    ) / factor
   );
 }
 
@@ -39,7 +43,10 @@ export function roundDivide(value: bigint, by: bigint): bigint {
 export function taxOn(net: number, rate: number, currency: string): number {
   const factor = minorUnitFactor(currency);
   const minor = BigInt(Math.round(net * factor));
-  return Number(roundDivide(minor * BigInt(Math.round(rate * 100)), 10_000n)) / factor;
+  return (
+    Number(roundDivide(minor * BigInt(Math.round(rate * 100)), 10_000n)) /
+    factor
+  );
 }
 
 export function addMoney(amounts: number[], currency: string): number {
@@ -110,7 +117,12 @@ export interface PriceRow {
 // the same unit first, then the biggest quantity step that is reached, then the newest.
 export function pickPrice(
   rows: PriceRow[],
-  p: { stockQuantity: number; day: string; currency?: string; unitFactor?: number },
+  p: {
+    stockQuantity: number;
+    day: string;
+    currency?: string;
+    unitFactor?: number;
+  },
 ): PriceRow | null {
   const ok = rows.filter(
     (r) =>

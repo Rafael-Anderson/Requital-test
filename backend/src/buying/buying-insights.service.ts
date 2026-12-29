@@ -18,7 +18,12 @@ import { BuyingCoreService, toUnits } from './buying-core.service';
 import { BuyingPlansService } from './buying-plans.service';
 import { SupplierBillsService } from './supplier-bills.service';
 import { assertDays } from './buying-catalogue.service';
-import { addDays, addMoney, daysBetween, suggestedQuantity } from './buying-rules';
+import {
+  addDays,
+  addMoney,
+  daysBetween,
+  suggestedQuantity,
+} from './buying-rules';
 import type {
   ComplaintDto,
   SuggestedOrdersDto,
@@ -48,7 +53,8 @@ export class BuyingInsightsService {
     await this.core.assertOn(ctx.shopId);
     assertDays(q.from, q.to);
     const days = daysBetween(q.from, q.to) + 1;
-    if (days < 1) throw new BadRequestException('The last day is before the first day');
+    if (days < 1)
+      throw new BadRequestException('The last day is before the first day');
     if (days > 400) throw new BadRequestException('Choose at most 400 days');
     const outletId = await this.plans.outlet(ctx, q.outletId);
     const rows = await this.db.query<Row[]>(
@@ -98,14 +104,20 @@ export class BuyingInsightsService {
         suppliers: (choices.get(n.ingredientId) ?? []).map((s) => ({
           ...s,
           cost: s.cost === null ? null : String(s.cost),
-          units: toUnits(Math.max(n.quantity, n.quantity ? (s.minOrderQty ?? 0) : 0), s.unitFactor),
+          units: toUnits(
+            Math.max(n.quantity, n.quantity ? (s.minOrderQty ?? 0) : 0),
+            s.unitFactor,
+          ),
         })),
       })),
     };
   }
 
   private async window(shopId: number, from: string, before: string) {
-    const [s] = await this.db.query<Row[]>(`SELECT timezone FROM shop WHERE id = ?`, [shopId]);
+    const [s] = await this.db.query<Row[]>(
+      `SELECT timezone FROM shop WHERE id = ?`,
+      [shopId],
+    );
     const tz = (s.timezone as string | null) || 'Asia/Dubai';
     return [startOfDay(from, tz), startOfDay(before, tz)];
   }
@@ -118,16 +130,39 @@ export class BuyingInsightsService {
       throw new BadRequestException('An item is on the list twice');
     const choices = await this.core.defaultSuppliers(
       ctx.shopId,
-      dto.lines.map((l) => ({ ingredientId: l.ingredientId, quantity: l.quantity })),
+      dto.lines.map((l) => ({
+        ingredientId: l.ingredientId,
+        quantity: l.quantity,
+      })),
     );
-    const groups = new Map<string, { supplierId: number; currency: string; lines: { ingredientId: number; quantity: number; unit: { name: string | null; factor: number } }[] }>();
+    const groups = new Map<
+      string,
+      {
+        supplierId: number;
+        currency: string;
+        lines: {
+          ingredientId: number;
+          quantity: number;
+          unit: { name: string | null; factor: number };
+        }[];
+      }
+    >();
     for (const l of dto.lines) {
-      const s = choices.get(l.ingredientId)?.find((x) => x.supplierId === l.supplierId);
-      if (!s) throw new NotFoundException('Supplier not found for one of the items');
+      const s = choices
+        .get(l.ingredientId)
+        ?.find((x) => x.supplierId === l.supplierId);
+      if (!s)
+        throw new NotFoundException('Supplier not found for one of the items');
       if (!s.currency)
-        throw new BadRequestException('A price is needed for one of the items first');
+        throw new BadRequestException(
+          'A price is needed for one of the items first',
+        );
       const key = `${s.supplierId}|${s.currency}`;
-      const g = groups.get(key) ?? { supplierId: s.supplierId, currency: s.currency, lines: [] };
+      const g = groups.get(key) ?? {
+        supplierId: s.supplierId,
+        currency: s.currency,
+        lines: [],
+      };
       g.lines.push({
         ingredientId: l.ingredientId,
         quantity: toUnits(l.quantity, s.unitFactor),
@@ -136,7 +171,11 @@ export class BuyingInsightsService {
       groups.set(key, g);
     }
     for (const g of groups.values())
-      await this.core.assertNotBlocked(ctx.shopId, g.supplierId, g.lines.map((l) => l.ingredientId));
+      await this.core.assertNotBlocked(
+        ctx.shopId,
+        g.supplierId,
+        g.lines.map((l) => l.ingredientId),
+      );
     const made = await this.db.transaction(async (conn) => {
       const out: number[] = [];
       for (const g of groups.values())
@@ -169,10 +208,16 @@ export class BuyingInsightsService {
     await this.core.assertOn(ctx.shopId);
     await this.suppliers.getOwned(ctx.shopId, supplierId);
     const pinned = isOutletPinned(ctx) ? ctx.outletId! : null;
-    if (pinned) await this.branchRoles.assertPermission(ctx, pinned, 'purchase_orders.view');
-    const [{ timezone }] = (await this.db.query<Row[]>(`SELECT timezone FROM shop WHERE id = ?`, [
-      ctx.shopId,
-    ])) as { timezone: string | null }[] as [{ timezone: string | null }];
+    if (pinned)
+      await this.branchRoles.assertPermission(
+        ctx,
+        pinned,
+        'purchase_orders.view',
+      );
+    const [{ timezone }] = (await this.db.query<Row[]>(
+      `SELECT timezone FROM shop WHERE id = ?`,
+      [ctx.shopId],
+    )) as { timezone: string | null }[] as [{ timezone: string | null }];
     const today = await this.core.today(ctx.shopId);
     const orders = await this.db.query<Row[]>(
       `SELECT id, status, DATE_FORMAT(expectedAt, '%Y-%m-%d') AS due, receivedAt, closedShortAt, sentAt
@@ -181,7 +226,9 @@ export class BuyingInsightsService {
       [ctx.shopId, supplierId, ...(pinned ? [pinned] : [])],
     );
     const dayOf = (d: Date) =>
-      new Intl.DateTimeFormat('en-CA', { timeZone: timezone || 'Asia/Dubai' }).format(d);
+      new Intl.DateTimeFormat('en-CA', {
+        timeZone: timezone || 'Asia/Dubai',
+      }).format(d);
     const due = orders.filter(
       (o) => o.due && (o.status === 'received' || (o.due as string) < today),
     );
@@ -199,7 +246,10 @@ export class BuyingInsightsService {
          AND po.status IN ('sent', 'partially_received', 'received') AND po.sentAt > NOW() - INTERVAL 365 DAY ORDER BY po.sentAt, l.id`,
       [ctx.shopId, supplierId, ...(pinned ? [pinned] : [])],
     );
-    const seen = new Map<string, { name: string; currency: string; first: number; last: number }>();
+    const seen = new Map<
+      string,
+      { name: string; currency: string; first: number; last: number }
+    >();
     for (const p of prices) {
       const key = `${p.ingredientId as number}|${p.currency as string}`;
       const s = seen.get(key);
@@ -219,7 +269,9 @@ export class BuyingInsightsService {
         currency: s.currency,
         from: String(s.first),
         to: String(s.last),
-        percent: s.first ? Math.round(((s.last - s.first) / s.first) * 1000) / 10 : null,
+        percent: s.first
+          ? Math.round(((s.last - s.first) / s.first) * 1000) / 10
+          : null,
       }))
       .sort((a, b) => (b.percent ?? 0) - (a.percent ?? 0));
     const [c] = await this.db.query<Row[]>(
@@ -229,7 +281,10 @@ export class BuyingInsightsService {
     return {
       orders: orders.length,
       delivery: { due: due.length, onTime: onTime.length },
-      short: { finished: finished.length, short: finished.filter((o) => o.closedShortAt).length },
+      short: {
+        finished: finished.length,
+        short: finished.filter((o) => o.closedShortAt).length,
+      },
       prices: {
         items: seen.size,
         up: changed.filter((x) => Number(x.to) > Number(x.from)).length,
@@ -245,7 +300,12 @@ export class BuyingInsightsService {
   async complaints(ctx: TenantContext, supplierId?: number) {
     await this.core.assertOn(ctx.shopId);
     const pinned = isOutletPinned(ctx) ? ctx.outletId! : null;
-    if (pinned) await this.branchRoles.assertPermission(ctx, pinned, 'purchase_orders.view');
+    if (pinned)
+      await this.branchRoles.assertPermission(
+        ctx,
+        pinned,
+        'purchase_orders.view',
+      );
     const rows = await this.db.query<Row[]>(
       `SELECT c.id, c.supplierId, s.name AS supplierName, c.poId, po.poNumber, c.text, c.status, c.result, c.createdAt, c.solvedAt,
               c.photoKey IS NOT NULL AS hasPhoto, u.name AS byName
@@ -259,10 +319,16 @@ export class BuyingInsightsService {
         ...(pinned ? [pinned, ctx.userId] : []),
       ],
     );
-    return { complaints: rows.map((r) => ({ ...r, hasPhoto: Boolean(r.hasPhoto) })) };
+    return {
+      complaints: rows.map((r) => ({ ...r, hasPhoto: Boolean(r.hasPhoto) })),
+    };
   }
 
-  async complain(ctx: TenantContext, dto: ComplaintDto, photo?: Express.Multer.File) {
+  async complain(
+    ctx: TenantContext,
+    dto: ComplaintDto,
+    photo?: Express.Multer.File,
+  ) {
     await this.core.assertOn(ctx.shopId);
     await this.suppliers.getOwned(ctx.shopId, dto.supplierId);
     if (dto.poId) {
@@ -272,18 +338,38 @@ export class BuyingInsightsService {
       );
       if (!po || (isOutletPinned(ctx) && po.outletId !== ctx.outletId))
         throw new NotFoundException('Order not found');
-      await this.branchRoles.assertPermission(ctx, po.outletId as number, 'purchase_orders.receive');
+      await this.branchRoles.assertPermission(
+        ctx,
+        po.outletId as number,
+        'purchase_orders.receive',
+      );
     } else if (isOutletPinned(ctx))
-      await this.branchRoles.assertPermission(ctx, ctx.outletId!, 'purchase_orders.receive');
+      await this.branchRoles.assertPermission(
+        ctx,
+        ctx.outletId!,
+        'purchase_orders.receive',
+      );
     let key: string | null = null;
     if (photo) {
       const doc = await normaliseScanUpload(photo.buffer);
       if (doc.kind !== 'image') throw new BadRequestException('Upload a photo');
-      key = await this.storage.savePrivate(ctx.shopId, 'complaints', doc.buffer, 'image');
+      key = await this.storage.savePrivate(
+        ctx.shopId,
+        'complaints',
+        doc.buffer,
+        'image',
+      );
     }
     const r = await this.db.execute(
       `INSERT INTO suppliercomplaint (shopId, supplierId, poId, text, photoKey, createdByUserId) VALUES (?, ?, ?, ?, ?, ?)`,
-      [ctx.shopId, dto.supplierId, dto.poId ?? null, dto.text.trim(), key, ctx.userId],
+      [
+        ctx.shopId,
+        dto.supplierId,
+        dto.poId ?? null,
+        dto.text.trim(),
+        key,
+        ctx.userId,
+      ],
     );
     await this.audit.logCtx(ctx, {
       action: 'supplier_complaint.created',
@@ -303,7 +389,9 @@ export class BuyingInsightsService {
     if (
       !c ||
       (isOutletPinned(ctx) &&
-        (c.poId ? c.outletId !== ctx.outletId : c.createdByUserId !== ctx.userId))
+        (c.poId
+          ? c.outletId !== ctx.outletId
+          : c.createdByUserId !== ctx.userId))
     )
       throw new NotFoundException('Complaint not found');
     return c;
@@ -312,12 +400,17 @@ export class BuyingInsightsService {
   async solve(ctx: TenantContext, id: number, result: string) {
     const c = await this.complaint(ctx, id);
     if (isOutletPinned(ctx))
-      await this.branchRoles.assertPermission(ctx, ctx.outletId!, 'purchase_orders.receive');
+      await this.branchRoles.assertPermission(
+        ctx,
+        ctx.outletId!,
+        'purchase_orders.receive',
+      );
     const r = await this.db.execute(
       `UPDATE suppliercomplaint SET status = 'solved', result = ?, solvedAt = ? WHERE id = ? AND shopId = ? AND status = 'open'`,
       [result.trim(), new Date(), id, ctx.shopId],
     );
-    if (!r.affectedRows) throw new ConflictException('This complaint is already solved');
+    if (!r.affectedRows)
+      throw new ConflictException('This complaint is already solved');
     await this.audit.logCtx(ctx, {
       action: 'supplier_complaint.solved',
       entityType: 'supplier',
@@ -330,9 +423,17 @@ export class BuyingInsightsService {
   async photo(ctx: TenantContext, id: number) {
     const c = await this.complaint(ctx, id);
     if (isOutletPinned(ctx))
-      await this.branchRoles.assertPermission(ctx, ctx.outletId!, 'purchase_orders.view');
+      await this.branchRoles.assertPermission(
+        ctx,
+        ctx.outletId!,
+        'purchase_orders.view',
+      );
     if (!c.photoKey) throw new NotFoundException('File not found');
-    return this.storage.readPrivate(ctx.shopId, 'complaints', c.photoKey as string);
+    return this.storage.readPrivate(
+      ctx.shopId,
+      'complaints',
+      c.photoKey as string,
+    );
   }
 
   // ---- what to do next ----
@@ -340,7 +441,12 @@ export class BuyingInsightsService {
   async overview(ctx: TenantContext, asked?: number) {
     await this.core.assertOn(ctx.shopId);
     const outletId = resolveOutletFilter(ctx, asked);
-    if (outletId) await this.branchRoles.assertPermission(ctx, outletId, 'purchase_orders.view');
+    if (outletId)
+      await this.branchRoles.assertPermission(
+        ctx,
+        outletId,
+        'purchase_orders.view',
+      );
     const today = await this.core.today(ctx.shopId);
     const at = outletId ? 'AND outletId = ?' : '';
     const here = [ctx.shopId, ...(outletId ? [outletId] : [])];
@@ -372,7 +478,15 @@ export class BuyingInsightsService {
                 SUM(IF(status = 'confirmed' AND kind = 'bill' AND dueDate BETWEEN ? AND ?, total - settled, 0)) AS week,
                 SUM(status = 'confirmed' AND kind = 'bill' AND dueDate BETWEEN ? AND ?) AS weekCount
          FROM supplierbill WHERE shopId = ? ${at} AND status IN ('draft', 'confirmed') AND settled < total GROUP BY currency, status, kind`,
-        [today, today, today, addDays(today, 7), today, addDays(today, 7), ...here],
+        [
+          today,
+          today,
+          today,
+          addDays(today, 7),
+          today,
+          addDays(today, 7),
+          ...here,
+        ],
       ),
       this.bills.list(ctx, { show: 'look', outletId }),
     ]);
@@ -384,7 +498,10 @@ export class BuyingInsightsService {
       drafts: Number(o.drafts),
       late: Number(o.late),
       coming: Number(o.coming),
-      requests: { open: Number(requests[0].n), answered: Number(requests[0].answered) },
+      requests: {
+        open: Number(requests[0].n),
+        answered: Number(requests[0].answered),
+      },
       receivedNotBilled: Number(unbilled[0].n),
       billDrafts: bills
         .filter((b) => b.status === 'draft')
@@ -393,23 +510,28 @@ export class BuyingInsightsService {
       needsLookMore: looks.more,
       // One entry for each currency, never added together. Credit notes that are not used
       // yet are taken off.
-      owed: [...new Set(owed.map((b) => b.currency as string))].map((currency) => {
-        const mine = owed.filter((b) => b.currency === currency);
-        const bill = mine.find((b) => b.kind === 'bill');
-        const credit = mine.find((b) => b.kind === 'credit');
-        return {
-          currency,
-          open: String(
-            addMoney([Number(bill?.open ?? 0), -Number(credit?.open ?? 0)], currency),
-          ),
-          credit: trimDecimal((credit?.open as string | undefined) ?? '0'),
-          bills: Number(bill?.n ?? 0),
-          overdue: trimDecimal((bill?.overdue as string | undefined) ?? '0'),
-          overdueCount: Number(bill?.overdueCount ?? 0),
-          week: trimDecimal((bill?.week as string | undefined) ?? '0'),
-          weekCount: Number(bill?.weekCount ?? 0),
-        };
-      }),
+      owed: [...new Set(owed.map((b) => b.currency as string))].map(
+        (currency) => {
+          const mine = owed.filter((b) => b.currency === currency);
+          const bill = mine.find((b) => b.kind === 'bill');
+          const credit = mine.find((b) => b.kind === 'credit');
+          return {
+            currency,
+            open: String(
+              addMoney(
+                [Number(bill?.open ?? 0), -Number(credit?.open ?? 0)],
+                currency,
+              ),
+            ),
+            credit: trimDecimal((credit?.open as string | undefined) ?? '0'),
+            bills: Number(bill?.n ?? 0),
+            overdue: trimDecimal((bill?.overdue as string | undefined) ?? '0'),
+            overdueCount: Number(bill?.overdueCount ?? 0),
+            week: trimDecimal((bill?.week as string | undefined) ?? '0'),
+            weekCount: Number(bill?.weekCount ?? 0),
+          };
+        },
+      ),
     };
   }
 }
@@ -427,6 +549,12 @@ export function startOfDay(day: string, timezone: string): Date {
     hourCycle: 'h23',
   }).formatToParts(utc);
   const get = (t: string) => Number(parts.find((p) => p.type === t)!.value);
-  const there = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'));
+  const there = Date.UTC(
+    get('year'),
+    get('month') - 1,
+    get('day'),
+    get('hour'),
+    get('minute'),
+  );
   return new Date(utc.getTime() - (there - utc.getTime()));
 }

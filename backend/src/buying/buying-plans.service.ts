@@ -98,7 +98,7 @@ export class BuyingPlansService {
             unitFactor: factor,
             stockUnit: (l.stockUnit as string | null) ?? null,
             quantity: l.quantity as number,
-            price: trimDecimal(l.price as string)!,
+            price: trimDecimal(l.price as string),
             // In stock units: an order may use another unit than the agreement.
             agreed,
             used: Number(l.used),
@@ -116,7 +116,10 @@ export class BuyingPlansService {
     const supplier = await this.suppliers.getOwned(ctx.shopId, dto.supplierId);
     const currency = dto.currency ?? supplier.currency;
     if (!currency) throw new BadRequestException('Choose the currency');
-    const items = await this.core.items(ctx.shopId, dto.lines.map((l) => l.ingredientId));
+    const items = await this.core.items(
+      ctx.shopId,
+      dto.lines.map((l) => l.ingredientId),
+    );
     const lines = await this.core.withUnits(ctx.shopId, dto.lines);
     if (new Set(lines.map((l) => l.ingredientId)).size !== lines.length)
       throw new BadRequestException('An item is on the list twice');
@@ -167,8 +170,15 @@ export class BuyingPlansService {
       [new Date(), id, ctx.shopId],
     );
     const [view] = await this.agreements(ctx, undefined, id);
-    if (!r.affectedRows) throw new ConflictException('This agreement has already ended');
-    await this.log(ctx, 'supplieragreement', id, 'supplier_agreement.ended', {});
+    if (!r.affectedRows)
+      throw new ConflictException('This agreement has already ended');
+    await this.log(
+      ctx,
+      'supplieragreement',
+      id,
+      'supplier_agreement.ended',
+      {},
+    );
     return view;
   }
 
@@ -179,7 +189,8 @@ export class BuyingPlansService {
     if (a.state !== 'running')
       throw new ConflictException('This agreement is not running today');
     const outletId = await this.outlet(ctx, dto.outletId);
-    if (!dto.lines?.length) throw new BadRequestException('Enter how many you want');
+    if (!dto.lines?.length)
+      throw new BadRequestException('Enter how many you want');
     if (new Set(dto.lines.map((l) => l.lineId)).size !== dto.lines.length)
       throw new BadRequestException('A line appears more than once');
     const wanted = dto.lines.map((w): WantedLine => {
@@ -210,10 +221,14 @@ export class BuyingPlansService {
       );
       for (const w of wanted) {
         const l = a.lines.find((x) => x.id === w.agreementLineId)!;
-        const left = l.agreed - Number(used.find((u) => u.id === l.id)?.used ?? 0);
+        const left =
+          l.agreed - Number(used.find((u) => u.id === l.id)?.used ?? 0);
         if (w.quantity * l.unitFactor > left)
           throw new ConflictException(
-            `Only ${Math.max(0, left)} ${l.stockUnit ?? ''} of "${l.description}" are left on this agreement`.replace('  ', ' '),
+            `Only ${Math.max(0, left)} ${l.stockUnit ?? ''} of "${l.description}" are left on this agreement`.replace(
+              '  ',
+              ' ',
+            ),
           );
       }
       return this.draft(conn, ctx, {
@@ -224,7 +239,9 @@ export class BuyingPlansService {
         notes: `Agreement ${a.number}`,
       });
     });
-    await this.log(ctx, 'purchaseorder', poId, 'purchase_order.created', { source: a.number });
+    await this.log(ctx, 'purchaseorder', poId, 'purchase_order.created', {
+      source: a.number,
+    });
     return { id: poId };
   }
 
@@ -268,11 +285,19 @@ export class BuyingPlansService {
   async saveTemplate(ctx: TenantContext, dto: TemplateDto, id?: number) {
     await this.core.assertOn(ctx.shopId);
     await this.suppliers.getOwned(ctx.shopId, dto.supplierId);
-    await this.core.items(ctx.shopId, dto.lines.map((l) => l.ingredientId));
+    await this.core.items(
+      ctx.shopId,
+      dto.lines.map((l) => l.ingredientId),
+    );
     const lines = await this.core.withUnits(ctx.shopId, dto.lines);
     if (new Set(lines.map((l) => l.ingredientId)).size !== lines.length)
       throw new BadRequestException('An item is on the list twice');
-    const values = [dto.supplierId, dto.name.trim(), dto.note?.trim() || null, new Date()];
+    const values = [
+      dto.supplierId,
+      dto.name.trim(),
+      dto.note?.trim() || null,
+      new Date(),
+    ];
     let saved: number;
     try {
       saved = await this.db.transaction(async (conn) => {
@@ -284,7 +309,10 @@ export class BuyingPlansService {
           );
           if (!(r as { affectedRows: number }).affectedRows)
             throw new NotFoundException('Template not found');
-          await conn.query(`DELETE FROM ordertemplateline WHERE templateId = ? AND shopId = ?`, [tid, ctx.shopId]);
+          await conn.query(
+            `DELETE FROM ordertemplateline WHERE templateId = ? AND shopId = ?`,
+            [tid, ctx.shopId],
+          );
         } else {
           const [r] = await conn.query(
             `INSERT INTO ordertemplate (supplierId, name, note, updatedAt, shopId) VALUES (?, ?, ?, ?, ?)`,
@@ -295,23 +323,39 @@ export class BuyingPlansService {
         for (const l of lines)
           await conn.query(
             `INSERT INTO ordertemplateline (shopId, templateId, ingredientId, unitName, unitFactor, quantity) VALUES (?, ?, ?, ?, ?, ?)`,
-            [ctx.shopId, tid, l.ingredientId, l.unit.name, l.unit.factor, l.quantity],
+            [
+              ctx.shopId,
+              tid,
+              l.ingredientId,
+              l.unit.name,
+              l.unit.factor,
+              l.quantity,
+            ],
           );
         return tid;
       });
     } catch (e) {
       if (isDuplicateKeyError(e))
-        throw new ConflictException('There is already a template with this name');
+        throw new ConflictException(
+          'There is already a template with this name',
+        );
       throw e;
     }
-    await this.log(ctx, 'ordertemplate', saved, 'order_template.saved', { name: dto.name.trim() });
+    await this.log(ctx, 'ordertemplate', saved, 'order_template.saved', {
+      name: dto.name.trim(),
+    });
     return (await this.templates(ctx, saved))[0];
   }
 
   async removeTemplate(ctx: TenantContext, id: number) {
     const [t] = await this.templates(ctx, id);
-    await this.db.execute(`DELETE FROM ordertemplate WHERE id = ? AND shopId = ?`, [id, ctx.shopId]);
-    await this.log(ctx, 'ordertemplate', id, 'order_template.deleted', { name: t.name });
+    await this.db.execute(
+      `DELETE FROM ordertemplate WHERE id = ? AND shopId = ?`,
+      [id, ctx.shopId],
+    );
+    await this.log(ctx, 'ordertemplate', id, 'order_template.deleted', {
+      name: t.name,
+    });
     return { id };
   }
 
@@ -325,7 +369,11 @@ export class BuyingPlansService {
     if (!supplier.currency)
       throw new BadRequestException('Set a currency on this supplier first');
     const outletId = await this.outlet(ctx, dto.outletId);
-    await this.core.assertNotBlocked(ctx.shopId, t.supplierId, t.lines.map((l) => l.ingredientId));
+    await this.core.assertNotBlocked(
+      ctx.shopId,
+      t.supplierId,
+      t.lines.map((l) => l.ingredientId),
+    );
     const poId = await this.db.transaction((conn) =>
       this.draft(conn, ctx, {
         outletId,
@@ -339,7 +387,9 @@ export class BuyingPlansService {
         notes: t.note,
       }),
     );
-    await this.log(ctx, 'purchaseorder', poId, 'purchase_order.created', { source: t.name });
+    await this.log(ctx, 'purchaseorder', poId, 'purchase_order.created', {
+      source: t.name,
+    });
     return { id: poId };
   }
 
@@ -353,7 +403,11 @@ export class BuyingPlansService {
       [outletId, ctx.shopId],
     );
     if (!o) throw new NotFoundException('Branch not found');
-    await this.branchRoles.assertPermission(ctx, outletId, 'purchase_orders.manage');
+    await this.branchRoles.assertPermission(
+      ctx,
+      outletId,
+      'purchase_orders.manage',
+    );
     return outletId;
   }
 
@@ -390,7 +444,13 @@ export class BuyingPlansService {
     });
   }
 
-  private log(ctx: TenantContext, entityType: string, id: number, action: string, after: object) {
+  private log(
+    ctx: TenantContext,
+    entityType: string,
+    id: number,
+    action: string,
+    after: object,
+  ) {
     return this.audit.logCtx(ctx, { action, entityType, entityId: id, after });
   }
 }

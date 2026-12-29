@@ -43,7 +43,10 @@ describe('buying sums', () => {
     for (let n = 0; n < 200; n++) {
       const w = Array.from({ length: 1 + (n % 9) }, () => Math.random() * 100);
       const amount = Math.round(Math.random() * 100000) / 100;
-      const sum = split(amount, w, 'AED').reduce((a, b) => a + Math.round(b * 100), 0);
+      const sum = split(amount, w, 'AED').reduce(
+        (a, b) => a + Math.round(b * 100),
+        0,
+      );
       expect(sum).toBe(Math.round(amount * 100));
     }
   });
@@ -73,12 +76,26 @@ describe('buying sums', () => {
       price({ id: 5, price: 90, unitFactor: 30, unitName: 'box' }),
     ];
     const at = (stockQuantity: number, extra = {}) =>
-      pickPrice(rows, { stockQuantity, day: '2026-06-01', currency: 'AED', ...extra })?.id;
+      pickPrice(rows, {
+        stockQuantity,
+        day: '2026-06-01',
+        currency: 'AED',
+        ...extra,
+      })?.id;
     expect(at(9, { unitFactor: 1 })).toBe(1);
     expect(at(10, { unitFactor: 1 })).toBe(2);
     expect(at(60, { unitFactor: 30 })).toBe(5);
-    expect(pickPrice(rows, { stockQuantity: 10, day: '2026-01-15', currency: 'AED', unitFactor: 1 })?.id).toBe(3);
-    expect(pickPrice(rows, { stockQuantity: 1, day: '2026-01-15', currency: 'EUR' })).toBeNull();
+    expect(
+      pickPrice(rows, {
+        stockQuantity: 10,
+        day: '2026-01-15',
+        currency: 'AED',
+        unitFactor: 1,
+      })?.id,
+    ).toBe(3);
+    expect(
+      pickPrice(rows, { stockQuantity: 1, day: '2026-01-15', currency: 'EUR' }),
+    ).toBeNull();
   });
 
   const line = (o: Partial<CheckedLine>): CheckedLine => ({
@@ -92,7 +109,8 @@ describe('buying sums', () => {
     billPrice: 2,
     ...o,
   });
-  const verdict = (o: Partial<CheckedLine>, tol = 0) => checkResult(checkLine(line(o), tol));
+  const verdict = (o: Partial<CheckedLine>, tol = 0) =>
+    checkResult(checkLine(line(o), tol));
 
   it('says pay, wait or look', () => {
     expect(verdict({})).toBe('pay');
@@ -122,6 +140,8 @@ describe('buying sums', () => {
   });
 
   it('knows the day at the shop', () => {
-    expect(shopDay('Asia/Dubai', new Date('2026-12-29T21:00:00Z'))).toBe('2026-12-30');
+    expect(shopDay('Asia/Dubai', new Date('2026-12-29T21:00:00Z'))).toBe(
+      '2026-12-30',
+    );
   });
 });

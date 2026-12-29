@@ -59,7 +59,11 @@ export class PurchasesService {
     );
     if (!po || (isOutletPinned(ctx) && po.outletId !== ctx.outletId))
       throw new NotFoundException(`Purchase order ${id} not found`);
-    await this.branchRoles.assertPermission(ctx, po.outletId as number, permission);
+    await this.branchRoles.assertPermission(
+      ctx,
+      po.outletId as number,
+      permission,
+    );
     return po;
   }
 
@@ -70,12 +74,15 @@ export class PurchasesService {
         this.orders.findOne(ctx, id),
         this.costs(ctx.shopId, id),
         this.bills.forOrder(ctx, id),
-        this.db.query<Row[]>(`SELECT id, name FROM user WHERE id IN (?, ?, ?) AND shopId = ?`, [
-          po.createdByUserId as number | null,
-          po.approvalAskedByUserId as number | null,
-          po.approvalByUserId as number | null,
-          ctx.shopId,
-        ]),
+        this.db.query<Row[]>(
+          `SELECT id, name FROM user WHERE id IN (?, ?, ?) AND shopId = ?`,
+          [
+            po.createdByUserId as number | null,
+            po.approvalAskedByUserId as number | null,
+            po.approvalByUserId as number | null,
+            ctx.shopId,
+          ],
+        ),
         this.db.query<Row[]>(
           `SELECT id, number FROM pricerequest WHERE id = ? AND shopId = ?`,
           [po.requestId as number | null, ctx.shopId],
@@ -96,9 +103,13 @@ export class PurchasesService {
     const lines = order.lines.map((l) => {
       const b = billed.get(l.id);
       const shared = addMoney(
-        costs.filter((c) => !c.voidedAt).flatMap((c) =>
-          c.shares.filter((s) => s.poLineId === l.id).map((s) => Number(s.amount)),
-        ),
+        costs
+          .filter((c) => !c.voidedAt)
+          .flatMap((c) =>
+            c.shares
+              .filter((s) => s.poLineId === l.id)
+              .map((s) => Number(s.amount)),
+          ),
         po.currency as string,
       );
       return {
@@ -109,18 +120,29 @@ export class PurchasesService {
         sharedCost: shared ? String(shared) : null,
         fullUnitCost: shared
           ? String(
-              Math.round(((Number(l.lineTotal) + shared) / l.quantityOrdered) * 10_000) / 10_000,
+              Math.round(
+                ((Number(l.lineTotal) + shared) / l.quantityOrdered) * 10_000,
+              ) / 10_000,
             )
           : null,
       };
     });
-    const steps = this.steps(order, lines, bills.bills, overLimit, request.length > 0);
+    const steps = this.steps(
+      order,
+      lines,
+      bills.bills,
+      overLimit,
+      request.length > 0,
+    );
     return {
       ...order,
       lines,
       costs,
       bills: bills.bills,
-      complaints: complaints.map((c) => ({ ...c, hasPhoto: Boolean(c.hasPhoto) })),
+      complaints: complaints.map((c) => ({
+        ...c,
+        hasPhoto: Boolean(c.hasPhoto),
+      })),
       request: request[0] ?? null,
       approvalState: {
         needed: overLimit && ['draft'].includes(order.status),
@@ -148,7 +170,11 @@ export class PurchasesService {
 
   private steps(
     order: Awaited<ReturnType<PurchaseOrdersService['findOne']>>,
-    lines: { quantityOrdered: number; quantityReceived: number; quantityBilled: number }[],
+    lines: {
+      quantityOrdered: number;
+      quantityReceived: number;
+      quantityBilled: number;
+    }[],
     bills: { status: string; state: string }[],
     overLimit: boolean,
     asked: boolean,
@@ -156,22 +182,39 @@ export class PurchasesService {
     const cancelled = order.status === 'cancelled';
     const closed = order.status === 'received';
     const some = lines.some((l) => l.quantityReceived > 0);
-    const open = lines.reduce((s, l) => s + Math.max(0, l.quantityOrdered - l.quantityReceived), 0);
+    const open = lines.reduce(
+      (s, l) => s + Math.max(0, l.quantityOrdered - l.quantityReceived),
+      0,
+    );
     const live = bills.filter((b) => b.status !== 'void');
     const confirmed = live.filter((b) => b.status === 'confirmed');
     const toBill = lines.reduce(
-      (s, l) => s + Math.max(0, (closed ? l.quantityReceived : l.quantityOrdered) - l.quantityBilled),
+      (s, l) =>
+        s +
+        Math.max(
+          0,
+          (closed ? l.quantityReceived : l.quantityOrdered) - l.quantityBilled,
+        ),
       0,
     );
     const look = confirmed.some((b) => b.state === 'look');
-    const paid = confirmed.length > 0 && confirmed.every((b) => b.state === 'paid');
+    const paid =
+      confirmed.length > 0 && confirmed.every((b) => b.state === 'paid');
     const step = (key: Step['key'], state: StepState, text: string): Step => ({
       key,
-      state: cancelled && state !== 'done' && state !== 'skipped' ? 'later' : state,
-      text: cancelled && state !== 'done' && state !== 'skipped' ? 'Cancelled' : text,
+      state:
+        cancelled && state !== 'done' && state !== 'skipped' ? 'later' : state,
+      text:
+        cancelled && state !== 'done' && state !== 'skipped'
+          ? 'Cancelled'
+          : text,
     });
     return [
-      step('ask', asked ? 'done' : 'skipped', asked ? 'Prices asked' : 'Not needed'),
+      step(
+        'ask',
+        asked ? 'done' : 'skipped',
+        asked ? 'Prices asked' : 'Not needed',
+      ),
       order.status === 'draft'
         ? step(
             'order',
@@ -188,19 +231,47 @@ export class PurchasesService {
       order.status === 'draft'
         ? step('receive', 'later', 'After sending')
         : closed
-          ? step('receive', 'done', order.closedShortAt ? `Closed, ${open} did not come` : 'All received')
-          : step('receive', 'now', some ? `${open} still to come` : 'Nothing yet'),
+          ? step(
+              'receive',
+              'done',
+              order.closedShortAt
+                ? `Closed, ${open} did not come`
+                : 'All received',
+            )
+          : step(
+              'receive',
+              'now',
+              some ? `${open} still to come` : 'Nothing yet',
+            ),
       !confirmed.length && !some
-        ? step('bill', live.length ? 'now' : 'later', live.length ? 'Bill not confirmed' : 'After receiving')
+        ? step(
+            'bill',
+            live.length ? 'now' : 'later',
+            live.length ? 'Bill not confirmed' : 'After receiving',
+          )
         : look
           ? step('bill', 'problem', 'Needs a look')
           : toBill > 0
-            ? step('bill', 'now', confirmed.length ? 'Part billed' : 'No bill yet')
-            : step('bill', live.length > confirmed.length ? 'now' : 'done', live.length > confirmed.length ? 'Bill not confirmed' : 'Billed'),
+            ? step(
+                'bill',
+                'now',
+                confirmed.length ? 'Part billed' : 'No bill yet',
+              )
+            : step(
+                'bill',
+                live.length > confirmed.length ? 'now' : 'done',
+                live.length > confirmed.length
+                  ? 'Bill not confirmed'
+                  : 'Billed',
+              ),
       !confirmed.length
         ? step('pay', 'later', 'After the bill')
         : paid
-          ? step('pay', toBill > 0 ? 'later' : 'done', toBill > 0 ? 'Paid so far' : 'Paid')
+          ? step(
+              'pay',
+              toBill > 0 ? 'later' : 'done',
+              toBill > 0 ? 'Paid so far' : 'Paid',
+            )
           : step('pay', 'now', 'To pay'),
     ];
   }
@@ -217,13 +288,18 @@ export class PurchasesService {
     );
     if (!r.affectedRows)
       throw new ConflictException('Approval was already asked for this order');
-    await this.log(ctx, id, 'purchase_order.approval_asked', { total: trimDecimal(po.total as string) });
+    await this.log(ctx, id, 'purchase_order.approval_asked', {
+      total: trimDecimal(po.total as string),
+    });
     return this.detail(ctx, id);
   }
 
   async decide(ctx: TenantContext, id: number, yes: boolean, note?: string) {
     const po = await this.own(ctx, id, 'purchase_orders.manage');
-    if (po.approvalAskedByUserId === ctx.userId || po.createdByUserId === ctx.userId)
+    if (
+      po.approvalAskedByUserId === ctx.userId ||
+      po.createdByUserId === ctx.userId
+    )
       throw new ConflictException(
         'Somebody else has to decide: you made this order or asked for the approval',
       );
@@ -243,7 +319,9 @@ export class PurchasesService {
       ],
     );
     if (!r.affectedRows)
-      throw new ConflictException('This order is not waiting for approval any more');
+      throw new ConflictException(
+        'This order is not waiting for approval any more',
+      );
     await this.log(
       ctx,
       id,
@@ -296,13 +374,20 @@ export class PurchasesService {
       throw new ConflictException(
         'Only an order that came in part can be closed. One that never came is cancelled.',
       );
-    await this.log(ctx, id, 'purchase_order.closed_short', { reason: reason.trim() });
+    await this.log(ctx, id, 'purchase_order.closed_short', {
+      reason: reason.trim(),
+    });
     return this.detail(ctx, id);
   }
 
   // Takes a receipt, or part of it, back out of stock with a receipt of its own. Stock that
   // is already used or sold cannot be taken back.
-  async reverse(ctx: TenantContext, id: number, receiptId: number, dto: ReverseReceiptDto) {
+  async reverse(
+    ctx: TenantContext,
+    id: number,
+    receiptId: number,
+    dto: ReverseReceiptDto,
+  ) {
     await this.own(ctx, id, 'purchase_orders.receive');
     const run = () =>
       this.db.transaction(async (conn) => {
@@ -333,7 +418,10 @@ export class PurchasesService {
         const wanted =
           dto.lines ??
           was
-            .map((l) => ({ lineId: l.id as number, quantity: (l.quantity as number) - Number(l.takenBack) }))
+            .map((l) => ({
+              lineId: l.id as number,
+              quantity: (l.quantity as number) - Number(l.takenBack),
+            }))
             .filter((l) => l.quantity > 0);
         if (!wanted.length)
           throw new ConflictException('This receipt was already taken back');
@@ -381,7 +469,10 @@ export class PurchasesService {
             dto.reason.trim(),
             dto.clientKey,
             po.currency,
-            addMoney(plan.map((p) => p.total), po.currency as string),
+            addMoney(
+              plan.map((p) => p.total),
+              po.currency as string,
+            ),
             receiptId,
           ],
         );
@@ -396,7 +487,12 @@ export class PurchasesService {
           ? 'received'
           : after.every((l) => l.quantityReceived === 0)
             ? 'sent'
-            : statusAfterReceipt(after as { quantityOrdered: number; quantityReceived: number }[]);
+            : statusAfterReceipt(
+                after as {
+                  quantityOrdered: number;
+                  quantityReceived: number;
+                }[],
+              );
         await conn.query(
           `UPDATE purchaseorder SET status = ?, receivedAt = ${status === 'received' ? 'receivedAt' : 'NULL'}, updatedAt = ? WHERE id = ? AND shopId = ?`,
           [status, new Date(), id, ctx.shopId],
@@ -486,7 +582,7 @@ export class PurchasesService {
       id: c.id as number,
       kind: c.kind as string,
       label: (c.label as string | null) ?? null,
-      amount: trimDecimal(c.amount as string)!,
+      amount: trimDecimal(c.amount as string),
       currency: c.currency as string,
       splitBy: c.splitBy as string,
       createdAt: c.createdAt as Date,
@@ -495,7 +591,7 @@ export class PurchasesService {
         .filter((s) => s.costId === c.id)
         .map((s) => ({
           poLineId: s.poLineId as number,
-          amount: trimDecimal(s.amount as string)!,
+          amount: trimDecimal(s.amount as string),
         })),
     }));
   }
@@ -519,7 +615,9 @@ export class PurchasesService {
       );
       // A finished order shares over what came, an open one over what was ordered.
       const q = (l: Row) =>
-        (po.status === 'received' ? l.quantityReceived : l.quantityOrdered) as number;
+        (po.status === 'received'
+          ? l.quantityReceived
+          : l.quantityOrdered) as number;
       const shares = split(
         amount,
         lines.map((l) =>
@@ -531,7 +629,16 @@ export class PurchasesService {
       );
       const [r] = await conn.query(
         `INSERT INTO purchaseordercost (shopId, poId, kind, label, amount, currency, splitBy, createdByUserId) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [ctx.shopId, id, dto.kind, dto.label?.trim() || null, amount, currency, dto.splitBy, ctx.userId],
+        [
+          ctx.shopId,
+          id,
+          dto.kind,
+          dto.label?.trim() || null,
+          amount,
+          currency,
+          dto.splitBy,
+          ctx.userId,
+        ],
       );
       const costId = (r as { insertId: number }).insertId;
       for (const [i, l] of lines.entries())
