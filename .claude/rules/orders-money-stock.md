@@ -50,3 +50,4 @@ Background: `docs/reference/tax-invoices-currency.md`, `discounts-returns-credit
 - Per-customer discount limits and credit spends lock the customer row first, then count.
 
 **Reports.** Cancelled orders are excluded except in the General Report. Show orders by their per-shop number, never the global id.
+- An order that should be paid online (chosen at checkout, a custom order's pay link, a pay link for a staff order) and is not paid cannot be prepared, sent out or delivered by staff until somebody gives a reason (`orders/unpaid-online.ts`, `POST /orders/unpaid-ok`, table `orderunpaidok`). A new way to start work on an order calls `assertPaidOnline`. In the admin every such call goes through `lib/unpaid-check.ts`. What a rider or courier reports is never refused.

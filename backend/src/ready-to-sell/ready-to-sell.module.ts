@@ -7,6 +7,8 @@ import { PublicModule } from '../public/public.module';
 import { StorageModule } from '../storage/storage.module';
 import { ReadyToSellController } from './ready-to-sell.controller';
 import { ReadyToSellService } from './ready-to-sell.service';
+import { UnpaidOrdersController } from './unpaid-orders.controller';
+import { UnpaidOrdersService } from './unpaid-orders.service';
 import { WebLook } from './web-look';
 
 @Module({
@@ -18,7 +20,7 @@ import { WebLook } from './web-look';
     StorageModule,
     PlatformAuthModule,
   ],
-  controllers: [ReadyToSellController],
-  providers: [ReadyToSellService, WebLook],
+  controllers: [ReadyToSellController, UnpaidOrdersController],
+  providers: [ReadyToSellService, UnpaidOrdersService, WebLook],
 })
 export class ReadyToSellModule {}

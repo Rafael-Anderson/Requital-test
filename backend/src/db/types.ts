@@ -2936,3 +2936,17 @@ export interface PospricelistcustomerRow {
   priceListId: number;
   shopId: number;
 }
+
+export interface MapsworkingRow {
+  shopId: number;
+  host: string;
+  lastOkAt: Date;
+}
+
+export interface OrderunpaidokRow {
+  orderId: number;
+  shopId: number;
+  reason: string;
+  userId: number | null;
+  createdAt: Date;
+}

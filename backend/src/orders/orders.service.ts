@@ -23,6 +23,13 @@ import type { OrderRow, OrderitemRow } from '../db/types';
 import type { TenantContext } from '../common/tenant-context';
 import { isOutletPinned, resolveOutletFilter } from '../common/outlet-scope';
 import { shopOrderNumberLabel, withShopOrderNumber } from './order-number';
+import {
+  assertPaidOnline,
+  NEEDS_PAYMENT,
+  ORDER_UNPAID,
+  waitsForMoneySql,
+} from './unpaid-online';
+import type { AllowUnpaidDto } from './dto/allow-unpaid.dto';
 import { requestNoonCancel } from '../noon/noon-cancel-queue';
 import {
   isImportedOrderChannel,
@@ -1329,6 +1336,21 @@ export class OrdersService {
       );
     }
 
+    // What a rider or a courier company reports has already happened; everybody else
+    // is asked first.
+    if (
+      NEEDS_PAYMENT.includes(dto.status) &&
+      !ctx.driver &&
+      !ctx.systemActorLabel &&
+      !options.channelDesk
+    ) {
+      await assertPaidOnline(
+        (sql, params) => this.db.query(sql, params),
+        ctx.shopId,
+        [id],
+      );
+    }
+
     // CUS-5: read BEFORE the transaction (it would ask the pool for a second
     // connection inside it). The earn job handler re-checks everything under
     // locks, so this only avoids queueing for shops with loyalty off.
@@ -1406,6 +1428,35 @@ export class OrdersService {
     return this.afterStatusChanged(ctx, id, order.status, dto.status);
   }
 
+  // Staff go on with orders that should have been paid online and were not. Only orders
+  // that still wait are noted; the reason goes on the order and in the activity log.
+  async allowUnpaid(ctx: TenantContext, dto: AllowUnpaidDto) {
+    const allowed: number[] = [];
+    for (const id of [...new Set(dto.orderIds)]) {
+      const order = await this.findOne(ctx, id);
+      await this.branchRolesService.assertPermission(
+        ctx,
+        order.outletId,
+        'orders.manage',
+      );
+      const res = await this.db.execute(
+        `INSERT IGNORE INTO orderunpaidok (orderId, shopId, reason, userId)
+         SELECT o.id, o.shopId, ?, ? FROM \`order\` o
+          WHERE o.awaitingPayment = 0 AND o.id = ? AND o.shopId = ? AND o.status <> 'cancelled' AND ${waitsForMoneySql('o')}`,
+        [dto.reason, ctx.userId, id, ctx.shopId],
+      );
+      if (res.affectedRows !== 1) continue;
+      allowed.push(id);
+      await this.auditLogService.logCtx(ctx, {
+        action: 'order.unpaid_allowed',
+        entityType: 'order',
+        entityId: id,
+        after: { reason: dto.reason },
+      });
+    }
+    return { allowed };
+  }
+
   // The preparing -> out_for_delivery move on a caller's own transaction
   // connection (delivery run dispatch). Same CAS as updateStatus: throws 409 if
   // the order is no longer 'preparing'. No notification, audit or affiliate sync
@@ -1416,6 +1467,12 @@ export class OrdersService {
     orderId: number,
     outletId: number,
   ): Promise<void> {
+    await assertPaidOnline(
+      (sql, params) =>
+        conn.query<RowDataPacket[]>(sql, params).then(([rows]) => rows),
+      ctx.shopId,
+      [orderId],
+    );
     const [result] = await conn.query(
       `UPDATE \`order\` SET status = 'out_for_delivery' WHERE id = ? AND shopId = ? AND outletId = ? AND status = 'preparing'`,
       [orderId, ctx.shopId, outletId],
@@ -1533,7 +1590,12 @@ export class OrdersService {
   // shop (or, for a branch user, another outlet) throws NotFoundException,
   // caught here and reported as a per-item failure, never processed.
   async bulkUpdateStatus(ctx: TenantContext, dto: BulkUpdateOrderStatusDto) {
-    const results: { orderId: number; success: boolean; error?: string }[] = [];
+    const results: {
+      orderId: number;
+      success: boolean;
+      error?: string;
+      code?: string;
+    }[] = [];
     for (const orderId of dto.orderIds) {
       try {
         await this.updateStatus(ctx, orderId, { status: dto.status });
@@ -1543,6 +1605,10 @@ export class OrdersService {
           orderId,
           success: false,
           error: err instanceof Error ? err.message : 'Failed to update status',
+          ...(err instanceof ConflictException &&
+            (err.getResponse() as { code?: string }).code === ORDER_UNPAID && {
+              code: ORDER_UNPAID,
+            }),
         });
       }
     }
@@ -2676,6 +2742,7 @@ export class OrdersService {
       'order.status_changed',
       'order.delivery_failed',
       'order.marketplace_items_changed',
+      'order.unpaid_allowed',
     ]);
     return [
       // The very first "became pending" moment is the order's own creation,
@@ -2692,11 +2759,16 @@ export class OrdersService {
             ? 'delivery_failed'
             : e.action === 'order.marketplace_items_changed'
               ? 'items_changed'
-              : ((e.after as { status?: string } | null)?.status ?? null),
+              : e.action === 'order.unpaid_allowed'
+                ? 'unpaid_allowed'
+                : ((e.after as { status?: string } | null)?.status ?? null),
         timestamp: e.createdAt,
         actorName: e.actorName,
         ...(e.action === 'order.marketplace_items_changed' && {
           detail: (e.after as { text?: string } | null)?.text ?? null,
+        }),
+        ...(e.action === 'order.unpaid_allowed' && {
+          detail: (e.after as { reason?: string } | null)?.reason ?? null,
         }),
       })),
       // The customer's WhatsApp order confirmation (template), its last send:

@@ -492,6 +492,18 @@ export function reportMapsError(shopSlug: string, code: string, host: string): v
   }).catch(() => {});
 }
 
+// The map was drawn on this address. Platform staff watch it for a shop's own web address,
+// which has to be on the list of the Google key. Same terms as reportMapsError.
+export function reportMapsWorking(shopSlug: string, host: string): void {
+  fetch(api(`/public/${shopSlug}/maps-ok`), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ host }),
+    credentials: "omit",
+    keepalive: true,
+  }).catch(() => {});
+}
+
 export interface GeocodeResult {
   latitude: number;
   longitude: number;

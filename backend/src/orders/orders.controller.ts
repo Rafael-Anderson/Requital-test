@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { OrdersService } from './orders.service';
 import { CreateOrderDto } from './dto/create-order.dto';
+import { AllowUnpaidDto } from './dto/allow-unpaid.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { BulkUpdateOrderStatusDto } from './dto/bulk-update-order-status.dto';
 import { CreateOrderNoteDto } from './dto/create-order-note.dto';
@@ -54,7 +55,11 @@ export class OrdersController {
   ) {
     const order = await this.ordersService.findOneDetail(ctx, id);
     // Logged only once the order was found and the caller may see it.
-    await this.dataAccess.logStaff(ctx, { resourceType: 'order', resourceId: id }, req.ip);
+    await this.dataAccess.logStaff(
+      ctx,
+      { resourceType: 'order', resourceId: id },
+      req.ip,
+    );
     return order;
   }
 
@@ -83,6 +88,12 @@ export class OrdersController {
     @Body() dto: UpdateOrderStatusDto,
   ) {
     return this.ordersService.updateStatus(ctx, id, dto);
+  }
+
+  @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')
+  @Post('unpaid-ok')
+  allowUnpaid(@CurrentUser() ctx: TenantContext, @Body() dto: AllowUnpaidDto) {
+    return this.ordersService.allowUnpaid(ctx, dto);
   }
 
   @Roles('admin', 'manager', 'branch', 'order_manager', 'cashier')

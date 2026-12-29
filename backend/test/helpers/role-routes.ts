@@ -53,6 +53,7 @@ export const CASHIER_ROUTES = [
   'GET /orders/:id/history',
   'POST /orders/:id/notes',
   'POST /orders/:id/payment-link',
+  'POST /orders/unpaid-ok',
   'PATCH /orders/:id/schedule',
   'PATCH /orders/:id/status',
   'GET /orders/:orderId/money-back',

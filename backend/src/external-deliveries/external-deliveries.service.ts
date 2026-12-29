@@ -9,6 +9,7 @@ import { isDuplicateKeyError } from '../database/mysql-errors';
 import type { RowDataPacket } from 'mysql2/promise';
 import type { ExternaldeliveryRow } from '../db/types';
 import type { TenantContext } from '../common/tenant-context';
+import { assertPaidOnline } from '../orders/unpaid-online';
 import { CreateExternalDeliveryDto } from './dto/create-external-delivery.dto';
 import { UpdateExternalDeliveryDto } from './dto/update-external-delivery.dto';
 
@@ -22,6 +23,11 @@ export class ExternalDeliveriesService {
     dto: CreateExternalDeliveryDto,
   ) {
     await this.assertOrderBelongsToShop(ctx, orderId);
+    await assertPaidOnline(
+      (sql, params) => this.db.query(sql, params),
+      ctx.shopId,
+      [orderId],
+    );
     try {
       const result = await this.db.execute(
         `INSERT INTO externaldelivery (orderId, carrier, vehicleType, price, destination, status, currency)

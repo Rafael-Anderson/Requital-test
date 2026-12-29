@@ -17,6 +17,7 @@ import type { PostablineRow, PostabRow, PosticketitemRow } from '../db/types';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { CollectionRulesService } from '../collections/collection-rules.service';
 import { effectiveOrderSourceSql } from '../orders/order-sources';
+import { waitsForMoneySql } from '../orders/unpaid-online';
 import { todayIn } from '../fulfilment-limits/day-plan';
 import type { TenantContext } from '../common/tenant-context';
 import { PosAccessService } from './pos-access.service';
@@ -696,6 +697,7 @@ export class PosKitchenService {
     const fresh = await this.db.query<RowDataPacket[]>(
       `SELECT o.id FROM \`order\` o
         WHERE o.shopId = ? AND o.outletId = ? AND o.status IN ('confirmed', 'preparing') AND o.awaitingPayment = 0 AND ${from}
+          AND NOT ${waitsForMoneySql('o')}
           AND (DATE(o.deliveryDate) = ? OR (o.deliveryDate IS NULL AND o.createdAt > NOW(3) - INTERVAL 1 DAY))
           AND NOT EXISTS (SELECT 1 FROM posticket k WHERE k.orderId = o.id)
         ORDER BY o.id LIMIT 50`,

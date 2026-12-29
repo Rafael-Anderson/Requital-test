@@ -9,6 +9,7 @@ import type {
 import { buzz, isApp, stowSession, withSession } from "./native";
 import { smallerProductPhoto } from "./smaller-photo";
 import { ORDERS_CHANGED } from "./order-view";
+import { withUnpaidCheck, withUnpaidCheckBulk } from "./unpaid-check";
 import { saveFile } from "./save-file";
 import type { FullnessAnswer, LimitProblem, LimitValues, OrderLimits, SpecialDayInput, Way } from "./order-limits";
 import type { RiderCash, RiderHistoryItem, RiderMe, RiderOffers, RiderOrder } from "./rider";
@@ -1553,10 +1554,26 @@ export function getOrderHistory(id: number) {
 }
 
 export function updateOrderStatus(id: number, status: OrderStatus) {
-  return felt(thenRecount(apiFetch<Order>(`/orders/${id}/status`, {
-    method: "PATCH",
-    body: JSON.stringify({ status }),
-  })));
+  return felt(
+    thenRecount(
+      withUnpaidCheck(
+        () =>
+          apiFetch<Order>(`/orders/${id}/status`, {
+            method: "PATCH",
+            body: JSON.stringify({ status }),
+          }),
+        allowUnpaidOrders,
+      ),
+    ),
+  );
+}
+
+// Go on with orders that should have been paid online. See lib/unpaid-check.ts.
+export function allowUnpaidOrders(orderIds: number[], reason: string) {
+  return apiFetch<{ allowed: number[] }>("/orders/unpaid-ok", {
+    method: "POST",
+    body: JSON.stringify({ orderIds, reason }),
+  });
 }
 
 // Orders that can't legally make this jump (per the same state machine
@@ -1573,10 +1590,17 @@ export function globalSearch(q: string) {
 }
 
 export function bulkUpdateOrderStatus(orderIds: number[], status: OrderStatus) {
-  return thenRecount(apiFetch<BulkResult>("/orders/bulk-status", {
-    method: "PATCH",
-    body: JSON.stringify({ orderIds, status }),
-  }));
+  return thenRecount(
+    withUnpaidCheckBulk(
+      (ids) =>
+        apiFetch<BulkResult>("/orders/bulk-status", {
+          method: "PATCH",
+          body: JSON.stringify({ orderIds: ids, status }),
+        }),
+      orderIds,
+      allowUnpaidOrders,
+    ),
+  );
 }
 
 // Full desired item list, not a patch — see UpdateOrderItemsDto on the
@@ -2028,6 +2052,7 @@ export interface BulkResultRow {
   orderId?: number;
   success: boolean;
   error?: string;
+  code?: string;
 }
 export interface BulkResult {
   results: BulkResultRow[];
@@ -2643,10 +2668,14 @@ export function createExternalDelivery(
   orderId: number,
   data: { carrier: string; vehicleType?: string; price: number; destination: string },
 ) {
-  return apiFetch<ExternalDelivery>(`/orders/${orderId}/external-delivery`, {
-    method: "POST",
-    body: JSON.stringify(data),
-  });
+  return withUnpaidCheck(
+    () =>
+      apiFetch<ExternalDelivery>(`/orders/${orderId}/external-delivery`, {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    allowUnpaidOrders,
+  );
 }
 
 export function updateExternalDelivery(
@@ -2712,10 +2741,14 @@ export function dispatchSliderDelivery(
   orderId: number,
   data: { vehicleType: "bike" | "car" | "any"; scheduleAt?: string; driverTip?: number },
 ) {
-  return apiFetch<Order>(`/orders/${orderId}/slider-delivery`, {
-    method: "POST",
-    body: JSON.stringify(data),
-  });
+  return withUnpaidCheck(
+    () =>
+      apiFetch<Order>(`/orders/${orderId}/slider-delivery`, {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    allowUnpaidOrders,
+  );
 }
 
 export function cancelSliderDelivery(orderId: number) {
@@ -3294,7 +3327,10 @@ export function removeRunStop(id: number, stopId: number) {
 }
 
 export function dispatchDeliveryRun(id: number) {
-  return apiFetch<DeliveryRunDetail>(`/delivery-runs/${id}/dispatch`, { method: "POST" });
+  return withUnpaidCheck(
+    () => apiFetch<DeliveryRunDetail>(`/delivery-runs/${id}/dispatch`, { method: "POST" }),
+    allowUnpaidOrders,
+  );
 }
 
 export function cancelDeliveryRun(id: number) {

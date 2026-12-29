@@ -9,6 +9,7 @@ import { storefrontUrl, type ShopUrlFields } from '../common/storefront-url';
 import { createLogger } from '../common/logging/logger';
 import { platformEnv } from '../platform-config/platform-config.store';
 import { alertRecipients } from './alert-recipients';
+import { asPart, shopTroubles } from './shop-checks';
 import {
   certificateEnd,
   checkBackup,
@@ -115,6 +116,7 @@ export class PlatformHealthService {
       offsite,
       outside,
       maps,
+      shops,
     ] = await Promise.all([
       checkDatabase(this.db),
       this.checkPages(),
@@ -132,6 +134,7 @@ export class PlatformHealthService {
         platformEnv('OUTSIDE_CHECK_URL'),
       ),
       checkMaps(this.db, now),
+      shopTroubles(this.db, now),
     ]);
     const parts = [
       ...pages,
@@ -140,6 +143,7 @@ export class PlatformHealthService {
       messages,
       disk,
       maps,
+      ...shops.map(asPart),
       certs,
       backup,
       restore,
@@ -255,10 +259,11 @@ export class PlatformHealthService {
       }
     }
     // A provider nobody has asked for a day is no longer listed: nothing says it is
-    // still broken, so its problem is over.
+    // still broken, so its problem is over. A shop's own problem is listed only while
+    // it is there.
     const seen = new Set(parts.map((p) => p.part));
     const open = await this.db.query<RowDataPacket[]>(
-      `SELECT part FROM platformincident WHERE openPart LIKE 'payment:%'`,
+      `SELECT part FROM platformincident WHERE openPart LIKE 'payment:%' OR openPart LIKE 'shop:%'`,
     );
     for (const r of open) {
       if (!seen.has(r.part as string)) await this.end(r.part as string, now);
@@ -379,7 +384,10 @@ export class PlatformHealthService {
             minutes < 90
               ? `${minutes} minutes`
               : `${Math.round(minutes / 60)} hours`;
-          return `${i.title} is working again. It lasted about ${long}.`;
+          // A shop's problem can also end because nobody tried any more.
+          return i.part.startsWith('shop:')
+            ? `${i.title}: no longer a problem. It lasted about ${long}.`
+            : `${i.title} is working again. It lasted about ${long}.`;
         }),
         `See how everything is doing: ${link}`,
       ].join('\n\n'),
