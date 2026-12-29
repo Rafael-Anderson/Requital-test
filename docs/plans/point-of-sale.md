@@ -101,12 +101,19 @@ We do not claim that any tax or receipt rule is met.
 
 ## Status
 
-- Stage 1: done. Not in it: gift cards and store credit at the till, cash rounding, printing without the browser window.
+- Stage 1: done. Not in it: cash rounding, printing without the browser window.
 - Stage 2: done. A till is opened before the first payment, cash in and out needs a reason, closing compares expected with counted per way of paying, and there is a day report. Not in it: opening the cash drawer by itself (needs direct printing).
 - Stage 3: done. Restaurant mode: a floor plan per branch, seat, move and join tables, courses, set menus and extras with their own stock, split by item, by person or by amount, a service charge that is off until the owner sets it, and a waiter role. Not in it: reservations on the plan (stage 5), service charge per person or by table, courses with other names.
 - Stage 4: done. Screens for the kitchen and the bar, each with its own categories; new items ring; ready items are told to the till; changes and cancellations stay marked until the cook has seen them; time waiting in amber and red; tickets on 80 mm paper; a kitchen role. Not in it: a push to a locked phone, printing without the browser window, making times per product.
 - Stage 5: done. A QR code per table (menu only, order after staff say yes, or straight to the kitchen), calling a waiter, asking for the bill, a kiosk with order numbers, and table booking on the shop's website. All in English and Arabic, all off until the owner switches them on. Not in it: paying from the phone or at the kiosk, booking emails or SMS, a deposit for a booking, a waiting list.
 - Stage 6: done. Special price lists with a percent, own prices per product or option, and customers who always get them. Not in it: lists on the website, lists that work on some days or hours only, a report per list.
+
+- Real use, after stage 6: done.
+  - Practice mode on the real screens with the shop's own products, and a sample restaurant or counter. It is a hidden shop, so nothing reaches real stock, reports, numbers, customers, the kitchen or the cash. An owner or manager sets it up and clears it. Not in it: guests' QR orders and the kiosk.
+  - Gift cards and store credit pay at the till, one of each per bill.
+  - A busy evening is a test (`backend/test/pos-busy-evening.e2e-spec.ts`): 30 tables, 6 waiters, 2 tills, kitchen, bar, QR orders and bookings, with one till and one waiter offline in the middle.
+  - Speed with 1,500 products, 24 open tables and a processor slowed 6 times: opening the till 1.0 s, adding an item 0.07 s, opening a table 0.26 s, taking a payment 0.18 s. The till saves its bills to the device a moment after the last tap, and product tiles use small copies of the photos.
+  - One page guides for owner, cashier, waiter and kitchen at `/pos/guide` (`admin/lib/pos-guides.ts`, pictures in `admin/public/guides/`, taken from the sample restaurant).
 
 ### Tables, in plain words
 

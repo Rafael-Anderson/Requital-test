@@ -16,6 +16,7 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 - Merging customers keeps the more recent consent answer, not "any withdrawal wins".
 - A shopper's map pin that disagrees with the typed address is still used for dispatch. How long to keep dropoff coordinates is undecided.
 - The PDP line "Delivered in 30-60 minutes" shows for shops that never set it (the columns have defaults).
+- A percentage discount or code on the website can differ by one fils from the same percentage at the till when the result falls exactly on half a fils: the till rounds up, the website keeps its old way on purpose.
 - Billing (`docs/reference/billing.md`) is built and off. Still the owner's: plan names, prices and order guides, whether Requital is registered for VAT, the terms a shop accepts, and charging shops outside the UAE (needs an accountant).
 - Wallet buttons (`docs/investigations/pay-1-wallet-buttons.md`).
 - TikTok and Snap get no browser purchase event for online payments, because pixels never load on token pages.

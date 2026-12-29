@@ -2,6 +2,8 @@
 // Every text a shopper reads, with its Arabic beside its English, is in ONE file:
 //   i18n/shopper-arabic.json   { "sections": { "Cart": { "English": "Arabic" } } }
 // A native speaker checks i18n/shopper-arabic.csv (the same texts, opens in Excel).
+// "new" in the json lists the texts added since the list was last given to a reader: they
+// stand on top of the csv, marked NEW. Add yours there; empty it after a review.
 //
 //   node tools/arabic-texts.js --write        after changing the file: writes the copies the
 //                                             storefront and the backend use, and the csv
@@ -93,10 +95,14 @@ const generated = (entries, theme) =>
 
 function csvOf(m) {
   const q = (v) => `"${String(v).replace(/"/g, '""')}"`;
-  const rows = [['Where', 'English', 'Form', 'Arabic', 'Your correction or comment']];
+  const isNew = (where, en) => (m.new?.[where] ?? []).includes(en);
+  const rows = [];
   for (const [where, texts] of Object.entries(m.sections))
     for (const [en, ar] of Object.entries(texts))
-      for (const [form, value] of typeof ar === 'string' ? [['', ar]] : Object.entries(ar)) rows.push([where, en, form, value, '']);
+      for (const [form, value] of typeof ar === 'string' ? [['', ar]] : Object.entries(ar)) rows.push([isNew(where, en) ? 'NEW' : '', where, en, form, value, '']);
+  // The new ones on top: somebody who read the list before starts there.
+  rows.sort((a, b) => (b[0] ? 1 : 0) - (a[0] ? 1 : 0));
+  rows.unshift(['New since the last list', 'Where', 'English', 'Form', 'Arabic', 'Your correction or comment']);
   return '\ufeff' + rows.map((r) => r.map(q).join(',')).join('\r\n') + '\r\n';
 }
 
@@ -141,6 +147,8 @@ function build(only) {
     }
   }
   const server = new Set(Object.keys(m.sections[SERVER] ?? {}));
+  for (const [where, texts] of Object.entries(m.new ?? {}))
+    for (const en of texts) if (!(en in (m.sections[where] ?? {}))) problems.push(`marked new but not in "${where}": ${en}`);
   const used = new Set();
   const missing = [];
   const out = {};
@@ -163,7 +171,10 @@ function main(args) {
   if (args[0] === '--from-csv') {
     const m = readMaster();
     let changed = 0;
-    for (const [where, en, form, ar] of parseCsv(fs.readFileSync(args[1], 'utf8')).slice(1)) {
+    const [head, ...rows] = parseCsv(fs.readFileSync(args[1], 'utf8'));
+    // An older list has no column for what is new.
+    const at = Math.max(0, head.indexOf('Where'));
+    for (const [where, en, form, ar] of rows.map((r) => r.slice(at))) {
       const s = m.sections[where];
       if (!s || !(en in s) || !ar.trim()) continue;
       if ((form ? s[en][form] : s[en]) !== ar) changed++;

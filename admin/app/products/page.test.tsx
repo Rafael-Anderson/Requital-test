@@ -20,6 +20,7 @@ vi.mock("@/lib/api", () => ({
   previewImportProducts: vi.fn(),
   downloadExport: vi.fn(),
   resolveImageUrl: (u: string | null | undefined) => u ?? null,
+  smallPhotoUrl: () => null,
 }));
 vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ user: { role: "admin" } }) }));
 vi.mock("@/lib/outlet-context", () => ({
