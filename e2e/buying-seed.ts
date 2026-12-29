@@ -52,7 +52,7 @@ export async function seedBuying(call: Call, at: { outletId: number; supplierId:
   await call(`/buying/orders/${good.id}/costs`, 'POST', { kind: 'freight', label: 'Airport to shop', amount: 120, splitBy: 'value' });
   const paidBill = await bill({ supplierNumber: 'RF-2291', lines: [line(good, 0, 8, 96.53), line(good, 1, 100, 1.1, 'Satin ribbon')] });
   await call(`/buying/bills/${paidBill}/confirm`, 'POST', {});
-  await call('/buying/payments', 'POST', { clientKey: `seed-${paidBill}`, paidOn: day(-1), method: 'bank', reference: 'TT 88120', parts: [{ billId: paidBill, amount: 400 }] });
+  await call('/buying/payments', 'POST', { clientKey: `buying-seed-${paidBill}`, paidOn: day(-1), method: 'bank', reference: 'TT 88120', parts: [{ billId: paidBill, amount: 400 }] });
 
   // Came short, and the bill asks for all of it at a higher price.
   const short = await order({ expectedAt: day(-2), lines: [rose(20)] });
