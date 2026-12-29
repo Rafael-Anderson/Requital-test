@@ -290,6 +290,17 @@ export function DiscountSheet({ bill, can, currency, onGive, onClose }: { bill: 
   const n = typedNumber(value);
   const kinds = [...(staff ? ([["percent", "Percent"], ["fixed", "Amount"]] as const) : []), ["code", "Code"] as const];
   const ready = kind === "code" ? !!code.trim() : !!n && !!reason.trim() && (kind === "fixed" || n <= (max ?? 100));
+  // Why the button is grey, next to the field that is still needed.
+  const missing =
+    kind === "code"
+      ? null
+      : !n
+        ? `Choose ${kind === "percent" ? "a percentage" : "an amount"} and write a reason.`
+        : kind === "percent" && n > (max ?? 100)
+          ? `You can give up to ${max ?? 100}%.`
+          : !reason.trim()
+            ? "Write a reason to use this discount."
+            : null;
   return (
     <Sheet
       title="Discount"
@@ -332,7 +343,12 @@ export function DiscountSheet({ bill, can, currency, onGive, onClose }: { bill: 
               </div>
             )}
             <input aria-label={kind === "percent" ? "Percent" : `Amount in ${currency}`} inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder={kind === "percent" ? "Percent" : `Amount in ${currency}`} className={FIELD} />
-            <input aria-label="Reason" value={reason} maxLength={255} onChange={(e) => setReason(e.target.value)} placeholder="Reason, for example: regular customer" className={FIELD} />
+            <input aria-label="Reason" value={reason} maxLength={255} onChange={(e) => setReason(e.target.value)} placeholder="Reason, for example: regular customer" className={FIELD} aria-describedby="discount-hint" />
+            {missing && (
+              <p id="discount-hint" role="status" className="text-base font-medium text-warning-text dark:text-amber-200">
+                {missing}
+              </p>
+            )}
           </>
         )}
       </div>

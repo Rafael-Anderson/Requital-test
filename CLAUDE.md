@@ -97,6 +97,7 @@ Area rules in `.claude/rules/` load by themselves when you read a matching file.
 | `orders-money-stock.md` | Pricing, tax, discounts, invoices, returns, stock |
 | `pos.md` | The till: bills, steps, payments, receipts |
 | `payments.md` | Gateways, webhooks, reconciliation, custom orders |
+| `books.md` | Buying, company sales, the books, bank, tax returns |
 | `delivery.md` | Zones, regions, Slider, drivers |
 | `channels.md` | Deliveroo, Talabat, noon, Shopify, Udora |
 | `customers-marketing.md` | CRM, consent, store credit, campaigns, pixels, reviews |

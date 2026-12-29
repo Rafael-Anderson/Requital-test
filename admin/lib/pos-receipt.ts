@@ -30,10 +30,11 @@ export function receiptHtml(sale: PosSale): string {
     })
     .join("");
   const taxes = sale.taxes.filter((t) => Number(t.rate) > 0);
+  const signed = (n: string) => (Number(n) < 0 ? `-${money(-Number(n))}` : money(n));
   const paid = sale.payments
-    .flatMap((p) => [row(esc(METHOD_LABEL[p.method] ?? p.method), money(p.amount)), ...(p.tendered !== null && Number(p.change) > 0 ? [row("Cash given", money(p.tendered)), row("Change", money(p.change!))] : [])])
+    .flatMap((p) => [row(esc(METHOD_LABEL[p.method] ?? p.method), money(p.amount)), ...(p.rounding ? [row("Cash rounding", signed(p.rounding)), row("Cash to pay", money(Number(p.amount) + Number(p.rounding)))] : []), ...(p.tendered !== null && Number(p.change) > 0 ? [row("Cash given", money(p.tendered)), row("Change", money(p.change!))] : [])])
     .join("");
-  const back = sale.refunds.map((r) => row(`Refunded, ${esc(METHOD_LABEL[r.method] ?? r.method).toLowerCase()}<br><span class="s">${esc(when(r.at))}</span>`, `-${money(r.amount)}`)).join("");
+  const back = sale.refunds.map((r) => row(`Refunded, ${esc(METHOD_LABEL[r.method] ?? r.method).toLowerCase()}<br><span class="s">${esc(when(r.at))}</span>`, `-${money(r.amount)}`) + (r.rounding ? row("Cash rounding", signed(String(-Number(r.rounding)))) : "")).join("");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Receipt ${esc(sale.number)}</title><style>${PAPER_CSS}</style></head><body>
 <h1>${esc(sale.shop.name)}</h1>
 <p class="c">${esc(sale.shop.outlet)}</p>
@@ -78,6 +79,7 @@ const methodRows = (lines: PosMethodLine[], money: (n: string) => string) =>
       ].join(""),
     )
     .join("");
+const roundingRow = (n: string | undefined, money: (n: string) => string) => (Number(n ?? 0) === 0 ? "" : pair("Cash rounding, included above", money(n!)));
 const totalRows = (r: Pick<PosShiftReport, "sales" | "discounts" | "tax" | "refunds">, money: (n: string) => string) =>
   [pair(`Sales, ${r.sales.count}`, money(r.sales.total)), pair("Discounts given", money(r.discounts)), pair("Tax in these sales", money(r.tax)), pair(`Refunds, ${r.refunds.count}`, money(r.refunds.total))].join("");
 
@@ -92,7 +94,7 @@ export function shiftHtml(r: PosShiftReport): string {
 <p>${r.closedAt ? `Closed ${esc(stamp(r.closedAt, r.timezone))}${r.closedBy ? `, ${esc(r.closedBy)}` : ""}` : "Still open"}</p>
 <p>Amounts in ${esc(r.currency)}</p><hr>
 <table>${pair("Opened with", money(r.openingCash))}${r.moves.map((m) => pair(`${m.direction === "in" ? "In" : "Out"}: ${esc(m.reason)}`, `${m.direction === "out" ? "-" : ""}${money(m.amount)}`)).join("")}</table><hr>
-<table>${methodRows(r.methods, money)}</table><hr><table>${totalRows(r, money)}</table>
+<table>${methodRows(r.methods, money)}${roundingRow(r.rounding, money)}</table><hr><table>${totalRows(r, money)}</table>
 ${r.note ? `<hr><p>${esc(r.note)}</p>` : ""}<hr><p>Signed:</p><br><br>`,
   );
 }
@@ -106,7 +108,7 @@ ${d.shifts.some((s) => !s.closedAt) ? "<p>A till is still open: this can change.
 ${d.sums
   .map((s) => {
     const money = (n: string) => esc(formatAmount(n, s.currency));
-    return `<p>Amounts in ${esc(s.currency)}</p><hr><table>${methodRows(s.methods, money)}</table><hr>
+    return `<p>Amounts in ${esc(s.currency)}</p><hr><table>${methodRows(s.methods, money)}${roundingRow(s.rounding, money)}</table><hr>
 <table>${pair("Tills opened with", money(s.openingCash))}${pair("Cash put in", money(s.cashIn))}${pair("Cash taken out", `-${money(s.cashOut)}`)}</table><hr><table>${totalRows(s, money)}</table>`;
   })
   .join("<hr>")}`,

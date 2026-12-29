@@ -12,8 +12,12 @@ import { AuditLogService } from '../audit-log/audit-log.service';
 import { isOutletPinned, resolveOutletFilter } from '../common/outlet-scope';
 import type { TenantContext } from '../common/tenant-context';
 import type { PosSettingsDto } from './pos.dto';
+import { roundingCoins } from './pos-rounding';
 
-export type PosSettings = Omit<PossettingRow, 'shopId' | 'updatedAt'>;
+export type PosSettings = Omit<
+  PossettingRow,
+  'shopId' | 'updatedAt' | 'cashRounding'
+> & { cashRounding: number | null };
 
 const DEFAULTS: PosSettings = {
   mode: 'counter',
@@ -33,6 +37,7 @@ const DEFAULTS: PosSettings = {
   bookingMaxGuests: 8,
   bookingDays: 30,
   bookingNoticeMinutes: 60,
+  cashRounding: null,
 };
 const COLUMNS = Object.keys(DEFAULTS) as (keyof PosSettings)[];
 
@@ -104,6 +109,7 @@ export class PosAccessService {
       kioskOn: Boolean(row.kioskOn),
       bookingOn: Boolean(row.bookingOn),
       bookingAuto: Boolean(row.bookingAuto),
+      cashRounding: row.cashRounding === null ? null : Number(row.cashRounding),
     };
   }
 
@@ -111,6 +117,16 @@ export class PosAccessService {
     await this.assertOn(ctx.shopId);
     const before = await this.settings(ctx.shopId);
     const { receiptFooter, ...rest } = dto;
+    if (dto.cashRounding && dto.cashRounding !== before.cashRounding) {
+      const [shop] = await this.db.query<RowDataPacket[]>(
+        `SELECT currency FROM shop WHERE id = ?`,
+        [ctx.shopId],
+      );
+      if (!roundingCoins(shop.currency as string).includes(dto.cashRounding))
+        throw new BadRequestException(
+          'Choose a coin of your currency to round cash to',
+        );
+    }
     // What was not sent stays as it is.
     const next: PosSettings = {
       ...before,
@@ -194,6 +210,7 @@ export class PosAccessService {
     return {
       mode: settings.mode,
       serviceChargePercent: settings.serviceChargePercent,
+      cashRounding: settings.cashRounding,
       guests:
         settings.kioskOn || ['ask', 'direct'].includes(settings.guestOrders),
       bookings: settings.bookingOn,

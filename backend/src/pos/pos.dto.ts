@@ -406,6 +406,12 @@ export class PosSettingsDto {
   @Min(0)
   @Max(2880)
   bookingNoticeMinutes?: number;
+
+  // The smallest coin; null switches rounding off.
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @IsPositive()
+  cashRounding?: number | null;
 }
 
 export class TillDto {

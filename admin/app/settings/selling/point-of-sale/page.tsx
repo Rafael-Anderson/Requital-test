@@ -4,7 +4,10 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
 import { ApiError, pos } from "@/lib/api";
+import { roundingCoins } from "@/lib/cash-count";
+import { formatAmount } from "@/lib/money";
 import type { PosSettings } from "@/lib/pos-types";
+import { useShopCurrency } from "@/lib/useShopCurrency";
 import ActionBar from "@/components/phone/ActionBar";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
@@ -32,6 +35,8 @@ export default function PointOfSalePage() {
   const [turn, setTurn] = useState(0);
   const [screens, setScreens] = useState(0);
   const toast = useToast();
+  const currency = useShopCurrency();
+  const coins = currency ? roundingCoins(currency) : [];
 
   useEffect(() => {
     let live = true;
@@ -67,7 +72,7 @@ export default function PointOfSalePage() {
   async function save() {
     setSaving(true);
     try {
-      await pos.saveSettings({ mode: form!.mode, serviceChargePercent: Number(form!.service), waiterPayments: form!.waiterPayments, kitchenOrders: form!.kitchenOrders, kitchenLateMinutes: Number(form!.late), guestOrders: form!.guestOrders, kioskOn: form!.kioskOn, bookingOn: form!.bookingOn, bookingAuto: form!.bookingAuto, bookingMinutes: form!.bookingMinutes, bookingMaxGuests: form!.bookingMaxGuests, bookingDays: form!.bookingDays, bookingNoticeMinutes: form!.bookingNoticeMinutes, cashierMaxDiscountPercent: Number(form!.percent), cashierCustomItems: form!.cashierCustomItems, cashierRefunds: form!.cashierRefunds, receiptFooter: form!.receiptFooter ?? "" });
+      await pos.saveSettings({ mode: form!.mode, serviceChargePercent: Number(form!.service), waiterPayments: form!.waiterPayments, kitchenOrders: form!.kitchenOrders, kitchenLateMinutes: Number(form!.late), guestOrders: form!.guestOrders, kioskOn: form!.kioskOn, bookingOn: form!.bookingOn, bookingAuto: form!.bookingAuto, bookingMinutes: form!.bookingMinutes, bookingMaxGuests: form!.bookingMaxGuests, bookingDays: form!.bookingDays, bookingNoticeMinutes: form!.bookingNoticeMinutes, cashRounding: form!.cashRounding, cashierMaxDiscountPercent: Number(form!.percent), cashierCustomItems: form!.cashierCustomItems, cashierRefunds: form!.cashierRefunds, receiptFooter: form!.receiptFooter ?? "" });
       toast("Point of sale settings saved");
     } catch (err) {
       toast(err instanceof Error ? err.message : "Could not save the settings", "error");
@@ -148,6 +153,21 @@ export default function PointOfSalePage() {
           </div>
           <p className={HINT}>Managers, branch managers and order managers may do all of this. Everything is in the activity log.</p>
         </Card>
+        {coins.length > 0 && (
+          <Card>
+            <h3 className={HEAD}>Rounding cash</h3>
+            <SegmentedToggle
+              value={String(form.cashRounding ?? "off")}
+              onChange={(v) => setForm({ ...form, cashRounding: v === "off" ? null : Number(v) })}
+              options={[{ value: "off", label: "Off" }, ...coins.map((c) => ({ value: String(c), label: formatAmount(c, currency!) }))]}
+            />
+            <p className={HINT}>
+              {form.cashRounding
+                ? `Cash goes to the nearest ${formatAmount(form.cashRounding, currency!)}. The bill, its tax and card payments stay as they are. The difference is on the receipt and in the closing report. Ask your accountant how to book it.`
+                : "Choose the smallest coin you use. Then a bill of 4.95 is paid with 5.00 in cash. Cards always pay the exact amount."}
+            </p>
+          </Card>
+        )}
         <Card>
           <h3 className={HEAD}>Receipt</h3>
           <Textarea label="Text at the bottom" rows={3} maxLength={255} value={form.receiptFooter ?? ""} onChange={(e) => setForm({ ...form, receiptFooter: e.target.value })} placeholder="For example: thank you, and how to return something" />

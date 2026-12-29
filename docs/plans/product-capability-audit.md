@@ -2235,6 +2235,8 @@ matching), INV-5 (reorder suggestions), INV-18 (price-change alerting) and INV-1
 | ERP-9 | Vendor bills matched three-way against PO and receipt, with a discrepancy queue | M | feature | DIFFERENTIATOR | LATER |
 | ERP-10 | Supplier scorecard — on-time rate, price variance, quality/rejection rate, all derived from receipts | S | feature | DIFFERENTIATOR | **YES** |
 
+> **Changed by the owner on 29 December 2026: ERP-8 and ERP-9 are built** (`docs/plans/buying-sales-books.md`, stage 1), with ERP-10 and units of measure.
+
 ERP-10 is cheap once INV-2 exists (it is three queries over PO receipts) and it is the
 kind of thing that makes a merchant feel the system is smarter than their spreadsheet.
 
@@ -2295,6 +2297,8 @@ has one and will not move it; and getting it subtly wrong creates liability that
 store platform should not carry. The right position is: **be the best possible source
 system for someone else's ledger.** ERP-16, ERP-17 and ERP-20 achieve that at a
 fraction of the cost and are what a merchant's bookkeeper will actually thank them for.
+
+> **Changed by the owner on 29 December 2026: ERP-21 is built**, together with ERP-16 to ERP-20 and ERP-22 (`docs/plans/buying-sales-books.md`). The worries above still hold, so these safeguards come with it: it is off for every shop; it reads the shop's documents and never blocks a sale; a posted entry is never changed, only reversed; debit and credit are checked in the transaction; unknown amounts are listed and not guessed; a nightly check compares the books with orders, payments and stock; an accountant can see everything and export it at any time; and we never say that a tax or accounting rule is met. Being a good source for someone else's ledger stays a goal: the exports are part of the work.
 
 **ERP-16 in detail.** Zoho Books has significant share among UAE SMBs; Tally has
 significant share among the accountant community serving them. A journal export needs:

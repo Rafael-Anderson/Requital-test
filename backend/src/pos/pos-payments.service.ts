@@ -27,6 +27,7 @@ import { sumMinor, type Bill } from './pos-bill';
 import { PosAccessService } from './pos-access.service';
 import { PosCreditService } from './pos-credit.service';
 import { PosKitchenService } from './pos-kitchen.service';
+import { cashRounding } from './pos-rounding';
 import { PosShiftsService } from './pos-shifts.service';
 import { PosTabsService, posProblem, toBillLine } from './pos-tabs.service';
 import { POS_CREDITS, type PosPaymentDto, type PosRefundDto } from './pos.dto';
@@ -55,12 +56,14 @@ export class PosPaymentsService {
   ) {}
 
   private async assertMayPay(ctx: TenantContext) {
-    if (!this.access.can(ctx, await this.access.settings(ctx.shopId)).pay)
+    const settings = await this.access.settings(ctx.shopId);
+    if (!this.access.can(ctx, settings).pay)
       throw new ForbiddenException('Ask the till to take the payment');
+    return settings;
   }
 
   async pay(ctx: TenantContext, key: string, dto: PosPaymentDto) {
-    await this.assertMayPay(ctx);
+    const { cashRounding: coin } = await this.assertMayPay(ctx);
     for (let attempt = 0; ; attempt++) {
       const tab = await this.access.tab(ctx, key);
       const lines = (await this.tabs.linesOf([tab.id])).get(tab.id)!;
@@ -118,11 +121,16 @@ export class PosPaymentsService {
                 ? 'One gift card can be used for each bill'
                 : 'Store credit is already used on this bill. Take it off to change the amount.',
             );
-          const tendered =
-            dto.method === 'cash'
-              ? toMinorUnits(dto.tendered ?? dto.amount, bill.currency)
-              : null;
-          if (tendered !== null && tendered < amount)
+          // Only the coins are rounded. The bill, its tax and what is left to pay go by
+          // `amount`.
+          const cash = dto.method === 'cash';
+          const rounding = cash ? cashRounding(amount, coin, bill.currency) : 0;
+          const tendered = !cash
+            ? null
+            : dto.tendered === undefined
+              ? amount + rounding
+              : toMinorUnits(dto.tendered, bill.currency);
+          if (tendered !== null && tendered < amount + rounding)
             throw new BadRequestException('The cash given is too little');
           await this.shifts.hold(
             conn,
@@ -138,8 +146,8 @@ export class PosPaymentsService {
           if (card)
             await this.credit.takeCard(conn, ctx, card, amount, bill.currency);
           const [made] = await conn.query<ResultSetHeader>(
-            `INSERT INTO pospayment (shopId, outletId, tabId, clientKey, method, amount, tendered, changeGiven, currency, reference, giftCardId, shiftId, userId)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO pospayment (shopId, outletId, tabId, clientKey, method, amount, tendered, changeGiven, roundingAmount, currency, reference, giftCardId, shiftId, userId)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               ctx.shopId,
               locked.outletId,
@@ -148,7 +156,8 @@ export class PosPaymentsService {
               dto.method,
               money(amount),
               tendered === null ? null : money(tendered),
-              tendered === null ? null : money(tendered - amount),
+              tendered === null ? null : money(tendered - amount - rounding),
+              rounding === 0 ? null : money(rounding),
               bill.currency,
               reference,
               card?.id ?? null,
@@ -451,10 +460,20 @@ export class PosPaymentsService {
     const credit = minor(made.storeCreditRefundAmount);
     const rest = minor(made.refundAmount) - gift - credit;
     const main = dto.method === 'store_credit' ? rest + credit : rest;
+    const rounding =
+      dto.method === 'cash'
+        ? cashRounding(main, settings.cashRounding, tab.currency)
+        : 0;
     await this.db.transaction(async (conn) => {
       await conn.query(
-        `UPDATE pospayment SET amount = ?, returnId = ? WHERE shopId = ? AND clientKey = ? AND amount IS NULL`,
-        [money(main), made.id, ctx.shopId, dto.key],
+        `UPDATE pospayment SET amount = ?, roundingAmount = ?, returnId = ? WHERE shopId = ? AND clientKey = ? AND amount IS NULL`,
+        [
+          money(main),
+          rounding === 0 ? null : money(rounding),
+          made.id,
+          ctx.shopId,
+          dto.key,
+        ],
       );
       const parts: [string, number][] = [
         ['gift_card', gift],
@@ -506,8 +525,16 @@ export class PosPaymentsService {
       `SELECT method, amount FROM pospayment WHERE shopId = ? AND returnId = ? AND id <> ? ORDER BY id`,
       [shopId, row.returnId ?? 0, row.id],
     );
+    const minor = (v: unknown) => toMinorUnits(Number(v ?? 0), row.currency);
     return {
-      amount: String(Number(row.amount)),
+      // By hand: what leaves the drawer.
+      amount: String(
+        roundMoney(
+          (minor(row.amount) + minor(row.roundingAmount)) /
+            toMinorUnits(1, row.currency),
+          row.currency,
+        ),
+      ),
       currency: row.currency,
       also: parts.map((p) => ({
         method: p.method,

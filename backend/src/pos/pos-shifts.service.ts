@@ -42,6 +42,8 @@ interface Figures {
   refunded: Map<string, number>;
   cashIn: number;
   cashOut: number;
+  // What rounding added to the cash, already inside taken and refunded.
+  rounding: number;
 }
 
 export interface MethodLine {
@@ -412,6 +414,9 @@ export class PosShiftsService {
       closedBy: head.closer as string | null,
       note: shift.closeNote,
       openingCash: String(Number(shift.openingCash)),
+      rounding: hidden
+        ? '0'
+        : text(figures.get(shift.id)!.rounding, shift.currency),
       moves: moves.map((m) => ({
         direction: m.direction as 'in' | 'out',
         amount: String(Number(m.amount)),
@@ -486,6 +491,7 @@ export class PosShiftsService {
           ),
           cashIn: text(total(all.map((f) => f.cashIn)), currency),
           cashOut: text(total(all.map((f) => f.cashOut)), currency),
+          rounding: text(total(all.map((f) => f.rounding)), currency),
           ...totals,
         };
       }),
@@ -529,22 +535,30 @@ export class PosShiftsService {
     const out = new Map<number, Figures>(
       ids.map((id) => [
         id,
-        { taken: new Map(), refunded: new Map(), cashIn: 0, cashOut: 0 },
+        {
+          taken: new Map(),
+          refunded: new Map(),
+          cashIn: 0,
+          cashOut: 0,
+          rounding: 0,
+        },
       ]),
     );
     if (!ids.length) return out;
     const marks = ids.map(() => '?').join(', ');
     const money = await ask<RowDataPacket[]>(
-      `SELECT shiftId, kind, method, SUM(amount) AS amount FROM pospayment
+      `SELECT shiftId, kind, method, SUM(amount) AS amount, COALESCE(SUM(roundingAmount), 0) AS rounding FROM pospayment
         WHERE shiftId IN (${marks}) AND removedAt IS NULL AND amount IS NOT NULL GROUP BY shiftId, kind, method`,
       ids,
     );
     for (const r of money) {
       const f = out.get(r.shiftId as number)!;
+      const rounding = minor(r.rounding as string, currency);
       (r.kind === 'refund' ? f.refunded : f.taken).set(
         r.method as string,
-        minor(r.amount as string, currency),
+        minor(r.amount as string, currency) + rounding,
       );
+      f.rounding += r.kind === 'refund' ? -rounding : rounding;
     }
     const moves = await ask<RowDataPacket[]>(
       `SELECT shiftId, direction, SUM(amount) AS amount FROM poscashmove WHERE shiftId IN (${marks}) GROUP BY shiftId, direction`,
@@ -633,7 +647,7 @@ export class PosShiftsService {
         [shopId, ...ids],
       ),
       this.db.query<RowDataPacket[]>(
-        `SELECT u.name, SUM(p.amount) AS taken FROM pospayment p LEFT JOIN user u ON u.id = p.userId
+        `SELECT u.name, SUM(p.amount + COALESCE(p.roundingAmount, 0)) AS taken FROM pospayment p LEFT JOIN user u ON u.id = p.userId
           WHERE p.shopId = ? AND p.shiftId IN (${marks}) AND p.kind = 'payment' AND p.removedAt IS NULL
           GROUP BY p.userId, u.name ORDER BY taken DESC`,
         [shopId, ...ids],

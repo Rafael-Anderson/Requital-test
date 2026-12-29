@@ -356,4 +356,122 @@ describe('Opening and closing the till (e2e)', () => {
     ).expect(200);
     expect(check.body.methods[0].difference).toBe('-0.005');
   });
+
+  it('rounds cash to the smallest coin and nothing else', async () => {
+    const mine = (
+      method: 'get' | 'post' | 'put',
+      path: string,
+      body?: object,
+    ) => call(method, path, body, other.token);
+    const settings = (cashRounding: number | null) =>
+      mine('put', '/pos/settings', { cashRounding });
+    await db.query(
+      `UPDATE shop SET currency = 'AED', taxInclusive = 1 WHERE id = ?`,
+      [other.shopId],
+    );
+    const till = (
+      await mine('post', '/pos/tills', {
+        outletId: other.outletId,
+        name: 'Coins',
+      }).expect(201)
+    ).body.at(-1).id as number;
+    const opened = await open(100, till, other.token).expect(200);
+    const shiftId = opened.body.find((t: any) => t.id === till).shift
+      .id as number;
+    const tulip = await addProduct(app, other.token, 'Tulip', 4.95);
+    const sell = async (quantity: number) => {
+      const key = newKey('bill');
+      await mine('post', `/pos/tabs/${key}/steps`, {
+        outletId: other.outletId,
+        steps: [
+          {
+            key: newKey('step'),
+            type: 'add',
+            line: newKey('line'),
+            productId: tulip,
+            quantity,
+          },
+        ],
+      }).expect(200);
+      return key;
+    };
+    const take = (
+      key: string,
+      amount: number,
+      due: number,
+      more: object = {},
+    ) =>
+      mine('post', `/pos/tabs/${key}/payments`, {
+        key: newKey('pay'),
+        method: 'cash',
+        amount,
+        expectedDue: due,
+        shiftId,
+        ...more,
+      });
+
+    // Off until the owner chooses a coin.
+    const exact = await sell(1);
+    const plain = await take(exact, 4.95, 4.95).expect(200);
+    expect(plain.body.payments[0]).toMatchObject({
+      amount: '4.95',
+      tendered: '4.95',
+      rounding: null,
+    });
+    await settings(0.3).expect(400);
+    await settings(0.25).expect(200);
+    expect((await mine('get', '/pos/start')).body.cashRounding).toBe(0.25);
+
+    const cash = await sell(1);
+    await take(cash, 4.95, 4.95, { tendered: 4.95 }).expect(400);
+    const done = await take(cash, 4.95, 4.95, { tendered: 20 }).expect(200);
+    expect(done.body).toMatchObject({ status: 'paid', total: '4.95' });
+    expect(done.body.payments[0]).toMatchObject({
+      amount: '4.95',
+      rounding: '0.05',
+      tendered: '20',
+      change: '15',
+    });
+    // A card, and the cash part of a split bill.
+    const split = await sell(3);
+    await take(split, 4.95, 14.85, { method: 'card_terminal' }).expect(200);
+    const rest = await take(split, 9.9, 9.9).expect(200);
+    expect(rest.body.payments).toMatchObject([
+      { amount: '4.95', rounding: null },
+      { amount: '9.9', rounding: '0.1', tendered: '10', change: '0' },
+    ]);
+    // The order, its tax and what was paid never move.
+    const [order] = await db.query<any[]>(
+      `SELECT total, taxAmount, paymentStatus FROM \`order\` WHERE id = ? AND shopId = ?`,
+      [done.body.order.id, other.shopId],
+    );
+    const [before] = await db.query<any[]>(
+      `SELECT total, taxAmount, paymentStatus FROM \`order\` WHERE id = ? AND shopId = ?`,
+      [plain.body.order.id, other.shopId],
+    );
+    expect(order).toEqual(before);
+
+    // Money back is rounded the same way.
+    const sale = (await mine('get', `/pos/sales/${cash}`)).body;
+    const back = await mine('post', `/pos/sales/${cash}/refund`, {
+      key: newKey('refund'),
+      items: [{ orderItemId: sale.lines[0].id, quantity: 1 }],
+      reason: 'damaged',
+      method: 'cash',
+      shiftId,
+    }).expect(200);
+    expect(back.body.amount).toBe('5');
+    const report = (await mine('get', `/pos/shifts/${shiftId}`)).body;
+    expect(report.rounding).toBe('0.1');
+    // 4.95 + 5 + 10 in, 5 out.
+    expect(report.methods[0]).toMatchObject({
+      method: 'cash',
+      taken: '19.95',
+      refunded: '5',
+      expected: '114.95',
+    });
+    expect(report.sales.total).toBe('24.75');
+    await settings(null).expect(200);
+    expect((await mine('get', '/pos/start')).body.cashRounding).toBeNull();
+  });
 });

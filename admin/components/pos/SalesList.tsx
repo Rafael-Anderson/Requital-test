@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, ChevronRight, ExternalLink, LoaderCircle, Minus, Plus, Printer, Search, Undo2 } from "lucide-react";
@@ -213,9 +213,17 @@ function Sale({ saleKey, outletId, onChanged }: { saleKey: string; outletId: num
         </div>
         <div className="mt-3 space-y-1 border-t border-border-light pt-3 dark:border-white/5">
           {sale.payments.map((p) => (
-            <Row key={p.key} label={`${METHOD_LABEL[p.method] ?? p.method}${p.reference ? `, ${p.reference}` : ""}`}>
-              <Money amount={p.amount} currency={currency} />
-            </Row>
+            <Fragment key={p.key}>
+              <Row label={`${METHOD_LABEL[p.method] ?? p.method}${p.reference ? `, ${p.reference}` : ""}`}>
+                <Money amount={p.amount} currency={currency} />
+              </Row>
+              {p.rounding && (
+                <Row label="Cash rounding">
+                  {Number(p.rounding) < 0 && "-"}
+                  <Money amount={Math.abs(Number(p.rounding))} currency={currency} />
+                </Row>
+              )}
+            </Fragment>
           ))}
           {sale.refunds.map((r, i) => (
             <Row key={i} label={`Refunded, ${(METHOD_LABEL[r.method] ?? r.method).toLowerCase()}`}>

@@ -22,6 +22,7 @@ Stock leaves when the bill is paid. If the shelf says zero but the item is in th
 - The first payment locks the bill: lines, discount, tax and total are saved with it. The order is made from that saved copy, so it always equals what was paid.
 - Every payment has its own key from the till. Sending it twice records it once. The order carries the bill's id under a unique key, so one bill can never make two orders.
 - Amounts are in the shop's own currency and are never added across currencies.
+- Cash can be rounded to the smallest coin the shop uses (`possetting.cashRounding`, off by default). Only the coins change: `pospayment.amount` settles the bill, `roundingAmount` is the difference, so cash in the drawer is the sum of the two. The bill, its tax and every other way to pay stay exact. Cash given back is rounded the same way.
 
 ## Two people on one bill
 
@@ -93,7 +94,7 @@ We do not claim that any tax or receipt rule is met.
 
 - whether the 80 mm receipt is enough as a tax document, what it must be called and what it must show;
 - how a service charge is taxed, and whether the shop may add one;
-- whether cash totals may be rounded, and how (the till does not round);
+- whether cash totals may be rounded, and how to book the difference (the owner can switch it on; it is off by default);
 - the paper a customer must get for a refund;
 - how long receipts and closing reports must be kept;
 - set menus that mix items with different tax;

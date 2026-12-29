@@ -94,7 +94,7 @@ export class PosSalesService {
         [orderId, ctx.shopId],
       ),
       this.db.query<RowDataPacket[]>(
-        `SELECT p.method, p.amount, p.createdAt, u.name AS \`by\` FROM pospayment p LEFT JOIN user u ON u.id = p.userId
+        `SELECT p.method, p.amount, p.roundingAmount, p.createdAt, u.name AS \`by\` FROM pospayment p LEFT JOIN user u ON u.id = p.userId
           WHERE p.tabId = ? AND p.kind = 'refund' AND p.amount > 0 ORDER BY p.id`,
         [tab.id],
       ),
@@ -149,6 +149,8 @@ export class PosSalesService {
       refunds: refunds.map((r) => ({
         method: r.method as string,
         amount: String(Number(r.amount)),
+        rounding:
+          r.roundingAmount === null ? null : String(Number(r.roundingAmount)),
         by: r.by as string | null,
         at: r.createdAt as Date,
       })),
