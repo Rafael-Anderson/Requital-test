@@ -45,6 +45,10 @@ const OWNERSHIP_MARKERS = [
 ];
 
 const ALLOWLIST = [
+  // Private writers of practice mode. start() took the source outlet from
+  // PosAccessService.outlet, and the target outlet is one it has just made itself.
+  "pos/practice/pos-practice.service.ts:copyShop",
+  "pos/practice/pos-practice.service.ts:fill",
   // Private helpers that only read. Every caller has already loaded this outlet (or its zone)
   // for its own shop.
   "delivery-zones/delivery-zones.service.ts:assertNotLastArea",

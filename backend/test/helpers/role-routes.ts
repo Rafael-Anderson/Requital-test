@@ -53,6 +53,7 @@ export const CASHIER_ROUTES = [
   'GET /orders/:id/history',
   'POST /orders/:id/notes',
   'POST /orders/:id/payment-link',
+  'POST /orders/unpaid-ok',
   'PATCH /orders/:id/schedule',
   'PATCH /orders/:id/status',
   'GET /orders/:orderId/money-back',
@@ -101,6 +102,8 @@ export const CASHIER_ROUTES = [
   'POST /pos/tabs/:key/send',
   'POST /pos/tabs/:key/finish',
   'POST /pos/tabs/:key/payments',
+  'GET /pos/tabs/:key/ways',
+  'POST /pos/gift-card',
   'POST /pos/tabs/:key/payments/:paymentKey/remove',
   'POST /pos/tabs/:key/steps',
   'GET /pos/plan',
@@ -140,6 +143,7 @@ export const CASHIER_ROUTES = [
   'GET /udora/filter-shops',
   'GET /udora/orders/:orderId',
   'POST /udora/orders/:orderId/photo',
+  'GET /pos/practice',
 ];
 
 // A waiter: the tables and their bills, nothing else. Payments also need the owner's
@@ -164,11 +168,14 @@ export const WAITER_ROUTES = [
   'POST /pos/tabs/:key/join',
   'POST /pos/tabs/:key/send',
   'POST /pos/tabs/:key/payments',
+  'GET /pos/tabs/:key/ways',
+  'POST /pos/gift-card',
   'POST /pos/tabs/:key/payments/:paymentKey/remove',
   'POST /pos/tabs/:key/split',
   'POST /pos/tabs/:key/steps',
   'PUT /pos/tabs/:key/tables',
   'GET /pos/tills',
+  'GET /pos/practice',
 ];
 
 // The kitchen: its screen, nothing else.
@@ -177,6 +184,7 @@ export const KITCHEN_ROUTES = [
   'POST /pos/kitchen/ready',
   'POST /pos/kitchen/seen',
   'GET /pos/start',
+  'GET /pos/practice',
 ];
 
 // What a Store manager is refused: billing, keys, domain, design, money

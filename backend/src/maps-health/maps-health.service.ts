@@ -5,6 +5,7 @@ import type { ShopRow } from '../db/types';
 import { shopOwnHosts } from '../common/storefront-url';
 import { normalizeBeaconHost } from './maps-error-codes';
 import type { ReportMapsErrorDto } from './dto/report-maps-error.dto';
+import type { ReportMapsOkDto } from './dto/report-maps-ok.dto';
 
 @Injectable()
 export class MapsHealthService {
@@ -16,16 +17,9 @@ export class MapsHealthService {
   // that is not the shop's own is dropped silently so the endpoint never
   // reveals which hosts a shop has.
   async report(shopSlug: string, dto: ReportMapsErrorDto) {
-    const rows = await this.db.query<(ShopRow & RowDataPacket)[]>(
-      `SELECT * FROM shop WHERE subdomain = ? LIMIT 1`,
-      [shopSlug],
-    );
-    const shop = rows[0];
-    if (!shop || shop.suspendedAt || !shop.published) {
-      throw new NotFoundException(`Shop '${shopSlug}' not found`);
-    }
-    const host = normalizeBeaconHost(dto.host);
-    if (!shopOwnHosts(shop).includes(host)) return;
+    const at = await this.ownHost(shopSlug, dto.host);
+    if (!at) return;
+    const { shop, host } = at;
     const now = new Date();
     // MySQL applies the assignments left to right: firstSeenAt must be decided
     // from the OLD hitCount (0 = a fresh run of hits).
@@ -38,5 +32,29 @@ export class MapsHealthService {
          lastSeenAt = VALUES(lastSeenAt)`,
       [shop.id, dto.code, host, now, now],
     );
+  }
+
+  // The same trust as an error report: one row per own address, nothing else.
+  async working(shopSlug: string, dto: ReportMapsOkDto) {
+    const at = await this.ownHost(shopSlug, dto.host);
+    if (!at) return;
+    await this.db.execute(
+      `INSERT INTO mapsworking (shopId, host, lastOkAt) VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE lastOkAt = VALUES(lastOkAt)`,
+      [at.shop.id, at.host, new Date()],
+    );
+  }
+
+  private async ownHost(shopSlug: string, raw: string) {
+    const rows = await this.db.query<(ShopRow & RowDataPacket)[]>(
+      `SELECT * FROM shop WHERE subdomain = ? LIMIT 1`,
+      [shopSlug],
+    );
+    const shop = rows[0];
+    if (!shop || shop.suspendedAt || !shop.published) {
+      throw new NotFoundException(`Shop '${shopSlug}' not found`);
+    }
+    const host = normalizeBeaconHost(raw);
+    return shopOwnHosts(shop).includes(host) ? { shop, host } : null;
   }
 }

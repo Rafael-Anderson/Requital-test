@@ -4,6 +4,7 @@
 // always come from the server; what is shown before it answers is an estimate.
 import { ApiError, pos } from "./api";
 import { currencyDecimals } from "./money";
+import { practising, setPractice } from "./practice";
 import type { PosCatalogue, PosLine, PosPerson, PosPick, PosPriceList, PosProduct, PosStep, PosTab, PosVariant } from "./pos-types";
 
 interface Waiting {
@@ -58,12 +59,17 @@ const round = (n: number, currency: string) => {
   const factor = 10 ** currencyDecimals(currency);
   return Math.round(n * factor) / factor;
 };
+// Counted in the smallest coin, so half a coin always goes up. Mirrors percentOf in backend/src/pos/pos-bill.ts.
+export const percentOf = (n: number, percent: number, currency: string) => {
+  const factor = 10 ** currencyDecimals(currency);
+  return Math.round((Math.round(n * factor) * Math.round(percent * 100)) / 10_000) / factor;
+};
 
 /** What a list asks: never more than today's price, never on top of a sale. Mirrors backend/src/pos/pos-bill.ts (listPrice). */
 export function listPrice(list: Pick<PosPriceList, "percentOff" | "prices">, item: { productId: number; variantId: number | null }, full: number, today: number, currency: string): number {
   const own = list.prices.filter((p) => p.productId === item.productId);
   const fixed = own.find((p) => p.variantId === item.variantId) ?? own.find((p) => p.variantId === null);
-  return Math.min(fixed ? fixed.price : round((full * (100 - list.percentOff)) / 100, currency), today);
+  return Math.min(fixed ? fixed.price : percentOf(full, 100 - list.percentOff, currency), today);
 }
 
 /** The products as the tiles show them on a list, with the price for everybody beside it. */
@@ -157,13 +163,13 @@ export function billOf(key: string, tab: PosTab | undefined, waiting: Waiting[],
   const priceList = list ? { id: list.id, name: list.name, saved: String(round(saved, currency)) } : null;
   lines = lines.map((l) => ({ ...l, lineTotal: String(round(l.quantity * Number(l.unitPrice), currency)) }));
   const subtotal = round(lines.reduce((n, l) => n + Number(l.lineTotal), 0), currency);
-  const off = !discount ? 0 : discount.kind === "percent" ? round((subtotal * Number(discount.value)) / 100, currency) : discount.kind === "fixed" ? Math.min(subtotal, Number(discount.value)) : Math.min(subtotal, Number(discount.amount));
+  const off = !discount ? 0 : discount.kind === "percent" ? percentOf(subtotal, Number(discount.value), currency) : discount.kind === "fixed" ? Math.min(subtotal, Number(discount.value)) : Math.min(subtotal, Number(discount.amount));
   if (discount) discount = { ...discount, amount: String(off) };
   // Tax on top moves with the goods until the server has worked it out.
   const before = Number(tab?.subtotal ?? 0) - Number(tab?.discount?.amount ?? 0);
   const tax = tab && before > 0 ? round((Number(tab.tax) * (subtotal - off)) / before, currency) : 0;
   const percent = tab?.service?.percent ?? servicePercent;
-  const extra = base.atTable && !serviceOff && percent > 0 ? round(((subtotal - off) * percent) / 100, currency) : 0;
+  const extra = base.atTable && !serviceOff && percent > 0 ? percentOf(subtotal - off, percent, currency) : 0;
   const service = extra > 0 ? { percent, amount: String(extra) } : null;
   const total = round(subtotal - off + extra + (tab && !tab.taxInclusive ? tax : 0), currency);
   const paid = Number(tab?.paid ?? 0);
@@ -175,7 +181,9 @@ export const unsent = (bill: Pick<Bill, "lines">) => bill.lines.reduce((n, l) =>
 /** Something still has to go to the kitchen, a chosen part of a menu included. */
 export const hasUnsent = (bill: Pick<Bill, "lines">) => bill.lines.some((l) => l.quantity > (l.sent ?? 0));
 
-const QUEUE = "requital-till-queue:";
+const PRACTICE_KEYS = "requital-till-practice-";
+/** Where the till keeps things on this device. Practice has its own places. */
+export const placeOf = (name: string) => (practising() ? PRACTICE_KEYS : "requital-till-") + name;
 const store = {
   read<T>(key: string): T | null {
     try {
@@ -203,9 +211,13 @@ const store = {
   },
 };
 
-/** Signing out: no names, phones or bills stay on this device. */
-export function forgetTill() {
-  store.keys("requital-till").forEach((k) => store.write(k, null));
+/**
+ * Signing out: no names, phones or bills stay on this device. "practice": only what was
+ * kept in practice mode, a real bill that still has to be sent stays.
+ */
+export function forgetTill(what: "all" | "practice" = "all") {
+  if (what === "all") setPractice(false);
+  store.keys(what === "all" ? "requital-till" : PRACTICE_KEYS).forEach((k) => store.write(k, null));
 }
 
 const BATCH = 100;
@@ -219,6 +231,8 @@ export class Till {
   private readonly place: string;
   // Each browser tab writes its own list, so two of them never overwrite each other.
   private readonly queueKey: string;
+  private readonly keptKey: string;
+  private readonly listKey: string;
   private sending = false;
   private tries = 0;
   private timers: ReturnType<typeof setTimeout>[] = [];
@@ -234,15 +248,18 @@ export class Till {
     readonly servicePercent = 0,
   ) {
     this.place = `${userId}:${outletId}`;
-    this.queueKey = `${QUEUE}${this.place}:${newKey().slice(0, 8)}`;
+    this.keptKey = practising() ? placeOf(`bills:${this.place}`) : `requital-till:${this.place}`;
+    this.listKey = placeOf(`list:${this.place}`);
+    const queue = placeOf(`queue:${this.place}:`);
+    this.queueKey = queue + newKey().slice(0, 8);
     // What another tab, or this one before it was closed, did not get to send. Sending a
     // step twice is harmless: the server knows its key.
-    const old = store.keys(`${QUEUE}${this.place}:`);
+    const old = store.keys(queue);
     const left = old.flatMap((k) => store.read<Waiting[]>(k) ?? []);
     const seen = new Set<string>();
     const waiting = left.filter((w) => w?.step?.key && !seen.has(w.step.key) && seen.add(w.step.key));
-    const kept = store.read<{ tabs: PosTab[]; current: string }>(`requital-till:${this.place}`);
-    const catalogue = store.read<PosCatalogue>(`requital-till-list:${this.place}`);
+    const kept = store.read<{ tabs: PosTab[]; current: string }>(this.keptKey);
+    const catalogue = store.read<PosCatalogue>(this.listKey);
     this.state = {
       tabs: Object.fromEntries((kept?.tabs ?? []).map((t) => [t.key, t])),
       waiting,
@@ -270,7 +287,7 @@ export class Till {
   private save() {
     const { tabs, waiting, current } = this.state;
     store.write(this.queueKey, waiting.length ? waiting : null);
-    store.write(`requital-till:${this.place}`, { tabs: Object.values(tabs), current });
+    store.write(this.keptKey, { tabs: Object.values(tabs), current });
   }
 
   start(tell?: Partial<Till["tell"]>) {
@@ -309,7 +326,7 @@ export class Till {
   async loadCatalogue(): Promise<boolean> {
     try {
       const catalogue = await pos.catalogue(this.outletId);
-      store.write(`requital-till-list:${this.place}`, catalogue);
+      store.write(this.listKey, catalogue);
       this.set({ catalogue, oldCatalogue: false, offline: false });
       return true;
     } catch (err) {

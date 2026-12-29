@@ -707,24 +707,26 @@ export class PosTabsService {
   async cancel(ctx: TenantContext, key: string, reason?: string) {
     const tab = await this.access.tab(ctx, key);
     const before = (await this.views([tab as Tab]))[0];
-    const done = await this.db.transaction(async (conn) => {
-      const locked = await this.lock(conn, ctx.shopId, key);
-      if (locked.status === 'cancelled') return false;
-      if (locked.status !== 'open')
-        throw posProblem('pos_closed', 'This bill is already closed.');
-      if (locked.billJson)
-        throw posProblem(
-          'pos_part_paid',
-          'Part of this bill is already paid. Take that payment off first.',
-        );
-      await conn.query(
-        `UPDATE postab SET status = 'cancelled', closedAt = NOW(3), closedByUserId = ?, cancelReason = ?, version = version + 1
+    const done = await retryOnLockConflict(() =>
+      this.db.transaction(async (conn) => {
+        const locked = await this.lock(conn, ctx.shopId, key);
+        if (locked.status === 'cancelled') return false;
+        if (locked.status !== 'open')
+          throw posProblem('pos_closed', 'This bill is already closed.');
+        if (locked.billJson)
+          throw posProblem(
+            'pos_part_paid',
+            'Part of this bill is already paid. Take that payment off first.',
+          );
+        await conn.query(
+          `UPDATE postab SET status = 'cancelled', closedAt = NOW(3), closedByUserId = ?, cancelReason = ?, version = version + 1
           WHERE id = ? AND shopId = ? AND status = 'open'`,
-        [ctx.userId, reason?.trim() || null, locked.id, ctx.shopId],
-      );
-      await this.kitchen.trimIn(conn, ctx.shopId, locked.id, true);
-      return true;
-    });
+          [ctx.userId, reason?.trim() || null, locked.id, ctx.shopId],
+        );
+        await this.kitchen.trimIn(conn, ctx.shopId, locked.id, true);
+        return true;
+      }),
+    );
     if (done && before.lines.length)
       await this.auditLog.logCtx(ctx, {
         action: 'pos.bill_cancelled',

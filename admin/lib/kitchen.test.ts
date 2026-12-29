@@ -6,7 +6,8 @@ import type { KitchenBoard, KitchenItem, KitchenTicket } from "./pos-types";
 
 const item = (id: number, over: Partial<KitchenItem> = {}): KitchenItem => ({ id, stationId: 1, parent: null, with: null, name: `Item ${id}`, variantLabel: null, note: null, course: null, quantity: 1, cancelled: 0, calledAt: "2026-12-28T10:00:00.000Z", readyAt: null, servedAt: null, changed: false, open: true, ...over });
 const ticket = (id: number, items: KitchenItem[], over: Partial<KitchenTicket> = {}): KitchenTicket => ({ id, at: "2026-12-28T10:00:00.000Z", tables: [{ id: 1, name: "4" }], atTable: true, label: null, guests: 2, staff: "Lina", number: null, source: null, slot: null, orderType: null, note: null, items, ...over });
-const board = (tickets: KitchenTicket[], recent: KitchenTicket[] = []): KitchenBoard => ({ now: "2026-12-28T10:05:00.000Z", lateMinutes: 15, stations: [{ id: 1, name: "Kitchen" }], tickets, recent });
+// The time is the real one: the screen forgets a list older than twelve hours.
+const board = (tickets: KitchenTicket[], recent: KitchenTicket[] = []): KitchenBoard => ({ now: new Date().toISOString(), lateMinutes: 15, stations: [{ id: 1, name: "Kitchen" }], tickets, recent });
 
 describe("what a cook marks", () => {
   it("a menu takes its chosen dishes with it, and the ticket moves to finished and back", () => {

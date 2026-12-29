@@ -11,7 +11,7 @@ const sale: PosSale = {
   lines: [{ id: 1, name: "Roses", variantLabel: "Red", quantity: 2, returned: 0, unitPrice: "50", note: "no thorns" }],
   subtotal: "100", discount: { amount: "10", code: "EID" }, tax: "4.29", taxes: [{ rate: 5, taxable: "85.71", tax: "4.29" }], total: "90",
   payments: [{ key: "p", method: "cash", amount: "90", tendered: "100", change: "10", reference: null, by: "Sara", at: "2026-12-28T13:04:00.000Z" }],
-  refunds: [], canRefund: true,
+  refunds: [], canRefund: true, canCredit: false,
 };
 
 describe("the paper receipt", () => {

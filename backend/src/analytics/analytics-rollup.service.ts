@@ -88,7 +88,7 @@ export class AnalyticsRollupService implements OnModuleInit {
     // nothing. The EXISTS prunes them in one.
     const shops = await this.db.query<RowDataPacket[]>(
       `SELECT s.id, s.timezone FROM shop s
-        WHERE EXISTS (
+        WHERE s.practiceOfShopId IS NULL AND EXISTS (
           SELECT 1 FROM \`order\` o
            WHERE o.awaitingPayment = 0 AND o.shopId = s.id AND o.status <> 'cancelled'
         )`,

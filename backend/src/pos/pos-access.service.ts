@@ -178,7 +178,7 @@ export class PosAccessService {
     const [settings, shops, outlets, stations] = await Promise.all([
       this.settings(ctx.shopId),
       this.db.query<RowDataPacket[]>(
-        `SELECT name, displayName, currency, taxInclusive FROM shop WHERE id = ?`,
+        `SELECT name, displayName, currency, taxInclusive, practiceKind FROM shop WHERE id = ?`,
         [ctx.shopId],
       ),
       this.db.query<RowDataPacket[]>(
@@ -199,6 +199,8 @@ export class PosAccessService {
       bookings: settings.bookingOn,
       currency: shop.currency as string,
       taxInclusive: Boolean(shop.taxInclusive),
+      // Not NULL: this is practice mode, and nothing here is real.
+      practice: (shop.practiceKind as string | null) ?? null,
       shopName: (shop.displayName as string | null) || (shop.name as string),
       outlets: outlets
         .filter((o) => !isOutletPinned(ctx) || o.id === ctx.outletId)

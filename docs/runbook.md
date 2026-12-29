@@ -355,6 +355,8 @@ Platform admin > **Health** shows every part in green or red, the last backup, w
 
 **When the inside check cannot send its email** for 20 minutes, `GET /health/attention` answers 503 and the outside check writes instead.
 
+**A shop's own problems.** Two are watched at every open shop, each with its own two emails: shoppers keep choosing to pay online and nobody does (5 orders in a row since the last paid one, from at least 3 people, or a payment page that did not open for any of them; last 30 days, per way to pay), and a map that has not loaded yet on the shop's own web address (see "Google Maps key setup"). Both also stand on Ready to sell (`backend/src/platform-health/shop-checks.ts`).
+
 **Google Maps** is red while shops reported a refusal in the last day. Its email is a daily one (`MapsAlertService`), to the same people.
 
 ### Setting up the outside check
@@ -538,6 +540,17 @@ Shoppers get small WebP copies of the shops' photos, kept in `backend/photo-size
 
 The storefront (checkout and saved addresses) and the admin (outlet address, delivery zones) load the Google Maps JavaScript API with one browser key, `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, set in `storefront/.env.local` and `admin/.env.local`. This is the standing procedure; check it whenever a custom domain is added or the key is rotated.
 
+### When a shop connects its own web address
+
+Platform admins get an email as soon as the address is connected ("The map at ..."), and the same text stands on Platform admin > Health and on Ready to sell, until a shopper's browser has drawn the map there without an error. Do this:
+
+1. Open Google Cloud > Google Maps Platform > Keys & Credentials and choose the Requital key.
+2. Under **Application restrictions**, "Websites", press **Add** and paste the line from the email: `https://<domain>/*`. Only the address the shop is shown at is needed; its www (or bare) twin only forwards.
+3. Press **Save**. It works within about five minutes. No deploy is needed.
+4. Open the shop at its own address, put something in the cart, choose delivery and go to checkout. When the map shows, the problem goes away by itself within ten minutes, and an email says so.
+
+How it is known: the shop front tells the server once a day per browser that the tiles were drawn (`POST /public/:shopSlug/maps-ok`, table `mapsworking`), only on a shop's own address. A later `RefererNotAllowedMapError` from that address makes it a problem again.
+
 ### What the key must allow
 
 - **Application restriction: HTTP referrers.** The allowed list must contain, exactly:
@@ -545,7 +558,7 @@ The storefront (checkout and saved addresses) and the admin (outlet address, del
   - `requital.io/*`
   - `admin.requital.io/*`
   - one `https://<domain>/*` for **each verified merchant custom domain**. Get the list with `SELECT customDomain FROM shop WHERE customDomainStatus = 'verified' ORDER BY customDomain;` (a `pending`, `verifying` or `failed` claim is not served, so it needs no referrer yet).
-- **API restrictions: only Maps JavaScript API and Places API.** The Geocoder used for pin-drag reverse lookups is part of the Maps JavaScript API, so it needs no entry of its own. Do not enable the Geocoding API for this key.
+- **API restrictions: exactly these four services**, each enabled on the project and ticked on the key: **Maps JavaScript API**, **Places API**, **Places API (New)** and **Geocoding API**. The map needs the first, the address search the two Places services, and turning a moved pin into an address the last.
 - **Billing must be linked** to the Google Cloud project. There are two different failures: a project with no billing account at all shows Google's own error dialog (`BillingNotEnabledMapError`), while a key that is valid but whose project has billing trouble can render a grey watermarked map ("For development purposes only") with no error at all. Neither is a code problem.
 - **The key is baked into the JavaScript at build time** (`NEXT_PUBLIC_*`). A changed or rotated key does nothing until both apps are rebuilt and restarted (`npm ci && npm run build` in `admin/` and `storefront/`, then `pm2 restart requital-admin requital-storefront`). Changing the restrictions in Google Cloud needs no rebuild and applies within a few minutes.
 - **Before telling a merchant their custom domain is live, add its `https://<domain>/*` referrer.** The domain verifies and serves on our side first; the map only starts working once Google allows that origin. A custom-domain shop with a missing referrer takes orders normally (the typed-address fallback below) but shows no map.
@@ -573,7 +586,7 @@ Nothing alarming and nothing from Google. The map area becomes "Map unavailable.
 | `OverQuotaMapError` | The key's daily limit is used up. | Raise the quota in Google Cloud. No rebuild. |
 | `DeletedApiProjectMapError`, `ExpiredKeyMapError`, `ApiTargetBlockedMapError` | The project is gone, the key has expired, or the key may not use this API. | Check the project and the key's API restriction in Google Cloud. A new key needs a rebuild of both apps. |
 | `InvalidKeyMapError` | The key in the build is wrong, deleted or malformed. | Set the right `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` in both apps, rebuild and restart both. |
-| `ApiNotActivatedMapError` | Maps JavaScript API (or Places API) is not enabled for the project, or is excluded by the key's API restriction. | Enable it on the project and make sure the key's API restriction lists Maps JavaScript API and Places API. No rebuild. |
+| `ApiNotActivatedMapError` | One of the four services is not enabled for the project, or is not ticked on the key. | Enable Maps JavaScript API, Places API, Places API (New) and Geocoding API on the project, and tick all four in the key's API restriction. No rebuild. |
 | The map area stays empty, no code | The Maps script itself did not load (network, ad blocker, or the key's host is blocked). | Usually the viewer's browser. If every visitor is affected, check outbound access to `maps.googleapis.com`. |
 | Grey overlay with a repeating "For development purposes only" watermark, no error | Key is valid but the project's billing is not in good standing. | Fix billing. This produces no error code, so no banner appears. |
 | Map fine for shoppers, banner shows on a custom domain only | That domain's referrer is missing (the report names the host). | Add its referrer. |
@@ -1032,6 +1045,7 @@ This project's migrations are hand-authored `migration.sql` files applied by `np
 | `20270209100000_pos_kitchen` | Safe to leave in place, but look first | New tables for the kitchen screens and columns on `postab`, `postabline` and `possetting`. Older code ignores them and sends nothing to the kitchen, so tell a restaurant before a code rollback. Older code does not know the role `kitchen`: switch those accounts off until the new code is back |
 | `20270210100000_pos_guests` | Safe to leave in place, but look first | New tables for guests' orders and table bookings, codes on `postable`, a kiosk code, and settings. Older code ignores them: table codes, the kiosk and the booking page answer 404, and staff do not see bookings. Tell a restaurant that uses them before a code rollback, and export its coming bookings |
 | `20270211100000_pos_price_lists` | Safe to leave in place, but look first | New tables for special price lists and two columns on `postab`. Older code ignores them: open bills on a list go back to the normal prices, and half-paid and finished ones keep theirs. Tell a shop that uses lists before a code rollback |
+| `20270212100000_real_use_checks` | Safe to leave in place | Two new tables: where the map works, and why staff went on with an unpaid order. Older code ignores them: unpaid online orders can be prepared again without a reason |
 | `20270204100000_shop_front_settings` | Safe to leave in place | Two switches that start off (`shopseosettings.aiReadersBlocked`, `shop.hideEmptyMenuLinks`). Older code ignores them: AI services are allowed again and links to empty collections show again |
 | `20270112110000_rider_location` | Safe to leave in place | One new table, `driverlocation`. Older code ignores it and no longer clears it: `DELETE FROM driverlocation` |
 

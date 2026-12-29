@@ -199,6 +199,7 @@ export class PlatformAdminService {
     >(
       `SELECT id, name, subdomain, domainType, customDomain, customDomainStatus FROM shop
         WHERE ${ids.length ? `id IN (${ids.map(() => '?').join(', ')})` : '(name LIKE ? OR subdomain LIKE ? OR customDomain LIKE ?)'}
+          AND practiceOfShopId IS NULL
         ORDER BY id LIMIT ${ids.length ? 100 : 10}`,
       ids.length ? ids.map(Number) : [`%${q}%`, `%${q}%`, `%${q}%`],
     );
@@ -223,7 +224,8 @@ export class PlatformAdminService {
   }) {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? 20;
-    const conditions: string[] = [];
+    // The practice of a shop (point of sale) is not a shop.
+    const conditions: string[] = ['s.practiceOfShopId IS NULL'];
     const params: QueryParam[] = [];
     if (query.q) {
       conditions.push(
@@ -236,7 +238,7 @@ export class PlatformAdminService {
     } else if (query.status === 'active') {
       conditions.push('s.suspendedAt IS NULL');
     }
-    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const where = `WHERE ${conditions.join(' AND ')}`;
     const rows = await this.db.query<RowDataPacket[]>(
       `SELECT s.id, s.name, s.subdomain, s.published, s.suspendedAt, s.createdAt,
               (SELECT COUNT(*) FROM \`order\` o WHERE o.awaitingPayment = 0 AND o.shopId = s.id) AS orderCount,

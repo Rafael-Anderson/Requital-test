@@ -25,6 +25,7 @@ import { StorageService } from '../storage/storage.service';
 import { goesNowhere, themeLinks, type FoundLink } from './shop-links';
 import { canBeSized } from '../storage/photo-sizes';
 import { HEAVY_BYTES, WebLook } from './web-look';
+import { shopTroubles } from '../platform-health/shop-checks';
 
 // stop: an order cannot be placed, or nobody would know about it.
 // lose: some shoppers will give up or some orders go wrong.
@@ -130,7 +131,7 @@ export class ReadyToSellService {
               (SELECT MAX(o.createdAt) FROM \`order\` o WHERE o.awaitingPayment = 0 AND o.shopId = s.id AND o.source = 'website') AS lastCheckoutAt,
               (SELECT MAX(t.createdAt) FROM refreshtoken t JOIN user u ON u.id = t.userId
                 WHERE u.shopId = s.id) AS lastLoginAt
-         FROM shop s ORDER BY s.id`,
+         FROM shop s WHERE s.practiceOfShopId IS NULL ORDER BY s.id`,
     );
     return rows.map((s) => this.summary(s));
   }
@@ -156,6 +157,7 @@ export class ReadyToSellService {
       ['photos', () => this.photos(shop, notChecked)],
       ['details and policies', () => this.details(shop)],
       ['links', () => this.links(shop)],
+      ['payments and map', () => this.watched(shop)],
       ['order alerts', () => this.alerts(shop)],
       ['waiting orders', () => this.life(shop)],
       ['web address and search', () => this.outside(shop, notChecked)],
@@ -811,6 +813,19 @@ export class ReadyToSellService {
         screen: '/theme',
       });
     return out;
+  }
+
+  // ----------------------------------------- what Requital watches at every shop
+
+  private async watched(shop: Shop): Promise<Problem[]> {
+    return (await shopTroubles(this.db, new Date(), shop.id)).map((t) => ({
+      key: t.key,
+      level: 'lose',
+      title: t.title,
+      detail: t.detail,
+      screen: t.key === 'nobody_pays' ? '/integrations/payments' : null,
+      ...(t.lines && { examples: t.lines }),
+    }));
   }
 
   // ------------------------------------------ does anyone hear about an order?

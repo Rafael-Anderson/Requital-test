@@ -8,6 +8,7 @@ import {
 import type { RowDataPacket } from 'mysql2/promise';
 import { DatabaseService } from '../database/database.service';
 import { OrdersService } from '../orders/orders.service';
+import { assertPaidOnline } from '../orders/unpaid-online';
 import { OutletsService } from '../outlets/outlets.service';
 import { BranchRolesService } from '../branch-roles/branch-roles.service';
 import { ExternalDeliveriesService } from '../external-deliveries/external-deliveries.service';
@@ -143,6 +144,11 @@ export class SliderDeliveryService {
       ctx,
       order.outletId,
       'orders.manage',
+    );
+    await assertPaidOnline(
+      (sql, params) => this.db.query(sql, params),
+      ctx.shopId,
+      [orderId],
     );
     await this.assertShopIsUae(ctx.shopId);
     // Checked BEFORE calling Slider: a 409 after the call would leave a live

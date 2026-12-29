@@ -160,6 +160,13 @@ export class GiftCardsService {
     amount: number,
     orderId: number,
   ) {
+    await this.draw(conn, giftCardId, amount);
+    await this.recordRedemption(conn, giftCardId, amount, orderId);
+  }
+
+  // The till takes the balance when the payment is made and writes it on the order when
+  // the bill is finished, so the two halves of redeem() are also there on their own.
+  async draw(conn: PoolConnection, giftCardId: number, amount: number) {
     const [result] = await conn.query(
       `UPDATE giftcard SET remainingBalance = remainingBalance - ?, updatedAt = ?
        WHERE id = ? AND remainingBalance >= ?`,
@@ -170,11 +177,19 @@ export class GiftCardsService {
         "This gift card's balance just changed. Please try again",
       );
     }
+    await this.syncStatus(conn, giftCardId);
+  }
+
+  async recordRedemption(
+    conn: PoolConnection,
+    giftCardId: number,
+    amount: number,
+    orderId: number,
+  ) {
     await conn.query(
       `INSERT INTO giftcardredemption (giftCardId, orderId, amountUsed) VALUES (?, ?, ?)`,
       [giftCardId, orderId, amount],
     );
-    await this.syncStatus(conn, giftCardId);
   }
 
   // Credits a refund back onto the card's balance instead of a provider

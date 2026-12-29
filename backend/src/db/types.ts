@@ -789,6 +789,9 @@ export interface ShopRow {
   // sign-up, NULL for older shops, which never see it. Done: complete or hidden.
   getReadySince: Date | null;
   getReadyDoneAt: Date | null;
+  // The practice of another shop (migration 20270213100000, pos/practice). NULL: a real one.
+  practiceOfShopId: number | null;
+  practiceKind: string | null;
 }
 
 // PLT-1 (migration 20261124100000). Platform-owned: no shopId.
@@ -2766,6 +2769,7 @@ export interface PospaymentRow {
   currency: string;
   reference: string | null;
   returnId: number | null;
+  giftCardId: number | null;
   shiftId: number | null;
   userId: number | null;
   createdAt: Date;
@@ -2935,4 +2939,18 @@ export interface PospricelistcustomerRow {
   customerId: number;
   priceListId: number;
   shopId: number;
+}
+
+export interface MapsworkingRow {
+  shopId: number;
+  host: string;
+  lastOkAt: Date;
+}
+
+export interface OrderunpaidokRow {
+  orderId: number;
+  shopId: number;
+  reason: string;
+  userId: number | null;
+  createdAt: Date;
 }

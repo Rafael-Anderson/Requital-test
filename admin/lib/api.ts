@@ -9,6 +9,7 @@ import type {
 import { buzz, isApp, stowSession, withSession } from "./native";
 import { smallerProductPhoto } from "./smaller-photo";
 import { ORDERS_CHANGED } from "./order-view";
+import { withUnpaidCheck, withUnpaidCheckBulk } from "./unpaid-check";
 import { saveFile } from "./save-file";
 import type { FullnessAnswer, LimitProblem, LimitValues, OrderLimits, SpecialDayInput, Way } from "./order-limits";
 import type { RiderCash, RiderHistoryItem, RiderMe, RiderOffers, RiderOrder } from "./rider";
@@ -17,9 +18,10 @@ import type { AlertChoices, AlertSettings, AlertTopic } from "./alerts";
 import type { KitchenBoard, KitchenTicket, PosStation, PosCatalogue,
   PosCodes,
   PosGuests,
-  PosBookingDay, PosDay, PosMethod, PosMethodLine, PosPerson, PosPlan, PosQuestion, PosQuestionInput,
+  PosBookingDay, PosDay, PosMethod, PosWay, PosWays, PosGiftCard, PosRefunded, PosMethodLine, PosPerson, PosPlan, PosQuestion, PosQuestionInput,
   PosPriceListFull,
-  PosPriceListInput, PosSale, PosSaleRow, PosSettings, PosShiftReport, PosStart, PosStep, PosTab, PosTill } from "./pos-types";
+  PosPriceListInput, PosSale, PosSaleRow, PosSettings, PosShiftReport, PosStart, PosStep, PosTab, PosTill, PracticeKind, PracticeState } from "./pos-types";
+import { practising } from "./practice";
 import type { OrderListSort, OrderSource } from "./order-sources";
 import type {
   UdoraFilterShop,
@@ -1553,10 +1555,26 @@ export function getOrderHistory(id: number) {
 }
 
 export function updateOrderStatus(id: number, status: OrderStatus) {
-  return felt(thenRecount(apiFetch<Order>(`/orders/${id}/status`, {
-    method: "PATCH",
-    body: JSON.stringify({ status }),
-  })));
+  return felt(
+    thenRecount(
+      withUnpaidCheck(
+        () =>
+          apiFetch<Order>(`/orders/${id}/status`, {
+            method: "PATCH",
+            body: JSON.stringify({ status }),
+          }),
+        allowUnpaidOrders,
+      ),
+    ),
+  );
+}
+
+// Go on with orders that should have been paid online. See lib/unpaid-check.ts.
+export function allowUnpaidOrders(orderIds: number[], reason: string) {
+  return apiFetch<{ allowed: number[] }>("/orders/unpaid-ok", {
+    method: "POST",
+    body: JSON.stringify({ orderIds, reason }),
+  });
 }
 
 // Orders that can't legally make this jump (per the same state machine
@@ -1573,10 +1591,17 @@ export function globalSearch(q: string) {
 }
 
 export function bulkUpdateOrderStatus(orderIds: number[], status: OrderStatus) {
-  return thenRecount(apiFetch<BulkResult>("/orders/bulk-status", {
-    method: "PATCH",
-    body: JSON.stringify({ orderIds, status }),
-  }));
+  return thenRecount(
+    withUnpaidCheckBulk(
+      (ids) =>
+        apiFetch<BulkResult>("/orders/bulk-status", {
+          method: "PATCH",
+          body: JSON.stringify({ orderIds: ids, status }),
+        }),
+      orderIds,
+      allowUnpaidOrders,
+    ),
+  );
 }
 
 // Full desired item list, not a patch — see UpdateOrderItemsDto on the
@@ -2028,6 +2053,7 @@ export interface BulkResultRow {
   orderId?: number;
   success: boolean;
   error?: string;
+  code?: string;
 }
 export interface BulkResult {
   results: BulkResultRow[];
@@ -2643,10 +2669,14 @@ export function createExternalDelivery(
   orderId: number,
   data: { carrier: string; vehicleType?: string; price: number; destination: string },
 ) {
-  return apiFetch<ExternalDelivery>(`/orders/${orderId}/external-delivery`, {
-    method: "POST",
-    body: JSON.stringify(data),
-  });
+  return withUnpaidCheck(
+    () =>
+      apiFetch<ExternalDelivery>(`/orders/${orderId}/external-delivery`, {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    allowUnpaidOrders,
+  );
 }
 
 export function updateExternalDelivery(
@@ -2712,10 +2742,14 @@ export function dispatchSliderDelivery(
   orderId: number,
   data: { vehicleType: "bike" | "car" | "any"; scheduleAt?: string; driverTip?: number },
 ) {
-  return apiFetch<Order>(`/orders/${orderId}/slider-delivery`, {
-    method: "POST",
-    body: JSON.stringify(data),
-  });
+  return withUnpaidCheck(
+    () =>
+      apiFetch<Order>(`/orders/${orderId}/slider-delivery`, {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    allowUnpaidOrders,
+  );
 }
 
 export function cancelSliderDelivery(orderId: number) {
@@ -3294,7 +3328,10 @@ export function removeRunStop(id: number, stopId: number) {
 }
 
 export function dispatchDeliveryRun(id: number) {
-  return apiFetch<DeliveryRunDetail>(`/delivery-runs/${id}/dispatch`, { method: "POST" });
+  return withUnpaidCheck(
+    () => apiFetch<DeliveryRunDetail>(`/delivery-runs/${id}/dispatch`, { method: "POST" }),
+    allowUnpaidOrders,
+  );
 }
 
 export function cancelDeliveryRun(id: number) {
@@ -3961,10 +3998,19 @@ export async function downloadTranslations(): Promise<void> {
 // The till. A step or a payment that got no answer is sent again with the same key: the
 // server counts it once.
 const POS_WAIT_MS = 20_000;
-const posPost = <T>(path: string, body: object = {}) => apiFetch<T>(`/pos/${path}`, { method: "POST", body: JSON.stringify(body), signal: within(POS_WAIT_MS) });
-const posPut = <T>(path: string, body: object) => apiFetch<T>(`/pos/${path}`, { method: "PUT", body: JSON.stringify(body), signal: within(POS_WAIT_MS) });
-const posGet = <T>(path: string) => apiFetch<T>(`/pos/${path}`, { signal: within(POS_WAIT_MS) });
+// Practice mode: the server answers from the practice of this shop (lib/practice.ts).
+const practiceHeader = (): Record<string, string> => (practising() ? { "X-Practice": "1" } : {});
+const posPost = <T>(path: string, body: object = {}) => apiFetch<T>(`/pos/${path}`, { method: "POST", body: JSON.stringify(body), signal: within(POS_WAIT_MS), headers: practiceHeader() });
+const posPut = <T>(path: string, body: object) => apiFetch<T>(`/pos/${path}`, { method: "PUT", body: JSON.stringify(body), signal: within(POS_WAIT_MS), headers: practiceHeader() });
+const posGet = <T>(path: string) => apiFetch<T>(`/pos/${path}`, { signal: within(POS_WAIT_MS), headers: practiceHeader() });
 export const pos = {
+  // Setting practice up and clearing it. Always the real shop, so never with the header.
+  practice: {
+    state: () => apiFetch<PracticeState>("/pos/practice", { signal: within(POS_WAIT_MS) }),
+    real: () => apiFetch<PosStart>("/pos/start", { signal: within(POS_WAIT_MS) }),
+    start: (kind: PracticeKind, outletId: number) => apiFetch<PracticeState>("/pos/practice", { method: "POST", body: JSON.stringify({ kind, outletId }) }),
+    clear: () => apiFetch<PracticeState>("/pos/practice", { method: "DELETE" }),
+  },
   start: () => posGet<PosStart>("start"),
   catalogue: (outletId: number) => posGet<PosCatalogue>(`catalogue?outletId=${outletId}`),
   customers: (search: string) => posGet<PosPerson[]>(`customers?search=${encodeURIComponent(search)}`),
@@ -3972,12 +4018,15 @@ export const pos = {
   tab: (key: string) => posGet<PosTab>(`tabs/${key}`),
   steps: (key: string, outletId: number, steps: PosStep[]) => posPost<{ tab: PosTab; refused: { key: string; message: string }[] }>(`tabs/${key}/steps`, { outletId, steps }),
   cancel: (key: string, reason?: string) => posPost<PosTab>(`tabs/${key}/cancel`, { reason }),
-  pay: (key: string, data: { key: string; shiftId: number; method: PosMethod; amount: number; tendered?: number; reference?: string; expectedDue: number; sellAnyway?: boolean }) => posPost<PosTab>(`tabs/${key}/payments`, data),
+  pay: (key: string, data: { key: string; shiftId: number; method: PosWay; amount: number; tendered?: number; reference?: string; giftCode?: string; expectedDue: number; sellAnyway?: boolean }) => posPost<PosTab>(`tabs/${key}/payments`, data),
+  ways: (key: string) => posGet<PosWays>(`tabs/${key}/ways`),
+  // In the body, never in the address: the code is worth money.
+  giftCard: (code: string) => posPost<PosGiftCard>("gift-card", { code }),
   removePayment: (key: string, payment: string, reason: string) => posPost<PosTab>(`tabs/${key}/payments/${payment}/remove`, { reason }),
   finish: (key: string) => posPost<PosTab>(`tabs/${key}/finish`),
   sales: (outletId: number, page: number, search: string) => posGet<{ sales: PosSaleRow[]; more: boolean }>(`sales?${new URLSearchParams({ outletId: String(outletId), page: String(page), ...(search ? { search } : {}) })}`),
   sale: (key: string) => posGet<PosSale>(`sales/${key}`),
-  refund: (key: string, data: { key: string; shiftId: number; items: { orderItemId: number; quantity: number }[]; reason: string; method: PosMethod; restock: boolean }) => posPost<{ amount: string; currency: string }>(`sales/${key}/refund`, data),
+  refund: (key: string, data: { key: string; shiftId: number; items: { orderItemId: number; quantity: number }[]; reason: string; method: PosWay; restock: boolean }) => posPost<PosRefunded>(`sales/${key}/refund`, data),
   tills: (outletId: number) => posGet<PosTill[]>(`tills?outletId=${outletId}`),
   addTill: (outletId: number, name: string) => posPost<PosTill[]>("tills", { outletId, name }),
   changeTill: (id: number, data: { name?: string; active?: boolean }) => posPut<PosTill[]>(`tills/${id}`, data),

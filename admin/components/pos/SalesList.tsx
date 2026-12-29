@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, ChevronRight, ExternalLink, LoaderCircle, Minus, Plus, Printer, Search, Undo2 } from "lucide-react";
@@ -11,7 +11,7 @@ import { CHOICE, FIELD, Row, RoundButton, chosen } from "@/components/pos/parts"
 import { BranchSheet, PosNotReady, usePosStart, usePrintReceipt } from "@/components/pos/TillApp";
 import { useToast } from "@/components/ui/Toast";
 import { ApiError, pos } from "@/lib/api";
-import { METHOD_LABEL, POS_METHODS, type PosMethod, type PosSale, type PosSaleRow } from "@/lib/pos-types";
+import { METHOD_LABEL, POS_METHODS, type PosRefunded, type PosSale, type PosSaleRow, type PosWay } from "@/lib/pos-types";
 import { newKey, noAnswer } from "@/lib/till";
 import { useDrawer } from "@/lib/useDrawer";
 
@@ -126,7 +126,12 @@ function Sale({ saleKey, outletId, onChanged }: { saleKey: string; outletId: num
   const [failed, setFailed] = useState<string | null>(null);
   const [turn, setTurn] = useState(0);
   const [refunding, setRefunding] = useState(false);
-  const [gave, setGave] = useState<{ amount: string; currency: string; method: PosMethod } | null>(null);
+  const [gave, setGave] = useState<(PosRefunded & { method: PosWay }) | null>(null);
+  const given = useRef<HTMLDivElement>(null);
+  // The button was at the bottom; what to give back is at the top.
+  useEffect(() => {
+    if (gave) given.current?.scrollIntoView({ block: "center" });
+  }, [gave]);
   const { print, printing } = usePrintReceipt();
   useEffect(() => {
     let live = true;
@@ -153,11 +158,16 @@ function Sale({ saleKey, outletId, onChanged }: { saleKey: string; outletId: num
   return (
     <div className="space-y-3 p-3 pb-8 md:p-4">
       {gave && (
-        <div role="status" className="rounded-[18px] bg-brand-ink p-5 text-center text-white">
-          <p className="text-base text-white/75">{gave.method === "cash" ? "Give back" : `Give back by ${METHOD_LABEL[gave.method].toLowerCase()}`}</p>
+        <div ref={given} role="status" className="rounded-[18px] bg-brand-ink p-5 text-center text-white">
+          <p className="text-base text-white/75">{Number(gave.amount) === 0 ? "Nothing to give by hand" : gave.method === "cash" ? "Give back" : gave.method === "store_credit" ? "Added to store credit" : `Give back by ${METHOD_LABEL[gave.method].toLowerCase()}`}</p>
           <p className="mt-1 text-4xl font-extrabold tabular-nums text-brand-mint">
             <Money amount={gave.amount} currency={gave.currency} />
           </p>
+          {gave.also.map((p) => (
+            <p key={p.method} className="mt-2 text-base text-white">
+              <Money amount={p.amount} currency={gave.currency} /> went back to the {METHOD_LABEL[p.method].toLowerCase()}
+            </p>
+          ))}
           <p className="mt-2 text-[15px] text-white/75">The refund is saved.</p>
         </div>
       )}
@@ -268,11 +278,13 @@ export function takeBack(lines: Pick<PosSale["lines"][number], "id" | "quantity"
   return next;
 }
 
-function Refund({ sale, outletId, onClose, onDone }: { sale: PosSale; outletId: number; onClose: () => void; onDone: (r: { amount: string; currency: string; method: PosMethod }) => void }) {
+function Refund({ sale, outletId, onClose, onDone }: { sale: PosSale; outletId: number; onClose: () => void; onDone: (r: PosRefunded & { method: PosWay }) => void }) {
   const [take, setTake] = useState<Record<number, number>>({});
   const [reason, setReason] = useState<string>("");
-  const paidBy = sale.payments[0]?.method as PosMethod | undefined;
-  const [method, setMethod] = useState<PosMethod>(paidBy ?? "cash");
+  // A gift card or store credit gets its own part back by itself; this is about the rest.
+  const byBalance = sale.payments.filter((p) => p.method === "gift_card" || p.method === "store_credit");
+  const paidBy = sale.payments.find((p) => !byBalance.includes(p))?.method as PosWay | undefined;
+  const [method, setMethod] = useState<PosWay>(paidBy ?? "cash");
   const [restock, setRestock] = useState(true);
   const [busy, setBusy] = useState(false);
   // One key until there is an answer: pressing again never refunds twice.
@@ -334,9 +346,10 @@ function Refund({ sale, outletId, onClose, onDone }: { sale: PosSale; outletId: 
         </div>
       </div>
       <div>
-        <p className={`mb-2 text-[15px] font-semibold ${TITLE}`}>How do you give the money back?</p>
+        {byBalance.length > 0 && <p className={`mb-3 text-base ${SOFT}`}>What was paid by {byBalance.map((p) => METHOD_LABEL[p.method].toLowerCase()).join(" and ")} goes back there by itself.</p>}
+        <p className={`mb-2 text-[15px] font-semibold ${TITLE}`}>{byBalance.length > 0 ? "How do you give the rest back?" : "How do you give the money back?"}</p>
         <div className="grid grid-cols-2 gap-2">
-          {POS_METHODS.map((m) => (
+          {[...POS_METHODS, ...(sale.canCredit ? (["store_credit"] as const) : [])].map((m) => (
             <button key={m} type="button" disabled={!!again} aria-pressed={method === m} onClick={() => setMethod(m)} className={`${CHOICE} ${chosen(method === m)}`}>
               {METHOD_LABEL[m]}
             </button>

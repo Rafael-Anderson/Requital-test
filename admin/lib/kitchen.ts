@@ -3,7 +3,7 @@
 import { ApiError, pos } from "./api";
 import { orderSourceEntry } from "./order-sources";
 import type { KitchenBoard, KitchenItem, KitchenTicket } from "./pos-types";
-import { noAnswer } from "./till";
+import { noAnswer, placeOf } from "./till";
 
 type Mark = { is: "ready" | "back" | "seen"; ids: number[] };
 
@@ -96,7 +96,7 @@ export class Kitchen {
     userId: number,
   ) {
     // Signing out removes everything that starts with requital-till.
-    this.place = `requital-till-kitchen:${userId}:${outletId}:${stationId ?? "all"}`;
+    this.place = placeOf(`kitchen:${userId}:${outletId}:${stationId ?? "all"}`);
     try {
       const kept = JSON.parse(localStorage.getItem(this.place) ?? "null") as Pick<KitchenState, "board" | "marks" | "ahead"> | null;
       if (kept?.board && Date.now() - new Date(kept.board.now).getTime() < 12 * 3_600_000) this.state = { ...this.state, ...kept };

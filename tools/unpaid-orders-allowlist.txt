@@ -95,8 +95,10 @@ payments/payments.service.ts#getPaymentLinkSummary  the payment of one order by 
 payments/payments.service.ts#repairAfterRepeat  the payment of one order by id: this is what turns an unpaid order into an order
 payments/unpaid-orders.service.ts#finishPrevious  the payment of one order by id: this is what turns an unpaid order into an order
 platform-health/health-checks.ts#checkDatabase  only checks that the table answers
+platform-health/shop-checks.ts#nobodyPays  counts exactly the orders that were never paid
 pos/pos-kitchen.service.ts#syncOrders  new tickets need awaitingPayment = 0; the second read only follows orders that already have a ticket
 pos/pos-kitchen.service.ts#tickets  only tickets that exist; a ticket is made for a placed order or a bill
+pos/practice/pos-practice.service.ts#clear  removes everything of a practice shop, so it must reach every order
 public/public.service.ts#checkoutOrderResponse  the checkout of one order by id, which starts out unpaid
 public/public.service.ts#failAfterGateway  the checkout of one order by id, which starts out unpaid
 public/public.service.ts#notifyOrderPlaced  the checkout of one order by id, which starts out unpaid

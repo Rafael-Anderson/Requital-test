@@ -205,6 +205,25 @@ export function getReadyShop(shopId: number, again = false) {
   return platformFetch<ReadyShopReport>(`/platform-admin/ready-to-sell/${shopId}${again ? "?again=1" : ""}`);
 }
 
+export interface UnpaidOrder {
+  id: number;
+  number: number;
+  shopId: number;
+  shopName: string;
+  shopAddress: string;
+  status: string;
+  createdAt: string;
+  deliveryDate: string | null;
+  due: string;
+  currency: string;
+  method: string | null;
+  kind: "online" | "unknown";
+  reason: string | null;
+}
+export function listUnpaidOrders() {
+  return platformFetch<{ orders: UnpaidOrder[]; more: boolean }>("/platform-admin/unpaid-orders");
+}
+
 export function listPlatformSessions() {
   return platformFetch<PlatformSession[]>("/platform-auth/sessions");
 }

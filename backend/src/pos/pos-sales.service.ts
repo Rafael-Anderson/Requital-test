@@ -95,7 +95,7 @@ export class PosSalesService {
       ),
       this.db.query<RowDataPacket[]>(
         `SELECT p.method, p.amount, p.createdAt, u.name AS \`by\` FROM pospayment p LEFT JOIN user u ON u.id = p.userId
-          WHERE p.tabId = ? AND p.kind = 'refund' AND p.amount IS NOT NULL ORDER BY p.id`,
+          WHERE p.tabId = ? AND p.kind = 'refund' AND p.amount > 0 ORDER BY p.id`,
         [tab.id],
       ),
     ]);
@@ -153,6 +153,9 @@ export class PosSalesService {
         at: r.createdAt as Date,
       })),
       canRefund: this.access.can(ctx, settings).refund,
+      // The same rule as a refund from the orders page.
+      canCredit:
+        view[0].customer !== null && ['admin', 'manager'].includes(ctx.role),
     };
   }
 

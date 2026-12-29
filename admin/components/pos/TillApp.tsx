@@ -3,7 +3,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ChevronDown, CloudOff, LayoutGrid, Moon, Printer, ReceiptText, RefreshCw, Search, Sun, Tags, X, Check, TicketCheck, Banknote, BellRing, CalendarClock, ChefHat, ConciergeBell, Ellipsis, LogOut, UserRound } from "lucide-react";
+import { ArrowLeft, ChevronDown, CloudOff, LayoutGrid, Moon, Printer, ReceiptText, RefreshCw, Search, Sun, Tags, X, Check, TicketCheck, Banknote, BellRing, CalendarClock, ChefHat, ConciergeBell, Ellipsis, GraduationCap, LogOut, UserRound } from "lucide-react";
 import AppLoading from "@/components/AppLoading";
 import ScanButton from "@/components/BarcodeCamera";
 import Money from "@/components/Money";
@@ -14,6 +14,7 @@ import FloorView from "@/components/pos/FloorView";
 import PayScreen from "@/components/pos/PayScreen";
 import ReadySheet from "@/components/pos/ReadySheet";
 import RequestsSheet, { requestSays } from "@/components/pos/RequestsSheet";
+import { PracticeSetup, usePractising } from "@/components/pos/Practice";
 import ProductGrid from "@/components/pos/ProductGrid";
 import { CustomerSheet, CustomItemSheet, DiscountSheet, NoteSheet, OptionsSheet, PricesSheet } from "@/components/pos/sheets";
 import { CHOICE, FIELD, RoundButton, chosen } from "@/components/pos/parts";
@@ -33,8 +34,9 @@ import { useOutletFilter } from "@/lib/outlet-context";
 import { printHtml } from "@/lib/print-html";
 import { receiptHtml } from "@/lib/pos-receipt";
 import { courseName, type PosCatalogue, type PosPlan, type PosProduct, type PosStart, type PosTab } from "@/lib/pos-types";
+import { goPractise } from "@/lib/practice";
 import { useTheme } from "@/lib/theme";
-import { atList, billOf, findCode, hasUnsent, noAnswer, searchProducts, Till, type Bill } from "@/lib/till";
+import { atList, billOf, findCode, hasUnsent, noAnswer, placeOf, searchProducts, Till, type Bill } from "@/lib/till";
 import { useDrawer } from "@/lib/useDrawer";
 import { useGuests } from "@/lib/useGuests";
 import { useReady } from "@/lib/useReady";
@@ -56,10 +58,12 @@ const remember = (id: number) => {
   }
 };
 
+type PosProblem = "off" | "failed" | "practice";
+
 /** What the till and its sales list both need first: may this person sell, and where. */
 export function usePosStart() {
   const [start, setStart] = useState<PosStart | null>(null);
-  const [problem, setProblem] = useState<"off" | "failed" | null>(null);
+  const [problem, setProblem] = useState<PosProblem | null>(null);
   const [turn, setTurn] = useState(0);
   const { selectedOutletId } = useOutletFilter();
   const [picked, setPicked] = useState<number | null>(null);
@@ -68,7 +72,7 @@ export function usePosStart() {
     pos
       .start()
       .then((s) => live && setStart(s))
-      .catch((err) => live && setProblem(err instanceof ApiError && err.status === 404 ? "off" : "failed"));
+      .catch((err) => live && setProblem(!(err instanceof ApiError) ? "failed" : err.code === "practice_empty" ? "practice" : err.status === 404 ? "off" : "failed"));
     return () => {
       live = false;
     };
@@ -91,7 +95,8 @@ export function usePosStart() {
   };
 }
 
-export function PosNotReady({ problem, onRetry }: { problem: "off" | "failed"; onRetry: () => void }) {
+export function PosNotReady({ problem, onRetry }: { problem: PosProblem; onRetry: () => void }) {
+  if (problem === "practice") return <PracticeSetup />;
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-5 bg-page px-6 text-center dark:bg-zinc-950">
       <RequitalLogo variant="wordmark-r" className="h-6 w-auto" />
@@ -173,6 +178,7 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
   const searchBox = useRef<HTMLInputElement>(null);
   const currency = start.currency;
   const { user, logout } = useAuth();
+  const practice = usePractising();
   const restaurant = start.mode === "restaurant";
   const [onFloor, setOnFloor] = useState(restaurant);
   const [dialog, setDialog] = useState<TableDialog>(null);
@@ -408,6 +414,7 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
           ) : (
             places.map((p) => <RoundButton key={p.href} label={p.label} icon={p.icon} badge={"badge" in p ? p.badge : 0} onClick={() => router.push(p.href)} />)
           )}
+          {!practice && <RoundButton label="Practice mode" icon={GraduationCap} onClick={() => goPractise(true)} className="max-md:hidden" />}
           <RoundButton label={isDark ? "Light colours" : "Dark colours"} icon={isDark ? Sun : Moon} onClick={() => setTheme(!isDark)} className="max-md:hidden" />
         </div>
       </header>
@@ -587,6 +594,12 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
               {isDark ? <Sun className="size-5" aria-hidden="true" /> : <Moon className="size-5" aria-hidden="true" />}
               {isDark ? "Light colours" : "Dark colours"}
             </button>
+            {!practice && (
+              <button type="button" onClick={() => goPractise(true)} className={PLAIN}>
+                <GraduationCap className="size-5" aria-hidden="true" />
+                Practice mode
+              </button>
+            )}
             {!start.can.till && (
               <button type="button" onClick={() => void logout()} className={PLAIN}>
                 <LogOut className="size-5" aria-hidden="true" />
@@ -738,7 +751,7 @@ function Counter({ start, outletId, shiftId, userId, onBranch, onTillClosed }: {
 
 /** The tables of this branch, kept on the device for when the internet is away. */
 function usePlan(outletId: number, on: boolean) {
-  const key = `requital-till-plan:${outletId}`;
+  const key = placeOf(`plan:${outletId}`);
   const [plan, setPlan] = useState<PosPlan | null>(() => {
     try {
       return on ? (JSON.parse(localStorage.getItem(key) ?? "null") as PosPlan | null) : null;

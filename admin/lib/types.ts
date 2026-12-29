@@ -256,13 +256,13 @@ export interface SurveyResponse {
 // for order creation, which is never itself a logged transition) — backs
 // the order detail modal's timeline. See backend OrdersService.getHistory.
 export interface OrderHistoryEntry {
-  // A real status, or a pseudo-status: delivery_failed, items_changed,
+  // A real status, or a pseudo-status: delivery_failed, items_changed, unpaid_allowed,
   // whatsapp_confirmation_{sent,failed,skipped,queued}.
   status: OrderStatus | string | null;
   timestamp: string;
   actorName: string | null;
   // WhatsApp confirmation entries: the reason a send failed or was skipped.
-  // items_changed: what changed.
+  // items_changed: what changed. unpaid_allowed: the reason staff gave.
   detail?: string | null;
 }
 

@@ -252,9 +252,11 @@ export class StoreCreditService {
     conn: PoolConnection,
     shopId: number,
     customerId: number,
-    orderId: number,
+    orderId: number | null,
     currency: string,
     amountMinor: number,
+    // A payment at the till, whose order is made later (see attachSpend).
+    key: string | null = null,
   ): Promise<void> {
     if (!Number.isInteger(amountMinor) || amountMinor <= 0) {
       throw new Error('spend() needs a positive whole number of minor units');
@@ -267,15 +269,48 @@ export class StoreCreditService {
       );
     }
     await conn.query(
-      `INSERT INTO storecreditentry (shopId, customerId, currency, amount, entryType, orderId)
-       VALUES (?, ?, ?, ?, 'spend', ?)`,
+      `INSERT INTO storecreditentry (shopId, customerId, currency, amount, entryType, orderId, idempotencyKey)
+       VALUES (?, ?, ?, ?, 'spend', ?, ?)`,
       [
         shopId,
         customerId,
         currency,
         minorToDecimal(-amountMinor, currency),
         orderId,
+        key,
       ],
+    );
+  }
+
+  // The bill is an order now: its spend is found, cancelled and returned like any other.
+  async attachSpend(
+    conn: PoolConnection,
+    shopId: number,
+    key: string,
+    orderId: number,
+  ): Promise<void> {
+    const [res] = await conn.query(
+      `UPDATE storecreditentry SET orderId = ? WHERE shopId = ? AND idempotencyKey = ? AND entryType = 'spend' AND orderId IS NULL`,
+      [orderId, shopId, key],
+    );
+    if ((res as { affectedRows: number }).affectedRows !== 1)
+      throw new Error('attachSpend(): no open spend with that key');
+  }
+
+  // A payment taken off a bill before it became an order. Once per spend, by its own key.
+  async undoSpend(
+    conn: PoolConnection,
+    shopId: number,
+    key: string,
+    actorUserId: number,
+    reason: string,
+  ): Promise<void> {
+    await conn.query(
+      `INSERT INTO storecreditentry (shopId, customerId, currency, amount, entryType, reason, actorUserId, idempotencyKey)
+       SELECT s.shopId, s.customerId, s.currency, -s.amount, 'spend_release', ?, ?, CONCAT(s.idempotencyKey, '-off')
+         FROM storecreditentry s
+        WHERE s.shopId = ? AND s.idempotencyKey = ? AND s.entryType = 'spend' AND s.orderId IS NULL`,
+      [reason, actorUserId, shopId, key],
     );
   }
 

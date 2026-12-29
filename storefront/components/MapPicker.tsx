@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { loadGoogleMaps, markMapsHealthy } from "@/lib/google-maps-loader";
 import { geocodeAddress } from "@/lib/api";
-import { useMapsFailure } from "@/lib/maps-status";
+import { useMapsFailure, watchMapWorks } from "@/lib/maps-status";
 import { BUTTON_OUTLINE_CLASS } from "@/lib/form-styles";
 import { useT, msg } from "@/lib/i18n";
 
@@ -102,6 +102,7 @@ export default function MapPicker({
         }
         setReady(true);
         markMapsHealthy();
+        if (shopSlug) watchMapWorks(map, shopSlug);
       })
       .catch(() => {
         if (!cancelled) setFailed(true);

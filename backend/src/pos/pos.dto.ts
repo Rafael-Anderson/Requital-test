@@ -15,6 +15,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { MAX_LINE_QUANTITY } from '../common/order-limits';
@@ -27,6 +28,12 @@ export const POS_METHODS = [
   'bank_transfer',
   'other',
 ] as const;
+// Paid with something the customer already bought or was given: no money moves, so it is
+// on the report but never in a count.
+export const POS_CREDITS = ['gift_card', 'store_credit'] as const;
+export const POS_WAYS = [...POS_METHODS, ...POS_CREDITS] as const;
+export type PosWay = (typeof POS_WAYS)[number];
+export const REFUND_WAYS = [...POS_METHODS, 'store_credit'] as const;
 // Orders from outside the till that also show in the kitchen.
 export const KITCHEN_ORDERS = ['none', 'apps', 'all'] as const;
 // What the QR code on a table does.
@@ -225,8 +232,14 @@ export class PosPaymentDto {
   @Matches(KEY_SHAPE)
   key: string;
 
-  @IsIn(POS_METHODS)
-  method: PosMethod;
+  @IsIn(POS_WAYS)
+  method: PosWay;
+
+  @ValidateIf((o: PosPaymentDto) => o.method === 'gift_card')
+  @IsString()
+  @MinLength(4)
+  @MaxLength(60)
+  giftCode?: string;
 
   // The open till the money goes into.
   @IsInt()
@@ -256,6 +269,13 @@ export class PosPaymentDto {
   @IsOptional()
   @IsBoolean()
   sellAnyway?: boolean;
+}
+
+export class GiftCodeDto {
+  @IsString()
+  @MinLength(4)
+  @MaxLength(60)
+  code: string;
 }
 
 export class PosReasonDto {
@@ -289,8 +309,9 @@ export class PosRefundDto {
   @IsIn(RETURN_REASONS)
   reason: (typeof RETURN_REASONS)[number];
 
-  @IsIn(POS_METHODS)
-  method: PosMethod;
+  // For what was paid with money. A gift card or store credit gets its own part back.
+  @IsIn(REFUND_WAYS)
+  method: (typeof REFUND_WAYS)[number];
 
   // The open till the money comes out of.
   @IsInt()

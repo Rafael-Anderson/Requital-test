@@ -830,3 +830,15 @@ input:autofill:focus {
   0%, 40% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--color-accent) 22%, transparent); }
   100% { box-shadow: 0 0 0 6px transparent; }
 }
+
+/* Point of sale, practice mode (components/pos/Practice.tsx): a bar on top of everything,
+   dialogs that fill the screen included, and an edge around the screen. */
+html[data-practice] { --practice-bar: calc(52px + env(safe-area-inset-top)); }
+html[data-practice] .practice-bar { position: fixed; inset-inline: 0; top: 0; z-index: 70; height: var(--practice-bar); padding-top: env(safe-area-inset-top); }
+html[data-practice] .practice-page { padding-top: var(--practice-bar); }
+html[data-practice] .practice-page .h-dvh { height: calc(100dvh - var(--practice-bar)); }
+html[data-practice] .practice-page .min-h-dvh { min-height: calc(100dvh - var(--practice-bar)); }
+html[data-practice] .practice-page .sticky.top-0 { top: var(--practice-bar); }
+html[data-practice] .fixed.inset-0 { top: var(--practice-bar); }
+html[data-practice] body::after { content: ""; position: fixed; inset: 0; z-index: 69; border: 4px solid var(--color-amber-400); pointer-events: none; }
+@media print { html[data-practice] .practice-bar, html[data-practice] body::after { display: none; } }

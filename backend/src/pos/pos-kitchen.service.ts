@@ -17,6 +17,7 @@ import type { PostablineRow, PostabRow, PosticketitemRow } from '../db/types';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { CollectionRulesService } from '../collections/collection-rules.service';
 import { effectiveOrderSourceSql } from '../orders/order-sources';
+import { waitsForMoneySql } from '../orders/unpaid-online';
 import { todayIn } from '../fulfilment-limits/day-plan';
 import type { TenantContext } from '../common/tenant-context';
 import { PosAccessService } from './pos-access.service';
@@ -610,22 +611,24 @@ export class PosKitchenService {
     ready: boolean,
   ) {
     const outletId = await this.access.outlet(ctx, outletIdAsked);
-    await this.db.query(
-      `UPDATE posticketitem
+    await retryOnLockConflict(() =>
+      this.db.query(
+        `UPDATE posticketitem
           SET readyAt = IF(?, COALESCE(readyAt, NOW(3)), NULL), readyByUserId = IF(?, ?, NULL),
               calledAt = COALESCE(calledAt, NOW(3)), noticeAt = NULL, open = ?
         WHERE shopId = ? AND outletId = ? AND servedAt IS NULL AND cancelled < quantity
           AND (id IN (${ids.map(() => '?').join(', ')}) OR parentItemId IN (${ids.map(() => '?').join(', ')}))`,
-      [
-        ready,
-        ready,
-        ctx.userId,
-        ready ? 0 : 1,
-        ctx.shopId,
-        outletId,
-        ...ids,
-        ...ids,
-      ],
+        [
+          ready,
+          ready,
+          ctx.userId,
+          ready ? 0 : 1,
+          ctx.shopId,
+          outletId,
+          ...ids,
+          ...ids,
+        ],
+      ),
     );
     return { ok: true };
   }
@@ -637,10 +640,12 @@ export class PosKitchenService {
     ids: number[],
   ) {
     const outletId = await this.access.outlet(ctx, outletIdAsked);
-    await this.db.query(
-      `UPDATE posticketitem SET noticeAt = NULL, open = IF(cancelled >= quantity OR readyAt IS NOT NULL, 0, 1)
+    await retryOnLockConflict(() =>
+      this.db.query(
+        `UPDATE posticketitem SET noticeAt = NULL, open = IF(cancelled >= quantity OR readyAt IS NOT NULL, 0, 1)
         WHERE shopId = ? AND outletId = ? AND noticeAt IS NOT NULL AND id IN (${ids.map(() => '?').join(', ')})`,
-      [ctx.shopId, outletId, ...ids],
+        [ctx.shopId, outletId, ...ids],
+      ),
     );
     return { ok: true };
   }
@@ -670,10 +675,12 @@ export class PosKitchenService {
     ids: number[],
   ) {
     const outletId = await this.access.outlet(ctx, outletIdAsked);
-    await this.db.query(
-      `UPDATE posticketitem SET servedAt = NOW(3), open = 0, noticeAt = NULL
+    await retryOnLockConflict(() =>
+      this.db.query(
+        `UPDATE posticketitem SET servedAt = NOW(3), open = 0, noticeAt = NULL
         WHERE shopId = ? AND outletId = ? AND readyAt IS NOT NULL AND servedAt IS NULL AND id IN (${ids.map(() => '?').join(', ')})`,
-      [ctx.shopId, outletId, ...ids],
+        [ctx.shopId, outletId, ...ids],
+      ),
     );
     return { ok: true };
   }
@@ -696,6 +703,7 @@ export class PosKitchenService {
     const fresh = await this.db.query<RowDataPacket[]>(
       `SELECT o.id FROM \`order\` o
         WHERE o.shopId = ? AND o.outletId = ? AND o.status IN ('confirmed', 'preparing') AND o.awaitingPayment = 0 AND ${from}
+          AND NOT ${waitsForMoneySql('o')}
           AND (DATE(o.deliveryDate) = ? OR (o.deliveryDate IS NULL AND o.createdAt > NOW(3) - INTERVAL 1 DAY))
           AND NOT EXISTS (SELECT 1 FROM posticket k WHERE k.orderId = o.id)
         ORDER BY o.id LIMIT 50`,
