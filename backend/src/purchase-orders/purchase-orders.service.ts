@@ -7,7 +7,10 @@ import {
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { DatabaseService } from '../database/database.service';
 import { trimDecimal } from '../database/decimal.util';
-import { isDuplicateKeyError } from '../database/mysql-errors';
+import {
+  isDuplicateKeyError,
+  retryOnLockConflict,
+} from '../database/mysql-errors';
 import type {
   PurchaseorderlineRow,
   PurchaseorderRow,
@@ -40,6 +43,14 @@ import {
   sumAmounts,
 } from './purchase-order-rules';
 import { applyStockReceipt } from './receipt-stock';
+import { purchaseTodo } from '../buying/purchase-todo';
+import {
+  BuyingCoreService,
+  orderTotals,
+  type ResolvedLine,
+  type WantedLine,
+} from '../buying/buying-core.service';
+import { partOfLine } from '../buying/buying-rules';
 
 // =============================================================================
 // STEP 0 DESIGN (INV-2): how receiving stock interacts with the rest of the
@@ -86,10 +97,9 @@ import { applyStockReceipt } from './receipt-stock';
 //
 // OTHER DECISIONS
 //  - Quantities are whole units (stock columns are INT). A line may not receive more
-//    than ordered (409): no allowOverReceive in v1, over-delivery is a new line or a
-//    supplier conversation.
+//    than ordered (409), unless the shop allows it (buyingsetting.overReceivePercent).
 //  - Cancelling is allowed only from draft|sent. After any receipt it is a 409:
-//    received stock is never reversed in v1 (that is a supplier return document).
+//    a receipt is taken back with a receipt of its own (buying/purchases.service.ts).
 //  - PO currency is NOT NULL and never defaulted: from the supplier or an explicit
 //    override, else 400. Every line and receipt carries that currency.
 //  - totals: line amounts rounded once (minor unit of the PO currency), subtotal is the
@@ -102,16 +112,7 @@ import { applyStockReceipt } from './receipt-stock';
 type PoRow = PurchaseorderRow & RowDataPacket;
 type LineRow = PurchaseorderlineRow & RowDataPacket;
 
-export interface ResolvedLine {
-  ingredientId: number;
-  productId: number | null;
-  variantId: number | null;
-  supplierSku: string | null;
-  description: string;
-  quantity: number;
-  unitCost: number;
-  lineTotal: number;
-}
+export type { ResolvedLine };
 
 @Injectable()
 export class PurchaseOrdersService {
@@ -122,6 +123,7 @@ export class PurchaseOrdersService {
     private readonly notifySubscriptionsService: NotifySubscriptionsService,
     private readonly productsService: ProductsService,
     private readonly suppliersService: SuppliersService,
+    private readonly buying: BuyingCoreService,
   ) {}
 
   // ---- reads ----
@@ -144,6 +146,11 @@ export class PurchaseOrdersService {
     if (query.status) {
       conditions.push('po.status = ?');
       params.push(query.status);
+    }
+    if (query.todo) {
+      const pile = purchaseTodo(query.todo, await this.buying.today(ctx.shopId));
+      conditions.push(pile.sql);
+      params.push(...pile.params);
     }
     if (query.supplierId) {
       conditions.push('po.supplierId = ?');
@@ -169,6 +176,7 @@ export class PurchaseOrdersService {
     return {
       data: rows.map((r) => ({
         ...this.shapePo(r as PoRow & { expectedAtKey: string | null }),
+        approval: r.approval as string | null,
         supplierName: r.supplierName as string,
         outletName: r.outletName as string,
         unitsOrdered: Number(r.unitsOrdered),
@@ -234,10 +242,7 @@ export class PurchaseOrdersService {
       currency,
       dto.lines,
     );
-    const subtotal = sumAmounts(
-      lines.map((l) => l.lineTotal),
-      currency,
-    );
+    const { subtotal, taxTotal } = orderTotals(lines, currency);
 
     const id = await this.db.transaction((conn) =>
       this.insertPurchaseOrder(conn, {
@@ -247,6 +252,7 @@ export class PurchaseOrdersService {
         supplierId: supplier.id,
         currency,
         subtotal,
+        taxTotal,
         expectedAt: dto.expectedAt ?? null,
         notes: dto.notes ?? null,
         lines,
@@ -326,10 +332,7 @@ export class PurchaseOrdersService {
       po.currency,
       dto.lines,
     );
-    const subtotal = sumAmounts(
-      lines.map((l) => l.lineTotal),
-      po.currency,
-    );
+    const { subtotal, taxTotal, total } = orderTotals(lines, po.currency);
     await this.db.transaction(async (conn) => {
       const [locked] = await conn.query<RowDataPacket[]>(
         `SELECT status FROM purchaseorder WHERE id = ? AND shopId = ? AND outletId = ? FOR UPDATE`,
@@ -345,8 +348,11 @@ export class PurchaseOrdersService {
       ]);
       await this.insertLines(conn, ctx.shopId, id, po.currency, lines);
       await conn.query(
-        `UPDATE purchaseorder SET subtotal = ?, total = ?, updatedAt = ? WHERE id = ? AND shopId = ?`,
-        [subtotal, subtotal, new Date(), id, ctx.shopId],
+        // Somebody else's yes was for the old lines.
+        `UPDATE purchaseorder SET subtotal = ?, taxTotal = ?, total = ?, approval = NULL,
+                approvalAskedByUserId = NULL, approvalByUserId = NULL, approvalAt = NULL, approvalNote = NULL, updatedAt = ?
+         WHERE id = ? AND shopId = ?`,
+        [subtotal, taxTotal, total, new Date(), id, ctx.shopId],
       );
     });
     await this.auditLogService.logCtx(ctx, {
@@ -370,10 +376,13 @@ export class PurchaseOrdersService {
     if (supplier.status !== 'active') {
       throw new ConflictException('This supplier is archived. Restore it before sending the purchase order.');
     }
+    const needsYes = await this.assertMaySend(ctx, po);
     const result = await this.db.execute(
+      // The total is compared too: lines changed in the meantime were not looked at.
       `UPDATE purchaseorder SET status = 'sent', sentAt = ?, updatedAt = ?
-       WHERE id = ? AND shopId = ? AND outletId = ? AND status = 'draft'`,
-      [new Date(), new Date(), id, ctx.shopId, po.outletId],
+       WHERE id = ? AND shopId = ? AND outletId = ? AND status = 'draft' AND total = ?
+         ${needsYes ? "AND approval = 'approved'" : ''}`,
+      [new Date(), new Date(), id, ctx.shopId, po.outletId, po.total],
     );
     if (result.affectedRows === 0) {
       throw new ConflictException('Only a draft purchase order can be sent');
@@ -384,6 +393,35 @@ export class PurchaseOrdersService {
       entityId: id,
     });
     return this.buildDetail(ctx.shopId, await this.getOwnedRow(ctx.shopId, id));
+  }
+
+  // A shop with the fuller buying: a blocking note stops the order, and one above the
+  // owner's limit needs somebody else's yes. An amount in another currency than the limit
+  // cannot be compared, so it needs one too. Says whether a yes is needed.
+  private async assertMaySend(ctx: TenantContext, po: PoRow): Promise<boolean> {
+    if (!(await this.buying.isOn(ctx.shopId))) return false;
+    const lines = await this.db.query<RowDataPacket[]>(
+      `SELECT ingredientId FROM purchaseorderline WHERE poId = ? AND shopId = ? AND ingredientId IS NOT NULL`,
+      [po.id, ctx.shopId],
+    );
+    await this.buying.assertNotBlocked(
+      ctx.shopId,
+      po.supplierId,
+      lines.map((l) => l.ingredientId as number),
+    );
+    const { approvalLimit, approvalCurrency } = await this.buying.settings(
+      ctx.shopId,
+    );
+    const needed =
+      approvalLimit !== null &&
+      (po.currency !== approvalCurrency || Number(po.total) > approvalLimit);
+    if (needed && po.approval !== 'approved')
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'needs_approval',
+        message: 'This order is above the limit. Ask somebody to approve it first.',
+      });
+    return needed;
   }
 
   // draft|sent -> cancelled, compare-and-swap. A partially received order is
@@ -432,8 +470,13 @@ export class PurchaseOrdersService {
       'purchase_orders.receive',
     );
 
+    const plus = await this.buying.isOn(ctx.shopId);
+    const overPercent = plus
+      ? (await this.buying.settings(ctx.shopId)).overReceivePercent
+      : null;
     const crossed: { productId: number; variantId: number | null }[] = [];
-    const outcome = await this.db.transaction(async (conn) => {
+    const outcome = await retryOnLockConflict(() => this.db.transaction(async (conn) => {
+      crossed.length = 0;
       // 1. Lock the PO row first; everything below is decided under this lock.
       const [poRows] = await conn.query<PoRow[]>(
         `SELECT * FROM purchaseorder WHERE id = ? AND shopId = ? FOR UPDATE`,
@@ -470,6 +513,9 @@ export class PurchaseOrdersService {
         quantity: number;
         unitCost: number;
         lineTotal: number;
+        // The most that may have arrived in all, and how much of this is above the order.
+        most: number;
+        over: number;
       };
       const planned: Planned[] = [];
       for (const r of dto.lines) {
@@ -482,9 +528,13 @@ export class PurchaseOrdersService {
             `"${line.description}" no longer exists in your stock list, so it cannot be received`,
           );
         }
-        if (line.quantityReceived + r.quantity > line.quantityOrdered) {
+        const after = line.quantityReceived + r.quantity;
+        const most =
+          line.quantityOrdered +
+          Math.floor((line.quantityOrdered * (overPercent ?? 0)) / 100);
+        if (after > most) {
           throw new ConflictException(
-            `Cannot receive ${r.quantity} of "${line.description}": ${line.quantityOrdered - line.quantityReceived} still outstanding`,
+            `Cannot receive ${r.quantity} of "${line.description}": ${line.quantityOrdered - line.quantityReceived} still outstanding${most > line.quantityOrdered ? `, and at most ${most - line.quantityOrdered} more than ordered` : ''}`,
           );
         }
         const unitCost = r.unitCost ?? Number(line.unitCost);
@@ -492,7 +542,22 @@ export class PurchaseOrdersService {
           line,
           quantity: r.quantity,
           unitCost,
-          lineTotal: lineAmount(r.quantity, unitCost, po.currency),
+          // A line priced per box: its share of the line, so all receipts add up to it.
+          lineTotal:
+            line.unitPrice !== null && r.unitCost === undefined
+              ? partOfLine(
+                  Number(line.lineTotal),
+                  line.quantityOrdered,
+                  line.quantityReceived,
+                  after,
+                  po.currency,
+                )
+              : lineAmount(r.quantity, unitCost, po.currency),
+          most,
+          over: Math.max(
+            0,
+            after - Math.max(line.quantityOrdered, line.quantityReceived),
+          ),
         });
       }
       const receiptTotal = sumAmounts(
@@ -528,8 +593,8 @@ export class PurchaseOrdersService {
         // even if the lock above were ever bypassed.
         const [upd] = await conn.query(
           `UPDATE purchaseorderline SET quantityReceived = quantityReceived + ?, updatedAt = ?
-           WHERE id = ? AND poId = ? AND shopId = ? AND quantityReceived + ? <= quantityOrdered`,
-          [p.quantity, new Date(), p.line.id, id, ctx.shopId, p.quantity],
+           WHERE id = ? AND poId = ? AND shopId = ? AND quantityReceived + ? <= ?`,
+          [p.quantity, new Date(), p.line.id, id, ctx.shopId, p.quantity, p.most],
         );
         if ((upd as { affectedRows: number }).affectedRows === 0) {
           throw new ConflictException(
@@ -547,8 +612,8 @@ export class PurchaseOrdersService {
           note: `${po.poNumber} receipt ${receiptId}`,
         });
         await conn.query(
-          `INSERT INTO purchaseorderreceiptline (receiptId, poId, poLineId, shopId, ingredientId, quantity, unitCost, currency, lineTotal, stockMovementId)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO purchaseorderreceiptline (receiptId, poId, poLineId, shopId, ingredientId, quantity, unitCost, currency, lineTotal, stockMovementId, overQuantity)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             receiptId,
             id,
@@ -560,6 +625,7 @@ export class PurchaseOrdersService {
             po.currency,
             p.lineTotal,
             posted.movementId,
+            p.over || null,
           ],
         );
         if (posted.crossedFromZero && p.line.productId !== null) {
@@ -589,7 +655,7 @@ export class PurchaseOrdersService {
         throw new ConflictException('The purchase order changed while receiving; nothing was posted');
       }
       return { receiptId, replayed: false };
-    }).catch((error: unknown) => {
+    })).catch((error: unknown) => {
       // Two receives with the same key racing past the existence check: the
       // unique index lets exactly one in; the loser reads the winner's receipt.
       if (dto.idempotencyKey && isDuplicateKeyError(error)) return null;
@@ -644,15 +710,17 @@ export class PurchaseOrdersService {
       supplierId: number;
       currency: string;
       subtotal: number;
+      taxTotal?: number | null;
       expectedAt: string | null;
       notes: string | null;
       lines: ResolvedLine[];
+      requestId?: number | null;
     },
   ) {
     const poNumber = await this.nextPoNumber(conn, p.shopId);
     const [result] = await conn.query(
-      `INSERT INTO purchaseorder (shopId, outletId, supplierId, poNumber, status, currency, subtotal, total, expectedAt, notes, createdByUserId, updatedAt)
-       VALUES (?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO purchaseorder (shopId, outletId, supplierId, poNumber, status, currency, subtotal, taxTotal, total, expectedAt, notes, createdByUserId, requestId, updatedAt)
+       VALUES (?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         p.shopId,
         p.outletId,
@@ -660,10 +728,12 @@ export class PurchaseOrdersService {
         poNumber,
         p.currency,
         p.subtotal,
-        p.subtotal,
+        p.taxTotal ?? null,
+        sumAmounts([p.subtotal, p.taxTotal ?? 0], p.currency),
         p.expectedAt,
         p.notes,
         p.userId,
+        p.requestId ?? null,
         new Date(),
       ],
     );
@@ -811,6 +881,10 @@ export class PurchaseOrdersService {
         ...l,
         unitCost: trimDecimal(l.unitCost),
         lineTotal: trimDecimal(l.lineTotal),
+        unitPrice: trimDecimal(l.unitPrice),
+        discountPercent: trimDecimal(l.discountPercent),
+        taxRate: trimDecimal(l.taxRate),
+        taxAmount: trimDecimal(l.taxAmount),
       })),
       receipts: receipts.map((r) => ({
         ...r,
@@ -835,6 +909,7 @@ export class PurchaseOrdersService {
       expectedAt: expectedAtKey ?? null,
       subtotal: trimDecimal(po.subtotal),
       total: trimDecimal(po.total),
+      taxTotal: trimDecimal(po.taxTotal),
     };
   }
 
@@ -863,8 +938,9 @@ export class PurchaseOrdersService {
   ) {
     for (const l of lines) {
       await conn.query(
-        `INSERT INTO purchaseorderline (poId, shopId, ingredientId, productId, variantId, supplierSku, description, quantityOrdered, unitCost, currency, lineTotal, updatedAt)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO purchaseorderline (poId, shopId, ingredientId, productId, variantId, supplierSku, description, quantityOrdered, unitCost, currency, lineTotal,
+                                        unitName, unitFactor, unitQuantity, unitPrice, discountPercent, taxRate, taxAmount, billPolicy, agreementLineId, updatedAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           poId,
           shopId,
@@ -877,6 +953,15 @@ export class PurchaseOrdersService {
           l.unitCost,
           currency,
           l.lineTotal,
+          l.unitName ?? null,
+          l.unitFactor ?? null,
+          l.unitQuantity ?? null,
+          l.unitPrice ?? null,
+          l.discountPercent ?? null,
+          l.taxRate ?? null,
+          l.taxAmount ?? null,
+          l.billPolicy ?? null,
+          l.agreementLineId ?? null,
           new Date(),
         ],
       );
@@ -887,7 +972,7 @@ export class PurchaseOrdersService {
   // pool BEFORE any transaction opens (never inside one). Every id is checked
   // against the caller's shop: ingredients directly, products through
   // resolveShadowStockTarget.
-  private async resolveLines(
+  async resolveLines(
     ctx: TenantContext,
     supplierId: number,
     currency: string,
@@ -920,6 +1005,39 @@ export class PurchaseOrdersService {
       }
       targets.push(ingredientId);
     }
+
+    if (await this.buying.isOn(ctx.shopId)) {
+      await this.buying.assertNotBlocked(ctx.shopId, supplierId, targets);
+      return this.buying.priceLines(
+        ctx.shopId,
+        supplierId,
+        currency,
+        input.map(
+          (l, i): WantedLine => ({
+            ingredientId: targets[i],
+            quantity: l.quantity,
+            unitId: l.unitId,
+            price: l.unitPrice ?? (l.unitId ? undefined : l.unitCost),
+            discountPercent: l.discountPercent,
+            taxRate: l.taxRate,
+            supplierSku: l.supplierSku,
+            description: l.description,
+            agreementLineId: l.agreementLineId,
+          }),
+        ),
+      );
+    }
+    if (
+      input.some(
+        (l) =>
+          l.unitId !== undefined ||
+          l.unitPrice !== undefined ||
+          l.discountPercent !== undefined ||
+          l.taxRate !== undefined ||
+          l.agreementLineId !== undefined,
+      )
+    )
+      throw new BadRequestException('Buying is not available for this shop');
 
     const ingRows = await this.db.query<RowDataPacket[]>(
       `SELECT i.id, i.name, i.shadowProductId, i.shadowVariantId, pv.productId AS variantProductId

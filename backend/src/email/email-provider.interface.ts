@@ -21,6 +21,7 @@ export interface SendEmailParams {
   // Names must be plain header tokens; values are stripped of CR/LF by the
   // provider, so a value can never inject a second header.
   headers?: Record<string, string>;
+  attachments?: EmailAttachment[];
   // Platform-level Resend API key, resolved by common/email.ts from
   // RESEND_API_KEY — same bring-your-own-credentials shape as
   // WhatsAppProvider's `credentials` field, even though (unlike WhatsApp)
@@ -29,6 +30,12 @@ export interface SendEmailParams {
   // provider so the provider itself stays trivially testable without
   // mutating global env.
   credentials: { apiKey: string };
+}
+
+// The file name is ours, never typed by a person.
+export interface EmailAttachment {
+  filename: string;
+  content: Buffer;
 }
 
 export interface EmailSendResult {

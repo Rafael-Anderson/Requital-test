@@ -2,10 +2,11 @@
 paths:
   - "backend/src/{suppliers,purchase-orders,buying,companies,quotes,books,bank,tax-returns,einvoices}/**"
   - "admin/{app,components}/{buying,suppliers,purchase-orders,companies,quotes,money}/**"
+  - "admin/app/inventory/{suppliers,purchase-orders}/**"
 ---
 # Buying, company sales and the books
 
-Plan, tables, posting rules, open questions: `docs/plans/buying-sales-books.md`. Off per shop: `buying_plus`, `company_sales`, `books`. With a flag off, a shop's screens, answers and data stay exactly as before.
+Plan, tables, posting rules, open questions: `docs/plans/buying-sales-books.md`. How buying works: `docs/reference/buying.md`. Off per shop: `buying_plus`, `company_sales`, `books`. With a flag off, a shop's screens, answers and data stay exactly as before.
 
 - Extend, never copy: one supplier list, one purchase order, one receipt path (`receipt-stock.ts`), one order through `DraftOrdersService.convert`, the till's price lists.
 - The books never block a sale. The source's transaction writes one `bookevent` on its own `conn`; a job posts it. No flag lookup, no pool and no shared row lock inside the source's transaction.

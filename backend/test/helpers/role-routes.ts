@@ -190,6 +190,7 @@ export const KITCHEN_ROUTES = [
 // What a Store manager is refused: billing, keys, domain, design, money
 // settings, admins.
 export const MANAGER_REFUSED = [
+  'PATCH /buying/settings',
   'PUT /auth/2fa/shop-policy',
   'POST /auth/2fa/users/:id/reset',
   'POST /auth/ownership',

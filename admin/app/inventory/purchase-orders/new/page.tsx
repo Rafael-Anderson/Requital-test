@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { createPurchaseOrder, listSuppliers } from "@/lib/api";
 import { SUPPLIER_CURRENCIES, type SupplierListItem } from "@/lib/types";
 import { useAuth } from "@/lib/auth-context";
+import { useMovedToBuying } from "@/lib/useBuying";
 import { useOutletFilter } from "@/lib/outlet-context";
 import { newDraft, toLineInputs, type LineDraft } from "@/lib/purchase-order-lines";
 import BackButton from "@/components/ui/BackButton";
@@ -22,6 +23,7 @@ import PurchaseOrderLinesEditor, { usePurchasePickerOptions } from "@/components
 import PageTitle from "@/components/ui/PageTitle";
 
 export default function NewPurchaseOrderPage() {
+  useMovedToBuying("/buying/orders/new");
   const router = useRouter();
   const toast = useToast();
   const { user } = useAuth();

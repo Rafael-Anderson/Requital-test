@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
-import { LayoutDashboard, ClipboardList, ShoppingBag, Package, Settings, Users, BarChart3, Palette, Share2, Link2, History, Plug, Mail, PlusCircle, FileText, Bike, Calculator } from "lucide-react";
+import { LayoutDashboard, ClipboardList, ShoppingBag, ShoppingBasket, Package, Settings, Users, BarChart3, Palette, Share2, Link2, History, Plug, Mail, PlusCircle, FileText, Bike, Calculator } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { canOpen } from "@/lib/access";
 import type { UserRole } from "@/lib/types";
@@ -36,6 +36,7 @@ interface SectionDef {
   onlyFor?: UserRole[];
   // Only for a shop that has the till.
   till?: boolean;
+  buying?: boolean;
 }
 
 const ALL_SECTIONS: SectionDef[] = [
@@ -47,6 +48,7 @@ const ALL_SECTIONS: SectionDef[] = [
   { href: "/deliveries", label: "My deliveries", icon: Bike, description: "Orders you deliver yourself", group: "Storefront" },
   { href: "/products", label: "Products", icon: ShoppingBag, description: "Catalog, pricing & variants", group: "Storefront", notFor: ["order_manager"] },
   { href: "/inventory", label: "Inventory", icon: Package, description: "Stock levels & raw materials", group: "Storefront", notFor: ["order_manager"] },
+  { href: "/buying", label: "Buying", icon: ShoppingBasket, description: "Suppliers, orders & bills", group: "Storefront", buying: true },
   { href: "/theme", label: "Theme", icon: Palette, description: "Storefront look & layout", group: "Storefront" },
   { href: "/bio-links", label: "Bio Links", icon: Link2, description: "Your link-in-bio page", group: "Storefront" },
   { href: "/affiliate", label: "Affiliate", icon: Share2, description: "Partner links & commissions", group: "Growth" },
@@ -87,7 +89,8 @@ export default function HomePage() {
     published: boolean;
     gettingReady: boolean;
     till: boolean;
-  }>({ mode: "simple", published: false, gettingReady: false, till: false });
+    buying: boolean;
+  }>({ mode: "simple", published: false, gettingReady: false, till: false, buying: false });
   const [showAll, setShowAll] = useState(false);
   const opened = useCallback(() => setShopFlags((f) => ({ ...f, published: true })), []);
   const over = useCallback(() => setShopFlags((f) => ({ ...f, gettingReady: false })), []);
@@ -105,6 +108,7 @@ export default function HomePage() {
           published: s.published,
           gettingReady: !!s.gettingReady,
           till: !!s.pointOfSale,
+          buying: !!s.buyingPlus,
         }),
       )
       .catch(() => {});
@@ -112,7 +116,7 @@ export default function HomePage() {
 
   const gettingReady = shopFlags.gettingReady && user?.role === "admin";
   const allowed = ALL_SECTIONS.filter(
-    (s) => !!user && canOpen(user, s.href) && (!s.till || shopFlags.till) && !s.notFor?.includes(user.role) && (!s.onlyFor || s.onlyFor.includes(user.role)),
+    (s) => !!user && canOpen(user, s.href) && (!s.till || shopFlags.till) && (!s.buying || shopFlags.buying) && !s.notFor?.includes(user.role) && (!s.onlyFor || s.onlyFor.includes(user.role)),
   );
 
   const short = gettingReady && !showAll;

@@ -8,6 +8,7 @@ import { Plus } from "lucide-react";
 import { listPurchaseOrders } from "@/lib/api";
 import { PURCHASE_ORDER_STATUS_LABELS, type PurchaseOrderListItem, type PurchaseOrderStatus } from "@/lib/types";
 import { useAuth } from "@/lib/auth-context";
+import { useMovedToBuying } from "@/lib/useBuying";
 import { isAdminOrManager } from "@/lib/access";
 import { useOutletFilter } from "@/lib/outlet-context";
 import BackButton from "@/components/ui/BackButton";
@@ -29,6 +30,7 @@ import PageTitle from "@/components/ui/PageTitle";
 const PAGE_SIZE = 20;
 
 export default function PurchaseOrdersPage() {
+  useMovedToBuying("/buying/orders");
   const { user } = useAuth();
   const { selectedOutletId } = useOutletFilter();
   const [rows, setRows] = useState<PurchaseOrderListItem[] | null>(null);

@@ -197,8 +197,8 @@ Purchase order, then its lines, then bill, then stock rows by ingredient id, the
 
 Each is one pull request, one deploy, one report.
 
-- **0. Plan and small fixes.** This file, the rule file, a hint on the till's discount, rounding of cash to the smallest coin.
-- **1. Buying.** Requests, comparing, prices, agreements, templates, units, suggestions, approval, notes, reversing a receipt, closing short, receiving more, shared costs, bills with file and three-way check, payments with a bank list, supplier score.
+- **0. Plan and small fixes.** Done 2026-12-29. This file, the rule file, a hint on the till's discount, rounding of cash to the smallest coin.
+- **1. Buying.** Built 2026-12-29, see `docs/reference/buying.md`. Requests, comparing, prices, agreements, templates, units, suggestions, approval, notes, reversing a receipt, closing short, receiving more, shared costs, bills with file and three-way check, payments with a bank list, supplier score.
 - **2. Company sales.** Companies, quotes and the customer's page, invoicing, repeating orders, money owed, price lists, salespeople, the company's own area.
 - **3. The books.** Accounts, events, posting, opening balances, expenses, spread costs, things you own, loans, labels, locks, nightly check.
 - **4. Bank.** Import, matching, rules, payouts.
@@ -235,6 +235,9 @@ The list grows with each stage.
 - tax on gateway fees and delivery app commission, and who issues the invoice;
 - who is the seller on a delivery app order;
 - recovering tax without a proper tax invoice, and on which costs it cannot be recovered;
+- a supplier bill whose printed tax differs by a few fils from our sum, and which of the two counts;
+- reverse charge on goods and services from abroad: we work it out and keep it apart from what is paid;
+- sharing freight and customs over the items, and when their bill comes later than the goods;
 - exchange rates and the day they are taken from;
 - straight-line loss of value and the years to use;
 - how long everything must be kept.

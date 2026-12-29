@@ -69,6 +69,8 @@ const flagged = [];
 for (const file of files) {
   const src = fs.readFileSync(file, "utf8");
   if (!/max-w-/.test(src)) continue;
+  // buying/Frame is the shell of every buying page: PageShell with its title and tabs.
+  if (/from ["']@\/components\/buying\/Frame["']/.test(src)) continue;
   if (/from ["']@\/components\/(ui\/)?(PageShell|StorefrontPageShell)["']/.test(src)) continue;
 
   const rel = path.relative(ROOT, file).replace(/\\/g, "/");

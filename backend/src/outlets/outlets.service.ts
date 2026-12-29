@@ -317,6 +317,17 @@ export class OutletsService {
       );
     }
 
+    const [paper] = await this.db.query<RowDataPacket[]>(
+      `SELECT (SELECT COUNT(*) FROM supplierbill WHERE outletId = ?) + (SELECT COUNT(*) FROM supplierpayment WHERE outletId = ?)
+            + (SELECT COUNT(*) FROM pricerequest WHERE outletId = ?) AS c`,
+      [id, id, id],
+    );
+    if (Number(paper.c) > 0) {
+      throw new ConflictException(
+        'Cannot delete: supplier bills or price requests belong to this outlet.',
+      );
+    }
+
     // outletstock rows cascade on delete — an outlet with no orders/users
     // but existing stock rows is safe to remove outright.
     await this.db.execute(`DELETE FROM outlet WHERE id = ?`, [id]);

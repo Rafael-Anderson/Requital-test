@@ -17,6 +17,7 @@ import {
 } from 'class-validator';
 import { SUPPORTED_CURRENCIES } from '../../shop/dto/update-shop.dto';
 import { PO_STATUSES } from '../purchase-order-rules';
+import { PURCHASE_TODO, type PurchaseTodo } from '../../buying/purchase-todo';
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -66,6 +67,37 @@ export class PurchaseOrderLineDto {
   @IsString()
   @MaxLength(255)
   description?: string;
+
+  // The fields below are for a shop with the fuller buying (buying_plus); any other shop
+  // is refused. With a unit, `quantity` counts that unit and `unitPrice` is for one of it.
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  unitId?: number;
+
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 4 })
+  @Min(0)
+  @Max(100_000_000)
+  unitPrice?: number;
+
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100)
+  discountPercent?: number;
+
+  // Left out: the tax is not known.
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100)
+  taxRate?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  agreementLineId?: number;
 }
 
 export class CreatePurchaseOrderDto {
@@ -215,6 +247,11 @@ export class ListPurchaseOrdersQueryDto {
   @IsOptional()
   @IsIn(PO_STATUSES)
   status?: string;
+
+  // One of the piles on the Buying overview.
+  @IsOptional()
+  @IsIn(PURCHASE_TODO)
+  todo?: PurchaseTodo;
 
   @IsOptional()
   @Type(() => Number)

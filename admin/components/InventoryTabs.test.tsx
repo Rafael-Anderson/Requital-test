@@ -10,7 +10,19 @@ vi.mock("next/navigation", () => ({
 let role = "admin";
 vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ user: { role } }) }));
 
+let buyingOn = false;
+vi.mock("@/lib/useBuying", () => ({ useBuyingOn: () => buyingOn }));
+
 describe("InventoryTabs", () => {
+  it("leaves suppliers and purchase orders to Buying for a shop that has it", () => {
+    buyingOn = true;
+    render(<InventoryTabs />);
+    buyingOn = false;
+    expect(screen.queryByText("Suppliers")).not.toBeInTheDocument();
+    expect(screen.queryByText("Purchase Orders")).not.toBeInTheDocument();
+    expect(screen.getByText("Reorder")).toBeInTheDocument();
+  });
+
   it("renders all seven tabs with the correct hrefs, Ingredients as the root tab", () => {
     render(<InventoryTabs />);
     expect(screen.getByText("Ingredients").closest("a")).toHaveAttribute("href", "/inventory");

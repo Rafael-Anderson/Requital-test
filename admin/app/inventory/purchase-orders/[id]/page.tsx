@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { Ban, PackageCheck, Pencil, ScanBarcode, Send } from "lucide-react";
 import { cancelPurchaseOrder, getPurchaseOrder, sendPurchaseOrder } from "@/lib/api";
 import type { PurchaseOrderDetail } from "@/lib/types";
+import { useMovedToBuying } from "@/lib/useBuying";
 import BackButton from "@/components/ui/BackButton";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
@@ -25,6 +26,7 @@ import PageTitle from "@/components/ui/PageTitle";
 export default function PurchaseOrderDetailPage() {
   const params = useParams<{ id: string }>();
   const id = Number(params.id);
+  useMovedToBuying(`/buying/orders/${id}`);
   const toast = useToast();
   const [po, setPo] = useState<PurchaseOrderDetail | null>(null);
   const [error, setError] = useState<string | null>(null);

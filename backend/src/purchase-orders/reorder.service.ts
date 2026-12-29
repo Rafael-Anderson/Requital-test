@@ -9,7 +9,7 @@ import { BranchRolesService } from '../branch-roles/branch-roles.service';
 import { ProductsService } from '../products/products.service';
 import { PurchaseOrdersService } from './purchase-orders.service';
 import type { ResolvedLine } from './purchase-orders.service';
-import { lineAmount, sumAmounts } from './purchase-order-rules';
+import { lineAmount } from './purchase-order-rules';
 import {
   applyMinOrderQty,
   baseOrderQuantity,
@@ -19,6 +19,12 @@ import {
   type SkipReason,
   type SupplierOption,
 } from './reorder-rules';
+import {
+  BuyingCoreService,
+  execOn,
+  orderTotals,
+  toUnits,
+} from '../buying/buying-core.service';
 import type { CreateDraftPosDto, SetReorderPointDto } from './dto/reorder.dto';
 
 type Exec = (sql: string, params: unknown[]) => Promise<RowDataPacket[]>;
@@ -39,6 +45,9 @@ interface SuggestedLine {
   unitCost: number;
   currency: string;
   lineTotal: number;
+  // How this supplier sells it: 30 to a box. 1 without the fuller buying.
+  unitName: string | null;
+  unitFactor: number;
   supplierSku: string | null;
   priceComparable: boolean;
   alternatives: number;
@@ -73,6 +82,7 @@ export class ReorderService {
     private readonly branchRolesService: BranchRolesService,
     private readonly productsService: ProductsService,
     private readonly purchaseOrders: PurchaseOrdersService,
+    private readonly buying: BuyingCoreService,
   ) {}
 
   // ---- set / clear (admin only, audit-logged) ----
@@ -138,7 +148,12 @@ export class ReorderService {
 
   async suggestions(ctx: TenantContext, requestedOutletId?: number) {
     const outletId = await this.readableOutlet(ctx, requestedOutletId);
-    const r = await this.computeSuggestions(this.poolExec(), ctx.shopId, outletId);
+    const r = await this.computeSuggestions(
+      this.poolExec(),
+      ctx.shopId,
+      outletId,
+      await this.buying.isOn(ctx.shopId),
+    );
     return {
       ...r,
       groups: r.groups.map((g) => ({
@@ -161,6 +176,7 @@ export class ReorderService {
     await this.assertOutletInShop(ctx.shopId, outletId);
     await this.branchRolesService.assertPermission(ctx, outletId, 'purchase_orders.manage');
 
+    const plus = await this.buying.isOn(ctx.shopId);
     const created = await this.db.transaction(async (conn) => {
       // First statement: the lock. The suggestion reads below then take their
       // snapshot after any winning call has committed.
@@ -173,11 +189,23 @@ export class ReorderService {
         const [rows] = await conn.query<RowDataPacket[]>(sql, params as never[]);
         return rows;
       };
-      const result = await this.computeSuggestions(exec, ctx.shopId, outletId);
+      const result = await this.computeSuggestions(exec, ctx.shopId, outletId, plus);
       const out: { id: number; supplierId: number; currency: string; subtotal: number; lines: number }[] = [];
       for (const g of result.groups) {
         if (dto.supplierId !== undefined && g.supplierId !== dto.supplierId) continue;
-        const lines: ResolvedLine[] = g.lines.map((l) => ({
+        const lines: ResolvedLine[] = plus
+          ? await this.buying.priceLines(
+              ctx.shopId,
+              g.supplierId,
+              g.currency,
+              g.lines.map((l) => ({
+                ingredientId: l.ingredientId,
+                quantity: toUnits(l.quantity, l.unitFactor),
+                unit: { name: l.unitName, factor: l.unitFactor },
+              })),
+              execOn(conn),
+            )
+          : g.lines.map((l) => ({
           ingredientId: l.ingredientId,
           productId: l.productId,
           variantId: l.variantId,
@@ -187,10 +215,7 @@ export class ReorderService {
           unitCost: l.unitCost,
           lineTotal: lineAmount(l.quantity, l.unitCost, g.currency),
         }));
-        const subtotal = sumAmounts(
-          lines.map((l) => l.lineTotal),
-          g.currency,
-        );
+        const { subtotal, taxTotal } = orderTotals(lines, g.currency);
         const id = await this.purchaseOrders.insertPurchaseOrder(conn, {
           shopId: ctx.shopId,
           userId: ctx.userId,
@@ -198,6 +223,7 @@ export class ReorderService {
           supplierId: g.supplierId,
           currency: g.currency,
           subtotal,
+          taxTotal,
           expectedAt: null,
           notes: 'Created from reorder suggestions',
           lines,
@@ -267,7 +293,7 @@ export class ReorderService {
       `SELECT ois.outletId, o.name AS outletName, ois.ingredientId, ing.name, ing.unit,
               COALESCE(ing.shadowProductId, pv.productId) AS productId, ing.shadowVariantId AS variantId,
               ois.stockQuantity AS stock, ois.reorderPoint, ois.reorderQuantity,
-              (SELECT COALESCE(SUM(l.quantityOrdered - l.quantityReceived), 0)
+              (SELECT COALESCE(SUM(GREATEST(l.quantityOrdered - l.quantityReceived, 0)), 0)
                  FROM purchaseorderline l
                  JOIN purchaseorder po ON po.id = l.poId AND po.shopId = l.shopId
                 WHERE l.shopId = ? AND po.outletId = ois.outletId
@@ -298,7 +324,7 @@ export class ReorderService {
     return positionOnly ? all.filter((c) => positionOf(c) <= c.reorderPoint) : all;
   }
 
-  private async computeSuggestions(exec: Exec, shopId: number, outletId: number | undefined) {
+  private async computeSuggestions(exec: Exec, shopId: number, outletId: number | undefined, plus: boolean) {
     const candidates = await this.loadCandidates(exec, shopId, outletId, true);
     const ingredientIds = [...new Set(candidates.map((c) => c.ingredientId))];
     const items = ingredientIds.length
@@ -336,7 +362,17 @@ export class ReorderService {
       itemsByIngredient.set(r.ingredientId as number, slot);
     }
 
+    // With the fuller buying the shop's own order of suppliers and their price lists decide.
+    const bases = candidates.flatMap((c) => {
+      const b = baseOrderQuantity(c);
+      return 'skip' in b ? [] : [{ ingredientId: c.ingredientId, quantity: b.quantity }];
+    });
+    const choices = plus
+      ? await this.buying.defaultSuppliers(shopId, bases, exec)
+      : null;
+
     const entries: SuggestedLine[] = [];
+    const names = new Map<number, string>();
     const noSupplier: {
       outletId: number;
       ingredientId: number;
@@ -354,7 +390,36 @@ export class ReorderService {
         continue;
       }
       const slot = itemsByIngredient.get(c.ingredientId);
-      const pick = slot ? pickSupplier(slot.priced) : null;
+      const first = choices?.get(c.ingredientId)?.find((o) => o.cost !== null && o.currency !== null);
+      if (first) {
+        const quantity =
+          toUnits(applyMinOrderQty(Math.max(base.quantity, first.sellsFrom), first.minOrderQty), first.unitFactor) *
+          first.unitFactor;
+        entries.push({
+          outletId: c.outletId,
+          supplierId: first.supplierId,
+          ingredientId: c.ingredientId,
+          productId: c.productId,
+          variantId: c.variantId,
+          name: c.name,
+          unit: c.unit,
+          quantity,
+          unitCost: first.cost as number,
+          currency: first.currency as string,
+          unitName: first.unitName,
+          unitFactor: first.unitFactor,
+          lineTotal: lineAmount(quantity, first.cost as number, first.currency as string),
+          supplierSku: null,
+          priceComparable: true,
+          alternatives: (choices?.get(c.ingredientId)?.length ?? 1) - 1,
+          stock: c.stock,
+          onOrder: c.onOrder,
+          reorderPoint: c.reorderPoint,
+        });
+        names.set(first.supplierId, first.supplierName);
+        continue;
+      }
+      const pick = slot && !plus ? pickSupplier(slot.priced) : null;
       if (!pick || !slot) {
         noSupplier.push({
           outletId: c.outletId,
@@ -377,6 +442,8 @@ export class ReorderService {
         quantity,
         unitCost: chosen.unitCost,
         currency: chosen.currency,
+        unitName: null,
+        unitFactor: 1,
         lineTotal: lineAmount(quantity, chosen.unitCost, chosen.currency),
         supplierSku: chosen.supplierSku,
         priceComparable: pick.priceComparable,
@@ -395,7 +462,7 @@ export class ReorderService {
       const meta = supplierMeta.get(g.supplierId);
       return {
         ...g,
-        supplierName: meta?.supplierName ?? '',
+        supplierName: meta?.supplierName ?? names.get(g.supplierId) ?? '',
         // Informational only: the supplier's minimum order value, compared only when
         // it is stated in the same currency as this group.
         belowMinimumOrderAmount:

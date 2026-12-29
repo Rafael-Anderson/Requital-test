@@ -3,6 +3,7 @@
 import Tabs from "@/components/ui/Tabs";
 import { useAuth } from "@/lib/auth-context";
 import { canOpen } from "@/lib/access";
+import { useBuyingOn } from "@/lib/useBuying";
 
 export const TABS = [
   { href: "/inventory", label: "Ingredients" },
@@ -14,7 +15,11 @@ export const TABS = [
   { href: "/inventory/movements", label: "Movement History" },
 ];
 
+// These two live in Buying for a shop that has it.
+export const MOVED_TO_BUYING = ["/inventory/suppliers", "/inventory/purchase-orders"];
+
 export default function InventoryTabs() {
   const { user } = useAuth();
-  return <Tabs tabs={TABS.filter((tab) => canOpen(user, tab.href))} />;
+  const buyingOn = useBuyingOn();
+  return <Tabs tabs={TABS.filter((tab) => canOpen(user, tab.href) && !(buyingOn && MOVED_TO_BUYING.includes(tab.href)))} />;
 }

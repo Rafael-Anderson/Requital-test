@@ -1446,6 +1446,8 @@ export interface ShopBasics {
   riderAccounts: boolean;
   // The till is on for this shop.
   pointOfSale?: boolean;
+  // The fuller buying (requests, bills, payments) is on for this shop.
+  buyingPlus?: boolean;
   // The owner has set an order limit or a special date.
   orderLimits?: boolean;
   // Gift options are on for the shop.
@@ -3454,7 +3456,8 @@ export type StockMovementType =
   | "IMPORT"
   | "RECEIVED"
   | "CONSUMED"
-  | "PURCHASE_RECEIPT";
+  | "PURCHASE_RECEIPT"
+  | "PURCHASE_REVERSAL";
 
 // Exactly one of productId/ingredientId is ever set on a given row — see
 // backend/prisma/schema.prisma's comment on the stockmovement model.
@@ -3972,6 +3975,8 @@ export interface PurchaseOrderListItem {
   expectedAt: string | null;
   unitsOrdered: number;
   unitsReceived: number;
+  // Only with the fuller buying: an order above the shop's limit.
+  approval?: "needed" | "approved" | "refused" | null;
   createdAt: string;
 }
 
