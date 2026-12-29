@@ -61,7 +61,7 @@ export default function PaymentsPage() {
               </CardListItem>
             ))}
           </CardList>
-          <Table className="hidden md:block">
+          <Table className="hidden md:block [&_td.text-end]:whitespace-nowrap">
             <THead>
               <TR>
                 <TH className="text-start">Number</TH>

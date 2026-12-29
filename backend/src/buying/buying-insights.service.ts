@@ -1,3 +1,4 @@
+import { purchaseTodo, type PurchaseTodo } from './purchase-todo';
 import {
   BadRequestException,
   ConflictException,
@@ -448,15 +449,16 @@ export class BuyingInsightsService {
         'purchase_orders.view',
       );
     const today = await this.core.today(ctx.shopId);
+    const pile = (todo: PurchaseTodo) => purchaseTodo(todo, today).sql;
     const at = outletId ? 'AND outletId = ?' : '';
     const here = [ctx.shopId, ...(outletId ? [outletId] : [])];
     const [orders, requests, unbilled, bills, looks] = await Promise.all([
       this.db.query<Row[]>(
-        `SELECT COALESCE(SUM(status = 'draft' AND approval = 'needed'), 0) AS toApprove,
-                COALESCE(SUM(status = 'draft' AND (approval IS NULL OR approval <> 'needed')), 0) AS drafts,
-                COALESCE(SUM(status IN ('sent', 'partially_received') AND expectedAt < ?), 0) AS late,
-                COALESCE(SUM(status IN ('sent', 'partially_received') AND (expectedAt >= ? OR expectedAt IS NULL)), 0) AS coming
-         FROM purchaseorder WHERE shopId = ? ${at}`,
+        `SELECT COALESCE(SUM(${pile('approve')}), 0) AS toApprove,
+                COALESCE(SUM(po.status = 'draft' AND (po.approval IS NULL OR po.approval <> 'needed')), 0) AS drafts,
+                COALESCE(SUM(${pile('late')}), 0) AS late,
+                COALESCE(SUM(${pile('coming')}), 0) AS coming
+         FROM purchaseorder po WHERE po.shopId = ? ${outletId ? 'AND po.outletId = ?' : ''}`,
         [today, today, ...here],
       ),
       this.db.query<Row[]>(
@@ -465,10 +467,8 @@ export class BuyingInsightsService {
         here,
       ),
       this.db.query<Row[]>(
-        `SELECT COUNT(DISTINCT po.id) AS n FROM purchaseorder po JOIN purchaseorderline l ON l.poId = po.id
-         WHERE po.shopId = ? ${outletId ? 'AND po.outletId = ?' : ''} AND l.quantityReceived >
-           (SELECT COALESCE(SUM(IF(b.kind = 'credit', -1, 1) * bl.stockQuantity), 0) FROM supplierbillline bl JOIN supplierbill b ON b.id = bl.billId
-             WHERE bl.poLineId = l.id AND b.status = 'confirmed')`,
+        `SELECT COUNT(*) AS n FROM purchaseorder po
+         WHERE po.shopId = ? ${outletId ? 'AND po.outletId = ?' : ''} AND ${pile('unbilled')}`,
         here,
       ),
       this.db.query<Row[]>(

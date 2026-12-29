@@ -17,6 +17,7 @@ import {
 } from 'class-validator';
 import { SUPPORTED_CURRENCIES } from '../../shop/dto/update-shop.dto';
 import { PO_STATUSES } from '../purchase-order-rules';
+import { PURCHASE_TODO, type PurchaseTodo } from '../../buying/purchase-todo';
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -246,6 +247,11 @@ export class ListPurchaseOrdersQueryDto {
   @IsOptional()
   @IsIn(PO_STATUSES)
   status?: string;
+
+  // One of the piles on the Buying overview.
+  @IsOptional()
+  @IsIn(PURCHASE_TODO)
+  todo?: PurchaseTodo;
 
   @IsOptional()
   @Type(() => Number)

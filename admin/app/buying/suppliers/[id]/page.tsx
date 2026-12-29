@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Download, FileUp, Mail, MessageCircleQuestion, Pencil, Phone, Plus, Trash2 } from "lucide-react";
 import { deleteSupplierContact, getSupplier } from "@/lib/api";
-import { buying, countText, dayText, paperUrl, plural, type SupplierPrice, type SupplierScore } from "@/lib/buying";
+import { buying, countText, dayText, paperUrl, plural, type SupplierPrice, type SupplierScore, unitText } from "@/lib/buying";
 import { useAct, useBuyingItems, useLoad } from "@/lib/useBuying";
 import { useAuth } from "@/lib/auth-context";
 import { isAdminOrManager } from "@/lib/access";
@@ -385,7 +385,7 @@ function Score({ score }: { score: SupplierScore }) {
 }
 
 function Prices({ prices, manages, onEdit, onRemove }: { prices: SupplierPrice[]; manages: boolean; onEdit: (p: SupplierPrice) => void; onRemove: (p: SupplierPrice) => void }) {
-  const unit = (p: SupplierPrice) => (p.unitName ? `${p.unitName} of ${countText(p.unitFactor)} ${p.stockUnit}` : p.stockUnit);
+  const unit = (p: SupplierPrice) => (p.unitName ? unitText(p.unitName, p.unitFactor, p.stockUnit) : p.stockUnit);
   const valid = (p: SupplierPrice) => (p.validFrom && p.validTo ? `${dayText(p.validFrom)} to ${dayText(p.validTo)}` : p.validFrom ? `From ${dayText(p.validFrom)}` : p.validTo ? `Until ${dayText(p.validTo)}` : "Always");
   const amount = (p: SupplierPrice) => (
     <>
@@ -425,7 +425,7 @@ function Prices({ prices, manages, onEdit, onRemove }: { prices: SupplierPrice[]
         ))}
       </ul>
       <div className="hidden overflow-x-auto md:block">
-        <table className="w-full text-sm">
+        <table className="w-full text-sm [&_td.text-end]:whitespace-nowrap">
           <thead>
             <tr className="text-[13px] text-text-secondary dark:text-zinc-400 [&>th]:pb-2 [&>th]:pe-3 [&>th]:font-medium">
               <th className="text-start">Item</th>

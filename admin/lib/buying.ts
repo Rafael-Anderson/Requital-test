@@ -672,12 +672,15 @@ export function quantityText(quantity: number | string, unitName: string | null,
   return `${countText(n)} × ${unitName} (${countText(n * factor)}${stockUnit ? ` ${stockUnit}` : ""})`;
 }
 
+// "Box of 25 stem", without saying the number twice for a "Box of 25".
+export const unitText = (name: string, factor: number, stockUnit = "") => (new RegExp(`\\b${factor}\\b`).test(name) ? name : `${name} of ${countText(factor)}${stockUnit ? ` ${stockUnit}` : ""}`);
+
 export const plural = (n: number, one: string, many = `${one}s`) => `${countText(n)} ${n === 1 ? one : many}`;
 
 export function dayText(day: string | null | undefined): string {
   if (!day) return "";
   const [y, m, d] = day.slice(0, 10).split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).replace(/ /g, "\u00a0");
 }
 
 export const localDay = (at = new Date()) => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
@@ -739,6 +742,7 @@ export interface Next {
 
 // The first open step decides the main button. Everything else stays on the page as a
 // quieter one.
+const billNumber = (b: { number: string; supplierNumber: string | null }) => b.supplierNumber ?? b.number;
 export function nextStep(p: Pick<Purchase, "status" | "steps" | "bills" | "approvalState">, manages: boolean): Next {
   if (p.status === "cancelled") return { action: null, text: "This order was cancelled." };
   const step = p.steps.find((s) => s.state === "problem") ?? p.steps.find((s) => s.state === "now");
@@ -756,16 +760,16 @@ export function nextStep(p: Pick<Purchase, "status" | "steps" | "bills" | "appro
       return { action: "receive", text: p.status === "partially_received" ? "Receive the rest when it arrives." : "Receive the goods when they arrive." };
     case "bill": {
       const look = bill(["look"]);
-      if (look) return { action: "openBill", billId: look.id, text: `${look.number} does not match the order. Look at it before you pay.` };
+      if (look) return { action: "openBill", billId: look.id, text: `Bill ${billNumber(look)} does not match the order. Look at it before you pay.` };
       const draft = bill(["draft"]);
-      if (draft) return { action: "openBill", billId: draft.id, text: `${draft.number} is not confirmed yet.` };
+      if (draft) return { action: "openBill", billId: draft.id, text: `Bill ${billNumber(draft)} is not confirmed yet.` };
       return { action: "addBill", text: "Add the supplier's bill." };
     }
     case "pay": {
       const open = bill(["pay", "wait"]);
       if (!open) return { action: null, text: "" };
       return manages
-        ? { action: "pay", billId: open.id, text: `${open.number}: ${formatMoney(open.left, open.currency)} left to pay${open.dueDate ? `, due ${dayText(open.dueDate)}` : ""}.` }
+        ? { action: "pay", billId: open.id, text: `Bill ${billNumber(open)}: ${formatMoney(open.left, open.currency)} left to pay${open.dueDate ? `, due ${dayText(open.dueDate)}` : ""}.` }
         : { action: null, text: "An admin or a manager records the payment." };
     }
     default:

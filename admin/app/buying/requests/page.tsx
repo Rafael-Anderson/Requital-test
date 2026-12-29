@@ -12,14 +12,7 @@ import { TableSkeleton } from "@/components/ui/Skeleton";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/Table";
 import CreateButton from "@/components/phone/CreateButton";
 import Frame from "@/components/buying/Frame";
-import { Chip, ListEmpty, NotSet, RowLink, type Tone } from "@/components/buying/parts";
-
-function RequestChip({ r }: { r: PriceRequestRow }) {
-  if (r.status === "sent" && r.answered >= r.asked && r.asked > 0) return <Chip tone="good">Ready to choose</Chip>;
-  if (r.status === "sent" && r.answerBy && r.answerBy < localDay()) return <Chip tone="warn">Answer is late</Chip>;
-  const tone: Record<PriceRequestRow["status"], Tone> = { draft: "quiet", sent: "warn", ordered: "good", cancelled: "quiet" };
-  return <Chip tone={tone[r.status]}>{REQUEST_LABELS[r.status]}</Chip>;
-}
+import { ListEmpty, NotSet, RequestChip, RowLink } from "@/components/buying/parts";
 
 export default function RequestsPage() {
   const { selectedOutletId } = useOutletFilter();
@@ -58,7 +51,7 @@ export default function RequestsPage() {
               </CardListItem>
             ))}
           </CardList>
-          <Table stickyFirst className="hidden md:block">
+          <Table stickyFirst className="hidden md:block [&_td.text-end]:whitespace-nowrap">
             <THead>
               <TR>
                 <TH className="text-start">Number</TH>

@@ -49,7 +49,7 @@ function Agreements() {
     <Frame
       title="Agreements"
       actions={
-        manages || !agreed ? (
+        manages ? (
           <CreateButton label={create.label} href={create.href}>
             <Link href={create.href}>
               <Button variant="primary">
@@ -71,7 +71,7 @@ function Agreements() {
           ]}
         />
       </div>
-      {agreed ? <Agreed manages={manages} /> : <Templates />}
+      {agreed ? <Agreed manages={manages} /> : <Templates manages={manages} />}
     </Frame>
   );
 }
@@ -205,7 +205,7 @@ function OrderFromModal({ a, onClose }: { a: Agreement; onClose: () => void }) {
   );
 }
 
-function Templates() {
+function Templates({ manages }: { manages: boolean }) {
   const router = useRouter();
   const { data, error, reload } = useLoad(buying.templates, "templates");
   const { act } = useAct();
@@ -230,7 +230,7 @@ function Templates() {
                   <Button variant="primary" className="max-md:min-h-11" onClick={() => setUsing(t)}>
                     Order
                   </Button>
-                  <CardRowMenu
+                  {manages && <CardRowMenu
                     label={`More actions for ${t.name}`}
                     items={[
                       { label: "Change", icon: <Pencil className="size-3.5" />, onClick: () => router.push(`/buying/agreements/template?id=${t.id}`) },
@@ -244,14 +244,14 @@ function Templates() {
                         },
                       },
                     ]}
-                  />
+                  />}
                 </div>
               </div>
               <ul className="mt-3 space-y-1 text-sm">
                 {t.lines.slice(0, 6).map((l) => (
                   <li key={l.id} className="flex justify-between gap-3">
                     <span className="min-w-0 truncate">{l.name}</span>
-                    <span className="shrink-0 text-text-muted dark:text-zinc-400">{quantityText(l.quantity, l.unitName, l.unitFactor, l.stockUnit)}</span>
+                    <span className="shrink-0 text-text-muted dark:text-zinc-400">{l.unitName ? `${countText(l.quantity)} × ${l.unitName}` : quantityText(l.quantity, null, null, l.stockUnit)}</span>
                   </li>
                 ))}
                 {t.lines.length > 6 && <li className={smallText}>and {t.lines.length - 6} more</li>}

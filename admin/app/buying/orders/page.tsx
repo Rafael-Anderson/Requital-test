@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
 import { listPurchaseOrders } from "@/lib/api";
 import { dayText, countText } from "@/lib/buying";
 import { useLoad } from "@/lib/useBuying";
 import { useOutletFilter } from "@/lib/outlet-context";
-import { PURCHASE_ORDER_STATUS_LABELS, type PurchaseOrderStatus } from "@/lib/types";
+import { PURCHASE_ORDER_STATUS_LABELS, type PurchaseOrderListItem, type PurchaseOrderStatus } from "@/lib/types";
 import Button from "@/components/ui/Button";
 import { CardList, CardListItem } from "@/components/ui/CardList";
 import LoadFailed from "@/components/ui/LoadFailed";
@@ -19,16 +20,34 @@ import PhoneFilter from "@/components/phone/PhoneFilter";
 import Money from "@/components/Money";
 import PurchaseOrderStatusBadge from "@/components/PurchaseOrderStatusBadge";
 import Frame from "@/components/buying/Frame";
-import { ListEmpty, NotSet, RowLink } from "@/components/buying/parts";
+import { Chip, ListEmpty, NotSet, RowLink } from "@/components/buying/parts";
 
 const PAGE_SIZE = 20;
 
+const SHOW = { approve: "Waiting for approval", late: "Late", coming: "On the way", unbilled: "Received, no bill yet" };
+
 export default function BuyingOrdersPage() {
+  return (
+    <Suspense>
+      <Orders />
+    </Suspense>
+  );
+}
+
+function OrderBadge({ po }: { po: PurchaseOrderListItem }) {
+  if (po.status === "draft" && po.approval === "needed") return <Chip tone="warn">Waiting for approval</Chip>;
+  if (po.status === "draft" && po.approval === "refused") return <Chip tone="bad">Not approved</Chip>;
+  return <PurchaseOrderStatusBadge status={po.status} />;
+}
+
+function Orders() {
+  const router = useRouter();
+  const asked = useSearchParams().get("show") ?? "";
+  const status = asked in SHOW || asked in PURCHASE_ORDER_STATUS_LABELS ? asked : "";
   const { selectedOutletId } = useOutletFilter();
   const [page, setPage] = useState(1);
-  const [status, setStatus] = useState<PurchaseOrderStatus | "">("");
   const { data, error, reload } = useLoad(
-    () => listPurchaseOrders({ page, pageSize: PAGE_SIZE, status: status || undefined, outletId: selectedOutletId ?? undefined }),
+    () => listPurchaseOrders({ page, pageSize: PAGE_SIZE, ...(status in SHOW ? { todo: status } : { status: status || undefined }), outletId: selectedOutletId ?? undefined }),
     `${page}|${status}|${selectedOutletId}`,
   );
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
@@ -44,11 +63,16 @@ export default function BuyingOrdersPage() {
               aria-label="Filter by status"
               value={status}
               onChange={(e) => {
-                setStatus(e.target.value as PurchaseOrderStatus | "");
+                router.replace(e.target.value ? `/buying/orders?show=${e.target.value}` : "/buying/orders");
                 setPage(1);
               }}
             >
               <option value="">All orders</option>
+              {Object.entries(SHOW).map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
               {(Object.keys(PURCHASE_ORDER_STATUS_LABELS) as PurchaseOrderStatus[]).map((s) => (
                 <option key={s} value={s}>
                   {PURCHASE_ORDER_STATUS_LABELS[s]}
@@ -79,7 +103,7 @@ export default function BuyingOrdersPage() {
         <>
           <CardList>
             {data.data.map((po) => (
-              <CardListItem key={po.id} href={`/buying/orders/${po.id}`} openLabel={`Open ${po.poNumber}`} actions={<PurchaseOrderStatusBadge status={po.status} />}>
+              <CardListItem key={po.id} href={`/buying/orders/${po.id}`} openLabel={`Open ${po.poNumber}`} actions={<OrderBadge po={po} />}>
                 <div className="truncate text-[15px] font-semibold text-text-primary dark:text-zinc-100">{po.supplierName}</div>
                 <div className="truncate text-sm text-text-muted dark:text-zinc-400">
                   {po.poNumber} for {po.outletName}
@@ -96,12 +120,12 @@ export default function BuyingOrdersPage() {
               </CardListItem>
             ))}
           </CardList>
-          <Table stickyFirst className="hidden md:block">
+          <Table stickyFirst className="hidden md:block [&_td.text-end]:whitespace-nowrap">
             <THead>
               <TR>
                 <TH className="text-start">Number</TH>
                 <TH className="text-start">Supplier</TH>
-                <TH className="text-start">Branch</TH>
+                <TH className="text-start max-lg:hidden">Branch</TH>
                 <TH className="text-start">Status</TH>
                 <TH className="text-end">Received</TH>
                 <TH className="text-end">Total</TH>
@@ -115,9 +139,9 @@ export default function BuyingOrdersPage() {
                     <RowLink href={`/buying/orders/${po.id}`}>{po.poNumber}</RowLink>
                   </TD>
                   <TD>{po.supplierName}</TD>
-                  <TD>{po.outletName}</TD>
+                  <TD className="max-lg:hidden">{po.outletName}</TD>
                   <TD>
-                    <PurchaseOrderStatusBadge status={po.status} />
+                    <OrderBadge po={po} />
                   </TD>
                   <TD className="text-end tabular-nums">
                     {countText(po.unitsReceived)} of {countText(po.unitsOrdered)}

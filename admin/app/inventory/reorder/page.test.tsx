@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 
 const api = vi.hoisted(() => ({ low: vi.fn(), sugg: vi.fn(), drafts: vi.fn() }));
 vi.mock("@/lib/api", () => ({
+  getShopBasics: () => Promise.resolve({}),
   listReorderLowStock: api.low,
   listReorderSuggestions: api.sugg,
   createReorderDrafts: api.drafts,
@@ -15,7 +16,7 @@ vi.mock("@/lib/outlet-context", () => ({
   useOutletFilter: () => ({ selectedOutletId: 9, outlets: [{ id: 9, name: "Main" }], setSelectedOutletId: () => {} }),
 }));
 vi.mock("@/components/BranchBar", () => ({ default: () => null }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/inventory/reorder" }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/inventory/reorder", useRouter: () => ({}) }));
 
 import { ToastProvider } from "@/components/ui/Toast";
 import ReorderPage from "./page";

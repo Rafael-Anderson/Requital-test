@@ -27,7 +27,7 @@ export default function Frame({
       {branch ? <BranchBar left={back ? <BackButton href={back} /> : undefined} /> : back ? <BackButton href={back} /> : null}
       {!back && <BuyingTabs />}
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
+        <div className="min-w-0 max-md:flex-1 max-md:basis-40">
           <PageTitle className={TITLE_CLASS}>{title}</PageTitle>
           {under}
         </div>

@@ -43,6 +43,7 @@ import {
   sumAmounts,
 } from './purchase-order-rules';
 import { applyStockReceipt } from './receipt-stock';
+import { purchaseTodo } from '../buying/purchase-todo';
 import {
   BuyingCoreService,
   orderTotals,
@@ -146,6 +147,11 @@ export class PurchaseOrdersService {
       conditions.push('po.status = ?');
       params.push(query.status);
     }
+    if (query.todo) {
+      const pile = purchaseTodo(query.todo, await this.buying.today(ctx.shopId));
+      conditions.push(pile.sql);
+      params.push(...pile.params);
+    }
     if (query.supplierId) {
       conditions.push('po.supplierId = ?');
       params.push(query.supplierId);
@@ -170,6 +176,7 @@ export class PurchaseOrdersService {
     return {
       data: rows.map((r) => ({
         ...this.shapePo(r as PoRow & { expectedAtKey: string | null }),
+        approval: r.approval as string | null,
         supplierName: r.supplierName as string,
         outletName: r.outletName as string,
         unitsOrdered: Number(r.unitsOrdered),

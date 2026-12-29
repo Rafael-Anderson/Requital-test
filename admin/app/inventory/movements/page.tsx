@@ -27,6 +27,7 @@ const TYPE_LABEL: Record<StockMovementType, string> = {
   RECEIVED: "Received",
   CONSUMED: "Consumed",
   PURCHASE_RECEIPT: "Purchase receipt",
+  PURCHASE_REVERSAL: "Receipt taken back",
 };
 
 function deltaLabel(m: StockMovement): string {

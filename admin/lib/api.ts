@@ -3098,7 +3098,7 @@ export function listSupplierSuggestions() {
 
 // ---- Purchase orders (INV-2) ----
 
-export function listPurchaseOrders(params: { status?: string; supplierId?: number; outletId?: number; page?: number; pageSize?: number }) {
+export function listPurchaseOrders(params: { status?: string; todo?: string; supplierId?: number; outletId?: number; page?: number; pageSize?: number }) {
   const search = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") search.set(k, String(v));
   const query = search.toString();

@@ -49,7 +49,7 @@ export default function Picker({
     if (open) panel.current?.querySelector('[data-at="1"]')?.scrollIntoView({ block: "nearest" });
   }, [open, at]);
 
-  if (phone) return <Combobox label={label} value={value} onChange={onChange} options={options} placeholder={placeholder} searchPlaceholder={placeholder} />;
+  if (phone) return <Combobox label={label} ariaLabel={chosen ? `${label}: ${chosen.label}` : label} value={value} onChange={onChange} options={options} placeholder={placeholder} searchPlaceholder={placeholder} />;
 
   function take(o: PickerOption | undefined) {
     if (!o) return;
@@ -75,7 +75,7 @@ export default function Picker({
 
   return (
     <div className="min-w-0">
-      <div className="mb-1.5">
+      <div className="mb-1.5 flex items-center gap-1">
         <label htmlFor={inputId} className="text-[13px] font-medium text-text-secondary dark:text-zinc-400">
           {label}
         </label>

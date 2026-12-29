@@ -1136,6 +1136,33 @@ describe('Buying (e2e)', () => {
       expect(o.owed.find((q: any) => q.currency === 'KWD').open).toBe('9');
     });
 
+    it('opens the same orders as it counts on the overview', async () => {
+      const s = await supplier();
+      const rose = await item();
+      const make = (expectedAt: string) =>
+        sent(s, [{ ingredientId: rose, quantity: 4, unitPrice: 2 }], {
+          expectedAt,
+        });
+      const late = await make('2020-01-05');
+      const coming = await make('2099-01-05');
+      const here = await make('2099-01-06');
+      await receive(here, [4]);
+      const o = await get('/buying/overview');
+      const list = (todo: string) =>
+        get(`/purchase-orders?todo=${todo}&pageSize=100`);
+      const ids = async (todo: string) =>
+        (await list(todo)).data.map((p: any) => p.id);
+      expect((await list('approve')).total).toBe(o.toApprove);
+      expect((await list('late')).total).toBe(o.late);
+      expect((await list('coming')).total).toBe(o.coming);
+      expect((await list('unbilled')).total).toBe(o.receivedNotBilled);
+      expect(await ids('late')).toContain(late.id);
+      expect(await ids('coming')).toContain(coming.id);
+      expect(await ids('late')).not.toContain(coming.id);
+      expect(await ids('unbilled')).toContain(here.id);
+      expect(await ids('unbilled')).not.toContain(late.id);
+    });
+
     it('is not for a branch, and a branch never sees bank details', async () => {
       const s = await supplier();
       await call(

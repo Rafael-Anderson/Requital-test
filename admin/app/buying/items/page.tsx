@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { countText, type BuyingItem } from "@/lib/buying";
+import { countText, type BuyingItem, unitText } from "@/lib/buying";
 import { useBuyingItems } from "@/lib/useBuying";
 import { CardList, CardListItem } from "@/components/ui/CardList";
 import Input from "@/components/ui/Input";
@@ -14,7 +14,7 @@ import ItemModal from "@/components/buying/ItemModal";
 import { ListEmpty, smallText } from "@/components/buying/parts";
 
 const SHOWN = 100;
-const units = (i: BuyingItem) => (i.units.length ? i.units.map((u) => `${u.name} of ${countText(u.factor)}`).join(", ") : null);
+const units = (i: BuyingItem) => (i.units.length ? i.units.map((u) => unitText(u.name, u.factor)).join(", ") : null);
 
 export default function BuyingItemsPage() {
   const { items, error, reload } = useBuyingItems();
@@ -49,7 +49,7 @@ export default function BuyingItemsPage() {
                   </CardListItem>
                 ))}
               </CardList>
-              <Table className="hidden md:block">
+              <Table className="hidden md:block [&_td.text-end]:whitespace-nowrap">
                 <THead>
                   <TR>
                     <TH className="text-start">Item</TH>

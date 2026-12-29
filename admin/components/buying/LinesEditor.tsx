@@ -8,7 +8,7 @@ import Picker, { type PickerOption } from "@/components/ui/Picker";
 import Select from "@/components/ui/Select";
 import Money from "@/components/Money";
 import { Rate } from "@/components/buying/parts";
-import { countText, localDay, type BuyingItem, type SupplierPrice } from "@/lib/buying";
+import { countText, localDay, type BuyingItem, type SupplierPrice, unitText } from "@/lib/buying";
 import { newLine, rowFigures, totals, type LineDraft } from "@/lib/buying-lines";
 
 export const itemOptions = (items: BuyingItem[]): PickerOption[] => items.map((i) => ({ value: String(i.id), label: i.name, hint: i.unit }));
@@ -58,13 +58,13 @@ export default function LinesEditor({
 
   const grid = withPrice
     ? withTax
-      ? "md:grid-cols-[minmax(0,1fr)_5.5rem_8.5rem_7rem_5.5rem_5rem_7rem_2.25rem]"
-      : "md:grid-cols-[minmax(0,1fr)_6rem_9rem_8rem_2.25rem]"
-    : "md:grid-cols-[minmax(0,1fr)_7rem_11rem_2.25rem]";
+      ? "lg:grid-cols-[minmax(0,1fr)_5.5rem_8.5rem_7rem_5.5rem_5rem_7rem_2.25rem]"
+      : "lg:grid-cols-[minmax(0,1fr)_6rem_9rem_8rem_2.25rem]"
+    : "lg:grid-cols-[minmax(0,1fr)_7rem_11rem_2.25rem]";
 
   return (
     <div ref={root} onKeyDown={onKeyDown}>
-      <div className="space-y-3 md:space-y-2">
+      <div className="space-y-3 lg:space-y-2">
         {rows.map((r, i) => {
           const item = items.get(Number(r.ingredientId));
           const f = figures[i];
@@ -72,9 +72,9 @@ export default function LinesEditor({
             <div
               key={r.key}
               data-row
-              className={`grid grid-cols-2 items-end gap-3 rounded-xl border border-border p-3 md:gap-2 md:rounded-none md:border-0 md:p-0 dark:border-white/10 ${grid} ${i > 0 ? "md:[&_label]:sr-only md:[&_div:has(>label)]:mb-0" : ""}`}
+              className={`relative grid grid-cols-2 md:max-lg:grid-cols-4 items-end gap-3 rounded-xl border border-border p-3 lg:gap-2 lg:rounded-none lg:border-0 lg:p-0 dark:border-white/10 ${grid} ${i > 0 ? "lg:[&_label]:sr-only lg:[&_div:has(>label)]:mb-0" : ""}`}
             >
-              <div data-col="item" className="col-span-2 md:col-span-1">
+              <div data-col="item" className="col-span-full max-lg:pe-12 lg:col-span-1">
                 <Picker label="Item" value={r.ingredientId} onChange={(ingredientId) => patch(r.key, { ingredientId, unitId: preferredUnit(items.get(Number(ingredientId)), prices) })} options={options} placeholder="Type a name" />
               </div>
               <div data-col="quantity">
@@ -84,7 +84,7 @@ export default function LinesEditor({
                 <option value="">{item?.unit ?? "Unit"}</option>
                 {item?.units.map((u) => (
                   <option key={u.id} value={u.id}>
-                    {u.name} of {u.factor}
+                    {unitText(u.name, u.factor)}
                   </option>
                 ))}
               </Select>
@@ -101,12 +101,12 @@ export default function LinesEditor({
                   <div data-col="tax">
                     <Input label="Tax %" type="number" min={0} max={100} step="any" value={r.tax} onChange={(e) => patch(r.key, { tax: e.target.value })} />
                   </div>
-                  <div className="flex min-h-9 items-center text-sm font-semibold tabular-nums text-text-primary md:justify-end dark:text-zinc-100">
+                  <div className="flex min-h-9 items-center text-sm font-semibold tabular-nums text-text-primary lg:justify-end dark:text-zinc-100">
                     {f.amount !== null ? <Money amount={f.amount} currency={currency} /> : <span className="font-normal text-text-muted">No price yet</span>}
                   </div>
                 </>
               )}
-              <div className="flex justify-end md:col-start-auto">
+              <div className="flex justify-end max-lg:absolute max-lg:end-3 max-lg:top-[38px]">
                 <button
                   type="button"
                   onClick={() => onChange(rows.length > 1 ? rows.filter((x) => x.key !== r.key) : [newLine()])}
@@ -117,7 +117,7 @@ export default function LinesEditor({
                 </button>
               </div>
               {(item && unitNote(r, item)) || (withPrice && r.price === "" && f.list) ? (
-                <p className="col-span-full -mt-1 text-xs text-text-muted md:-mt-0.5 dark:text-zinc-400">
+                <p className="col-span-full -mt-1 text-xs text-text-muted lg:-mt-0.5 dark:text-zinc-400">
                   {item && unitNote(r, item)}
                   {withPrice && r.price === "" && f.list && (
                     <>

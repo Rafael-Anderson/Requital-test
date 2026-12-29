@@ -4,6 +4,7 @@ import type { BrowserContextOptions } from '@playwright/test';
 import { API_URL } from './urls';
 import { api, seedShop, sessionFromResponse, type AdminSession, type SeedState } from './seed';
 import { retryOn429 } from './retry-429';
+import { seedBuying } from './buying-seed';
 import { FEATURE_KEY_LIST } from '../backend/src/features/feature-keys';
 
 // A shop that is hard to fit on a phone: long names, six-figure amounts, a dozen orders
@@ -142,8 +143,9 @@ export async function seedPhoneShop(): Promise<PhoneSeed> {
 
     const supplier = await call('/suppliers', 'POST', { name: 'Royal Flora Holland Middle East Trading and Cold Storage LLC', paymentTerms: 'Net 30 days from invoice', leadTimeDays: 14, currency: 'AED' });
     const ingredient = await call('/shop/ingredients', 'POST', { name: 'Long stem Ecuadorian premium red roses 70 cm', unit: 'stem', costPerUnit: 4.255, trackInventory: true });
-    await call('/shop/ingredients', 'POST', { name: 'Satin ribbon', unit: 'metre', costPerUnit: 1.1, trackInventory: true });
+    const ribbon = await call('/shop/ingredients', 'POST', { name: 'Satin ribbon', unit: 'metre', costPerUnit: 1.1, trackInventory: true });
     const po = await call('/purchase-orders', 'POST', { supplierId: supplier.id, outletId: seed.outletId, notes: 'Deliver before 7 am to the cold room entrance.', lines: [{ ingredientId: ingredient.id, quantity: 25_000, unitCost: 4.255 }] });
+    const bought = await seedBuying(call, { outletId: seed.outletId, supplierId: supplier.id, roseId: ingredient.id, ribbonId: ribbon.id });
     const draft = await call('/shop/draft-orders', 'POST', { outletId: seed.outletId, customerName: PEOPLE[0], customerPhone: '0501112233', items: [{ productId: products[2], quantity: 2 }, { customName: 'Hand written calligraphy card with gold leaf', price: 85, quantity: 1 }] });
     const payToken = await payLink(seed, session);
     const campaign = await call('/campaigns', 'POST', { name: 'Eid Al Adha preview for returning customers', subject: 'Something special for the ones who came back this year', bodyHtml: '<p>Hello</p>' });
@@ -235,6 +237,7 @@ export async function seedPhoneShop(): Promise<PhoneSeed> {
       ...seed, shopId, logins,
       ids: {
         product: String(products[2]), order: String(orders[5]), orderConfirmed: String(orders[1]), supplier: String(supplier.id), purchaseOrder: String(po.id),
+        ...Object.fromEntries(Object.entries(bought).map(([k, v]) => [k, String(v)])),
         draftOrder: String(draft.id), campaign: String(campaign.id), template: String(template.id), run: String(run.id), theme: String(theme.id),
         brand: String(brand.id), collectionSlug: String(collection.slug), trackingToken: String(tracked.trackingToken), surveyToken: String(survey?.token ?? 'none'), payToken, tableToken: tokenOf(codes.tables[0].url), kioskToken: tokenOf(codes.kiosk), bookingToken: booked.token, productSlug: String(longProduct.slug),
         customer: String(customer.id), outlet: String(seed.outletId), secondOutlet: String(second.id),

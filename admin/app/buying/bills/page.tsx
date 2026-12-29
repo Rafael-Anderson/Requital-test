@@ -173,13 +173,13 @@ function Bills() {
               </CardListItem>
             ))}
           </CardList>
-          <Table className="hidden md:block">
+          <Table className="hidden md:block [&_td.text-end]:whitespace-nowrap">
             <THead>
               <TR>
                 {select && <TH className="w-10"></TH>}
                 <TH className="text-start">Supplier</TH>
                 <TH className="text-start">Bill</TH>
-                <TH className="text-start">Date</TH>
+                <TH className="text-start max-lg:hidden">Date</TH>
                 <TH className="text-start">Pay before</TH>
                 <TH className="text-end">Total</TH>
                 <TH className="text-end">Left to pay</TH>
@@ -199,7 +199,7 @@ function Bills() {
                     <RowLink href={`/buying/bills/${b.id}`}>{b.supplierNumber ?? b.number}</RowLink>
                     {b.supplierNumber && <div className="text-xs text-text-muted dark:text-zinc-400">{b.number}</div>}
                   </TD>
-                  <TD>{dayText(b.billDate)}</TD>
+                  <TD className="max-lg:hidden">{dayText(b.billDate)}</TD>
                   <TD>{due(b)}</TD>
                   <TD className="text-end">
                     <Money amount={b.total} currency={b.currency} />

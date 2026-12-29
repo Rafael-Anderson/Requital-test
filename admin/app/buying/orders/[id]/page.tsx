@@ -420,7 +420,7 @@ function Lines({ po }: { po: Purchase }) {
     ) : null;
   return (
     <>
-      <ul className="space-y-4 md:hidden">
+      <ul className="space-y-4 lg:hidden">
         {po.lines.map((l) => (
           <li key={l.id} className="border-t border-border-light pt-3 first:border-0 first:pt-0 dark:border-white/10">
             <div className="flex items-baseline justify-between gap-3">
@@ -437,7 +437,7 @@ function Lines({ po }: { po: Purchase }) {
           </li>
         ))}
       </ul>
-      <table className="hidden w-full text-sm md:table">
+      <table className="hidden w-full text-sm lg:table [&_td.text-end]:whitespace-nowrap">
         <thead>
           <tr className="text-[13px] font-medium text-text-secondary dark:text-zinc-400 [&>th]:pb-2 [&>th]:font-medium">
             <th className="text-start">Item</th>

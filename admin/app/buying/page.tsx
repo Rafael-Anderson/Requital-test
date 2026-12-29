@@ -7,7 +7,7 @@ import { useLoad } from "@/lib/useBuying";
 import { useOutletFilter } from "@/lib/outlet-context";
 import { useAuth } from "@/lib/auth-context";
 import { canOpen } from "@/lib/access";
-import { formatMoney } from "@/lib/money";
+import Money from "@/components/Money";
 import Button from "@/components/ui/Button";
 import LoadFailed from "@/components/ui/LoadFailed";
 import { TableSkeleton } from "@/components/ui/Skeleton";
@@ -29,13 +29,13 @@ function todos(o: BuyingOverview): Todo[] {
   const orders = (n: number, rest: string) => `${plural(n, "order")} ${rest}`;
   return [
     { icon: FileSearch, count: o.needsLook, more: o.needsLookMore, text: `${plural(o.needsLook, "bill")}${o.needsLookMore ? " or more" : ""} to look at`, why: "The quantity or price is not what you ordered.", href: "/buying/bills?show=look", urgent: true },
-    { icon: ShieldCheck, count: o.toApprove, text: orders(o.toApprove, o.toApprove === 1 ? "waits for approval" : "wait for approval"), why: "Somebody else has to say yes before they are sent.", href: "/buying/orders", urgent: true },
-    { icon: Truck, count: o.late, text: orders(o.late, o.late === 1 ? "is late" : "are late"), why: "The expected day has passed.", href: "/buying/orders", urgent: true },
+    { icon: ShieldCheck, count: o.toApprove, text: orders(o.toApprove, o.toApprove === 1 ? "waits for approval" : "wait for approval"), why: "Somebody else has to say yes before it is sent.", href: "/buying/orders?show=approve", urgent: true },
+    { icon: Truck, count: o.late, text: orders(o.late, o.late === 1 ? "is late" : "are late"), why: "The expected day has passed.", href: "/buying/orders?show=late", urgent: true },
     { icon: MessageCircleQuestion, count: o.requests.answered, text: `${plural(o.requests.answered, "price request")} with answers`, why: "Compare the prices and choose.", href: "/buying/requests" },
     { icon: FilePenLine, count: o.billDrafts, text: `${plural(o.billDrafts, "bill")} to confirm`, why: "Typed in, but nobody has checked them yet.", href: "/buying/bills?show=draft" },
-    { icon: PackageOpen, count: o.receivedNotBilled, text: orders(o.receivedNotBilled, "received without a bill"), why: "Add the bill when it comes.", href: "/buying/orders" },
-    { icon: PackageCheck, count: o.coming, text: orders(o.coming, "on the way"), why: "Receive the goods when they arrive.", href: "/buying/orders" },
-    { icon: FilePenLine, count: o.drafts, text: orders(o.drafts, "not sent yet"), why: "Finish and send them.", href: "/buying/orders" },
+    { icon: PackageOpen, count: o.receivedNotBilled, text: orders(o.receivedNotBilled, "received without a bill"), why: "Add the bill when it comes.", href: "/buying/orders?show=unbilled" },
+    { icon: PackageCheck, count: o.coming, text: orders(o.coming, "on the way"), why: "Receive the goods when they arrive.", href: "/buying/orders?show=coming" },
+    { icon: FilePenLine, count: o.drafts, text: orders(o.drafts, "not sent yet"), why: "Finish and send them.", href: "/buying/orders?show=draft" },
   ].filter((t) => t.count > 0);
 }
 
@@ -123,22 +123,22 @@ function Owed({ o }: { o: BuyingOverview }) {
         <ul className="mt-1 space-y-4">
           {o.owed.map((c) => (
             <li key={c.currency}>
-              <p className="text-3xl font-extrabold tracking-[-0.02em] tabular-nums">{formatMoney(c.open, c.currency)}</p>
+              <p className="text-3xl font-extrabold tracking-[-0.02em] tabular-nums"><Money amount={c.open} currency={c.currency} /></p>
               <dl className="mt-2 space-y-1 text-sm text-white/80">
                 {c.overdueCount > 0 && (
                   <div className="flex justify-between gap-3 font-semibold text-[#FFC56B]">
                     <dt>Late, {plural(c.overdueCount, "bill")}</dt>
-                    <dd className="tabular-nums">{formatMoney(c.overdue, c.currency)}</dd>
+                    <dd className="tabular-nums"><Money amount={c.overdue} currency={c.currency} /></dd>
                   </div>
                 )}
-                <div className="flex justify-between gap-3">
+                {c.weekCount > 0 && <div className="flex justify-between gap-3">
                   <dt>Next 7 days, {plural(c.weekCount, "bill")}</dt>
-                  <dd className="tabular-nums">{formatMoney(c.week, c.currency)}</dd>
-                </div>
+                  <dd className="tabular-nums"><Money amount={c.week} currency={c.currency} /></dd>
+                </div>}
                 {Number(c.credit) > 0 && (
                   <div className="flex justify-between gap-3">
                     <dt>Credit you can use</dt>
-                    <dd className="tabular-nums">{formatMoney(c.credit, c.currency)}</dd>
+                    <dd className="tabular-nums"><Money amount={c.credit} currency={c.currency} /></dd>
                   </div>
                 )}
               </dl>

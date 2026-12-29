@@ -1,10 +1,10 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Ban, Check, Pencil, Printer, Send } from "lucide-react";
-import { buying, countText, dayText, lineAmount, openPaper, paperUrl, plural, quantityText, REQUEST_LABELS, sumMoney, type PriceAnswer, type PriceRequest } from "@/lib/buying";
+import { buying, countText, dayText, lineAmount, openPaper, paperUrl, plural, quantityText, sumMoney, type PriceAnswer, type PriceRequest } from "@/lib/buying";
 import { useAct, useLoad } from "@/lib/useBuying";
 import { confirmDialog } from "@/lib/dialogs";
 import { formatMoney } from "@/lib/money";
@@ -22,7 +22,7 @@ import Money from "@/components/Money";
 import Frame from "@/components/buying/Frame";
 import { FormModal } from "@/components/buying/OrderModals";
 import SendPaperModal from "@/components/buying/SendPaperModal";
-import { Chip, HEADING, LINK, Rate, Section, smallText, type Tone } from "@/components/buying/parts";
+import { Chip, NAME_LINK, RequestChip, HEADING, LINK, Rate, Section, smallText, type Tone } from "@/components/buying/parts";
 
 const ANSWER: Record<PriceAnswer["status"], { label: string; tone: Tone }> = {
   asked: { label: "Asked", tone: "warn" },
@@ -85,7 +85,7 @@ export default function RequestPage() {
       back="/buying/requests"
       under={
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
-          <Chip tone={r.status === "ordered" ? "good" : r.status === "sent" ? "warn" : "quiet"}>{REQUEST_LABELS[r.status]}</Chip>
+          <RequestChip r={{ status: r.status, answerBy: r.answerBy, asked: r.answers.length, answered: r.answers.filter((a) => a.status !== "asked").length }} />
           {r.answerBy && <span className={r.late ? "font-semibold text-warning-text dark:text-amber-300" : "text-text-muted dark:text-zinc-400"}>{r.late ? `Answers were due ${dayText(r.answerBy)}` : `Answer by ${dayText(r.answerBy)}`}</span>}
         </div>
       }
@@ -123,7 +123,7 @@ export default function RequestPage() {
               <li key={a.supplierId} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
                 <div className="min-w-0 text-sm">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Link href={`/buying/suppliers/${a.supplierId}`} className="font-semibold text-text-primary hover:text-accent-text dark:text-zinc-100">
+                    <Link href={`/buying/suppliers/${a.supplierId}`} className={NAME_LINK}>
                       {a.supplierName}
                     </Link>
                     {a.status === "asked" && !a.sentAt ? <Chip tone="quiet">Not sent</Chip> : <Chip tone={ANSWER[a.status].tone}>{ANSWER[a.status].label}</Chip>}
@@ -140,9 +140,9 @@ export default function RequestPage() {
                       {a.sentAt ? "Send again" : "Send"}
                     </Button>
                     <Button onClick={() => setAnswering(a)} variant={a.sentAt && a.status === "asked" ? "primary" : "secondary"}>
-                      {a.status === "asked" ? "Type the answer" : "Change the answer"}
+                      {a.status === "asked" ? "Type the answer" : "Change answer"}
                     </Button>
-                    <Button aria-label={`Open the PDF for ${a.supplierName}`} onClick={() => void act(() => openPaper(paperUrl.request(id, a.supplierId), `${r.number}.pdf`))}>
+                    <Button className="max-sm:!flex-none" aria-label={`Open the PDF for ${a.supplierName}`} onClick={() => void act(() => openPaper(paperUrl.request(id, a.supplierId), `${r.number}.pdf`))}>
                       <Printer className="size-4" />
                     </Button>
                   </div>
@@ -248,10 +248,10 @@ function Compare({ r, answers, pick, choose }: { r: PriceRequest; answers: Price
       <span className={look}>{inside}</span>
     );
   };
-  const facts = (a: PriceAnswer) => [
+  const facts = (a: PriceAnswer): [string, ReactNode][] => [
     ["Delivery", a.leadTimeDays === null ? "Not said" : plural(a.leadTimeDays, "day")],
-    ["Freight", a.freight === null ? "None" : formatMoney(a.freight, a.currency!)],
-    ["Total", a.total ? `${formatMoney(a.total, a.currency!)}${a.complete ? "" : " (not all items)"}` : "Not known"],
+    ["Freight", a.freight === null ? "Not said" : <Money key="f" amount={a.freight} currency={a.currency} />],
+    ["Total", a.total ? <Fragment key="t"><Money amount={a.total} currency={a.currency} />{a.complete ? "" : " (not all items)"}</Fragment> : "Not known"],
   ];
   return (
     <>
@@ -290,7 +290,7 @@ function Compare({ r, answers, pick, choose }: { r: PriceRequest; answers: Price
             <tr>
               <th className="min-w-40 text-start text-[13px] font-medium text-text-secondary dark:text-zinc-400">Item</th>
               {answers.map((a) => (
-                <th key={a.supplierId} className="min-w-56 px-1 text-start font-bold text-text-primary dark:text-zinc-100">
+                <th key={a.supplierId} className="min-w-48 px-1 text-start font-bold text-text-primary dark:text-zinc-100">
                   {a.supplierName}
                 </th>
               ))}

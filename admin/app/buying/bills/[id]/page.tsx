@@ -251,7 +251,7 @@ function Lines({ b }: { b: BillDetail }) {
         ))}
       </ul>
       <div className="hidden overflow-x-auto md:block">
-        <table className="w-full text-sm">
+        <table className="w-full text-sm [&_td.text-end]:whitespace-nowrap">
           <thead>
             <tr className="text-[13px] text-text-secondary dark:text-zinc-400 [&>th]:pb-2 [&>th]:font-medium">
               <th className="text-start">Line</th>

@@ -1,10 +1,11 @@
-import { BarChart3, Calculator, FileText, Gift, History, LayoutDashboard, Link2, Mail, Motorbike, Palette, Plug, Settings, Share2, ShoppingCart, Tag, UserRound, Users, Warehouse, type LucideIcon } from "lucide-react";
+import { BarChart3, Calculator, FileText, Gift, History, LayoutDashboard, Link2, Mail, Motorbike, Palette, Plug, Settings, Share2, ShoppingBasket, ShoppingCart, Tag, UserRound, Users, Warehouse, type LucideIcon } from "lucide-react";
 import { canOpen } from "@/lib/access";
 import type { AuthUser } from "@/lib/types";
 import { searchSettings } from "@/lib/settings-registry";
 import { ALL_TABS as ORDER_TABS, FULLNESS_TAB, MARKETPLACE_TAB, RIDERS_TAB } from "@/components/OrdersTabs";
 import { TABS as PRODUCT_TABS } from "@/components/ProductsTabs";
-import { TABS as INVENTORY_TABS } from "@/components/InventoryTabs";
+import { MOVED_TO_BUYING, TABS as INVENTORY_TABS } from "@/components/InventoryTabs";
+import { TABS as BUYING_TABS } from "@/components/buying/BuyingTabs";
 import { TABS as REPORT_TABS } from "@/components/ReportsTabs";
 import { TABS as AFFILIATE_TABS } from "@/components/AffiliateTabs";
 import { TABS as INTEGRATION_TABS } from "@/components/IntegrationsTabs";
@@ -20,6 +21,8 @@ export interface MenuRow {
   icon: LucideIcon;
   // Only for a shop that has the till.
   till?: boolean;
+  // Only for a shop that has the fuller buying.
+  buying?: boolean;
 }
 
 const GROUPS: MenuRow[][] = [
@@ -30,6 +33,7 @@ const GROUPS: MenuRow[][] = [
     { href: "/orders/draft-orders", label: "Draft orders", description: "Orders waiting for payment", icon: FileText },
     { href: "/orders/abandoned-carts", label: "Abandoned carts", description: "Shoppers who did not finish", icon: ShoppingCart },
     { href: "/inventory", label: "Inventory", description: "Stock, suppliers and purchase orders", icon: Warehouse },
+    { href: "/buying", label: "Buying", description: "Orders to suppliers, bills and payments", icon: ShoppingBasket, buying: true },
     { href: "/customers", label: "Customers", description: "Profiles, orders and reviews", icon: Users },
   ],
   [
@@ -51,8 +55,12 @@ const GROUPS: MenuRow[][] = [
   ],
 ];
 
-export function menuFor(user: AuthUser | null | undefined, tillOn = false): MenuRow[][] {
-  return GROUPS.map((g) => g.filter((r) => canOpen(user, r.href) && (tillOn || !r.till))).filter((g) => g.length > 0);
+export function menuFor(user: AuthUser | null | undefined, tillOn = false, buyingOn = false): MenuRow[][] {
+  return GROUPS.map((g) =>
+    g
+      .filter((r) => canOpen(user, r.href) && (tillOn || !r.till) && (buyingOn || !r.buying))
+      .map((r) => (buyingOn && r.href === "/inventory" ? { ...r, description: "Stock, categories and movements" } : r)),
+  ).filter((g) => g.length > 0);
 }
 
 interface MenuPage {
@@ -80,6 +88,9 @@ const PAGES: MenuPage[] = [
   ...from("Orders", [...ORDER_TABS, FULLNESS_TAB, MARKETPLACE_TAB, RIDERS_TAB]),
   ...from("Products", PRODUCT_TABS),
   ...from("Inventory", INVENTORY_TABS),
+  ...from("Buying", BUYING_TABS),
+  { href: "/buying/orders/new", label: "New order to a supplier", where: "Buying" },
+  { href: "/buying/bills/new", label: "Add a supplier bill", where: "Buying" },
   ...from("Customers", [...CUSTOMER_TABS, SEGMENTS_TAB, REVIEWS_TAB]),
   ...from("Reports", REPORT_TABS),
   ...from("Affiliate", AFFILIATE_TABS),
@@ -93,13 +104,14 @@ export interface MenuHit {
   where: string;
 }
 
-export function searchMenu(query: string, user: AuthUser | null | undefined, tillOn = false): MenuHit[] {
+export function searchMenu(query: string, user: AuthUser | null | undefined, tillOn = false, buyingOn = false): MenuHit[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   const seen = new Set<string>();
   const hits: MenuHit[] = [];
   const add = (hit: MenuHit) => {
     const key = `${hit.href}|${hit.label.toLowerCase()}`;
+    if (buyingOn ? MOVED_TO_BUYING.includes(hit.href) : hit.href.startsWith("/buying")) return;
     if (seen.has(key) || !canOpen(user, hit.href) || (!tillOn && TILL_PAGES.includes(hit.href))) return;
     seen.add(key);
     hits.push(hit);

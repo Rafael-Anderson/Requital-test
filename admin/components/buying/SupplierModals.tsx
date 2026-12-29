@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { FileUp } from "lucide-react";
-import { buying, type BuyingItem, type SupplierPaperDetail, type SupplierPrice } from "@/lib/buying";
+import { buying, type BuyingItem, type SupplierPaperDetail, type SupplierPrice, unitText } from "@/lib/buying";
 import { unitIdFor } from "@/lib/buying-lines";
 import { SUPPLIER_CURRENCIES } from "@/lib/types";
 import Button from "@/components/ui/Button";
@@ -87,7 +87,7 @@ export function PriceModal({ supplierId, currency: usual, price, start, items, o
           <option value="">{item?.unit ?? "Unit"}</option>
           {item?.units.map((u) => (
             <option key={u.id} value={u.id}>
-              {u.name} of {u.factor}
+              {unitText(u.name, u.factor)}
             </option>
           ))}
         </Select>

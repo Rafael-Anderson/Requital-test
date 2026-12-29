@@ -3,8 +3,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AlertTriangle, Ban, Banknote, Check, FileText, MessageCircleQuestion, PackageCheck, Send, Trash2, type LucideIcon } from "lucide-react";
-import type { BillState, BuyingNote, Step, StepKey, StepState } from "@/lib/buying";
-import { rateText } from "@/lib/buying";
+import type { BillState, BuyingNote, PriceRequestRow, Step, StepKey, StepState } from "@/lib/buying";
+import { localDay, rateText, REQUEST_LABELS } from "@/lib/buying";
 import CurrencySymbol from "@/components/CurrencySymbol";
 import Card from "@/components/ui/Card";
 import EmptyState from "@/components/ui/EmptyState";
@@ -12,7 +12,10 @@ import BuyingOff from "@/components/buying/BuyingOff";
 
 export const HEADING = "text-base font-bold text-text-primary dark:text-zinc-50";
 export const TITLE_CLASS = "text-2xl font-extrabold tracking-[-0.015em] text-text-primary dark:text-zinc-50";
-export const LINK = "font-semibold text-accent-text hover:underline dark:text-brand-mint";
+// A word in a line of text is still a finger wide on a phone, without moving the line.
+const TAP = "max-md:-my-3.5 max-md:inline-block max-md:py-3.5";
+export const LINK = `${TAP} font-semibold text-accent-text hover:underline dark:text-brand-mint`;
+export const NAME_LINK = `${TAP} font-semibold text-text-primary hover:text-accent-text dark:text-zinc-100`;
 
 const STEP: Record<StepKey, { label: string; icon: LucideIcon }> = {
   ask: { label: "Ask", icon: MessageCircleQuestion },
@@ -172,10 +175,17 @@ export function ListEmpty({ title, text, action }: { title: string; text: string
 
 export function RowLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <Link href={href} className="font-semibold text-text-primary hover:text-accent-text dark:text-zinc-100 dark:hover:text-brand-mint">
+    <Link href={href} className="whitespace-nowrap font-semibold text-text-primary hover:text-accent-text dark:text-zinc-100 dark:hover:text-brand-mint">
       {children}
     </Link>
   );
 }
 
 export { BuyingOff };
+
+export function RequestChip({ r }: { r: Pick<PriceRequestRow, "status" | "answered" | "asked" | "answerBy"> }) {
+  if (r.status === "sent" && r.answered >= r.asked && r.asked > 0) return <Chip tone="good">Ready to choose</Chip>;
+  if (r.status === "sent" && r.answerBy && r.answerBy < localDay()) return <Chip tone="warn">Answer is late</Chip>;
+  const tone: Record<PriceRequestRow["status"], Tone> = { draft: "quiet", sent: "warn", ordered: "good", cancelled: "quiet" };
+  return <Chip tone={tone[r.status]}>{REQUEST_LABELS[r.status]}</Chip>;
+}

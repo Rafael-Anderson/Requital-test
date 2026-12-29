@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+import { menuFor, searchMenu } from "./menu";
+import { canOpen } from "./access";
+import type { AuthUser } from "./types";
+
+const as = (role: string) => ({ id: 1, role, outletId: role === "branch" ? 1 : null }) as unknown as AuthUser;
+const links = (user: AuthUser, buying: boolean) => menuFor(user, false, buying).flat().map((r) => r.href);
+
+describe("Buying in the menu", () => {
+  it("is not there, by list or by search, for a shop without it", () => {
+    expect(links(as("admin"), false).some((h) => h.startsWith("/buying"))).toBe(false);
+    expect(searchMenu("buying", as("admin")).some((h) => h.href.startsWith("/buying"))).toBe(false);
+    expect(searchMenu("suppliers", as("admin")).map((h) => h.href)).toContain("/inventory/suppliers");
+    expect(menuFor(as("admin")).flat().find((r) => r.href === "/inventory")?.description).toBe("Stock, suppliers and purchase orders");
+  });
+  it("replaces the old supplier pages for a shop that has it", () => {
+    expect(links(as("admin"), true)).toContain("/buying");
+    const found = searchMenu("suppliers", as("admin"), false, true).map((h) => h.href);
+    expect(found).toContain("/buying/suppliers");
+    expect(found).not.toContain("/inventory/suppliers");
+  });
+  it("shows each role only the pages it may open", () => {
+    expect(["/buying", "/buying/bills", "/buying/orders/12"].every((p) => canOpen(as("branch"), p))).toBe(true);
+    expect(["/buying/payments", "/buying/settings", "/buying/agreements/new"].some((p) => canOpen(as("branch"), p))).toBe(false);
+    expect(canOpen(as("manager"), "/buying/settings")).toBe(false);
+    for (const role of ["cashier", "waiter", "kitchen", "rider", "order_manager"]) expect(canOpen(as(role), "/buying")).toBe(false);
+  });
+});
