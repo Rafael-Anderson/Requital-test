@@ -11,7 +11,7 @@ import type {
 } from 'mysql2/promise';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { assertDays } from '../buying/buying-catalogue.service';
-import { normaliseScanUpload } from '../common/scan-upload';
+import { normaliseScanUpload } from '../scan/scan-document';
 import { minorUnitFactor, roundMoney } from '../common/currency-minor-units';
 import type { TenantContext } from '../common/tenant-context';
 import { minorOf } from '../company-sales/company-rules';
@@ -1002,4 +1002,3 @@ const expenseOf = (r: Row) => ({
   voided: r.voidedAt !== null,
   voidReason: r.voidReason as string | null,
 });
-
