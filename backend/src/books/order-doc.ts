@@ -192,7 +192,6 @@ const BY_HAND: typeof TILL = { ...TILL, cash: { to: 'safe', detail: null } };
 
 // Reads a batch of orders in a handful of queries.
 export async function loadOrders(
-export async function loadOrders(
   exec: Exec,
   shopId: number,
   ids: number[],
