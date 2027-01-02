@@ -57,8 +57,8 @@ export default function MoneySettingsPage() {
             <h2 className={HEADING}>Locked days</h2>
             <p className={smallText}>After you sent your VAT return, or your accountant closed a month, lock those days. A later correction then goes into the first open day, and says which day it belongs to.</p>
           </div>
-          <LockRow what="tax" title="VAT" why="Nothing with VAT on it changes up to this day." until={state.taxLockedUntil} admin={admin} />
-          <LockRow what="all" title="Everything" why="Nothing at all changes up to this day." until={state.lockedUntil} admin={admin} />
+          <LockRow what="tax" title="VAT" why="When locked, nothing with VAT on it changes up to that day." until={state.taxLockedUntil} admin={admin} />
+          <LockRow what="all" title="Everything" why="When locked, nothing at all changes up to that day." until={state.lockedUntil} admin={admin} />
         </Card>
 
         <Card>
