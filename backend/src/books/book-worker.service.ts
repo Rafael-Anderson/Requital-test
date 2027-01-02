@@ -52,6 +52,16 @@ export class BookWorkerService {
     }
   }
 
+  // Right after somebody did something in the books. It never makes their request fail.
+  async soon(shopId: number) {
+    await this.run(shopId, Date.now() + 1500).catch((err: unknown) =>
+      logger.error('The books of a shop could not be worked on', {
+        shopId,
+        error: err instanceof Error ? err.message : String(err),
+      }),
+    );
+  }
+
   // At night everything is looked at once more, in the shop's own night.
   @Cron('23 * * * *')
   async nightly() {

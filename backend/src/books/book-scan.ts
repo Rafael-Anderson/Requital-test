@@ -134,6 +134,63 @@ export const SCANS: Scan[] = [
              AND a.action = 'order.status_changed' AND a.after->>'$.status' = 'delivered'
            WHERE c.shopId = ? GROUP BY c.companyId, c.orderId HAVING MIN(a.createdAt) >= ?`,
   },
+  // Papers somebody typed into the books.
+  {
+    source: 'expense',
+    sql: `SELECT id, 'saved', createdAt FROM expense WHERE shopId = ? AND status = 'saved' AND createdAt >= ?`,
+  },
+  {
+    source: 'expense',
+    sql: `SELECT id, 'voided', voidedAt FROM expense WHERE shopId = ? AND voidedAt >= ?`,
+  },
+  {
+    source: 'paidback',
+    sql: `SELECT id, 'made', createdAt FROM expense WHERE shopId = ? AND paidBackOn IS NOT NULL AND createdAt >= ?`,
+  },
+  {
+    source: 'paidback',
+    sql: `SELECT id, 'voided', voidedAt FROM expense WHERE shopId = ? AND paidBackOn IS NOT NULL AND voidedAt >= ?`,
+  },
+  {
+    source: 'spread',
+    sql: `SELECT id, 'made', createdAt FROM spreadcost WHERE shopId = ? AND createdAt >= ?`,
+  },
+  {
+    source: 'spread',
+    sql: `SELECT id, 'voided', voidedAt FROM spreadcost WHERE shopId = ? AND voidedAt >= ?`,
+  },
+  {
+    source: 'asset',
+    sql: `SELECT id, 'made', createdAt FROM asset WHERE shopId = ? AND createdAt >= ?`,
+  },
+  {
+    source: 'asset',
+    sql: `SELECT id, 'voided', voidedAt FROM asset WHERE shopId = ? AND voidedAt >= ?`,
+  },
+  {
+    source: 'loan',
+    sql: `SELECT id, 'made', createdAt FROM loan WHERE shopId = ? AND createdAt >= ?`,
+  },
+  {
+    source: 'loan',
+    sql: `SELECT id, 'voided', voidedAt FROM loan WHERE shopId = ? AND voidedAt >= ?`,
+  },
+  {
+    source: 'loanpayment',
+    sql: `SELECT id, 'made', createdAt FROM loanpayment WHERE shopId = ? AND createdAt >= ?`,
+  },
+  {
+    source: 'loanpayment',
+    sql: `SELECT id, 'voided', voidedAt FROM loanpayment WHERE shopId = ? AND voidedAt >= ?`,
+  },
+  {
+    source: 'moneymove',
+    sql: `SELECT id, 'made', createdAt FROM moneymove WHERE shopId = ? AND createdAt >= ?`,
+  },
+  {
+    source: 'moneymove',
+    sql: `SELECT id, 'voided', voidedAt FROM moneymove WHERE shopId = ? AND voidedAt >= ?`,
+  },
 ];
 
 export const scanSql = (s: Scan) =>
