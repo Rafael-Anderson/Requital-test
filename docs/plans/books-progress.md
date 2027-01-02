@@ -9,7 +9,7 @@ Branch `feat/books`. A new container continues from here without asking. Helpers
 - `docs/reference/books.md`, plan and accountant list.
 
 ## Next
-1. Wider test files, full lint, builds.
+1. PR is open: watch the five checks.
 2. New "before" pictures of the six live shops, PR, five green checks, merge, main green, dry-run, deploy, compare, Stage 3 report. Then STOP: the owner tests Stages 1 to 3 first.
 
 ## Decisions
