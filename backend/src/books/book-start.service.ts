@@ -17,7 +17,7 @@ import { BookProblem, convert, merge, type Line } from './book-lines';
 import { BookPostingService } from './book-posting.service';
 import type { OpeningDto, StartDto } from './books.dto';
 import { loadOrders, orderLines } from './order-doc';
-import { APPS, DOCS, type Opening } from './paper-docs';
+import { APPS, DOCS, openingOf, type Opening } from './paper-docs';
 
 type Row = RowDataPacket;
 const BATCH = 400;
@@ -87,8 +87,7 @@ export class BookStartService {
   }
 
   private saved(shop: BookShop): Opening | null {
-    const raw = shop.row.openingJson as unknown;
-    return (typeof raw === 'string' ? JSON.parse(raw) : raw) as Opening | null;
+    return openingOf(shop);
   }
 
   // What the shop's records suggest for a first day, before anything is typed.
@@ -244,6 +243,13 @@ export class BookStartService {
           this.core.startOf(dto.startDate, shop.timezone),
         ],
       );
+      // The cash that was typed is in the first till that was opened.
+      if (next.cash !== o.cash)
+        await conn.query(
+          `INSERT INTO bookevent (shopId, source, sourceId, event)
+           SELECT shopId, 'shift', MIN(id), ? FROM posshift WHERE shopId = ? AND openedAt >= ? GROUP BY shopId, tillId`,
+          [`opening:v${version}`, ctx.shopId, new Date(o.at)],
+        );
     });
     await this.audit.logCtx(ctx, {
       action: 'books.opening_changed',
@@ -297,6 +303,7 @@ export class BookStartService {
           companyId: null,
           amount: m(x.amount),
         });
+      const extra: Opening['suppliers'] = [];
       if (dto.alsoYouOwe?.length) {
         const ids = dto.alsoYouOwe.flatMap((x) => (x.id ? [x.id] : []));
         if (ids.length) {
@@ -308,10 +315,12 @@ export class BookStartService {
             throw new BadRequestException('Supplier not found');
         }
         for (const x of dto.alsoYouOwe)
-          suppliers.push({ supplierId: x.id ?? null, amount: m(x.amount) });
+          extra.push({ supplierId: x.id ?? null, amount: m(x.amount) });
+        suppliers.push(...extra);
       }
       const way = (dto.onTheWay ?? []).filter((x) => x.amount && x.name);
       const opening: Opening = {
+        at: at.toISOString(),
         ...this.typedPart(shop, dto),
         riderCash,
         gateway: way
@@ -323,12 +332,51 @@ export class BookStartService {
         customers: who.owed,
         prepaidSales: who.prepaid,
         suppliers,
+        extraSuppliers: extra,
         unbilled,
         giftCards: cards,
         storeCredit: credit,
         stock,
       };
-// GAP 331-384
+      const item = (
+        key: string,
+        side: Item['side'],
+        from: Item['from'],
+        what: number | { amount: number }[],
+      ): Item => ({
+        key,
+        side,
+        from,
+        amount: Array.isArray(what)
+          ? what.reduce((n, x) => n + x.amount, 0)
+          : what,
+        count: Array.isArray(what) ? what.length : null,
+      });
+      const priced = opening.stock.filter((x) => x.value !== null);
+      const items: Item[] = [
+        item('bank', 'have', 'you', opening.bank),
+        item('tills', 'have', 'you', opening.cash),
+        item('safe', 'have', 'you', opening.safe),
+        item('onTheWay', 'have', 'you', [
+          ...opening.gateway,
+          ...opening.marketplace,
+        ]),
+        item('riderCash', 'have', 'records', opening.riderCash),
+        item('owedToYou', 'have', 'records', opening.customers),
+        item(
+          'stock',
+          'have',
+          'records',
+          priced.map((x) => ({ amount: x.value! })),
+        ),
+        item('suppliers', 'owe', 'records', opening.suppliers),
+        item('unbilled', 'owe', 'records', opening.unbilled),
+        item('card', 'owe', 'you', opening.card),
+        item('tax', 'owe', 'you', opening.taxOwed),
+        item('staff', 'owe', 'you', opening.staff),
+        item('loans', 'owe', 'you', opening.loans),
+        item('prepaidSales', 'owe', 'records', opening.prepaidSales),
+        item('giftCards', 'owe', 'records', opening.giftCards),
         item('storeCredit', 'owe', 'records', opening.storeCredit),
       ].filter((i) => i.amount !== 0 || i.from === 'you');
       return { opening, items, notes };
@@ -342,10 +390,16 @@ export class BookStartService {
   private async customers(shop: BookShop, at: Date, before: Date) {
     const ids = (
       await this.db.query<Row[]>(
-        `SELECT id FROM \`order\` WHERE shopId = ? AND awaitingPayment = 0 AND createdAt < ?
-           AND ((paymentStatus = 'unpaid' AND status <> 'cancelled') OR status NOT IN ('delivered', 'cancelled')
-             OR updatedAt >= ? OR (status = 'cancelled' AND paymentStatus = 'paid')) ORDER BY id`,
-        [shop.id, at, at],
+        `SELECT o.id FROM \`order\` o WHERE o.shopId = ? AND o.awaitingPayment = 0 AND o.createdAt < ?
+           AND (o.status NOT IN ('delivered', 'cancelled')
+             OR (o.status = 'delivered' AND o.paymentStatus = 'unpaid' AND o.cashCollectedAt IS NULL)
+             OR (o.status = 'cancelled' AND o.paymentStatus = 'paid')
+             OR o.cashCollectedAt >= ?
+             OR o.id IN (SELECT entityId FROM auditlog WHERE shopId = ? AND entityType = 'order' AND createdAt >= ?)
+             OR o.id IN (SELECT orderId FROM ordermoneyback WHERE shopId = ? AND createdAt >= ?)
+             OR EXISTS (SELECT 1 FROM paymenttransaction t WHERE t.orderId = o.id AND t.createdAt >= ?))
+          ORDER BY o.id`,
+        [shop.id, at, at, shop.id, at, shop.id, at, at],
       )
     ).map((r) => r.id as number);
     const all: Line[] = [];
@@ -415,4 +469,174 @@ export class BookStartService {
   // In the currency of the books, at the rate of the first day.
   private async own(shop: BookShop, lines: Line[], currency: string) {
     if (currency === shop.currency) return lines;
-// REST MISSING
+    const day = shop.startDate!;
+    const rate = await this.posting.rateFor(
+      this.core.pool,
+      shop,
+      currency,
+      day,
+    );
+    return convert(
+      merge(lines),
+      rate,
+      minorUnitFactor(shop.currency) / minorUnitFactor(currency),
+    );
+  }
+
+  // Sums per currency, added up in the currency of the books.
+  private async sum(shop: BookShop, rows: Row[]): Promise<number> {
+    let n = 0;
+    for (const r of rows) {
+      const currency = r.currency as string;
+      const [l] = await this.own(
+        shop,
+        [{ to: 'opening', amount: minorOf((r.n ?? 0) as string, currency) }],
+        currency,
+      );
+      n += l?.amount ?? 0;
+    }
+    return n;
+  }
+
+  // Confirmed bills dated before the first day, less what was paid by then.
+  private async suppliers(
+    shop: BookShop,
+    day: string,
+  ): Promise<Opening['suppliers']> {
+    const rows = await this.db.query<Row[]>(
+      `SELECT x.supplierId, x.currency, SUM(x.amount) AS n FROM (
+         SELECT supplierId, currency, IF(kind = 'credit', -total, total) AS amount FROM supplierbill
+          WHERE shopId = ? AND status = 'confirmed' AND billDate < ?
+         UNION ALL
+         SELECT supplierId, currency, IF(direction = 'in', amount, -amount) FROM supplierpayment
+          WHERE shopId = ? AND voidedAt IS NULL AND method <> 'credit' AND paidOn < ?) x
+        GROUP BY x.supplierId, x.currency HAVING SUM(x.amount) <> 0 ORDER BY x.supplierId`,
+      [shop.id, day, shop.id, day],
+    );
+    const by = new Map<number, number>();
+    for (const r of rows) {
+      const id = r.supplierId as number;
+      by.set(id, (by.get(id) ?? 0) + (await this.sum(shop, [r])));
+    }
+    return [...by].map(([supplierId, amount]) => ({ supplierId, amount }));
+  }
+
+  // Goods and shared costs of the last months that no bill was entered for.
+  private async unbilled(shop: BookShop, at: Date): Promise<number> {
+    const from = new Date(at.getTime() - UNBILLED_DAYS * 86_400_000);
+    const [lines, costs] = await Promise.all([
+      this.db.query<Row[]>(
+        `SELECT r.poLineId, r.currency, SUM(r.lineTotal) AS got, SUM(r.quantity) AS pieces,
+                COALESCE((SELECT SUM(IF(b.kind = 'credit', -1, 1) * x.stockQuantity) FROM supplierbillline x
+                   JOIN supplierbill b ON b.id = x.billId AND b.status = 'confirmed' AND b.billDate < ?
+                  WHERE x.poLineId = r.poLineId), 0) AS billed
+           FROM purchaseorderreceiptline r JOIN purchaseorderreceipt h ON h.id = r.receiptId
+          WHERE r.shopId = ? AND h.receivedAt >= ? AND h.receivedAt < ?
+          GROUP BY r.poLineId, r.currency`,
+        [shop.startDate!, shop.id, from, at],
+      ),
+      this.db.query<Row[]>(
+        `SELECT c.currency, SUM(c.amount) AS n FROM purchaseordercost c
+          WHERE c.shopId = ? AND c.voidedAt IS NULL AND c.createdAt >= ? AND c.createdAt < ?
+            AND EXISTS (SELECT 1 FROM purchaseorderreceipt r WHERE r.poId = c.poId AND r.receivedAt < ?)
+            AND NOT EXISTS (SELECT 1 FROM supplierbillline x JOIN supplierbill b ON b.id = x.billId AND b.status = 'confirmed' AND b.billDate < ?
+                             WHERE x.poId = c.poId AND x.category IN ('freight', 'customs'))
+          GROUP BY c.currency`,
+        [shop.id, from, at, at, shop.startDate!],
+      ),
+    ]);
+    const open = lines.flatMap((l) => {
+      const pieces = Number(l.pieces);
+      const left = pieces - Math.max(0, Number(l.billed));
+      return left > 0
+        ? [
+            {
+              currency: l.currency as string,
+              n: String((Number(l.got) * left) / pieces),
+            } as Row,
+          ]
+        : [];
+    });
+    return this.sum(shop, [...open, ...costs]);
+  }
+
+  private async riderCash(shop: BookShop, at: Date): Promise<number> {
+    const rows = await this.db.query<Row[]>(
+      `SELECT x.currency, SUM(x.amount) AS n FROM (
+         SELECT s.cashCurrency AS currency, s.cashCollectedAmount AS amount FROM deliveryrunstop s JOIN \`order\` o ON o.id = s.orderId
+          WHERE s.shopId = ? AND s.cashHeld IS NOT NULL AND s.cashCollectedAmount IS NOT NULL AND o.cashCollectedByDriverId IS NOT NULL AND o.cashCollectedAt < ?
+         UNION ALL
+         SELECT currency, -expected FROM drivercashhandover WHERE shopId = ? AND createdAt < ?) x
+        GROUP BY x.currency HAVING SUM(x.amount) > 0`,
+      [shop.id, at, shop.id, at],
+    );
+    return this.sum(shop, rows);
+  }
+
+  // What was still on the cards then: what is on them now, and what was used since.
+  private async giftCards(shop: BookShop, at: Date): Promise<number> {
+    const rows = await this.db.query<Row[]>(
+      `SELECT g.currency, SUM(g.remainingBalance
+          + COALESCE((SELECT SUM(r.amountUsed) FROM giftcardredemption r WHERE r.giftCardId = g.id AND r.createdAt >= ?), 0)
+          - COALESCE((SELECT SUM(x.giftCardRefundAmount) FROM orderreturn x JOIN giftcardredemption r ON r.orderId = x.orderId AND r.giftCardId = g.id WHERE x.createdAt >= ?), 0)) AS n
+         FROM giftcard g WHERE g.shopId = ? AND g.createdAt < ? AND g.status <> 'disabled' GROUP BY g.currency`,
+      [at, at, shop.id, at],
+    );
+    return this.sum(shop, rows);
+  }
+
+  private async storeCredit(shop: BookShop, at: Date): Promise<number> {
+    return this.sum(
+      shop,
+      await this.db.query<Row[]>(
+        `SELECT currency, SUM(amount) AS n FROM storecreditentry WHERE shopId = ? AND createdAt < ? GROUP BY currency`,
+        [shop.id, at],
+      ),
+    );
+  }
+
+  // What was on the shelf and in open orders then, at what the shop says a piece costs.
+  private async stock(shop: BookShop, at: Date): Promise<Opening['stock']> {
+    const rows = await this.db.query<Row[]>(
+      `SELECT i.id, i.costPerUnit, p.costPrice,
+              (SELECT SUM(x.stockQuantity) FROM outletingredientstock x WHERE x.ingredientId = i.id) AS shelf,
+              COALESCE(m.n, 0) AS since, COALESCE(h.n, 0) AS held
+         FROM ingredient i LEFT JOIN product p ON p.id = i.shadowProductId
+         LEFT JOIN (SELECT ingredientId, SUM(delta) AS n FROM stockmovement WHERE shopId = ? AND createdAt >= ? GROUP BY ingredientId) m ON m.ingredientId = i.id
+         LEFT JOIN (SELECT c.ingredientId, SUM(c.quantity) AS n FROM orderstockconsumption c JOIN \`order\` o ON o.id = c.orderId
+                     WHERE c.shopId = ? AND c.createdAt < ? AND o.awaitingPayment = 0 AND o.status <> 'cancelled'
+                       AND (o.status <> 'delivered' OR NOT EXISTS (SELECT 1 FROM auditlog a WHERE a.shopId = c.shopId AND a.entityType = 'order' AND a.entityId = o.id
+                              AND a.action = 'order.status_changed' AND a.after->>'$.status' = 'delivered' AND a.createdAt < ?))
+                       AND (o.status <> 'delivered' OR o.posTabId IS NULL)
+                       AND (o.status <> 'delivered' OR EXISTS (SELECT 1 FROM auditlog a WHERE a.shopId = c.shopId AND a.entityType = 'order' AND a.entityId = o.id
+                              AND a.action = 'order.status_changed' AND a.after->>'$.status' = 'delivered'))
+                     GROUP BY c.ingredientId) h ON h.ingredientId = i.id
+        WHERE i.shopId = ? ORDER BY i.id`,
+      [shop.id, at, shop.id, at, at, shop.id],
+    );
+    const shopCurrency = shop.row.shopCurrency as string;
+    const rate = await this.posting.rateFor(
+      this.core.pool,
+      shop,
+      shopCurrency,
+      shop.startDate!,
+    );
+    const unit = rate * minorUnitFactor(shop.currency);
+    return rows.flatMap((r) => {
+      const quantity = Number(r.shelf ?? 0) - Number(r.since) + Number(r.held);
+      if (!quantity) return [];
+      const cost = Number(r.costPerUnit ?? r.costPrice ?? 0);
+      return [
+        {
+          ingredientId: r.id as number,
+          quantity,
+          value: cost > 0 ? Math.round(cost * unit * quantity) : null,
+        },
+      ];
+    });
+  }
+}
+
+// The same figures give the same text, so what was shown is what is started with.
+const hashOf = (v: unknown) =>
+  createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 32);

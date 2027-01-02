@@ -9,7 +9,6 @@ import type { Journal, Role } from './book-accounts';
 import {
   accountFinder,
   BookCoreService,
-  dayText,
   type Account,
   type BookShop,
 } from './book-core.service';
@@ -145,7 +144,9 @@ export class BookPostingService {
       : null;
     if (!known) {
       rate = await this.rateFor(exec, shop, doc.currency, day);
-      const was = doc.day ? null : await read(new Date(start.getTime() - 1));
+      const was = doc.baseline
+        ? await read(new Date(start.getTime() - 1))
+        : null;
       before =
         was && (was.lines.length || was.stock?.length)
           ? { lines: was.lines, stock: was.stock ?? [] }
@@ -374,7 +375,12 @@ export class BookPostingService {
         };
         unknown = back;
       } else {
-        const cost = await this.costOf(exec, shop, want.ingredientId, day);
+        // Found again at the shelf: worth what the others are. Added by hand as bought: what
+        // the shop says it costs.
+        const cost =
+          want.against === 'stock_diff' && item.average !== null
+            ? item.average
+            : await this.costOf(exec, shop, want.ingredientId, day);
         const r = use(
           stockIn(
             item,
@@ -653,5 +659,3 @@ const sameStock = (a: StockLine, b: StockLine) =>
 
 const parsed = (v: unknown) =>
   typeof v === 'string' ? (JSON.parse(v) as unknown) : v;
-
-export { dayText };

@@ -1,4 +1,79 @@
-// HEAD MISSING
+import { Injectable } from '@nestjs/common';
+import type { RowDataPacket } from 'mysql2/promise';
+import { minorUnitFactor } from '../common/currency-minor-units';
+import { inList } from '../company-sales/company-core.service';
+import { minorOf } from '../company-sales/company-rules';
+import { DatabaseService } from '../database/database.service';
+import {
+  accountFinder,
+  BookCoreService,
+  type BookShop,
+} from './book-core.service';
+import {
+  convert,
+  difference,
+  merge,
+  type Line,
+  type Target,
+} from './book-lines';
+import { loadOrders, orderLines } from './order-doc';
+import { SHELF } from './paper-docs';
+
+type Row = RowDataPacket;
+const BATCH = 300;
+// How far back orders are looked at every night. On the first of the month: all of them.
+const DAYS = 40;
+
+export interface CheckResult {
+  key: string;
+  // In plain words, for the owner.
+  text: string;
+  books: string | null;
+  shop: string | null;
+  // Something one press puts right.
+  fix?: 'stock';
+  id?: number;
+}
+
+// Every night: do the books say the same as the shop's own orders, stock, cards and bills?
+@Injectable()
+export class BookCheckService {
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly core: BookCoreService,
+  ) {}
+
+  async run(shopId: number): Promise<CheckResult[]> {
+    const shop = await this.core.shop(shopId);
+    if (!shop.active || !shop.startDate || shop.row.practiceOfShopId !== null)
+      return [];
+    const found: CheckResult[] = [];
+    for (const part of [
+      () => this.open(shop),
+      () => this.orders(shop),
+      () => this.stock(shop),
+      () => this.cards(shop),
+      () => this.credit(shop),
+      () => this.suppliers(shop),
+      () => this.till(shop),
+    ])
+      found.push(...(await part()));
+    await this.db.execute(
+      `INSERT INTO bookcheck (shopId, day, differences, resultJson) VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE differences = VALUES(differences), resultJson = VALUES(resultJson), createdAt = NOW(3)`,
+      [shopId, shop.today, found.length, JSON.stringify(found)],
+    );
+    await this.db.execute(
+      `UPDATE bookwork SET lastCheckDay = ? WHERE shopId = ?`,
+      [shop.today, shopId],
+    );
+    return found;
+  }
+
+  async last(shopId: number) {
+    const [r] = await this.db.query<Row[]>(
+      `SELECT DATE_FORMAT(day, '%Y-%m-%d') AS day, differences, resultJson, createdAt FROM bookcheck WHERE shopId = ? ORDER BY day DESC LIMIT 1`,
+      [shopId],
     );
     if (!r) return null;
     const raw = r.resultJson as unknown;
@@ -62,10 +137,10 @@
     for (;;) {
       const ids = (
         await this.db.query<Row[]>(
-          `SELECT o.id FROM \`order\` o WHERE o.shopId = ? AND o.awaitingPayment = 0 AND o.id > ? AND (o.createdAt >= ? OR o.updatedAt >= ?)
+          `SELECT o.id FROM \`order\` o WHERE o.shopId = ? AND o.awaitingPayment = 0 AND o.id > ? AND (o.createdAt >= ? OR o.id IN (SELECT x.sourceId FROM bookevent x WHERE x.shopId = ? AND x.source = 'order' AND x.createdAt >= ?))
               AND NOT EXISTS (SELECT 1 FROM bookevent e WHERE e.shopId = o.shopId AND e.source = 'order' AND e.sourceId = o.id AND e.state IN ('waiting', 'problem'))
             ORDER BY o.id LIMIT ${BATCH}`,
-          [shop.id, last, from, from],
+          [shop.id, last, from, shop.id, from],
         )
       ).map((r) => r.id as number);
       if (!ids.length) break;
@@ -239,14 +314,18 @@
         [shop.id],
       ),
     ]);
+    // Typed at the start, for bills from before Requital.
+    const typed = openingOf(shop)?.extraSuppliers ?? [];
     const out: CheckResult[] = [];
     const ids = new Set([...real, ...books].map((r) => r.supplierId as number));
     for (const id of ids) {
       const mine = real.filter((r) => r.supplierId === id);
       if (mine.some((r) => r.currency !== shop.currency)) continue;
-      const want = mine.length
-        ? minorOf(mine[0].n as string, shop.currency)
-        : 0;
+      const want =
+        (mine.length ? minorOf(mine[0].n as string, shop.currency) : 0) +
+        typed
+          .filter((t) => t.supplierId === id)
+          .reduce((n, t) => n + t.amount, 0);
       const b = books.find((r) => r.supplierId === id);
       const have = b ? minorOf(b.n as string, shop.currency) : 0;
       if (want !== have)

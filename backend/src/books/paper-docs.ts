@@ -1,4 +1,123 @@
-// HEAD MISSING
+import type { RowDataPacket } from 'mysql2/promise';
+import { partOfLine } from '../buying/buying-rules';
+import {
+  MARKETPLACE_ORDER_CHANNELS,
+  NOON_ORDER_CHANNEL,
+  UDORA_ORDER_CHANNEL,
+} from '../channels/marketplace-channels';
+import { minorUnitFactor } from '../common/currency-minor-units';
+import type { Exec } from '../company-sales/company-core.service';
+import { minorOf } from '../company-sales/company-rules';
+import type { Journal, Role } from './book-accounts';
+import type { BookShop } from './book-core.service';
+import {
+  addMonths,
+  BookProblem,
+  lastDayOfMonth,
+  merge,
+  monthsDone,
+  straightLine,
+  totalOf,
+  type Line,
+  type Target,
+} from './book-lines';
+import { loadOrders, orderLines } from './order-doc';
+
+// What each paper says the books should show, as of a moment. Nothing here writes and
+// nothing is worked out from today's prices or tax: only amounts that were saved count.
+
+export interface StockLine {
+  ingredientId: number;
+  outletId: number | null;
+  // Above zero comes in.
+  quantity: number;
+  // Smallest units of the paper's currency. Left out: at average cost. NULL: not known.
+  value?: number | null;
+  // For a cost shared over goods: how many pieces it was shared over.
+  of?: number;
+  against: Role;
+}
+
+export interface Doc {
+  currency: string;
+  journal: Journal;
+  text: string;
+  lines: Line[];
+  stock?: StockLine[];
+  // The day on the paper. Without one it is the day it happened.
+  day?: string;
+}
+
+export interface Ask {
+  exec: Exec;
+  shop: BookShop;
+  id: number;
+  asOf: Date;
+}
+// NULL: this paper has nothing to do with the books.
+type Reader = (ask: Ask) => Promise<Doc | null>;
+
+// What the shop had and owed on its first day.
+export interface Opening {
+  // The moment the books begin.
+  at: string;
+  // Smallest units, above zero what the shop has or is owed, for each part.
+  bank: number;
+  cash: number;
+  safe: number;
+  card: number;
+  taxOwed: number;
+  staff: number;
+  loans: number;
+  capital: number;
+  riderCash: number;
+  gateway: { detail: string; amount: number }[];
+  marketplace: { detail: string; amount: number }[];
+  customers: Owner[];
+  prepaidSales: Owner[];
+  suppliers: { supplierId: number | null; amount: number }[];
+  // The part of it that somebody typed.
+  extraSuppliers: { supplierId: number | null; amount: number }[];
+  unbilled: number;
+  giftCards: number;
+  storeCredit: number;
+  stock: { ingredientId: number; quantity: number; value: number | null }[];
+}
+interface Owner {
+  customerId: number | null;
+  companyId: number | null;
+  amount: number;
+}
+
+// Delivery apps that take the customer's money and pay the shop later.
+export const APPS: readonly string[] = [
+  ...MARKETPLACE_ORDER_CHANNELS,
+  NOON_ORDER_CHANNEL,
+  UDORA_ORDER_CHANNEL,
+];
+
+const PLACES: Record<string, Role> = {
+  bank: 'bank',
+  cash: 'safe',
+  safe: 'safe',
+  card: 'card',
+  staff: 'staff',
+  owner: 'capital',
+};
+export const placeOf = (way: string): Role => PLACES[way] ?? 'to_sort';
+const journalOf = (way: string): Journal =>
+  way === 'bank'
+    ? 'bank'
+    : way === 'cash' || way === 'safe'
+      ? 'cash'
+      : way === 'card'
+        ? 'cards'
+        : 'general';
+
+const COMPANY_WAYS: Record<string, { to: Target; detail: string | null }> = {
+  bank: { to: 'bank', detail: null },
+  cheque: { to: 'bank', detail: null },
+  cash: { to: 'safe', detail: null },
   card: { to: 'gateway', detail: 'card machine' },
 };
 
@@ -17,6 +136,7 @@ const order: Reader = async ({ exec, shop, id, asOf }) => {
       : [];
   return {
     currency: facts.currency,
+    baseline: true,
     journal: 'sales',
     text: `Order #${facts.number}`,
     lines: orderLines(facts, asOf),
@@ -111,6 +231,7 @@ const company: Reader = async ({ exec, shop, id, asOf }) => {
   }
   return {
     currency,
+    baseline: true,
     journal: 'sales',
     text: `Invoices of ${who.name as string}`,
     lines: merge(out),
@@ -253,6 +374,26 @@ const giftcard: Reader = async ({ exec, shop, id }) => {
 
 // --------------------------------------------------------------------- till
 
+// Cash that was typed for the tills at the start, less what the tills had counted: it is in
+// the first till that is opened without a count of its own.
+async function neverCounted(exec: Exec, shop: BookShop, shiftId: number) {
+  const o = openingOf(shop);
+  if (!o?.cash) return 0;
+  const at = new Date(o.at);
+  const [first] = await exec(
+    `SELECT MIN(p.id) AS id FROM posshift p WHERE p.shopId = ? AND p.openedAt >= ?
+        AND NOT EXISTS (SELECT 1 FROM posshift q WHERE q.tillId = p.tillId AND q.id < p.id AND q.closedAt IS NOT NULL)`,
+    [shop.id, at],
+  );
+  if (first?.id !== shiftId) return 0;
+  const [counted] = await exec(
+    `SELECT COALESCE(SUM(c.counted), 0) AS n FROM posshiftcount c WHERE c.method = 'cash'
+        AND c.shiftId IN (SELECT MAX(id) FROM posshift WHERE shopId = ? AND closedAt < ? GROUP BY tillId)`,
+    [shop.id, at],
+  );
+  return Math.max(0, o.cash - minorOf(counted.n as string, shop.currency));
+}
+
 const shift: Reader = async ({ exec, shop, id, asOf }) => {
   const [s] = await exec(
     `SELECT s.*, t.name AS till FROM posshift s JOIN postill t ON t.id = s.tillId WHERE s.id = ? AND s.shopId = ?`,
@@ -269,7 +410,9 @@ const shift: Reader = async ({ exec, shop, id, asOf }) => {
       WHERE p.shopId = ? AND p.tillId = ? AND p.id < ? AND p.closedAt IS NOT NULL ORDER BY p.id DESC LIMIT 1`,
     [shop.id, s.tillId, id],
   );
-  const moved = m(s.openingCash) - m(last?.counted);
+  const moved =
+    m(s.openingCash) -
+    (last ? m(last.counted) : await neverCounted(exec, shop, id));
   if (moved)
     lines.push(
       { to: 'cash', amount: moved, ...tags },
@@ -301,7 +444,13 @@ const shift: Reader = async ({ exec, shop, id, asOf }) => {
       );
     }
   }
-  return { currency, journal: 'cash', text: `Till ${s.till as string}`, lines };
+  return {
+    currency,
+    baseline: shopDayOf(shop, s.openedAt as Date) < (shop.startDate ?? ''),
+    journal: 'cash',
+    text: `Till ${s.till as string}`,
+    lines,
+  };
 };
 
 const cashmove: Reader = async ({ exec, shop, id }) => {
@@ -381,7 +530,7 @@ const signed = (v: number, back: boolean) => (back ? -Math.abs(v) : v);
 // Freight and customs, on the goods they were shared over, once those are here.
 const pocost: Reader = async ({ exec, shop, id }) => {
   const rows = await exec(
-    `SELECT c.currency, c.voidedAt, c.kind, s.amount, l.ingredientId, l.quantityReceived, po.outletId, po.poNumber
+    `SELECT c.currency, c.voidedAt, c.kind, c.createdAt, c.poId, s.amount, l.ingredientId, l.quantityReceived, po.outletId, po.poNumber
        FROM purchaseordercost c JOIN purchaseordercostshare s ON s.costId = c.id
        JOIN purchaseorderline l ON l.id = s.poLineId JOIN purchaseorder po ON po.id = c.poId
       WHERE c.id = ? AND c.shopId = ? ORDER BY l.ingredientId`,
@@ -404,8 +553,13 @@ const pocost: Reader = async ({ exec, shop, id }) => {
         against: 'unbilled',
       });
     }
+  const [early] = await exec(
+    `SELECT 1 FROM purchaseorderreceipt WHERE shopId = ? AND poId = ? AND receivedAt < ? LIMIT 1`,
+    [shop.id, rows[0].poId, startOf(shop)],
+  );
   return {
     currency,
+    baseline: Boolean(early) && (rows[0].createdAt as Date) < startOf(shop),
     journal: 'purchases',
     text: `${rows[0].poNumber as string} ${rows[0].kind === 'customs' ? 'customs' : rows[0].kind === 'freight' ? 'freight' : 'extra cost'}`,
     lines,
@@ -938,9 +1092,134 @@ const loan: Reader = async ({ exec, shop, id }) => {
         ],
   };
 };
-// MIDDLE MISSING
-  lines.push({ to: 'opening', amount: -totalOf(lines) });
+
+const loanpayment: Reader = async ({ exec, shop, id }) => {
+  const [p] = await exec(
+    `SELECT p.*, DATE_FORMAT(p.paidOn, '%Y-%m-%d') AS day, l.lender, l.voidedAt AS loanVoidedAt FROM loanpayment p
+       JOIN loan l ON l.id = p.loanId WHERE p.id = ? AND p.shopId = ?`,
+    [id, shop.id],
+  );
+  if (!p) return null;
+  const currency = p.currency as string;
+  const principal = minorOf(p.principal as string, currency);
+  const interest = minorOf(p.interest as string, currency);
   return {
+    currency,
+    day: p.day as string,
+    journal: journalOf(p.paidWith as string),
+    text: `Loan of ${p.lender as string} paid back`,
+    lines:
+      p.voidedAt || p.loanVoidedAt
+        ? []
+        : merge([
+            { to: 'loan', amount: principal },
+            { to: 'interest', amount: interest },
+            {
+              to: placeOf(p.paidWith as string),
+              amount: -(principal + interest),
+            },
+          ]),
+  };
+};
+
+// Money from one place to another, a payout of a card company or an app, and what the owner
+// put in or took out.
+const moneymove: Reader = async ({ exec, shop, id }) => {
+  const [v] = await exec(
+    `SELECT *, DATE_FORMAT(movedOn, '%Y-%m-%d') AS day FROM moneymove WHERE id = ? AND shopId = ?`,
+    [id, shop.id],
+  );
+  if (!v) return null;
+  const currency = v.currency as string;
+  const m = (x: unknown) => minorOf(x as string, currency);
+  const amount = m(v.amount);
+  const from = v.fromPlace as string | null;
+  const to = v.toPlace as string | null;
+  const tags = { outletId: (v.outletId as number | null) ?? null };
+  const doc: Doc = {
+    currency,
+    day: v.day as string,
+    journal: journalOf(to ?? from ?? 'bank'),
+    text:
+      (v.note as string | null) ??
+      (v.kind === 'payout'
+        ? `Payout of ${from ?? 'a card company'}`
+        : v.kind === 'owner_in'
+          ? 'Money put in by the owner'
+          : v.kind === 'owner_out'
+            ? 'Money taken out by the owner'
+            : v.kind === 'tax'
+              ? 'VAT paid'
+              : 'Money moved'),
+    lines: [],
+  };
+  if (v.voidedAt) return doc;
+  const lines: Line[] = [];
+  if (v.kind === 'payout') {
+    const app = APPS.includes(from ?? '');
+    const fee = m(v.fee);
+    const feeTax = m(v.feeTax);
+    const tax = {
+      taxKind: feeTax ? 'standard' : 'none',
+      taxRate: feeTax && fee ? Math.round((feeTax / fee) * 1000) / 10 : 0,
+    };
+    lines.push(
+      { to: placeOf(to ?? 'bank'), amount, ...tags },
+      { to: app ? 'commission' : 'gateway_fee', amount: fee, ...tags, ...tax },
+      { to: 'tax_in', amount: feeTax, ...tags, ...tax },
+      {
+        to: app ? 'marketplace' : 'gateway',
+        amount: -(amount + fee + feeTax),
+        detail: from,
+        ...tags,
+      },
+    );
+  } else {
+    if (to) lines.push({ to: placeOf(to), amount, ...tags });
+    if (from) lines.push({ to: placeOf(from), amount: -amount, ...tags });
+    if (v.kind === 'owner_in') lines.push({ to: 'capital', amount: -amount });
+    if (v.kind === 'owner_out') lines.push({ to: 'drawings', amount });
+    // Money the tax office gave back comes in, so it is the other way round.
+    if (v.kind === 'tax')
+      lines.push({ to: 'tax_due', amount: to ? -amount : amount });
+  }
+  doc.lines = merge(lines);
+  return doc;
+};
+
+const opening: Reader = ({ shop }) => {
+  const o = openingOf(shop);
+  if (!o || !shop.startDate) return Promise.resolve(null);
+  const lines: Line[] = [
+    { to: 'bank', amount: o.bank },
+    { to: 'cash', amount: o.cash },
+    { to: 'safe', amount: o.safe },
+    { to: 'card', amount: -o.card },
+    { to: 'tax_due', amount: -o.taxOwed },
+    { to: 'staff', amount: -o.staff },
+    { to: 'loan', amount: -o.loans },
+    { to: 'capital', amount: -o.capital },
+    { to: 'rider_cash', amount: o.riderCash },
+    { to: 'unbilled', amount: -o.unbilled },
+    { to: 'gift_cards', amount: -o.giftCards },
+    { to: 'store_credit', amount: -o.storeCredit },
+    ...o.gateway.map((g) => ({ to: 'gateway' as const, ...g })),
+    ...o.marketplace.map((g) => ({ to: 'marketplace' as const, ...g })),
+    ...o.customers.map((c) => ({ to: 'receivable' as const, ...c })),
+    ...o.prepaidSales.map((c) => ({
+      to: 'prepaid_sales' as const,
+      ...c,
+      amount: -c.amount,
+    })),
+    ...o.suppliers.map((x) => ({
+      to: 'payable' as const,
+      supplierId: x.supplierId,
+      amount: -x.amount,
+    })),
+  ];
+  // What is left is what the shop earned before.
+  lines.push({ to: 'opening', amount: -totalOf(lines) });
+  return Promise.resolve({
     currency: shop.currency,
     day: shop.startDate,
     journal: 'general',
@@ -951,10 +1230,16 @@ const loan: Reader = async ({ exec, shop, id }) => {
       outletId: null,
       quantity: s.quantity,
       value: s.value,
-      against: 'opening',
+      against: 'opening' as const,
     })),
-  };
+  });
 };
+
+// What was typed and found when the books started.
+export function openingOf(shop: BookShop): Opening | null {
+  const raw = shop.row.openingJson as unknown;
+  return (typeof raw === 'string' ? JSON.parse(raw) : raw) as Opening | null;
+}
 
 export const DOCS = {
   order,

@@ -105,6 +105,7 @@ export class BookWorkerService {
     if (!got.affectedRows) return 0;
     let done = 0;
     try {
+      await this.catchUp(shopId);
       await this.movements(shopId);
       await this.schedules(shopId);
       let renewed = Date.now();
@@ -169,6 +170,20 @@ export class BookWorkerService {
           error: err instanceof Error ? err.message : String(err),
         });
     }
+  }
+
+  // The first time: everything from the first day until "Start" was pressed.
+  private async catchUp(shopId: number) {
+    const [w] = await this.db.query<RowDataPacket[]>(
+      `SELECT caughtUpAt FROM bookwork WHERE shopId = ?`,
+      [shopId],
+    );
+    if (w.caughtUpAt !== null) return;
+    await this.scan(shopId, new Date(0));
+    await this.db.execute(
+      `UPDATE bookwork SET caughtUpAt = NOW(3) WHERE shopId = ?`,
+      [shopId],
+    );
   }
 
   // Everything that happened since a moment, for the start and for the nightly check.
