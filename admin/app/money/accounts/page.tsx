@@ -75,17 +75,21 @@ export default function AccountsPage() {
                 mine.length > 0 && (
                   <tbody key={t}>
                     <tr className="border-t border-border bg-page dark:border-white/10 dark:bg-white/5">
-                      <th scope="colgroup" colSpan={admin ? 4 : 3} className="px-4 py-2 text-start">
+                      <th scope="colgroup" colSpan={3} className="px-4 py-2 text-start">
                         <span className="font-bold text-text-primary dark:text-zinc-50">{TYPE_LABELS[t].label}</span> <span className={`font-normal ${smallText}`}>{TYPE_LABELS[t].why}</span>
                       </th>
+                      {admin && <td className="max-md:hidden" />}
                     </tr>
                     {mine.map((a) => (
                       <tr key={a.id} className="border-t border-border-light dark:border-white/10">
                         <td className="ps-4 pe-1">
-                          <Link href={`/money/entries?account=${a.id}`} className="flex min-h-11 flex-wrap items-center gap-x-2 py-1 hover:underline">
-                            <span className="text-text-muted dark:text-zinc-400">{a.code}</span>
-                            <span className="min-w-0 break-words font-medium text-text-primary dark:text-zinc-100">{a.name}</span>
-                            {a.archived && <Chip tone="quiet">Put away</Chip>}
+                          {admin && (
+                            <button type="button" onClick={() => setEditing(a)} className="flex min-h-11 w-full flex-wrap items-center gap-x-2 py-1 text-start md:hidden">
+                              <AccountName account={a} />
+                            </button>
+                          )}
+                          <Link href={`/money/entries?account=${a.id}`} className={`min-h-11 flex-wrap items-center gap-x-2 py-1 hover:underline ${admin ? "hidden md:flex" : "flex"}`}>
+                            <AccountName account={a} />
                           </Link>
                         </td>
                         <td className="px-1 text-end tabular-nums md:px-2">{cell(Number(a.balance))}</td>
@@ -121,6 +125,14 @@ export default function AccountsPage() {
   );
 }
 
+const AccountName = ({ account: a }: { account: Account }) => (
+  <>
+    <span className="text-text-muted dark:text-zinc-400">{a.code}</span>
+    <span className="min-w-0 break-words font-medium text-text-primary dark:text-zinc-100">{a.name}</span>
+    {a.archived && <Chip tone="quiet">Put away</Chip>}
+  </>
+);
+
 function AccountModal({ account: a, onClose, onDone }: { account: Account | null; onClose: () => void; onDone: () => void }) {
   const [code, setCode] = useState(a?.code ?? "");
   const [name, setName] = useState(a?.name ?? "");
@@ -140,6 +152,11 @@ function AccountModal({ account: a, onClose, onDone }: { account: Account | null
         return "Account saved";
       }}
     >
+      {a && (
+        <Link href={`/money/entries?account=${a.id}`} className="flex min-h-11 items-center text-[15px] font-semibold text-accent-text md:hidden dark:text-brand-mint">
+          See its entries
+        </Link>
+      )}
       <Input label="Code" value={code} maxLength={10} onChange={(e) => setCode(e.target.value)} />
       <Input label="Name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
       {!a && (

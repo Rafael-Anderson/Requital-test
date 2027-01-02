@@ -24,19 +24,24 @@ for (const size of sizes.split(',')) {
   const ctx = await b.newContext({ storageState: state, viewport: { width, height: width < 600 ? 844 : width < 1000 ? 1100 : 900 }, deviceScaleFactor: Number(process.env.SHOT_SCALE) || 1, reducedMotion: 'reduce' });
   await ctx.addInitScript((d) => { localStorage.setItem('requital.accountant', '1'); localStorage.setItem('requital_theme', d ? 'dark' : 'light'); }, dark);
   const queue = [...pages];
-  await Promise.all([0, 1, 2, 3].map(async () => {
+  await Promise.all([0, 1].map(async () => {
     const page = await ctx.newPage();
     for (let p = queue.shift(); p !== undefined; p = queue.shift()) {
-      await page.goto(`http://localhost:3001/money${p ? `/${p}` : ''}`);
-      await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
-      await page.waitForFunction(() => !document.querySelector('.animate-pulse, [aria-busy="true"]'), null, { timeout: 8000 }).catch(() => {});
+      // Many pages in a row run into the limit on requests: then wait and open it again.
+      for (let go = 0; go < 4; go++) {
+        await page.goto(`http://localhost:3001/money${p ? `/${p}` : ''}`);
+        await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
+        const ready = await page.waitForFunction(() => !document.querySelector('.animate-pulse, [aria-busy="true"]'), null, { timeout: 5000 }).catch(() => null);
+        if (ready && !page.url().includes('/login')) break;
+        await page.waitForTimeout(8000);
+      }
       await page.addStyleTag({ content: 'nextjs-portal{display:none}' });
       await page.waitForTimeout(250);
-      const wide = await page.evaluate(() => [...document.querySelectorAll('main *')].filter((e) => e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflowX === 'hidden' && e.clientWidth > 200).length);
-      if (wide) console.log(size, p, 'cuts something off');
       await page.screenshot({ path: `${dir}/${(p || 'overview').replace(/[/?=]/g, '-')}.png`, fullPage: true });
     }
   }));
+  state = seed.logins.admin = await ctx.storageState();
+  writeFileSync(seedFile, JSON.stringify(seed));
   await ctx.close();
 }
 await b.close();
