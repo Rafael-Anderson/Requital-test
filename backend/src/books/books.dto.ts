@@ -346,14 +346,17 @@ export class LabelDto {
   endsOn?: string | null;
 }
 
-export class LabelLinkDto {
+export class PaperDto {
   @IsIn(['order', 'supplierbill'])
   source: 'order' | 'supplierbill';
 
+  @Type(() => Number)
   @IsInt()
   @Min(1)
   sourceId: number;
+}
 
+export class LabelLinkDto extends PaperDto {
   @IsOptional()
   @IsInt()
   @Min(1)

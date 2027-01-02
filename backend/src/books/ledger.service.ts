@@ -28,6 +28,7 @@ import type {
   ListDto,
   LockDto,
   MoveDto,
+  PaperDto,
   RateDto,
   ReverseDto,
 } from './books.dto';
@@ -415,15 +416,28 @@ export class LedgerService {
     }
   }
 
-  async linkLabel(ctx: TenantContext, dto: LabelLinkDto) {
+  private async assertPaper(ctx: TenantContext, p: PaperDto) {
     await this.core.assertStarted(ctx);
     const [paper] = await this.db.query<Row[]>(
-      dto.source === 'order'
+      p.source === 'order'
         ? `SELECT id FROM \`order\` WHERE id = ? AND shopId = ? AND awaitingPayment = 0`
         : `SELECT id FROM supplierbill WHERE id = ? AND shopId = ?`,
-      [dto.sourceId, ctx.shopId],
+      [p.sourceId, ctx.shopId],
     );
     if (!paper) throw new NotFoundException('Not found');
+  }
+
+  async labelOf(ctx: TenantContext, p: PaperDto) {
+    await this.assertPaper(ctx, p);
+    const [l] = await this.db.query<Row[]>(
+      `SELECT labelId FROM booklabellink WHERE shopId = ? AND source = ? AND sourceId = ?`,
+      [ctx.shopId, p.source, p.sourceId],
+    );
+    return { labelId: (l?.labelId as number | undefined) ?? null };
+  }
+
+  async linkLabel(ctx: TenantContext, dto: LabelLinkDto) {
+    await this.assertPaper(ctx, dto);
     await this.costs.assertOwn(ctx.shopId, { labelId: dto.labelId });
     await this.db.transaction(async (conn) => {
       if (dto.labelId)

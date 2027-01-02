@@ -11,6 +11,7 @@ import { addMonths, BookProblem, lastDayOfMonth } from './book-lines';
 import { BookPostingService, type BookEvent } from './book-posting.service';
 import { MOVEMENTS, SCANS, scanSql } from './book-scan';
 import { CostsService } from './costs.service';
+import type { Source } from './paper-docs';
 
 const logger = createLogger('Books');
 const EVERY_MS = 20_000;
@@ -21,6 +22,12 @@ const TRIES = 5;
 const WAIT_S = [30, 120, 600, 3600];
 // Two movements can be written at the same moment and become visible in the other order.
 const LOOK_BACK = 1000;
+
+interface Found extends RowDataPacket {
+  sourceId: number;
+  event: string;
+  happenedAt: Date;
+}
 
 const BROKEN =
   'We could not put this in your books. It is not lost: press Try again, and tell us if it stays.';
@@ -203,7 +210,32 @@ export class BookWorkerService {
     const start = this.core.startOf(shop.startDate, shop.timezone);
     const since = from > start ? from : start;
     for (const s of SCANS)
-      await this.db.execute(scanSql(s), [shopId, shopId, since]);
+      await this.noteAll(
+        shopId,
+        s.source,
+        await this.db.query<Found[]>(scanSql(s), [shopId, since]),
+      );
+  }
+
+  // The unique key counts each one once; most of these are there already.
+  private async noteAll(
+    shopId: number,
+    source: Source,
+    rows: Pick<Found, 'sourceId' | 'event' | 'happenedAt'>[],
+  ) {
+    for (let i = 0; i < rows.length; i += 500) {
+      const part = rows.slice(i, i + 500);
+      await this.db.execute(
+        `INSERT IGNORE INTO bookevent (shopId, source, sourceId, event, happenedAt) VALUES ${part.map(() => '(?, ?, ?, ?, ?)').join(', ')}`,
+        part.flatMap((r) => [
+          shopId,
+          source,
+          r.sourceId,
+          r.event,
+          r.happenedAt,
+        ]),
+      );
+    }
   }
 
   private async movements(shopId: number) {
@@ -220,11 +252,15 @@ export class BookWorkerService {
       [shopId],
     );
     const max = (top?.id as number | null) ?? 0;
-    await this.db.execute(MOVEMENTS, [
+    await this.noteAll(
       shopId,
-      Math.max(0, last - LOOK_BACK),
-      this.core.startOf(shop.startDate, shop.timezone),
-    ]);
+      'movement',
+      await this.db.query<Found[]>(MOVEMENTS, [
+        shopId,
+        Math.max(0, last - LOOK_BACK),
+        this.core.startOf(shop.startDate, shop.timezone),
+      ]),
+    );
     await this.db.execute(
       `UPDATE bookwork SET lastMovementId = GREATEST(lastMovementId, ?) WHERE shopId = ?`,
       [max, shopId],
@@ -243,28 +279,20 @@ export class BookWorkerService {
        SELECT 'asset', id, DATE_FORMAT(boughtOn, '%Y-%m'), months FROM asset WHERE shopId = ? AND voidedAt IS NULL AND soldOn IS NULL`,
       [shopId, shopId],
     );
-    const values: (string | number | Date)[] = [];
-    for (const r of rows)
+    for (const r of rows) {
+      const ends: Pick<Found, 'sourceId' | 'event' | 'happenedAt'>[] = [];
       for (let i = 0; i < (r.months as number); i += 1) {
         const month = addMonths(r.month as string, i);
         const last = lastDayOfMonth(month);
         if (last >= shop.today) break;
         if (month < from) continue;
-        values.push(
-          shopId,
-          r.source as string,
-          r.id as number,
-          `m:${month}`,
-          this.noon(last, shop.timezone),
-        );
+        ends.push({
+          sourceId: r.id as number,
+          event: `m:${month}`,
+          happenedAt: this.noon(last, shop.timezone),
+        });
       }
-    if (!values.length) return;
-    for (let i = 0; i < values.length; i += 2500) {
-      const part = values.slice(i, i + 2500);
-      await this.db.execute(
-        `INSERT IGNORE INTO bookevent (shopId, source, sourceId, event, happenedAt) VALUES ${Array.from({ length: part.length / 5 }, () => '(?, ?, ?, ?, ?)').join(', ')}`,
-        part,
-      );
+      await this.noteAll(shopId, r.source as Source, ends);
     }
   }
 

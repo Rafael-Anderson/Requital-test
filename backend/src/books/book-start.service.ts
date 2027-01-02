@@ -250,12 +250,17 @@ export class BookStartService {
         ],
       );
       // The cash that was typed is in the first till that was opened.
-      if (next.cash !== o.cash)
-        await conn.query(
-          `INSERT INTO bookevent (shopId, source, sourceId, event)
-           SELECT shopId, 'shift', MIN(id), ? FROM posshift WHERE shopId = ? AND openedAt >= ? GROUP BY shopId, tillId`,
-          [`opening:v${version}`, ctx.shopId, new Date(o.at)],
+      if (next.cash !== o.cash) {
+        const [first] = await conn.query<Row[]>(
+          `SELECT MIN(id) AS id FROM posshift WHERE shopId = ? AND openedAt >= ? GROUP BY tillId`,
+          [ctx.shopId, new Date(o.at)],
         );
+        for (const f of first)
+          await conn.query(
+            `INSERT INTO bookevent (shopId, source, sourceId, event) VALUES (?, 'shift', ?, ?)`,
+            [ctx.shopId, f.id, `opening:v${version}`],
+          );
+      }
     });
     await this.audit.logCtx(ctx, {
       action: 'books.opening_changed',

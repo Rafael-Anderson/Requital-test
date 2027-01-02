@@ -39,6 +39,7 @@ import {
   MoveDto,
   OpeningDto,
   PaidBackDto,
+  PaperDto,
   RateDto,
   ReasonDto,
   RepeatingDto,
@@ -393,6 +394,11 @@ export class BooksController {
   @Post('labels/link')
   linkLabel(@CurrentUser() ctx: TenantContext, @Body() dto: LabelLinkDto) {
     return this.after(ctx, this.ledger.linkLabel(ctx, dto));
+  }
+
+  @Get('labels/link')
+  labelOf(@CurrentUser() ctx: TenantContext, @Query() q: PaperDto) {
+    return this.ledger.labelOf(ctx, q);
   }
 
   @Put('labels/:id')

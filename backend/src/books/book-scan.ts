@@ -193,13 +193,13 @@ export const SCANS: Scan[] = [
   },
 ];
 
+// Read first, written down after. INSERT ... SELECT would hold locks on the orders and the
+// stock ledger while the till writes to them.
 export const scanSql = (s: Scan) =>
-  `INSERT IGNORE INTO bookevent (shopId, source, sourceId, event, happenedAt)
-   SELECT ?, '${s.source}', x.* FROM (${s.sql}) x`;
+  `SELECT 0 AS sourceId, '' AS event, NOW(3) AS happenedAt FROM DUAL WHERE FALSE UNION ALL (${s.sql})`;
 
 // Stock that changed without an order, a purchase or a move between branches. The ledger is
 // written in ten places, so these are read from it instead of noted.
-export const MOVEMENTS = `INSERT IGNORE INTO bookevent (shopId, source, sourceId, event, happenedAt)
-  SELECT shopId, 'movement', id, 'made', createdAt FROM stockmovement
+export const MOVEMENTS = `SELECT id AS sourceId, 'made' AS event, createdAt AS happenedAt FROM stockmovement
    WHERE shopId = ? AND id > ? AND createdAt >= ? AND ingredientId IS NOT NULL AND delta <> 0
      AND type IN ('ADJUSTMENT', 'IMPORT', 'RECEIVED')`;

@@ -1450,6 +1450,8 @@ export interface ShopBasics {
   buyingPlus?: boolean;
   // Quotes, companies and their invoices are on for this shop.
   companySales?: boolean;
+  // The books (money, costs, profit) are on for this shop.
+  books?: boolean;
   // The owner has set an order limit or a special date.
   orderLimits?: boolean;
   // Gift options are on for the shop.
