@@ -1,3 +1,4 @@
+import { again, noteForBooks } from '../books/book-note';
 import {
   BadRequestException,
   ConflictException,
@@ -5,7 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { RowDataPacket } from 'mysql2/promise';
+import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { DatabaseService } from '../database/database.service';
 import { retryOnLockConflict } from '../database/mysql-errors';
 import { trimDecimal } from '../database/decimal.util';
@@ -550,6 +551,14 @@ export class ReturnsService {
             }
           }
 
+          await noteForBooks(
+            conn,
+            order.shopId,
+            'order',
+            orderId,
+            `return:${newReturnId}`,
+          );
+
           return { returnId: newReturnId, refundAmount, refundMethod };
         }),
       refundTarget ? 1 : 3,
@@ -788,10 +797,12 @@ export class ReturnsService {
         'The gateway could not complete the refund. Try again, or refund it in the gateway dashboard.',
       );
     }
-    const saved = await this.db.execute(
-      `UPDATE orderreturn SET refundMethod = 'provider', providerRefundReference = ?, providerRefundStatus = ?
-        WHERE id = ? AND providerRefundStatus = 'retrying'`,
-      [result.providerReference, result.status ?? null, returnId],
+    const saved = await this.refunded(ctx.shopId, orderId, (conn) =>
+      conn.query(
+        `UPDATE orderreturn SET refundMethod = 'provider', providerRefundReference = ?, providerRefundStatus = ?
+          WHERE id = ? AND providerRefundStatus = 'retrying'`,
+        [result.providerReference, result.status ?? null, returnId],
+      ),
     );
     // Only after a very slow gateway: someone recorded a refund by hand meanwhile.
     if (saved.affectedRows !== 1) {
@@ -819,12 +830,14 @@ export class ReturnsService {
         'This return has no failed refund to mark as refunded',
       );
     }
-    const done = await this.db.execute(
-      `UPDATE orderreturn r
-          SET r.providerRefundStatus = NULL, r.refundMethod = 'manual', r.manualRefundNote = ?,
-              r.manualRefundBy = (SELECT name FROM user WHERE id = ?), r.manualRefundAt = NOW(3)
-        WHERE r.id = ? AND ${REFUND_OPEN}`,
-      [note, ctx.userId, returnId],
+    const done = await this.refunded(ctx.shopId, orderId, (conn) =>
+      conn.query(
+        `UPDATE orderreturn r
+            SET r.providerRefundStatus = NULL, r.refundMethod = 'manual', r.manualRefundNote = ?,
+                r.manualRefundBy = (SELECT name FROM user WHERE id = ?), r.manualRefundAt = NOW(3)
+          WHERE r.id = ? AND ${REFUND_OPEN}`,
+        [note, ctx.userId, returnId],
+      ),
     );
     if (done.affectedRows !== 1) {
       throw new ConflictException(
@@ -839,6 +852,20 @@ export class ReturnsService {
     });
     const returns = await this.loadReturnsWithRelations([returnId]);
     return this.toResponse(returns.get(returnId)!);
+  }
+
+  // A refund that waited has been made: saved together with the note for the books.
+  private refunded(
+    shopId: number,
+    orderId: number,
+    save: (conn: PoolConnection) => Promise<unknown>,
+  ): Promise<{ affectedRows: number }> {
+    return this.db.transaction(async (conn) => {
+      const [res] = (await save(conn)) as [{ affectedRows: number }];
+      if (res.affectedRows === 1)
+        await noteForBooks(conn, shopId, 'order', orderId, again('refund'));
+      return res;
+    });
   }
 
   private async loadReturnsWithRelations(

@@ -1,3 +1,4 @@
+import { noteForBooks } from '../books/book-note';
 import { randomBytes } from 'crypto';
 import {
   BadRequestException,
@@ -637,6 +638,14 @@ export class CompanyInvoicesService {
     // An invoice of nothing (all paid by deposits) settles its orders at once.
     if (p.kind !== 'proforma')
       await refreshOrders(conn, shop.id, [res.insertId]);
+    if (p.kind === 'credit')
+      await noteForBooks(
+        conn,
+        shop.id,
+        'company',
+        company.id as number,
+        `credit:${res.insertId}`,
+      );
     return res.insertId;
   }
 

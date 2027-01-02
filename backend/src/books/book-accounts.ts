@@ -1,0 +1,255 @@
+// The accounts a shop starts with. Codes and names can be changed by the shop; the rules
+// only ever ask for a role or a category.
+
+export type AccountType = 'asset' | 'liability' | 'equity' | 'income' | 'cost';
+
+export interface AccountSeed {
+  code: string;
+  name: string;
+  type: AccountType;
+  role?: Role;
+  category?: string;
+}
+
+export const ROLES = [
+  'cash',
+  'safe',
+  'rider_cash',
+  'bank',
+  'card',
+  'gateway',
+  'marketplace',
+  'to_sort',
+  'receivable',
+  'stock',
+  'tax_in',
+  'prepaid',
+  'fixed',
+  'fixed_loss',
+  'payable',
+  'unbilled',
+  'tax_out',
+  'tax_due',
+  'prepaid_sales',
+  'gift_cards',
+  'store_credit',
+  'staff',
+  'loan',
+  'capital',
+  'drawings',
+  'retained',
+  'opening',
+  'sales',
+  'delivery',
+  'service',
+  'discounts',
+  'returns',
+  'other_income',
+  'cogs',
+  'waste',
+  'stock_diff',
+  'price_diff',
+  'gateway_fee',
+  'commission',
+  'cash_diff',
+  'exchange',
+  'lost_value',
+  'interest',
+] as const;
+export type Role = (typeof ROLES)[number];
+
+export const ACCOUNTS: AccountSeed[] = [
+  { code: '1000', name: 'Cash in tills', type: 'asset', role: 'cash' },
+  { code: '1005', name: 'Cash in the shop', type: 'asset', role: 'safe' },
+  { code: '1010', name: 'Cash with riders', type: 'asset', role: 'rider_cash' },
+  { code: '1100', name: 'Bank', type: 'asset', role: 'bank' },
+  {
+    code: '1200',
+    name: 'Card and online payments on the way',
+    type: 'asset',
+    role: 'gateway',
+  },
+  {
+    code: '1210',
+    name: 'Delivery apps owe you',
+    type: 'asset',
+    role: 'marketplace',
+  },
+  { code: '1290', name: 'Money to sort', type: 'asset', role: 'to_sort' },
+  {
+    code: '1300',
+    name: 'Customers owe you',
+    type: 'asset',
+    role: 'receivable',
+  },
+  { code: '1400', name: 'Stock', type: 'asset', role: 'stock' },
+  { code: '1500', name: 'VAT on what you buy', type: 'asset', role: 'tax_in' },
+  { code: '1600', name: 'Paid ahead', type: 'asset', role: 'prepaid' },
+  { code: '1700', name: 'Things you own', type: 'asset', role: 'fixed' },
+  {
+    code: '1790',
+    name: 'Lost value of things you own',
+    type: 'asset',
+    role: 'fixed_loss',
+  },
+  {
+    code: '2000',
+    name: 'You owe suppliers',
+    type: 'liability',
+    role: 'payable',
+  },
+  {
+    code: '2010',
+    name: 'Received, not billed yet',
+    type: 'liability',
+    role: 'unbilled',
+  },
+  {
+    code: '2050',
+    name: 'Company card to pay off',
+    type: 'liability',
+    role: 'card',
+  },
+  {
+    code: '2100',
+    name: 'VAT on what you sell',
+    type: 'liability',
+    role: 'tax_out',
+  },
+  { code: '2190', name: 'VAT to pay', type: 'liability', role: 'tax_due' },
+  {
+    code: '2200',
+    name: 'Paid by customers, not delivered yet',
+    type: 'liability',
+    role: 'prepaid_sales',
+  },
+  {
+    code: '2210',
+    name: 'Gift cards not used yet',
+    type: 'liability',
+    role: 'gift_cards',
+  },
+  {
+    code: '2220',
+    name: 'Store credit not used yet',
+    type: 'liability',
+    role: 'store_credit',
+  },
+  { code: '2300', name: 'You owe staff', type: 'liability', role: 'staff' },
+  { code: '2400', name: 'Loans', type: 'liability', role: 'loan' },
+  {
+    code: '3000',
+    name: 'Money put in by the owner',
+    type: 'equity',
+    role: 'capital',
+  },
+  {
+    code: '3100',
+    name: 'Money taken out by the owner',
+    type: 'equity',
+    role: 'drawings',
+  },
+  {
+    code: '3200',
+    name: 'Profit of earlier years',
+    type: 'equity',
+    role: 'retained',
+  },
+  { code: '3900', name: 'Opening balances', type: 'equity', role: 'opening' },
+  { code: '4000', name: 'Sales', type: 'income', role: 'sales' },
+  { code: '4010', name: 'Delivery fees', type: 'income', role: 'delivery' },
+  { code: '4020', name: 'Service charge', type: 'income', role: 'service' },
+  { code: '4100', name: 'Discounts given', type: 'income', role: 'discounts' },
+  { code: '4110', name: 'Returns', type: 'income', role: 'returns' },
+  { code: '4900', name: 'Other income', type: 'income', role: 'other_income' },
+  { code: '5000', name: 'Cost of what you sold', type: 'cost', role: 'cogs' },
+  { code: '5010', name: 'Waste', type: 'cost', role: 'waste' },
+  {
+    code: '5020',
+    name: 'Stock count differences',
+    type: 'cost',
+    role: 'stock_diff',
+  },
+  {
+    code: '5030',
+    name: 'Supplier price differences',
+    type: 'cost',
+    role: 'price_diff',
+  },
+  { code: '5040', name: 'Packaging', type: 'cost', category: 'packaging' },
+  { code: '5050', name: 'Freight', type: 'cost', category: 'freight' },
+  { code: '5060', name: 'Customs', type: 'cost', category: 'customs' },
+  {
+    code: '5100',
+    name: 'Card and gateway fees',
+    type: 'cost',
+    role: 'gateway_fee',
+  },
+  {
+    code: '5110',
+    name: 'Delivery app commission',
+    type: 'cost',
+    role: 'commission',
+  },
+  { code: '5120', name: 'Couriers', type: 'cost', category: 'delivery' },
+  { code: '6000', name: 'Rent', type: 'cost', category: 'rent' },
+  { code: '6100', name: 'Wages', type: 'cost', category: 'wages' },
+  {
+    code: '6200',
+    name: 'Power and water',
+    type: 'cost',
+    category: 'utilities',
+  },
+  {
+    code: '6250',
+    name: 'Phone and internet',
+    type: 'cost',
+    category: 'phone',
+  },
+  { code: '6300', name: 'Fuel', type: 'cost', category: 'fuel' },
+  { code: '6350', name: 'Marketing', type: 'cost', category: 'marketing' },
+  { code: '6400', name: 'Software', type: 'cost', category: 'software' },
+  {
+    code: '6450',
+    name: 'Licences and fees',
+    type: 'cost',
+    category: 'licence',
+  },
+  { code: '6500', name: 'Insurance', type: 'cost', category: 'insurance' },
+  { code: '6550', name: 'Repairs', type: 'cost', category: 'repairs' },
+  { code: '6600', name: 'Bank fees', type: 'cost', category: 'bank_fees' },
+  {
+    code: '6700',
+    name: 'Wear of things you own',
+    type: 'cost',
+    role: 'lost_value',
+  },
+  { code: '6750', name: 'Interest', type: 'cost', role: 'interest' },
+  { code: '6900', name: 'Other costs', type: 'cost', category: 'other' },
+  {
+    code: '6950',
+    name: 'Cash differences and rounding',
+    type: 'cost',
+    role: 'cash_diff',
+  },
+  {
+    code: '6960',
+    name: 'Exchange differences',
+    type: 'cost',
+    role: 'exchange',
+  },
+];
+
+export const CATEGORIES = ACCOUNTS.flatMap((a) =>
+  a.category ? [a.category] : [],
+);
+
+export const JOURNALS = [
+  { journal: 'sales', prefix: 'S', name: 'Sales' },
+  { journal: 'purchases', prefix: 'P', name: 'Purchases' },
+  { journal: 'bank', prefix: 'B', name: 'Bank' },
+  { journal: 'cash', prefix: 'C', name: 'Cash' },
+  { journal: 'cards', prefix: 'O', name: 'Cards and online' },
+  { journal: 'general', prefix: 'G', name: 'General' },
+] as const;
+export type Journal = (typeof JOURNALS)[number]['journal'];

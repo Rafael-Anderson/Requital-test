@@ -113,16 +113,31 @@ export function orderParts(
     Math.round(Number(i.priceAtPurchase) * i.quantity * factor),
   );
   const goodsSum = goods.reduce((a, b) => a + b, 0);
-  const discount = Math.min(minor(order.discountAmount), goodsSum);
-  const off = share(discount, goods);
   const fee = minor(order.deliveryFee);
   const total = minor(order.total);
   const orderTax = minor(order.taxAmount);
+  let discount = Math.min(minor(order.discountAmount), goodsSum);
   const charged = goodsSum - discount + fee;
-  const taxInclusive =
+  const near = (n: number) => Math.abs(n - total);
+  let taxInclusive =
     orderTax === 0
       ? shopTaxInclusive
-      : Math.abs(charged - total) < Math.abs(charged + orderTax - total);
+      : near(charged) < near(charged + orderTax);
+  // A staff discount on a custom order is in the total and nowhere else on the order. When
+  // the amounts add up neither with nor without the tax, what is missing is that discount.
+  const missing = charged + (shopTaxInclusive ? 0 : orderTax) - total;
+  const rounding = items.length + 1;
+  if (
+    order.discountAmount === null &&
+    missing > rounding &&
+    missing <= goodsSum &&
+    near(charged) > rounding &&
+    near(charged + orderTax) > rounding
+  ) {
+    discount = missing;
+    taxInclusive = shopTaxInclusive;
+  }
+  const off = share(discount, goods);
   const tax = items.map((i) => minor(i.taxAmount));
   let feeTax = orderTax - tax.reduce((a, b) => a + b, 0);
   // A few fils are the rounding of the lines, not a tax on the delivery.

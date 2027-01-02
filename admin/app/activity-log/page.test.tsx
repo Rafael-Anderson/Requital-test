@@ -7,7 +7,9 @@ const api = vi.hoisted(() => ({
   listAuditLogActors: vi.fn(),
   getShopBasics: vi.fn().mockResolvedValue({ timezone: "America/New_York" }),
 }));
+const books = vi.hoisted(() => ({ on: false }));
 vi.mock("@/lib/api", () => api);
+vi.mock("@/lib/useBooks", () => ({ useBooksOn: () => books.on }));
 vi.mock("@/lib/useShopCurrency", () => ({ useShopCurrency: () => "AED" }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), back: vi.fn() }),
@@ -27,6 +29,17 @@ describe("activity log actor filter", () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+  });
+
+  it("names the books only for a shop that has them", async () => {
+    const { unmount } = render(<ActivityLogPage />);
+    expect(await screen.findByRole("option", { name: "Team" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "Money and books" })).toBeNull();
+    unmount();
+    books.on = true;
+    render(<ActivityLogPage />);
+    expect(await screen.findByRole("option", { name: "Money and books" })).toBeTruthy();
+    books.on = false;
   });
 
   it("lists actors with no user row and filters them by label", async () => {

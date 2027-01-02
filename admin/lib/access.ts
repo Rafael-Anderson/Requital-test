@@ -51,6 +51,8 @@ const PAGES: Record<string, UserRole[]> = {
   "/buying/agreements/new": AM,
   "/buying/agreements/template": AM,
   "/buying/settings": A,
+  "/money": AM,
+  "/money/entries/new": A,
   "/customers": AMV,
   "/customers/reviews": AM,
   "/marketing": AM,

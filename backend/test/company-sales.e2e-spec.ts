@@ -651,7 +651,8 @@ describe('Company sales (e2e)', () => {
         discountPercent: null,
         price: 75,
       });
-      expect(JSON.stringify(p)).not.toContain('25');
+      // Only these: the name of a test shop has digits of its own.
+      expect(JSON.stringify([p.quote.lines, p.quote.bill])).not.toContain('25');
     });
 
     it('keeps the sent version until a new one is sent', async () => {

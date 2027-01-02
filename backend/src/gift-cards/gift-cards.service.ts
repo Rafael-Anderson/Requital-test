@@ -1,3 +1,4 @@
+import { again, noteForBooks } from '../books/book-note';
 import { layOut, orderLanguage, say, withoutMarks } from '../common/shopper-text';
 import { shopNameIn } from '../translations/shop-name';
 import {
@@ -75,20 +76,25 @@ export class GiftCardsService {
   // where nobody's looking at an admin screen to relay it).
   async create(ctx: TenantContext, dto: CreateGiftCardDto) {
     const code = await this.generateUniqueCode();
-    const result = await this.db.execute(
-      `INSERT INTO giftcard (shopId, code, initialValue, remainingBalance, expiresAt, updatedAt, currency)
-       VALUES (?, ?, ?, ?, ?, ?, (SELECT currency FROM shop WHERE id = ?))`,
-      [
-        ctx.shopId,
-        code,
-        dto.initialValue,
-        dto.initialValue,
-        dto.expiresAt ? new Date(dto.expiresAt) : null,
-        new Date(),
-        ctx.shopId, // the currency subselect above
-      ],
-    );
-    const card = await this.findByIdRaw(result.insertId);
+    const id = await this.db.transaction(async (conn) => {
+      const [result] = await conn.query(
+        `INSERT INTO giftcard (shopId, code, initialValue, remainingBalance, expiresAt, updatedAt, currency)
+         VALUES (?, ?, ?, ?, ?, ?, (SELECT currency FROM shop WHERE id = ?))`,
+        [
+          ctx.shopId,
+          code,
+          dto.initialValue,
+          dto.initialValue,
+          dto.expiresAt ? new Date(dto.expiresAt) : null,
+          new Date(),
+          ctx.shopId, // the currency subselect above
+        ],
+      );
+      const made = (result as { insertId: number }).insertId;
+      await noteForBooks(conn, ctx.shopId, 'giftcard', made, 'made');
+      return made;
+    });
+    const card = await this.findByIdRaw(id);
     return this.toResponse(card);
   }
 
@@ -100,10 +106,20 @@ export class GiftCardsService {
       updatedAt: new Date(),
     });
     if (set) {
-      await this.db.execute(`UPDATE giftcard SET ${set.setClause} WHERE id = ?`, [
-        ...set.params,
-        id,
-      ]);
+      await this.db.transaction(async (conn) => {
+        await conn.query(`UPDATE giftcard SET ${set.setClause} WHERE id = ?`, [
+          ...set.params,
+          id,
+        ]);
+        if (dto.status)
+          await noteForBooks(
+            conn,
+            ctx.shopId,
+            'giftcard',
+            id,
+            again(dto.status === 'disabled' ? 'off' : 'on'),
+          );
+      });
     }
     const card = await this.findByIdRaw(id);
     return this.toResponse(card);

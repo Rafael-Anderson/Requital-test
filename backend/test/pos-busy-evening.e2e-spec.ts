@@ -7,6 +7,7 @@ import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { DatabaseService } from '../src/database/database.service';
 import { addDays, todayIn } from '../src/fulfilment-limits/day-plan';
+import { booksOf, dubaiDay } from './helpers/books';
 import { createStaffToken } from './helpers/staff-login';
 import { addProduct, newKey, signUpPosShop, type PosShop } from './helpers/pos';
 
@@ -17,9 +18,13 @@ import { addProduct, newKey, signUpPosShop, type PosShop } from './helpers/pos';
 //
 // The paper is kept in fils and never reads a total from the server.
 //
+// The books are on and post while people work; EVENING_BOOKS=0 leaves them off, to compare
+// the times.
+//
 // EVENING_MS: how long one simulated minute takes. SEED: another evening.
 const MS = Number(process.env.EVENING_MS ?? 60);
 const SEED = Number(process.env.SEED ?? 20261229);
+const WITH_BOOKS = process.env.EVENING_BOOKS !== '0';
 const MINUTES = 180;
 const PARTIES = Number(process.env.EVENING_PARTIES ?? 78);
 const COUNTER_SALES = 36;
@@ -106,6 +111,7 @@ describe('A busy evening (e2e)', () => {
   let app: INestApplication<App>;
   let db: DatabaseService;
   let shop: PosShop;
+  let books: ReturnType<typeof booksOf>;
   const run = Date.now();
   const slug = `eve-${run}`;
 
@@ -447,6 +453,15 @@ describe('A busy evening (e2e)', () => {
       person,
       station: [kitchen, bar][i],
     }));
+
+    books = booksOf(app, db, {
+      shopId: shop.shopId,
+      adminToken: shop.token,
+    });
+    if (WITH_BOOKS) {
+      await books.flag();
+      await books.start(dubaiDay(), { tills: aed(FLOAT[0] + FLOAT[1]) });
+    }
 
     // The first till is there from the start.
     await ok('get', `/pos/tills?outletId=${shop.outletId}`);
@@ -1202,6 +1217,14 @@ describe('A busy evening (e2e)', () => {
       Math.min(MINUTES - 45, (i / PARTIES) * (MINUTES - 45) + rnd() * 4),
     );
     const failed: string[] = [];
+    // Far more often than in real life, where the job comes by every 20 seconds.
+    const posting = (async () => {
+      while (WITH_BOOKS && evening) {
+        await books.run();
+        note('times the books were posted meanwhile');
+        await sleep(500);
+      }
+    })();
     await Promise.all(
       [
         ...arrivals.map((at, i) =>
@@ -1219,6 +1242,7 @@ describe('A busy evening (e2e)', () => {
     );
     evening = false;
     expect(failed).toEqual([]);
+    await posting;
     await Promise.all(kitchens);
     cooked = true;
     await running;
@@ -1396,6 +1420,54 @@ describe('A busy evening (e2e)', () => {
         p.left + (await back('store_credit', 'customerId', p.id)),
       );
     }
+  });
+
+  it('has the same evening in the books', async () => {
+    if (!WITH_BOOKS) return;
+    await books.run();
+    expect(await books.problems()).toEqual([]);
+    const has = await books.balances();
+    const of = (...roles: string[]) =>
+      roles.reduce((n, role) => n + fils(has[role] ?? 0), 0);
+    const all = (what: string) =>
+      tills.reduce((n, t) => n + (t.paper.get(what) ?? 0), 0);
+    const way = (method: string) =>
+      all(`taken ${method}`) - all(`refunded ${method}`);
+    const sold = bills.reduce((n, b) => n + b.sums().total, 0);
+    const back = refunds.reduce((n, x) => n + x.amount, 0);
+    // Credit that staff gave away before the evening is a discount from that moment.
+    const given = people.reduce((n, p) => n + p.first, 0);
+    expect({
+      drawers: of('cash'),
+      cardMachine: of('gateway'),
+      sold: -of('sales', 'service', 'discounts', 'tax_out', 'returns'),
+      stillToBePaid: of('receivable', 'prepaid_sales'),
+      // Cards made by hand: the books ask whether they were sold or given away.
+      cardsToSort: of('to_sort'),
+    }).toEqual({
+      drawers:
+        FLOAT[0] + FLOAT[1] + way('cash') + all('moved in') - all('moved out'),
+      cardMachine: way('card_terminal'),
+      sold: sold - back - given,
+      stillToBePaid: 0,
+      cardsToSort: gifts.reduce((n, g) => n + g.first, 0),
+    });
+    const [left] = await db.query<any[]>(
+      `SELECT (SELECT SUM(remainingBalance) FROM giftcard WHERE shopId = ?) AS cards,
+              (SELECT SUM(amount) FROM storecreditentry WHERE shopId = ?) AS credit`,
+      [shop.shopId, shop.shopId],
+    );
+    expect([
+      of('gift_cards') + fils(left.cards),
+      of('store_credit') + fils(left.credit),
+    ]).toEqual([0, 0]);
+    // The nightly look compares them with the shop's own lists.
+    expect(await books.worker.night(shop.shopId)).toEqual([]);
+    const [seen] = await db.query<any[]>(
+      `SELECT differences, resultJson FROM bookcheck WHERE shopId = ? ORDER BY id DESC LIMIT 1`,
+      [shop.shopId],
+    );
+    expect(seen.differences ? seen.resultJson : null).toBeNull();
   });
 
   it('agrees on the stock, and the stock list adds up', async () => {

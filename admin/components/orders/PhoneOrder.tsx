@@ -26,6 +26,7 @@ import EditOrderItemsModal from "@/components/EditOrderItemsModal";
 import ManageDeliveryModal from "@/components/ManageDeliveryModal";
 import Money from "@/components/Money";
 import OrderInvoiceTab from "@/components/OrderInvoiceTab";
+import PaperLabel from "@/components/money/PaperLabel";
 import OrderNotesSection from "@/components/OrderNotesSection";
 import OrderMoneyBack from "@/components/OrderMoneyBack";
 import OrderReturnsSection from "@/components/OrderReturnsSection";
@@ -397,6 +398,7 @@ export default function PhoneOrder({ orderId }: { orderId: number }) {
         {order.channel === "deliveroo" && <DeliverooOrderPanel orderId={order.id} canManage={works} onItemsChanged={() => void refresh()} />}
         {user && DELIVERY_PHOTO_ROLES.includes(user.role) && order.orderType !== "pickup" && <DeliveryPhotoCard orderId={order.id} page />}
 
+        <PaperLabel source="order" sourceId={order.id} />
         <OrderNotesSection orderId={order.id} notes={order.ordernote ?? []} onAdded={() => void refresh()} />
 
         <Fold title="Payment" icon={CreditCard} hint={order.paymentStatus === "unpaid" ? "Not paid" : order.paymentStatus === "paid" ? "Paid" : "Refunded"}>

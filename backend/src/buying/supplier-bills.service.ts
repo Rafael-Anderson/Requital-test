@@ -1,3 +1,4 @@
+import { noteForBooks } from '../books/book-note';
 import { createHash } from 'crypto';
 import {
   BadRequestException,
@@ -989,6 +990,7 @@ export class SupplierBillsService {
         throw new ConflictException(
           'This bill was changed or confirmed by somebody else. Open it again.',
         );
+      await noteForBooks(conn, ctx.shopId, 'supplierbill', id, 'confirmed');
     });
     await this.log(ctx, id, 'supplier_bill.confirmed', {
       total: trimDecimal(b.total as string),
@@ -1003,12 +1005,17 @@ export class SupplierBillsService {
       throw new ForbiddenException(
         'Ask an admin or a manager to void a confirmed bill',
       );
-    const r = await this.db.execute(
-      `UPDATE supplierbill SET status = 'void', voidedAt = ?, voidReason = ?, updatedAt = ?
-       WHERE id = ? AND shopId = ? AND status IN ('draft', 'confirmed') AND settled = 0`,
-      [new Date(), reason.trim(), new Date(), id, ctx.shopId],
-    );
-    if (!r.affectedRows)
+    const voided = await this.db.transaction(async (conn) => {
+      const [r] = await conn.query(
+        `UPDATE supplierbill SET status = 'void', voidedAt = ?, voidReason = ?, updatedAt = ?
+         WHERE id = ? AND shopId = ? AND status IN ('draft', 'confirmed') AND settled = 0`,
+        [new Date(), reason.trim(), new Date(), id, ctx.shopId],
+      );
+      if (!(r as { affectedRows: number }).affectedRows) return false;
+      await noteForBooks(conn, ctx.shopId, 'supplierbill', id, 'voided');
+      return true;
+    });
+    if (!voided)
       throw new ConflictException(
         b.status === 'void'
           ? 'This bill is already void'

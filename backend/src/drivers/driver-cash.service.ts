@@ -1,3 +1,4 @@
+import { noteForBooks } from '../books/book-note';
 import {
   BadRequestException,
   ConflictException,
@@ -184,6 +185,7 @@ export class DriverCashService {
           WHERE shopId = ? AND id IN (${stops.map(() => '?').join(', ')})`,
         [res.insertId, ctx.shopId, ...stops.map((s) => s.id as number)],
       );
+      await noteForBooks(conn, ctx.shopId, 'handover', res.insertId, 'made');
       return res.insertId;
     });
     await this.audit.logCtx(ctx, {

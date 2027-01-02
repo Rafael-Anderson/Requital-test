@@ -33,6 +33,7 @@ async function look(page: Page, name: string) {
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(wide, `${name} scrolls sideways`).toBeLessThanOrEqual(0);
   const dir = process.env.COMPANY_SHOTS;
+  if (dir) await page.addStyleTag({ content: 'nextjs-portal{display:none}' });
   if (dir) await page.waitForTimeout(500);
   if (dir) await page.screenshot({ path: `${dir}/${page.viewportSize()!.width}-${String(++shots).padStart(2, '0')}-${name}.png` });
 }

@@ -1,3 +1,4 @@
+import { again, noteForBooks } from '../books/book-note';
 import { findCustomerByPhone } from '../customers/customer-by-phone';
 import { createHash } from 'crypto';
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
@@ -409,6 +410,7 @@ export class ShopifyImportService {
           new Date(),
         ],
       );
+      await noteForBooks(c, conn.shopId, 'order', orderId, 'placed');
       return orderId;
     });
     if (outcome === null) return 'duplicate';
@@ -444,6 +446,7 @@ export class ShopifyImportService {
       }
       const payment = nextPaymentStatus(order.paymentStatus as string, cols.paymentStatus);
       await c.query(`UPDATE \`order\` SET paymentStatus = ? WHERE id = ? AND shopId = ?`, [payment, order.id, conn.shopId]);
+      await noteForBooks(c, conn.shopId, 'order', order.id as number, again('edited'));
       await c.query(
         `UPDATE shopifyorderinfo SET financialStatus = ?, fulfillmentStatus = ?, gatewayNames = ?, shopifyUpdatedAt = COALESCE(?, shopifyUpdatedAt), updatedAt = ?
           WHERE channelOrderId = ?`,

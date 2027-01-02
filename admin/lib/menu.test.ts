@@ -45,3 +45,18 @@ describe("Company sales in the menu", () => {
     for (const role of ["cashier", "waiter", "kitchen", "rider", "viewer"]) expect(canOpen(as(role), "/orders/company")).toBe(false);
   });
 });
+
+describe("Money in the menu", () => {
+  const hrefs = (role: string, on: boolean) => menuFor(as(role), false, false, false, on).flat().map((r) => r.href);
+  it("is not there, by list or by search, for a shop without the books", () => {
+    expect(hrefs("admin", false)).not.toContain("/money");
+    expect(searchMenu("profit", as("admin")).some((h) => h.href.startsWith("/money"))).toBe(false);
+    expect(hrefs("admin", true)).toContain("/money");
+    expect(searchMenu("profit", as("admin"), false, false, false, true).map((h) => h.href)).toContain("/money/profit");
+  });
+  it("is for admins and managers only, and only an admin writes an entry", () => {
+    expect(canOpen(as("manager"), "/money/costs/new")).toBe(true);
+    expect(canOpen(as("manager"), "/money/entries/new")).toBe(false);
+    for (const role of ["branch", "order_manager", "cashier", "waiter", "kitchen", "rider", "viewer"]) expect(canOpen(as(role), "/money")).toBe(false);
+  });
+});

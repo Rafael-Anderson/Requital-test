@@ -10,6 +10,7 @@ import { useAuth } from "@/lib/auth-context";
 import { globalSearch } from "@/lib/api";
 import { menuFor, searchMenu } from "@/lib/menu";
 import { useBuyingOn } from "@/lib/useBuying";
+import { useBooksOn } from "@/lib/useBooks";
 import { useCompanyOn } from "@/lib/useCompany";
 import { useTillOn } from "@/lib/useTill";
 
@@ -22,6 +23,7 @@ export default function MorePage() {
   const tillOn = useTillOn();
   const buyingOn = useBuyingOn();
   const companyOn = useCompanyOn();
+  const booksOn = useBooksOn();
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ q: string; rows: MenuCardRow[] }>({ q: "", rows: [] });
   const q = query.trim();
@@ -50,7 +52,7 @@ export default function MorePage() {
     };
   }, [q]);
 
-  const pages = searchMenu(q, user, tillOn, buyingOn, companyOn).map((h) => ({ href: h.href, label: h.label, description: h.where || undefined }));
+  const pages = searchMenu(q, user, tillOn, buyingOn, companyOn, booksOn).map((h) => ({ href: h.href, label: h.label, description: h.where || undefined }));
   const records = found.q === q ? found.rows : [];
 
   return (
@@ -76,7 +78,7 @@ export default function MorePage() {
             {!pages.length && !records.length && <p className={`px-1 text-[15px] ${SOFT}`}>Nothing matches &ldquo;{q}&rdquo;.</p>}
           </>
         ) : (
-          menuFor(user, tillOn, buyingOn, companyOn).map((rows) => <MenuCard key={rows[0].href} rows={rows} />)
+          menuFor(user, tillOn, buyingOn, companyOn, booksOn).map((rows) => <MenuCard key={rows[0].href} rows={rows} />)
         )}
       </div>
     </PageShell>

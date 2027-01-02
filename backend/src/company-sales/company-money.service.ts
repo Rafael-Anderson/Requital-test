@@ -1,3 +1,4 @@
+import { again, noteForBooks } from '../books/book-note';
 import {
   BadRequestException,
   ConflictException,
@@ -218,7 +219,10 @@ export class CompanyMoneyService {
       shopId,
       shared.map((s) => s.invoiceId),
     );
-    return res.insertId;
+    const id = res.insertId;
+    await noteForBooks(conn, shopId, 'companypayment', id, 'made');
+    await noteForBooks(conn, shopId, 'company', p.companyId, `paid:${id}`);
+    return id;
   }
 
   async pay(ctx: TenantContext, companyId: number, dto: CompanyPaymentDto) {
@@ -428,6 +432,13 @@ export class CompanyMoneyService {
           ctx.shopId,
           parts.map((p) => p.invoiceId),
         );
+        await noteForBooks(
+          conn,
+          ctx.shopId,
+          'company',
+          companyId,
+          again('used'),
+        );
         return parts.reduce((n, p) => n + p.amount, 0);
       }),
     );
@@ -483,6 +494,14 @@ export class CompanyMoneyService {
           conn,
           ctx.shopId,
           parts.map((x) => x.invoiceId as number),
+        );
+        await noteForBooks(conn, ctx.shopId, 'companypayment', id, 'voided');
+        await noteForBooks(
+          conn,
+          ctx.shopId,
+          'company',
+          p.company.id,
+          `void:${id}`,
         );
       }),
     );

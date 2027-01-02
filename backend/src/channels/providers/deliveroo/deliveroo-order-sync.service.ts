@@ -1,3 +1,4 @@
+import { again, noteForBooks } from '../../../books/book-note';
 import { Injectable } from '@nestjs/common';
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { AuditLogService } from '../../../audit-log/audit-log.service';
@@ -709,6 +710,7 @@ export class DeliverooOrderSyncService {
       ],
     );
     await markInvoicesSuperseded(c, orderId);
+    await noteForBooks(c, conn.shopId, 'order', orderId, again('edited'));
 
     const text = [
       ...[...qty.values()]

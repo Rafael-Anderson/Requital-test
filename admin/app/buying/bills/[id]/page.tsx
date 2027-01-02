@@ -9,6 +9,7 @@ import { buying, countText, dayText, EXPENSE_LABELS, METHOD_LABELS, taxText, typ
 import { useAct, useLoad } from "@/lib/useBuying";
 import { confirmDialog, promptDialog } from "@/lib/dialogs";
 import Button from "@/components/ui/Button";
+import PaperLabel from "@/components/money/PaperLabel";
 import Card from "@/components/ui/Card";
 import { CardRowMenu } from "@/components/ui/CardList";
 import LoadFailed from "@/components/ui/LoadFailed";
@@ -171,6 +172,7 @@ export default function BillPage() {
                 </div>
               )}
             </dl>
+            <PaperLabel source="supplierbill" sourceId={b.id} className="mt-4" />
           </Section>
         </div>
       </div>
