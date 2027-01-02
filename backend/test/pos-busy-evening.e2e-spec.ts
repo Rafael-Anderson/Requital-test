@@ -1457,10 +1457,10 @@ describe('A busy evening (e2e)', () => {
               (SELECT SUM(amount) FROM storecreditentry WHERE shopId = ?) AS credit`,
       [shop.shopId, shop.shopId],
     );
-    expect([of('gift_cards'), of('store_credit')]).toEqual([
-      -fils(left.cards),
-      -fils(left.credit),
-    ]);
+    expect([
+      of('gift_cards') + fils(left.cards),
+      of('store_credit') + fils(left.credit),
+    ]).toEqual([0, 0]);
     // The nightly look compares them with the shop's own lists.
     expect(await books.worker.night(shop.shopId)).toEqual([]);
     const [seen] = await db.query<any[]>(
