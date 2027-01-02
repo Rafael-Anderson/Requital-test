@@ -369,7 +369,8 @@ const giftcard: Reader = async ({ exec, shop, id }) => {
   }
   // Switched off: only what was used already stays.
   const amount = off ? all - left : all;
-  const to = await choice(exec, shop.id, 'giftcard', id, 'discounts');
+  // Sold at the counter or given away? Only a person knows, so it is asked.
+  const to = await choice(exec, shop.id, 'giftcard', id, 'to_sort');
   doc.lines = [
     { to, amount, ...(to === 'discounts' && free) },
     { to: 'gift_cards', amount: -amount },

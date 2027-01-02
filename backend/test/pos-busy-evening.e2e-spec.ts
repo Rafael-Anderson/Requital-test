@@ -1435,17 +1435,22 @@ describe('A busy evening (e2e)', () => {
       all(`taken ${method}`) - all(`refunded ${method}`);
     const sold = bills.reduce((n, b) => n + b.sums().total, 0);
     const back = refunds.reduce((n, x) => n + x.amount, 0);
+    // Credit that staff gave away before the evening is a discount from that moment.
+    const given = people.reduce((n, p) => n + p.first, 0);
     expect({
       drawers: of('cash'),
       cardMachine: of('gateway'),
       sold: -of('sales', 'service', 'discounts', 'tax_out', 'returns'),
       stillToBePaid: of('receivable', 'prepaid_sales'),
+      // Cards made by hand: the books ask whether they were sold or given away.
+      cardsToSort: of('to_sort'),
     }).toEqual({
       drawers:
         FLOAT[0] + FLOAT[1] + way('cash') + all('moved in') - all('moved out'),
       cardMachine: way('card_terminal'),
-      sold: sold - back,
+      sold: sold - back - given,
       stillToBePaid: 0,
+      cardsToSort: gifts.reduce((n, g) => n + g.first, 0),
     });
     const [left] = await db.query<any[]>(
       `SELECT (SELECT SUM(remainingBalance) FROM giftcard WHERE shopId = ?) AS cards,
