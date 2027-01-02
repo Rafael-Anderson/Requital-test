@@ -13,6 +13,7 @@ import BackButton from "@/components/ui/BackButton";
 import InlineErrorMessage from "@/components/ui/InlineErrorMessage";
 import PageShell from "@/components/ui/PageShell";
 import { AREAS, actionLabel, describeChange, subjectOf } from "@/lib/activity";
+import { useBooksOn } from "@/lib/useBooks";
 import { useShopTimezone } from "@/lib/useShopTimezone";
 import { useShopCurrency } from "@/lib/useShopCurrency";
 import PageTitle from "@/components/ui/PageTitle";
@@ -21,6 +22,7 @@ const PAGE_SIZE = 25;
 
 export default function ActivityLogPage() {
   const currency = useShopCurrency();
+  const booksOn = useBooksOn();
   const timeZone = useShopTimezone();
   const [entries, setEntries] = useState<AuditLogEntry[] | null>(null);
   const [total, setTotal] = useState(0);
@@ -94,7 +96,7 @@ export default function ActivityLogPage() {
             className="h-9 border border-border dark:border-white/15 rounded-[10px] px-3 text-[13.5px] font-semibold bg-surface dark:bg-zinc-900 transition-colors hover:border-[#D3D8D7] dark:hover:border-white/30 cursor-pointer"
           >
             <option value="">Everything</option>
-            {AREAS.map((a) => (
+            {AREAS.filter((a) => booksOn || a.label !== "Money and books").map((a) => (
               <option key={a.label} value={a.kinds.join(",")}>
                 {a.label}
               </option>
