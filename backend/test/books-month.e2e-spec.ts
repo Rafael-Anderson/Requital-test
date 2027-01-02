@@ -129,7 +129,7 @@ describe('The fixture months of the books (e2e)', () => {
         200,
       );
       for (const p of pays) {
-        ({ tab } = await call(
+        await call(
           'post',
           `/pos/tabs/${key}/payments`,
           {
@@ -139,7 +139,9 @@ describe('The fixture months of the books (e2e)', () => {
             ...p,
           },
           200,
-        ));
+        );
+        const now = await call('get', `/pos/tabs/${key}`);
+        tab = now.tab ?? now;
       }
       const [o] = await sql(
         `SELECT o.id FROM \`order\` o JOIN postab t ON t.id = o.posTabId WHERE t.clientKey = ?`,
@@ -679,12 +681,31 @@ describe('The fixture months of the books (e2e)', () => {
           { mode: 'restaurant', cashRounding: 0.25 },
           200,
         );
-        const table = (
-          await db.execute(
-            `INSERT INTO postable (shopId, outletId, name, seats, updatedAt) VALUES (?, ?, 'T1', 4, NOW(3))`,
-            [shop.shopId, shop.outletId],
-          )
-        ).insertId;
+        const plan = await call(
+          'put',
+          '/pos/plan',
+          {
+            outletId: shop.outletId,
+            floors: [
+              {
+                name: 'Inside',
+                tables: [
+                  {
+                    name: '1',
+                    seats: 4,
+                    shape: 'square',
+                    x: 0,
+                    y: 0,
+                    w: 2,
+                    h: 2,
+                  },
+                ],
+              },
+            ],
+          },
+          200,
+        );
+        const table = plan.floors[0].tables[0].id as number;
         const key = newKey('table');
         await call('post', `/pos/tables/${table}/open`, { key }, 200);
         await call(
@@ -865,7 +886,7 @@ describe('The fixture months of the books (e2e)', () => {
     });
     await moves(
       '29 one more than we thought',
-      () => t.adjust(rose, 1, 'correction'),
+      () => t.adjust(rose, 1, 'recount'),
       {
         stock: 38.8,
         stock_diff: -38.8,
@@ -883,6 +904,8 @@ describe('The fixture months of the books (e2e)', () => {
       '31 a delivery app order',
       async () => {
         const x = await t.order([{ productId: rose, quantity: 1 }]);
+        // Their orders take the stock when they come in.
+        await f.setStatus(shop, x.id, 'confirmed');
         await db.execute(
           `UPDATE \`order\` SET channel = 'deliveroo', paymentStatus = 'paid' WHERE id = ?`,
           [x.id],
