@@ -243,7 +243,7 @@ describe('The fixture months of the books (e2e)', () => {
     };
   }
 
-  it('the flower shop, 47 events', async () => {
+  it('the flower shop, 49 events', async () => {
     const t = await setUp('bm-a', {
       currency: 'AED',
       taxInclusive: 0,
@@ -483,8 +483,9 @@ describe('The fixture months of the books (e2e)', () => {
           orderType: 'pickup',
           outletId: shop.outletId,
           items: [{ productId: rose, quantity: 2 }],
-          discountType: 'fixed',
-          discountValue: 20,
+          orderDiscountType: 'fixed',
+          orderDiscountValue: 20,
+          orderDiscountReason: 'Regular',
         });
         await call('post', `/shop/draft-orders/${d.id}/mark-paid`, {
           method: 'bank_transfer',
@@ -586,6 +587,29 @@ describe('The fixture months of the books (e2e)', () => {
       { gateway: 21.74, sales: -20.71, tax_out: -1.03, cogs: 8, stock: -8 },
     );
     await moves(
+      '15b the website takes 5% its own way',
+      async () => {
+        const d = await f.createDiscount(shop, { value: 5 });
+        await f.storefrontOrder(shop, [{ productId: card, quantity: 1 }], {
+          discountCode: d.code,
+        });
+        const [r] = await sql(
+          `SELECT id FROM \`order\` WHERE shopId = ? ORDER BY id DESC LIMIT 1`,
+          [shop.shopId],
+        );
+        await t.byCard(r.id as number);
+        await t.finish(r.id as number);
+      },
+      {
+        gateway: 20.65,
+        sales: -20.7,
+        discounts: 1.03,
+        tax_out: -0.98,
+        cogs: 8,
+        stock: -8,
+      },
+    );
+    await moves(
       '16 a gift card is sold online',
       async () => {
         await f.storefrontOrder(
@@ -615,8 +639,33 @@ describe('The fixture months of the books (e2e)', () => {
       {
         cash: 21.75,
         cash_diff: -0.01,
+        sales: -20.71,
+        tax_out: -1.03,
+        cogs: 8,
+        stock: -8,
+      },
+    );
+    await moves(
+      '19b the till takes 5%, half a fils up',
+      () =>
+        t.till(
+          [[card, 1]],
+          [{ method: 'card_terminal', amount: 20.64 }],
+          [
+            {
+              key: newKey('step'),
+              type: 'discount',
+              discountKind: 'percent',
+              discountValue: 5,
+              text: 'Regular guest',
+            },
+          ],
+        ),
+      {
+        gateway: 20.64,
         sales: -20.7,
-        tax_out: -1.04,
+        discounts: 1.04,
+        tax_out: -0.98,
         cogs: 8,
         stock: -8,
       },
@@ -800,7 +849,7 @@ describe('The fixture months of the books (e2e)', () => {
           {
             counts: [
               { method: 'cash', counted: 214.75 },
-              { method: 'card_terminal', counted: 173 },
+              { method: 'card_terminal', counted: 193.64 },
             ],
             note: 'Four short',
           },
@@ -1194,27 +1243,27 @@ describe('The fixture months of the books (e2e)', () => {
       cash: 214.75,
       safe: 163,
       bank: 4822.25,
-      gateway: 338.74,
+      gateway: 380.03,
       receivable: 89,
-      stock: 2598.8,
+      stock: 2582.8,
       tax_in: 207.69,
       prepaid: 5000,
       fixed: 34400,
       fixed_loss: -6500,
       payable: -1063.2,
       unbilled: -80,
-      tax_out: -64.07,
+      tax_out: -66.02,
       prepaid_sales: -52.5,
       gift_cards: -50,
       loan: -4550,
       capital: -8000,
       drawings: 300,
       opening: -29125,
-      sales: -1551.41,
+      sales: -1592.82,
       delivery: -10,
-      discounts: 50,
+      discounts: 52.07,
       returns: 260,
-      cogs: 496,
+      cogs: 512,
       waste: 44,
       stock_diff: -38.8,
       price_diff: 30,
@@ -1231,9 +1280,9 @@ describe('The fixture months of the books (e2e)', () => {
     });
     const r = await call('get', `/books/results?from=${start}&to=${today}`);
     expect(r).toMatchObject({
-      income: '1251.41',
-      costs: '2601.95',
-      profit: '-1350.54',
+      income: '1290.75',
+      costs: '2617.95',
+      profit: '-1327.2',
       unknownCost: 0,
     });
     expect(await call('get', '/books/owed-to-you')).toMatchObject({

@@ -38,10 +38,12 @@ Have 10,000 + 200 + 300 + 1,400 + 105 = 12,005. Owe 500 + 400 = 900. The owner's
 | 13 | Order E: 1 rose, paid by card, delivered, comes back, the card refund waits, then it is done | sale: on the way 105, sales -100, tax -5, cost 38.80. Return: returns 100, tax 5, **not delivered yet -105** (owed to the customer), cost -38.80. Done: not delivered yet 105, on the way -105 |
 | 14 | Order F of Mona: 1 lily, paid by card, delivered, comes back as store credit | on the way 63, sales -60, tax -3. Then returns 60, tax 3, store credit -63. Cost 22 and back |
 | 15 | Order G on the website: 1 card, paid by card. The website saves tax 1.03 and total 21.74 | on the way 21.74, tax -1.03, sales -20.71; cost 8, stock -8 |
+| 15b | The same with a code for 5% off. 1.035 is saved as 1.03 by the website: 19.67 + 0.98 tax = 20.65 | on the way 20.65, sales -20.70, discounts 1.03, tax -0.98; cost 8, stock -8 |
 | 16 | A gift card of 50 is sold online, paid by card | on the way 50, gift cards -50. No sale, no tax |
 | 17 | The till opens with 200 | nothing, it is the 200 of the start |
 | 18 | Till, cash: 1 rose | cash in tills 105, sales -100, tax -5; cost 38.80, stock -38.80 |
-| 19 | Till, cash: 1 card. 20.70 + 1.035, half a fils goes up at the till: 21.74, rounded to 21.75 | cash in tills 21.75, cash differences -0.01, sales -20.70, tax -1.04; cost 8, stock -8 |
+| 19 | Till, cash: 1 card. The till saves the same tax 1.03 and total 21.74; cash is rounded to 21.75 | cash in tills 21.75, cash differences -0.01, sales -20.71, tax -1.03; cost 8, stock -8 |
+| 19b | Till, card machine: 1 card with 5% off by staff. Half a fils goes up at the till: 1.035 is 1.04 off, 19.66 + 0.98 tax = 20.64 | on the way 20.64, sales -20.70, discounts 1.04, tax -0.98; cost 8, stock -8 |
 | 20 | Table: 2 roses and 1 lily, 273. Cash 100, card machine 173 | cash in tills 100, on the way 173, sales -260, tax -13; cost 77.60 + 22 = 99.60, stock -99.60 |
 | 21 | Till: 1 rose with the gift card of 50 and 55 cash | gift cards 50, cash in tills 55, sales -100, tax -5; cost 38.80, stock -38.80 |
 | 22 | It comes back: 50 to the card first, 55 cash | returns 100, tax 5, gift cards -50, cash in tills -55; cost -38.80, stock 38.80 |
@@ -79,17 +81,17 @@ Have 10,000 + 200 + 300 + 1,400 + 105 = 12,005. Owe 500 + 400 = 900. The owner's
 | Cash in the shop | 300 + 100 - 42 - 300 + 105 | 163.00 |
 | Cash with riders | 105 - 105 | 0 |
 | Bank | 10,000 - 1,000 + 189 + 200 + 79 + 194.75 - 105 - 6,000 - 2,520 + 4,500 + 100 + 52.50 - 368 - 500 | 4,822.25 |
-| On the way | 220.50 + 63 + 21.74 + 50 + 173 + 10.50 - 200 | 338.74 |
+| On the way | 220.50 + 63 + 21.74 + 20.65 + 50 + 20.64 + 173 + 10.50 - 200 | 380.03 |
 | Delivery apps owe | 105 - 105 | 0 |
 | Customers owe | 189 - 100 | 89.00 |
-| Stock | 41 roses at 38.80 = 1,590.80; 24 lilies at 22 = 528; 58 cards at 8 = 464; 4 ribbons at 4 = 16 | 2,598.80 |
+| Stock | 41 roses at 38.80 = 1,590.80; 24 lilies at 22 = 528; 56 cards at 8 = 448; 4 ribbons at 4 = 16 | 2,582.80 |
 | Tax on what you buy | 81.50 - 2.30 + 1.24 + 0.25 + 5 + 2 + 120 | 207.69 |
 | Paid ahead | 6,000 - 1,000 | 5,000.00 |
 | Things you own | 32,000 + 2,400 | 34,400.00 |
 | Lost value (asset) | -6,000 - 500 | -6,500.00 |
 | Suppliers | -400 - 1,711.50 + 1,000 + 48.30 | -1,063.20 |
 | Not billed yet | the 10 cards | -80.00 |
-| Tax on what you sell | 10.50 + 5 + 9 + 1.03 + 5 + 1.04 + 13 + 5 + 5 + 9 + 0.50 (E, F and 21 went back) | -64.07 |
+| Tax on what you sell | 10.50 + 5 + 9 + 1.03 + 0.98 + 5 + 1.03 + 0.98 + 13 + 5 + 5 + 9 + 0.50 (E, F and 21 went back) | -66.02 |
 | Tax to pay | -500 + 500 | 0 |
 | Paid, not delivered yet | the deposit | -52.50 |
 | Gift cards | -50 + 50 - 50 | -50.00 |
@@ -99,11 +101,11 @@ Have 10,000 + 200 + 300 + 1,400 + 105 = 12,005. Owe 500 + 400 = 900. The owner's
 | Put in by the owner | | -8,000.00 |
 | Taken out by the owner | | 300.00 |
 | Opening balances | -3,105 - 26,000 - 20 | -29,125.00 |
-| Sales | 200 + 100 + 200 + 100 + 60 + 20.71 + 100 + 20.70 + 260 + 100 + 100 + 100 + 180 + 10 | -1,551.41 |
+| Sales | 200 + 100 + 200 + 100 + 60 + 20.71 + 20.70 + 100 + 20.71 + 20.70 + 260 + 100 + 100 + 100 + 180 + 10 | -1,592.82 |
 | Delivery | | -10.00 |
-| Discounts | 20 + 30 | 50.00 |
+| Discounts | 20 + 1.03 + 1.04 + 30 | 52.07 |
 | Returns | 100 + 60 + 100 | 260.00 |
-| Cost of what you sold | 77.60 + 38.80 + 77.60 + 8 + 38.80 + 8 + 99.60 + 38.80 + 38.80 + 66 + 4 | 496.00 |
+| Cost of what you sold | 77.60 + 38.80 + 77.60 + 8 + 8 + 38.80 + 8 + 8 + 99.60 + 38.80 + 38.80 + 66 + 4 | 512.00 |
 | Waste | | 44.00 |
 | Count differences | | -38.80 |
 | Supplier price differences | | 30.00 |
@@ -118,9 +120,9 @@ Have 10,000 + 200 + 300 + 1,400 + 105 = 12,005. Owe 500 + 400 = 900. The owner's
 | Cash differences | 5 - 0.01 + 4 | 8.99 |
 | Exchange differences | | 1.00 |
 
-**Result.** Income 1,551.41 + 10 - 50 - 260 = 1,251.41. Costs 496 + 44 - 38.80 + 30 + 5 + 24.76 + 100 + 1,000 + 367 + 14 + 500 + 50 + 8.99 + 1 = 2,601.95. A loss of 1,350.54.
+**Result.** Income 1,592.82 + 10 - 52.07 - 260 = 1,290.75. Costs 512 + 44 - 38.80 + 30 + 5 + 24.76 + 100 + 1,000 + 367 + 14 + 500 + 50 + 8.99 + 1 = 2,617.95. A loss of 1,327.20.
 
-**Does it add up?** What the shop has: 214.75 + 163 + 4,822.25 + 338.74 + 89 + 2,598.80 + 207.69 + 5,000 + 34,400 - 6,500 = 41,334.23. What it owes: 1,063.20 + 80 + 64.07 + 52.50 + 50 + 4,550 = 5,859.77. The owner's part: 8,000 - 300 + 29,125 - 1,350.54 = 35,474.46. 5,859.77 + 35,474.46 = 41,334.23.
+**Does it add up?** What the shop has: 214.75 + 163 + 4,822.25 + 380.03 + 89 + 2,582.80 + 207.69 + 5,000 + 34,400 - 6,500 = 41,359.52. What it owes: 1,063.20 + 80 + 66.02 + 52.50 + 50 + 4,550 = 5,861.72. The owner's part: 8,000 - 300 + 29,125 - 1,327.20 = 35,497.80. 5,861.72 + 35,497.80 = 41,359.52.
 
 ## A shop in Kuwait (KWD, three decimals, no tax)
 
@@ -153,4 +155,5 @@ Must be: bank 1,000, cash in tills 10, on the way 115.50, customers owe 189, sto
 
 ## Numbers that were changed
 
-None so far.
+- **Event 19, tax -1.04 is -1.03 and sales -20.70 is -20.71.** The rule was read wrongly here. "Half a fils goes up at the till" is how the till takes a percentage off a bill. The tax of an order is saved the same way at the till and on the website. The books use what was saved, so 1.03.
+- **Events 15b and 19b are new.** The change above left the month without an order of each rounding, which is what the two were for. The same 5% off the same card is 1.03 on the website and 1.04 at the till. Every sum these two touch was worked out again by hand.

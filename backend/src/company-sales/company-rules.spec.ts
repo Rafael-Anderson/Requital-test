@@ -140,6 +140,32 @@ describe('company sales rules', () => {
     }
   });
 
+  it('finds the staff discount a custom order did not save', () => {
+    for (const inclusive of [false, true])
+      for (let n = 0; n < 300; n++) {
+        const lines = Array.from({ length: 1 + rnd(3) }, () => ({
+          price: 10 + rnd(200),
+          quantity: 1 + rnd(3),
+          rate: 5,
+        }));
+        const goods = lines.reduce((s, l) => s + l.price * l.quantity, 0);
+        const off = Math.round(goods * (0.1 + rnd(30) / 100));
+        const o = made('AED', inclusive, true, lines, rnd(2) * 10, off);
+        const saved = orderParts(o.order, o.items, inclusive);
+        const lost = orderParts(
+          { ...o.order, discountAmount: null },
+          o.items,
+          inclusive,
+        );
+        // Ten percent off and more cannot be mistaken for the tax of 5%.
+        expect(lost.taxInclusive).toBe(saved.taxInclusive);
+        const sum = (p: typeof saved.parts) =>
+          p.reduce((s, x) => s + x.discount, 0);
+        expect(Math.abs(sum(lost.parts) - off * 100)).toBeLessThanOrEqual(4);
+        expect(total(lost.parts)).toBe(minorOf(o.order.total, 'AED'));
+      }
+  });
+
   it('puts money owed in the right group', () => {
     const today = '2026-03-31';
     expect(ageOf('2026-03-31', today)).toBe('notDue');

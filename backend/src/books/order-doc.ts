@@ -337,6 +337,8 @@ export async function loadOrders(
       Boolean(o.shopInclusive),
     );
     const noTaxSaved = o.taxAmount === null;
+    // The fils the total was rounded by is part of the sale, not a discount.
+    const given = parts.reduce((n, p) => n + p.discount, 0) > 1;
     const eventAt = (name: string) =>
       eventsOf(id).find((e) => e.event === name)?.happenedAt as
         Date | undefined;
@@ -362,8 +364,9 @@ export async function loadOrders(
       parts: parts.map((p) => {
         const item = lines.find((i) => i.id === p.itemId);
         // The discount as it left the price: without the tax that was inside it.
-        const discount =
-          taxInclusive && p.tax && p.net + p.tax
+        const discount = !given
+          ? 0
+          : taxInclusive && p.tax && p.net + p.tax
             ? Math.round((p.discount * p.net) / (p.net + p.tax))
             : p.discount;
         return {
