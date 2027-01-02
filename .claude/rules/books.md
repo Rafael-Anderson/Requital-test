@@ -8,13 +8,15 @@ paths:
 ---
 # Buying, company sales and the books
 
-Plan, tables, posting rules, open questions: `docs/plans/buying-sales-books.md`. How they work: `docs/reference/buying.md`, `docs/reference/company-sales.md`. Off per shop: `buying_plus`, `company_sales`, `books`. With a flag off, a shop's screens, answers and data stay exactly as before.
+Plan, tables, posting rules, open questions: `docs/plans/buying-sales-books.md`. How they work: `docs/reference/buying.md`, `docs/reference/company-sales.md`, `docs/reference/books.md`. Off per shop: `buying_plus`, `company_sales`, `books`. With a flag off, a shop's screens, answers and data stay exactly as before.
 
 - Extend, never copy: one supplier list, one purchase order, one receipt path (`receipt-stock.ts`), one order through `DraftOrdersService.convert`, the till's price lists.
 - The books never block a sale. The source's transaction writes one `bookevent` on its own `conn`; a job posts it. No flag lookup, no pool and no shared row lock inside the source's transaction.
 - One event per (shop, source, source id, event): the unique key counts it once. Do not look first.
 - Post captured amounts. Never recalculate a price, tax or rounding, and never add currencies. Unknown goes to "Needs a look", never to zero.
 - Debit equals credit in the smallest unit, checked inside the transaction. A posted entry is never updated or deleted: reverse it.
+- `DOCS` in `paper-docs.ts` says what the books should show for a paper; the job posts the difference. New kinds of papers go there, never a direct entry.
+- Read orders, stock and shifts first, then insert. An `INSERT ... SELECT` from them locks the till out.
 - Posting rules ask for an account's role, never its code.
 - An unpaid order that was delivered is money owed. Only `paymentStatus = 'paid'` is money received.
 - Selling a gift card is money owed to the customer. Using it, or store credit, settles the bill.

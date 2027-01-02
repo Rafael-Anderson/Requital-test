@@ -72,8 +72,10 @@ const flagged = [];
 for (const file of files) {
   const src = fs.readFileSync(file, "utf8");
   if (!/max-w-/.test(src)) continue;
-  // buying/Frame is the shell of every buying page, company/Frame of company sales: PageShell with its title and tabs.
+  // buying/Frame is the shell of every buying page, company/Frame of company sales,
+  // money/parts' Frame (its default export) of the books: PageShell with its title and tabs.
   if (/from ["']@\/components\/(buying|company)\/Frame["']/.test(src)) continue;
+  if (/import Frame\b[^;]* from ["']@\/components\/money\/parts["']/.test(src)) continue;
   if (/from ["']@\/components\/(ui\/)?(PageShell|StorefrontPageShell)["']/.test(src)) continue;
 
   const rel = path.relative(ROOT, file).replace(/\\/g, "/");

@@ -1,1 +1,0 @@
-import { SHELF } from './paper-docs';

@@ -85,7 +85,7 @@ Known gaps, blockers and decisions the owner has not made yet. Moved from CLAUDE
 
 ## Buying
 
-- Shared freight and customs show the real cost of an item but do not change its saved cost price. That belongs to the average cost in the books (`docs/plans/buying-sales-books.md`).
+- Shared freight and customs show the real cost of an item but do not change its saved cost price. In a shop with the books, the average cost there has them (`docs/reference/books.md`).
 - Reading a photographed bill was tested with made-up answers only, never with a real paper and the live reader.
 - The papers for suppliers (price request, purchase order) are in English only.
 

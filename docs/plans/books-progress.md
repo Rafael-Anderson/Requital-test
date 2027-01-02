@@ -4,18 +4,13 @@ Branch `feat/books`. A new container continues from here without asking. Helpers
 
 ## Done
 - Stage 2 is live (deploy run 53292085407) and reported. Do not report it again.
-- Lost code put back from the session log into `backend/src/books/`, and the links in orders, payments, till, buying and company money. Raw pieces: `docs/plans/books-recovery/` (delete before the PR).
-- `docs/plans/books-fixture-month.md`: every number worked out by hand, before the posting code.
-- Migration `20270225100000_books`.
+- Backend of the books with all tests: `books`, `books-month`, `books-edges`, `books-speed`, `books.spec`, `pos-busy-evening` with the books on.
+- All Money screens, looked at on phone, tablet, desktop, light and dark. `e2e/tests/money.spec.ts`, phone rules in `phone-pages.spec.ts` with `e2e/books-seed.ts`.
+- `docs/reference/books.md`, plan and accountant list.
 
-## Next, in this order (push after each)
-1. Files that were not in the log: `book-core.service.ts`, `book-view.service.ts`, `costs.service.ts`, `ledger.service.ts`, `books.module.ts`; the head and middle of `paper-docs.ts`; the rest of `book-start.service.ts`; the head of `book-check.service.ts`; decorators in `books.dto.ts`.
-2. Flag `books` in `feature-keys.ts`, module in `app.module.ts`, `expenses` folder in `storage/private-uploads.ts`, noon orders, loyalty credit.
-3. Tests: `books.e2e-spec.ts` (each rule), `books-month.e2e-spec.ts` (fixture months), unit tests, isolation, roles, two at once, retries, locks, practice shop, speed.
-4. The four hard cases: two tills with the same credit at once, a card refund that waits, a gift card sold online and used at the till, practice shops kept out.
-5. Busy evening test, times before and after.
-6. Screens (Money area), phone, tablet, desktop. Arabic review texts.
-7. Docs, PR, merge, dry-run, deploy, compare six shops (`before` pictures first), Stage 3 report. Then stop.
+## Next
+1. Wider test files, full lint, builds.
+2. New "before" pictures of the six live shops, PR, five green checks, merge, main green, dry-run, deploy, compare, Stage 3 report. Then STOP: the owner tests Stages 1 to 3 first.
 
 ## Decisions
 - Posting by difference: each paper says what the books should show; the job posts what is missing. A repeat finds nothing to do.
@@ -32,3 +27,7 @@ Branch `feat/books`. A new container continues from here without asking. Helpers
 - Five wrong expectations of the first round: till opening, short till, waiting refund, status of the shared-cost route (200), storefront gift card order (400, still to find out why).
 - A controller or service must never have a method called `then`: Nest awaits it and the app never starts.
 - jest cannot do `await import()`.
+- Busy evening: a deadlock from `INSERT ... SELECT` on the stock ledger. Read first, then insert.
+- 50,000 orders: the history of each order was read without an index. `AuditLog_shopId_entity_idx` is in the migration.
+- A refresh token used twice ends the session: picture scripts carry the cookies on, two tabs at most.
+- Four jest runs at once are twelve workers on four processors. Use one run with `--maxWorkers=4`.

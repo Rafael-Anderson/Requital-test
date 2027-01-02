@@ -78,13 +78,13 @@ Every table has `shopId`, and every foreign id is checked against it. Money is `
 
 **Stage 3, the books**
 
-- `booksetting`: start date, currency, active, the two lock dates, period of the tax return.
-- `bookaccount`: code, name, plain name, type, special role (`cash`, `bank`, `stock`, ...). A posting rule asks for a role, never for a code, so an owner may renumber.
-- `bookjournal`: sales, purchases, bank, cash, cards and gateways, general.
-- `bookevent`: shop, source, source id, event, when it happened, state, tries, problem. Unique on (shop, source, source id, event).
-- `bookentry`: number, date, journal, currency, text, event, what it reverses. `bookline`: account, debit, credit, branch, label, customer, company, supplier, tax class and tax base.
-- `stockvalue`: item, quantity and value per shop, for the average cost, with the last movement it has seen.
-- `expense`, `expensecategory`, `repeatingcost`, `spreadcost`, `asset`, `loan`, `booklabel` with a budget, `bookcheck` for the nightly comparison.
+- `booksetting`: start date, currency, active, opening figures, the two lock dates.
+- `bookaccount`: code, name, type, special role (`cash`, `bank`, `stock`, ...) or cost category. A posting rule asks for a role, never for a code, so an owner may renumber. `bookjournal`: sales, purchases, bank, cash, cards and gateways, general, with the next number.
+- `bookevent`: unique on (shop, source, source id, event). `bookdoc`: what is posted for a paper so far. `bookwork`: one worker per shop.
+- `bookentry` and `bookline`: account, debit, credit, branch, label, customer, company, supplier, staff, tax class.
+- `stockvalue` and `bookstock`: quantity and worth per item, the last movement seen, and what each movement was worth.
+- `bookrate`, `bookchoice` (the answer to "what was this for?"), `bookcheck` (the nightly comparison).
+- `expense`, `repeatingcost`, `spreadcost`, `asset`, `loan`, `loanpayment`, `moneymove`, `booklabel`, `booklabellink`.
 
 **Stage 4, bank**: `moneyaccount`, `bankimport`, `bankline` (unique fingerprint per account), `bankmatch`, `bankrule`, `bankmapping`.
 
@@ -99,19 +99,21 @@ Codes and names can be changed. The plain name is what an owner sees.
 | Code | Name | Role | Kind |
 |---|---|---|---|
 | 1000 | Cash in tills | `cash` | asset |
+| 1005 | Cash in the shop | `safe` | asset |
 | 1010 | Cash with riders | `rider_cash` | asset |
 | 1100 | Bank | `bank` | asset |
 | 1200 | Card and online payments on the way | `gateway` | asset |
 | 1210 | Delivery apps owe you | `marketplace` | asset |
+| 1290 | Money to sort | `to_sort` | asset |
 | 1300 | Customers owe you | `receivable` | asset |
 | 1400 | Stock | `stock` | asset |
-| 1410 | Stock in open orders | `stock_open` | asset |
 | 1500 | VAT on what you buy | `tax_in` | asset |
 | 1600 | Paid ahead | `prepaid` | asset |
 | 1700 | Things you own | `fixed` | asset |
 | 1790 | Lost value of things you own | `fixed_loss` | asset, negative |
 | 2000 | You owe suppliers | `payable` | liability |
 | 2010 | Received, not billed yet | `unbilled` | liability |
+| 2050 | Company card to pay off | `card` | liability |
 | 2100 | VAT on what you sell | `tax_out` | liability |
 | 2190 | VAT to pay | `tax_due` | liability |
 | 2200 | Paid by customers, not delivered yet | `prepaid_sales` | liability |
@@ -135,7 +137,7 @@ Codes and names can be changed. The plain name is what an owner sees.
 | 5030 | Supplier price differences | `price_diff` | cost |
 | 5100 | Card and gateway fees | `gateway_fee` | cost |
 | 5110 | Delivery app commission | `commission` | cost |
-| 5120 | Couriers | `courier` | cost |
+| 5040, 5120 | Packaging, couriers | by category | cost |
 | 6000 to 6900 | Rent, wages, power and water, phone and internet, fuel, marketing, software, licence, insurance, repairs, bank fees, lost value, interest | by category | cost |
 | 6950 | Cash differences and rounding | `cash_diff` | cost |
 | 6960 | Exchange differences | `exchange` | cost |
@@ -168,8 +170,7 @@ Codes and names can be changed. The plain name is what an owner sees.
 | Bill differs in price | not billed yet 300, price difference 12, VAT 15.60 | suppliers 327.60 | after a person confirms |
 | Supplier paid | suppliers 327.60 | bank 327.60 | recorded, never sent |
 | Supplier credit note | suppliers 31.50 | not billed yet or price difference 30, VAT 1.50 | |
-| Stock taken for an order | stock in open orders 60 | stock 60 | average cost at that moment |
-| That order delivered | cost of sales 60 | stock in open orders 60 | |
+| Order delivered | cost of sales 60 | stock 60 | average cost. Until then it is still the shop's stock, on the shelf or not |
 | Waste | waste 10 | stock 10 | reason "damaged" |
 | Count difference | count differences 10 | stock 10 | or the other way round |
 | Deposit invoice paid | bank 105 | not delivered yet 105 | tax on a deposit: see the accountant list |
@@ -183,7 +184,7 @@ Codes and names can be changed. The plain name is what an owner sees.
 
 The full worked month, with every number done by hand, comes with stage 3 in `docs/plans/books-fixture-month.md`.
 
-**How an entry is made.** The transaction that changes the source also inserts a `bookevent` with its own connection, in one statement that writes nothing when the shop has no active books. A job claims the event, reads the source, builds lines, and in one transaction writes the entry, checks that debit equals credit in the smallest unit, and marks the event. A failure stays on the event with a plain reason and is tried again; after five tries it is under "Needs a look". A nightly pass derives the events that should exist from the sources and adds any that are missing, so a forgotten place in the code becomes a line in a list and not a hole in the books.
+**How an entry is made.** See `docs/reference/books.md`. In short: the transaction that changes a paper writes one `bookevent`; a job works out what the books should show for that paper and posts the difference. A nightly pass derives the events that should exist from the sources and adds any that are missing, so a forgotten place in the code becomes a line in a list and not a hole in the books.
 
 **Average cost.** Movements are taken in the order of their id, per shop and item. Receipts add quantity and value; everything else leaves at value divided by quantity. Stock below zero leaves at the last known average and is listed. An item without a known cost is listed and posts nothing for its cost.
 
@@ -200,7 +201,7 @@ Each is one pull request, one deploy, one report.
 - **0. Plan and small fixes.** Done 2026-12-29. This file, the rule file, a hint on the till's discount, rounding of cash to the smallest coin.
 - **1. Buying.** Built 2026-12-29, see `docs/reference/buying.md`. Requests, comparing, prices, agreements, templates, units, suggestions, approval, notes, reversing a receipt, closing short, receiving more, shared costs, bills with file and three-way check, payments with a bank list, supplier score.
 - **2. Company sales.** Companies, quotes and the customer's page, invoicing, repeating orders, money owed, price lists, salespeople, the company's own area.
-- **3. The books.** Accounts, events, posting, opening balances, expenses, spread costs, things you own, loans, labels, locks, nightly check.
+- **3. The books.** Built 2027-01-02, see `docs/reference/books.md`. Accounts, events, posting, opening balances, expenses, spread costs, things you own, loans, labels, locks, nightly check.
 - **4. Bank.** Import, matching, rules, payouts.
 - **5. Tax and e-invoices.** Return helper, checks, e-invoice file and a fake provider.
 - **6. Reports, closing, accountant.** Reports, the money page, closing, the accountant role, exports, the fixture months, speed.
@@ -244,4 +245,10 @@ The list grows with each stage.
 - commission counted on the amount without tax of orders that are paid in full;
 - exchange rates and the day they are taken from;
 - straight-line loss of value and the years to use;
+- what a gift card switched off unused is (we count it as other income), and when;
+- store credit given by hand, and credit for loyalty points: we count both as a discount on the day they are given, without tax;
+- a loss of value that takes whole months, the month of buying included;
+- that the tax of an order stays as it was saved, and the sale takes a difference of one fils;
+- a correction for a locked month: we put it into the first open day;
+- which costs of the owner's card or own money belong in the shop's books;
 - how long everything must be kept.

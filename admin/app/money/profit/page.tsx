@@ -67,7 +67,7 @@ export default function ProfitPage() {
 
   return (
     <Frame title="Profit">
-      <div className="mb-5 grid grid-cols-2 gap-3 md:flex md:flex-wrap md:[&>div]:w-44 md:[&>div:has(input[type=date])]:w-auto">
+      <div className="mb-5 grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 md:flex md:flex-wrap md:[&>div]:w-44 md:[&>div:has(input[type=date])]:w-auto">
         <Period value={period} />
         <BranchSelect value={outletId} onChange={setOutletId} />
         <LabelSelect value={labelId} onChange={setLabelId} none="All" />
