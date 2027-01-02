@@ -410,6 +410,14 @@ describe('The books, hard cases (e2e)', () => {
     await books.run();
     await other.run();
     expect([await books.balances(), await other.balances()]).toEqual(before);
+    for (const id of [theirs.order, MISSING]) {
+      const r = await raw(
+        'get',
+        `/books/labels/link?source=order&sourceId=${id}`,
+        a.adminToken,
+      );
+      expect(r.status).toBe(404);
+    }
     for (const path of ['results', 'accounts', 'entries', 'expenses', 'moves'])
       for (const field of ['outletId', 'labelId']) {
         const [x, y] = [
