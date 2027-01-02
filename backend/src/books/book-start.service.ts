@@ -582,7 +582,7 @@ export class BookStartService {
   private async riderCash(shop: BookShop, at: Date): Promise<number> {
     const rows = await this.db.query<Row[]>(
       `SELECT x.currency, SUM(x.amount) AS n FROM (
-         SELECT s.cashCurrency AS currency, s.cashCollectedAmount AS amount FROM deliveryrunstop s JOIN \`order\` o ON o.id = s.orderId
+         SELECT s.cashCurrency AS currency, s.cashCollectedAmount AS amount FROM deliveryrunstop s JOIN \`order\` o ON o.id = s.orderId AND o.awaitingPayment = 0
           WHERE s.shopId = ? AND s.cashHeld IS NOT NULL AND s.cashCollectedAmount IS NOT NULL AND o.cashCollectedByDriverId IS NOT NULL AND o.cashCollectedAt < ?
          UNION ALL
          SELECT currency, -expected FROM drivercashhandover WHERE shopId = ? AND createdAt < ?) x

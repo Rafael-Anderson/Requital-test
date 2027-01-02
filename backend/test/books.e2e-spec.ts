@@ -13,7 +13,7 @@ jest.setTimeout(240000);
 
 // Double entry from what the shop does, against a real database. Every rule says what it
 // moves: debit is above zero, credit below.
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument */
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-call */
 describe('The books (e2e)', () => {
   let app: INestApplication<App>;
   let db: DatabaseService;
@@ -24,7 +24,6 @@ describe('The books (e2e)', () => {
   let other: ReturnType<typeof booksOf>;
   let today: string;
   let rose: number;
-  let roseItem: number;
   let till: number;
   let shift: number;
   let customer: number;
@@ -183,11 +182,6 @@ describe('The books (e2e)', () => {
 
   describe('orders', () => {
     it('receives stock, sells it, and takes the cost at the average', async () => {
-      const [i] = await sql(
-        `SELECT id FROM ingredient WHERE shadowProductId = ?`,
-        [rose],
-      );
-      if (i) roseItem = i.id as number;
       expect(
         await change(async () => {
           await call('post', '/products/stock/adjust', {
@@ -198,7 +192,6 @@ describe('The books (e2e)', () => {
           });
         }),
       ).toEqual({ stock: 2000, unbilled: -2000 });
-      roseItem = (await f.shadowIngredientId(rose))!;
       const o = await order(2);
       // Placed and not paid: nothing has happened yet for the books.
       expect(await change(() => f.advance(a, o.id, 'confirmed'))).toEqual({});

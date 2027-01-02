@@ -410,7 +410,9 @@ export async function loadOrders(
             0,
             m(o.total) - m(o.giftCardAmount) - m(o.storeCreditAmount),
           );
-    const ways = tabRows.filter((t) => t.kind === 'payment' && TILL[t.method]);
+    const ways = tabRows.filter(
+      (t) => t.kind === 'payment' && TILL[t.method as string],
+    );
     const imported = isMarketplaceChannel(o.channel as string | null)
       ? 'marketplace'
       : o.channel === NOON_ORDER_CHANNEL || o.channel === UDORA_ORDER_CHANNEL
@@ -501,7 +503,8 @@ export async function loadOrders(
         .reduce((n, e) => n + m(e.amount), 0);
       const rest = amount - toGiftCard - toStoreCredit;
       const atTill = tabRows.filter(
-        (t) => t.kind === 'refund' && t.returnId === rid && TILL[t.method],
+        (t) =>
+          t.kind === 'refund' && t.returnId === rid && TILL[t.method as string],
       );
       const note = notesOf(id).find((n) => n.returnId === rid);
       const waits = ['failed', 'retrying'].includes(

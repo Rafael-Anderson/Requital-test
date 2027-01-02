@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return -- untyped supertest JSON */
 import { randomUUID } from 'crypto';
 import type { INestApplication } from '@nestjs/common';
 import type { RowDataPacket } from 'mysql2/promise';

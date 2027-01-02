@@ -162,7 +162,7 @@ export class BookViewService {
            SELECT l.sourceId, MAX(l.companyId) AS companyId, SUM(l.debit) - SUM(l.credit) AS n, DATE_FORMAT(MIN(l.day), '%Y-%m-%d') AS since
              FROM bookline l JOIN bookaccount a ON a.id = l.accountId AND a.role = 'receivable'
             WHERE l.shopId = ? AND l.source = 'order' GROUP BY l.sourceId HAVING n > 0) x
-           JOIN \`order\` o ON o.id = x.sourceId AND o.shopId = ? LEFT JOIN orderunpaidok k ON k.orderId = o.id AND k.shopId = o.shopId
+           JOIN \`order\` o ON o.id = x.sourceId AND o.shopId = ? AND o.awaitingPayment = 0 LEFT JOIN orderunpaidok k ON k.orderId = o.id AND k.shopId = o.shopId
           WHERE x.companyId IS NULL ORDER BY x.since, o.id LIMIT ${MOST}`,
         [shop.id, shop.id],
       ),

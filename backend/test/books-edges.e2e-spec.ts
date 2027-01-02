@@ -15,7 +15,7 @@ jest.setTimeout(240000);
 
 // Where the books can go wrong: two people at once, other shops, practice mode, days that
 // are locked, and papers that cannot be booked yet.
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument */
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-call */
 describe('The books, hard cases (e2e)', () => {
   let app: INestApplication<App>;
   let db: DatabaseService;

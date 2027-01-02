@@ -14,7 +14,7 @@ jest.setTimeout(240000);
 // docs/plans/books-fixture-month.md, event for event. The numbers here are copied from
 // that page, where they were worked out by hand before the code existed. Never change one
 // to make this pass: work it out again there first, and write down why it changed.
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument */
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-call */
 type Moves = Record<string, number>;
 const month = (day: string, n: number) => {
   const [y, m] = day.split('-').map(Number);

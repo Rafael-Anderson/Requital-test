@@ -2,6 +2,8 @@
 # path/from/backend/src.ts#function  reason. See tools/check-unpaid-orders.js.
 abandoned-carts/abandoned-carts.service.ts#findAllForShop  this page is where unpaid online orders are shown
 abandoned-carts/abandoned-carts.service.ts#openCartsOf  this page is where unpaid online orders are shown
+books/book-scan.ts#SCANS  every query starts with ORDER, which says awaitingPayment = 0
+books/book-view.service.ts#papers  the names of papers that are in the books already, and a waiting order never is
 channels/channel-ingestion.service.ts#cancelOrderOfClosedLink  orders of another platform, never paid on our checkout
 channels/channel-orders.service.ts#list  orders of another platform, never paid on our checkout
 channels/channel-orders.service.ts#one  orders of another platform, never paid on our checkout

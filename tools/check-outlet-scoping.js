@@ -45,6 +45,12 @@ const OWNERSHIP_MARKERS = [
 ];
 
 const ALLOWLIST = [
+  // Calls inside the books that only look like methods to this check. The outlet comes from a
+  // row of the same shop: a stock movement, a thing the shop owns, a line of its own entry.
+  // What a person sends goes through CostsService.assertOwn.
+  "books/book-posting.service.ts:stockIn",
+  "books/costs.service.ts:roundMoney",
+  "books/ledger.service.ts:minorOf",
   // Private writers of practice mode. start() took the source outlet from
   // PosAccessService.outlet, and the target outlet is one it has just made itself.
   "pos/practice/pos-practice.service.ts:copyShop",
