@@ -1,0 +1,37 @@
+252-        o.id,
+253-      ]);
+254-      expect(
+255-        await change(() =>
+256:          call('post', `/orders/${o.id}/returns/${r.id}/mark-refunded`, {
+257-            note: 'In their dashboard',
+258-          }),
+259-        ),
+260-      ).toEqual({ prepaid_sales: 105, gateway: -105 });
+261-    });
+262-    });
+263-    let lastItem = 0;
+264-    // The payment service itself is tested elsewhere; here only what it leaves behind.
+265-    const paidByCard = async (id: number, amount: number) => {
+266-      lastItem = (await f.orderItems(id))[0].id as number;
+267-      await db.transaction(async (conn) => {
+268-        const [r] = await conn.query(
+269-          `INSERT INTO paymenttransaction (orderId, gateway, gatewayReference, providerChargeReference, amount, status, currency) VALUES (?, 'stripe', ?, ?, ?, 'paid', 'AED')`,
+270-          [id, `cs_${id}`, `pi_${id}`, amount],
+271-        );
+272-        await conn.query(
+273-          `UPDATE \`order\` SET paymentStatus = 'paid', paidAmount = ? WHERE id = ?`,
+274-          [amount, id],
+275-        );
+276-        await noteForBooks(
+277-          conn,
+278-          a.shopId,
+279-          'order',
+280-          id,
+281-          `paid:${(r as { insertId: number }).insertId}`,
+282-        );
+283-      });
+284-    };
+285-
+286-    it('gives everything back when an order is cancelled', async () => {
+287-      const o = await order(1);
+288-      await paidByCard(o.id, 105);

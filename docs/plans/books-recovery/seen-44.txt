@@ -1,0 +1,68 @@
+src/returns/returns.constants.ts:3:export const RETURN_REASONS = [
+src/returns/returns.constants.ts-4-  'damaged',
+src/returns/returns.constants.ts-5-  'wrong_item',
+src/returns/returns.constants.ts-6-  'changed_mind',
+src/returns/returns.constants.ts-7-  'other',
+src/returns/returns.constants.ts-8-] as const;
+src/returns/returns.constants.ts-9-export type ReturnReason = (typeof RETURN_REASONS)[number];
+src/pos/pos.dto.ts:298:export class PosRefundDto {
+src/pos/pos.dto.ts-299-  @Matches(KEY_SHAPE)
+src/pos/pos.dto.ts-300-  key: string;
+src/pos/pos.dto.ts-301-
+src/pos/pos.dto.ts-302-  @IsArray()
+src/pos/pos.dto.ts-303-  @ArrayMinSize(1)
+src/pos/pos.dto.ts-304-  @ArrayMaxSize(100)
+src/pos/pos.dto.ts-305-  @ValidateNested({ each: true })
+src/pos/pos.dto.ts-306-  @Type(() => PosRefundItemDto)
+src/pos/pos.dto.ts-307-  items: PosRefundItemDto[];
+src/pos/pos.dto.ts-308-
+src/pos/pos.dto.ts-309-  @IsIn(RETURN_REASONS)
+src/pos/pos.dto.ts-310-  reason: (typeof RETURN_REASONS)[number];
+src/pos/pos.dto.ts-311-
+src/pos/pos.dto.ts-312-  // For what was paid with money. A gift card or store credit gets its own part back.
+src/pos/pos.dto.ts-313-  @IsIn(REFUND_WAYS)
+src/pos/pos.dto.ts-314-  method: (typeof REFUND_WAYS)[number];
+src/pos/pos.dto.ts-315-
+src/pos/pos.dto.ts-316-  // The open till the money comes out of.
+src/pos/pos.dto.ts-317-  @IsInt()
+src/pos/pos.dto.ts-318-  @IsPositive()
+src/pos/pos.dto.ts-319-  shiftId: number;
+src/pos/pos.dto.ts-320-
+src/pos/pos.dto.ts-321-  @IsOptional()
+src/pos/pos.dto.ts-322-  @IsBoolean()
+src/pos/pos.dto.ts-323-  restock?: boolean;
+src/pos/pos.dto.ts-324-}
+src/pos/pos.dto.ts-325-
+src/pos/pos.dto.ts-326-export class PosSettingsDto {
+src/pos/pos.dto.ts-327-  @IsOptional()
+src/pos/pos.dto.ts-328-  @IsIn(POS_MODES)
+  list(@CurrentUser() ctx: TenantContext, @Query() query: SalesQueryDto) {
+    return this.sales.list(ctx, query);
+  }
+
+  @Get('sales/:key')
+  sale(@CurrentUser() ctx: TenantContext, @Param('key') key: string) {
+    return this.sales.one(ctx, key);
+  }
+
+  @HttpCode(200)
+  @Post('sales/:key/refund')
+  refund(
+    @CurrentUser() ctx: TenantContext,
+    @Param('key') key: string,
+    @Body() dto: PosRefundDto,
+  ) {
+    return this.payments.refund(ctx, key, dto);
+  }
+
+  @Roles(...WITH_WAITER)
+  @Get('tills')
+  tills(@CurrentUser() ctx: TenantContext, @Query() query: OutletQueryDto) {
+    return this.shifts.tills(ctx, query.outletId);
+  }
+
+  @Roles('admin', 'manager', 'branch')
+src/pos/pos-catalogue.service.ts:49:        WHERE shopId = ? AND status = 'Available' AND isGiftCard = 0 AND systemRole IS NULL${only ? ` AND id IN (${only.map(() => '?').join(', ')})` : ''}
+src/pos/pos-choices.service.ts:260:        WHERE p.shopId = ? AND p.isGiftCard = 0 AND p.systemRole IS NULL AND p.id IN (${ids.map(() => '?').join(', ')})`,
+src/pos/pos-price-lists.service.ts:245:              WHERE p.shopId = ? AND p.isGiftCard = 0 AND p.systemRole IS NULL AND p.id IN (${marks(products)})`,
+src/pos/pos-tabs.service.ts:544:        r.product.isGiftCard ||

@@ -1,0 +1,967 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Header,
+  HttpCode,
+  Param,
+  ParseIntPipe,
+  Post,
+  Put,
+  Query,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { createImageUploadOptions } from '../common/image-upload.config';
+import type { TenantContext } from '../common/tenant-context';
+import { BookStartService } from './book-start.service';
+import { BookViewService } from './book-view.service';
+import {
+  AccountDto,
+  AssetDto,
+  ChoiceDto,
+  CostOfItemDto,
+  EntryDto,
+  ExpenseDto,
+  LabelDto,
+  LabelLinkDto,
+  ListDto,
+  LoanDto,
+  LoanPaymentDto,
+  LockDto,
+  MoveDto,
+  OpeningDto,
+  PaidBackDto,
+  RateDto,
+  ReasonDto,
+  RepeatingDto,
+  ReverseDto,
+  SellAssetDto,
+  SpreadDto,
+  StartDto,
+  StartDayDto,
+} from './books.dto';
+import { CostsService } from './costs.service';
+import { LedgerService } from './ledger.service';
+
+// The money of the whole shop, so nobody who only sees one branch comes in here.
+@Roles('admin', 'manager')
+@Controller('books')
+export class BooksController {
+  constructor(
+    private readonly startOf: BookStartService,
+    private readonly view: BookViewService,
+    private readonly costs: CostsService,
+    private readonly ledger: LedgerService,
+  ) {}
+
+  // ---- the start ----
+
+  @Get('state')
+  state(@CurrentUser() ctx: TenantContext) {
+    return this.startOf.state(ctx);
+  }
+
+  @Roles('admin')
+  @Get('start/suggest')
+  suggest(@CurrentUser() ctx: TenantContext, @Query() q: StartDayDto) {
+    return this.startOf.suggest(ctx, q.startDate);
+  }
+
+  @Roles('admin')
+  @HttpCode(200)
+  @Post('start/preview')
+  preview(@CurrentUser() ctx: TenantContext, @Body() dto: OpeningDto) {
+    return this.startOf.preview(ctx, dto);
+  }
+
+  @Roles('admin')
+  @HttpCode(200)
+  @Post('start')
+  start(@CurrentUser() ctx: TenantContext, @Body() dto: StartDto) {
+    return this.startOf.start(ctx, dto);
+  }
+
+  @Roles('admin')
+  @Put('opening')
+  opening(@CurrentUser() ctx: TenantContext, @Body() dto: OpeningDto) {
+    return this.startOf.change(ctx, dto);
+  }
+
+  // ---- what the books say ----
+
+  @Get('overview')
+  overview(@CurrentUser() ctx: TenantContext) {
+    return this.view.overview(ctx);
+  }
+
+  @Get('owed-to-you')
+  owedToYou(@CurrentUser() ctx: TenantContext) {
+    return this.view.owedToYou(ctx);
+  }
+
+  @Get('you-owe')
+  youOwe(@CurrentUser() ctx: TenantContext) {
+    return this.view.youOwe(ctx);
+  }
+
+  @Get('results')
+  results(@CurrentUser() ctx: TenantContext, @Query() q: ListDto) {
+    return this.view.results(ctx, q);
+  }
+
+  @Get('look')
+  look(@CurrentUser() ctx: TenantContext) {
+    return this.view.look(ctx);
+  }
+
+  @HttpCode(200)
+  @Post('look/:id/again')
+  tryAgain(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.ledger.tryAgain(ctx, id);
+  }
+
+  @HttpCode(200)
+  @Post('look/answer')
+  choose(@CurrentUser() ctx: TenantContext, @Body() dto: ChoiceDto) {
+    return this.ledger.choose(ctx, dto);
+  }
+
+  @HttpCode(200)
+  @Post('look/cost')
+  setCost(@CurrentUser() ctx: TenantContext, @Body() dto: CostOfItemDto) {
+    return this.ledger.setCost(ctx, dto);
+  }
+
+  @HttpCode(200)
+  @Post('look/stock/:ingredientId')
+  fixStock(
+    @CurrentUser() ctx: TenantContext,
+    @Param('ingredientId', ParseIntPipe) id: number,
+  ) {
+    return this.ledger.fixStock(ctx, id);
+  }
+
+  // ---- expenses ----
+
+  @Get('expenses')
+  expenses(@CurrentUser() ctx: TenantContext, @Query() q: ListDto) {
+    return this.costs.expenses(ctx, q);
+  }
+
+  @Post('expenses')
+  addExpense(@CurrentUser() ctx: TenantContext, @Body() dto: ExpenseDto) {
+    return this.costs.addExpense(ctx, dto);
+  }
+
+  @Get('expenses/:id')
+  expense(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.costs.expense(ctx, id);
+  }
+
+  @HttpCode(200)
+  @Post('expenses/:id/confirm')
+  confirmExpense(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ExpenseDto,
+  ) {
+    return this.costs.confirmExpense(ctx, id, dto);
+  }
+
+  @HttpCode(200)
+  @Post('expenses/:id/paid-back')
+  paidBack(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: PaidBackDto,
+  ) {
+    return this.costs.paidBack(ctx, id, dto);
+  }
+
+  @HttpCode(200)
+  @Post('expenses/:id/take-back')
+  voidExpense(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ReasonDto,
+  ) {
+    return this.costs.voidRow(ctx, 'expense', 'expense', id, dto.reason);
+  }
+
+  @HttpCode(200)
+  @Post('expenses/:id/file')
+  @UseInterceptors(FileInterceptor('file', createImageUploadOptions()))
+  saveFile(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @UploadedFile() file?: Express.Multer.File,
+  ) {
+    if (!file) throw new BadRequestException('Choose a file');
+    return this.costs.saveFile(ctx, id, file);
+  }
+
+  // Behind the staff sign-in, never cached, never opened as a page of its own.
+  @Get('expenses/:id/file')
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @Header('Content-Security-Policy', "default-src 'none'; sandbox")
+  @Header('Cross-Origin-Resource-Policy', 'same-site')
+  async file(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    const f = await this.costs.file(ctx, id);
+    return new StreamableFile(f.bytes, { type: f.type });
+  }
+
+  @Get('repeating')
+  repeating(@CurrentUser() ctx: TenantContext) {
+    return this.costs.repeating(ctx);
+  }
+
+  @Post('repeating')
+  addRepeating(@CurrentUser() ctx: TenantContext, @Body() dto: RepeatingDto) {
+    return this.costs.addRepeating(ctx, dto);
+  }
+
+  @HttpCode(200)
+  @Post('repeating/:id/stop')
+  stopRepeating(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.costs.stopRepeating(ctx, id);
+  }
+
+  // ---- over months, things you own, loans ----
+
+  @Get('spread')
+  spreads(@CurrentUser() ctx: TenantContext) {
+    return this.costs.spreads(ctx);
+  }
+
+  @Post('spread')
+  addSpread(@CurrentUser() ctx: TenantContext, @Body() dto: SpreadDto) {
+    return this.costs.addSpread(ctx, dto);
+  }
+
+  @HttpCode(200)
+  @Post('spread/:id/take-back')
+  voidSpread(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.costs.voidRow(ctx, 'spreadcost', 'spread', id, null);
+  }
+
+  @Get('assets')
+  assets(@CurrentUser() ctx: TenantContext) {
+    return this.costs.assets(ctx);
+  }
+
+  @Post('assets')
+  addAsset(@CurrentUser() ctx: TenantContext, @Body() dto: AssetDto) {
+    return this.costs.addAsset(ctx, dto);
+  }
+
+  @HttpCode(200)
+  @Post('assets/:id/sell')
+  sellAsset(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: SellAssetDto,
+  ) {
+    return this.costs.sellAsset(ctx, id, dto);
+  }
+
+  @HttpCode(200)
+  @Post('assets/:id/take-back')
+  voidAsset(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.costs.voidRow(ctx, 'asset', 'asset', id, null);
+  }
+
+  @Get('loans')
+  loans(@CurrentUser() ctx: TenantContext) {
+    return this.costs.loans(ctx);
+  }
+
+  @Post('loans')
+  addLoan(@CurrentUser() ctx: TenantContext, @Body() dto: LoanDto) {
+    return this.costs.addLoan(ctx, dto);
+  }
+
+  @Post('loans/:id/payments')
+  payLoan(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: LoanPaymentDto,
+  ) {
+    return this.costs.payLoan(ctx, id, dto);
+  }
+
+  @HttpCode(200)
+  @Post('loans/:id/take-back')
+  voidLoan(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.costs.voidLoan(ctx, id);
+  }
+
+  @HttpCode(200)
+  @Post('loan-payments/:id/take-back')
+  voidLoanPayment(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.costs.voidRow(ctx, 'loanpayment', 'loanpayment', id, null);
+  }
+
+  // ---- money that moved ----
+
+  @Get('moves')
+  moves(@CurrentUser() ctx: TenantContext, @Query() q: ListDto) {
+    return this.ledger.moves(ctx, q);
+  }
+
+  @Post('moves')
+  addMove(@CurrentUser() ctx: TenantContext, @Body() dto: MoveDto) {
+    return this.ledger.addMove(ctx, dto);
+  }
+
+  @HttpCode(200)
+  @Post('moves/:id/take-back')
+  voidMove(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ReasonDto,
+  ) {
+    return this.costs.voidRow(ctx, 'moneymove', 'moneymove', id, dto.reason);
+  }
+
+  // ---- labels ----
+
+  @Get('labels')
+  labels(@CurrentUser() ctx: TenantContext) {
+    return this.ledger.labels(ctx);
+  }
+
+  @Post('labels')
+  addLabel(@CurrentUser() ctx: TenantContext, @Body() dto: LabelDto) {
+    return this.ledger.saveLabel(ctx, dto);
+  }
+
+  @HttpCode(200)
+  @Post('labels/link')
+  linkLabel(@CurrentUser() ctx: TenantContext, @Body() dto: LabelLinkDto) {
+    return this.ledger.linkLabel(ctx, dto);
+  }
+
+  @Put('labels/:id')
+  saveLabel(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: LabelDto,
+  ) {
+    return this.ledger.saveLabel(ctx, dto, id);
+  }
+
+  @Delete('labels/:id')
+  archiveLabel(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.ledger.archiveLabel(ctx, id);
+  }
+
+  // ---- for the accountant ----
+
+  @Get('accounts')
+  accounts(@CurrentUser() ctx: TenantContext, @Query() q: ListDto) {
+    return this.view.accounts(ctx, q);
+  }
+
+  @Roles('admin')
+  @Post('accounts')
+  addAccount(@CurrentUser() ctx: TenantContext, @Body() dto: AccountDto) {
+    return this.ledger.saveAccount(ctx, dto);
+  }
+
+  @Roles('admin')
+  @Put('accounts/:id')
+  saveAccount(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: AccountDto,
+  ) {
+    return this.ledger.saveAccount(ctx, dto, id);
+  }
+
+  @Get('entries')
+  entries(@CurrentUser() ctx: TenantContext, @Query() q: ListDto) {
+    return this.view.entries(ctx, q);
+  }
+
+  @Get('entries/:id')
+  entry(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.view.entry(ctx, id);
+  }
+
+  @Roles('admin')
+  @Post('entries')
+  addEntry(@CurrentUser() ctx: TenantContext, @Body() dto: EntryDto) {
+    return this.ledger.addEntry(ctx, dto);
+  }
+
+  @Roles('admin')
+  @Post('entries/:id/reverse')
+  reverse(
+    @CurrentUser() ctx: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ReverseDto,
+  ) {
+    return this.ledger.reverse(ctx, id, dto);
+  }
+
+  @Get('rates')
+  rates(@CurrentUser() ctx: TenantContext) {
+    return this.ledger.rates(ctx);
+  }
+
+  @Roles('admin')
+  @Post('rates')
+  saveRate(@CurrentUser() ctx: TenantContext, @Body() dto: RateDto) {
+    return this.ledger.saveRate(ctx, dto);
+  }
+
+  @Roles('admin')
+  @HttpCode(200)
+  @Post('lock')
+  lock(@CurrentUser() ctx: TenantContext, @Body() dto: LockDto) {
+    return this.ledger.lock(ctx, dto);
+  }
+}
+import type { Role } from './book-accounts';
+
+// Entries are worked out in whole numbers of the smallest unit (fils), so nothing is ever
+// rounded while adding. A line is one signed number: above zero is debit, below is credit.
+
+export interface Tags {
+  outletId?: number | null;
+  labelId?: number | null;
+  detail?: string | null;
+  customerId?: number | null;
+  companyId?: number | null;
+  supplierId?: number | null;
+  taxKind?: string | null;
+  taxRate?: number | null;
+}
+
+// Where a line goes: a role, an expense category, or an account a person chose.
+export type Target = Role | `cat:${string}` | `acc:${number}`;
+
+export interface Line extends Tags {
+  to: Target;
+  // Smallest units: debit above zero, credit below.
+  amount: number;
+  // For a paper in another currency: this line was in the books at another rate already.
+  rate?: number;
+}
+
+// Something a person has to answer or put right. The text is shown to them.
+export class BookProblem extends Error {}
+
+const TAGS: (keyof Tags)[] = [
+  'outletId',
+  'labelId',
+  'detail',
+  'customerId',
+  'companyId',
+  'supplierId',
+  'taxKind',
+  'taxRate',
+];
+
+export const keyOf = (l: Pick<Line, 'to' | 'rate'> & Tags) =>
+  [l.to, l.rate ?? '', ...TAGS.map((t) => l[t] ?? '')].join('|');
+
+export const totalOf = (lines: Pick<Line, 'amount'>[]) =>
+  lines.reduce((sum, l) => sum + l.amount, 0);
+
+// Lines for the same account and tags become one. Nothing is left of a zero.
+export function merge(lines: Line[]): Line[] {
+  const by = new Map<string, Line>();
+  for (const l of lines) {
+    const k = keyOf(l);
+    const have = by.get(k);
+    if (have) have.amount += l.amount;
+    else by.set(k, { ...l });
+  }
+  return [...by.values()].filter((l) => l.amount !== 0);
+}
+
+// What has to be posted so that `posted` becomes `wanted`. This is how every document gets
+// into the books: a repeated event finds nothing to do, and a change or a cancelled paper
+// is a new entry for exactly the difference.
+export const difference = (wanted: Line[], posted: Line[]): Line[] =>
+  merge([...wanted, ...posted.map((l) => ({ ...l, amount: -l.amount }))]);
+
+// In the currency of the books. What the rounding leaves goes to exchange differences, so
+// the entry still adds up to zero.
+export function convert(
+  lines: Line[],
+  // One unit of the paper's currency, and how many of the smallest units each side has.
+  rate: number,
+  units = 1,
+): Line[] {
+  if (rate * units === 1 && lines.every((l) => l.rate === undefined))
+    return lines;
+  const out = lines.map(({ rate: own, ...l }) => ({
+    ...l,
+    amount: Math.round(l.amount * (own ?? rate) * units),
+  }));
+  const left = totalOf(out);
+  if (left !== 0) out.push({ to: 'exchange', amount: -left });
+  return merge(out);
+}
+
+// Splits an amount by weight without losing a unit.
+export function shareOut(amount: number, weights: number[]): number[] {
+  const sum = weights.reduce((a, b) => a + Math.abs(b), 0);
+  if (!weights.length) return [];
+  if (sum === 0) return weights.map((_, i) => (i === 0 ? amount : 0));
+  const sign = amount < 0 ? -1 : 1;
+  const whole = Math.abs(amount);
+  const exact = weights.map((w) => (whole * Math.abs(w)) / sum);
+  const out = exact.map(Math.floor);
+  let left = whole - out.reduce((a, b) => a + b, 0);
+  const order = exact
+    .map((x, i) => ({ i, rest: x - Math.floor(x) }))
+    .sort((a, b) => b.rest - a.rest || a.i - b.i);
+  for (const { i } of order) {
+    if (left <= 0) break;
+    out[i] += 1;
+    left -= 1;
+  }
+  return out.map((x) => x * sign);
+}
+
+// ---- days and months, as text ----
+
+export const lastDayOfMonth = (month: string) => {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+};
+
+export const addMonths = (month: string, n: number) => {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
+};
+
+export const nextDay = (day: string) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+
+// How many whole months of a schedule are over on this day.
+export function monthsDone(
+  firstMonth: string,
+  months: number,
+  day: string,
+): number {
+  let n = 0;
+  while (n < months && lastDayOfMonth(addMonths(firstMonth, n)) <= day) n += 1;
+  return n;
+}
+
+// The first `done` of `months` equal parts. The last one takes what is left.
+export const straightLine = (total: number, months: number, done: number) =>
+  done >= months ? total : Math.floor((total * done) / months);
+// What stock is worth, at average cost. Whole numbers of fils and of pieces, no database.
+
+export interface StockState {
+  // On the shelf and in open orders together. `unknown` of them have no known cost.
+  quantity: number;
+  unknown: number;
+  // Smallest units, of the pieces whose cost is known.
+  value: number;
+  // Smallest units for one piece, not rounded. NULL: never had a cost.
+  average: number | null;
+}
+
+export interface StockStep {
+  // What this change is worth. NULL: the cost is not known.
+  value: number | null;
+  // How many of the moved pieces have no known cost.
+  unknown: number;
+  // Goods that were sold before they were booked in and turned out dearer or cheaper.
+  late: number;
+}
+
+export const emptyStock = (): StockState => ({
+  quantity: 0,
+  unknown: 0,
+  value: 0,
+  average: null,
+});
+
+// Goods in (or a receipt taken back, below zero) at a cost somebody wrote down.
+export function stockIn(
+  s: StockState,
+  quantity: number,
+  value: number | null,
+): { next: StockState; step: StockStep } {
+  if (value === null) {
+    const unit = s.average;
+    // An item that has a cost keeps it.
+    if (unit !== null) return stockIn(s, quantity, Math.round(unit * quantity));
+    return {
+      next: {
+        ...s,
+        quantity: s.quantity + quantity,
+        unknown: s.unknown + quantity,
+      },
+      step: { value: null, unknown: quantity, late: 0 },
+    };
+  }
+  const known = s.quantity - s.unknown;
+  const nextKnown = known + quantity;
+  let worth = s.value + value;
+  let late = 0;
+  let average = s.average;
+  if (quantity > 0 && known < 0) {
+    const unit = value / quantity;
+    const right =
+      nextKnown > 0
+        ? Math.round(unit * nextKnown)
+        : Math.round((s.average ?? unit) * nextKnown);
+    late = worth - right;
+    worth = right;
+  }
+  if (nextKnown === 0) {
+    late += worth;
+    worth = 0;
+    if (quantity > 0) average = value / quantity;
+  } else if (nextKnown > 0 && worth >= 0) average = worth / nextKnown;
+  return {
+    next: {
+      quantity: s.quantity + quantity,
+      unknown: s.unknown,
+      value: worth,
+      average,
+    },
+    step: { value, unknown: 0, late },
+  };
+}
+
+// Goods out, at the average of this moment. `quantity` is above zero.
+export function stockOut(
+  s: StockState,
+  quantity: number,
+): { next: StockState; step: StockStep } {
+  const known = s.quantity - s.unknown;
+  // Pieces with a cost go first, then those without. Below zero counts at the last average.
+  const fromKnown = Math.min(quantity, Math.max(known, 0));
+  const fromUnknown = Math.min(quantity - fromKnown, Math.max(s.unknown, 0));
+  const below = quantity - fromKnown - fromUnknown;
+  if (s.average === null)
+    return {
+      next: {
+        ...s,
+        quantity: s.quantity - quantity,
+        unknown: s.unknown - quantity,
+      },
+      step: { value: null, unknown: quantity, late: 0 },
+    };
+  const taken =
+    (fromKnown === known && fromKnown > 0
+      ? s.value
+      : Math.round(s.average * fromKnown)) + Math.round(s.average * below);
+  return {
+    next: {
+      quantity: s.quantity - quantity,
+      unknown: s.unknown - fromUnknown,
+      value: s.value - taken,
+      average: s.average,
+    },
+    step: {
+      value: fromUnknown === quantity ? null : -taken,
+      unknown: fromUnknown,
+      late: 0,
+    },
+  };
+}
+// The accounts a shop starts with. Codes and names can be changed by the shop; the rules
+// only ever ask for a role or a category.
+
+export type AccountType = 'asset' | 'liability' | 'equity' | 'income' | 'cost';
+
+export interface AccountSeed {
+  code: string;
+  name: string;
+  type: AccountType;
+  role?: Role;
+  category?: string;
+}
+
+export const ROLES = [
+  'cash',
+  'safe',
+  'rider_cash',
+  'bank',
+  'card',
+  'gateway',
+  'marketplace',
+  'to_sort',
+  'receivable',
+  'stock',
+  'tax_in',
+  'prepaid',
+  'fixed',
+  'fixed_loss',
+  'payable',
+  'unbilled',
+  'tax_out',
+  'tax_due',
+  'prepaid_sales',
+  'gift_cards',
+  'store_credit',
+  'staff',
+  'loan',
+  'capital',
+  'drawings',
+  'retained',
+  'opening',
+  'sales',
+  'delivery',
+  'service',
+  'discounts',
+  'returns',
+  'other_income',
+  'cogs',
+  'waste',
+  'stock_diff',
+  'price_diff',
+  'gateway_fee',
+  'commission',
+  'cash_diff',
+  'exchange',
+  'lost_value',
+  'interest',
+] as const;
+export type Role = (typeof ROLES)[number];
+
+export const ACCOUNTS: AccountSeed[] = [
+  { code: '1000', name: 'Cash in tills', type: 'asset', role: 'cash' },
+  { code: '1005', name: 'Cash in the shop', type: 'asset', role: 'safe' },
+  { code: '1010', name: 'Cash with riders', type: 'asset', role: 'rider_cash' },
+  { code: '1100', name: 'Bank', type: 'asset', role: 'bank' },
+  {
+    code: '1200',
+    name: 'Card and online payments on the way',
+    type: 'asset',
+    role: 'gateway',
+  },
+  {
+    code: '1210',
+    name: 'Delivery apps owe you',
+    type: 'asset',
+    role: 'marketplace',
+  },
+  { code: '1290', name: 'Money to sort', type: 'asset', role: 'to_sort' },
+  {
+    code: '1300',
+    name: 'Customers owe you',
+    type: 'asset',
+    role: 'receivable',
+  },
+  { code: '1400', name: 'Stock', type: 'asset', role: 'stock' },
+  { code: '1500', name: 'VAT on what you buy', type: 'asset', role: 'tax_in' },
+  { code: '1600', name: 'Paid ahead', type: 'asset', role: 'prepaid' },
+  { code: '1700', name: 'Things you own', type: 'asset', role: 'fixed' },
+  {
+    code: '1790',
+    name: 'Lost value of things you own',
+    type: 'asset',
+    role: 'fixed_loss',
+  },
+  {
+    code: '2000',
+    name: 'You owe suppliers',
+    type: 'liability',
+    role: 'payable',
+  },
+  {
+    code: '2010',
+    name: 'Received, not billed yet',
+    type: 'liability',
+    role: 'unbilled',
+  },
+  {
+    code: '2050',
+    name: 'Company card to pay off',
+    type: 'liability',
+    role: 'card',
+  },
+  {
+    code: '2100',
+    name: 'VAT on what you sell',
+    type: 'liability',
+    role: 'tax_out',
+  },
+  { code: '2190', name: 'VAT to pay', type: 'liability', role: 'tax_due' },
+  {
+    code: '2200',
+    name: 'Paid by customers, not delivered yet',
+    type: 'liability',
+    role: 'prepaid_sales',
+  },
+  {
+    code: '2210',
+    name: 'Gift cards not used yet',
+    type: 'liability',
+    role: 'gift_cards',
+  },
+  {
+    code: '2220',
+    name: 'Store credit not used yet',
+    type: 'liability',
+    role: 'store_credit',
+  },
+  { code: '2300', name: 'You owe staff', type: 'liability', role: 'staff' },
+  { code: '2400', name: 'Loans', type: 'liability', role: 'loan' },
+  {
+    code: '3000',
+    name: 'Money put in by the owner',
+    type: 'equity',
+    role: 'capital',
+  },
+  {
+    code: '3100',
+    name: 'Money taken out by the owner',
+    type: 'equity',
+    role: 'drawings',
+  },
+  {
+    code: '3200',
+    name: 'Profit of earlier years',
+    type: 'equity',
+    role: 'retained',
+  },
+  { code: '3900', name: 'Opening balances', type: 'equity', role: 'opening' },
+  { code: '4000', name: 'Sales', type: 'income', role: 'sales' },
+  { code: '4010', name: 'Delivery fees', type: 'income', role: 'delivery' },
+  { code: '4020', name: 'Service charge', type: 'income', role: 'service' },
+  { code: '4100', name: 'Discounts given', type: 'income', role: 'discounts' },
+  { code: '4110', name: 'Returns', type: 'income', role: 'returns' },
+  { code: '4900', name: 'Other income', type: 'income', role: 'other_income' },
+  { code: '5000', name: 'Cost of what you sold', type: 'cost', role: 'cogs' },
+  { code: '5010', name: 'Waste', type: 'cost', role: 'waste' },
+  {
+    code: '5020',
+    name: 'Stock count differences',
+    type: 'cost',
+    role: 'stock_diff',
+  },
+  {
+    code: '5030',
+    name: 'Supplier price differences',
+    type: 'cost',
+    role: 'price_diff',
+  },
+  { code: '5040', name: 'Packaging', type: 'cost', category: 'packaging' },
+  { code: '5050', name: 'Freight', type: 'cost', category: 'freight' },
+  { code: '5060', name: 'Customs', type: 'cost', category: 'customs' },
+  {
+    code: '5100',
+    name: 'Card and gateway fees',
+    type: 'cost',
+    role: 'gateway_fee',
+  },
+  {
+    code: '5110',
+    name: 'Delivery app commission',
+    type: 'cost',
+    role: 'commission',
+  },
+  { code: '5120', name: 'Couriers', type: 'cost', category: 'delivery' },
+  { code: '6000', name: 'Rent', type: 'cost', category: 'rent' },
+  { code: '6100', name: 'Wages', type: 'cost', category: 'wages' },
+  {
+    code: '6200',
+    name: 'Power and water',
+    type: 'cost',
+    category: 'utilities',
+  },
+  {
+    code: '6250',
+    name: 'Phone and internet',
+    type: 'cost',
+    category: 'phone',
+  },
+  { code: '6300', name: 'Fuel', type: 'cost', category: 'fuel' },
+  { code: '6350', name: 'Marketing', type: 'cost', category: 'marketing' },
+  { code: '6400', name: 'Software', type: 'cost', category: 'software' },
+  {
+    code: '6450',
+    name: 'Licences and fees',
+    type: 'cost',
+    category: 'licence',
+  },
+  { code: '6500', name: 'Insurance', type: 'cost', category: 'insurance' },
+  { code: '6550', name: 'Repairs', type: 'cost', category: 'repairs' },
+  { code: '6600', name: 'Bank fees', type: 'cost', category: 'bank_fees' },
+  {
+    code: '6700',
+    name: 'Lost value of things you own',
+    type: 'cost',
+    role: 'lost_value',
+  },
+  { code: '6750', name: 'Interest', type: 'cost', role: 'interest' },
+  { code: '6900', name: 'Other costs', type: 'cost', category: 'other' },
+  {
+    code: '6950',
+    name: 'Cash differences and rounding',
+    type: 'cost',
+    role: 'cash_diff',
+  },
+  {
+    code: '6960',
+    name: 'Exchange differences',
+    type: 'cost',
+    role: 'exchange',
+  },
+];
+
+export const CATEGORIES = ACCOUNTS.flatMap((a) =>
+  a.category ? [a.category] : [],
+);
+
+export const JOURNALS = [
+  { journal: 'sales', prefix: 'S', name: 'Sales' },
+  { journal: 'purchases', prefix: 'P', name: 'Purchases' },
+  { journal: 'bank', prefix: 'B', name: 'Bank' },
+  { journal: 'cash', prefix: 'C', name: 'Cash' },
+  { journal: 'cards', prefix: 'O', name: 'Cards and online' },
+  { journal: 'general', prefix: 'G', name: 'General' },
+] as const;
+export type Journal = (typeof JOURNALS)[number]['journal'];

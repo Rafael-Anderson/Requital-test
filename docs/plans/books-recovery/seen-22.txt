@@ -1,0 +1,74 @@
+<persisted-output>
+Output too large (44KB). Full output saved to: /root/.claude/projects/-home-user-Requital-test/d511f0d4-9f7d-5fa6-ac92-73a82e979e71/tool-results/bkuo2u06a.txt
+
+Preview (first 2KB):
+import { Injectable } from '@nestjs/common';
+import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
+import { minorUnitFactor } from '../common/currency-minor-units';
+import type { Exec } from '../company-sales/company-core.service';
+import { minorOf } from '../company-sales/company-rules';
+import { PLATFORM_BASE_CURRENCY } from '../currency-rates/currency-rates.constants';
+import { DatabaseService } from '../database/database.service';
+import type { Journal, Role } from './book-accounts';
+import {
+  accountFinder,
+  BookCoreService,
+  dayText,
+  type Account,
+  type BookShop,
+} from './book-core.service';
+import {
+  BookProblem,
+  convert,
+  difference,
+  merge,
+  nextDay,
+  totalOf,
+  type Line,
+  type Target,
+} from './book-lines';
+import { DOCS, isSource, type Doc, type StockLine } from './paper-docs';
+import { emptyStock, stockIn, stockOut, type StockState } from './stock-value';
+
+// A row written a moment before or after its event still belongs to it.
+const GRACE_MS = 10_000;
+
+export interface BookEvent {
+  id: number;
+  shopId: number;
+  source: string;
+  sourceId: number;
+  event: string;
+  happenedAt: Date;
+}
+
+export interface NewEntry {
+  shop: BookShop;
+  journal: Journal;
+  // The day it is for. A locked day moves to the next open one.
+  day: string;
+  text: string;
+  source: string;
+  sourceId: number | null;
+  lines: Line[];
+  // Kept apart from the lines of the paper itself, see `posted`.
+  stock?: Line[];
+  eventId?: number | null;
+  clientKey?: string | null;
+  userId?: number | null;
+  reversesEntryId?: number | null;
+}
+
+const TAX_ROLES = ['tax_in', 'tax_out', 'tax_due'];
+
+// The only place that writes entries. An entry is only ever added, never changed or taken
+// away, and only when debit and credit are the same.
+@Injectable()
+export class BookPostingService {
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly core: BookCoreService,
+  ) {}
+
+...
+</persisted-output>

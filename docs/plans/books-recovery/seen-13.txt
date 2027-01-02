@@ -1,0 +1,158 @@
+src/books/paper-docs.ts:262:const storecredit: Reader = async ({ exec, shop, id }) => {
+src/books/paper-docs.ts:264:    `SELECT * FROM storecreditentry WHERE id = ? AND shopId = ?`,
+src/books/paper-docs.ts:1236:  storecredit,
+src/books/paper-docs.ts:1237:  giftcard,
+src/books/book-check.service.ts:291:      `SELECT currency, SUM(amount) AS n FROM storecreditentry WHERE shopId = ? GROUP BY currency`,
+src/books/book-start.service.ts:574:      `SELECT currency, SUM(amount) AS n FROM storecreditentry WHERE shopId = ? AND createdAt < ? GROUP BY currency`,
+        shopId,
+        orderId,
+        email,
+        orders[0].shopName as string,
+        cards.map((c) => ({
+          code: c.code as string,
+          initialValue: Number(trimDecimal(c.initialValue as string)),
+        })),
+        (cards[0].currency as string | null) ?? null,
+        conn,
+      );
+    });
+  }
+
+  private async syncStatus(conn: PoolConnection, giftCardId: number) {
+    const [rows] = await conn.query<RowDataPacket[]>(
+      `SELECT status, remainingBalance FROM giftcard WHERE id = ?`,
+      [giftCardId],
+    );
+    const card = rows[0];
+    if (!card) return;
+    // Only ever flips between the two auto-managed states — a disabled or
+    // expired card stays exactly as an admin/the expiry check left it.
+    if (card.status !== 'active' && card.status !== 'redeemed') return;
+    const nextStatus =
+      Number(card.remainingBalance) <= 0 ? 'redeemed' : 'active';
+    if (nextStatus !== card.status) {
+      await conn.query(`UPDATE giftcard SET status = ?, updatedAt = ? WHERE id = ?`, [
+        nextStatus,
+        new Date(),
+        giftCardId,
+      ]);
+    }
+  }
+
+  private async generateUniqueCode(
+    runner: PoolConnection | Pool = this.db.pool,
+  ): Promise<string> {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const code = generateGiftCardCode();
+      const [rows] = await runner.query<RowDataPacket[]>(
+        `SELECT id FROM giftcard WHERE code = ?`,
+        [code],
+      );
+      if (rows.length === 0) return code;
+    }
+    throw new ConflictException(
+      'Could not generate a unique gift card code. Please try again',
+    );
+  }
+
+        'pos_card_low',
+        `There is ${money(have, currency)} ${currency} left on this gift card.`,
+      );
+    await this.giftCards.draw(conn, card.id, Number(money(minor, currency)));
+  }
+
+  // Inside the payment's transaction, after the payment is written: its id is the key.
+  async takeCredit(
+    conn: PoolConnection,
+    ctx: TenantContext,
+    tab: PostabRow,
+    paymentId: number,
+    minor: number,
+    currency: string,
+  ) {
+    if (ctx.role === 'waiter')
+      throw new ForbiddenException('Ask the till to use store credit');
+    if (!tab.customerId)
+      throw new BadRequestException('Add the customer to the bill first');
+    try {
+      await this.storeCredit.spend(
+        conn,
+        ctx.shopId,
+        tab.customerId,
+        null,
+        currency,
+        minor,
+        spendKey(paymentId),
+      );
+    } catch (err) {
+      // Used on another bill a moment ago. That message is written for the customer.
+      if (err instanceof ConflictException)
+        throw posProblem(
+          'pos_credit_low',
+          'There is not enough store credit left. It may have just been used on another bill.',
+        );
+      throw err;
+    }
+  }
+
+  // The payment is taken off the bill: the balance is there again.
+  async putBack(
+    conn: PoolConnection,
+    ctx: TenantContext,
+    payment: PospaymentRow,
+  ) {
+    if (payment.method === 'gift_card' && payment.giftCardId)
+      await this.giftCards.creditRefund(
+        conn,
+        payment.giftCardId,
+        Number(payment.amount),
+      );
+    if (payment.method === 'store_credit')
+      await this.storeCredit.undoSpend(
+        conn,
+        ctx.shopId,
+        spendKey(payment.id),
+        ctx.userId,
+        'Taken off a bill at the till',
+      );
+  }
+
+  // Inside the transaction that makes the order.
+  async toOrder(
+    conn: PoolConnection,
+    shopId: number,
+    orderId: number,
+    payments: PospaymentRow[],
+  ) {
+    const gift = payments.find((p) => p.method === 'gift_card');
+    const credit = payments.find((p) => p.method === 'store_credit');
+    if (!gift && !credit) return;
+    await conn.query(
+      `UPDATE \`order\` SET giftCardId = ?, giftCardCode = (SELECT code FROM giftcard WHERE id = ?), giftCardAmount = ?, storeCreditAmount = ?
+        WHERE id = ? AND shopId = ? AND awaitingPayment = 0`,
+      [
+        gift?.giftCardId ?? null,
+        gift?.giftCardId ?? null,
+        gift?.amount ?? null,
+        credit?.amount ?? null,
+        orderId,
+        shopId,
+      ],
+    );
+    if (gift?.giftCardId)
+      await this.giftCards.recordRedemption(
+        conn,
+        gift.giftCardId,
+        Number(gift.amount),
+        orderId,
+      );
+    if (credit)
+      await this.storeCredit.attachSpend(
+        conn,
+        shopId,
+        spendKey(credit.id),
+        orderId,
+      );
+  }
+
+  private async byCode(shopId: number, code: string): Promise<Card> {

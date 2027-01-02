@@ -1,0 +1,48 @@
+src/channels/providers/deliveroo/deliveroo-order-sync.service.ts:713:    await noteForBooks(c, SHOP, 'order', orderId, again('edited'));
+434:         FROM \`order\` WHERE id = ? AND shopId = ? FOR UPDATE`,
+435:      [orderId, conn.shopId],
+617:          shopId: conn.shopId,
+632:          conn.shopId,
+734:        shopId: conn.shopId,
+src/channels/providers/deliveroo/deliveroo-order-sync.service.ts(713,27): error TS2304: Cannot find name 'SHOP'.
+src/returns/returns.service.ts(861,18): error TS2304: Cannot find name 'PoolConnection'.
+      throw new ConflictException('Only an invoice can be credited');
+    const reason = dto.reason.trim();
+    if (!reason) throw new BadRequestException('Say why');
+    const id = await this.once(ctx.shopId, dto.clientKey, async (conn) => {
+      const company = await this.core.lockCompany(
+        conn,
+        ctx.shopId,
+        paper.companyId as number,
+      );
+      const exec = execOn(conn);
+      const lines = await this.lines(invoiceId, exec);
+      await this.lockOrders(conn, ctx.shopId, [
+        ...new Set(
+          lines
+            .map((l) => l.orderId as number | null)
+            .filter((x) => x !== null),
+        ),
+      ]);
+      const built = await this.buildCredit(exec, shop, paper, lines, dto);
+      const creditId = await this.write(conn, shop, company, {
+        ...built,
+        kind: 'credit',
+        note: reason,
+        clientKey: dto.clientKey,
+        userId: ctx.userId,
+        creditOfId: invoiceId,
+        billAgain: dto.billAgain,
+      });
+      const f = minorUnitFactor(built.currency);
+      await conn.query(
+        `UPDATE companyinvoice SET creditedAmount = creditedAmount + ? WHERE id = ? AND shopId = ?`,
+        [built.total / f, invoiceId, ctx.shopId],
+      );
+      await this.release(conn, ctx.shopId, invoiceId);
+      await refreshOrders(conn, ctx.shopId, [invoiceId]);
+      return creditId;
+    });
+    await this.log(ctx, id, 'credited');
+    return this.get(ctx, id);
+  }

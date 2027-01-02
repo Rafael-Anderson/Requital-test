@@ -1,0 +1,285 @@
+  card: { to: 'gateway', detail: 'card machine' },
+};
+
+// ------------------------------------------------------------------ orders
+
+const order: Reader = async ({ exec, shop, id, asOf }) => {
+  const facts = (await loadOrders(exec, shop.id, [id])).get(id);
+  if (!facts) return null;
+  const held =
+    facts.deliveredAt && facts.deliveredAt <= asOf
+      ? await exec(
+          `SELECT ingredientId, SUM(quantity) AS quantity FROM orderstockconsumption
+            WHERE shopId = ? AND orderId = ? AND createdAt <= ? GROUP BY ingredientId`,
+          [shop.id, id, asOf],
+        )
+      : [];
+  return {
+    currency: facts.currency,
+    journal: 'sales',
+    text: `Order #${facts.number}`,
+    lines: orderLines(facts, asOf),
+    stock: held.map((h) => ({
+      ingredientId: h.ingredientId as number,
+      outletId: facts.outletId,
+      quantity: -Number(h.quantity),
+      against: 'cogs',
+    })),
+  };
+};
+
+// A company pays invoices and not orders. Its money waits under "Paid by customers, not
+// delivered yet" until the goods on the invoice are delivered. Credit notes are here too.
+const company: Reader = async ({ exec, shop, id, asOf }) => {
+  const [who] = await exec(
+    `SELECT id, name FROM company WHERE id = ? AND shopId = ?`,
+    [id, shop.id],
+  );
+  if (!who) return null;
+  const day = shopDayOf(shop, asOf);
+  const [invoices, lines, parts] = await Promise.all([
+    exec(
+      `SELECT id, kind, currency, billAgain, creditOfId, DATE_FORMAT(issuedOn, '%Y-%m-%d') AS day FROM companyinvoice
+        WHERE shopId = ? AND companyId = ? AND kind IN ('invoice', 'deposit', 'credit')`,
+      [shop.id, id],
+    ),
+    exec(
+      `SELECT l.*, i.currency, p.kind AS ofKind, COALESCE(l.orderId, p.orderId) AS forOrder FROM companyinvoiceline l
+         JOIN companyinvoice i ON i.id = l.invoiceId
+         LEFT JOIN companyinvoiceline p ON p.id = l.creditOfLineId
+        WHERE l.shopId = ? AND i.companyId = ? AND i.kind IN ('invoice', 'deposit', 'credit')`,
+      [shop.id, id],
+    ),
+    exec(
+      `SELECT x.invoiceId, SUM(x.amount) AS amount FROM companypaymentpart x
+         JOIN companypayment p ON p.id = x.paymentId AND p.voidedAt IS NULL AND p.paidOn <= ?
+        WHERE x.shopId = ? AND p.companyId = ? GROUP BY x.invoiceId`,
+      [day, shop.id, id],
+    ),
+  ]);
+  const currency =
+    (invoices[0]?.currency as string | undefined) ?? shop.currency;
+  if (invoices.some((i) => i.currency !== currency))
+    throw new BookProblem(
+      `${who.name as string} has invoices in more than one currency. Enter these by hand.`,
+    );
+  const ids = [
+    ...new Set(
+      lines.flatMap((l) => (l.forOrder ? [l.forOrder as number] : [])),
+    ),
+  ];
+  const orders = await loadOrders(exec, shop.id, ids);
+  const isOut = (orderId: unknown) => {
+    const o = orders.get(orderId as number);
+    return Boolean(o?.deliveredAt && !o.cancelled && o.deliveredAt <= asOf);
+  };
+  const m = (v: unknown) => minorOf(v as string, currency);
+  const out: Line[] = [];
+  const tags = { companyId: id };
+  const credited = new Map<number, number>();
+  for (const i of invoices) {
+    if (i.kind !== 'credit' || i.billAgain || (i.day as string) > day) continue;
+    for (const l of lines.filter((x) => x.invoiceId === i.id)) {
+      if (!isOut(l.forOrder)) continue;
+      if (l.kind === 'deposit' || l.kind === 'deposit_off') continue;
+      const tax = {
+        taxKind: taxWord(l.taxType, l.taxRate),
+        taxRate: l.taxRate === null ? null : Number(l.taxRate),
+        outletId: (l.outletId as number | null) ?? null,
+      };
+      out.push({ to: 'returns', amount: m(l.netAmount), ...tags, ...tax });
+      out.push({ to: 'tax_out', amount: m(l.taxAmount), ...tags, ...tax });
+      out.push({ to: 'receivable', amount: -m(l.total), ...tags });
+      const of = i.creditOfId as number;
+      credited.set(of, (credited.get(of) ?? 0) + m(l.total));
+    }
+  }
+  let settled = 0;
+  for (const p of parts) {
+    const done = lines
+      .filter((l) => l.invoiceId === p.invoiceId && isOut(l.forOrder))
+      .reduce((n, l) => n + m(l.total), 0);
+    settled += Math.max(
+      0,
+      Math.min(m(p.amount), done - (credited.get(p.invoiceId as number) ?? 0)),
+    );
+  }
+  if (settled) {
+    out.push({ to: 'prepaid_sales', amount: settled, ...tags });
+    out.push({ to: 'receivable', amount: -settled, ...tags });
+  }
+  return {
+    currency,
+    journal: 'sales',
+    text: `Invoices of ${who.name as string}`,
+    lines: merge(out),
+  };
+};
+
+const taxWord = (type: unknown, rate: unknown) =>
+  type === 'zero' || type === 'exempt'
+    ? type
+    : type === 'out_of_scope'
+      ? 'none'
+      : rate === null
+        ? 'unknown'
+        : Number(rate) > 0
+          ? 'standard'
+          : 'none';
+
+const shopDayOf = (shop: BookShop, at: Date) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: shop.timezone }).format(at);
+
+const companypayment: Reader = async ({ exec, shop, id }) => {
+  const [p] = await exec(
+    `SELECT p.*, DATE_FORMAT(p.paidOn, '%Y-%m-%d') AS day, c.name, g.gateway FROM companypayment p
+       JOIN company c ON c.id = p.companyId LEFT JOIN companycharge g ON g.id = p.chargeId
+      WHERE p.id = ? AND p.shopId = ?`,
+    [id, shop.id],
+  );
+  if (!p) return null;
+  const currency = p.currency as string;
+  const amount =
+    minorOf(p.amount as string, currency) * (p.direction === 'out' ? -1 : 1);
+  const way =
+    p.method === 'card_online'
+      ? { to: 'gateway' as const, detail: (p.gateway as string | null) ?? null }
+      : (COMPANY_WAYS[p.method as string] ?? {
+          to: await choice(exec, shop.id, 'companypayment', id),
+          detail: null,
+        });
+  return {
+    currency,
+    day: p.day as string,
+    journal: way.to === 'bank' ? 'bank' : way.to === 'safe' ? 'cash' : 'cards',
+    text: `${p.number as string} from ${p.name as string}`,
+    lines: p.voidedAt
+      ? []
+      : [
+          {
+            ...way,
+            amount,
+            outletId: (p.outletId as number | null) ?? null,
+          },
+          {
+            to: 'prepaid_sales',
+            amount: -amount,
+            companyId: p.companyId as number,
+          },
+        ],
+  };
+};
+
+async function choice(
+  exec: Exec,
+  shopId: number,
+  source: string,
+  id: number,
+  otherwise: Target = 'to_sort',
+): Promise<Target> {
+  const [c] = await exec(
+    `SELECT accountId FROM bookchoice WHERE shopId = ? AND source = ? AND sourceId = ?`,
+    [shopId, source, id],
+  );
+    return {
+      page,
+      pageSize: size,
+      total: Number(n.n),
+      data: rows.map((p) => ({
+        ...paymentOut(p),
+        company: { id: p.companyId as number, name: p.companyName as string },
+        used: Number(p.used),
+        papers: (p.papers as string | null) ?? '',
+      })),
+    };
+  }
+
+  // Money that is there already goes on invoices.
+  async useCredit(ctx: TenantContext, companyId: number, dto: UseCreditDto) {
+    await this.core.assertMoney(ctx);
+    const used = await retryOnLockConflict(() =>
+      this.db.transaction(async (conn) => {
+        await this.core.lockCompany(conn, ctx.shopId, companyId);
+        const has =
+          (await unusedCredit(execOn(conn), ctx.shopId, [companyId])).get(
+            `${companyId}:${dto.currency}`,
+          ) ?? 0;
+        if (has <= 0) throw new ConflictException('There is no unused money');
+        const parts = this.share(
+          await this.open(conn, ctx.shopId, companyId, dto.currency),
+          has,
+          dto.parts?.map((p) => ({
+            invoiceId: p.invoiceId,
+            amount: minorOf(p.amount, dto.currency),
+          })),
+          dto.currency,
+        );
+        if (!parts.length)
+          throw new ConflictException('There is no open invoice');
+        // From the oldest payment on, each only for what it has left. Money given back
+        // was taken from the newest.
+        const [rows] = await conn.query<RowDataPacket[]>(
+          `SELECT p.id, p.direction, p.amount, (SELECT COALESCE(SUM(x.amount), 0) FROM companypaymentpart x WHERE x.paymentId = p.id) AS used
+             FROM companypayment p WHERE p.shopId = ? AND p.companyId = ? AND p.currency = ? AND p.voidedAt IS NULL
+            ORDER BY p.paidOn, p.id`,
+          [ctx.shopId, companyId, dto.currency],
+        );
+        const left = rows
+          .filter((r) => r.direction === 'in')
+          .map((r) => ({
+            id: r.id as number,
+            free:
+              minorOf(r.amount as string, dto.currency) -
+              minorOf(r.used as string, dto.currency),
+          }));
+        let back = rows
+          .filter((r) => r.direction === 'out')
+          .reduce((n, r) => n + minorOf(r.amount as string, dto.currency), 0);
+        for (const p of [...left].reverse()) {
+          const take = Math.min(back, p.free);
+          p.free -= take;
+          back -= take;
+        }
+        for (const part of parts) {
+          let need = part.amount;
+          for (const p of left) {
+            if (need <= 0) break;
+            const take = Math.min(need, p.free);
+            if (take <= 0) continue;
+            await this.use(
+              conn,
+              ctx.shopId,
+              p.id,
+              [{ invoiceId: part.invoiceId, amount: take }],
+              dto.currency,
+            );
+            p.free -= take;
+            need -= take;
+          }
+        }
+        await refreshOrders(
+          conn,
+          ctx.shopId,
+          parts.map((p) => p.invoiceId),
+        );
+        return parts.reduce((n, p) => n + p.amount, 0);
+      }),
+    );
+    const amount = used / minorUnitFactor(dto.currency);
+    await this.audit.logCtx(ctx, {
+      action: 'company_credit.used',
+      entityType: 'company',
+      entityId: companyId,
+      after: { amount, currency: dto.currency },
+    });
+    return { used: amount, currency: dto.currency };
+  }
+
+  // A payment that was typed by mistake. It stays in the list, crossed out.
+  async takeBack(ctx: TenantContext, id: number, reason: string) {
+src/company-sales/company-money.service.ts:216:    await refreshOrders(
+src/company-sales/company-money.service.ts:426:        await refreshOrders(
+src/company-sales/company-money.service.ts:482:        await refreshOrders(
+src/company-sales/company-invoices.service.ts:639:      await refreshOrders(conn, shop.id, [res.insertId]);
+src/company-sales/company-invoices.service.ts:795:      await refreshOrders(conn, ctx.shopId, [invoiceId]);
+src/company-sales/company-ledger.ts:222:export async function refreshOrders(

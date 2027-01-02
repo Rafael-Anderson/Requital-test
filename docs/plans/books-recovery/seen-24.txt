@@ -1,0 +1,58 @@
+<persisted-output>
+Output too large (37KB). Full output saved to: /root/.claude/projects/-home-user-Requital-test/d511f0d4-9f7d-5fa6-ac92-73a82e979e71/tool-results/bqpq3kkz8.txt
+
+Preview (first 2KB):
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+} from '@nestjs/common';
+import { createHash } from 'crypto';
+import type { RowDataPacket } from 'mysql2/promise';
+import { AuditLogService } from '../audit-log/audit-log.service';
+import { assertDays } from '../buying/buying-catalogue.service';
+import { minorUnitFactor } from '../common/currency-minor-units';
+import type { TenantContext } from '../common/tenant-context';
+import { inList } from '../company-sales/company-core.service';
+import { minorOf } from '../company-sales/company-rules';
+import { DatabaseService } from '../database/database.service';
+import { BookCoreService, type BookShop } from './book-core.service';
+import { BookProblem, convert, merge, type Line } from './book-lines';
+import { BookPostingService } from './book-posting.service';
+import type { OpeningDto, StartDto } from './books.dto';
+import { loadOrders, orderLines } from './order-doc';
+import { APPS, DOCS, type Opening } from './paper-docs';
+
+type Row = RowDataPacket;
+const BATCH = 400;
+// Goods that were received long ago and never got a bill in Requital are not a debt.
+const UNBILLED_DAYS = 90;
+
+interface Item {
+  key: string;
+  side: 'have' | 'owe';
+  // Whether a person typed it or the shop's own records say so.
+  from: 'you' | 'records';
+  amount: number;
+  count: number | null;
+}
+
+// Starting the books: a day, what the shop had and owed on that day, a preview, and then
+// everything that happened since.
+@Injectable()
+export class BookStartService {
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly core: BookCoreService,
+    private readonly posting: BookPostingService,
+    private readonly audit: AuditLogService,
+  ) {}
+
+  async state(ctx: TenantContext) {
+    const shop = await this.core.assertOn(ctx);
+    const [n] = await this.db.query<Row[]>(
+      `SELECT COUNT(*) AS n FROM bookevent WHERE shopId = ? AND state = 'waiting'`,
+      [ctx.shopId],
+    );
+...
+</persisted-output>
