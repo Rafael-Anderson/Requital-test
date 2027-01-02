@@ -19,6 +19,7 @@ Three independent apps share nothing but the HTTP boundary. There is no shared p
 - Creating any user, credential or token in production needs the owner's explicit approval, every time.
 - Sub-agents: only the Haiku `scout` (searches, long reads) and `runner` (tests, builds, lint, screenshots), one at a time. Never for edits, design, reviews, root-cause analysis, merges, deploys, production or secrets. If one reports a failure, re-run that command yourself and read the raw output.
 - Plugins stay off unless the prompt names one.
+- A cloud container can vanish: push the branch before the first file, then commit and push after every step and at least every 30 minutes ("WIP" is fine), and keep the progress file in `docs/plans/` current.
 - Say what you verified and what you did not.
 
 ## Rules that cause real damage when broken
