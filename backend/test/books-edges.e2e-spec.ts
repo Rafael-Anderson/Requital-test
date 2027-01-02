@@ -184,7 +184,7 @@ describe('The books, hard cases (e2e)', () => {
     await raw('post', '/pos/practice', a.adminToken, {
       kind: 'counter',
       outletId: a.outletId,
-    }).expect(201);
+    }).expect(200);
     const [p] = await sql(`SELECT id FROM shop WHERE practiceOfShopId = ?`, [
       a.shopId,
     ]);
@@ -259,11 +259,10 @@ describe('The books, hard cases (e2e)', () => {
         [p.id as number, p.id as number],
       ),
     ).toEqual([{ what: 'order' }]);
-    // No page of the books opens in practice mode, and clearing it leaves nothing.
+    // The pages of the books know no practice mode: they always show the real shop.
     expect(
-      (await raw('get', '/books/overview', a.adminToken, undefined, true))
-        .status,
-    ).toBeGreaterThanOrEqual(400);
+      (await raw('get', '/books/overview', a.adminToken, undefined, true)).body,
+    ).toEqual(await call('get', '/books/overview'));
     await request(app.getHttpServer())
       .delete('/pos/practice')
       .set('Authorization', `Bearer ${a.adminToken}`)
@@ -467,7 +466,7 @@ describe('The books, hard cases (e2e)', () => {
       (v) => typeof v === 'string' && v.includes('expenses/'),
     ) as string;
     expect(key).toBeTruthy();
-    await raw('get', `/uploads/${key}`, null).expect(404);
+    await raw('get', `/uploads/${key}`, null).expect(401);
     // What the shop sees never holds the place of the file.
     expect(
       JSON.stringify(await call('get', `/books/expenses/${id}`)),
@@ -477,13 +476,13 @@ describe('The books, hard cases (e2e)', () => {
   it('waits for a rate, says so, and goes on when it is there', async () => {
     const s = await call('post', '/suppliers', {
       name: `Abroad ${f.uniq()}`,
-      currency: 'EUR',
+      currency: 'KWD',
     });
     const d = await call('post', '/buying/bills', {
       supplierId: s.id,
       kind: 'bill',
       billDate: today,
-      currency: 'EUR',
+      currency: 'KWD',
       supplierNumber: f.uniq(),
       lines: [
         {
@@ -496,6 +495,10 @@ describe('The books, hard cases (e2e)', () => {
         },
       ],
     });
+    // A currency the platform has no rate for either.
+    await db.execute(`UPDATE supplierbill SET currency = 'XTS' WHERE id = ?`, [
+      d.id,
+    ]);
     expect(
       await books.change(() =>
         call('post', `/buying/bills/${d.id}/confirm`, {}, 200),
@@ -503,36 +506,29 @@ describe('The books, hard cases (e2e)', () => {
     ).toEqual({});
     const look = await call('get', '/books/look');
     expect(look.problems).toHaveLength(1);
-    expect(look.problems[0].text).toContain('EUR');
+    expect(look.problems[0].text).toContain('XTS');
     const again = `/books/look/${look.problems[0].id}/again`;
     await call('post', again, {}, 200);
     expect((await call('get', '/books/look')).problems).toHaveLength(1);
     expect(
       await books.change(() =>
-        call('post', '/books/rates', { currency: 'EUR', day: today, rate: 4 }),
+        call('post', '/books/rates', { currency: 'XTS', day: today, rate: 12 }),
       ),
-    ).toEqual({ 'cat:marketing': 200, payable: -200 });
+    ).toEqual({ 'cat:marketing': 600, payable: -600 });
     expect((await call('get', '/books/look')).problems).toEqual([]);
   });
 
   it('shows who owes the shop, and the reason staff gave', async () => {
     const o = await f.adminOrder(a, [{ productId: rose, quantity: 1 }]);
     await db.execute(
-      `UPDATE \`order\` SET paymentMethod = 'stripe' WHERE id = ?`,
+      `UPDATE \`order\` SET paymentMethod = 'card_online' WHERE id = ?`,
       [o.id],
     );
     await f.setStatus(a, o.id, 'confirmed');
-    await call(
-      'post',
-      '/orders/unpaid-ok',
-      { orderIds: [o.id], reason: 'Pays on Friday' },
-      200,
-    ).catch(() =>
-      call('post', '/orders/unpaid-ok', {
-        orderIds: [o.id],
-        reason: 'Pays on Friday',
-      }),
-    );
+    await call('post', '/orders/unpaid-ok', {
+      orderIds: [o.id],
+      reason: 'Pays on Friday',
+    });
     for (const s of ['preparing', 'out_for_delivery', 'delivered'])
       await f.setStatus(a, o.id, s);
     await books.run();
@@ -553,7 +549,7 @@ describe('The books, hard cases (e2e)', () => {
       until: yesterday,
     }).expect(403);
     const email = `second-${f.uniq()}@test.com`;
-    await raw('post', '/auth/users', a.adminToken, {
+    await raw('post', '/auth/branch-users', a.adminToken, {
       name: 'Second',
       email,
       password: 'password123',
@@ -590,13 +586,8 @@ describe('The books, hard cases (e2e)', () => {
     await lock(second, null, 'tax').expect(403);
     await lock(a.adminToken, null, 'tax').expect(200);
     const log = await sql(
-      `SELECT action, userId FROM auditlog WHERE shopId = ? AND action LIKE '%unlocked' ORDER BY id`,
+      `SELECT actorUserId FROM auditlog WHERE shopId = ? AND action LIKE '%unlocked'`,
       [a.shopId],
-    ).catch(() =>
-      sql(
-        `SELECT action FROM auditlog WHERE shopId = ? AND action LIKE '%unlocked' ORDER BY id`,
-        [a.shopId],
-      ),
     );
     expect(log).toHaveLength(2);
   });

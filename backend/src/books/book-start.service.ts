@@ -165,7 +165,13 @@ export class BookStartService {
           'Something changed in your shop since you looked at this. Look at the new figures and start again.',
       });
     const at = this.core.startOf(dto.startDate, shop.timezone);
+    // Two people who press at the same time go one after the other. The row to lock has to
+    // be there first: a lock on nothing ends in a deadlock.
+    await this.db.execute(`INSERT IGNORE INTO bookwork (shopId) VALUES (?)`, [
+      ctx.shopId,
+    ]);
     await this.db.transaction(async (conn) => {
+      await this.posting.lockShop(conn, ctx.shopId);
       await this.core.ensureAccounts(conn, ctx.shopId);
       await conn.query(`INSERT IGNORE INTO booksetting (shopId) VALUES (?)`, [
         ctx.shopId,
