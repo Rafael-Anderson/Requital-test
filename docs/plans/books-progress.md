@@ -9,8 +9,7 @@ Branch `feat/books`. A new container continues from here without asking. Helpers
 - `docs/reference/books.md`, plan and accountant list.
 
 ## Next
-1. PR is open: watch the five checks.
-2. New "before" pictures of the six live shops, PR, five green checks, merge, main green, dry-run, deploy, compare, Stage 3 report. Then STOP: the owner tests Stages 1 to 3 first.
+Stage 3 is live (PR 447, deploy run 53305389415, `books` off for every shop) and reported. Do not report it again. STOP: the owner tests Stages 1 to 3 on testadmin first. Stage 4 (bank) starts only when the owner says so, on a new branch from `origin/main`.
 
 ## Decisions
 - Posting by difference: each paper says what the books should show; the job posts what is missing. A repeat finds nothing to do.
