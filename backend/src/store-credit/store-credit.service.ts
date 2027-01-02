@@ -461,7 +461,9 @@ export class StoreCreditService {
         `loyalty:${loyaltyEntryId}`,
       ],
     );
-    return (res as { insertId: number }).insertId;
+    const id = (res as { insertId: number }).insertId;
+    await noteForBooks(conn, shopId, 'storecredit', id, 'made');
+    return id;
   }
 
   // ---- internals ----

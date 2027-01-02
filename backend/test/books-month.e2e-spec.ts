@@ -281,6 +281,10 @@ describe('The fixture months of the books (e2e)', () => {
     const shadow = async (id: number) => (await f.shadowIngredientId(id))!;
     const old = await t.order([{ productId: rose, quantity: 1 }]);
     await t.finish(old.id);
+    await db.execute(
+      `UPDATE \`order\` SET paymentMethod = 'cash_on_delivery' WHERE id = ?`,
+      [old.id],
+    );
     await t.long();
     const supplier = async (name: string, currency = 'AED') =>
       (
