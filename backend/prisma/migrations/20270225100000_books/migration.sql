@@ -507,3 +507,6 @@ CREATE TABLE `moneymove` (
   CONSTRAINT `moneymove_createdByUserId_fkey` FOREIGN KEY (`createdByUserId`) REFERENCES `user` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `moneymove_shopId_fkey` FOREIGN KEY (`shopId`) REFERENCES `shop` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- What happened to one order, without reading the whole activity log of the shop.
+CREATE INDEX `AuditLog_shopId_entity_idx` ON `auditlog` (`shopId`, `entityType`, `entityId`);
