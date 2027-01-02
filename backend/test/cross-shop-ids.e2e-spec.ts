@@ -2,6 +2,7 @@ import 'dotenv/config';
 import request from 'supertest';
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { enablePos } from './helpers/pos';
+import { booksOf, dubaiDay, plusDays } from './helpers/books';
 import { bootDriverFixture } from './helpers/driver-fixture';
 import type { W5Shop } from './helpers/driver-fixture';
 import { enableRiders } from './helpers/staff-login';
@@ -91,6 +92,18 @@ const TABLES: [RegExp, string][] = [
   [/^\/company-sales\/standing-runs/, 'standingrun'],
   [/^\/company-sales\/reminder-steps/, 'duereminderstep'],
   [/^\/company-sales\/salespeople/, 'user'],
+  [/^\/books\/expenses/, 'expense'],
+  [/^\/books\/repeating/, 'repeatingcost'],
+  [/^\/books\/spread/, 'spreadcost'],
+  [/^\/books\/assets/, 'asset'],
+  [/^\/books\/loans/, 'loan'],
+  [/^\/books\/loan-payments/, 'loanpayment'],
+  [/^\/books\/moves/, 'moneymove'],
+  [/^\/books\/labels/, 'booklabel'],
+  [/^\/books\/accounts/, 'bookaccount'],
+  [/^\/books\/entries/, 'bookentry'],
+  [/^\/books\/look\/stock/, 'ingredient'],
+  [/^\/books\/look/, 'bookevent'],
 ];
 
 // Not a row of a shop: a provider or a day, a file (staff-files.e2e-spec.ts), or the
@@ -103,6 +116,7 @@ const NO_ROW =
 const QUOTE = {
   v: 1, lines: [], showDiscounts: true, photos: [], orderType: 'pickup',
 };
+const TODAY = dubaiDay();
 const BODIES: Record<string, object> = {
   'PATCH /orders/:id/status': { status: 'confirmed' },
   'POST /orders/:id/notes': { note: 'x' },
@@ -237,6 +251,19 @@ const BODIES: Record<string, object> = {
   'PUT /company-sales/quotes/:id/delivery': { address: 'X' },
   'PUT /company-sales/salespeople/:userId': { commissionPercent: 1 },
   'PUT /company-sales/salespeople/:userId/target': { month: '2026-01', amount: 1 },
+  'POST /books/expenses/:id/confirm': {
+    clientKey: 'cross-shop-3', category: 'other', description: 'x', total: 1, taxKind: 'none', paidWith: 'bank', spentOn: TODAY,
+  },
+  'POST /books/expenses/:id/paid-back': { paidOn: TODAY, paidWith: 'bank' },
+  'POST /books/expenses/:id/take-back': { reason: 'x' },
+  'POST /books/assets/:id/sell': { soldOn: TODAY, soldFor: 1, paidInto: 'bank' },
+  'POST /books/loans/:id/payments': {
+    clientKey: 'cross-shop-4', paidOn: TODAY, paidWith: 'bank', principal: 1, interest: 0,
+  },
+  'POST /books/moves/:id/take-back': { reason: 'x' },
+  'PUT /books/labels/:id': { name: 'X' },
+  'PUT /books/accounts/:id': { code: '9999', name: 'X' },
+  'POST /books/entries/:id/reverse': { clientKey: 'cross-shop-5', day: TODAY, reason: 'x' },
 };
 
 const MISSING = 999999999;
@@ -256,9 +283,11 @@ describe("Another shop's ids", () => {
     // Off, every till route answers 404 before it looks at the id.
     await enablePos(fx.db, a.shopId);
     await fx.db.execute(
-      `INSERT INTO shopfeatureoverride (shopId, featureKey, enabled) VALUES (?, 'buying_plus', 1), (?, 'company_sales', 1)`,
-      [a.shopId, a.shopId],
+      `INSERT INTO shopfeatureoverride (shopId, featureKey, enabled) VALUES (?, 'buying_plus', 1), (?, 'company_sales', 1), (?, 'books', 1)`,
+      [a.shopId, a.shopId, a.shopId],
     );
+    // Not started, every route of the books would stop before it looks at the id.
+    await booksOf(fx.app, fx.db, a).start(plusDays(TODAY, -5));
     await fx.db.transaction(async (conn) => {
       await conn.query('SET FOREIGN_KEY_CHECKS = 0');
       try {
@@ -373,6 +402,9 @@ describe("Another shop's ids", () => {
           const theirs = await call(r.key, r.method, r.path, ids[table]);
           const missing = await call(r.key, r.method, r.path, MISSING);
           if (theirs.startsWith('429') || missing.startsWith('429')) return;
+          // A 400 for a body would hide that the id was never looked at. The photo: books.e2e-spec.ts.
+          if (/^\/books\b(?!.*file)/.test(r.path) && !theirs.startsWith('404'))
+            different.push(`${r.key}: ${theirs}`);
           if (theirs !== missing)
             different.push(`${r.key}: ${theirs} | ${missing}`);
         }),
