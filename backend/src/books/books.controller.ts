@@ -65,7 +65,7 @@ export class BooksController {
 
   // What a person just did should be in the figures when they look again. If it takes longer
   // the job goes on by itself.
-  private async then<T>(ctx: TenantContext, done: Promise<T>): Promise<T> {
+  private async after<T>(ctx: TenantContext, done: Promise<T>): Promise<T> {
     const out = await done;
     await this.worker.soon(ctx.shopId);
     return out;
@@ -95,13 +95,13 @@ export class BooksController {
   @HttpCode(200)
   @Post('start')
   start(@CurrentUser() ctx: TenantContext, @Body() dto: StartDto) {
-    return this.then(ctx, this.startOf.start(ctx, dto));
+    return this.after(ctx, this.startOf.start(ctx, dto));
   }
 
   @Roles('admin')
   @Put('opening')
   opening(@CurrentUser() ctx: TenantContext, @Body() dto: OpeningDto) {
-    return this.then(ctx, this.startOf.change(ctx, dto));
+    return this.after(ctx, this.startOf.change(ctx, dto));
   }
 
   // ---- what the books say ----
@@ -137,19 +137,19 @@ export class BooksController {
     @CurrentUser() ctx: TenantContext,
     @Param('id', ParseIntPipe) id: number,
   ) {
-    return this.then(ctx, this.ledger.tryAgain(ctx, id));
+    return this.after(ctx, this.ledger.tryAgain(ctx, id));
   }
 
   @HttpCode(200)
   @Post('look/answer')
   choose(@CurrentUser() ctx: TenantContext, @Body() dto: ChoiceDto) {
-    return this.then(ctx, this.ledger.choose(ctx, dto));
+    return this.after(ctx, this.ledger.choose(ctx, dto));
   }
 
   @HttpCode(200)
   @Post('look/cost')
   setCost(@CurrentUser() ctx: TenantContext, @Body() dto: CostOfItemDto) {
-    return this.then(ctx, this.ledger.setCost(ctx, dto));
+    return this.after(ctx, this.ledger.setCost(ctx, dto));
   }
 
   @HttpCode(200)
@@ -158,7 +158,7 @@ export class BooksController {
     @CurrentUser() ctx: TenantContext,
     @Param('ingredientId', ParseIntPipe) id: number,
   ) {
-    return this.then(ctx, this.ledger.fixStock(ctx, id));
+    return this.after(ctx, this.ledger.fixStock(ctx, id));
   }
 
   // ---- expenses ----
@@ -170,7 +170,7 @@ export class BooksController {
 
   @Post('expenses')
   addExpense(@CurrentUser() ctx: TenantContext, @Body() dto: ExpenseDto) {
-    return this.then(ctx, this.costs.addExpense(ctx, dto));
+    return this.after(ctx, this.costs.addExpense(ctx, dto));
   }
 
   @Get('expenses/:id')
@@ -188,7 +188,7 @@ export class BooksController {
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: ExpenseDto,
   ) {
-    return this.then(ctx, this.costs.confirmExpense(ctx, id, dto));
+    return this.after(ctx, this.costs.confirmExpense(ctx, id, dto));
   }
 
   @HttpCode(200)
@@ -198,7 +198,7 @@ export class BooksController {
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: PaidBackDto,
   ) {
-    return this.then(ctx, this.costs.paidBack(ctx, id, dto));
+    return this.after(ctx, this.costs.paidBack(ctx, id, dto));
   }
 
   @HttpCode(200)
@@ -208,7 +208,7 @@ export class BooksController {
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: ReasonDto,
   ) {
-    return this.then(
+    return this.after(
       ctx,
       this.costs.voidRow(ctx, 'expense', 'expense', id, dto.reason),
     );
@@ -268,7 +268,7 @@ export class BooksController {
 
   @Post('spread')
   addSpread(@CurrentUser() ctx: TenantContext, @Body() dto: SpreadDto) {
-    return this.then(ctx, this.costs.addSpread(ctx, dto));
+    return this.after(ctx, this.costs.addSpread(ctx, dto));
   }
 
   @HttpCode(200)
@@ -277,7 +277,7 @@ export class BooksController {
     @CurrentUser() ctx: TenantContext,
     @Param('id', ParseIntPipe) id: number,
   ) {
-    return this.then(
+    return this.after(
       ctx,
       this.costs.voidRow(ctx, 'spreadcost', 'spread', id, null),
     );
@@ -290,7 +290,7 @@ export class BooksController {
 
   @Post('assets')
   addAsset(@CurrentUser() ctx: TenantContext, @Body() dto: AssetDto) {
-    return this.then(ctx, this.costs.addAsset(ctx, dto));
+    return this.after(ctx, this.costs.addAsset(ctx, dto));
   }
 
   @HttpCode(200)
@@ -300,7 +300,7 @@ export class BooksController {
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: SellAssetDto,
   ) {
-    return this.then(ctx, this.costs.sellAsset(ctx, id, dto));
+    return this.after(ctx, this.costs.sellAsset(ctx, id, dto));
   }
 
   @HttpCode(200)
@@ -309,7 +309,7 @@ export class BooksController {
     @CurrentUser() ctx: TenantContext,
     @Param('id', ParseIntPipe) id: number,
   ) {
-    return this.then(ctx, this.costs.voidRow(ctx, 'asset', 'asset', id, null));
+    return this.after(ctx, this.costs.voidRow(ctx, 'asset', 'asset', id, null));
   }
 
   @Get('loans')
@@ -319,7 +319,7 @@ export class BooksController {
 
   @Post('loans')
   addLoan(@CurrentUser() ctx: TenantContext, @Body() dto: LoanDto) {
-    return this.then(ctx, this.costs.addLoan(ctx, dto));
+    return this.after(ctx, this.costs.addLoan(ctx, dto));
   }
 
   @Post('loans/:id/payments')
@@ -328,7 +328,7 @@ export class BooksController {
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: LoanPaymentDto,
   ) {
-    return this.then(ctx, this.costs.payLoan(ctx, id, dto));
+    return this.after(ctx, this.costs.payLoan(ctx, id, dto));
   }
 
   @HttpCode(200)
@@ -337,7 +337,7 @@ export class BooksController {
     @CurrentUser() ctx: TenantContext,
     @Param('id', ParseIntPipe) id: number,
   ) {
-    return this.then(ctx, this.costs.voidLoan(ctx, id));
+    return this.after(ctx, this.costs.voidLoan(ctx, id));
   }
 
   @HttpCode(200)
@@ -346,7 +346,7 @@ export class BooksController {
     @CurrentUser() ctx: TenantContext,
     @Param('id', ParseIntPipe) id: number,
   ) {
-    return this.then(
+    return this.after(
       ctx,
       this.costs.voidRow(ctx, 'loanpayment', 'loanpayment', id, null),
     );
@@ -361,7 +361,7 @@ export class BooksController {
 
   @Post('moves')
   addMove(@CurrentUser() ctx: TenantContext, @Body() dto: MoveDto) {
-    return this.then(ctx, this.ledger.addMove(ctx, dto));
+    return this.after(ctx, this.ledger.addMove(ctx, dto));
   }
 
   @HttpCode(200)
@@ -371,7 +371,7 @@ export class BooksController {
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: ReasonDto,
   ) {
-    return this.then(
+    return this.after(
       ctx,
       this.costs.voidRow(ctx, 'moneymove', 'moneymove', id, dto.reason),
     );
@@ -392,7 +392,7 @@ export class BooksController {
   @HttpCode(200)
   @Post('labels/link')
   linkLabel(@CurrentUser() ctx: TenantContext, @Body() dto: LabelLinkDto) {
-    return this.then(ctx, this.ledger.linkLabel(ctx, dto));
+    return this.after(ctx, this.ledger.linkLabel(ctx, dto));
   }
 
   @Put('labels/:id')
@@ -472,13 +472,13 @@ export class BooksController {
   @Roles('admin')
   @Post('rates')
   saveRate(@CurrentUser() ctx: TenantContext, @Body() dto: RateDto) {
-    return this.then(ctx, this.ledger.saveRate(ctx, dto));
+    return this.after(ctx, this.ledger.saveRate(ctx, dto));
   }
 
   @Roles('admin')
   @HttpCode(200)
   @Post('lock')
   lock(@CurrentUser() ctx: TenantContext, @Body() dto: LockDto) {
-    return this.then(ctx, this.ledger.lock(ctx, dto));
+    return this.after(ctx, this.ledger.lock(ctx, dto));
   }
 }

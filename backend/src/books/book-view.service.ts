@@ -159,7 +159,7 @@ export class BookViewService {
       // Orders that were delivered and not paid, with the reason staff gave.
       this.db.query<Row[]>(
         `SELECT o.id, o.shopOrderNumber, o.customerId, o.customerName, x.companyId, x.n, x.since, k.reason FROM (
-           SELECT l.sourceId, MAX(l.companyId) AS companyId, SUM(l.debit) - SUM(l.credit) AS n, MIN(l.day) AS since
+           SELECT l.sourceId, MAX(l.companyId) AS companyId, SUM(l.debit) - SUM(l.credit) AS n, DATE_FORMAT(MIN(l.day), '%Y-%m-%d') AS since
              FROM bookline l JOIN bookaccount a ON a.id = l.accountId AND a.role = 'receivable'
             WHERE l.shopId = ? AND l.source = 'order' GROUP BY l.sourceId HAVING n > 0) x
            JOIN \`order\` o ON o.id = x.sourceId AND o.shopId = ? LEFT JOIN orderunpaidok k ON k.orderId = o.id AND k.shopId = o.shopId
@@ -209,7 +209,7 @@ export class BookViewService {
         number: o.shopOrderNumber as number,
         name: o.customerName as string,
         amount: this.say(shop, m(o.n)),
-        since: dayOf(o.since),
+        since: o.since as string,
         reason: o.reason as string | null,
       })),
       companies: companies
@@ -682,7 +682,3 @@ export class BookViewService {
 }
 
 const keyOf = (r: Row) => `${r.source as string}:${r.sourceId as number}`;
-
-// A DATE column comes back as a moment at midnight UTC.
-const dayOf = (v: unknown) =>
-  v instanceof Date ? v.toISOString().slice(0, 10) : String(v);

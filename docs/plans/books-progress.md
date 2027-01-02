@@ -30,4 +30,5 @@ Branch `feat/books`. A new container continues from here without asking. Helpers
 ## Mistakes already solved
 - Test shops have prices with tax inside by default: set `taxInclusive = 0`, and `taxOnDelivery = 1` for tax on delivery.
 - Five wrong expectations of the first round: till opening, short till, waiting refund, status of the shared-cost route (200), storefront gift card order (400, still to find out why).
+- A controller or service must never have a method called `then`: Nest awaits it and the app never starts.
 - jest cannot do `await import()`.
