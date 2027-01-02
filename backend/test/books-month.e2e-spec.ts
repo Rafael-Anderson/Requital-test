@@ -50,7 +50,6 @@ describe('The fixture months of the books (e2e)', () => {
     );
     for (const k of ['books', 'buying_plus', 'company_sales', 'point_of_sale'])
       await books.flag(k);
-    await f.publish(shop);
     const sql = (q: string, params: (string | number | Date)[] = []) =>
       db.query<RowDataPacket[]>(q, params);
     const adjust = (productId: number, delta: number, reason: string) =>
@@ -191,6 +190,7 @@ describe('The fixture months of the books (e2e)', () => {
     };
     // What is there so far was there before the books.
     const long = async () => {
+      await f.publish(shop);
       const at = new Date(Date.parse(`${start}T00:00:00Z`) - 20 * 86_400_000);
       for (const q of [
         `UPDATE stockmovement SET createdAt = ? WHERE shopId = ?`,
@@ -248,6 +248,7 @@ describe('The fixture months of the books (e2e)', () => {
       currency: 'AED',
       taxInclusive: 0,
       taxOnDelivery: 1,
+      taxRate: 5,
     });
     const { shop, call, sql, moves, after } = t;
     await db.execute(
@@ -256,7 +257,7 @@ describe('The fixture months of the books (e2e)', () => {
     );
     await call('put', '/pos/settings', { cashRounding: 0.25 }, 200);
     const noTax = (
-      await call('post', '/shop/tax-classes', {
+      await call('post', '/tax-classes', {
         name: 'No tax',
         type: 'out_of_scope',
         rate: 0,
@@ -1374,6 +1375,7 @@ describe('The fixture months of the books (e2e)', () => {
       currency: 'AED',
       taxInclusive: 1,
       taxOnDelivery: 1,
+      taxRate: 5,
     });
     const { shop, moves } = t;
     await db.execute(
