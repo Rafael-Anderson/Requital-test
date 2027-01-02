@@ -30,6 +30,18 @@ export async function noteForBooks(
       `INSERT IGNORE INTO bookevent (shopId, source, sourceId, event, happenedAt) VALUES (?, ?, ?, ?, ?)`,
       [shopId, source, sourceId, event.slice(0, 60), at],
     );
+    // The invoices of a company wait for its orders.
+    if (source === 'order')
+      await conn.query(
+        `INSERT IGNORE INTO bookevent (shopId, source, sourceId, event, happenedAt)
+         SELECT shopId, 'company', companyId, CONCAT('order:', orderId, ?), ? FROM companyorder WHERE orderId = ? AND shopId = ?`,
+        [
+          event === 'delivered' ? '' : `:${event}`.slice(0, 40),
+          at,
+          sourceId,
+          shopId,
+        ],
+      );
   } catch (err) {
     // MySQL ended the whole transaction: whoever runs it has to know.
     if (isLockConflict(err)) throw err;
@@ -42,3 +54,25 @@ export async function noteForBooks(
 
 export const again = (word: string, at: Date = new Date()) =>
   `${word}:${at.getTime()}`;
+
+// Goods came in (or went back): the costs shared over that purchase move with them.
+export async function noteGoods(
+  conn: PoolConnection,
+  shopId: number,
+  poId: number,
+  receiptId: number,
+): Promise<void> {
+  await noteForBooks(conn, shopId, 'receipt', receiptId, 'made');
+  const [costs] = await conn.query<RowDataPacket[]>(
+    `SELECT id FROM purchaseordercost WHERE poId = ? AND shopId = ? ORDER BY id`,
+    [poId, shopId],
+  );
+  for (const c of costs)
+    await noteForBooks(
+      conn,
+      shopId,
+      'pocost',
+      c.id as number,
+      `goods:${receiptId}`,
+    );
+}

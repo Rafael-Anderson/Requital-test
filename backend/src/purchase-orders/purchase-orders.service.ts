@@ -1,3 +1,4 @@
+import { noteGoods } from '../books/book-note';
 import {
   BadRequestException,
   ConflictException,
@@ -654,6 +655,7 @@ export class PurchaseOrdersService {
       if ((swap as { affectedRows: number }).affectedRows === 0) {
         throw new ConflictException('The purchase order changed while receiving; nothing was posted');
       }
+      await noteGoods(conn, ctx.shopId, id, receiptId);
       return { receiptId, replayed: false };
     })).catch((error: unknown) => {
       // Two receives with the same key racing past the existence check: the

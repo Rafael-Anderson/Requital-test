@@ -1,3 +1,4 @@
+import { noteForBooks } from '../books/book-note';
 import { isImportedOrderChannel } from '../channels/marketplace-channels';
 import {
   BadRequestException,
@@ -553,7 +554,7 @@ export class PaymentsService {
           (order.paymentSessionAmount as string | null) ??
             amountDueDecimal(order),
         );
-        await conn.query(
+        const [made] = await conn.query(
           `INSERT INTO paymenttransaction (orderId, gateway, gatewayReference, providerChargeReference, amount, status, currency)
            VALUES (?, ?, ?, ?, ?, ?, (SELECT currency FROM \`order\` WHERE id = ?))`,
           [
@@ -612,6 +613,22 @@ export class PaymentsService {
             [received, order.id],
           );
         }
+        if (awaiting)
+          await noteForBooks(
+            conn,
+            order.shopId as number,
+            'order',
+            order.id as number,
+            'placed',
+          );
+        if (result.status === 'paid')
+          await noteForBooks(
+            conn,
+            order.shopId as number,
+            'order',
+            order.id as number,
+            `paid:${(made as { insertId: number }).insertId}`,
+          );
         return cancelled ? 'cancelled' : duplicate ? 'duplicate' : 'applied';
       });
     } catch (error) {

@@ -1,3 +1,4 @@
+import { noteForBooks } from '../books/book-note';
 import { createHash } from 'crypto';
 import {
   BadRequestException,
@@ -899,6 +900,7 @@ export class ChannelIngestionService {
         WHERE id = ?`,
       [newOrderId, vat ? 1 : null, new Date(), channelOrderId],
     );
+    await noteForBooks(c, conn.shopId, 'order', newOrderId, 'placed');
   }
 
   // After a mapping is added or changed: try again every needs_mapping order of

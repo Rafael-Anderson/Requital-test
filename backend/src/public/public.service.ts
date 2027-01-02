@@ -1,3 +1,4 @@
+import { noteForBooks } from '../books/book-note';
 import { htmlToPlainText } from '../common/plain-text';
 import { PUBLIC_PRODUCT_STATUS, publicProductSql } from './public-visibility';
 import {
@@ -3125,6 +3126,7 @@ export class PublicService {
           newOrderId,
           cartIds,
         );
+        await noteForBooks(conn, shop.id, 'order', newOrderId, 'placed');
       }
 
       return newOrderId;

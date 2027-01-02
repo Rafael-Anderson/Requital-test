@@ -1,3 +1,4 @@
+import { noteGoods, noteForBooks } from '../books/book-note';
 import {
   BadRequestException,
   ConflictException,
@@ -498,6 +499,7 @@ export class PurchasesService {
           `UPDATE purchaseorder SET status = ?, receivedAt = ${status === 'received' ? 'receivedAt' : 'NULL'}, updatedAt = ? WHERE id = ? AND shopId = ?`,
           [status, new Date(), id, ctx.shopId],
         );
+        await noteGoods(conn, ctx.shopId, id, newId);
         return newId;
       });
     try {
@@ -647,6 +649,7 @@ export class PurchasesService {
           `INSERT INTO purchaseordercostshare (costId, poLineId, shopId, amount) VALUES (?, ?, ?, ?)`,
           [costId, l.id, ctx.shopId, shares[i]],
         );
+      await noteForBooks(conn, ctx.shopId, 'pocost', costId, 'made');
     });
     await this.log(ctx, id, 'purchase_order.cost_added', { ...dto });
     return this.detail(ctx, id);
@@ -654,11 +657,15 @@ export class PurchasesService {
 
   async removeCost(ctx: TenantContext, id: number, costId: number) {
     await this.own(ctx, id, 'purchase_orders.manage');
-    const r = await this.db.execute(
-      `UPDATE purchaseordercost SET voidedAt = ? WHERE id = ? AND poId = ? AND shopId = ? AND voidedAt IS NULL`,
-      [new Date(), costId, id, ctx.shopId],
-    );
-    if (!r.affectedRows) throw new NotFoundException('Cost not found');
+    await this.db.transaction(async (conn) => {
+      const [r] = await conn.query(
+        `UPDATE purchaseordercost SET voidedAt = ? WHERE id = ? AND poId = ? AND shopId = ? AND voidedAt IS NULL`,
+        [new Date(), costId, id, ctx.shopId],
+      );
+      if (!(r as { affectedRows: number }).affectedRows)
+        throw new NotFoundException('Cost not found');
+      await noteForBooks(conn, ctx.shopId, 'pocost', costId, 'voided');
+    });
     await this.log(ctx, id, 'purchase_order.cost_removed', { costId });
     return this.detail(ctx, id);
   }

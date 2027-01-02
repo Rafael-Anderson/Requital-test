@@ -1,3 +1,4 @@
+import { again, noteForBooks } from '../books/book-note';
 import {
   BadRequestException,
   ConflictException,
@@ -158,7 +159,10 @@ export class MoneyBackService {
           (staff?.name as string | undefined) ?? '',
         ],
       );
-      if (byHand) await this.settleCancelled(conn, shopId, orderId);
+      if (byHand) {
+        await this.settleCancelled(conn, shopId, orderId);
+        await noteForBooks(conn, shopId, 'order', orderId, again('back'));
+      }
       return { id: (upd as { insertId: number }).insertId, owed, key };
     });
 
@@ -203,6 +207,7 @@ export class MoneyBackService {
           ],
         );
         await this.settleCancelled(conn, shopId, orderId);
+        await noteForBooks(conn, shopId, 'order', orderId, again('back'));
       });
     }
 

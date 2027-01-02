@@ -1,3 +1,4 @@
+import { noteForBooks } from '../books/book-note';
 import {
   BadRequestException,
   ConflictException,
@@ -223,6 +224,7 @@ export class SupplierPaymentsService {
         );
         await this.settle(conn, ctx.shopId, x.bill.id as number, x.amount);
       }
+      await noteForBooks(conn, ctx.shopId, 'supplierpayment', id, 'made');
       out.push(id);
     }
     return out;
@@ -320,6 +322,7 @@ export class SupplierPaymentsService {
             parts[0].creditBillId as number,
             -Number(parts[0].total),
           );
+        await noteForBooks(conn, ctx.shopId, 'supplierpayment', id, 'voided');
       }),
     );
     await this.audit.logCtx(ctx, {

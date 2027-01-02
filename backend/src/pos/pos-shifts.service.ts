@@ -1,3 +1,4 @@
+import { noteForBooks } from '../books/book-note';
 import {
   BadRequestException,
   Injectable,
@@ -178,21 +179,26 @@ export class PosShiftsService {
     const currency = shop.currency as string;
     const cash = roundMoney(dto.openingCash, currency);
     try {
-      const res = await this.db.execute(
-        `INSERT INTO posshift (shopId, outletId, tillId, openTillId, clientKey, currency, openingCash, openedByUserId)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          ctx.shopId,
-          till.outletId,
-          till.id,
-          till.id,
-          dto.key,
-          currency,
-          cash,
-          ctx.userId,
-        ],
-      );
-      await this.log(ctx, 'pos.till_opened', 'pos_shift', res.insertId, {
+      const opened = await this.db.transaction(async (conn) => {
+        const [res] = await conn.query(
+          `INSERT INTO posshift (shopId, outletId, tillId, openTillId, clientKey, currency, openingCash, openedByUserId)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            ctx.shopId,
+            till.outletId,
+            till.id,
+            till.id,
+            dto.key,
+            currency,
+            cash,
+            ctx.userId,
+          ],
+        );
+        const made = (res as { insertId: number }).insertId;
+        await noteForBooks(conn, ctx.shopId, 'shift', made, 'opened');
+        return made;
+      });
+      await this.log(ctx, 'pos.till_opened', 'pos_shift', opened, {
         till: till.name,
         cash: String(cash),
         currency,
@@ -272,7 +278,7 @@ export class PosShiftsService {
         );
         if (known[0]) return false;
         await this.hold(conn, shift, shift.id);
-        await conn.query(
+        const [res] = await conn.query(
           `INSERT INTO poscashmove (shopId, shiftId, clientKey, direction, amount, reason, userId) VALUES (?, ?, ?, ?, ?, ?, ?)`,
           [
             ctx.shopId,
@@ -283,6 +289,13 @@ export class PosShiftsService {
             reason,
             ctx.userId,
           ],
+        );
+        await noteForBooks(
+          conn,
+          ctx.shopId,
+          'cashmove',
+          (res as { insertId: number }).insertId,
+          'made',
         );
         return true;
       })
@@ -360,6 +373,7 @@ export class PosShiftsService {
             WHERE id = ? AND shopId = ? AND closedAt IS NULL`,
           [ctx.userId, dto.note?.trim() || null, shift.id, ctx.shopId],
         );
+        await noteForBooks(conn, ctx.shopId, 'shift', shift.id, 'closed');
         return methods;
       }),
     );

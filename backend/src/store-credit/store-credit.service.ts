@@ -1,3 +1,4 @@
+import { noteForBooks } from '../books/book-note';
 import {
   BadRequestException,
   ConflictException,
@@ -205,7 +206,9 @@ export class StoreCreditService {
             dto.idempotencyKey ?? null,
           ],
         );
-        return { id: (res as { insertId: number }).insertId, replay: false };
+        const id = (res as { insertId: number }).insertId;
+        await noteForBooks(conn, ctx.shopId, 'storecredit', id, 'made');
+        return { id, replay: false };
       } catch (error) {
         if (isDuplicateKeyError(error)) {
           throw new ConflictException('That idempotency key was already used');

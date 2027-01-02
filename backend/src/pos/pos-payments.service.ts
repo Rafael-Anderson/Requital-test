@@ -1,3 +1,4 @@
+import { again, noteForBooks } from '../books/book-note';
 import {
   BadRequestException,
   ForbiddenException,
@@ -497,6 +498,7 @@ export class PosPaymentsService {
               ctx.userId,
             ],
           );
+      await noteForBooks(conn, ctx.shopId, 'order', orderId, again('refund'));
     });
     const amount = money(main);
     await this.auditLog.logCtx(ctx, {

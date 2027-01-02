@@ -1,3 +1,4 @@
+import { noteForBooks } from '../books/book-note';
 import { findCustomerByPhone } from '../customers/customer-by-phone';
 import { createHash } from 'crypto';
 import {
@@ -435,6 +436,7 @@ export class UdoraImportService {
           { tx: c },
         );
       }
+      await noteForBooks(c, shopId, 'order', orderId, 'placed');
       return { orderId, channelOrderId };
     });
     if (created === null) return 'duplicate';

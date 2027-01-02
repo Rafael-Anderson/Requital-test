@@ -1,3 +1,4 @@
+import { again, noteForBooks } from '../books/book-note';
 import {
   attributionAdminView,
   stripAttribution,
@@ -1053,6 +1054,7 @@ export class OrdersService {
             customer?.id ?? null,
           );
         }
+        await noteForBooks(conn, ctx.shopId, 'order', newOrderId, 'placed');
 
         return newOrderId;
       }),
@@ -1238,6 +1240,7 @@ export class OrdersService {
         ]);
       }
       await markInvoicesSuperseded(conn, id);
+      await noteForBooks(conn, ctx.shopId, 'order', id, again('edited'));
     });
     const orders = await this.loadOrdersWithRelations([id]);
     return this.toResponse(orders.get(id)!);
@@ -1264,18 +1267,21 @@ export class OrdersService {
       // A delivery-run driver is recorded in its own column, never as a staff
       // user (cashCollectedBy is an FK to `user`). The cashCollectedAt IS NULL
       // guard in the WHERE makes a double call a no-op instead of a re-stamp.
-      await this.db.execute(
-        `UPDATE \`order\` SET cashCollectedAt = NOW(3), cashCollectedBy = ?, cashCollectedByDriverId = ?
-          WHERE id = ? AND shopId = ? AND cashCollectedAt IS NULL`,
-        [
-          // A system action (a courier webhook: "collected by the Slider
-          // rider") is not a staff member's doing: no user is recorded.
-          ctx.driver || ctx.systemActorLabel ? null : ctx.userId,
-          ctx.driver?.id ?? null,
-          id,
-          ctx.shopId,
-        ],
-      );
+      await this.db.transaction(async (conn) => {
+        await conn.query(
+          `UPDATE \`order\` SET cashCollectedAt = NOW(3), cashCollectedBy = ?, cashCollectedByDriverId = ?
+            WHERE id = ? AND shopId = ? AND cashCollectedAt IS NULL`,
+          [
+            // A system action (a courier webhook: "collected by the Slider
+            // rider") is not a staff member's doing: no user is recorded.
+            ctx.driver || ctx.systemActorLabel ? null : ctx.userId,
+            ctx.driver?.id ?? null,
+            id,
+            ctx.shopId,
+          ],
+        );
+        await noteForBooks(conn, ctx.shopId, 'order', id, 'cash');
+      });
     }
     const orders = await this.loadOrdersWithRelations([id]);
     return this.toResponse(orders.get(id)!);
@@ -1435,6 +1441,8 @@ export class OrdersService {
           if (kind) await queueUdoraWriteback(conn, ctx.shopId, id, kind);
         }
       }
+      if (dto.status === 'delivered')
+        await noteForBooks(conn, ctx.shopId, 'order', id, 'delivered');
     });
     return this.afterStatusChanged(ctx, id, order.status, dto.status);
   }
@@ -2069,6 +2077,7 @@ export class OrdersService {
       // longer describes it (C2). In the same transaction, so the marking cannot
       // survive a rolled-back edit.
       await markInvoicesSuperseded(conn, orderId);
+      await noteForBooks(conn, ctx.shopId, 'order', orderId, again('edited'));
     });
 
     const orders = await this.loadOrdersWithRelations([orderId]);
@@ -2482,6 +2491,7 @@ export class OrdersService {
       // Gift cards this order SOLD must not work either, whoever cancels it (staff,
       // a BNPL webhook, the gateway-failure system cancel): last, new rows only.
       await this.giftCardsService.voidIssuedForOrder(conn, actor.shopId, id);
+      await noteForBooks(conn, actor.shopId, 'order', id, again('cancelled'));
       return true;
     }
     if (opts.gatewayFailure || abandoned || unpaid) return false;
@@ -2505,6 +2515,7 @@ export class OrdersService {
       await releaseDiscountRedemption(conn, actor.shopId, id);
       await this.giftCardsService.releaseAllForOrder(conn, actor.shopId, id);
       await this.giftCardsService.voidIssuedForOrder(conn, actor.shopId, id);
+      await noteForBooks(conn, actor.shopId, 'order', id, again('cancelled'));
       return true;
     }
     return false;
