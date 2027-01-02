@@ -43,7 +43,7 @@ export default function OwePage() {
                 {data.suppliers.map((s) => (
                   <Row
                     key={s.id ?? "none"}
-                    href={s.id && buying ? `/buying/bills?supplier=${s.id}` : undefined}
+                    href={s.id && buying ? `/buying/suppliers/${s.id}` : undefined}
                     title={s.name ?? "From before your books started"}
                     chip={s.nextDue && s.nextDue < data.today && <Chip tone="bad">Late</Chip>}
                     sub={Number(s.amount) < 0 ? "They owe you: a credit to use" : s.nextDue && `Next one due ${dayText(s.nextDue)}`}

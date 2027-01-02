@@ -35,7 +35,7 @@ export function useBooks() {
 }
 
 export const useLabels = () => useLoad(books.labels, "labels");
-export const useAccounts = () => useLoad(() => books.accounts(), "accounts").data;
+export const useAccounts = () => useLoad(() => books.accounts(), "accounts").data?.items ?? null;
 export const useTeam = () => useLoad(listShopUsers, "team").data;
 
 // Debit, credit and account codes, for who reads them. It stays as this device left it.
