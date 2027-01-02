@@ -220,7 +220,7 @@ export const ACCOUNTS: AccountSeed[] = [
   { code: '6600', name: 'Bank fees', type: 'cost', category: 'bank_fees' },
   {
     code: '6700',
-    name: 'Lost value of things you own',
+    name: 'Wear of things you own',
     type: 'cost',
     role: 'lost_value',
   },

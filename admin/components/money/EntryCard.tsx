@@ -25,25 +25,26 @@ export default function EntryCard({ entry: e, currency, actions }: { entry: Entr
           {actions}
         </span>
       </header>
-      <table className="w-full text-sm">
+      <table className="w-full text-sm max-md:block max-md:[&>*]:block">
         <thead>
-          <tr className="border-y border-border-light text-[13px] text-text-muted dark:border-white/10 dark:text-zinc-400">
+          <tr className="max-md:grid max-md:grid-cols-[minmax(0,1fr)_5.5rem_5.5rem] border-y border-border-light text-[13px] text-text-muted dark:border-white/10 dark:text-zinc-400">
             <th className="px-4 py-2 text-start font-semibold">Account</th>
             <th className="w-24 px-2 py-2 text-end font-semibold md:w-32">Debit</th>
-            <th className="w-24 px-4 py-2 text-end font-semibold md:w-32">Credit</th>
+            <th className="w-24 px-4 py-2 text-end font-semibold max-md:ps-0 md:w-32">Credit</th>
           </tr>
         </thead>
         <tbody>
           {e.lines.map((l, i) => {
             const more = [l.who, l.detail, l.outlet, l.label, l.taxRate !== null && Number(l.taxRate) ? `VAT ${l.taxRate}%` : null].filter(Boolean).join(", ");
             return (
-              <tr key={i} className="align-top">
+              <tr key={i} className="align-top max-md:grid max-md:grid-cols-[minmax(0,1fr)_5.5rem_5.5rem] max-md:pb-1.5">
                 <td className="break-words px-4 py-1.5">
                   <span className="text-text-muted dark:text-zinc-400">{l.code}</span> {l.account}
-                  {more && <span className={`block ${smallText}`}>{more}</span>}
+                  {more && <span className={`block max-md:hidden ${smallText}`}>{more}</span>}
                 </td>
                 <td className="px-2 py-1.5 text-end tabular-nums">{shown(l.debit, currency)}</td>
-                <td className="px-4 py-1.5 text-end tabular-nums">{shown(l.credit, currency)}</td>
+                <td className="px-4 py-1.5 text-end tabular-nums max-md:ps-0">{shown(l.credit, currency)}</td>
+                {more && <td className={`col-span-3 break-words px-4 md:hidden ${smallText}`}>{more}</td>}
               </tr>
             );
           })}

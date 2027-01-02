@@ -232,7 +232,7 @@ export async function seedPhoneShop(): Promise<PhoneSeed> {
     );
     await db.query("INSERT INTO giftoccasion (recipientId, shopId, name, month, day, remind, remindDaysBefore) VALUES (?, ?, 'Birthday of the youngest daughter', 9, 30, 1, 14)", [saved.insertId, shopId]);
     const sold = await seedCompanies(call, db, { shopId, subdomain: seed.subdomain, outletId: seed.outletId, productId: products[2], shopperPhone: SHOPPER.phone, key: seed.runId });
-    const books = await seedBooks(call, { outletId: seed.outletId, orderId: Number(orders[5]) });
+    const books = await seedBooks(call, { outletId: seed.outletId, orderIds: [Number(orders[4]), Number(orders[5])] });
     const email = `platform-${seed.runId}@example.com`;
     await db.query('INSERT INTO platformadmin (email, passwordHash, name, failedLoginAttempts, createdAt) VALUES (?, ?, ?, 0, NOW(3))', [email, await bcrypt.hash(STAFF_PASSWORD, 4), 'Platform Operations Administrator']);
     logins.platform = stateOf(await sessionFrom('/platform-auth/login', { email, password: STAFF_PASSWORD }));

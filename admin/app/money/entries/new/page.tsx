@@ -121,7 +121,7 @@ export default function NewEntryPage() {
               <Plus className="size-3.5" />
               Add a line
             </Button>
-            <p role="status" className={`text-sm font-semibold tabular-nums ${off ? "text-warning-text dark:text-amber-300" : "text-accent-text dark:text-brand-mint"}`}>
+            <p role="status" className={`text-sm font-semibold tabular-nums ${off ? "text-warning-text dark:text-amber-300" : total("debit") ? "text-accent-text dark:text-brand-mint" : "text-text-muted dark:text-zinc-400"}`}>
               {off ? `${formatMoney(Math.abs(off), c)} ${off > 0 ? "missing in credit" : "missing in debit"}` : total("debit") ? `Both sides are ${formatMoney(total("debit"), c)}` : "Both sides have to be the same"}
             </p>
           </div>

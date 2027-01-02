@@ -85,7 +85,7 @@ export function Row({ title, sub, amount, currency, href, chip, end, faded = fal
       ) : (
         <div className={`min-w-0 flex-1 ${box} ${end ? "pe-1" : ""}`}>{body}</div>
       )}
-      {end && <span className="flex shrink-0 items-center gap-1 pe-3">{end}</span>}
+      {end && <span className="flex shrink-0 items-center gap-1 ps-2 pe-3">{end}</span>}
     </li>
   );
 }

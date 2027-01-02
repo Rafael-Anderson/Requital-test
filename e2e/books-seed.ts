@@ -7,7 +7,7 @@ const day = (add: number) => new Date(Date.now() + add * 86_400_000).toISOString
 let n = 0;
 const key = () => `seed-${Date.now()}-${++n}`;
 
-export async function seedBooks(call: Call, at: { outletId: number; orderId?: number }) {
+export async function seedBooks(call: Call, at: { outletId: number; orderIds: number[] }) {
   const { outletId } = at;
   const startDate = day(-45);
   const opening = {
@@ -38,7 +38,7 @@ export async function seedBooks(call: Call, at: { outletId: number; orderId?: nu
   await call('/books/moves', 'POST', { clientKey: key(), kind: 'payout', movedOn: day(-8), amount: 6_230, fee: 181.67, feeTax: 9.08, from: 'stripe', to: 'bank' });
   await call('/books/moves', 'POST', { clientKey: key(), kind: 'owner_out', movedOn: day(-5), amount: 3_000, from: 'bank', note: 'For January' });
   await call('/books/moves', 'POST', { clientKey: key(), kind: 'move', movedOn: day(-3), amount: 2_000, from: 'safe', to: 'bank' });
-  if (at.orderId) await call('/books/labels/link', 'POST', { source: 'order', sourceId: at.orderId, labelId: wedding.id });
+  for (const sourceId of at.orderIds) await call('/books/labels/link', 'POST', { source: 'order', sourceId, labelId: wedding.id });
 
   const { items } = await call<{ items: { id: number; role: string | null; category: string | null }[] }>('/books/accounts');
   const acc = (w: string) => items.find((a) => a.role === w || a.category === w)!.id;

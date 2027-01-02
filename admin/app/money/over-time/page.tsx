@@ -25,7 +25,7 @@ const SHOW: { value: Show; label: string; add: string; why: string; empty: [stri
   { value: "own", label: "Things you own", add: "Something you own", why: "Each month a part of the price becomes a cost, until only the value at the end is left.", empty: ["Nothing here yet", "Add a van, a fridge or the shop's furniture."] },
   { value: "loans", label: "Loans", add: "New loan", why: "What you borrowed, what you paid back and what is left.", empty: ["No loans", "When somebody lends the shop money, write it down here."] },
 ];
-const EVERY = (n: number) => (n === 1 ? "every month" : n === 12 ? "every year" : `every ${n} months`);
+const EVERY = (n: number) => (n === 1 ? "Every month" : n === 12 ? "Every year" : `Every ${n} months`);
 
 // How far something is, for eyes that do not want to read the numbers.
 const Bar = ({ part }: { part: number }) => (
@@ -110,7 +110,7 @@ function OverTime() {
       <div className="mb-4">
         <SegmentedToggle value={show} options={SHOW} onChange={setShow} />
       </div>
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-3 md:mb-4">
         <Hint>{now.why}</Hint>
         <CreateButton label={now.add} onClick={() => setOpen("add")}>
           <Button variant="primary" className="shrink-0" onClick={() => setOpen("add")}>
@@ -127,8 +127,8 @@ function OverTime() {
         <div className="space-y-4">
           {here.items.map((l) => (
             <section key={l.id} className={`overflow-hidden rounded-[18px] border border-border bg-surface dark:border-white/10 dark:bg-zinc-900 ${l.voided ? "opacity-60" : ""}`}>
-              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3">
+                <div className="min-w-32 flex-1">
                   <h2 className="flex flex-wrap items-center gap-2 text-[15px] font-bold text-text-primary dark:text-zinc-50">
                     {l.lender} {l.voided && gone}
                   </h2>
@@ -143,7 +143,7 @@ function OverTime() {
                   <p className={smallText}>left to pay back</p>
                 </div>
                 {!l.voided && (
-                  <span className="flex items-center gap-1">
+                  <span className="flex items-center gap-1 max-md:w-full max-md:justify-between">
                     {Number(l.left) > 0 && (
                       <Button size="sm" className="max-md:min-h-11" onClick={() => setOpen({ pay: l })}>
                         I paid some

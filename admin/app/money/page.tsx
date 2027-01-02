@@ -98,7 +98,7 @@ function Where({ o }: { o: Overview }) {
     { label: "Stock", amount: o.stock, href: "/inventory", sub: "At what it cost you" },
   ];
   const owe = [
-    { label: "You owe", amount: o.youOwe, href: "/money/owe", sub: "Suppliers, VAT, loans and your team" },
+    { label: "Bills, taxes and loans", amount: o.youOwe, href: "/money/owe", sub: "To suppliers, for VAT, loans and to your team" },
     { label: "Customers paid ahead", amount: o.customersPaidAhead, href: "/money/owe", sub: "Orders to deliver, gift cards, store credit" },
   ];
   const most = Math.max(1, ...[...have, ...owe].map((r) => Math.abs(Number(r.amount))));

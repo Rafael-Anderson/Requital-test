@@ -59,13 +59,13 @@ export default function AccountsPage() {
         error ? <LoadFailed what="the accounts" onRetry={reload} /> : <TableSkeleton rows={10} cols={3} />
       ) : (
         <div className="overflow-hidden rounded-[18px] border border-border bg-surface dark:border-white/10 dark:bg-zinc-900">
-          <table className="w-full text-sm">
+          <table className="w-full table-fixed text-sm">
             <caption className="sr-only">Every account and its balance on {dayText(to)}</caption>
             <thead>
               <tr className="text-[13px] text-text-muted dark:text-zinc-400">
                 <th className="px-4 py-2.5 text-start font-semibold">Account</th>
-                <th className="w-24 px-2 py-2.5 text-end font-semibold md:w-36">Debit</th>
-                <th className="w-24 px-4 py-2.5 text-end font-semibold md:w-36">Credit</th>
+                <th className="w-[5.75rem] px-1 py-2.5 md:px-2 text-end font-semibold md:w-36">Debit</th>
+                <th className="w-[6.5rem] px-4 py-2.5 max-md:ps-1 text-end font-semibold md:w-36">Credit</th>
                 {admin && <th className="w-12 max-md:hidden" aria-label="Change" />}
               </tr>
             </thead>
@@ -81,15 +81,15 @@ export default function AccountsPage() {
                     </tr>
                     {mine.map((a) => (
                       <tr key={a.id} className="border-t border-border-light dark:border-white/10">
-                        <td className="px-4">
-                          <Link href={`/money/entries?account=${a.id}`} className="inline-flex min-h-11 items-center gap-2 hover:underline">
+                        <td className="ps-4 pe-1">
+                          <Link href={`/money/entries?account=${a.id}`} className="flex min-h-11 flex-wrap items-center gap-x-2 py-1 hover:underline">
                             <span className="text-text-muted dark:text-zinc-400">{a.code}</span>
-                            <span className="break-words font-medium text-text-primary dark:text-zinc-100">{a.name}</span>
+                            <span className="min-w-0 break-words font-medium text-text-primary dark:text-zinc-100">{a.name}</span>
                             {a.archived && <Chip tone="quiet">Put away</Chip>}
                           </Link>
                         </td>
-                        <td className="px-2 text-end tabular-nums">{cell(Number(a.balance))}</td>
-                        <td className="px-4 text-end tabular-nums">{cell(-Number(a.balance))}</td>
+                        <td className="px-1 text-end tabular-nums md:px-2">{cell(Number(a.balance))}</td>
+                        <td className="ps-1 pe-4 text-end tabular-nums">{cell(-Number(a.balance))}</td>
                         {admin && (
                           <td className="pe-2 max-md:hidden">
                             <button type="button" onClick={() => setEditing(a)} aria-label={`Change ${a.name}`} className="flex size-9 cursor-pointer items-center justify-center rounded-lg text-text-muted hover:bg-page dark:hover:bg-white/10">
@@ -106,8 +106,8 @@ export default function AccountsPage() {
             <tfoot>
               <tr className="border-t-2 border-border font-bold text-text-primary dark:border-white/15 dark:text-zinc-50">
                 <td className="px-4 py-3">Together</td>
-                <td className="px-2 py-3 text-end tabular-nums">{formatAmount(data.debit, data.currency)}</td>
-                <td className="px-4 py-3 text-end tabular-nums">{formatAmount(data.credit, data.currency)}</td>
+                <td className="px-1 py-3 text-end md:px-2 tabular-nums">{formatAmount(data.debit, data.currency)}</td>
+                <td className="py-3 ps-1 pe-4 text-end tabular-nums">{formatAmount(data.credit, data.currency)}</td>
                 {admin && <td className="max-md:hidden" />}
               </tr>
             </tfoot>
