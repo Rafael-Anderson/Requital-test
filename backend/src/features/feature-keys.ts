@@ -238,6 +238,15 @@ export const FEATURE_KEYS = {
     description:
       'Company sales: companies, quotes, company invoices, repeating orders and money owed',
   },
+  // Double entry from what the shop does (books/*). Off until the platform turns it on for a
+  // shop, and nothing is written until the owner presses "Start". Switched off again it hides
+  // the screens; entries stay.
+  books: {
+    source: 'table',
+    default: false,
+    description:
+      'The books: money owed, costs, profit, and entries for an accountant',
+  },
   // Lets one shop turn Arabic on while the platform switch "arabic_texts_approved" is
   // still off, for a test. Consumer: translations/arabic-access.service.ts.
   arabic_early_access: {

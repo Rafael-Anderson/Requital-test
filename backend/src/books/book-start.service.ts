@@ -282,6 +282,7 @@ export class BookStartService {
     const then: BookShop = {
       ...shop,
       startDate: dto.startDate,
+      start: at,
       startedAt: new Date(),
     };
     const notes: string[] = [];

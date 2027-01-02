@@ -17,7 +17,7 @@ import {
   type Target,
 } from './book-lines';
 import { loadOrders, orderLines } from './order-doc';
-import { SHELF } from './paper-docs';
+import { openingOf, SHELF } from './paper-docs';
 
 type Row = RowDataPacket;
 const BATCH = 300;
@@ -266,7 +266,7 @@ export class BookCheckService {
     // The till takes a card's balance when it is used, the books when the bill is finished.
     const [open] = await this.db.query<Row[]>(
       `SELECT COALESCE(SUM(p.amount), 0) AS n FROM pospayment p JOIN postab t ON t.id = p.tabId
-        WHERE p.shopId = ? AND p.method = 'gift_card' AND p.kind = 'payment' AND p.removedAt IS NULL AND t.orderId IS NULL AND t.status IN ('open', 'closing')`,
+        WHERE p.shopId = ? AND p.method = 'gift_card' AND p.kind = 'payment' AND p.removedAt IS NULL AND NOT EXISTS (SELECT 1 FROM \`order\` o WHERE o.posTabId = t.id AND o.awaitingPayment = 0) AND t.status IN ('open', 'closing')`,
       [shop.id],
     );
     return this.compare(
@@ -286,7 +286,7 @@ export class BookCheckService {
     const real = this.oneSum(shop, rows);
     const [open] = await this.db.query<Row[]>(
       `SELECT COALESCE(SUM(p.amount), 0) AS n FROM pospayment p JOIN postab t ON t.id = p.tabId
-        WHERE p.shopId = ? AND p.method = 'store_credit' AND p.kind = 'payment' AND p.removedAt IS NULL AND t.orderId IS NULL AND t.status IN ('open', 'closing')`,
+        WHERE p.shopId = ? AND p.method = 'store_credit' AND p.kind = 'payment' AND p.removedAt IS NULL AND NOT EXISTS (SELECT 1 FROM \`order\` o WHERE o.posTabId = t.id AND o.awaitingPayment = 0) AND t.status IN ('open', 'closing')`,
       [shop.id],
     );
     return this.compare(

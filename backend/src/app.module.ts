@@ -41,6 +41,7 @@ import { ReviewsModule } from './reviews/reviews.module';
 import { TaxClassesModule } from './tax-classes/tax-classes.module';
 import { SuppliersModule } from './suppliers/suppliers.module';
 import { PurchaseOrdersModule } from './purchase-orders/purchase-orders.module';
+import { BooksModule } from './books/books.module';
 import { BuyingModule } from './buying/buying.module';
 import { CompanySalesModule } from './company-sales/company-sales.module';
 import { DriversModule } from './drivers/drivers.module';
@@ -183,6 +184,7 @@ function isSignupRequest(context: ExecutionContext): boolean {
     PurchaseOrdersModule,
     BuyingModule,
     CompanySalesModule,
+    BooksModule,
     ChannelsModule,
     ShopifyModule,
     UdoraModule,

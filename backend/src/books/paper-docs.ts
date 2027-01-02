@@ -46,7 +46,12 @@ export interface Doc {
   stock?: StockLine[];
   // The day on the paper. Without one it is the day it happened.
   day?: string;
+  // It can have begun before the books did: what was so by then is in the opening balances
+  // and only the rest is posted.
+  baseline?: boolean;
 }
+const isEarly = (shop: BookShop, at: unknown) =>
+  shop.start !== null && (at as Date) < shop.start;
 
 export interface Ask {
   exec: Exec;
@@ -446,7 +451,7 @@ const shift: Reader = async ({ exec, shop, id, asOf }) => {
   }
   return {
     currency,
-    baseline: shopDayOf(shop, s.openedAt as Date) < (shop.startDate ?? ''),
+    baseline: isEarly(shop, s.openedAt),
     journal: 'cash',
     text: `Till ${s.till as string}`,
     lines,
@@ -555,11 +560,11 @@ const pocost: Reader = async ({ exec, shop, id }) => {
     }
   const [early] = await exec(
     `SELECT 1 FROM purchaseorderreceipt WHERE shopId = ? AND poId = ? AND receivedAt < ? LIMIT 1`,
-    [shop.id, rows[0].poId, startOf(shop)],
+    [shop.id, rows[0].poId, shop.start ?? new Date(0)],
   );
   return {
     currency,
-    baseline: Boolean(early) && (rows[0].createdAt as Date) < startOf(shop),
+    baseline: Boolean(early) && isEarly(shop, rows[0].createdAt),
     journal: 'purchases',
     text: `${rows[0].poNumber as string} ${rows[0].kind === 'customs' ? 'customs' : rows[0].kind === 'freight' ? 'freight' : 'extra cost'}`,
     lines,

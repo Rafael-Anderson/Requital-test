@@ -348,7 +348,7 @@ export class StorageService {
   }
 }
 
-export type PrivateFolder = 'supplier-bills' | 'complaints';
+export type PrivateFolder = 'supplier-bills' | 'complaints' | 'expenses';
 
 export const PROOF_MAX_BYTES = 5 * 1024 * 1024;
 
