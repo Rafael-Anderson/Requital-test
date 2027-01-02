@@ -367,6 +367,7 @@ describe('The books (e2e)', () => {
         await f.createProduct(a, {
           price: 50,
           isGiftCard: true,
+          giftCardDenominations: [50],
           trackInventory: false,
         })
       ).id;
@@ -374,7 +375,7 @@ describe('The books (e2e)', () => {
       const sold = (
         await f.storefrontOrder(
           a,
-          [{ productId: card, quantity: 1 }],
+          [{ productId: card, quantity: 1, giftCardAmount: 50 }],
           { customerEmail: 'mona@example.com' },
         )
       ).body as { id: number };
@@ -514,11 +515,16 @@ describe('The books (e2e)', () => {
       ).toEqual({ stock: 60, unbilled: -60 });
       expect(
         await change(() =>
-          call('post', `/buying/orders/${po.id}/costs`, {
-            kind: 'freight',
-            amount: 15,
-            splitBy: 'value',
-          }, 200),
+          call(
+            'post',
+            `/buying/orders/${po.id}/costs`,
+            {
+              kind: 'freight',
+              amount: 15,
+              splitBy: 'value',
+            },
+            200,
+          ),
         ),
       ).toEqual({ stock: 15, unbilled: -15 });
       let billId = 0;
@@ -546,7 +552,6 @@ describe('The books (e2e)', () => {
                 unitPrice: 15,
                 taxKind: 'none',
                 taxRate: 0,
-                poId: po.id,
               },
             ],
           });
@@ -560,6 +565,7 @@ describe('The books (e2e)', () => {
             clientKey: `pay-${f.uniq()}`,
             paidOn: today,
             method: 'bank',
+            anyway: true,
             parts: [{ billId, amount: 40 }],
           }),
         ),

@@ -13,7 +13,7 @@ import { inList } from '../company-sales/company-core.service';
 import { minorOf } from '../company-sales/company-rules';
 import { DatabaseService } from '../database/database.service';
 import { BookCoreService, type BookShop } from './book-core.service';
-import { BookProblem, convert, merge, type Line } from './book-lines';
+import { BookProblem, convert, merge, totalOf, type Line } from './book-lines';
 import { BookPostingService } from './book-posting.service';
 import type { OpeningDto, StartDto } from './books.dto';
 import { loadOrders, orderLines } from './order-doc';
@@ -335,7 +335,7 @@ export class BookStartService {
         suppliers,
         extraSuppliers: extra,
         unbilled,
-        giftCards: cards,
+        giftCards: cards - who.cardsNotOut,
         storeCredit: credit,
         stock,
       };
@@ -404,14 +404,20 @@ export class BookStartService {
       )
     ).map((r) => r.id as number);
     const all: Line[] = [];
+    const early: { currency: string; n: number }[] = [];
     for (let i = 0; i < ids.length; i += BATCH) {
       const facts = await loadOrders(
         this.core.pool,
         shop.id,
         ids.slice(i, i + BATCH),
       );
-      for (const f of facts.values())
-        all.push(...(await this.own(shop, orderLines(f, before), f.currency)));
+      for (const f of facts.values()) {
+        const lines = orderLines(f, before);
+        all.push(...(await this.own(shop, lines, f.currency)));
+        // Made with the order, but nobody had paid for it or got it yet.
+        if (f.cardsSold && !lines.some((l) => l.to === 'gift_cards'))
+          early.push({ currency: f.currency, n: f.cardsSold });
+      }
     }
     const companies = await this.db.query<Row[]>(
       `SELECT DISTINCT companyId FROM companyinvoice WHERE shopId = ?`,
@@ -461,7 +467,13 @@ export class BookStartService {
       companyId: l.companyId ?? null,
       amount: l.amount * sign,
     });
+    let cardsNotOut = 0;
+    for (const e of early)
+      cardsNotOut += totalOf(
+        await this.own(shop, [{ to: 'gift_cards', amount: e.n }], e.currency),
+      );
     return {
+      cardsNotOut,
       owed: of('receivable').map((l) => shape(l, 1)),
       prepaid: of('prepaid_sales').map((l) => shape(l, -1)),
     };
@@ -580,7 +592,8 @@ export class BookStartService {
       `SELECT g.currency, SUM(g.remainingBalance
           + COALESCE((SELECT SUM(r.amountUsed) FROM giftcardredemption r WHERE r.giftCardId = g.id AND r.createdAt >= ?), 0)
           - COALESCE((SELECT SUM(x.giftCardRefundAmount) FROM orderreturn x JOIN giftcardredemption r ON r.orderId = x.orderId AND r.giftCardId = g.id WHERE x.createdAt >= ?), 0)) AS n
-         FROM giftcard g WHERE g.shopId = ? AND g.createdAt < ? AND g.status <> 'disabled' GROUP BY g.currency`,
+         FROM giftcard g LEFT JOIN \`order\` o ON o.id = g.purchaseOrderId
+        WHERE g.shopId = ? AND g.createdAt < ? AND g.status <> 'disabled' AND COALESCE(o.awaitingPayment, 0) = 0 GROUP BY g.currency`,
       [at, at, shop.id, at],
     );
     return this.sum(shop, rows);

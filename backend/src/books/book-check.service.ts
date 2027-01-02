@@ -259,7 +259,11 @@ export class BookCheckService {
 
   private async cards(shop: BookShop) {
     const rows = await this.db.query<Row[]>(
-      `SELECT currency, SUM(remainingBalance) AS n FROM giftcard WHERE shopId = ? AND status <> 'disabled' GROUP BY currency`,
+      // A card of an order that is not paid and not delivered is not out yet.
+      `SELECT g.currency, SUM(g.remainingBalance) AS n FROM giftcard g LEFT JOIN \`order\` o ON o.id = g.purchaseOrderId
+        WHERE g.shopId = ? AND g.status <> 'disabled'
+          AND (o.id IS NULL OR (o.awaitingPayment = 0 AND o.status <> 'cancelled' AND (o.status = 'delivered' OR o.paymentStatus <> 'unpaid')))
+        GROUP BY g.currency`,
       [shop.id],
     );
     const real = this.oneSum(shop, rows);
