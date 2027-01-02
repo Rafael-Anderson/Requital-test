@@ -25,6 +25,7 @@ import Skeleton from "@/components/ui/Skeleton";
 import LoadFailed from "@/components/ui/LoadFailed";
 import { useToast } from "@/components/ui/Toast";
 import PageShell from "@/components/ui/PageShell";
+import PaperLabel from "@/components/money/PaperLabel";
 import OrderNotesSection from "@/components/OrderNotesSection";
 import TruncatedRef from "@/components/ui/TruncatedRef";
 import OrderMoneyBack from "@/components/OrderMoneyBack";
@@ -436,6 +437,7 @@ function DesktopOrder({ orderId }: { orderId: number }) {
         <OrderReturnsSection order={order} canManage={canChangeOrders(user)} onChanged={refresh} />
       </div>
 
+      <PaperLabel source="order" sourceId={order.id} className="mb-4 max-w-sm" />
       <OrderNotesSection orderId={order.id} notes={order.ordernote ?? []} onAdded={refresh} />
 
       {confirmingCancel && (

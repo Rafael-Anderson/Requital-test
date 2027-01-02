@@ -5,6 +5,7 @@ import { API_URL } from './urls';
 import { api, seedShop, sessionFromResponse, type AdminSession, type SeedState } from './seed';
 import { retryOn429 } from './retry-429';
 import { seedBuying } from './buying-seed';
+import { seedBooks } from './books-seed';
 import { seedCompanies } from './company-seed';
 import { FEATURE_KEY_LIST } from '../backend/src/features/feature-keys';
 
@@ -231,6 +232,7 @@ export async function seedPhoneShop(): Promise<PhoneSeed> {
     );
     await db.query("INSERT INTO giftoccasion (recipientId, shopId, name, month, day, remind, remindDaysBefore) VALUES (?, ?, 'Birthday of the youngest daughter', 9, 30, 1, 14)", [saved.insertId, shopId]);
     const sold = await seedCompanies(call, db, { shopId, subdomain: seed.subdomain, outletId: seed.outletId, productId: products[2], shopperPhone: SHOPPER.phone, key: seed.runId });
+    const books = await seedBooks(call, { outletId: seed.outletId, orderId: Number(orders[5]) });
     const email = `platform-${seed.runId}@example.com`;
     await db.query('INSERT INTO platformadmin (email, passwordHash, name, failedLoginAttempts, createdAt) VALUES (?, ?, ?, 0, NOW(3))', [email, await bcrypt.hash(STAFF_PASSWORD, 4), 'Platform Operations Administrator']);
     logins.platform = stateOf(await sessionFrom('/platform-auth/login', { email, password: STAFF_PASSWORD }));
@@ -239,7 +241,7 @@ export async function seedPhoneShop(): Promise<PhoneSeed> {
       ...seed, shopId, logins,
       ids: {
         product: String(products[2]), order: String(orders[5]), orderConfirmed: String(orders[1]), supplier: String(supplier.id), purchaseOrder: String(po.id),
-        ...Object.fromEntries(Object.entries({ ...bought, ...sold }).map(([k, v]) => [k, String(v)])),
+        ...Object.fromEntries(Object.entries({ ...bought, ...sold, ...books }).map(([k, v]) => [k, String(v)])),
         draftOrder: String(draft.id), campaign: String(campaign.id), template: String(template.id), run: String(run.id), theme: String(theme.id),
         brand: String(brand.id), collectionSlug: String(collection.slug), trackingToken: String(tracked.trackingToken), surveyToken: String(survey?.token ?? 'none'), payToken, tableToken: tokenOf(codes.tables[0].url), kioskToken: tokenOf(codes.kiosk), bookingToken: booked.token, productSlug: String(longProduct.slug),
         customer: String(customer.id), outlet: String(seed.outletId), secondOutlet: String(second.id),

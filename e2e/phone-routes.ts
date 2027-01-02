@@ -29,6 +29,7 @@ const ADMIN_IDS: Record<string, (s: PhoneSeed) => string> = {
   '/buying/requests/[id]/edit': (s) => s.ids.priceRequest,
   '/buying/bills/[id]': (s) => s.ids.supplierBill,
   '/buying/bills/[id]/edit': (s) => s.ids.supplierBill,
+  '/money/costs/[id]': (s) => s.ids.expense,
   '/orders/company/quotes/[id]': (s) => s.ids.quote,
   '/orders/company/quotes/[id]/edit': (s) => s.ids.quoteDraft,
   '/orders/company/companies/[id]': (s) => s.ids.company,
@@ -50,6 +51,7 @@ const ADMIN_IDS: Record<string, (s: PhoneSeed) => string> = {
 
 // Pages that show something else for a query string: each is a screen of its own.
 const VIEWS: Record<string, string[]> = {
+  '/money/over-time': ['?show=ahead', '?show=own', '?show=loans'],
   '/orders': ['?show=prep', '?show=out', '?show=done', '?show=later'],
   '/settings/outlets/[outletId]/edit': ['?tab=basic', '?tab=address', '?tab=delivery', '?tab=pickup', '?tab=qr'],
 };
